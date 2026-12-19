@@ -71,7 +71,7 @@ Decision made in December 2026 after comparing OsmAnd, CoMaps, Organic Maps and 
 - **Map data.** OpenStreetMap data is ODbL: keep the attribution visible.
 - **Satellite tiles.** Check the terms of each imagery source before shipping it as a default.
 - **Hard fork (decided 2026-12-19).** Drawnway does not track OsmAnd. Modules, packages and
-  every visible name become Drawnway (`BACKLOG.md` section H). Useful upstream fixes are ported
+  every visible name become Drawnway (the local backlog, section H). Useful upstream fixes are ported
   one by one. The repo is standalone on GitHub, not a GitHub fork. LICENSE and the credit
   sections keep the OsmAnd name, as the GPL requires.
 
@@ -155,7 +155,7 @@ position (Extended controls, Location, Routes), which is enough to test guidance
 
 ### Technical backlog
 The fork's technical work (Java 25 toolchain, code quality, navigation performance, upstream
-issues, CI, branding) lives in `BACKLOG.md` in the fork, `drawnway/drawnway-android`. It is done
+issues, CI, branding) lives in a local backlog kept by the maintainers, outside both repos. It is done
 before Phase 2. Community files (README, CONTRIBUTING, SECURITY, templates) live there too.
 - [x] Publish `drawnway/drawnway-android` as a standalone repo (`main` from upstream `41657b0a7c`)
 - [x] Merge the community files and `BACKLOG.md` into `main` (PR drawnway/drawnway-android#1)

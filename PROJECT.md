@@ -28,8 +28,9 @@ An Android app that:
 4. Feels like a modern consumer navigation app: one large next-turn banner, speed, ETA, a clean
    map, and a short list of saved routes on the home screen.
 
-First milestone: installed on the maintainer's own Android phone, driving five real routes in
-São Paulo with Brazilian Portuguese voice guidance.
+First milestone: five real routes in São Paulo replayed on the Android emulator with Brazilian
+Portuguese voice guidance that never leaves the drawn line. Final milestone for this phase:
+the same on the maintainer's own Android phone, driving.
 
 ## Requirements
 
@@ -117,16 +118,21 @@ Read-only review, nothing built or run yet.
 ## Plan
 
 ### Phase 0: groundwork
-- [ ] Install Android Studio and the Android SDK on the Mac
+- [x] Install Android Studio and the Android SDK on the Mac
 - [x] Read-only security audit of the OsmAnd repo before any build (scripts, Gradle plugins,
-      downloaded binaries, native libraries). Audit OsmAnd-resources too
-- [ ] Fork into the `drawnway` organization, keep `upstream` for fetch only
-- [ ] Build the unmodified app and install it on the Android phone over USB (developer options and
-      USB debugging on the phone)
+      downloaded binaries, native libraries)
+- [x] Read-only check of OsmAnd-resources: data only (voice scripts, styles, icons, fonts); the
+      Android build copies from it and runs none of its scripts
+- [ ] Build the unmodified app (`androidFullLegacyArm64Debug`), first build started 2026-12-19
 - [ ] Measure the build: time, disk, what needs network
+- [ ] Create an Android emulator (arm64 system image) and install the stock build on it
+- [ ] Fork into the `drawnway` organization, keep `upstream` for fetch only
 
-### Phase 1: prove the core on real routes
-- [ ] Import the five test routes (GPX) into the stock build and drive them with "follow track"
+### Phase 1: prove the core on the emulator
+Development happens on the Mac first. The emulator can replay a GPX or KML file as a moving GPS
+position (Extended controls, Location, Routes), which is enough to test guidance on the real routes.
+- [ ] Import the five test routes (GPX) into the stock build and replay each one in the emulator
+      with "follow track"
 - [ ] Record where guidance is wrong: missing or late prompts, wrong street names, false off-route,
       rerouting away from the line
 - [ ] Find the settings and code paths that control track following and off-route behavior
@@ -140,8 +146,9 @@ Read-only review, nothing built or run yet.
 - [ ] Off-route: always guide back to the drawn line
 - [ ] pt-BR and English strings, voice through system TTS
 
-### Phase 3: polish
-- [ ] GPS accuracy tuning on the test routes
+### Phase 3: real phone, real drives (last)
+- [ ] Install on the maintainer's Android phone over USB (developer options, USB debugging)
+- [ ] Drive the five routes and tune GPS accuracy: parallel streets, overpasses, signal loss
 - [ ] Battery and performance on a long drive
 - [ ] Release builds signed by the project, published on GitHub Releases (and later F-Droid)
 
@@ -160,6 +167,12 @@ Read-only review, nothing built or run yet.
 - App store presence later: F-Droid only, or Google Play too?
 
 ## Working notes
+
+- Build workspace (outside this repo): `~/Documents/git/personal/drawnway-build/` with
+  `android/` (OsmAnd clone, `upstream` push disabled) and `resources/` (OsmAnd-resources) side by
+  side, as the build requires. Build command, from `android/`:
+  `JAVA_HOME=<jdk17> ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g assembleAndroidFullLegacyArm64Debug`
+  with `ANDROID_NDK` unset and `local.properties` pointing at the SDK.
 
 - Personal material (real routes, street lists, home location) lives in `private/`, which is
   ignored by git. Never commit it: the repo will be public.

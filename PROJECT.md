@@ -5,6 +5,11 @@ side streets the app thinks are faster: the line you drew is the route.
 
 Status: planning. Nothing built yet. GitHub organization: https://github.com/drawnway
 
+## Direction change (2026-12-19)
+
+The OsmAnd fork is archived. Drawnway continues as a new app with its own Rust navigation core.
+The rest of this file describes the archived fork.
+
 ## Problem
 
 People who know their city draw routes on purpose: wider avenues, fewer hard intersections,

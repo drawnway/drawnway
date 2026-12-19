@@ -5,12 +5,10 @@ side streets the app thinks are faster: the line you drew is the route.
 
 Status: planning. Nothing built yet. GitHub organization: https://github.com/drawnway
 
-## Direction change (2026-12-19): Drawnway 2
+## Direction change (2026-12-19)
 
-The audits below led to a decision: the OsmAnd fork becomes the legacy app (bug fixes only) and
-the product is redesigned as a new app with a Rust core, MapLibre and Valhalla. The design and
-the product backlog live in [`product/`](product/): start with `product/VISION.md`, then
-`product/ARCHITECTURE.md` and `product/BACKLOG.md`. The rest of this file describes the fork.
+The OsmAnd fork is archived. Drawnway continues as a new app with its own Rust navigation core.
+The rest of this file describes the archived fork.
 
 ## Problem
 

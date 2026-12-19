@@ -74,12 +74,52 @@ Decision made in December 2026 after comparing OsmAnd, CoMaps, Organic Maps and 
   module where possible) so merging upstream stays cheap. Small generic fixes can go back upstream
   as pull requests; their PR template asks contributors to disclose AI assistance.
 
+## Upstream audit (2026-12-19, OsmAnd `41657b0a7c`)
+
+Read-only review, nothing built or run yet.
+
+- **Security: no malicious indicators.** No ads, Firebase or Crashlytics. OsmAnd's own analytics
+  and crash reports are opt-in. Risks to manage:
+  - The prebuilt native core comes from `builder.osmand.net` as an unpinned `master-snapshot`
+    without checksum verification. Pin a version and record its hash once a build works.
+  - The world basemap and region files are downloaded at build time without checksums.
+  - The Gradle wrapper has no `distributionSha256Sum`. Add one.
+  - Do not set `ANDROID_NDK`, or `old-ndk-build.sh` runs scripts from sibling repos.
+  - `OsmAnd-resources`, which the build requires, has not been audited yet.
+- **Licensing changes the plan.** OsmAnd's `LICENSE` puts the UI/UX work in `OsmAnd/res`
+  (layouts, icons) under CC-BY-NC-ND 4.0, and the voice files are proprietary. Code is GPLv3.
+  - Drawnway's new screens must use their own resources (Compose, new icons), not copies or edits of
+    OsmAnd layouts.
+  - Before any public release, ask OsmAnd for written clarification on shipping a redesigned fork.
+  - Voice uses the system text-to-speech through `pt-br_tts.js`, so no proprietary recorded voices
+    are needed.
+- **Build path.**
+  - Use the `androidFullLegacyArm64Debug` flavor with JDK 17, Gradle 8.11.1, AGP 8.10.1 and
+    compileSdk 36. The `legacy` core is a prebuilt jar, so no C++ compile is needed.
+  - `OsmAnd-resources` must sit next to the app repo (`build/android` and `build/resources`).
+  - Rebranding drops OsmAnd's developer-build unlock (the app name must contain `~`), which brings
+    back the 7-map download limit. Patch it.
+- **Track navigation.**
+  - Entry point: `MapActions.setGPXRouteParams`. A raw GPX follows the "points as route" path in
+    `GpxRouteHelper.calculateGpxRoute`, which infers turns from the geometry.
+  - Off-route handling: `RoutingHelper.setCurrentLocation`, with a deviation threshold of about
+    120 m by default.
+  - Recalculation can be disabled with `DISABLE_OFFROUTE_RECALC`. Voice prompts come from
+    `VoiceRouter`.
+- **UI.**
+  - The app is built from XML views (1130 layouts); Compose is already enabled.
+  - Cleanest isolation: a new Compose module with its own launcher activity (home screen and route
+    library) that starts `MapActivity` with the track.
+  - Add a Compose overlay for the navigation banner, built from `RoutingHelper` data, and hide the
+    stock widgets.
+- **pt-BR:** about 99% of the UI strings are translated, and the TTS script for pt-BR exists.
+
 ## Plan
 
 ### Phase 0: groundwork
-- [ ] Install Android Studio and the Android SDK on the Mac (maintainer)
-- [ ] Read-only security audit of the OsmAnd repo before any build (scripts, Gradle plugins,
-      downloaded binaries, native libraries)
+- [ ] Install Android Studio and the Android SDK on the Mac
+- [x] Read-only security audit of the OsmAnd repo before any build (scripts, Gradle plugins,
+      downloaded binaries, native libraries). Audit OsmAnd-resources too
 - [ ] Fork into the `drawnway` organization, keep `upstream` for fetch only
 - [ ] Build the unmodified app and install it on the Android phone over USB (developer options and
       USB debugging on the phone)

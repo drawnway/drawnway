@@ -145,6 +145,13 @@ Read-only review, nothing built or run yet.
 - [ ] Battery and performance on a long drive
 - [ ] Release builds signed by the project, published on GitHub Releases (and later F-Droid)
 
+### Toolchain
+- [ ] Build with JDK 25 instead of 17. Upstream pins JDK 17 with Gradle 8.11.1 and AGP 8.10.1.
+      Running Gradle on JDK 25 needs a newer Gradle and a matching AGP, so check upstream's own
+      upgrade plans before forking that part. The Java language level of app code stays limited by
+      what Android's D8/R8 and the device runtime support; Drawnway's own modules can use the newest
+      level Android allows (Kotlin for the Compose UI is also an option).
+
 ## Open questions
 
 - Does OsmAnd's track following produce good turn prompts from a dense drawn line (700 to 800

@@ -158,7 +158,7 @@ The fork's technical work (Java 25 toolchain, code quality, navigation performan
 issues, CI, branding) lives in `BACKLOG.md` in the fork, `drawnway/drawnway-android`. It is done
 before Phase 2. Community files (README, CONTRIBUTING, SECURITY, templates) live there too.
 - [x] Publish `drawnway/drawnway-android` as a standalone repo (`main` from upstream `41657b0a7c`)
-- [ ] Merge the community files and `BACKLOG.md` into `main` (PR drawnway/drawnway-android#1)
+- [x] Merge the community files and `BACKLOG.md` into `main` (PR drawnway/drawnway-android#1)
 - [x] GitHub settings: private vulnerability reporting, Dependabot, secret scanning, CodeQL,
       branch ruleset with signed commits, Discussions
 - [ ] CodeRabbit on the fork; Greptile once the repo has 50 stars

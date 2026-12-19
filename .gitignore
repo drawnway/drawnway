@@ -11,5 +11,7 @@ build/
 *.jks
 android/
 resources/
-CLAUDE.md
-BACKLOG.md
+/CLAUDE.md
+/BACKLOG.md
+/BACKLOG-fork.md
+android-*/

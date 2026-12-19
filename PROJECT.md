@@ -70,10 +70,10 @@ Decision made in December 2026 after comparing OsmAnd, CoMaps, Organic Maps and 
   and Android `applicationId`, and credits OsmAnd clearly in the README and about screen.
 - **Map data.** OpenStreetMap data is ODbL: keep the attribution visible.
 - **Satellite tiles.** Check the terms of each imagery source before shipping it as a default.
-- **Upstream sync.** The codebase is large and moves fast (hundreds of merged PRs every six
-  months, almost all from the OsmAnd team). Keep Drawnway changes isolated (new screens, new
-  module where possible) so merging upstream stays cheap. Small generic fixes can go back upstream
-  as pull requests; their PR template asks contributors to disclose AI assistance.
+- **Hard fork (decided 2026-12-19).** Drawnway does not track OsmAnd. Modules, packages and
+  every visible name become Drawnway (`BACKLOG.md` section H). Useful upstream fixes are ported
+  one by one. The repo is standalone on GitHub, not a GitHub fork. LICENSE and the credit
+  sections keep the OsmAnd name, as the GPL requires.
 
 ## Upstream audit (2026-12-19, OsmAnd `41657b0a7c`)
 
@@ -123,8 +123,9 @@ Read-only review, nothing built or run yet.
       downloaded binaries, native libraries)
 - [x] Read-only check of OsmAnd-resources: data only (voice scripts, styles, icons, fonts); the
       Android build copies from it and runs none of its scripts
-- [ ] Build the unmodified app (`androidFullLegacyArm64Debug`), first build started 2026-12-19
-- [ ] Measure the build: time, disk, what needs network
+- [x] Build the unmodified app (`androidFullLegacyArm64Debug`): passed on 2026-12-19
+- [x] Measure the build: first run 9 min 2 s on an M-series Mac with JDK 17 (downloads Gradle,
+      dependencies, the prebuilt core and basemap); debug APK is 149 MB
 - [ ] Create an Android emulator (arm64 system image) and install the stock build on it
 - [ ] Fork into the `drawnway` organization, keep `upstream` for fetch only
 
@@ -152,12 +153,15 @@ position (Extended controls, Location, Routes), which is enough to test guidance
 - [ ] Battery and performance on a long drive
 - [ ] Release builds signed by the project, published on GitHub Releases (and later F-Droid)
 
-### Toolchain
-- [ ] Build with JDK 25 instead of 17. Upstream pins JDK 17 with Gradle 8.11.1 and AGP 8.10.1.
-      Running Gradle on JDK 25 needs a newer Gradle and a matching AGP, so check upstream's own
-      upgrade plans before forking that part. The Java language level of app code stays limited by
-      what Android's D8/R8 and the device runtime support; Drawnway's own modules can use the newest
-      level Android allows (Kotlin for the Compose UI is also an option).
+### Technical backlog
+The fork's technical work (Java 25 toolchain, code quality, navigation performance, upstream
+issues, CI, branding) lives in `BACKLOG.md` in the fork, `drawnway/drawnway-android`. It is done
+before Phase 2. Community files (README, CONTRIBUTING, SECURITY, templates) live there too.
+- [x] Publish `drawnway/drawnway-android` as a standalone repo (`main` from upstream `41657b0a7c`)
+- [ ] Merge the community files and `BACKLOG.md` into `main` (PR drawnway/drawnway-android#1)
+- [x] GitHub settings: private vulnerability reporting, Dependabot, secret scanning, CodeQL,
+      branch ruleset with signed commits, Discussions
+- [ ] CodeRabbit on the fork; Greptile once the repo has 50 stars
 
 ## Open questions
 
@@ -168,9 +172,9 @@ position (Extended controls, Location, Routes), which is enough to test guidance
 
 ## Working notes
 
-- Build workspace (outside this repo): `~/Documents/git/personal/drawnway-build/` with
-  `android/` (OsmAnd clone, `upstream` push disabled) and `resources/` (OsmAnd-resources) side by
-  side, as the build requires. Build command, from `android/`:
+- App code: `android/` (OsmAnd clone, `upstream` push disabled) and `resources/`
+  (OsmAnd-resources) sit side by side inside this folder, as the build requires. Both are their own
+  git repos and are ignored here. Build command, from `android/`:
   `JAVA_HOME=<jdk17> ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g assembleAndroidFullLegacyArm64Debug`
   with `ANDROID_NDK` unset and `local.properties` pointing at the SDK.
 

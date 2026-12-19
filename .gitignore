@@ -9,3 +9,6 @@ build/
 *.aab
 *.keystore
 *.jks
+android/
+resources/
+CLAUDE.md

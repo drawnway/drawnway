@@ -1,28 +1,108 @@
-# Drawnway
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo.svg" alt="Drawnway" width="420">
+  </picture>
+</p>
 
-Turn-by-turn navigation that follows the exact route you drew on a map. No ads, in any country,
-built on an open Rust navigation core.
+<p align="center">
+  <strong>Turn-by-turn navigation that follows the exact route you drew.</strong>
+</p>
 
-**Status: early development.** The code lands here as it is written: a Rust core, an Android app
-(Kotlin, Jetpack Compose), MapLibre for the map and Valhalla for routing.
+<p align="center">
+  <a href="https://github.com/drawnway/drawnway/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/drawnway/drawnway/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/drawnway/drawnway/actions/workflows/security.yml"><img alt="Security" src="https://github.com/drawnway/drawnway/actions/workflows/security.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img alt="Rust 1.88 or newer" src="https://img.shields.io/badge/Rust-1.88%2B-B7410E?logo=rust&logoColor=white">
+  <img alt="Platform: Android" src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white">
+  <img alt="Languages: English, Portuguese, Spanish, Chinese" src="https://img.shields.io/badge/languages-en%20%7C%20pt--BR%20%7C%20es%20%7C%20zh--CN-informational">
+  <img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-orange">
+  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen"></a>
+  <a href="CONTRIBUTING.md#ai-assisted-contributions-are-welcome"><img alt="AI-assisted contributions welcome" src="https://img.shields.io/badge/AI--assisted%20PRs-welcome-8A2BE2"></a>
+</p>
+
+No rerouting through side streets the app thinks are faster: the line you drew is the route.
+
+## Why
+
+Navigation apps decide the route for you. Draw your own in Google My Maps, or record a track,
+and they will still pull you onto the streets they prefer. Drawnway does the opposite: it takes
+your line as the route, speaks the turns along it, and when you leave it, guides you back to it
+instead of computing a new one.
+
+What Drawnway will do:
+
+- Import a route drawn in Google My Maps (KML) or any GPX track.
+- Navigate it with voice, following the drawn line exactly.
+- Guide you back to the line when you leave it, instead of computing a new route.
+- Keep a short library of saved routes you can start in one tap.
+- Work in any country and in your language: English, Brazilian Portuguese, Spanish and
+  Simplified Chinese ship together.
+
+Free and open source. No ads, no selling of user data, no account needed.
+
+## Status
+
+Early development, no app release yet. The navigation core is being written first, in Rust,
+and everything in it runs and is tested without a phone:
+
+| Crate | What it does today |
+|---|---|
+| [`dw-geo`](core/crates/dw-geo) | Validated coordinates, units, lines with projection and slicing, a spatial index |
+| [`dw-route`](core/crates/dw-route) | Route model, a GPX reader for untrusted files, turns inferred from the shape of a line |
+| [`dw-nav`](core/crates/dw-nav) | Finds the position on the route, announces maneuvers in stages, detects off route, wrong way and arrival |
+| [`dw-voice`](core/crates/dw-voice) | Turns a maneuver into a spoken sentence in four languages, from [Fluent](https://projectfluent.org) files |
+| [`dw-app`](core/crates/dw-app) | The app as one pure function: inputs in, events and effects out, with the speech queue |
+
+Not there yet: the Android app, the map, KML import, search and calculated routes.
+
+Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
+welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
+
+## How it is built
+
+- **A pure core.** The core does no I/O, reads no clock and starts no threads. The platform
+  feeds it positions and answers, and it returns what happened and what to do next. The same
+  drive replayed twice gives the same result, on a phone or in a test.
+- **A thin shell.** The Android app (Kotlin, Jetpack Compose) draws the screens and does the
+  I/O the core asks for. [MapLibre](https://maplibre.org) renders the map and
+  [Valhalla](https://github.com/valhalla/valhalla) computes routes when you do not bring one.
+- **Text is data.** Every sentence lives in a translation file, so a new language needs no
+  code change.
 
 ## Build
 
-The Rust core lives in `core/`. With [rustup](https://rustup.rs) installed:
+The core lives in `core/`. With [rustup](https://rustup.rs) installed (the toolchain version is
+pinned and installs itself):
 
 ```
 cd core
 cargo test
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the checks CI runs.
+[CONTRIBUTING.md](CONTRIBUTING.md) lists the checks CI runs and how to run them locally.
 
-## History
+## Contributing
 
-The first Drawnway app was a hard fork of OsmAnd. It is archived, read-only, at
-[drawnway/drawnway-android](https://github.com/drawnway/drawnway-android). None of its code is
-used here. [PROJECT.md](PROJECT.md) keeps the plan and audit of that first app.
+Contributions are welcome, including AI-assisted ones. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Report
+security issues privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+| What | License |
+|---|---|
+| Source code in this repository | [Apache-2.0](LICENSE) |
+| Logo and artwork in `docs/assets` | Apache-2.0, see the note below |
+| Map data | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL |
+
+The name Drawnway and its logo identify this project. Forks are welcome under the license;
+please use a different name and logo for a modified app you distribute.
+
+## History and credits
+
+The first Drawnway app was a hard fork of [OsmAnd](https://github.com/osmandapp/OsmAnd). It is
+archived, read-only, at
+[drawnway/drawnway-android](https://github.com/drawnway/drawnway-android), and none of its code
+is used here. [PROJECT.md](PROJECT.md) keeps the plan and audit of that first app. See
+[AUTHORS.md](AUTHORS.md) for credits.

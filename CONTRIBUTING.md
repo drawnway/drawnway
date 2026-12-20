@@ -7,6 +7,9 @@ everyone time. Small fixes can go straight to a pull request.
 
 - Issues labeled `good first issue` or `help wanted`.
 - For anything beyond a small fix, open an issue first and agree on the approach.
+- Questions and ideas go to [discussions](https://github.com/drawnway/drawnway/discussions).
+- Translations: the spoken prompts are [Fluent](https://projectfluent.org) files in
+  `core/crates/dw-voice/locales`. A fix to a sentence needs no Rust.
 
 ## Set up
 
@@ -63,8 +66,10 @@ pinned to a full commit SHA; Dependabot bumps them. Check workflow changes local
 - Commits must be signed (SSH or GPG) and written in English.
 - Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org):
   `fix(nav): keep the position on a parallel street`. Pull requests are squash-merged, so the
-  title is the commit on `main`. Use `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`,
+  title is the commit on `main` and the line in the changelog. Use `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`,
   `ci`, `chore` or `revert`; a check enforces it.
+- `CHANGELOG.md` and the release notes are generated from those titles by release-please. Don't
+  edit the changelog by hand.
 - A `perf:` pull request shows its numbers: before and after, measured the same way.
 - One topic per pull request. Fill in the template, including how you verified the change.
 - Keep your branch up to date by merging `main`. Do not force push a branch under review.

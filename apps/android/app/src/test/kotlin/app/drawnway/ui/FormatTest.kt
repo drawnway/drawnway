@@ -66,6 +66,7 @@ class RoundDistanceTest {
 
     @Test
     fun aHugeDistanceDoesNotOverflow() {
-        assertEquals(40_000_000, roundDistance(Double.MAX_VALUE))
+        assertEquals(100_000_000, roundDistance(Double.MAX_VALUE))
+        assertEquals(50_000_000, roundDistance(50_000_000.0))
     }
 }

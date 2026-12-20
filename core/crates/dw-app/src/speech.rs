@@ -12,8 +12,10 @@ const WAITING_EXPIRES_MS: u64 = 5_000;
 /// No prompt takes a minute to say. An utterance still unanswered after it means the platform
 /// lost it, and the queue must not stay silent for the rest of the trip because of that.
 const SPEAKING_LIMIT_MS: u64 = 60_000;
-/// How many cancelled utterances are remembered while their answers are on the way.
-const CANCELLED_KEPT: usize = 8;
+/// How many cancelled utterances are remembered while their answers are on the way. An answer
+/// takes milliseconds and a cancellation at most one per prompt, so this many outstanding at
+/// once means the platform stopped answering. The limit only keeps the memory bounded then.
+const CANCELLED_KEPT: usize = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Speaking {
@@ -62,15 +64,38 @@ impl SpeechQueue {
     ) {
         match self.speaking {
             None => self.start(text, locale, priority, now_ms, ids, effects),
-            // Urgent speech cuts off anything less urgent. Nothing cuts off urgent speech,
-            // except an utterance the platform never answered.
-            Some(current)
-                if (priority == Priority::High && current.priority < Priority::High)
-                    || now_ms.saturating_sub(current.started_ms) > SPEAKING_LIMIT_MS =>
-            {
+            // Urgent speech cuts off anything less urgent. Nothing cuts off urgent speech.
+            Some(current) if priority == Priority::High && current.priority < Priority::High => {
                 self.cancel(current.id, effects);
                 self.waiting = None;
                 self.start(text, locale, priority, now_ms, ids, effects);
+            }
+            // The platform never answered for this one. Whatever is more urgent goes next:
+            // the prompt that was waiting, if it still matters, or the new one.
+            Some(current) if now_ms.saturating_sub(current.started_ms) > SPEAKING_LIMIT_MS => {
+                self.cancel(current.id, effects);
+                let waiting = self
+                    .waiting
+                    .take()
+                    .filter(|waiting| waiting.expires_ms >= now_ms && waiting.priority > priority);
+                if let Some(first) = waiting {
+                    self.start(
+                        first.text,
+                        first.locale,
+                        first.priority,
+                        now_ms,
+                        ids,
+                        effects,
+                    );
+                    self.waiting = Some(Waiting {
+                        text,
+                        locale,
+                        priority,
+                        expires_ms: now_ms.saturating_add(WAITING_EXPIRES_MS),
+                    });
+                } else {
+                    self.start(text, locale, priority, now_ms, ids, effects);
+                }
             }
             Some(_) => {
                 let replaces = self
@@ -153,16 +178,57 @@ mod tests {
     use super::*;
 
     fn say(queue: &mut SpeechQueue, ids: &mut EffectIds, now_ms: u64) -> Vec<Effect> {
+        say_as(queue, ids, "turn", Priority::Normal, now_ms)
+    }
+
+    fn say_as(
+        queue: &mut SpeechQueue,
+        ids: &mut EffectIds,
+        text: &str,
+        priority: Priority,
+        now_ms: u64,
+    ) -> Vec<Effect> {
         let mut effects = Vec::new();
         queue.say(
-            "turn".to_owned(),
+            text.to_owned(),
             Locale::En,
-            Priority::Normal,
+            priority,
             now_ms,
             ids,
             &mut effects,
         );
         effects
+    }
+
+    #[test]
+    fn recovery_from_a_lost_utterance_says_the_urgent_prompt_first() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        // An urgent prompt is lost by the platform, and another urgent one waits behind it.
+        say_as(&mut queue, &mut ids, "lost", Priority::High, 0);
+        let waits_at = SPEAKING_LIMIT_MS - 1_000;
+        assert_eq!(
+            say_as(&mut queue, &mut ids, "wrong way", Priority::High, waits_at),
+            Vec::new()
+        );
+        let recovered = say_as(
+            &mut queue,
+            &mut ids,
+            "turn",
+            Priority::Normal,
+            waits_at + 2_000,
+        );
+        assert!(
+            matches!(
+                recovered.as_slice(),
+                [Effect::Cancel(_), Effect::Speak { text, .. }] if text == "wrong way"
+            ),
+            "{recovered:?}"
+        );
+        assert_eq!(
+            queue.waiting.map(|waiting| waiting.text).as_deref(),
+            Some("turn")
+        );
     }
 
     #[test]

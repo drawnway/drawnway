@@ -102,7 +102,12 @@ class Speaker(
      * prompt arrives after the next one started.
      */
     private fun release(utteranceId: String) {
-        if (playing.compareAndSet(utteranceId, null)) audio.abandonAudioFocusRequest(focus)
+        // The engine hands back an equal string, not the same object, and the swap compares
+        // objects: so the stored one is compared by value and then swapped out itself.
+        val current = playing.get()
+        if (current == utteranceId && playing.compareAndSet(current, null)) {
+            audio.abandonAudioFocusRequest(focus)
+        }
     }
 
     private fun finish(
@@ -160,10 +165,12 @@ class Speaker(
         }
         val utterance = id.toString()
         playing.set(utterance)
-        // Not speaking over a call or another app that holds the audio.
-        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED ||
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance) != TextToSpeech.SUCCESS
-        ) {
+        // Focus asks other apps to lower their sound. It is not a condition to speak: Android
+        // refuses it to an app in the background, and a trip goes on with the screen off.
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            Log.i(TAG, "Audio focus was not granted, speaking without it")
+        }
+        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance) != TextToSpeech.SUCCESS) {
             release(utterance)
             onFinished(id, false)
         }

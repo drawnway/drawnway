@@ -12,7 +12,9 @@ private const val TINY_LIMIT_M = 5.0
 private const val KILOMETER_FROM_M = 975.0
 private const val TENTH_KM_LIMIT_M = 100_000.0
 private const val TENTH_KM_M = 100
-private const val MAX_KM = 40_000
+
+/** The longest route the core accepts, so no real distance is cut short. */
+private const val MAX_KM = 100_000
 
 /**
  * The distance as the screen shows it, in whole meters: steps of 10 below 95 m, steps of 50

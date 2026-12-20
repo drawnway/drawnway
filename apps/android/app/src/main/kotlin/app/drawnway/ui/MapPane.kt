@@ -183,6 +183,8 @@ private fun FitRoute(
     computeDispatcher: CoroutineDispatcher,
 ) {
     val bounds by produceState<LatLngBounds?>(null, line, computeDispatcher) {
+        // Cleared first, so a new route with the same bounds as the last one is framed again.
+        value = null
         value = withContext(computeDispatcher) { routeBounds(line) }
     }
     val fitPadding = with(LocalDensity.current) { FIT_PADDING.roundToPx() }

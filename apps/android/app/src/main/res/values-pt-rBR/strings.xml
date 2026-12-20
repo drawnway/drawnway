@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="open_route">Abrir uma rota</string>
+    <string name="start">Iniciar</string>
+    <string name="stop">Parar</string>
+    <string name="choose_another">Escolher outra rota</string>
+    <string name="loading_route">Lendo a rota…</string>
+    <string name="error_bad_file">Não foi possível ler este arquivo como uma rota GPX.</string>
+    <string name="error_no_gps_permission">O Drawnway precisa da sua localização para seguir a rota.</string>
+    <string name="error_generic">Algo deu errado. Tente de novo.</string>
+    <string name="off_route">Fora da rota</string>
+    <string name="arrived">Você chegou</string>
+    <string name="waiting_for_gps">Aguardando o GPS…</string>
+    <string name="remaining">Faltam %1$s</string>
+    <string name="then_arrive">Chegada</string>
+    <string name="sign_description">Próxima manobra</string>
+    <string name="speech_unavailable">Não há voz instalada para este idioma. Os avisos ficarão sem som.</string>
+    <plurals name="turns">
+        <item quantity="one">%d curva</item>
+        <item quantity="many">%d de curvas</item>
+        <item quantity="other">%d curvas</item>
+    </plurals>
+</resources>

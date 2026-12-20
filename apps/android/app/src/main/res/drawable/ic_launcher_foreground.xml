@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Drawnway mark, scaled into the middle two thirds of the adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.62"
+        android:scaleY="0.62">
+        <path
+            android:pathData="M110,404 C170,340 250,360 240,290 C232,230 168,214 200,170 C228,132 300,160 340,126"
+            android:strokeColor="#22C55E"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="34" />
+        <path
+            android:fillColor="#0F1B2D"
+            android:pathData="M110,404 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0"
+            android:strokeColor="#22C55E"
+            android:strokeWidth="14" />
+        <group
+            android:rotation="48"
+            android:translateX="366"
+            android:translateY="100">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M0,-58 L42,46 L0,24 L-42,46 Z" />
+        </group>
+    </group>
+</vector>

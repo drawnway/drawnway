@@ -108,6 +108,48 @@ jobs:
           MSRV: ${{ steps.msrv.outputs.version }}
         run: cargo "+$MSRV" check --workspace --lib --bins --locked
 
+  android:
+    name: Android build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_NDK_VERSION: "4.1.2"
+      # From https://services.gradle.org/distributions/gradle-9.9.4-wrapper.jar.sha256
+      GRADLE_WRAPPER_SHA256: 621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the Gradle wrapper
+        run: echo "${GRADLE_WRAPPER_SHA256}  apps/android/gradle/wrapper/gradle-wrapper.jar" | sha256sum --check --strict
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/bin/cargo-ndk
+            core/target
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-${{ runner.os }}-${{ hashFiles('core/rust-toolchain.toml', 'core/Cargo.lock', 'apps/android/gradle/libs.versions.toml', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: android-${{ runner.os }}-
+      - name: Install the Android target and cargo-ndk
+        working-directory: core
+        run: |
+          rustup target add x86_64-linux-android
+          installed=$(cargo ndk --version 2>/dev/null || true)
+          case "$installed" in
+            *"$CARGO_NDK_VERSION"*) ;;
+            *) cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force ;;
+          esac
+      # One ABI is enough to prove the app builds; a release builds them all.
+      - name: Build, test and lint
+        working-directory: apps/android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./gradlew --no-daemon -Pdw.abis=x86_64 :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+
   dependencies:
     name: Licenses and advisories
     runs-on: ubuntu-latest
@@ -168,7 +210,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [lint, test, msrv, dependencies, dependency-review, workflows]
+    needs: [lint, test, msrv, android, dependencies, dependency-review, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

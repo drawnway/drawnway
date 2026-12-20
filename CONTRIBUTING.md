@@ -33,10 +33,18 @@ python3 -I tools/check_crate_graph.py
 cargo deny check        # needs cargo-deny
 ```
 
+For a change that touches the Android app or the interface it calls (`dw-ffi`), also run, from
+`apps/android/`:
+
+```
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+```
+
 ## CI
 
 One workflow, `CI`, runs on every pull request and on pushes to `main`. Its jobs run in parallel:
-format and lint, test, MSRV check (the `rust-version` in `core/Cargo.toml`), licenses and
+format and lint, test, MSRV check (the `rust-version` in `core/Cargo.toml`), Android build
+(app, unit tests and Android lint, for one ABI), licenses and
 advisories, dependency review (pull requests only) and workflow lint (actionlint and zizmor).
 The `CI gate` job passes only when all of them pass, so it is the one check to require.
 

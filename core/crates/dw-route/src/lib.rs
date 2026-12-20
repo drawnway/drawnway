@@ -1,0 +1,16 @@
+//! The route model and the parsers for route files a user brings in.
+//!
+//! A route is one immutable line plus maneuvers and attributes anchored at distances along it.
+//! Maneuvers are data, never sentences: text and speech are built elsewhere.
+
+mod drawn;
+mod error;
+mod gpx;
+mod model;
+
+pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
+pub use error::RouteError;
+pub use model::{
+    Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable, SpeedLimit,
+    SpeedLimitSource, StreetName,
+};

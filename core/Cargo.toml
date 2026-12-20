@@ -11,7 +11,9 @@ repository = "https://github.com/drawnway/drawnway"
 publish = false
 
 [workspace.dependencies]
+dw-geo = { path = "crates/dw-geo" }
 proptest = "1"
+roxmltree = "0.21"
 thiserror = "2"
 
 [workspace.lints.rust]

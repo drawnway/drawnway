@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.app.Application
+import android.content.res.Resources
 import android.location.Location
 import android.net.Uri
 import android.os.SystemClock
@@ -11,6 +12,7 @@ import app.drawnway.core.CoreEffect
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
+import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
 import app.drawnway.core.Point
 import app.drawnway.core.Update
@@ -19,6 +21,7 @@ import app.drawnway.nav.Speaker
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +48,7 @@ data class UiState(
     val drive: DriveState? = null,
     val problem: Problem? = null,
     val voiceMissing: Boolean = false,
+    val preferences: Preferences = Preferences(),
 )
 
 /**
@@ -56,8 +60,12 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
     private val coreThread = Executors.newSingleThreadExecutor { Thread(it, "dw-core") }
     private val coreDispatcher = coreThread.asCoroutineDispatcher()
 
-    private val _state = MutableStateFlow(UiState())
+    private val preferenceStore = PreferenceStore(application)
+    private val _state = MutableStateFlow(UiState(preferences = preferenceStore.read()))
     val state: StateFlow<UiState> = _state.asStateFlow()
+
+    /** The language the core was last told to speak. Main thread only. */
+    private var spokenTag = Locale.getDefault().toLanguageTag()
 
     private val location = LocationSource(application)
     private val speaker = Speaker(
@@ -70,7 +78,7 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch(coreDispatcher) {
             core = try {
-                Core(Locale.getDefault().toLanguageTag())
+                Core(spokenTag)
             } catch (_: CoreException) {
                 _state.update { it.copy(problem = Problem.Other) }
                 null
@@ -122,19 +130,15 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun start() {
+        // A second tap, or the permission answer after a tap, must not start a second trip.
+        if (_state.value.phase == Phase.Driving) return
         val listening = location.start { fix -> onCore { location(fix.toCoreFix(), now()) } }
         if (!listening) {
             _state.update { it.copy(problem = Problem.NoLocation) }
             return
         }
         _state.update { it.copy(phase = Phase.Driving, drive = null, problem = null) }
-        onCore {
-            try {
-                startTrip(now())
-            } catch (_: CoreException) {
-                null
-            }
-        }
+        onCore { startTrip(now()) }
     }
 
     fun stop() {
@@ -143,14 +147,50 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
         onCore { stopTrip(now()) }
     }
 
-    fun dismissRoute() {
-        _state.update { UiState(voiceMissing = it.voiceMissing) }
+    fun chooseShape(shape: VehicleShape) = save { it.copy(shape = shape) }
+
+    fun chooseColor(color: VehicleColor) = save { it.copy(color = color) }
+
+    /**
+     * Stores the language and tells the core, which speaks the next prompt in it. The screen
+     * text changes when the activity is recreated with the new language.
+     */
+    fun chooseLanguage(language: AppLanguage?) {
+        save { it.copy(language = language) }
+        syncLanguage()
+    }
+
+    /**
+     * Makes the core speak the language the screen shows. Called when the activity is created,
+     * which is also what happens when the device language changes while the app is open.
+     */
+    fun syncLanguage() {
+        val tag = _state.value.preferences.language?.tag
+            ?: Resources.getSystem().configuration.locales[0].toLanguageTag()
+        if (tag == spokenTag) return
+        spokenTag = tag
+        _state.update { it.copy(voiceMissing = false) }
+        onCore { setLanguage(coreLanguage(tag), now()) }
+    }
+
+    private fun save(change: (Preferences) -> Preferences) {
+        val updated = change(_state.value.preferences)
+        preferenceStore.write(updated)
+        _state.update { it.copy(preferences = updated) }
     }
 
     private fun onCore(call: Core.() -> Update?) {
         viewModelScope.launch(coreDispatcher) {
-            val update = core?.call() ?: return@launch
-            apply(update)
+            val update = try {
+                core?.call()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A failure in the core must not take the app down in the middle of a drive.
+                _state.update { it.copy(problem = Problem.Other) }
+                null
+            }
+            update?.let { apply(it) }
         }
     }
 
@@ -161,13 +201,15 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
                 is CoreEffect.StopSpeaking -> speaker.stop()
             }
         }
+        // An update that was queued before the driver stopped belongs to a trip that is over.
+        if (_state.value.phase != Phase.Driving) return
         val arrived = CoreEvent.ARRIVED in update.events
         if (arrived) withContext(Dispatchers.Main) { location.stop() }
         _state.update { current ->
             when {
+                current.phase != Phase.Driving -> current
                 arrived -> current.copy(phase = Phase.Arrived, drive = null)
-                current.phase == Phase.Driving -> current.copy(drive = update.drive)
-                else -> current
+                else -> current.copy(drive = update.drive)
             }
         }
     }
@@ -203,6 +245,14 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
         const val MAX_ROUTE_BYTES = 32 * 1024 * 1024
 
         fun now(): ULong = SystemClock.elapsedRealtime().toULong()
+
+        /** The core picks the closest language it speaks; English when there is none. */
+        fun coreLanguage(tag: String): Language = when (Locale.forLanguageTag(tag).language) {
+            "pt" -> Language.PORTUGUESE_BRAZIL
+            "es" -> Language.SPANISH
+            "zh" -> Language.CHINESE_SIMPLIFIED
+            else -> Language.ENGLISH
+        }
 
         fun Location.toCoreFix() = LocationFix(
             lat = latitude,

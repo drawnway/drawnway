@@ -18,6 +18,14 @@ class FormatTest {
         assertEquals("100 m", formatDistance(97.0, Locale.US))
         assertEquals("600 m", formatDistance(612.0, Locale.US))
         assertEquals("950 m", formatDistance(960.0, Locale.US))
+        assertEquals("950 m", formatDistance(974.0, Locale.US))
+    }
+
+    @Test
+    fun aDistanceThatRoundsToAThousandMetersIsShownInKilometers() {
+        assertEquals("1 km", formatDistance(975.0, Locale.US))
+        assertEquals("1 km", formatDistance(994.0, Locale.US))
+        assertEquals("1 km", formatDistance(994.0, Locale.forLanguageTag("pt-BR")))
     }
 
     @Test

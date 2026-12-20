@@ -1,9 +1,11 @@
 package app.drawnway
 
 import android.Manifest
+import android.content.Context
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,8 +20,13 @@ import app.drawnway.ui.DriveScreen
 class MainActivity : ComponentActivity() {
     private val viewModel: DriveViewModel by viewModels()
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withLanguage(PreferenceStore(newBase).read().language))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        viewModel.syncLanguage()
         enableEdgeToEdge()
         setContent {
             DrawnwayTheme {
@@ -43,6 +50,9 @@ class MainActivity : ComponentActivity() {
                     onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
                 }
 
+                // Back while driving leaves the app running the trip instead of ending it.
+                BackHandler(enabled = state.phase == Phase.Driving) { moveTaskToBack(true) }
+
                 DriveScreen(
                     state = state,
                     // GPX has no registered type on most devices, so any file can be picked
@@ -61,6 +71,15 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onStop = viewModel::stop,
+                    onChooseLanguage = { language ->
+                        if (language != state.preferences.language) {
+                            viewModel.chooseLanguage(language)
+                            // The screen text is read through the activity's resources.
+                            recreate()
+                        }
+                    },
+                    onChooseShape = viewModel::chooseShape,
+                    onChooseColor = viewModel::chooseColor,
                 )
             }
         }

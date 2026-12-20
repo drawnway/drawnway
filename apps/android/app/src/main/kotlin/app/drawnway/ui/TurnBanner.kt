@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,7 +45,7 @@ fun TurnBanner(next: NextTurn, offRoute: Boolean, modifier: Modifier = Modifier)
         next.sign == Sign.ARRIVE -> stringResource(R.string.then_arrive)
         else -> next.street
     }
-    val spoken = listOfNotNull(stringResource(R.string.sign_description), distance, where).joinToString(", ")
+    val spoken = listOfNotNull(stringResource(signLabel(next.sign)), distance, where).joinToString(", ")
     Surface(
         color = background,
         contentColor = foreground,
@@ -66,6 +67,27 @@ fun TurnBanner(next: NextTurn, offRoute: Boolean, modifier: Modifier = Modifier)
             }
         }
     }
+}
+
+/** What the sign means, for a screen reader: the drawing alone says nothing to it. */
+@StringRes
+private fun signLabel(sign: Sign): Int = when (sign) {
+    Sign.DEPART -> R.string.sign_depart
+    Sign.STRAIGHT -> R.string.sign_straight
+    Sign.U_TURN -> R.string.sign_u_turn
+    Sign.SHARP_LEFT -> R.string.sign_sharp_left
+    Sign.LEFT -> R.string.sign_left
+    Sign.SLIGHT_LEFT -> R.string.sign_slight_left
+    Sign.SLIGHT_RIGHT -> R.string.sign_slight_right
+    Sign.RIGHT -> R.string.sign_right
+    Sign.SHARP_RIGHT -> R.string.sign_sharp_right
+    Sign.KEEP_LEFT -> R.string.sign_keep_left
+    Sign.KEEP_RIGHT -> R.string.sign_keep_right
+    Sign.MERGE -> R.string.sign_merge
+    Sign.RAMP -> R.string.sign_ramp
+    Sign.EXIT -> R.string.sign_exit
+    Sign.ROUNDABOUT -> R.string.sign_roundabout
+    Sign.ARRIVE -> R.string.sign_arrive
 }
 
 /** An arrow turned the way the driver turns. Roundabouts and the arrival get their own shape. */

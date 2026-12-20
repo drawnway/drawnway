@@ -57,7 +57,8 @@ in it runs and is tested without a phone:
 
 The Android app in [`apps/android`](apps/android) is a first, minimal shell around that core:
 it shows the map, opens a GPX file, draws the route, follows it with the device GPS and speaks
-the prompts with the system voice.
+the prompts with the system voice. Settings let you pick the language and the vehicle shown on
+the map (car, SUV, motorcycle or arrow, in six colors).
 
 Not there yet: a route library, KML import, driving in the background, search and calculated
 routes, offline maps.

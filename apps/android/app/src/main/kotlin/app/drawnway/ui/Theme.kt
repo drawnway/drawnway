@@ -15,7 +15,6 @@ data class HudColors(
     val surface: Color,
     val onSurface: Color,
     val secondary: Color,
-    val accent: Color,
     val warning: Color,
     val onWarning: Color,
 )
@@ -60,7 +59,6 @@ private val DayHud = HudColors(
     surface = Navy,
     onSurface = Color(0xFFFFFFFF),
     secondary = Color(0xFFA3B4C6),
-    accent = Color(0xFF22C55E),
     warning = Color(0xFFFBBF24),
     onWarning = Navy,
 )

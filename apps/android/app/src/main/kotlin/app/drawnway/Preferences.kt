@@ -79,10 +79,16 @@ class PreferenceStore(context: Context) {
  * so numbers and the core follow it too. With no choice, the device language comes back.
  */
 fun Context.withLanguage(language: AppLanguage?): Context {
-    val locale = language?.let { Locale.forLanguageTag(it.tag) }
-        ?: Resources.getSystem().configuration.locales[0]
-    Locale.setDefault(locale)
     val configuration = Configuration(resources.configuration)
-    configuration.setLocale(locale)
+    if (language == null) {
+        // The whole list, so a second device language we ship still wins over English.
+        val device = Resources.getSystem().configuration.locales
+        Locale.setDefault(device[0])
+        configuration.setLocales(device)
+    } else {
+        val locale = Locale.forLanguageTag(language.tag)
+        Locale.setDefault(locale)
+        configuration.setLocale(locale)
+    }
     return createConfigurationContext(configuration)
 }

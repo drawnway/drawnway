@@ -97,17 +97,41 @@ fun MapPane(
         val source = loaded.getSourceAs<GeoJsonSource>(ROUTE_SOURCE) ?: return@LaunchedEffect
         if (line.size < 2) {
             source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-            return@LaunchedEffect
+        } else {
+            source.setGeoJson(LineString.fromLngLats(line.map { GeoPoint.fromLngLat(it.lng, it.lat) }))
         }
-        source.setGeoJson(LineString.fromLngLats(line.map { GeoPoint.fromLngLat(it.lng, it.lat) }))
+    }
+
+    // Outside a trip the whole route is in view, flat and north up. This also undoes the tilt,
+    // turn and offset of the driving camera when a trip ends.
+    val following = drive != null
+    LaunchedEffect(map, style, line, following) {
+        val ready = map ?: return@LaunchedEffect
+        if (style == null || following || line.size < 2) return@LaunchedEffect
         val bounds = LatLngBounds.Builder().includes(line.map { LatLng(it.lat, it.lng) }).build()
-        map?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, fitPadding), 600)
+        val edges = intArrayOf(fitPadding, fitPadding, fitPadding, fitPadding)
+        ready.moveCamera(
+            CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder(ready.cameraPosition).padding(0.0, 0.0, 0.0, 0.0).build(),
+            ),
+        )
+        ready.getCameraForLatLngBounds(bounds, edges, 0.0, 0.0)?.let { framed ->
+            ready.animateCamera(CameraUpdateFactory.newCameraPosition(framed), 600)
+        }
     }
 
     BoxWithConstraints(modifier) {
         val heightPx = constraints.maxHeight
-        // Padding at the top moves the camera's focus down to where the vehicle is drawn.
-        val focusPadding = (heightPx * (2 * VEHICLE_HEIGHT_FRACTION - 1)).toInt()
+        val vehiclePx = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
+        // Where the middle of the vehicle image lands, placed by the same rule as the image.
+        val vehicleCenterPx = (heightPx - vehiclePx) * VEHICLE_HEIGHT_FRACTION + vehiclePx / 2f
+        // Padding at the top moves the camera's focus down to that point.
+        val focusPadding = (2 * vehicleCenterPx - heightPx).toInt().coerceAtLeast(0)
+
+        // While following, a pan or turn by hand would slide the map from under the vehicle.
+        LaunchedEffect(map, following) {
+            map?.uiSettings?.setAllGesturesEnabled(!following)
+        }
 
         LaunchedEffect(map, drive, focusPadding) {
             val ready = map ?: return@LaunchedEffect
@@ -127,8 +151,7 @@ fun MapPane(
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
 
         if (drive != null) {
-            val sizePx = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
-            val picture = remember(shape, color, sizePx) { renderVehicle(shape, color, sizePx).asImageBitmap() }
+            val picture = remember(shape, color, vehiclePx) { renderVehicle(shape, color, vehiclePx).asImageBitmap() }
             Image(
                 bitmap = picture,
                 contentDescription = null,

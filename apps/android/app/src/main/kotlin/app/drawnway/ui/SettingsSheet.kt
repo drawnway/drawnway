@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -88,7 +89,6 @@ fun SettingsSheet(
             }
             GroupTitle(stringResource(R.string.vehicle_color))
             Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.selectableGroup().fillMaxWidth().padding(horizontal = 16.dp),
             ) {
                 for (color in VehicleColor.entries) {
@@ -96,6 +96,7 @@ fun SettingsSheet(
                         color = color,
                         selected = preferences.color == color,
                         onClick = { onChooseColor(color) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -131,14 +132,15 @@ private fun VehicleTile(
 }
 
 @Composable
-private fun ColorDot(color: VehicleColor, selected: Boolean, onClick: () -> Unit) {
+private fun ColorDot(color: VehicleColor, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val name = stringResource(color.label)
     val outline = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
+        // The row shares its width between the colors, so all six fit on a narrow screen.
+        modifier = modifier
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
             .semantics { contentDescription = name },
     ) {

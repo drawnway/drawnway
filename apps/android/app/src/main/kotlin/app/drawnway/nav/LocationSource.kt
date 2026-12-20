@@ -30,7 +30,7 @@ class LocationSource(private val context: Context) {
         }
         val request = LocationRequestCompat.Builder(1_000)
             .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
-            .setMinUpdateIntervalMillis(500)
+            .setMinUpdateIntervalMillis(1_000)
             .build()
         val created = LocationListenerCompat { location -> onFix(location) }
         return try {

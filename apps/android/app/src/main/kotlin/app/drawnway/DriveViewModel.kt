@@ -21,6 +21,7 @@ import app.drawnway.nav.Speaker
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +64,9 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(UiState(preferences = preferenceStore.read()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    /** The language the core was last told to speak. Main thread only. */
+    private var spokenTag = Locale.getDefault().toLanguageTag()
+
     private val location = LocationSource(application)
     private val speaker = Speaker(
         application,
@@ -74,7 +78,7 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch(coreDispatcher) {
             core = try {
-                Core(Locale.getDefault().toLanguageTag())
+                Core(spokenTag)
             } catch (_: CoreException) {
                 _state.update { it.copy(problem = Problem.Other) }
                 null
@@ -126,29 +130,21 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun start() {
+        // A second tap, or the permission answer after a tap, must not start a second trip.
+        if (_state.value.phase == Phase.Driving) return
         val listening = location.start { fix -> onCore { location(fix.toCoreFix(), now()) } }
         if (!listening) {
             _state.update { it.copy(problem = Problem.NoLocation) }
             return
         }
         _state.update { it.copy(phase = Phase.Driving, drive = null, problem = null) }
-        onCore {
-            try {
-                startTrip(now())
-            } catch (_: CoreException) {
-                null
-            }
-        }
+        onCore { startTrip(now()) }
     }
 
     fun stop() {
         location.stop()
         _state.update { it.copy(phase = Phase.Ready, drive = null) }
         onCore { stopTrip(now()) }
-    }
-
-    fun dismissRoute() {
-        _state.update { UiState(voiceMissing = it.voiceMissing, preferences = it.preferences) }
     }
 
     fun chooseShape(shape: VehicleShape) = save { it.copy(shape = shape) }
@@ -161,7 +157,18 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun chooseLanguage(language: AppLanguage?) {
         save { it.copy(language = language) }
-        val tag = language?.tag ?: Resources.getSystem().configuration.locales[0].toLanguageTag()
+        syncLanguage()
+    }
+
+    /**
+     * Makes the core speak the language the screen shows. Called when the activity is created,
+     * which is also what happens when the device language changes while the app is open.
+     */
+    fun syncLanguage() {
+        val tag = _state.value.preferences.language?.tag
+            ?: Resources.getSystem().configuration.locales[0].toLanguageTag()
+        if (tag == spokenTag) return
+        spokenTag = tag
         _state.update { it.copy(voiceMissing = false) }
         onCore { setLanguage(coreLanguage(tag), now()) }
     }
@@ -174,8 +181,16 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun onCore(call: Core.() -> Update?) {
         viewModelScope.launch(coreDispatcher) {
-            val update = core?.call() ?: return@launch
-            apply(update)
+            val update = try {
+                core?.call()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A failure in the core must not take the app down in the middle of a drive.
+                _state.update { it.copy(problem = Problem.Other) }
+                null
+            }
+            update?.let { apply(it) }
         }
     }
 
@@ -186,13 +201,15 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
                 is CoreEffect.StopSpeaking -> speaker.stop()
             }
         }
+        // An update that was queued before the driver stopped belongs to a trip that is over.
+        if (_state.value.phase != Phase.Driving) return
         val arrived = CoreEvent.ARRIVED in update.events
         if (arrived) withContext(Dispatchers.Main) { location.stop() }
         _state.update { current ->
             when {
+                current.phase != Phase.Driving -> current
                 arrived -> current.copy(phase = Phase.Arrived, drive = null)
-                current.phase == Phase.Driving -> current.copy(drive = update.drive)
-                else -> current
+                else -> current.copy(drive = update.drive)
             }
         }
     }

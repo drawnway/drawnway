@@ -32,13 +32,19 @@ class Speaker(
     private var failed = false
     private var waiting: Triple<ULong, String, String>? = null
 
+    /** The utterance that holds audio focus now. */
+    @Volatile
+    private var playing: String? = null
+
     private val engine: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
+        val started = status == TextToSpeech.SUCCESS
+        // The listener goes in before anyone can speak, or the first utterance ends unheard.
+        if (started) configure()
         val next = synchronized(lock) {
-            ready = status == TextToSpeech.SUCCESS
-            failed = !ready
+            ready = started
+            failed = !started
             waiting.also { waiting = null }
         }
-        if (ready) configure()
         next?.let { (id, text, tag) -> speak(id, text, tag) }
     }
 
@@ -53,14 +59,23 @@ class Speaker(
             override fun onError(utteranceId: String) = finish(utteranceId, false)
 
             // The core asked for the stop, so it is not waiting for an answer.
-            override fun onStop(utteranceId: String, interrupted: Boolean) {
-                audio.abandonAudioFocusRequest(focus)
-            }
+            override fun onStop(utteranceId: String, interrupted: Boolean) = release(utteranceId)
         })
     }
 
+    /**
+     * Gives audio focus back, unless a newer utterance took it: the end of an interrupted
+     * prompt arrives after the next one started.
+     */
+    private fun release(utteranceId: String) {
+        if (playing == utteranceId) {
+            playing = null
+            audio.abandonAudioFocusRequest(focus)
+        }
+    }
+
     private fun finish(utteranceId: String, succeeded: Boolean) {
-        audio.abandonAudioFocusRequest(focus)
+        release(utteranceId)
         utteranceId.toULongOrNull()?.let { onFinished(it, succeeded) }
     }
 
@@ -84,10 +99,12 @@ class Speaker(
             onFinished(id, false)
             return
         }
+        val utterance = id.toString()
+        playing = utterance
         audio.requestAudioFocus(focus)
-        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id.toString())
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance)
         if (result != TextToSpeech.SUCCESS) {
-            audio.abandonAudioFocusRequest(focus)
+            release(utterance)
             onFinished(id, false)
         }
     }
@@ -95,6 +112,7 @@ class Speaker(
     /** Stops the current utterance. The id is unused: only one utterance plays at a time. */
     fun stop() {
         if (synchronized(lock) { ready }) engine.stop()
+        playing?.let(::release)
     }
 
     fun close() {

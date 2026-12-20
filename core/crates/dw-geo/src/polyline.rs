@@ -130,20 +130,25 @@ impl Polyline {
     /// The closest point of the whole line to `position`. On a tie the earliest one wins.
     #[must_use]
     pub fn project(&self, position: LatLng) -> Projection {
-        let mut best: Option<Projection> = None;
+        // Compared on the flat plane: the great-circle distance is worked out once, for the
+        // winner, and not for every segment of a long line.
+        let mut best: Option<(Segment, f64, f64)> = None;
         for segment in self.segments() {
-            let candidate = segment.project(position);
-            if best.is_none_or(|b| candidate.lateral < b.lateral) {
-                best = Some(candidate);
+            let (t, distance_squared) = segment.nearest(position);
+            if best.is_none_or(|(_, _, closest)| distance_squared < closest) {
+                best = Some((segment, t, distance_squared));
             }
         }
         // A line always has a segment, so the fallback is never used.
-        best.unwrap_or_else(|| Projection {
-            along: self.length(),
-            point: self.last,
-            lateral: position.distance_to(self.last),
-            segment: 0,
-        })
+        best.map_or_else(
+            || Projection {
+                along: self.length(),
+                point: self.last,
+                lateral: position.distance_to(self.last),
+                segment: 0,
+            },
+            |(segment, t, _)| segment.at(t, position),
+        )
     }
 
     /// The closest point of one segment to `position`, or `None` for an unknown segment.
@@ -260,10 +265,18 @@ impl Segment {
     /// Projects on a flat plane local to the segment: one degree of longitude is scaled by the
     /// cosine of the latitude. The error is negligible at the length of a road segment.
     pub(crate) fn project(&self, position: LatLng) -> Projection {
+        let (t, _) = self.nearest(position);
+        self.at(t, position)
+    }
+
+    /// How far along the segment its closest point to `position` is (`0.0..=1.0`), and the
+    /// squared distance to it in degrees on the local plane. The squared distance only orders
+    /// candidates; it is not a length.
+    pub(crate) fn nearest(&self, position: LatLng) -> (f64, f64) {
         let scale = self.a.lat().to_radians().cos();
-        let bx = (self.b.lng() - self.a.lng()) * scale;
+        let bx = self.a.lng_to(self.b) * scale;
         let by = self.b.lat() - self.a.lat();
-        let px = (position.lng() - self.a.lng()) * scale;
+        let px = self.a.lng_to(position) * scale;
         let py = position.lat() - self.a.lat();
         let length_squared = bx * bx + by * by;
         let t = if length_squared > 0.0 {
@@ -271,6 +284,12 @@ impl Segment {
         } else {
             0.0
         };
+        let (dx, dy) = (px - bx * t, py - by * t);
+        (t, dx * dx + dy * dy)
+    }
+
+    /// The projection for a known fraction along the segment.
+    fn at(&self, t: f64, position: LatLng) -> Projection {
         let point = self.a.lerp(self.b, t);
         Projection {
             along: Meters::new(self.start + (self.end - self.start) * t),

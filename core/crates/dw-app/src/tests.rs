@@ -277,12 +277,9 @@ fn a_prompt_that_waited_too_long_is_never_said() {
         },
         0,
     );
-    // "Far" starts playing and never ends in this drive; "prepare" waits behind it.
-    drive.along(route.line(), 990.0, 1_720.0, 0);
-    assert_eq!(
-        drive.spoken,
-        vec!["In 1 kilometer, turn left onto Main Street"]
-    );
+    // "Far" starts playing and is still playing when "prepare" comes, which waits behind it.
+    drive.along(route.line(), 1_390.0, 1_720.0, 0);
+    assert_eq!(drive.spoken.len(), 1, "{:?}", drive.spoken);
     let (speaking, _) = drive.playing.unwrap();
     drive.send(
         Input::EffectResult {

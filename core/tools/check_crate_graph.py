@@ -17,7 +17,6 @@ ALLOWED: dict[str, set[str]] = {
     # The composition root: it adapts every core type to the foreign interface.
     "dw-ffi": {"dw-app", "dw-geo", "dw-nav", "dw-route", "dw-voice"},
     "uniffi-bindgen": set(),
-    "dw-sim": {"dw-app", "dw-geo", "dw-route"},
 }
 
 
@@ -27,6 +26,7 @@ def main() -> int:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=120,
     ).stdout
     packages = json.loads(raw)["packages"]

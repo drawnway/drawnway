@@ -274,6 +274,36 @@ fn driving_the_route_backwards_is_reported_once() {
 }
 
 #[test]
+fn the_early_cue_is_given_at_motorway_speed() {
+    let speed_mps = 30.0;
+    let path = line(&[(5_000.0, 0.0), (0.0, 500.0)]);
+    let route = route(
+        path.clone(),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (5_000.0, ManeuverKind::Turn),
+            (5_500.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let mut drive = Vec::new();
+    let (mut along, mut time_ms) = (0.0, 0);
+    while along <= 4_900.0 {
+        drive.push(Fix {
+            speed: Some(Kph::from_meters_per_second(speed_mps)),
+            ..fix_at(&path, along, time_ms)
+        });
+        along += speed_mps;
+        time_ms += 1_000;
+    }
+    let said = announced(&run_all(&mut trip, &drive));
+    let stages: Vec<Stage> = said.iter().map(|&(_, stage, _)| stage).collect();
+    assert_eq!(stages, vec![Stage::Far, Stage::Prepare, Stage::Now]);
+    // "Prepare" is 600 m out at this speed, so the early cue is 1.5 km out.
+    assert!((said[0].2 - 1_500.0).abs() <= speed_mps + 1.0, "{said:?}");
+}
+
+#[test]
 fn each_stage_is_announced_once_and_in_order() {
     let route = route(
         line(&[(2_000.0, 0.0), (0.0, 500.0)]),

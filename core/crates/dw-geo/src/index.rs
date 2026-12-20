@@ -8,14 +8,20 @@ const CELL_DEGREES: f64 = 0.002;
 const METERS_PER_DEGREE: f64 = 111_195.0;
 /// Above this many cells a query scans the whole line instead of the grid.
 const MAX_QUERY_CELLS: i64 = 4_096;
-/// Cap on samples per segment while building, for a segment that spans the globe.
+/// Cap on samples per segment while building, for a segment that spans half the globe.
 const MAX_SAMPLES: usize = 400_000;
+/// Cap on the entries of the whole grid, about 16 MiB of segment ids. A real road line of a
+/// million points stays far below it; a line drawn to exhaust memory does not.
+const MAX_ENTRIES: usize = 4_000_000;
 
 /// A grid over the segments of one line, to find the segments near a position without scanning
-/// the whole line. Lines that cross the antimeridian are not indexed across it.
+/// the whole line. A line too sprawling for the grid is scanned instead, so the memory used is
+/// bounded whatever the file holds.
 #[derive(Debug, Clone, Default)]
 pub struct SegmentIndex {
     cells: HashMap<(i32, i32), Vec<u32>>,
+    /// The grid was given up while building: every query scans the line.
+    scan_only: bool,
 }
 
 impl SegmentIndex {
@@ -23,22 +29,33 @@ impl SegmentIndex {
     #[must_use]
     pub fn build(line: &Polyline) -> Self {
         let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        let mut entries = 0_usize;
         for segment in line.segments() {
             // Samples half a cell apart: every cell the segment crosses is sampled or touches a
             // sampled cell, and queries look one cell beyond their radius.
             let span = (segment.b.lat() - segment.a.lat())
                 .abs()
-                .max((segment.b.lng() - segment.a.lng()).abs());
+                .max(segment.a.lng_to(segment.b).abs());
             let samples = sample_count(span);
             for step in 0..=samples {
                 let point = segment.a.lerp(segment.b, fraction(step, samples));
                 let ids = cells.entry(cell_of(point.lat(), point.lng())).or_default();
                 if ids.last() != Some(&segment.index) {
                     ids.push(segment.index);
+                    entries += 1;
                 }
             }
+            if entries > MAX_ENTRIES {
+                return Self {
+                    cells: HashMap::new(),
+                    scan_only: true,
+                };
+            }
         }
-        Self { cells }
+        Self {
+            cells,
+            scan_only: false,
+        }
     }
 
     /// Projections of `position` on every segment of `line` within `radius`, ordered along the
@@ -49,8 +66,20 @@ impl SegmentIndex {
         if !radius_m.is_finite() || radius_m < 0.0 {
             return Vec::new();
         }
+        let keep = |projection: &Projection| projection.lateral.get() <= radius_m;
+        let scan = || -> Vec<Projection> {
+            line.segments()
+                .map(|s| s.project(position))
+                .filter(keep)
+                .collect()
+        };
         let d_lat = radius_m / METERS_PER_DEGREE;
         let d_lng = d_lat / position.lat().to_radians().cos().max(0.01);
+        // The grid does not wrap: a query that reaches the antimeridian scans the line.
+        let reaches_edge = position.lng() - d_lng < -180.0 || position.lng() + d_lng > 180.0;
+        if self.scan_only || reaches_edge {
+            return scan();
+        }
         let (lat_min, lng_min) = cell_of(position.lat() - d_lat, position.lng() - d_lng);
         let (lat_max, lng_max) = cell_of(position.lat() + d_lat, position.lng() + d_lng);
         let (lat_min, lat_max) = (lat_min.saturating_sub(1), lat_max.saturating_add(1));
@@ -58,13 +87,8 @@ impl SegmentIndex {
 
         let cell_count = (i64::from(lat_max) - i64::from(lat_min) + 1)
             * (i64::from(lng_max) - i64::from(lng_min) + 1);
-        let keep = |projection: &Projection| projection.lateral.get() <= radius_m;
         if cell_count > MAX_QUERY_CELLS {
-            return line
-                .segments()
-                .map(|s| s.project(position))
-                .filter(keep)
-                .collect();
+            return scan();
         }
 
         let mut ids: Vec<u32> = (lat_min..=lat_max)
@@ -179,6 +203,42 @@ mod tests {
                 .within(&line, p(5.0, 5.0), Meters::new(5_000_000.0))
                 .len(),
             1
+        );
+    }
+
+    #[test]
+    fn a_line_across_the_antimeridian_is_matched_on_both_sides() {
+        let line = Polyline::new(vec![p(0.0, 179.99), p(0.0, -179.99)]).unwrap();
+        let index = SegmentIndex::build(&line);
+        // 20 km of line, not a trip around the globe.
+        assert!(line.length().get() < 3_000.0, "{:?}", line.length());
+        for lng in [179.995, -179.995, 180.0] {
+            let hits = index.within(&line, p(0.0001, lng), Meters::new(50.0));
+            assert_eq!(hits.len(), 1, "at {lng}");
+        }
+    }
+
+    #[test]
+    fn a_line_made_to_exhaust_memory_is_scanned_instead_of_indexed() {
+        // A zigzag between two far corners: each segment crosses tens of thousands of cells.
+        let points: Vec<LatLng> = (0..400)
+            .map(|i| {
+                let offset = f64::from(i) * 0.0001;
+                if i % 2 == 0 {
+                    p(-60.0 + offset, -120.0)
+                } else {
+                    p(60.0 - offset, 59.0)
+                }
+            })
+            .collect();
+        let line = Polyline::new(points).unwrap();
+        let index = SegmentIndex::build(&line);
+        assert!(index.scan_only);
+        assert!(index.cells.is_empty());
+        let position = p(-60.0, -120.0);
+        assert_eq!(
+            index.within(&line, position, Meters::new(100.0)),
+            brute_force(&line, position, Meters::new(100.0))
         );
     }
 

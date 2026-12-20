@@ -19,6 +19,8 @@ pub enum RouteError {
     },
     #[error("file holds no line with at least two distinct points")]
     NoLine,
+    #[error("line is longer than {limit_km} km")]
+    TooLong { limit_km: u32 },
     #[error("maneuver {index} is out of order or beyond the end of the line")]
     ManeuverOutOfOrder { index: usize },
     #[error("attribute ranges must be ordered, non-empty and must not overlap (range {index})")]

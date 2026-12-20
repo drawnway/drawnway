@@ -11,6 +11,12 @@ pub struct NavEngine {
     config: NavConfig,
 }
 
+/// The early cue is skipped when "prepare" would follow within this many times its distance.
+const FAR_GAP: f64 = 2.0;
+/// At motorway speed "prepare" comes earlier than the fixed early distance, so the early cue
+/// reaches out to this many times the "prepare" distance. Without it the window is empty.
+const FAR_REACH: f64 = 2.5;
+
 impl NavEngine {
     #[must_use]
     pub fn new(config: NavConfig) -> Self {
@@ -252,7 +258,9 @@ impl NavEngine {
             Stage::Now
         } else if distance <= prepare_at {
             Stage::Prepare
-        } else if distance <= self.config.far_m && distance >= 2.0 * prepare_at {
+        } else if distance <= self.config.far_m.max(FAR_REACH * prepare_at)
+            && distance >= FAR_GAP * prepare_at
+        {
             Stage::Far
         } else {
             return;

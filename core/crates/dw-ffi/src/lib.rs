@@ -207,7 +207,9 @@ impl Core {
                 .map(|&point| point.into())
                 .collect(),
         };
-        self.lock().route = Some(Arc::new(route));
+        // The previous route can be large: it is freed after the lock is released.
+        let previous = self.lock().route.replace(Arc::new(route));
+        drop(previous);
         Ok(info)
     }
 

@@ -1,0 +1,39 @@
+distance-meters = { $n } metros
+distance-kilometers = { $n ->
+    [one] { $n } kilómetro
+   *[other] { $n } kilómetros
+}
+distance-kilometers-decimal = { $n } kilómetros
+
+announce-ahead = en { $distance }, { $action }
+announce-ahead-onto = en { $distance }, { $action } hacia { $street }
+announce-now = { $action }
+announce-now-onto = { $action } hacia { $street }
+
+action-continue = continúe recto
+action-u-turn = haga un cambio de sentido
+action-sharp-left = gire cerradamente a la izquierda
+action-left = gire a la izquierda
+action-slight-left = gire ligeramente a la izquierda
+action-slight-right = gire ligeramente a la derecha
+action-right = gire a la derecha
+action-sharp-right = gire cerradamente a la derecha
+action-keep-left = manténgase a la izquierda
+action-keep-right = manténgase a la derecha
+action-merge = incorpórese a la vía
+action-take-ramp = tome el acceso
+action-take-exit = tome la salida
+action-enter-roundabout = entre en la rotonda
+action-roundabout = { $exit ->
+    [1] en la rotonda, tome la primera salida
+    [2] en la rotonda, tome la segunda salida
+    [3] en la rotonda, tome la tercera salida
+    [4] en la rotonda, tome la cuarta salida
+   *[other] en la rotonda, tome la salida { $exit }
+}
+action-arrive = llegará a su destino
+
+status-arrived = ha llegado a su destino
+status-off-route = ha salido de la ruta
+status-back-on-route = ha vuelto a la ruta
+status-wrong-way = está recorriendo la ruta en sentido contrario

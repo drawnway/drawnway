@@ -1,0 +1,19 @@
+//! Spoken prompts.
+//!
+//! Two steps, kept apart on purpose. First a typed fact becomes a [`Prompt`]: what to say, with
+//! no words in it. Then a [`Catalog`] renders the prompt in a language. All grammar lives in
+//! the Fluent files under `locales/`, so a translation needs no code change.
+
+mod catalog;
+mod distance;
+mod error;
+mod locale;
+mod prompt;
+
+pub use catalog::Catalog;
+pub use distance::SpokenDistance;
+pub use error::VoiceError;
+pub use locale::Locale;
+pub use prompt::{
+    Action, Cue, Priority, Prompt, Status, Verbosity, maneuver_prompt, status_prompt,
+};

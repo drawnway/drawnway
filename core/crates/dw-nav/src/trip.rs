@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dw_geo::{Bearing, Kph, LatLng, Meters};
 use dw_route::Route;
 
-use crate::{Fix, RouteKind};
+use crate::{Fix, RouteKind, Stage};
 
 /// How much the position along the route can be trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -59,6 +59,8 @@ pub struct Trip {
     pub(crate) wrong_way_reported: bool,
     pub(crate) progress_m: f64,
     pub(crate) arrived: bool,
+    /// The last stage announced, and for which maneuver.
+    pub(crate) announced: Option<(usize, Stage)>,
 }
 
 impl Trip {
@@ -76,6 +78,7 @@ impl Trip {
             wrong_way_reported: false,
             progress_m: 0.0,
             arrived: false,
+            announced: None,
         }
     }
 

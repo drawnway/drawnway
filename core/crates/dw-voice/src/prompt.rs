@@ -1,0 +1,264 @@
+use dw_geo::Meters;
+use dw_route::{Maneuver, ManeuverKind, Modifier};
+
+use crate::SpokenDistance;
+
+/// How much the app talks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Verbosity {
+    #[default]
+    Full,
+    /// No early notices and no street names.
+    Less,
+    /// No navigation prompts at all; alerts are still spoken.
+    AlertsOnly,
+    Mute,
+}
+
+/// When a maneuver is being announced.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Cue {
+    /// An early notice, with the distance left.
+    Far(Meters),
+    /// Time to get ready, with the distance left.
+    Prepare(Meters),
+    Now,
+}
+
+/// What the driver is told to do. One per sentence in the language files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Action {
+    Continue,
+    UTurn,
+    SharpLeft,
+    Left,
+    SlightLeft,
+    SlightRight,
+    Right,
+    SharpRight,
+    KeepLeft,
+    KeepRight,
+    Merge,
+    TakeRamp,
+    TakeExit,
+    EnterRoundabout,
+    Roundabout { exit: u8 },
+    Arrive,
+}
+
+/// Things said about the trip that are not a maneuver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Status {
+    Arrived,
+    OffRoute,
+    BackOnRoute,
+    WrongWay,
+}
+
+/// How urgent a prompt is, for the queue that plays them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Priority {
+    Low,
+    Normal,
+    High,
+}
+
+/// Something to say, with no words in it yet.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Prompt {
+    Maneuver {
+        action: Action,
+        /// Absent when the maneuver is now.
+        distance: Option<SpokenDistance>,
+        street: Option<String>,
+    },
+    Status(Status),
+}
+
+impl Prompt {
+    #[must_use]
+    pub fn priority(&self) -> Priority {
+        match self {
+            Self::Maneuver { distance: None, .. }
+            | Self::Status(Status::OffRoute | Status::WrongWay) => Priority::High,
+            Self::Maneuver { .. } | Self::Status(Status::Arrived | Status::BackOnRoute) => {
+                Priority::Normal
+            }
+        }
+    }
+}
+
+/// The prompt for a maneuver, or nothing when it should not be spoken.
+#[must_use]
+pub fn maneuver_prompt(maneuver: &Maneuver, cue: Cue, verbosity: Verbosity) -> Option<Prompt> {
+    let with_names = match verbosity {
+        Verbosity::Full => true,
+        Verbosity::Less => false,
+        Verbosity::AlertsOnly | Verbosity::Mute => return None,
+    };
+    let distance = match cue {
+        Cue::Far(_) if !with_names => return None,
+        Cue::Far(left) | Cue::Prepare(left) => Some(SpokenDistance::round(left)),
+        Cue::Now => None,
+    };
+    let action = action_for(maneuver)?;
+    if action == Action::Arrive && distance.is_none() {
+        // Arrival itself is a status, said when it happens.
+        return None;
+    }
+    let street = maneuver
+        .street
+        .as_ref()
+        .filter(|_| with_names && action != Action::Arrive)
+        .and_then(|street| street.name.clone().or_else(|| street.reference.clone()));
+    Some(Prompt::Maneuver {
+        action,
+        distance,
+        street,
+    })
+}
+
+/// The prompt for a status, or nothing when navigation prompts are off.
+#[must_use]
+pub fn status_prompt(status: Status, verbosity: Verbosity) -> Option<Prompt> {
+    match verbosity {
+        Verbosity::Full | Verbosity::Less => Some(Prompt::Status(status)),
+        Verbosity::AlertsOnly | Verbosity::Mute => None,
+    }
+}
+
+fn action_for(maneuver: &Maneuver) -> Option<Action> {
+    let action = match maneuver.kind {
+        ManeuverKind::Depart => return None,
+        ManeuverKind::Continue => Action::Continue,
+        ManeuverKind::Turn => match maneuver.modifier {
+            Some(Modifier::UTurn) => Action::UTurn,
+            Some(Modifier::SharpLeft) => Action::SharpLeft,
+            Some(Modifier::Left) => Action::Left,
+            Some(Modifier::SlightLeft) => Action::SlightLeft,
+            Some(Modifier::SlightRight) => Action::SlightRight,
+            Some(Modifier::Right) => Action::Right,
+            Some(Modifier::SharpRight) => Action::SharpRight,
+            Some(Modifier::Straight) | None => Action::Continue,
+        },
+        ManeuverKind::Fork => match maneuver.modifier {
+            Some(Modifier::SharpLeft | Modifier::Left | Modifier::SlightLeft) => Action::KeepLeft,
+            Some(Modifier::SharpRight | Modifier::Right | Modifier::SlightRight) => {
+                Action::KeepRight
+            }
+            Some(Modifier::UTurn | Modifier::Straight) | None => Action::Continue,
+        },
+        ManeuverKind::Merge => Action::Merge,
+        ManeuverKind::OnRamp => Action::TakeRamp,
+        ManeuverKind::OffRamp => Action::TakeExit,
+        ManeuverKind::Roundabout { exit: 0 } => Action::EnterRoundabout,
+        ManeuverKind::Roundabout { exit } => Action::Roundabout { exit },
+        ManeuverKind::Arrive => Action::Arrive,
+    };
+    Some(action)
+}
+
+#[cfg(test)]
+mod tests {
+    use dw_route::StreetName;
+
+    use super::*;
+
+    fn maneuver(kind: ManeuverKind, modifier: Option<Modifier>, street: Option<&str>) -> Maneuver {
+        let street = street.map(|name| StreetName {
+            name: Some(name.to_owned()),
+            reference: None,
+        });
+        Maneuver {
+            at: Meters::new(500.0),
+            kind,
+            modifier,
+            street,
+        }
+    }
+
+    #[test]
+    fn a_turn_ahead_carries_a_rounded_distance_and_the_street() {
+        let turn = maneuver(
+            ManeuverKind::Turn,
+            Some(Modifier::Left),
+            Some("Main Street"),
+        );
+        let prompt = maneuver_prompt(&turn, Cue::Prepare(Meters::new(289.0)), Verbosity::Full);
+        assert_eq!(
+            prompt,
+            Some(Prompt::Maneuver {
+                action: Action::Left,
+                distance: Some(SpokenDistance::Meters(300)),
+                street: Some("Main Street".to_owned()),
+            })
+        );
+        assert_eq!(prompt.map(|p| p.priority()), Some(Priority::Normal));
+    }
+
+    #[test]
+    fn less_talk_drops_early_notices_and_street_names() {
+        let turn = maneuver(
+            ManeuverKind::Turn,
+            Some(Modifier::Right),
+            Some("Main Street"),
+        );
+        assert_eq!(
+            maneuver_prompt(&turn, Cue::Far(Meters::new(1_000.0)), Verbosity::Less),
+            None
+        );
+        let now = maneuver_prompt(&turn, Cue::Now, Verbosity::Less);
+        assert_eq!(
+            now,
+            Some(Prompt::Maneuver {
+                action: Action::Right,
+                distance: None,
+                street: None
+            })
+        );
+        assert_eq!(now.map(|p| p.priority()), Some(Priority::High));
+    }
+
+    #[test]
+    fn quiet_modes_say_nothing_about_navigation() {
+        let turn = maneuver(ManeuverKind::Turn, Some(Modifier::Left), None);
+        for verbosity in [Verbosity::AlertsOnly, Verbosity::Mute] {
+            assert_eq!(maneuver_prompt(&turn, Cue::Now, verbosity), None);
+            assert_eq!(status_prompt(Status::OffRoute, verbosity), None);
+        }
+        assert_eq!(
+            status_prompt(Status::Arrived, Verbosity::Less),
+            Some(Prompt::Status(Status::Arrived))
+        );
+    }
+
+    #[test]
+    fn departures_and_the_moment_of_arrival_are_not_maneuver_prompts() {
+        let depart = maneuver(ManeuverKind::Depart, None, None);
+        assert_eq!(maneuver_prompt(&depart, Cue::Now, Verbosity::Full), None);
+        let arrive = maneuver(ManeuverKind::Arrive, None, Some("Main Street"));
+        assert_eq!(maneuver_prompt(&arrive, Cue::Now, Verbosity::Full), None);
+        assert_eq!(
+            maneuver_prompt(&arrive, Cue::Prepare(Meters::new(300.0)), Verbosity::Full),
+            Some(Prompt::Maneuver {
+                action: Action::Arrive,
+                distance: Some(SpokenDistance::Meters(300)),
+                street: None,
+            })
+        );
+    }
+
+    #[test]
+    fn forks_and_roundabouts_map_to_their_own_actions() {
+        let fork = maneuver(ManeuverKind::Fork, Some(Modifier::SlightRight), None);
+        let roundabout = maneuver(ManeuverKind::Roundabout { exit: 2 }, None, None);
+        let unknown = maneuver(ManeuverKind::Roundabout { exit: 0 }, None, None);
+        let action = |m: &Maneuver| match maneuver_prompt(m, Cue::Now, Verbosity::Full) {
+            Some(Prompt::Maneuver { action, .. }) => Some(action),
+            _ => None,
+        };
+        assert_eq!(action(&fork), Some(Action::KeepRight));
+        assert_eq!(action(&roundabout), Some(Action::Roundabout { exit: 2 }));
+        assert_eq!(action(&unknown), Some(Action::EnterRoundabout));
+    }
+}

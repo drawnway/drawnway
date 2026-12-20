@@ -1,0 +1,22 @@
+[package]
+name = "dw-voice"
+description = "Spoken prompts: what to say for a maneuver, in each language"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+dw-geo.workspace = true
+dw-route.workspace = true
+fluent-bundle.workspace = true
+thiserror.workspace = true
+unic-langid.workspace = true
+
+[dev-dependencies]
+fluent-syntax.workspace = true
+
+[lints]
+workspace = true

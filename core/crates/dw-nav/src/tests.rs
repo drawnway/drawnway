@@ -5,7 +5,7 @@ use std::sync::Arc;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline};
 use dw_route::{Maneuver, ManeuverKind, Route, SegmentTable};
 
-use crate::{Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Trip};
+use crate::{Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
 
 const SPEED_MPS: f64 = 10.0;
 
@@ -58,13 +58,34 @@ fn fixes(path: &Polyline, from: f64, to: f64, start_ms: u64) -> Vec<Fix> {
     out
 }
 
-fn run(trip: &mut Trip, fixes: &[Fix]) -> Vec<NavEvent> {
+fn run_all(trip: &mut Trip, fixes: &[Fix]) -> Vec<NavEvent> {
     let engine = NavEngine::new(NavConfig::default());
     let mut events = Vec::new();
     for fix in fixes {
         engine.update(trip, fix, &mut events);
     }
     events
+}
+
+/// Everything that happened except announcements, which have their own tests.
+fn run(trip: &mut Trip, fixes: &[Fix]) -> Vec<NavEvent> {
+    let mut events = run_all(trip, fixes);
+    events.retain(|event| !matches!(event, NavEvent::Announce { .. }));
+    events
+}
+
+fn announced(events: &[NavEvent]) -> Vec<(usize, Stage, f64)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            NavEvent::Announce {
+                maneuver,
+                stage,
+                distance,
+            } => Some((*maneuver, *stage, distance.get())),
+            _ => None,
+        })
+        .collect()
 }
 
 fn l_route() -> Arc<Route> {
@@ -91,6 +112,7 @@ fn a_clean_drive_passes_each_maneuver_once_and_arrives() {
         assert!(along >= last_along - 0.01, "position went backwards");
         last_along = along;
     }
+    events.retain(|event| !matches!(event, NavEvent::Announce { .. }));
     assert_eq!(
         events,
         vec![
@@ -249,6 +271,59 @@ fn driving_the_route_backwards_is_reported_once() {
     // The second leg of `backward` runs the route from its end to its start.
     let events = run(&mut trip, &fixes(&backward, 2_500.0, 2_800.0, 0));
     assert_eq!(events, vec![NavEvent::WrongWay]);
+}
+
+#[test]
+fn each_stage_is_announced_once_and_in_order() {
+    let route = route(
+        line(&[(2_000.0, 0.0), (0.0, 500.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (2_000.0, ManeuverKind::Turn),
+            (2_500.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let said = announced(&run_all(&mut trip, &fixes(route.line(), 0.0, 2_500.0, 0)));
+    let stages: Vec<(usize, Stage)> = said.iter().map(|&(m, stage, _)| (m, stage)).collect();
+    assert_eq!(
+        stages,
+        vec![
+            (1, Stage::Far),
+            (1, Stage::Prepare),
+            (1, Stage::Now),
+            (2, Stage::Prepare),
+            (2, Stage::Now)
+        ]
+    );
+    assert!((said[0].2 - 1_000.0).abs() <= SPEED_MPS + 1.0, "{said:?}");
+    assert!((said[1].2 - 300.0).abs() <= SPEED_MPS + 1.0, "{said:?}");
+    assert!((said[2].2 - 50.0).abs() <= SPEED_MPS + 1.0, "{said:?}");
+}
+
+#[test]
+fn joining_close_to_a_maneuver_skips_the_earlier_stages() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let said = announced(&run_all(&mut trip, &fixes(route.line(), 470.0, 520.0, 0)));
+    assert_eq!(
+        said.first().map(|&(m, stage, _)| (m, stage)),
+        Some((1, Stage::Now))
+    );
+    assert!(
+        !said
+            .iter()
+            .any(|&(m, stage, _)| m == 1 && stage != Stage::Now)
+    );
+}
+
+#[test]
+fn nothing_is_announced_off_the_route() {
+    let route = route(line(&[(2_000.0, 0.0)]), &[(1_000.0, ManeuverKind::Turn)]);
+    let beside = line(&[(0.0, 200.0), (2_000.0, 0.0)]);
+    let mut trip = Trip::new(route, RouteKind::Drawn);
+    let events = run_all(&mut trip, &fixes(&beside, 200.0, 1_500.0, 0));
+    assert_eq!(announced(&events), vec![]);
 }
 
 #[test]

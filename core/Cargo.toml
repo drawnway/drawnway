@@ -12,10 +12,15 @@ publish = false
 
 [workspace.dependencies]
 dw-geo = { path = "crates/dw-geo" }
+dw-nav = { path = "crates/dw-nav" }
 dw-route = { path = "crates/dw-route" }
+dw-voice = { path = "crates/dw-voice" }
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
 proptest = "1"
 roxmltree = "0.21"
 thiserror = "2"
+unic-langid = "0.9"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

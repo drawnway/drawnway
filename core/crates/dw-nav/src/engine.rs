@@ -1,8 +1,9 @@
 use dw_geo::{Kph, Meters, Projection};
+use dw_route::ManeuverKind;
 
 use crate::matcher::{Expected, Match, match_fix};
 use crate::trip::PendingJump;
-use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, Trip};
+use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, Stage, Trip};
 
 /// Advances a trip one fix at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -204,6 +205,9 @@ impl NavEngine {
             trip.progress_m += moved;
         }
         self.watch_direction(trip, fix, moved, jumped, speed_mps, events);
+        if trip.deviation == Deviation::OnRoute {
+            self.announce(trip, along, next_maneuver, speed_mps, events);
+        }
 
         trip.cursor = Some(Cursor {
             along: projection.along,
@@ -219,6 +223,50 @@ impl NavEngine {
         if on_route && along >= length - self.config.arrival_m && trip.progress_m >= required {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
+        }
+    }
+
+    /// Announces the next maneuver when a stage it has not reached yet is due. A stage that
+    /// was skipped, because the driver joined the route close to the maneuver, is never said.
+    fn announce(
+        &self,
+        trip: &mut Trip,
+        along: f64,
+        next_maneuver: usize,
+        speed_mps: f64,
+        events: &mut Vec<NavEvent>,
+    ) {
+        let Some(maneuver) = trip.route.maneuvers().get(next_maneuver) else {
+            return;
+        };
+        if maneuver.kind == ManeuverKind::Depart {
+            return;
+        }
+        let distance = (maneuver.at.get() - along).max(0.0);
+        let now_at = self.config.now_m.max(self.config.now_seconds * speed_mps);
+        let prepare_at = self
+            .config
+            .prepare_m
+            .max(self.config.prepare_seconds * speed_mps);
+        let stage = if distance <= now_at {
+            Stage::Now
+        } else if distance <= prepare_at {
+            Stage::Prepare
+        } else if distance <= self.config.far_m && distance >= 2.0 * prepare_at {
+            Stage::Far
+        } else {
+            return;
+        };
+        let already = trip
+            .announced
+            .is_some_and(|(index, last)| index == next_maneuver && last >= stage);
+        if !already {
+            trip.announced = Some((next_maneuver, stage));
+            events.push(NavEvent::Announce {
+                maneuver: next_maneuver,
+                stage,
+                distance: Meters::new(distance),
+            });
         }
     }
 

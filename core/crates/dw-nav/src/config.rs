@@ -44,6 +44,14 @@ pub struct NavConfig {
     /// Travelling backwards along the route for this long is reported.
     pub wrong_way_after_ms: u64,
     pub wrong_way_min_speed_mps: f64,
+    /// A maneuver is announced early at this distance, when the stretch is long enough.
+    pub far_m: f64,
+    /// The driver is told to get ready at this distance, or this many seconds ahead if farther.
+    pub prepare_m: f64,
+    pub prepare_seconds: f64,
+    /// The driver is told to act at this distance, or this many seconds ahead if farther.
+    pub now_m: f64,
+    pub now_seconds: f64,
     /// The driver has arrived within this distance of the end.
     pub arrival_m: f64,
     /// Arrival also needs this much progress along the route, so a loop cannot end at its start.
@@ -71,6 +79,11 @@ impl Default for NavConfig {
             back_on_route_heading_degrees: 60.0,
             wrong_way_after_ms: 5_000,
             wrong_way_min_speed_mps: 3.0,
+            far_m: 1_000.0,
+            prepare_m: 300.0,
+            prepare_seconds: 20.0,
+            now_m: 40.0,
+            now_seconds: 5.0,
             arrival_m: 30.0,
             arrival_min_progress_m: 50.0,
         }

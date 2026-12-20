@@ -1,0 +1,43 @@
+# Spoken prompts. Text here is read aloud by a speech engine, so write units in full.
+# Every message must exist in every locale with the same variables.
+
+distance-meters = { $n } meters
+distance-kilometers = { $n ->
+    [one] { $n } kilometer
+   *[other] { $n } kilometers
+}
+# $n is already formatted with the decimal separator of the locale, such as "1.5".
+distance-kilometers-decimal = { $n } kilometers
+
+announce-ahead = in { $distance }, { $action }
+announce-ahead-onto = in { $distance }, { $action } onto { $street }
+announce-now = { $action }
+announce-now-onto = { $action } onto { $street }
+
+action-continue = continue straight
+action-u-turn = make a U-turn
+action-sharp-left = turn sharp left
+action-left = turn left
+action-slight-left = turn slightly left
+action-slight-right = turn slightly right
+action-right = turn right
+action-sharp-right = turn sharp right
+action-keep-left = keep left
+action-keep-right = keep right
+action-merge = merge
+action-take-ramp = take the ramp
+action-take-exit = take the exit
+action-enter-roundabout = enter the roundabout
+action-roundabout = { $exit ->
+    [1] at the roundabout, take the first exit
+    [2] at the roundabout, take the second exit
+    [3] at the roundabout, take the third exit
+    [4] at the roundabout, take the fourth exit
+   *[other] at the roundabout, take exit { $exit }
+}
+action-arrive = you will arrive at your destination
+
+status-arrived = you have arrived at your destination
+status-off-route = you have left the route
+status-back-on-route = you are back on the route
+status-wrong-way = you are driving the route in the wrong direction

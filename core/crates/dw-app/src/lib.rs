@@ -1,0 +1,14 @@
+//! The application core.
+//!
+//! Everything the app does goes through [`step`]: it takes the model, one input and the current
+//! time, and returns what happened and what the platform must do. It performs no I/O and reads
+//! no clock, so a drive can be recorded and replayed with the same result on any machine.
+
+mod app;
+mod effect;
+mod speech;
+#[cfg(test)]
+mod tests;
+
+pub use app::{Event, Input, Model, Output, Settings, step};
+pub use effect::{Effect, EffectId, EffectResult};

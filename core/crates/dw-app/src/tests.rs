@@ -1,0 +1,330 @@
+use std::sync::Arc;
+
+use dw_geo::{Kph, LatLng, Meters, Polyline, Timestamp};
+use dw_nav::{Fix, RouteKind};
+use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
+use dw_voice::{Locale, Verbosity};
+
+use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
+
+const SPEED_MPS: f64 = 10.0;
+
+fn line(steps: &[(f64, f64)]) -> Polyline {
+    let degree = 111_195.0;
+    let (mut east, mut north) = (0.0, 0.0);
+    let mut points = vec![LatLng::new(0.0, 0.0).unwrap()];
+    for (d_east, d_north) in steps {
+        east += d_east;
+        north += d_north;
+        points.push(LatLng::new(north / degree, east / degree).unwrap());
+    }
+    Polyline::new(points).unwrap()
+}
+
+/// 2 km east, a left turn onto Main Street, 500 m north.
+fn route() -> Arc<Route> {
+    let plain = |at: f64, kind| Maneuver {
+        at: Meters::new(at),
+        kind,
+        modifier: None,
+        street: None,
+    };
+    let turn = Maneuver {
+        at: Meters::new(2_000.0),
+        kind: ManeuverKind::Turn,
+        modifier: Some(Modifier::Left),
+        street: Some(StreetName {
+            name: Some("Main Street".to_owned()),
+            reference: None,
+        }),
+    };
+    let maneuvers = vec![
+        plain(0.0, ManeuverKind::Depart),
+        turn,
+        plain(2_500.0, ManeuverKind::Arrive),
+    ];
+    Arc::new(
+        Route::new(
+            line(&[(2_000.0, 0.0), (0.0, 500.0)]),
+            maneuvers,
+            SegmentTable::default(),
+        )
+        .unwrap(),
+    )
+}
+
+fn model(locale: Locale) -> Model {
+    Model::new(Settings {
+        locale: Some(locale),
+        verbosity: Verbosity::Full,
+    })
+    .unwrap()
+}
+
+/// What a platform does: plays each utterance for `speech_ms`, answers every effect.
+struct Drive {
+    model: Model,
+    spoken: Vec<String>,
+    events: Vec<Event>,
+    cancelled: Vec<EffectId>,
+    /// The utterance playing and when it ends.
+    playing: Option<(EffectId, u64)>,
+    speech_ms: u64,
+}
+
+impl Drive {
+    fn new(model: Model) -> Self {
+        Self {
+            model,
+            spoken: Vec::new(),
+            events: Vec::new(),
+            cancelled: Vec::new(),
+            playing: None,
+            speech_ms: 2_500,
+        }
+    }
+
+    fn send(&mut self, input: Input, now_ms: u64) {
+        let output = step(&mut self.model, input, Timestamp::new(now_ms, 0));
+        self.events.extend(output.events);
+        for effect in output.effects {
+            match effect {
+                Effect::Speak { id, text, .. } => {
+                    self.spoken.push(text);
+                    self.playing = Some((id, now_ms + self.speech_ms));
+                }
+                Effect::Cancel(id) => {
+                    self.cancelled.push(id);
+                    if self.playing.is_some_and(|(playing, _)| playing == id) {
+                        self.playing = None;
+                    }
+                }
+            }
+        }
+    }
+
+    fn along(&mut self, path: &Polyline, from: f64, to: f64, start_ms: u64) -> u64 {
+        let mut along = from;
+        let mut now_ms = start_ms;
+        while along <= to {
+            if let Some((id, _)) = self.playing.filter(|&(_, ends)| ends <= now_ms) {
+                self.playing = None;
+                self.send(
+                    Input::EffectResult {
+                        id,
+                        result: EffectResult::SpeechDone,
+                    },
+                    now_ms,
+                );
+            }
+            let fix = Fix {
+                position: path.point_at(Meters::new(along)),
+                accuracy: Meters::new(5.0),
+                speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+                bearing: Some(path.bearing_at(Meters::new(along))),
+                time_ms: now_ms,
+            };
+            self.send(Input::Location(fix), now_ms);
+            along += SPEED_MPS;
+            now_ms += 1_000;
+        }
+        now_ms
+    }
+}
+
+fn drive(locale: Locale, verbosity: Verbosity) -> Drive {
+    let route = route();
+    let mut drive = Drive::new(model(locale));
+    drive.send(Input::SetVerbosity(verbosity), 0);
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    drive.along(route.line(), 0.0, 2_500.0, 0);
+    drive
+}
+
+#[test]
+fn a_whole_drive_is_spoken_in_english() {
+    let drive = drive(Locale::En, Verbosity::Full);
+    assert_eq!(
+        drive.spoken,
+        vec![
+            "In 1 kilometer, turn left onto Main Street",
+            "In 300 meters, turn left onto Main Street",
+            "Turn left onto Main Street",
+            "In 300 meters, you will arrive at your destination",
+            "You have arrived at your destination",
+        ]
+    );
+    assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
+    assert!(drive.model.trip().is_none());
+    assert_eq!(drive.model.stale_results(), 0);
+}
+
+#[test]
+fn the_same_drive_in_portuguese_and_chinese() {
+    assert_eq!(
+        drive(Locale::PtBr, Verbosity::Full).spoken,
+        vec![
+            "Em 1 quilômetro, vire à esquerda em Main Street",
+            "Em 300 metros, vire à esquerda em Main Street",
+            "Vire à esquerda em Main Street",
+            "Em 300 metros, você chegará ao seu destino",
+            "Você chegou ao seu destino",
+        ]
+    );
+    assert_eq!(
+        drive(Locale::ZhCn, Verbosity::Full)
+            .spoken
+            .first()
+            .map(String::as_str),
+        Some("1公里后左转，进入Main Street")
+    );
+}
+
+#[test]
+fn less_talk_and_mute() {
+    assert_eq!(
+        drive(Locale::En, Verbosity::Less).spoken,
+        vec![
+            "In 300 meters, turn left",
+            "Turn left",
+            "In 300 meters, you will arrive at your destination",
+            "You have arrived at your destination",
+        ]
+    );
+    let muted = drive(Locale::En, Verbosity::Mute);
+    assert_eq!(muted.spoken, Vec::<String>::new());
+    assert_eq!(muted.events, vec![Event::TripStarted, Event::Arrived]);
+}
+
+#[test]
+fn an_urgent_prompt_cuts_off_a_slow_one() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    // An utterance so slow that "prepare" is still playing when "now" is due.
+    drive.speech_ms = 60_000;
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    drive.along(route.line(), 1_650.0, 1_990.0, 0);
+    assert_eq!(
+        drive.spoken,
+        vec![
+            "In 300 meters, turn left onto Main Street",
+            "Turn left onto Main Street"
+        ]
+    );
+    assert_eq!(drive.cancelled.len(), 1);
+}
+
+#[test]
+fn a_stale_answer_is_dropped_and_counted() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let unknown = EffectId::from_raw(999);
+    drive.send(
+        Input::EffectResult {
+            id: unknown,
+            result: EffectResult::SpeechDone,
+        },
+        10,
+    );
+    assert_eq!(drive.model.stale_results(), 1);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+
+    // The answer to a cancelled utterance arrives after the trip was stopped.
+    drive.speech_ms = 60_000;
+    drive.along(route.line(), 1_000.0, 1_010.0, 1_000);
+    let (speaking, _) = drive.playing.unwrap();
+    drive.send(Input::StopTrip, 5_000);
+    assert_eq!(drive.cancelled, vec![speaking]);
+    drive.send(
+        Input::EffectResult {
+            id: speaking,
+            result: EffectResult::Cancelled,
+        },
+        5_100,
+    );
+    assert_eq!(drive.model.stale_results(), 2);
+    assert_eq!(drive.events, vec![Event::TripStarted, Event::TripStopped]);
+}
+
+#[test]
+fn a_prompt_that_waited_too_long_is_never_said() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.speech_ms = 3_600_000;
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    // "Far" starts playing and never ends in this drive; "prepare" waits behind it.
+    drive.along(route.line(), 990.0, 1_720.0, 0);
+    assert_eq!(
+        drive.spoken,
+        vec!["In 1 kilometer, turn left onto Main Street"]
+    );
+    let (speaking, _) = drive.playing.unwrap();
+    drive.send(
+        Input::EffectResult {
+            id: speaking,
+            result: EffectResult::SpeechDone,
+        },
+        200_000,
+    );
+    assert_eq!(drive.spoken.len(), 1, "the waiting prompt had expired");
+}
+
+#[test]
+fn fixes_without_a_trip_do_nothing() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.along(route.line(), 0.0, 100.0, 0);
+    assert_eq!(drive.events, vec![]);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    drive.send(Input::StopTrip, 0);
+    assert_eq!(drive.events, vec![]);
+}
+
+#[test]
+fn the_language_can_change_mid_drive() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let now_ms = drive.along(route.line(), 0.0, 1_200.0, 0);
+    drive.send(Input::SetLocale(Locale::Es), now_ms);
+    drive.along(route.line(), 1_210.0, 1_800.0, now_ms);
+    assert_eq!(
+        drive.spoken,
+        vec![
+            "In 1 kilometer, turn left onto Main Street",
+            "En 300 metros, gire a la izquierda hacia Main Street"
+        ]
+    );
+    assert_eq!(drive.model.settings().locale, Some(Locale::Es));
+}

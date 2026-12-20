@@ -15,6 +15,6 @@ mod trip;
 
 pub use config::{NavConfig, RouteKind};
 pub use engine::NavEngine;
-pub use event::NavEvent;
+pub use event::{NavEvent, Stage};
 pub use fix::Fix;
 pub use trip::{Confidence, Cursor, Deviation, Trip};

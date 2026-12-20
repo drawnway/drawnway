@@ -35,6 +35,8 @@ pub enum Input {
 pub enum Event {
     TripStarted,
     TripStopped,
+    /// The end of the route was reached. This ends the trip: no `TripStopped` follows and
+    /// there is no drive view after it.
     Arrived,
     LeftRoute,
     BackOnRoute,
@@ -72,6 +74,7 @@ pub struct Model {
     speech: SpeechQueue,
     effect_ids: EffectIds,
     stale_results: u64,
+    unrendered_prompts: u64,
     /// Reused between steps, so a position update that says nothing allocates nothing.
     nav_events: Vec<NavEvent>,
 }
@@ -88,6 +91,7 @@ impl Model {
             speech: SpeechQueue::default(),
             effect_ids: EffectIds::default(),
             stale_results: 0,
+            unrendered_prompts: 0,
             nav_events: Vec::new(),
         })
     }
@@ -114,6 +118,13 @@ impl Model {
     #[must_use]
     pub fn stale_results(&self) -> u64 {
         self.stale_results
+    }
+
+    /// How many prompts were skipped because their sentence could not be built. Anything
+    /// above zero is a defect in a prompt file.
+    #[must_use]
+    pub fn unrendered_prompts(&self) -> u64 {
+        self.unrendered_prompts
     }
 }
 
@@ -170,16 +181,22 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     for &event in &nav_events {
         let (prompt, app_event) = react(trip, event, model.settings.verbosity);
         output.events.extend(app_event);
-        if let Some(prompt) = prompt {
-            speak(
-                &model.catalog,
-                &mut model.speech,
+        let Some(prompt) = prompt else {
+            continue;
+        };
+        let locale = model.settings.spoken_locale();
+        // A prompt that cannot be built is skipped and counted: silence is better than a
+        // wrong sentence, and the count says a prompt file is broken.
+        match model.catalog.render(&prompt, locale) {
+            Ok(text) => model.speech.say(
+                text,
+                locale,
+                prompt.priority(),
+                now.mono_ms,
                 &mut model.effect_ids,
-                model.settings,
-                &prompt,
-                now,
-                output,
-            );
+                &mut output.effects,
+            ),
+            Err(_) => model.unrendered_prompts += 1,
         }
     }
     if nav_events.contains(&NavEvent::Arrived) {
@@ -214,28 +231,5 @@ fn react(trip: &Trip, event: NavEvent, verbosity: Verbosity) -> (Option<Prompt>,
         NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
         NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),
         NavEvent::Arrived => status(Status::Arrived, Event::Arrived),
-    }
-}
-
-fn speak(
-    catalog: &Catalog,
-    speech: &mut SpeechQueue,
-    ids: &mut EffectIds,
-    settings: Settings,
-    prompt: &Prompt,
-    now: Timestamp,
-    output: &mut Output,
-) {
-    let locale = settings.spoken_locale();
-    // A prompt that cannot be rendered is skipped: silence is better than a wrong sentence.
-    if let Ok(text) = catalog.render(prompt, locale) {
-        speech.say(
-            text,
-            locale,
-            prompt.priority(),
-            now.mono_ms,
-            ids,
-            &mut output.effects,
-        );
     }
 }

@@ -163,6 +163,7 @@ fn a_whole_drive_is_spoken_in_english() {
     assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
     assert!(drive.model.trip().is_none());
     assert_eq!(drive.model.stale_results(), 0);
+    assert_eq!(drive.model.unrendered_prompts(), 0);
 }
 
 #[test]
@@ -261,7 +262,8 @@ fn a_stale_answer_is_dropped_and_counted() {
         },
         5_100,
     );
-    assert_eq!(drive.model.stale_results(), 2);
+    // The answer for an utterance the core itself stopped is expected, and so is not stale.
+    assert_eq!(drive.model.stale_results(), 1);
     assert_eq!(drive.events, vec![Event::TripStarted, Event::TripStopped]);
 }
 

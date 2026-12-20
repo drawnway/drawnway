@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "tools/uniffi-bindgen"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ repository = "https://github.com/drawnway/drawnway"
 publish = false
 
 [workspace.dependencies]
+dw-app = { path = "crates/dw-app" }
 dw-geo = { path = "crates/dw-geo" }
 dw-nav = { path = "crates/dw-nav" }
 dw-route = { path = "crates/dw-route" }
@@ -21,6 +22,7 @@ proptest = "1"
 roxmltree = "0.21"
 thiserror = "2"
 unic-langid = "0.9"
+uniffi = "0.33"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

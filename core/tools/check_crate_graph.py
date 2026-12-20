@@ -14,7 +14,9 @@ ALLOWED: dict[str, set[str]] = {
     "dw-nav": {"dw-geo", "dw-route"},
     "dw-voice": {"dw-geo", "dw-route"},
     "dw-app": {"dw-geo", "dw-route", "dw-nav", "dw-voice"},
-    "dw-ffi": {"dw-app"},
+    # The composition root: it adapts every core type to the foreign interface.
+    "dw-ffi": {"dw-app", "dw-geo", "dw-nav", "dw-route", "dw-voice"},
+    "uniffi-bindgen": set(),
     "dw-sim": {"dw-app", "dw-geo", "dw-route"},
 }
 

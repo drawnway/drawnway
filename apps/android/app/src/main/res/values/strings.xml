@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Drawnway</string>
+    <string name="open_route">Open a route</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="choose_another">Choose another route</string>
+    <string name="loading_route">Reading the route…</string>
+    <string name="error_bad_file">This file could not be read as a GPX route.</string>
+    <string name="error_no_gps_permission">Drawnway needs your location to follow the route.</string>
+    <string name="error_generic">Something went wrong. Try again.</string>
+    <string name="off_route">Off the route</string>
+    <string name="arrived">You have arrived</string>
+    <string name="waiting_for_gps">Waiting for GPS…</string>
+    <string name="remaining">%1$s left</string>
+    <string name="then_arrive">Arrive</string>
+    <string name="sign_description">Next maneuver</string>
+    <string name="speech_unavailable">No voice is installed for this language. Prompts will be silent.</string>
+    <plurals name="turns">
+        <item quantity="one">%d turn</item>
+        <item quantity="other">%d turns</item>
+    </plurals>
+</resources>

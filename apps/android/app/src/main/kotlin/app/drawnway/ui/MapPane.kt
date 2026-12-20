@@ -1,0 +1,161 @@
+package app.drawnway.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.drawnway.core.DriveState
+import app.drawnway.core.Point
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point as GeoPoint
+
+private const val ROUTE_SOURCE = "dw-route"
+private const val PUCK_SOURCE = "dw-puck"
+private const val FOLLOW_ZOOM = 16.5
+private const val FOLLOW_TILT = 45.0
+
+/**
+ * The map with the route line and the vehicle. It draws what it is given and decides nothing.
+ */
+@Composable
+fun MapPane(
+    styleUrl: String,
+    line: List<Point>,
+    drive: DriveState?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val mapView = remember {
+        MapLibre.getInstance(context)
+        MapView(context).apply { onCreate(null) }
+    }
+    MapLifecycle(mapView)
+
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var style by remember { mutableStateOf<Style?>(null) }
+    LaunchedEffect(mapView) {
+        mapView.getMapAsync { ready ->
+            // The map turns with the vehicle while driving, and the banner owns the top edge.
+            ready.uiSettings.isCompassEnabled = false
+            map = ready
+        }
+    }
+
+    LaunchedEffect(map, styleUrl) {
+        val ready = map ?: return@LaunchedEffect
+        style = null
+        ready.setStyle(Style.Builder().fromUri(styleUrl)) { loaded ->
+            addRouteLayers(loaded)
+            style = loaded
+        }
+    }
+
+    val fitPadding = with(LocalDensity.current) { 64.dp.roundToPx() }
+    LaunchedEffect(style, line) {
+        val loaded = style ?: return@LaunchedEffect
+        val source = loaded.getSourceAs<GeoJsonSource>(ROUTE_SOURCE) ?: return@LaunchedEffect
+        if (line.size < 2) {
+            source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+            return@LaunchedEffect
+        }
+        source.setGeoJson(LineString.fromLngLats(line.map { GeoPoint.fromLngLat(it.lng, it.lat) }))
+        val bounds = LatLngBounds.Builder().includes(line.map { LatLng(it.lat, it.lng) }).build()
+        map?.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, fitPadding), 600)
+    }
+
+    LaunchedEffect(style, drive) {
+        val loaded = style ?: return@LaunchedEffect
+        val source = loaded.getSourceAs<GeoJsonSource>(PUCK_SOURCE) ?: return@LaunchedEffect
+        if (drive == null) {
+            source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+            return@LaunchedEffect
+        }
+        source.setGeoJson(GeoPoint.fromLngLat(drive.position.lng, drive.position.lat))
+        val camera = CameraPosition.Builder()
+            .target(LatLng(drive.position.lat, drive.position.lng))
+            .zoom(FOLLOW_ZOOM)
+            .tilt(FOLLOW_TILT)
+            .bearing(drive.bearingDeg)
+            .build()
+        // A little under the time between two positions, so the map glides without lagging.
+        map?.animateCamera(CameraUpdateFactory.newCameraPosition(camera), 900)
+    }
+
+    AndroidView(factory = { mapView }, modifier = modifier)
+}
+
+private fun addRouteLayers(style: Style) {
+    style.addSource(GeoJsonSource(ROUTE_SOURCE))
+    style.addSource(GeoJsonSource(PUCK_SOURCE))
+    style.addLayer(
+        LineLayer("dw-route-casing", ROUTE_SOURCE).withProperties(
+            PropertyFactory.lineColor("#0F1B2D"),
+            PropertyFactory.lineWidth(10f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ),
+    )
+    style.addLayer(
+        LineLayer("dw-route-line", ROUTE_SOURCE).withProperties(
+            PropertyFactory.lineColor("#22C55E"),
+            PropertyFactory.lineWidth(6f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ),
+    )
+    style.addLayer(
+        CircleLayer("dw-puck", PUCK_SOURCE).withProperties(
+            PropertyFactory.circleRadius(10f),
+            PropertyFactory.circleColor("#FFFFFF"),
+            PropertyFactory.circleStrokeColor("#0F1B2D"),
+            PropertyFactory.circleStrokeWidth(4f),
+            PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP),
+        ),
+    )
+}
+
+@Composable
+private fun MapLifecycle(mapView: MapView) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, mapView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            mapView.onDestroy()
+        }
+    }
+}

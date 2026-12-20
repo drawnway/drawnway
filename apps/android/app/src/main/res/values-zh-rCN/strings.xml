@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="open_route">打开路线</string>
+    <string name="start">开始</string>
+    <string name="stop">停止</string>
+    <string name="choose_another">选择其他路线</string>
+    <string name="loading_route">正在读取路线…</string>
+    <string name="error_bad_file">无法将此文件读取为 GPX 路线。</string>
+    <string name="error_no_gps_permission">Drawnway 需要您的位置才能沿路线导航。</string>
+    <string name="error_generic">出了点问题，请重试。</string>
+    <string name="off_route">已偏离路线</string>
+    <string name="arrived">您已到达</string>
+    <string name="waiting_for_gps">正在等待 GPS…</string>
+    <string name="remaining">剩余 %1$s</string>
+    <string name="then_arrive">到达</string>
+    <string name="sign_description">下一个操作</string>
+    <string name="speech_unavailable">未安装此语言的语音，提示将没有声音。</string>
+    <plurals name="turns">
+        <item quantity="other">%d 个转弯</item>
+    </plurals>
+</resources>

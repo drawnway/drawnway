@@ -295,6 +295,31 @@ fn a_prompt_that_waited_too_long_is_never_said() {
 }
 
 #[test]
+fn the_drive_view_follows_the_trip() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    assert_eq!(drive.model.drive_view(), None);
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    assert_eq!(drive.model.drive_view(), None, "no position yet");
+    drive.along(route.line(), 0.0, 500.0, 0);
+    let view = drive.model.drive_view().unwrap();
+    assert!((view.remaining.get() - 2_000.0).abs() < 1.0);
+    assert!((view.bearing.degrees() - 90.0).abs() < 1.0);
+    assert!(view.confident && !view.off_route);
+    let next = view.next.unwrap();
+    assert_eq!(next.kind, ManeuverKind::Turn);
+    assert_eq!(next.modifier, Some(Modifier::Left));
+    assert_eq!(next.street.as_deref(), Some("Main Street"));
+    assert!((next.distance.get() - 1_500.0).abs() < 1.0);
+}
+
+#[test]
 fn fixes_without_a_trip_do_nothing() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));

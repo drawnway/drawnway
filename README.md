@@ -43,8 +43,8 @@ Free and open source. No ads, no selling of user data, no account needed.
 
 ## Status
 
-Early development, no app release yet. The navigation core is being written first, in Rust,
-and everything in it runs and is tested without a phone:
+Early development, no app release yet. The navigation core is written in Rust, and everything
+in it runs and is tested without a phone:
 
 | Crate | What it does today |
 |---|---|
@@ -53,8 +53,14 @@ and everything in it runs and is tested without a phone:
 | [`dw-nav`](core/crates/dw-nav) | Finds the position on the route, announces maneuvers in stages, detects off route, wrong way and arrival |
 | [`dw-voice`](core/crates/dw-voice) | Turns a maneuver into a spoken sentence in four languages, from [Fluent](https://projectfluent.org) files |
 | [`dw-app`](core/crates/dw-app) | The app as one pure function: inputs in, events and effects out, with the speech queue |
+| [`dw-ffi`](core/crates/dw-ffi) | The one interface the apps call, exported to Kotlin with [UniFFI](https://mozilla.github.io/uniffi-rs/) |
 
-Not there yet: the Android app, the map, KML import, search and calculated routes.
+The Android app in [`apps/android`](apps/android) is a first, minimal shell around that core:
+it shows the map, opens a GPX file, draws the route, follows it with the device GPS and speaks
+the prompts with the system voice.
+
+Not there yet: a route library, KML import, driving in the background, search and calculated
+routes, offline maps.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
@@ -80,7 +86,26 @@ cd core
 cargo test
 ```
 
+The Android app lives in `apps/android`. It needs JDK 17 or newer, the Android SDK and NDK
+(`ANDROID_NDK_HOME` set), and two Rust tools. Gradle builds the core and generates its Kotlin
+bindings on its own:
+
+```
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk --locked
+cd apps/android
+./gradlew :app:assembleDebug
+```
+
 [CONTRIBUTING.md](CONTRIBUTING.md) lists the checks CI runs and how to run them locally.
+
+## Map
+
+The map is drawn by MapLibre from vector tiles. Development builds use the public
+[OpenFreeMap](https://openfreemap.org) server, which needs no key and no account. The style
+address is build configuration (`MAP_STYLE_DAY` and `MAP_STYLE_NIGHT` in
+`apps/android/app/build.gradle.kts`), so any server that speaks the same format can replace it,
+including one you host yourself.
 
 ## Contributing
 
@@ -95,6 +120,7 @@ security issues privately, as described in [SECURITY.md](SECURITY.md).
 | Source code in this repository | [Apache-2.0](LICENSE) |
 | Logo and artwork in `docs/assets` | Apache-2.0, see the note below |
 | Map data | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL |
+| Map tiles and styles | [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org) |
 
 The name Drawnway and its logo identify this project. Forks are welcome under the license;
 please use a different name and logo for a modified app you distribute.

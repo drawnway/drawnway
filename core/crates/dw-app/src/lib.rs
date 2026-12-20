@@ -9,6 +9,8 @@ mod effect;
 mod speech;
 #[cfg(test)]
 mod tests;
+mod view;
 
 pub use app::{Event, Input, Model, Output, Settings, step};
 pub use effect::{Effect, EffectId, EffectResult};
+pub use view::{DriveView, NextManeuver};

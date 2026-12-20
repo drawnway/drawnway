@@ -9,6 +9,7 @@ use dw_voice::{
 
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
+use crate::view::DriveView;
 
 /// Everything that can happen to the app.
 #[derive(Debug, Clone)]
@@ -100,6 +101,12 @@ impl Model {
     #[must_use]
     pub fn trip(&self) -> Option<&Trip> {
         self.trip.as_ref()
+    }
+
+    /// What the driving screen shows, while a trip has a position.
+    #[must_use]
+    pub fn drive_view(&self) -> Option<DriveView> {
+        self.trip.as_ref().and_then(DriveView::of)
     }
 
     /// How many answers arrived for effects that were no longer waiting for one. They are

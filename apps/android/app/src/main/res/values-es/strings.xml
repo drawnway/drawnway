@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="open_route">Abrir una ruta</string>
+    <string name="start">Iniciar</string>
+    <string name="stop">Detener</string>
+    <string name="choose_another">Elegir otra ruta</string>
+    <string name="loading_route">Leyendo la ruta…</string>
+    <string name="error_bad_file">No se pudo leer este archivo como una ruta GPX.</string>
+    <string name="error_no_gps_permission">Drawnway necesita tu ubicación para seguir la ruta.</string>
+    <string name="error_generic">Algo salió mal. Inténtalo de nuevo.</string>
+    <string name="off_route">Fuera de la ruta</string>
+    <string name="arrived">Has llegado</string>
+    <string name="waiting_for_gps">Esperando el GPS…</string>
+    <string name="remaining">Faltan %1$s</string>
+    <string name="then_arrive">Llegada</string>
+    <string name="sign_description">Próxima maniobra</string>
+    <string name="speech_unavailable">No hay ninguna voz instalada para este idioma. Los avisos no tendrán sonido.</string>
+    <plurals name="turns">
+        <item quantity="one">%d giro</item>
+        <item quantity="many">%d de giros</item>
+        <item quantity="other">%d giros</item>
+    </plurals>
+</resources>

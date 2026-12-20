@@ -60,6 +60,29 @@ impl LatLng {
         Bearing::new(y.atan2(x).to_degrees())
     }
 
+    /// The point reached by travelling `distance` along a great circle from here, starting in
+    /// the direction `bearing`.
+    #[must_use]
+    pub fn destination(self, bearing: Bearing, distance: Meters) -> Self {
+        let angular = distance.get() / EARTH_RADIUS_M;
+        if !angular.is_finite() {
+            return self;
+        }
+        let heading = bearing.degrees().to_radians();
+        let lat1 = self.lat.to_radians();
+        let lat2 = (lat1.sin() * angular.cos() + lat1.cos() * angular.sin() * heading.cos())
+            .clamp(-1.0, 1.0)
+            .asin();
+        let d_lng = (heading.sin() * angular.sin() * lat1.cos())
+            .atan2(angular.cos() - lat1.sin() * lat2.sin());
+        // Bring the longitude back into -180..=180 after crossing the antimeridian.
+        let lng = (self.lng + d_lng.to_degrees() + 540.0).rem_euclid(360.0) - 180.0;
+        Self {
+            lat: lat2.to_degrees().clamp(-90.0, 90.0),
+            lng,
+        }
+    }
+
     /// The point a fraction `t` of the way to `other`, on a straight line in degrees.
     /// Accurate for the short spans of a road segment. `t` is clamped to `0.0..=1.0`.
     #[must_use]
@@ -115,6 +138,20 @@ mod tests {
         assert!((o.bearing_to(p(0.0, 1.0)).degrees() - 90.0).abs() < 1e-9);
         assert!((o.bearing_to(p(-1.0, 0.0)).degrees() - 180.0).abs() < 1e-9);
         assert!((o.bearing_to(p(0.0, -1.0)).degrees() - 270.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn destination_moves_the_asked_distance_and_direction() {
+        let start = p(-23.55, -46.63);
+        let end = start.destination(Bearing::new(90.0), Meters::new(1_000.0));
+        assert!((start.distance_to(end).get() - 1_000.0).abs() < 0.01);
+        assert!((start.bearing_to(end).degrees() - 90.0).abs() < 0.01);
+        assert_eq!(
+            start.destination(Bearing::new(10.0), Meters::new(f64::NAN)),
+            start
+        );
+        let across = p(0.0, 179.999).destination(Bearing::new(90.0), Meters::new(1_000.0));
+        assert!(across.lng() < -179.9, "{across:?}");
     }
 
     #[test]

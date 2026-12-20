@@ -1,0 +1,20 @@
+//! The navigation engine.
+//!
+//! It turns a stream of position fixes into a position along a route and a stream of facts:
+//! a maneuver was passed, the driver left the route, the driver arrived. It does no I/O and
+//! reads no clock: every time it needs comes from the fixes.
+
+mod config;
+mod engine;
+mod event;
+mod fix;
+mod matcher;
+#[cfg(test)]
+mod tests;
+mod trip;
+
+pub use config::{NavConfig, RouteKind};
+pub use engine::NavEngine;
+pub use event::NavEvent;
+pub use fix::Fix;
+pub use trip::{Confidence, Cursor, Deviation, Trip};

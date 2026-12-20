@@ -110,6 +110,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dw-nav"
+version = "0.1.0"
+dependencies = [
+ "dw-geo",
+ "dw-route",
+]
+
+[[package]]
 name = "dw-route"
 version = "0.1.0"
 dependencies = [

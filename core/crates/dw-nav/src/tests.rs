@@ -1,0 +1,310 @@
+//! Simulated drives. Each test builds a route, a path actually driven and one fix per second.
+
+use std::sync::Arc;
+
+use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline};
+use dw_route::{Maneuver, ManeuverKind, Route, SegmentTable};
+
+use crate::{Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Trip};
+
+const SPEED_MPS: f64 = 10.0;
+
+/// Builds a line from steps in meters east and north of the equator origin.
+fn line(steps: &[(f64, f64)]) -> Polyline {
+    let degree = 111_195.0;
+    let (mut east, mut north) = (0.0, 0.0);
+    let mut points = vec![LatLng::new(0.0, 0.0).unwrap()];
+    for (d_east, d_north) in steps {
+        east += d_east;
+        north += d_north;
+        points.push(LatLng::new(north / degree, east / degree).unwrap());
+    }
+    Polyline::new(points).unwrap()
+}
+
+fn route(line: Polyline, maneuvers: &[(f64, ManeuverKind)]) -> Arc<Route> {
+    let maneuvers = maneuvers
+        .iter()
+        .map(|&(at, kind)| Maneuver {
+            at: Meters::new(at),
+            kind,
+            modifier: None,
+            street: None,
+        })
+        .collect();
+    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+}
+
+fn fix_at(path: &Polyline, along: f64, time_ms: u64) -> Fix {
+    Fix {
+        position: path.point_at(Meters::new(along)),
+        accuracy: Meters::new(5.0),
+        speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+        bearing: Some(path.bearing_at(Meters::new(along))),
+        time_ms,
+    }
+}
+
+/// One fix per second along `path` between two distances, starting at `start_ms`.
+fn fixes(path: &Polyline, from: f64, to: f64, start_ms: u64) -> Vec<Fix> {
+    let mut out = Vec::new();
+    let mut along = from;
+    let mut time_ms = start_ms;
+    while along <= to {
+        out.push(fix_at(path, along, time_ms));
+        along += SPEED_MPS;
+        time_ms += 1_000;
+    }
+    out
+}
+
+fn run(trip: &mut Trip, fixes: &[Fix]) -> Vec<NavEvent> {
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for fix in fixes {
+        engine.update(trip, fix, &mut events);
+    }
+    events
+}
+
+fn l_route() -> Arc<Route> {
+    route(
+        line(&[(500.0, 0.0), (0.0, 500.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (500.0, ManeuverKind::Turn),
+            (1_000.0, ManeuverKind::Arrive),
+        ],
+    )
+}
+
+#[test]
+fn a_clean_drive_passes_each_maneuver_once_and_arrives() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    let mut last_along = 0.0;
+    for fix in fixes(route.line(), 0.0, 1_000.0, 0) {
+        engine.update(&mut trip, &fix, &mut events);
+        let along = trip.cursor().unwrap().along.get();
+        assert!(along >= last_along - 0.01, "position went backwards");
+        last_along = along;
+    }
+    assert_eq!(
+        events,
+        vec![
+            NavEvent::ManeuverPassed { index: 0 },
+            NavEvent::ManeuverPassed { index: 1 },
+            NavEvent::Arrived
+        ]
+    );
+    assert!(trip.has_arrived());
+    assert!(trip.remaining().get() <= 30.0);
+}
+
+#[test]
+fn distance_to_the_next_maneuver_counts_down() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 300.0, 0));
+    let left = trip.distance_to_next_maneuver().unwrap().get();
+    assert!((left - 200.0).abs() < 1.0, "{left}");
+    assert_eq!(trip.cursor().unwrap().confidence, Confidence::High);
+}
+
+#[test]
+fn a_drive_that_starts_mid_route_reports_nothing_behind_it() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let events = run(&mut trip, &fixes(route.line(), 700.0, 1_000.0, 0));
+    assert_eq!(events, vec![NavEvent::Arrived]);
+}
+
+#[test]
+fn leaving_and_rejoining_a_drawn_route() {
+    let route = route(line(&[(2_000.0, 0.0)]), &[]);
+    let detour = line(&[
+        (500.0, 0.0),
+        (0.0, 200.0),
+        (300.0, 0.0),
+        (0.0, -200.0),
+        (700.0, 0.0),
+    ]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let events = run(
+        &mut trip,
+        &fixes(&detour, 0.0, detour.length().get() - 100.0, 0),
+    );
+    assert_eq!(events.len(), 2, "{events:?}");
+    let NavEvent::OffRoute { lateral, rejoin_at } = events[0] else {
+        panic!("expected off route first, got {events:?}");
+    };
+    assert!(lateral.get() > 50.0 && lateral.get() < 80.0, "{lateral:?}");
+    assert!((rejoin_at.get() - 500.0).abs() < 5.0, "{rejoin_at:?}");
+    assert_eq!(events[1], NavEvent::BackOnRoute);
+    assert_eq!(trip.deviation(), Deviation::OnRoute);
+    // The driver came back at 800 m and kept going: the cursor is past it.
+    assert!(trip.cursor().unwrap().along.get() > 800.0);
+}
+
+#[test]
+fn a_calculated_route_is_left_sooner_than_a_drawn_one() {
+    let line_ = line(&[(2_000.0, 0.0)]);
+    let side = line(&[(500.0, 0.0), (0.0, 42.0), (500.0, 0.0)]);
+    let route = route(line_, &[]);
+    let path = fixes(&side, 0.0, 900.0, 0);
+    let mut drawn = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    assert_eq!(run(&mut drawn, &path), vec![]);
+    let mut calculated = Trip::new(route, RouteKind::Calculated);
+    assert!(matches!(
+        run(&mut calculated, &path).first(),
+        Some(NavEvent::OffRoute { .. })
+    ));
+}
+
+#[test]
+fn an_out_and_back_route_keeps_to_the_leg_being_driven() {
+    let route = route(
+        line(&[(1_000.0, 0.0), (-1_000.0, 0.0)]),
+        &[(1_000.0, ManeuverKind::Turn)],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let events = run(&mut trip, &fixes(route.line(), 0.0, 600.0, 0));
+    assert_eq!(events, vec![]);
+    assert!((trip.cursor().unwrap().along.get() - 600.0).abs() < 1.0);
+    let events = run(&mut trip, &fixes(route.line(), 610.0, 2_000.0, 61_000));
+    assert_eq!(
+        events,
+        vec![NavEvent::ManeuverPassed { index: 0 }, NavEvent::Arrived]
+    );
+}
+
+#[test]
+fn a_loop_starts_at_its_start_and_ends_at_its_end() {
+    let route = route(
+        line(&[(250.0, 0.0), (0.0, 250.0), (-250.0, 0.0), (0.0, -250.0)]),
+        &[],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let events = run(&mut trip, &fixes(route.line(), 0.0, 20.0, 0));
+    assert_eq!(events, vec![]);
+    assert!(trip.cursor().unwrap().along.get() < 30.0);
+    let events = run(&mut trip, &fixes(route.line(), 30.0, 1_000.0, 3_000));
+    assert_eq!(events, vec![NavEvent::Arrived]);
+}
+
+#[test]
+fn inaccurate_fixes_and_spikes_are_ignored() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 100.0, 0));
+    let before = *trip.cursor().unwrap();
+
+    let mut vague = fix_at(route.line(), 110.0, 11_000);
+    vague.accuracy = Meters::new(80.0);
+    let mut spike = fix_at(route.line(), 120.0, 12_000);
+    spike.position = spike
+        .position
+        .destination(Bearing::new(0.0), Meters::new(2_000.0));
+    assert_eq!(run(&mut trip, &[vague, spike]), vec![]);
+    let after = *trip.cursor().unwrap();
+    assert_eq!(after.along, before.along);
+    assert_eq!(after.confidence, Confidence::Low);
+
+    assert_eq!(
+        run(&mut trip, &fixes(route.line(), 130.0, 200.0, 13_000)),
+        vec![]
+    );
+    assert_eq!(trip.cursor().unwrap().confidence, Confidence::High);
+    assert_eq!(trip.deviation(), Deviation::OnRoute);
+}
+
+#[test]
+fn a_jump_along_the_route_needs_confirming_and_skips_what_lies_between() {
+    let route = route(line(&[(5_000.0, 0.0)]), &[(1_000.0, ManeuverKind::Turn)]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 300.0, 0));
+
+    let far = fixes(route.line(), 3_000.0, 3_040.0, 31_000);
+    assert_eq!(run(&mut trip, &far), vec![]);
+    let held = trip.cursor().unwrap();
+    assert!(held.along.get() < 400.0, "the jump was believed too early");
+    assert_eq!(held.confidence, Confidence::Low);
+
+    let events = run(&mut trip, &fixes(route.line(), 3_050.0, 3_100.0, 36_000));
+    assert_eq!(events, vec![], "the turn at 1 km was never driven");
+    let cursor = trip.cursor().unwrap();
+    assert!(cursor.along.get() > 3_000.0);
+    assert_eq!(cursor.confidence, Confidence::High);
+    assert_eq!(cursor.next_maneuver, 1);
+}
+
+#[test]
+fn driving_the_route_backwards_is_reported_once() {
+    let forward = line(&[(2_000.0, 0.0)]);
+    let backward = line(&[(2_000.0, 0.0), (-2_000.0, 0.0)]);
+    let route = route(forward, &[]);
+    let mut trip = Trip::new(route, RouteKind::Drawn);
+    // The second leg of `backward` runs the route from its end to its start.
+    let events = run(&mut trip, &fixes(&backward, 2_500.0, 2_800.0, 0));
+    assert_eq!(events, vec![NavEvent::WrongWay]);
+}
+
+#[test]
+fn nothing_happens_after_arrival() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 900.0, 1_000.0, 0));
+    assert!(trip.has_arrived());
+    assert_eq!(
+        run(&mut trip, &fixes(route.line(), 0.0, 100.0, 60_000)),
+        vec![]
+    );
+}
+
+#[test]
+#[ignore = "set DW_GPX_DIR to a folder of GPX files"]
+fn replays_every_route_in_a_local_folder() {
+    let folder = std::env::var("DW_GPX_DIR").unwrap();
+    let mut seen = 0;
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|extension| extension != "gpx") {
+            continue;
+        }
+        let file = dw_route::DrawnFile::from_gpx(&std::fs::read(&path).unwrap()).unwrap();
+        for drawn in file.lines {
+            let maneuvers = dw_route::infer_maneuvers(&drawn.line);
+            let count = maneuvers.len();
+            let route =
+                Arc::new(Route::new(drawn.line, maneuvers, SegmentTable::default()).unwrap());
+            let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+            let started = std::time::Instant::now();
+            let driven = fixes(route.line(), 0.0, route.line().length().get(), 0);
+            let events = run(&mut trip, &driven);
+            let per_fix = started.elapsed() / u32::try_from(driven.len()).unwrap();
+            let passed = events
+                .iter()
+                .filter(|e| matches!(e, NavEvent::ManeuverPassed { .. }))
+                .count();
+            let other: Vec<_> = events
+                .iter()
+                .filter(|e| !matches!(e, NavEvent::ManeuverPassed { .. } | NavEvent::Arrived))
+                .collect();
+            println!(
+                "route {seen}: {} fixes, {passed}/{count} maneuvers, {per_fix:?} per fix, other {other:?}",
+                driven.len()
+            );
+            assert!(trip.has_arrived());
+            assert_eq!(other.len(), 0);
+            assert_eq!(
+                passed,
+                count - 1,
+                "every maneuver but the arrival is passed"
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen > 0);
+}

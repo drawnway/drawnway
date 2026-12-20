@@ -1,0 +1,270 @@
+use dw_geo::{Kph, Meters, Projection};
+
+use crate::matcher::{Expected, Match, match_fix};
+use crate::trip::PendingJump;
+use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, Trip};
+
+/// Advances a trip one fix at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct NavEngine {
+    config: NavConfig,
+}
+
+impl NavEngine {
+    #[must_use]
+    pub fn new(config: NavConfig) -> Self {
+        Self { config }
+    }
+
+    /// Feeds one fix to the trip and appends what happened to `events`.
+    ///
+    /// The order is fixed: check the fix, find the position on the route, update progress, then
+    /// judge whether the driver is on the route from that new position.
+    pub fn update(&self, trip: &mut Trip, fix: &Fix, events: &mut Vec<NavEvent>) {
+        if trip.arrived {
+            return;
+        }
+        if !self.passes_gate(trip, fix) {
+            trip.rejected_in_a_row += 1;
+            if trip.rejected_in_a_row > self.config.gate_reset_after {
+                // Several rejections in a row mean the reference is the bad one. Drop it so
+                // the next fix is judged on its own.
+                trip.last_fix = None;
+            }
+            if let Some(cursor) = trip.cursor.as_mut() {
+                cursor.confidence = Confidence::Low;
+            }
+            return;
+        }
+        trip.rejected_in_a_row = 0;
+
+        let speed_mps = self.speed(trip, fix);
+        // With a position but no trusted last fix, the driver is expected where they were, so
+        // a far position still has to be confirmed as a jump.
+        let expected = trip.cursor.map(|cursor| {
+            let step = trip.last_fix.map_or(0.0, |last| {
+                speed_mps * seconds_between(last.time_ms, fix.time_ms)
+            });
+            Expected {
+                along: cursor.along.get() + step,
+                step,
+            }
+        });
+        let matched = match_fix(&trip.route, fix, expected, &self.config);
+        let projection = match matched {
+            Match::Accepted(projection) => {
+                trip.pending_jump = None;
+                Some((projection, false))
+            }
+            Match::Jump(projection) => self.confirm_jump(trip, projection).map(|p| (p, true)),
+        };
+        trip.last_fix = Some(*fix);
+
+        // The distance from the route is judged on what was seen, even while a jump is pending.
+        let seen = match matched {
+            Match::Accepted(projection) | Match::Jump(projection) => projection,
+        };
+        self.judge_deviation(trip, fix, seen, speed_mps, events);
+
+        let Some((projection, jumped)) = projection else {
+            if let Some(cursor) = trip.cursor.as_mut() {
+                cursor.confidence = Confidence::Low;
+            }
+            return;
+        };
+        self.advance(trip, fix, projection, jumped, speed_mps, events);
+    }
+
+    fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
+        let accuracy = fix.accuracy.get();
+        if !accuracy.is_finite() || accuracy > self.config.max_accuracy_m {
+            return false;
+        }
+        let Some(last) = trip.last_fix else {
+            return true;
+        };
+        if fix.time_ms <= last.time_ms {
+            return false;
+        }
+        let seconds = seconds_between(last.time_ms, fix.time_ms);
+        last.position.distance_to(fix.position).get() / seconds <= self.config.max_speed_mps
+    }
+
+    /// The speed to plan with: the device's, or the one implied by the last two fixes.
+    fn speed(&self, trip: &Trip, fix: &Fix) -> f64 {
+        let implied = trip.last_fix.map(|last| {
+            last.position.distance_to(fix.position).get()
+                / seconds_between(last.time_ms, fix.time_ms)
+        });
+        fix.speed
+            .map(Kph::meters_per_second)
+            .or(implied)
+            .filter(|speed| speed.is_finite())
+            .map_or(0.0, |speed| speed.clamp(0.0, self.config.max_speed_mps))
+    }
+
+    /// A jump is believed once enough fixes in a row point to the same far stretch.
+    fn confirm_jump(&self, trip: &mut Trip, projection: Projection) -> Option<Projection> {
+        let along = projection.along.get();
+        let confirmations = match trip.pending_jump {
+            Some(pending) if (along - pending.along).abs() <= self.config.jump_m => {
+                pending.confirmations + 1
+            }
+            _ => 1,
+        };
+        if confirmations >= self.config.jump_confirmations {
+            trip.pending_jump = None;
+            Some(projection)
+        } else {
+            trip.pending_jump = Some(PendingJump {
+                along,
+                confirmations,
+            });
+            None
+        }
+    }
+
+    fn judge_deviation(
+        &self,
+        trip: &mut Trip,
+        fix: &Fix,
+        seen: Projection,
+        speed_mps: f64,
+        events: &mut Vec<NavEvent>,
+    ) {
+        let (leave_at, return_at) = self
+            .config
+            .off_route_thresholds(trip.kind, fix.accuracy.get());
+        let lateral = seen.lateral.get();
+        trip.deviation = match trip.deviation {
+            Deviation::OnRoute | Deviation::Leaving { .. } if lateral <= leave_at => {
+                Deviation::OnRoute
+            }
+            Deviation::OnRoute => Deviation::Leaving { fixes: 1 },
+            Deviation::Leaving { fixes } if fixes + 1 >= self.config.off_route_fixes => {
+                events.push(NavEvent::OffRoute {
+                    lateral: seen.lateral,
+                    rejoin_at: seen.along,
+                });
+                Deviation::OffRoute
+            }
+            Deviation::Leaving { fixes } => Deviation::Leaving { fixes: fixes + 1 },
+            Deviation::OffRoute => {
+                let heading_fits = fix
+                    .bearing
+                    .filter(|_| speed_mps >= self.config.min_heading_speed_mps)
+                    .is_none_or(|heading| {
+                        heading.difference(trip.route.line().bearing_at(seen.along))
+                            <= self.config.back_on_route_heading_degrees
+                    });
+                if lateral < return_at && heading_fits {
+                    events.push(NavEvent::BackOnRoute);
+                    Deviation::OnRoute
+                } else {
+                    Deviation::OffRoute
+                }
+            }
+        };
+    }
+
+    fn advance(
+        &self,
+        trip: &mut Trip,
+        fix: &Fix,
+        projection: Projection,
+        jumped: bool,
+        speed_mps: f64,
+        events: &mut Vec<NavEvent>,
+    ) {
+        let along = projection.along.get();
+        let previous = trip.cursor;
+        let moved = previous.map_or(0.0, |cursor| along - cursor.along.get());
+        let on_route = trip.deviation != Deviation::OffRoute;
+
+        let next_maneuver = if jumped || previous.is_none() {
+            // A fresh position: maneuvers behind it were never driven, so none is reported.
+            trip.route
+                .next_maneuver(projection.along)
+                .map_or_else(|| trip.route.maneuvers().len(), |(i, _)| i)
+        } else {
+            let mut next = previous.map_or(0, |cursor| cursor.next_maneuver);
+            while on_route
+                && trip
+                    .route
+                    .maneuvers()
+                    .get(next)
+                    .is_some_and(|m| m.at.get() <= along)
+            {
+                events.push(NavEvent::ManeuverPassed { index: next });
+                next += 1;
+            }
+            next
+        };
+        if !jumped && on_route && moved > 0.0 {
+            trip.progress_m += moved;
+        }
+        self.watch_direction(trip, fix, moved, jumped, speed_mps, events);
+
+        trip.cursor = Some(Cursor {
+            along: projection.along,
+            snapped: projection.point,
+            bearing: trip.route.line().bearing_at(projection.along),
+            speed: Kph::from_meters_per_second(speed_mps),
+            next_maneuver,
+            confidence: Confidence::High,
+        });
+
+        let length = trip.route.line().length().get();
+        let required = self.config.arrival_min_progress_m.min(length / 2.0);
+        if on_route && along >= length - self.config.arrival_m && trip.progress_m >= required {
+            trip.arrived = true;
+            events.push(NavEvent::Arrived);
+        }
+    }
+
+    fn watch_direction(
+        &self,
+        trip: &mut Trip,
+        fix: &Fix,
+        moved: f64,
+        jumped: bool,
+        speed_mps: f64,
+        events: &mut Vec<NavEvent>,
+    ) {
+        let reversing = !jumped && moved < 0.0 && speed_mps >= self.config.wrong_way_min_speed_mps;
+        if !reversing {
+            trip.reversing_since_ms = None;
+            trip.wrong_way_reported = false;
+            return;
+        }
+        let since = *trip.reversing_since_ms.get_or_insert(fix.time_ms);
+        let long_enough = fix.time_ms.saturating_sub(since) >= self.config.wrong_way_after_ms;
+        if long_enough && !trip.wrong_way_reported {
+            trip.wrong_way_reported = true;
+            events.push(NavEvent::WrongWay);
+        }
+    }
+}
+
+/// Seconds from `earlier` to `later`, never less than a millisecond so it can divide.
+fn seconds_between(earlier_ms: u64, later_ms: u64) -> f64 {
+    let millis = later_ms.saturating_sub(earlier_ms).max(1);
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "gaps between fixes are far below 2^53 ms"
+    )]
+    let seconds = millis as f64 / 1000.0;
+    seconds
+}
+
+/// The distance left to the next maneuver, for callers that show it.
+impl Trip {
+    #[must_use]
+    pub fn distance_to_next_maneuver(&self) -> Option<Meters> {
+        let cursor = self.cursor?;
+        let maneuver = self.route.maneuvers().get(cursor.next_maneuver)?;
+        Some(Meters::new(
+            (maneuver.at.get() - cursor.along.get()).max(0.0),
+        ))
+    }
+}

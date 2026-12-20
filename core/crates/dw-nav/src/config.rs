@@ -1,0 +1,92 @@
+/// How strictly a route is followed. A drawn route is never replaced, so it tolerates more
+/// distance before the driver is told they left it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RouteKind {
+    /// A line the user drew or recorded.
+    Drawn,
+    /// A route calculated by a routing engine.
+    Calculated,
+}
+
+/// Every threshold of the engine, in one place. The defaults are starting values, to be tuned
+/// on recorded drives.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NavConfig {
+    /// A fix less accurate than this is ignored.
+    pub max_accuracy_m: f64,
+    /// A fix that implies a higher speed than this from the last good one is ignored.
+    pub max_speed_mps: f64,
+    /// After this many ignored fixes in a row the next one is trusted again.
+    pub gate_reset_after: u32,
+    /// Candidates are searched within this distance, or twice the accuracy if larger.
+    pub search_radius_m: f64,
+    /// Below this speed the reported direction of travel is not used.
+    pub min_heading_speed_mps: f64,
+    /// Cost in meters of one degree between the direction of travel and the route.
+    pub heading_cost_m_per_degree: f64,
+    /// Cost in meters of one meter away from where the driver was expected to be.
+    pub continuity_cost: f64,
+    /// A candidate farther than this from the expected position is a jump, or twice the
+    /// distance covered since the last fix if larger.
+    pub jump_m: f64,
+    /// A jump is accepted after this many fixes in a row agree with it.
+    pub jump_confirmations: u32,
+    /// On the first match, candidates this close to the best are equal and the earliest wins.
+    pub first_match_tie_m: f64,
+    pub drawn_off_route_m: f64,
+    pub drawn_back_on_route_m: f64,
+    pub calculated_off_route_m: f64,
+    pub calculated_back_on_route_m: f64,
+    /// The driver is off route after being beyond the threshold for this many fixes in a row.
+    pub off_route_fixes: u32,
+    /// Coming back on route needs a direction of travel within this angle of the route.
+    pub back_on_route_heading_degrees: f64,
+    /// Travelling backwards along the route for this long is reported.
+    pub wrong_way_after_ms: u64,
+    pub wrong_way_min_speed_mps: f64,
+    /// The driver has arrived within this distance of the end.
+    pub arrival_m: f64,
+    /// Arrival also needs this much progress along the route, so a loop cannot end at its start.
+    pub arrival_min_progress_m: f64,
+}
+
+impl Default for NavConfig {
+    fn default() -> Self {
+        Self {
+            max_accuracy_m: 50.0,
+            max_speed_mps: 70.0,
+            gate_reset_after: 2,
+            search_radius_m: 40.0,
+            min_heading_speed_mps: 2.0,
+            heading_cost_m_per_degree: 0.5,
+            continuity_cost: 0.05,
+            jump_m: 100.0,
+            jump_confirmations: 3,
+            first_match_tie_m: 15.0,
+            drawn_off_route_m: 50.0,
+            drawn_back_on_route_m: 30.0,
+            calculated_off_route_m: 35.0,
+            calculated_back_on_route_m: 20.0,
+            off_route_fixes: 2,
+            back_on_route_heading_degrees: 60.0,
+            wrong_way_after_ms: 5_000,
+            wrong_way_min_speed_mps: 3.0,
+            arrival_m: 30.0,
+            arrival_min_progress_m: 50.0,
+        }
+    }
+}
+
+impl NavConfig {
+    /// Distances at which the driver leaves and rejoins a route of this kind.
+    #[must_use]
+    pub fn off_route_thresholds(&self, kind: RouteKind, accuracy_m: f64) -> (f64, f64) {
+        match kind {
+            RouteKind::Drawn => (self.drawn_off_route_m, self.drawn_back_on_route_m),
+            RouteKind::Calculated => (
+                self.calculated_off_route_m.max(2.0 * accuracy_m),
+                self.calculated_back_on_route_m,
+            ),
+        }
+    }
+}

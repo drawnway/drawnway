@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 dw-geo = { path = "crates/dw-geo" }
+dw-route = { path = "crates/dw-route" }
 proptest = "1"
 roxmltree = "0.21"
 thiserror = "2"

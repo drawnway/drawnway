@@ -1,0 +1,128 @@
+use crate::{Bearing, GeoError, Meters};
+
+/// Mean Earth radius in meters (IUGG).
+pub(crate) const EARTH_RADIUS_M: f64 = 6_371_008.8;
+
+/// A WGS84 coordinate. It can only hold finite values inside the valid ranges.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LatLng {
+    lat: f64,
+    lng: f64,
+}
+
+impl LatLng {
+    /// # Errors
+    /// Returns [`GeoError::InvalidCoordinate`] when a value is not finite, the latitude is
+    /// outside `-90..=90` or the longitude is outside `-180..=180`.
+    pub fn new(lat: f64, lng: f64) -> Result<Self, GeoError> {
+        let valid = lat.is_finite()
+            && lng.is_finite()
+            && (-90.0..=90.0).contains(&lat)
+            && (-180.0..=180.0).contains(&lng);
+        if valid {
+            Ok(Self { lat, lng })
+        } else {
+            Err(GeoError::InvalidCoordinate { lat, lng })
+        }
+    }
+
+    #[must_use]
+    pub const fn lat(self) -> f64 {
+        self.lat
+    }
+
+    #[must_use]
+    pub const fn lng(self) -> f64 {
+        self.lng
+    }
+
+    /// Great-circle distance to `other` (haversine).
+    #[must_use]
+    pub fn distance_to(self, other: Self) -> Meters {
+        let lat1 = self.lat.to_radians();
+        let lat2 = other.lat.to_radians();
+        let d_lat = lat2 - lat1;
+        let d_lng = (other.lng - self.lng).to_radians();
+        let a = (d_lat / 2.0).sin().powi(2) + lat1.cos() * lat2.cos() * (d_lng / 2.0).sin().powi(2);
+        // Rounding can push `a` a hair outside 0..=1, which would make asin return NaN.
+        let c = 2.0 * a.clamp(0.0, 1.0).sqrt().asin();
+        Meters::new(EARTH_RADIUS_M * c)
+    }
+
+    /// Initial bearing of the great circle towards `other`. North when the points coincide.
+    #[must_use]
+    pub fn bearing_to(self, other: Self) -> Bearing {
+        let lat1 = self.lat.to_radians();
+        let lat2 = other.lat.to_radians();
+        let d_lng = (other.lng - self.lng).to_radians();
+        let y = d_lng.sin() * lat2.cos();
+        let x = lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * d_lng.cos();
+        Bearing::new(y.atan2(x).to_degrees())
+    }
+
+    /// The point a fraction `t` of the way to `other`, on a straight line in degrees.
+    /// Accurate for the short spans of a road segment. `t` is clamped to `0.0..=1.0`.
+    #[must_use]
+    pub fn lerp(self, other: Self, t: f64) -> Self {
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        // A blend of two valid coordinates stays inside the valid ranges.
+        Self {
+            lat: self.lat + (other.lat - self.lat) * t,
+            lng: self.lng + (other.lng - self.lng) * t,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(lat: f64, lng: f64) -> LatLng {
+        LatLng::new(lat, lng).unwrap()
+    }
+
+    #[test]
+    fn rejects_values_out_of_range() {
+        assert!(LatLng::new(90.1, 0.0).is_err());
+        assert!(LatLng::new(0.0, -180.1).is_err());
+        assert!(LatLng::new(f64::NAN, 0.0).is_err());
+        assert!(LatLng::new(0.0, f64::INFINITY).is_err());
+        assert!(LatLng::new(-90.0, 180.0).is_ok());
+    }
+
+    #[test]
+    fn one_degree_of_latitude_is_about_111_km() {
+        let d = p(0.0, 0.0).distance_to(p(1.0, 0.0)).get();
+        assert!((d - 111_195.0).abs() < 10.0, "{d}");
+    }
+
+    #[test]
+    fn distance_is_zero_to_itself_and_symmetric() {
+        let a = p(-23.55, -46.63);
+        let b = p(-22.9, -43.2);
+        assert_eq!(a.distance_to(a), Meters::ZERO);
+        assert!((a.distance_to(b).get() - b.distance_to(a).get()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bearings_follow_the_compass() {
+        let o = p(0.0, 0.0);
+        assert!(o.bearing_to(p(1.0, 0.0)).degrees().abs() < 1e-9);
+        assert!((o.bearing_to(p(0.0, 1.0)).degrees() - 90.0).abs() < 1e-9);
+        assert!((o.bearing_to(p(-1.0, 0.0)).degrees() - 180.0).abs() < 1e-9);
+        assert!((o.bearing_to(p(0.0, -1.0)).degrees() - 270.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn lerp_clamps_and_ignores_nan() {
+        let a = p(0.0, 0.0);
+        let b = p(2.0, 4.0);
+        assert_eq!(a.lerp(b, 0.5), p(1.0, 2.0));
+        assert_eq!(a.lerp(b, 7.0), b);
+        assert_eq!(a.lerp(b, f64::NAN), a);
+    }
+}

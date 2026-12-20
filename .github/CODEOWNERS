@@ -1,0 +1,10 @@
+# Default owner for everything.
+*                   @vinirib
+
+# Repository policy and licensing need the owner's review.
+/.github/           @vinirib
+/LICENSE            @vinirib
+/README.md          @vinirib
+/SECURITY.md        @vinirib
+/CONTRIBUTING.md    @vinirib
+/CODE_OF_CONDUCT.md @vinirib

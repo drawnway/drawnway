@@ -1,0 +1,384 @@
+use crate::{Bearing, GeoError, LatLng, Meters};
+
+/// Upper bound on points in one line. Route files are untrusted input.
+const MAX_POINTS: usize = 2_000_000;
+
+/// A line of at least two distinct points, with the distance from the start cached per point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Polyline {
+    points: Vec<LatLng>,
+    /// `cumulative[i]` is the distance in meters from the first point to `points[i]`.
+    cumulative: Vec<f64>,
+    last: LatLng,
+    length: f64,
+}
+
+/// One stretch of a line between two consecutive points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Segment {
+    pub index: u32,
+    pub a: LatLng,
+    pub b: LatLng,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// The closest point of a line to some position.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Projection {
+    /// Distance from the start of the line to the projected point.
+    pub along: Meters,
+    /// The projected point, on the line.
+    pub point: LatLng,
+    /// Distance from the position to the projected point.
+    pub lateral: Meters,
+    /// Index of the segment the point falls on.
+    pub segment: u32,
+}
+
+impl Polyline {
+    /// Builds a line. Consecutive duplicate points are dropped.
+    ///
+    /// # Errors
+    /// [`GeoError::TooFewPoints`] when fewer than two distinct points remain, and
+    /// [`GeoError::TooManyPoints`] above two million points.
+    pub fn new(mut points: Vec<LatLng>) -> Result<Self, GeoError> {
+        if points.len() > MAX_POINTS {
+            return Err(GeoError::TooManyPoints {
+                got: points.len(),
+                max: MAX_POINTS,
+            });
+        }
+        points.dedup();
+        let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
+            return Err(GeoError::TooFewPoints(points.len()));
+        };
+        if points.len() < 2 {
+            return Err(GeoError::TooFewPoints(points.len()));
+        }
+        let mut total = 0.0;
+        let mut previous = first;
+        let cumulative: Vec<f64> = points
+            .iter()
+            .map(|&point| {
+                total += previous.distance_to(point).get();
+                previous = point;
+                total
+            })
+            .collect();
+        Ok(Self {
+            points,
+            cumulative,
+            last,
+            length: total,
+        })
+    }
+
+    #[must_use]
+    pub fn points(&self) -> &[LatLng] {
+        &self.points
+    }
+
+    #[must_use]
+    pub fn length(&self) -> Meters {
+        Meters::new(self.length)
+    }
+
+    #[must_use]
+    pub fn segment_count(&self) -> usize {
+        self.points.len().saturating_sub(1)
+    }
+
+    pub(crate) fn segments(&self) -> impl Iterator<Item = Segment> + '_ {
+        self.points
+            .windows(2)
+            .zip(self.cumulative.windows(2))
+            .enumerate()
+            .filter_map(|(index, (points, distances))| {
+                let (&[a, b], &[start, end]) = (points, distances) else {
+                    return None;
+                };
+                Some(Segment {
+                    index: u32::try_from(index).ok()?,
+                    a,
+                    b,
+                    start,
+                    end,
+                })
+            })
+    }
+
+    pub(crate) fn segment(&self, index: u32) -> Option<Segment> {
+        let i = usize::try_from(index).ok()?;
+        let &[a, b] = self.points.get(i..i.checked_add(2)?)? else {
+            return None;
+        };
+        let &[start, end] = self.cumulative.get(i..i.checked_add(2)?)? else {
+            return None;
+        };
+        Some(Segment {
+            index,
+            a,
+            b,
+            start,
+            end,
+        })
+    }
+
+    /// The closest point of the whole line to `position`. On a tie the earliest one wins.
+    #[must_use]
+    pub fn project(&self, position: LatLng) -> Projection {
+        let mut best: Option<Projection> = None;
+        for segment in self.segments() {
+            let candidate = segment.project(position);
+            if best.is_none_or(|b| candidate.lateral < b.lateral) {
+                best = Some(candidate);
+            }
+        }
+        // A line always has a segment, so the fallback is never used.
+        best.unwrap_or_else(|| Projection {
+            along: self.length(),
+            point: self.last,
+            lateral: position.distance_to(self.last),
+            segment: 0,
+        })
+    }
+
+    /// The closest point of one segment to `position`, or `None` for an unknown segment.
+    #[must_use]
+    pub fn project_on_segment(&self, segment: u32, position: LatLng) -> Option<Projection> {
+        self.segment(segment).map(|s| s.project(position))
+    }
+
+    /// The point at a distance from the start. The distance is clamped to the line.
+    #[must_use]
+    pub fn point_at(&self, along: Meters) -> LatLng {
+        self.locate(along)
+            .map_or(self.last, |(segment, t)| segment.a.lerp(segment.b, t))
+    }
+
+    /// The direction of travel at a distance from the start.
+    #[must_use]
+    pub fn bearing_at(&self, along: Meters) -> Bearing {
+        self.locate(along)
+            .map_or_else(Bearing::default, |(segment, _)| {
+                segment.a.bearing_to(segment.b)
+            })
+    }
+
+    /// The part of the line between two distances from the start, both clamped to the line.
+    ///
+    /// # Errors
+    /// [`GeoError::EmptySlice`] when the clamped range has no length.
+    pub fn slice(&self, from: Meters, to: Meters) -> Result<Self, GeoError> {
+        let start = self.clamp(from.get());
+        let end = self.clamp(to.get());
+        if start >= end {
+            return Err(GeoError::EmptySlice {
+                from: from.get(),
+                to: to.get(),
+            });
+        }
+        let inner = self
+            .points
+            .iter()
+            .zip(&self.cumulative)
+            .filter(|&(_, &distance)| distance > start && distance < end)
+            .map(|(&point, _)| point);
+        let points: Vec<LatLng> = std::iter::once(self.point_at(Meters::new(start)))
+            .chain(inner)
+            .chain(std::iter::once(self.point_at(Meters::new(end))))
+            .collect();
+        Self::new(points).map_err(|_| GeoError::EmptySlice {
+            from: from.get(),
+            to: to.get(),
+        })
+    }
+
+    fn clamp(&self, along: f64) -> f64 {
+        if along.is_finite() {
+            along.clamp(0.0, self.length)
+        } else {
+            0.0
+        }
+    }
+
+    /// The segment holding a distance from the start, and the fraction along that segment.
+    fn locate(&self, along: Meters) -> Option<(Segment, f64)> {
+        let along = self.clamp(along.get());
+        let after = self
+            .cumulative
+            .partition_point(|&distance| distance <= along);
+        let last_segment = self.points.len().checked_sub(2)?;
+        let index = after.saturating_sub(1).min(last_segment);
+        let segment = self.segment(u32::try_from(index).ok()?)?;
+        let span = segment.end - segment.start;
+        let t = if span > 0.0 {
+            (along - segment.start) / span
+        } else {
+            0.0
+        };
+        Some((segment, t))
+    }
+}
+
+impl Segment {
+    /// Projects on a flat plane local to the segment: one degree of longitude is scaled by the
+    /// cosine of the latitude. The error is negligible at the length of a road segment.
+    pub(crate) fn project(&self, position: LatLng) -> Projection {
+        let scale = self.a.lat().to_radians().cos();
+        let bx = (self.b.lng() - self.a.lng()) * scale;
+        let by = self.b.lat() - self.a.lat();
+        let px = (position.lng() - self.a.lng()) * scale;
+        let py = position.lat() - self.a.lat();
+        let length_squared = bx * bx + by * by;
+        let t = if length_squared > 0.0 {
+            ((px * bx + py * by) / length_squared).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let point = self.a.lerp(self.b, t);
+        Projection {
+            along: Meters::new(self.start + (self.end - self.start) * t),
+            point,
+            lateral: position.distance_to(point),
+            segment: self.index,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn p(lat: f64, lng: f64) -> LatLng {
+        LatLng::new(lat, lng).unwrap()
+    }
+
+    /// An L shape: 0.01 degrees east along the equator, then 0.01 degrees north.
+    fn corner() -> Polyline {
+        Polyline::new(vec![p(0.0, 0.0), p(0.0, 0.01), p(0.01, 0.01)]).unwrap()
+    }
+
+    #[test]
+    fn needs_two_distinct_points() {
+        assert_eq!(Polyline::new(vec![]), Err(GeoError::TooFewPoints(0)));
+        assert_eq!(
+            Polyline::new(vec![p(1.0, 1.0), p(1.0, 1.0)]),
+            Err(GeoError::TooFewPoints(1))
+        );
+    }
+
+    #[test]
+    fn drops_consecutive_duplicates() {
+        let line = Polyline::new(vec![p(0.0, 0.0), p(0.0, 0.0), p(0.0, 0.01)]).unwrap();
+        assert_eq!(line.segment_count(), 1);
+    }
+
+    #[test]
+    fn length_adds_the_segments() {
+        let line = corner();
+        let leg = p(0.0, 0.0).distance_to(p(0.0, 0.01)).get();
+        assert!((line.length().get() - 2.0 * leg).abs() < 0.5);
+    }
+
+    #[test]
+    fn projects_onto_the_nearest_segment() {
+        let line = corner();
+        let beside_first_leg = line.project(p(0.0005, 0.005));
+        assert_eq!(beside_first_leg.segment, 0);
+        assert!((beside_first_leg.lateral.get() - 55.6).abs() < 0.5);
+        assert!((beside_first_leg.along.get() - line.length().get() / 4.0).abs() < 1.0);
+
+        let beside_second_leg = line.project(p(0.005, 0.0105));
+        assert_eq!(beside_second_leg.segment, 1);
+    }
+
+    #[test]
+    fn projection_clamps_to_the_ends() {
+        let line = corner();
+        assert_eq!(line.project(p(0.0, -0.5)).along, Meters::ZERO);
+        let past_end = line.project(p(0.5, 0.01));
+        assert!((past_end.along.get() - line.length().get()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn point_at_walks_the_line_and_clamps() {
+        let line = corner();
+        assert_eq!(line.point_at(Meters::new(-5.0)), p(0.0, 0.0));
+        assert_eq!(line.point_at(Meters::new(f64::NAN)), p(0.0, 0.0));
+        assert_eq!(line.point_at(Meters::new(1e9)), p(0.01, 0.01));
+        let middle = line.point_at(Meters::new(line.length().get() / 2.0));
+        assert!(middle.distance_to(p(0.0, 0.01)).get() < 0.5);
+    }
+
+    #[test]
+    fn bearing_follows_each_leg() {
+        let line = corner();
+        assert!((line.bearing_at(Meters::new(10.0)).degrees() - 90.0).abs() < 0.01);
+        let near_end = Meters::new(line.length().get() - 10.0);
+        assert!(line.bearing_at(near_end).degrees().abs() < 0.01);
+    }
+
+    #[test]
+    fn slice_keeps_the_corner() {
+        let line = corner();
+        let part = line
+            .slice(Meters::new(500.0), Meters::new(1_500.0))
+            .unwrap();
+        assert_eq!(part.points().len(), 3);
+        assert!((part.length().get() - 1_000.0).abs() < 0.5);
+        assert!(line.slice(Meters::new(800.0), Meters::new(800.0)).is_err());
+        assert!(line.slice(Meters::new(900.0), Meters::new(100.0)).is_err());
+    }
+
+    fn arbitrary_line() -> impl Strategy<Value = Polyline> {
+        // A random walk near a mid latitude, with steps of up to about 500 m.
+        (
+            -60.0..60.0f64,
+            -170.0..170.0f64,
+            prop::collection::vec((-0.005..0.005f64, -0.005..0.005f64), 2..40),
+        )
+            .prop_filter_map("degenerate line", |(lat, lng, steps)| {
+                let mut points = vec![p(lat, lng)];
+                let (mut lat, mut lng) = (lat, lng);
+                for (d_lat, d_lng) in steps {
+                    lat += d_lat;
+                    lng += d_lng;
+                    points.push(p(lat, lng));
+                }
+                Polyline::new(points).ok()
+            })
+    }
+
+    proptest! {
+        #[test]
+        fn projection_is_on_the_line_and_never_beaten_by_a_vertex(
+            line in arbitrary_line(),
+            d_lat in -0.02..0.02f64,
+            d_lng in -0.02..0.02f64,
+        ) {
+            let origin = line.points()[0];
+            let position = p(origin.lat() + d_lat, origin.lng() + d_lng);
+            let projection = line.project(position);
+            prop_assert!(projection.along.get() >= 0.0);
+            prop_assert!(projection.along.get() <= line.length().get() + 1e-6);
+            for vertex in line.points() {
+                // Half a meter of slack for the flat approximation.
+                prop_assert!(projection.lateral.get() <= position.distance_to(*vertex).get() + 0.5);
+            }
+            let back = line.point_at(projection.along);
+            prop_assert!(back.distance_to(projection.point).get() < 0.01);
+        }
+
+        #[test]
+        fn two_slices_add_up_to_the_line(line in arbitrary_line(), cut in 0.05..0.95f64) {
+            let total = line.length().get();
+            let middle = Meters::new(total * cut);
+            let head = line.slice(Meters::ZERO, middle).unwrap();
+            let tail = line.slice(middle, Meters::new(total)).unwrap();
+            prop_assert!((head.length().get() + tail.length().get() - total).abs() < 0.01);
+        }
+    }
+}

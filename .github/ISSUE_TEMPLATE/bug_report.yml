@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in Drawnway does not work as expected.
+labels: ["bug", "triage"]
+body:
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the open and closed issues and this is not a duplicate.
+          required: true
+        - label: I am on the latest Drawnway version.
+          required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Drawnway version
+      description: Settings, About.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Pixel 8, Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Crash log, logcat excerpt or screenshots. Remove any personal data first.
+      render: shell

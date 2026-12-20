@@ -6,6 +6,17 @@ built on an open Rust navigation core.
 **Status: early development.** The code lands here as it is written: a Rust core, an Android app
 (Kotlin, Jetpack Compose), MapLibre for the map and Valhalla for routing.
 
+## Build
+
+The Rust core lives in `core/`. With [rustup](https://rustup.rs) installed:
+
+```
+cd core
+cargo test
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the checks CI runs.
+
 ## History
 
 The first Drawnway app was a hard fork of OsmAnd. It is archived, read-only, at
@@ -14,4 +25,4 @@ used here. [PROJECT.md](PROJECT.md) keeps the plan and audit of that first app.
 
 ## License
 
-See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).

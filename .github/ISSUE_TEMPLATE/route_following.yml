@@ -1,0 +1,83 @@
+name: Route-following report
+description: Navigation left the drawn line, rerouted, snapped to the wrong street, or gave a wrong turn prompt.
+labels: ["route-following", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy first.** Route files and screenshots show real places. Do not post a route that
+        reveals your home or other private locations: trim the start and end, or reproduce the
+        problem on a public route.
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the open and closed issues and this is not a duplicate.
+          required: true
+        - label: I am on the latest Drawnway version.
+          required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: Problem type
+      multiple: true
+      options:
+        - Rerouted away from the drawn line
+        - False off-route alert while on the line
+        - Snapped to a parallel street or overpass
+        - Missing, late or wrong turn prompt
+        - Did not guide back to the line after leaving it
+        - Import of the route file failed or looked wrong
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Route file
+      options:
+        - KML exported from Google My Maps
+        - GPX track
+        - GPX route
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where it happened
+      description: Street names, or an openstreetmap.org link to the spot. Approximate is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: context
+    attributes:
+      label: How was it tested
+      options:
+        - Driving with a real device
+        - Emulator route playback
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        Drawnway version:
+        Android version:
+        Device model:
+        Offline map edition date:
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Trimmed route file, screenshots or recording
+      description: Attach a GPX or KML with private places removed, and any screenshots.

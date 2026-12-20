@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.Manifest
+import android.content.Context
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -17,6 +18,10 @@ import app.drawnway.ui.DriveScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: DriveViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withLanguage(PreferenceStore(newBase).read().language))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +66,13 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onStop = viewModel::stop,
+                    onChooseLanguage = { language ->
+                        viewModel.chooseLanguage(language)
+                        // The screen text is read through the activity's resources.
+                        recreate()
+                    },
+                    onChooseShape = viewModel::chooseShape,
+                    onChooseColor = viewModel::chooseColor,
                 )
             }
         }

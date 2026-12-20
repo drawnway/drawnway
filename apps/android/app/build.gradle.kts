@@ -49,6 +49,13 @@ android {
         buildConfig = true
     }
 
+    // The language can be changed inside the app, so every language ships in every install.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     androidResources {
         localeFilters += listOf("en", "pt-rBR", "es", "zh-rCN")
     }

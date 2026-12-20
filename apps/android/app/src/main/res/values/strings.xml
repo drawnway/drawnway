@@ -16,6 +16,21 @@
     <string name="then_arrive">Arrive</string>
     <string name="sign_description">Next maneuver</string>
     <string name="speech_unavailable">No voice is installed for this language. Prompts will be silent.</string>
+    <string name="settings">Settings</string>
+    <string name="language">Language</string>
+    <string name="language_system">Same as the device</string>
+    <string name="vehicle_icon">Vehicle on the map</string>
+    <string name="vehicle_arrow">Arrow</string>
+    <string name="vehicle_car">Car</string>
+    <string name="vehicle_suv" translatable="false">SUV</string>
+    <string name="vehicle_motorcycle">Motorcycle</string>
+    <string name="vehicle_color">Color</string>
+    <string name="color_white">White</string>
+    <string name="color_red">Red</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_silver">Silver</string>
+    <string name="color_black">Black</string>
     <plurals name="turns">
         <item quantity="one">%d turn</item>
         <item quantity="other">%d turns</item>

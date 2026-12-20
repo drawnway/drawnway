@@ -15,6 +15,20 @@
     <string name="then_arrive">到达</string>
     <string name="sign_description">下一个操作</string>
     <string name="speech_unavailable">未安装此语言的语音，提示将没有声音。</string>
+    <string name="settings">设置</string>
+    <string name="language">语言</string>
+    <string name="language_system">跟随设备</string>
+    <string name="vehicle_icon">地图上的车辆</string>
+    <string name="vehicle_arrow">箭头</string>
+    <string name="vehicle_car">汽车</string>
+    <string name="vehicle_motorcycle">摩托车</string>
+    <string name="vehicle_color">颜色</string>
+    <string name="color_white">白色</string>
+    <string name="color_red">红色</string>
+    <string name="color_blue">蓝色</string>
+    <string name="color_yellow">黄色</string>
+    <string name="color_silver">银色</string>
+    <string name="color_black">黑色</string>
     <plurals name="turns">
         <item quantity="other">%d 个转弯</item>
     </plurals>

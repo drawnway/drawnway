@@ -1,0 +1,186 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.drawnway.AppLanguage
+import app.drawnway.Preferences
+import app.drawnway.R
+import app.drawnway.VehicleColor
+import app.drawnway.VehicleShape
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSheet(
+    preferences: Preferences,
+    onChooseLanguage: (AppLanguage?) -> Unit,
+    onChooseShape: (VehicleShape) -> Unit,
+    onChooseColor: (VehicleColor) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Open at full height: every choice is visible without a second gesture.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            GroupTitle(stringResource(R.string.language))
+            Column(Modifier.selectableGroup()) {
+                Choice(
+                    label = stringResource(R.string.language_system),
+                    selected = preferences.language == null,
+                    onClick = { onChooseLanguage(null) },
+                )
+                for (language in AppLanguage.entries) {
+                    Choice(
+                        label = language.nativeName,
+                        selected = preferences.language == language,
+                        onClick = { onChooseLanguage(language) },
+                    )
+                }
+            }
+            GroupTitle(stringResource(R.string.vehicle_icon))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.selectableGroup().fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                for (shape in VehicleShape.entries) {
+                    VehicleTile(
+                        shape = shape,
+                        color = preferences.color,
+                        selected = preferences.shape == shape,
+                        onClick = { onChooseShape(shape) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            GroupTitle(stringResource(R.string.vehicle_color))
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.selectableGroup().fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                for (color in VehicleColor.entries) {
+                    ColorDot(
+                        color = color,
+                        selected = preferences.color == color,
+                        onClick = { onChooseColor(color) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A vehicle shape drawn in the chosen color, with its name under it. */
+@Composable
+private fun VehicleTile(
+    shape: VehicleShape,
+    color: VehicleColor,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sizePx = with(LocalDensity.current) { 64.dp.roundToPx() }
+    val picture = remember(shape, color, sizePx) { renderVehicle(shape, color, sizePx).asImageBitmap() }
+    val outline = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .border(if (selected) 3.dp else 1.dp, outline, RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+    ) {
+        Image(bitmap = picture, contentDescription = null, modifier = Modifier.size(64.dp))
+        Text(stringResource(shape.label), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun ColorDot(color: VehicleColor, selected: Boolean, onClick: () -> Unit) {
+    val name = stringResource(color.label)
+    val outline = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .semantics { contentDescription = name },
+    ) {
+        Box(
+            Modifier
+                .size(if (selected) 44.dp else 40.dp)
+                .border(if (selected) 4.dp else 1.dp, outline, CircleShape)
+                .padding(if (selected) 6.dp else 1.dp)
+                .background(Color(color.argb), CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun GroupTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
+    )
+}
+
+/** One row of a single-choice group. The whole row is the target, not only the radio. */
+@Composable
+private fun Choice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(horizontal = 24.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}

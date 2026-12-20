@@ -4,6 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -20,6 +21,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -30,11 +35,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.drawnway.AppLanguage
 import app.drawnway.BuildConfig
 import app.drawnway.Phase
 import app.drawnway.Problem
 import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.VehicleColor
+import app.drawnway.VehicleShape
 
 @Composable
 fun DriveScreen(
@@ -42,8 +50,12 @@ fun DriveScreen(
     onOpenRoute: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onChooseLanguage: (AppLanguage?) -> Unit,
+    onChooseShape: (VehicleShape) -> Unit,
+    onChooseColor: (VehicleColor) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val styleUrl = if (isSystemInDarkTheme()) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
     // The panel sits under the map, not over it, so the map credits stay readable and a route
     // fitted to the map is never hidden behind the panel.
@@ -53,6 +65,8 @@ fun DriveScreen(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
                 drive = state.drive.takeIf { state.phase == Phase.Driving },
+                shape = state.preferences.shape,
+                color = state.preferences.color,
                 modifier = Modifier.fillMaxSize(),
             )
             val next = state.drive?.next
@@ -67,7 +81,22 @@ fun DriveScreen(
                 )
             }
         }
-        Panel(state = state, onOpenRoute = onOpenRoute, onStart = onStart, onStop = onStop)
+        Panel(
+            state = state,
+            onOpenRoute = onOpenRoute,
+            onStart = onStart,
+            onStop = onStop,
+            onOpenSettings = { showSettings = true },
+        )
+    }
+    if (showSettings) {
+        SettingsSheet(
+            preferences = state.preferences,
+            onChooseLanguage = onChooseLanguage,
+            onChooseShape = onChooseShape,
+            onChooseColor = onChooseColor,
+            onDismiss = { showSettings = false },
+        )
     }
 }
 
@@ -77,6 +106,7 @@ private fun Panel(
     onOpenRoute: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(shadowElevation = 8.dp, modifier = modifier.fillMaxWidth()) {
@@ -88,15 +118,21 @@ private fun Panel(
         ) {
             val route = state.route
             when (state.phase) {
-                Phase.Idle -> PrimaryButton(stringResource(R.string.open_route), onOpenRoute)
+                Phase.Idle -> {
+                    PrimaryButton(stringResource(R.string.open_route), onOpenRoute)
+                    SettingsButton(onOpenSettings)
+                }
                 Phase.Loading -> Text(stringResource(R.string.loading_route), style = MaterialTheme.typography.titleMedium)
                 Phase.Ready -> {
                     if (route != null) {
                         RouteSummary(route.name, formatDistance(route.lengthMeters), route.turns)
                     }
                     PrimaryButton(stringResource(R.string.start), onStart)
-                    TextButton(onClick = onOpenRoute, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.choose_another))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onOpenRoute, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.choose_another))
+                        }
+                        SettingsButton(onOpenSettings)
                     }
                 }
                 Phase.Driving -> {
@@ -135,6 +171,13 @@ private fun Panel(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.settings))
     }
 }
 

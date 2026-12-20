@@ -1,0 +1,88 @@
+package app.drawnway
+
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.core.content.edit
+import java.util.Locale
+
+/** The shape of the marker that shows the vehicle on the map. */
+enum class VehicleShape(@StringRes val label: Int) {
+    Car(R.string.vehicle_car),
+    Suv(R.string.vehicle_suv),
+    Motorcycle(R.string.vehicle_motorcycle),
+    Arrow(R.string.vehicle_arrow),
+}
+
+/** Body colors. None is the green of the route line, so the vehicle never blends into it. */
+enum class VehicleColor(val argb: Int, @StringRes val label: Int) {
+    White(0xFFF4F7FA.toInt(), R.string.color_white),
+    Red(0xFFE5484D.toInt(), R.string.color_red),
+    Blue(0xFF2F6FED.toInt(), R.string.color_blue),
+    Yellow(0xFFFBBF24.toInt(), R.string.color_yellow),
+    Silver(0xFF9AA7B5.toInt(), R.string.color_silver),
+    Black(0xFF2B3542.toInt(), R.string.color_black),
+}
+
+/** A language the app ships. The name is written in that language, so it is never translated. */
+enum class AppLanguage(val tag: String, val nativeName: String) {
+    English("en", "English"),
+    PortugueseBrazil("pt-BR", "Português (Brasil)"),
+    Spanish("es", "Español"),
+    ChineseSimplified("zh-CN", "简体中文"),
+}
+
+data class Preferences(
+    /** Null follows the language of the device. */
+    val language: AppLanguage? = null,
+    val shape: VehicleShape = VehicleShape.Car,
+    val color: VehicleColor = VehicleColor.White,
+)
+
+/**
+ * The few choices the shell keeps for itself, in the app's private storage. They never leave
+ * the device.
+ */
+class PreferenceStore(context: Context) {
+    private val store = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+
+    fun read() = Preferences(
+        language = store.getString(KEY_LANGUAGE, null)?.let { tag ->
+            AppLanguage.entries.firstOrNull { it.tag == tag }
+        },
+        shape = store.getString(KEY_SHAPE, null)?.let { name ->
+            VehicleShape.entries.firstOrNull { it.name == name }
+        } ?: VehicleShape.Car,
+        color = store.getString(KEY_COLOR, null)?.let { name ->
+            VehicleColor.entries.firstOrNull { it.name == name }
+        } ?: VehicleColor.White,
+    )
+
+    fun write(preferences: Preferences) {
+        store.edit {
+            if (preferences.language == null) remove(KEY_LANGUAGE) else putString(KEY_LANGUAGE, preferences.language.tag)
+            putString(KEY_SHAPE, preferences.shape.name)
+            putString(KEY_COLOR, preferences.color.name)
+        }
+    }
+
+    private companion object {
+        const val KEY_LANGUAGE = "language"
+        const val KEY_SHAPE = "vehicle_shape"
+        const val KEY_COLOR = "vehicle_color"
+    }
+}
+
+/**
+ * Returns a context whose resources use the chosen language, and makes it the default locale
+ * so numbers and the core follow it too. With no choice, the device language comes back.
+ */
+fun Context.withLanguage(language: AppLanguage?): Context {
+    val locale = language?.let { Locale.forLanguageTag(it.tag) }
+        ?: Resources.getSystem().configuration.locales[0]
+    Locale.setDefault(locale)
+    val configuration = Configuration(resources.configuration)
+    configuration.setLocale(locale)
+    return createConfigurationContext(configuration)
+}

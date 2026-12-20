@@ -41,7 +41,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 private const val TAG = "DriveViewModel"
 
 /** The core refuses larger files too; this avoids reading them into memory first. */
-private const val MAX_ROUTE_BYTES = 32 * 1024 * 1024
+private const val MAX_ROUTE_BYTES = 16 * 1024 * 1024
 private const val READ_CHUNK_BYTES = 64 * 1024
 private const val UNKNOWN_ACCURACY_M = 50.0
 private const val NANOS_PER_MILLI = 1_000_000
@@ -277,9 +277,13 @@ class DriveViewModel(
             rejected(e)
         }
 
-    /** Only the class is logged: the message of these can hold the file name or its content. */
+    /**
+     * Only the class and the core's kind of problem are logged: the message of these can hold
+     * the file name or its content.
+     */
     private fun rejected(cause: Exception): RouteLoad {
-        Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName})")
+        val problem = (cause as? CoreException.BadRouteFile)?.problem
+        Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
         return RouteLoad.BadFile
     }
 

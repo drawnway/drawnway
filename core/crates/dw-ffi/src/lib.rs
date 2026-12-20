@@ -6,10 +6,11 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use dw_app::Sign as CoreSign;
 use dw_app::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
 use dw_geo::{Bearing, Kph, LatLng, Meters, Timestamp};
 use dw_nav::RouteKind;
-use dw_route::{DrawnFile, ManeuverKind, Modifier, Route, SegmentTable, infer_maneuvers};
+use dw_route::{DrawnFile, Route, RouteError, SegmentTable, infer_maneuvers};
 use dw_voice::{Locale, Verbosity};
 
 uniffi::setup_scaffolding!();
@@ -18,11 +19,62 @@ uniffi::setup_scaffolding!();
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
     #[error("the route file could not be read: {reason}")]
-    BadRouteFile { reason: String },
+    BadRouteFile {
+        problem: RouteFileProblem,
+        reason: String,
+    },
     #[error("no route is loaded")]
     NoRoute,
     #[error("the core could not start: {reason}")]
     Startup { reason: String },
+}
+
+/// What is wrong with a route file, so the screen can say something the user can act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RouteFileProblem {
+    TooLarge,
+    /// Not text, or not XML a GPX reader understands.
+    NotGpx,
+    /// A point without a usable latitude or longitude.
+    BadPoint,
+    /// No track or route with at least two different points.
+    NoLine,
+    /// Longer than any drive.
+    TooLong,
+    /// The file was read but a route could not be built from it.
+    Unusable,
+}
+
+impl From<RouteError> for CoreError {
+    fn from(error: RouteError) -> Self {
+        let problem = match error {
+            RouteError::TooLarge { .. } => RouteFileProblem::TooLarge,
+            RouteError::NotText(_) | RouteError::Xml(_) => RouteFileProblem::NotGpx,
+            RouteError::BadPoint { .. } => RouteFileProblem::BadPoint,
+            RouteError::NoLine => RouteFileProblem::NoLine,
+            RouteError::TooLong { .. } => RouteFileProblem::TooLong,
+            RouteError::ManeuverOutOfOrder { .. }
+            | RouteError::BadAttributeRange { .. }
+            | RouteError::Geometry(_) => RouteFileProblem::Unusable,
+        };
+        // The interface carries no error chain, so the whole of it goes into the message.
+        Self::BadRouteFile {
+            problem,
+            reason: chain(&error),
+        }
+    }
+}
+
+/// An error and everything that caused it, in one line for the log.
+fn chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    text
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
@@ -37,7 +89,8 @@ pub struct RouteInfo {
     pub name: Option<String>,
     pub length_m: f64,
     pub maneuver_count: u32,
-    /// The line to draw on the map. It crosses the interface once per route.
+    /// The line to draw on the map, without the points a screen cannot show. It crosses the
+    /// interface once per route. Guidance follows the full line, which stays in the core.
     pub geometry: Vec<Point>,
 }
 
@@ -49,7 +102,9 @@ pub struct LocationFix {
     pub accuracy_m: f64,
     pub speed_mps: Option<f64>,
     pub bearing_deg: Option<f64>,
-    /// Milliseconds on the device's monotonic clock when the reading was taken.
+    /// Milliseconds on the device's monotonic clock when the reading was taken. It is the
+    /// same clock as the `now_ms` of every call: this one dates the position, `now_ms` dates
+    /// the call, and a reading can be delivered late.
     pub time_ms: u64,
 }
 
@@ -145,6 +200,9 @@ pub struct Update {
     pub drive: Option<DriveState>,
 }
 
+/// Points closer than this to the drawn line are left out of it: under a pixel on the map.
+const DRAWN_TOLERANCE_M: f64 = 1.0;
+
 struct State {
     model: Model,
     route: Option<Arc<Route>>,
@@ -176,7 +234,7 @@ impl Core {
             verbosity: Verbosity::Full,
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
-            reason: error.to_string(),
+            reason: chain(&error),
         })?;
         Ok(Arc::new(Self {
             state: Mutex::new(State { model, route: None }),
@@ -190,21 +248,19 @@ impl Core {
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
     pub fn load_gpx(&self, bytes: &[u8]) -> Result<RouteInfo, CoreError> {
-        let bad = |reason: String| CoreError::BadRouteFile { reason };
-        let file = DrawnFile::from_gpx(bytes).map_err(|error| bad(error.to_string()))?;
-        let drawn = file.lines.into_iter().next().ok_or(CoreError::NoRoute)?;
+        let file = DrawnFile::from_gpx(bytes)?;
+        let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
         let maneuvers = infer_maneuvers(&drawn.line);
-        let route = Route::new(drawn.line, maneuvers, SegmentTable::default())
-            .map_err(|error| bad(error.to_string()))?;
+        let route = Route::new(drawn.line, maneuvers, SegmentTable::default())?;
         let info = RouteInfo {
             name: drawn.name,
             length_m: route.line().length().get(),
             maneuver_count: u32::try_from(route.maneuvers().len()).unwrap_or(u32::MAX),
             geometry: route
                 .line()
-                .points()
-                .iter()
-                .map(|&point| point.into())
+                .simplified(Meters::new(DRAWN_TOLERANCE_M))
+                .into_iter()
+                .map(Point::from)
                 .collect(),
         };
         // The previous route can be large: it is freed after the lock is released.
@@ -299,7 +355,7 @@ impl Core {
 }
 
 fn advance(state: &mut State, input: Input, now_ms: u64) -> Update {
-    let output = step(&mut state.model, input, Timestamp::new(now_ms, 0));
+    let output = step(&mut state.model, input, Timestamp::new(now_ms));
     let events = output.events.into_iter().map(CoreEvent::from).collect();
     let effects = output.effects.into_iter().map(CoreEffect::from).collect();
     update(&state.model, events, effects)
@@ -312,11 +368,8 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         speed_kph: view.speed.get(),
         remaining_m: view.remaining.get(),
         next: view.next.map(|next| NextTurn {
-            sign: sign_for(next.kind, next.modifier),
-            roundabout_exit: match next.kind {
-                ManeuverKind::Roundabout { exit } if exit > 0 => Some(exit),
-                _ => None,
-            },
+            sign: next.sign.into(),
+            roundabout_exit: next.roundabout_exit,
             street: next.street,
             distance_m: next.distance.get(),
         }),
@@ -330,30 +383,26 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
     }
 }
 
-fn sign_for(kind: ManeuverKind, modifier: Option<Modifier>) -> Sign {
-    match kind {
-        ManeuverKind::Depart => Sign::Depart,
-        ManeuverKind::Continue => Sign::Straight,
-        ManeuverKind::Turn => match modifier {
-            Some(Modifier::UTurn) => Sign::UTurn,
-            Some(Modifier::SharpLeft) => Sign::SharpLeft,
-            Some(Modifier::Left) => Sign::Left,
-            Some(Modifier::SlightLeft) => Sign::SlightLeft,
-            Some(Modifier::SlightRight) => Sign::SlightRight,
-            Some(Modifier::Right) => Sign::Right,
-            Some(Modifier::SharpRight) => Sign::SharpRight,
-            Some(Modifier::Straight) | None => Sign::Straight,
-        },
-        ManeuverKind::Fork => match modifier {
-            Some(Modifier::SharpLeft | Modifier::Left | Modifier::SlightLeft) => Sign::KeepLeft,
-            Some(Modifier::SharpRight | Modifier::Right | Modifier::SlightRight) => Sign::KeepRight,
-            Some(Modifier::UTurn | Modifier::Straight) | None => Sign::Straight,
-        },
-        ManeuverKind::Merge => Sign::Merge,
-        ManeuverKind::OnRamp => Sign::Ramp,
-        ManeuverKind::OffRamp => Sign::Exit,
-        ManeuverKind::Roundabout { .. } => Sign::Roundabout,
-        ManeuverKind::Arrive => Sign::Arrive,
+impl From<CoreSign> for Sign {
+    fn from(sign: CoreSign) -> Self {
+        match sign {
+            CoreSign::Depart => Self::Depart,
+            CoreSign::Straight => Self::Straight,
+            CoreSign::UTurn => Self::UTurn,
+            CoreSign::SharpLeft => Self::SharpLeft,
+            CoreSign::Left => Self::Left,
+            CoreSign::SlightLeft => Self::SlightLeft,
+            CoreSign::SlightRight => Self::SlightRight,
+            CoreSign::Right => Self::Right,
+            CoreSign::SharpRight => Self::SharpRight,
+            CoreSign::KeepLeft => Self::KeepLeft,
+            CoreSign::KeepRight => Self::KeepRight,
+            CoreSign::Merge => Self::Merge,
+            CoreSign::Ramp => Self::Ramp,
+            CoreSign::Exit => Self::Exit,
+            CoreSign::Roundabout => Self::Roundabout,
+            CoreSign::Arrive => Self::Arrive,
+        }
     }
 }
 
@@ -426,7 +475,8 @@ mod tests {
         assert_eq!(info.name.as_deref(), Some("Test drive"));
         assert!((info.length_m - 1_300.0).abs() < 1.0);
         assert_eq!(info.maneuver_count, 3);
-        assert_eq!(info.geometry.len(), 131);
+        // Two straight stretches: the map needs their three ends, guidance keeps all 131.
+        assert_eq!(info.geometry.len(), 3);
 
         let started = core.start_trip(0).unwrap();
         assert_eq!(started.events, vec![CoreEvent::TripStarted]);
@@ -490,11 +540,17 @@ mod tests {
         let core = Core::new("xx").unwrap();
         assert!(matches!(
             core.load_gpx(b"not a route"),
-            Err(CoreError::BadRouteFile { .. })
+            Err(CoreError::BadRouteFile {
+                problem: RouteFileProblem::NotGpx,
+                ..
+            })
         ));
         assert!(matches!(
             core.load_gpx(b"<gpx/>"),
-            Err(CoreError::BadRouteFile { .. })
+            Err(CoreError::BadRouteFile {
+                problem: RouteFileProblem::NoLine,
+                ..
+            })
         ));
         let nonsense = LocationFix {
             lat: f64::NAN,

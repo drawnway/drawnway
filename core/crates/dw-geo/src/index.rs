@@ -62,23 +62,31 @@ impl SegmentIndex {
     /// line. `line` must be the line this index was built from.
     #[must_use]
     pub fn within(&self, line: &Polyline, position: LatLng, radius: Meters) -> Vec<Projection> {
+        let mut nearby = Nearby::default();
+        self.find(line, position, radius, &mut nearby);
+        nearby.hits
+    }
+
+    /// The same search as [`Self::within`], with the answer left in `nearby.hits`. A caller
+    /// that keeps `nearby` between calls, as navigation does for every position, allocates
+    /// nothing once the buffers have grown.
+    pub fn find(&self, line: &Polyline, position: LatLng, radius: Meters, nearby: &mut Nearby) {
+        let Nearby { ids, hits } = nearby;
+        hits.clear();
         let radius_m = radius.get();
         if !radius_m.is_finite() || radius_m < 0.0 {
-            return Vec::new();
+            return;
         }
         let keep = |projection: &Projection| projection.lateral.get() <= radius_m;
-        let scan = || -> Vec<Projection> {
-            line.segments()
-                .map(|s| s.project(position))
-                .filter(keep)
-                .collect()
+        let scan = |hits: &mut Vec<Projection>| {
+            hits.extend(line.segments().map(|s| s.project(position)).filter(keep));
         };
         let d_lat = radius_m / METERS_PER_DEGREE;
         let d_lng = d_lat / position.lat().to_radians().cos().max(0.01);
         // The grid does not wrap: a query that reaches the antimeridian scans the line.
         let reaches_edge = position.lng() - d_lng < -180.0 || position.lng() + d_lng > 180.0;
         if self.scan_only || reaches_edge {
-            return scan();
+            return scan(hits);
         }
         let (lat_min, lng_min) = cell_of(position.lat() - d_lat, position.lng() - d_lng);
         let (lat_max, lng_max) = cell_of(position.lat() + d_lat, position.lng() + d_lng);
@@ -88,22 +96,33 @@ impl SegmentIndex {
         let cell_count = (i64::from(lat_max) - i64::from(lat_min) + 1)
             * (i64::from(lng_max) - i64::from(lng_min) + 1);
         if cell_count > MAX_QUERY_CELLS {
-            return scan();
+            return scan(hits);
         }
 
-        let mut ids: Vec<u32> = (lat_min..=lat_max)
-            .flat_map(|lat| (lng_min..=lng_max).map(move |lng| (lat, lng)))
-            .filter_map(|key| self.cells.get(&key))
-            .flatten()
-            .copied()
-            .collect();
+        ids.clear();
+        ids.extend(
+            (lat_min..=lat_max)
+                .flat_map(|lat| (lng_min..=lng_max).map(move |lng| (lat, lng)))
+                .filter_map(|key| self.cells.get(&key))
+                .flatten()
+                .copied(),
+        );
         ids.sort_unstable();
         ids.dedup();
-        ids.into_iter()
-            .filter_map(|id| line.project_on_segment(id, position))
-            .filter(keep)
-            .collect()
+        hits.extend(
+            ids.iter()
+                .filter_map(|&id| line.project_on_segment(id, position))
+                .filter(keep),
+        );
     }
+}
+
+/// Buffers for [`SegmentIndex::find`], owned by the caller so they are reused.
+#[derive(Debug, Clone, Default)]
+pub struct Nearby {
+    ids: Vec<u32>,
+    /// What the last search found, in route order.
+    pub hits: Vec<Projection>,
 }
 
 fn cell_of(lat: f64, lng: f64) -> (i32, i32) {

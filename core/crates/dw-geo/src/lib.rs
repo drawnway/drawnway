@@ -13,7 +13,7 @@ mod units;
 
 pub use encoded::{decode, encode};
 pub use error::GeoError;
-pub use index::SegmentIndex;
+pub use index::{Nearby, SegmentIndex};
 pub use latlng::LatLng;
 pub use polyline::{Polyline, Projection};
 pub use units::{Bearing, Kph, Meters, Seconds, Timestamp};

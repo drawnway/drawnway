@@ -72,7 +72,7 @@ pub struct Model {
     speech: SpeechQueue,
     effect_ids: EffectIds,
     stale_results: u64,
-    /// Reused between steps so that a position update allocates nothing here.
+    /// Reused between steps, so a position update that says nothing allocates nothing.
     nav_events: Vec<NavEvent>,
 }
 
@@ -167,48 +167,8 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     nav_events.clear();
     model.engine.update(trip, fix, &mut nav_events);
 
-    let verbosity = model.settings.verbosity;
-    let mut arrived = false;
-    for event in &nav_events {
-        let (prompt, app_event) = match *event {
-            NavEvent::Announce {
-                maneuver,
-                stage,
-                distance,
-            } => {
-                let cue = match stage {
-                    Stage::Far => Cue::Far(distance),
-                    Stage::Prepare => Cue::Prepare(distance),
-                    Stage::Now => Cue::Now,
-                };
-                let prompt = trip
-                    .route()
-                    .maneuvers()
-                    .get(maneuver)
-                    .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity));
-                (prompt, None)
-            }
-            NavEvent::ManeuverPassed { .. } => (None, None),
-            NavEvent::OffRoute { .. } => (
-                status_prompt(Status::OffRoute, verbosity),
-                Some(Event::LeftRoute),
-            ),
-            NavEvent::BackOnRoute => (
-                status_prompt(Status::BackOnRoute, verbosity),
-                Some(Event::BackOnRoute),
-            ),
-            NavEvent::WrongWay => (
-                status_prompt(Status::WrongWay, verbosity),
-                Some(Event::WrongWay),
-            ),
-            NavEvent::Arrived => {
-                arrived = true;
-                (
-                    status_prompt(Status::Arrived, verbosity),
-                    Some(Event::Arrived),
-                )
-            }
-        };
+    for &event in &nav_events {
+        let (prompt, app_event) = react(trip, event, model.settings.verbosity);
         output.events.extend(app_event);
         if let Some(prompt) = prompt {
             speak(
@@ -222,9 +182,38 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
             );
         }
     }
-    model.nav_events = nav_events;
-    if arrived {
+    if nav_events.contains(&NavEvent::Arrived) {
         model.trip = None;
+    }
+    model.nav_events = nav_events;
+}
+
+/// What to say and what to tell the screen about one thing the engine reported.
+fn react(trip: &Trip, event: NavEvent, verbosity: Verbosity) -> (Option<Prompt>, Option<Event>) {
+    let status = |status, event| (status_prompt(status, verbosity), Some(event));
+    match event {
+        NavEvent::Announce {
+            maneuver,
+            stage,
+            distance,
+        } => {
+            let cue = match stage {
+                Stage::Far => Cue::Far(distance),
+                Stage::Prepare => Cue::Prepare(distance),
+                Stage::Now => Cue::Now,
+            };
+            let prompt = trip
+                .route()
+                .maneuvers()
+                .get(maneuver)
+                .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity));
+            (prompt, None)
+        }
+        NavEvent::ManeuverPassed { .. } => (None, None),
+        NavEvent::OffRoute { .. } => status(Status::OffRoute, Event::LeftRoute),
+        NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
+        NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),
+        NavEvent::Arrived => status(Status::Arrived, Event::Arrived),
     }
 }
 

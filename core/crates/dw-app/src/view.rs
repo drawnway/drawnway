@@ -2,11 +2,64 @@ use dw_geo::{Bearing, Kph, LatLng, Meters};
 use dw_nav::{Confidence, Deviation, Trip};
 use dw_route::{ManeuverKind, Modifier};
 
+/// The picture for the turn banner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Sign {
+    Depart,
+    Straight,
+    UTurn,
+    SharpLeft,
+    Left,
+    SlightLeft,
+    SlightRight,
+    Right,
+    SharpRight,
+    KeepLeft,
+    KeepRight,
+    Merge,
+    Ramp,
+    Exit,
+    Roundabout,
+    Arrive,
+}
+
+impl Sign {
+    fn of(kind: ManeuverKind, modifier: Option<Modifier>) -> Self {
+        match kind {
+            ManeuverKind::Depart => Self::Depart,
+            ManeuverKind::Continue => Self::Straight,
+            ManeuverKind::Turn => match modifier {
+                Some(Modifier::UTurn) => Self::UTurn,
+                Some(Modifier::SharpLeft) => Self::SharpLeft,
+                Some(Modifier::Left) => Self::Left,
+                Some(Modifier::SlightLeft) => Self::SlightLeft,
+                Some(Modifier::SlightRight) => Self::SlightRight,
+                Some(Modifier::Right) => Self::Right,
+                Some(Modifier::SharpRight) => Self::SharpRight,
+                Some(Modifier::Straight) | None => Self::Straight,
+            },
+            ManeuverKind::Fork => match modifier {
+                Some(Modifier::SharpLeft | Modifier::Left | Modifier::SlightLeft) => Self::KeepLeft,
+                Some(Modifier::SharpRight | Modifier::Right | Modifier::SlightRight) => {
+                    Self::KeepRight
+                }
+                Some(Modifier::UTurn | Modifier::Straight) | None => Self::Straight,
+            },
+            ManeuverKind::Merge => Self::Merge,
+            ManeuverKind::OnRamp => Self::Ramp,
+            ManeuverKind::OffRamp => Self::Exit,
+            ManeuverKind::Roundabout { .. } => Self::Roundabout,
+            ManeuverKind::Arrive => Self::Arrive,
+        }
+    }
+}
+
 /// The next thing the driver has to do, for the banner.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NextManeuver {
-    pub kind: ManeuverKind,
-    pub modifier: Option<Modifier>,
+    pub sign: Sign,
+    /// The roundabout exit to take, counted from the entry, when it is known.
+    pub roundabout_exit: Option<u8>,
     /// The street the maneuver leads onto, when it is known.
     pub street: Option<String>,
     pub distance: Meters,
@@ -37,8 +90,11 @@ impl DriveView {
             .get(cursor.next_maneuver)
             .and_then(|maneuver| {
                 Some(NextManeuver {
-                    kind: maneuver.kind,
-                    modifier: maneuver.modifier,
+                    sign: Sign::of(maneuver.kind, maneuver.modifier),
+                    roundabout_exit: match maneuver.kind {
+                        ManeuverKind::Roundabout { exit } if exit > 0 => Some(exit),
+                        _ => None,
+                    },
                     street: maneuver.street.as_ref().and_then(|street| {
                         street.name.clone().or_else(|| street.reference.clone())
                     }),

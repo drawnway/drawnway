@@ -102,14 +102,12 @@ impl Bearing {
 pub struct Timestamp {
     /// Milliseconds on a monotonic clock that keeps counting while the device sleeps.
     pub mono_ms: u64,
-    /// Milliseconds since the Unix epoch, for display only.
-    pub wall_ms: i64,
 }
 
 impl Timestamp {
     #[must_use]
-    pub const fn new(mono_ms: u64, wall_ms: i64) -> Self {
-        Self { mono_ms, wall_ms }
+    pub const fn new(mono_ms: u64) -> Self {
+        Self { mono_ms }
     }
 
     /// Time elapsed since `earlier` on the monotonic clock. Zero if `earlier` is later.
@@ -148,8 +146,8 @@ mod tests {
 
     #[test]
     fn timestamp_since_never_goes_negative() {
-        let a = Timestamp::new(1_000, 0);
-        let b = Timestamp::new(3_500, 0);
+        let a = Timestamp::new(1_000);
+        let b = Timestamp::new(3_500);
         assert_eq!(b.since(a), Seconds::new(2.5));
         assert_eq!(a.since(b), Seconds::ZERO);
     }

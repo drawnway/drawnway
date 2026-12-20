@@ -151,6 +151,58 @@ impl Polyline {
         )
     }
 
+    /// The points worth drawing: every point that is more than `tolerance` away from the line
+    /// through the points kept. The first and last points are always kept.
+    ///
+    /// The work is bounded, so a line shaped to make this slow comes back less reduced and
+    /// never late.
+    #[must_use]
+    pub fn simplified(&self, tolerance: Meters) -> Vec<LatLng> {
+        let points = self.points();
+        let mut keep = vec![false; points.len()];
+        if let Some(first) = keep.first_mut() {
+            *first = true;
+        }
+        if let Some(last) = keep.last_mut() {
+            *last = true;
+        }
+        let mut budget = points.len().saturating_mul(SIMPLIFY_WORK_PER_POINT);
+        let mut spans = vec![(0, points.len().saturating_sub(1))];
+        while let Some((start, end)) = spans.pop() {
+            let inner = points.get(start + 1..end).unwrap_or_default();
+            let (Some(&a), Some(&b)) = (points.get(start), points.get(end)) else {
+                continue;
+            };
+            if inner.len() > budget {
+                // Out of budget: keep this stretch as it is.
+                for flag in keep.get_mut(start..=end).into_iter().flatten() {
+                    *flag = true;
+                }
+                continue;
+            }
+            budget -= inner.len();
+            let farthest = inner
+                .iter()
+                .enumerate()
+                .map(|(offset, &point)| (start + 1 + offset, meters_from_chord(a, b, point)))
+                .max_by(|x, y| x.1.total_cmp(&y.1));
+            if let Some((index, distance)) = farthest
+                && distance > tolerance.get()
+            {
+                if let Some(flag) = keep.get_mut(index) {
+                    *flag = true;
+                }
+                spans.push((start, index));
+                spans.push((index, end));
+            }
+        }
+        points
+            .iter()
+            .zip(keep)
+            .filter_map(|(&point, kept)| kept.then_some(point))
+            .collect()
+    }
+
     /// The closest point of one segment to `position`, or `None` for an unknown segment.
     #[must_use]
     pub fn project_on_segment(&self, segment: u32, position: LatLng) -> Option<Projection> {
@@ -300,10 +352,55 @@ impl Segment {
     }
 }
 
+/// How many point checks [`Polyline::simplified`] may spend per point of the line. A road
+/// needs about the logarithm of its point count.
+const SIMPLIFY_WORK_PER_POINT: usize = 64;
+const METERS_PER_DEGREE: f64 = 111_195.0;
+
+/// Distance in meters from `point` to the straight stretch from `a` to `b`, on the local plane.
+fn meters_from_chord(a: LatLng, b: LatLng, point: LatLng) -> f64 {
+    let scale = a.lat().to_radians().cos();
+    let (bx, by) = (a.lng_to(b) * scale, b.lat() - a.lat());
+    let (px, py) = (a.lng_to(point) * scale, point.lat() - a.lat());
+    let length_squared = bx * bx + by * by;
+    let t = if length_squared > 0.0 {
+        ((px * bx + py * by) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (px - bx * t).hypot(py - by * t) * METERS_PER_DEGREE
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_line_is_drawn_with_its_corners_and_without_the_points_between() {
+        let degree = 111_195.0;
+        let east = (0..=100).map(|i| LatLng::new(0.0, f64::from(i) * 10.0 / degree).unwrap());
+        let north = (1..=30).map(|i| LatLng::new(f64::from(i) * 10.0 / degree, 1_000.0 / degree));
+        let line = Polyline::new(east.chain(north.map(Result::unwrap)).collect()).unwrap();
+        let drawn = line.simplified(Meters::new(1.0));
+        assert_eq!(drawn.len(), 3);
+        assert_eq!(drawn.first(), line.points().first());
+        assert_eq!(drawn.last(), line.points().last());
+        // A curve keeps what a straight line through its ends would miss.
+        let curve: Vec<LatLng> = (0..=90)
+            .map(|i| {
+                let angle = f64::from(i).to_radians();
+                LatLng::new(angle.sin() * 0.01, angle.cos() * 0.01).unwrap()
+            })
+            .collect();
+        let curve = Polyline::new(curve).unwrap();
+        let drawn = curve.simplified(Meters::new(1.0));
+        assert!(drawn.len() > 10 && drawn.len() < 91, "{}", drawn.len());
+        for &point in curve.points() {
+            let simple = Polyline::new(drawn.clone()).unwrap();
+            assert!(simple.project(point).lateral.get() <= 1.5);
+        }
+    }
 
     fn p(lat: f64, lng: f64) -> LatLng {
         LatLng::new(lat, lng).unwrap()

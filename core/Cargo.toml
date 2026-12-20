@@ -11,6 +11,8 @@ repository = "https://github.com/drawnway/drawnway"
 publish = false
 
 [workspace.dependencies]
+# Benchmarks only. Plots and the parallel runner are left out: fewer crates to trust.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 dw-app = { path = "crates/dw-app" }
 dw-geo = { path = "crates/dw-geo" }
 dw-nav = { path = "crates/dw-nav" }
@@ -38,6 +40,9 @@ needless_collect = "warn"
 or_fun_call = "warn"
 
 [profile.release]
+# Size over speed, measured with `cargo bench -p dw-nav -p dw-route`: `opt-level = 3` was 7 to
+# 16 % faster, inside the noise, on work that takes 4 microseconds per GPS fix. The library is
+# downloaded by every user, so the smaller build wins.
 opt-level = "s"
 lto = "fat"
 codegen-units = 1

@@ -5,7 +5,7 @@ use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Verbosity};
 
-use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
+use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, Sign, step};
 
 const SPEED_MPS: f64 = 10.0;
 
@@ -85,7 +85,7 @@ impl Drive {
     }
 
     fn send(&mut self, input: Input, now_ms: u64) {
-        let output = step(&mut self.model, input, Timestamp::new(now_ms, 0));
+        let output = step(&mut self.model, input, Timestamp::new(now_ms));
         self.events.extend(output.events);
         for effect in output.effects {
             match effect {
@@ -310,8 +310,8 @@ fn the_drive_view_follows_the_trip() {
     assert!((view.bearing.degrees() - 90.0).abs() < 1.0);
     assert!(view.confident && !view.off_route);
     let next = view.next.unwrap();
-    assert_eq!(next.kind, ManeuverKind::Turn);
-    assert_eq!(next.modifier, Some(Modifier::Left));
+    assert_eq!(next.sign, Sign::Left);
+    assert_eq!(next.roundabout_exit, None);
     assert_eq!(next.street.as_deref(), Some("Main Street"));
     assert!((next.distance.get() - 1_500.0).abs() < 1.0);
 }

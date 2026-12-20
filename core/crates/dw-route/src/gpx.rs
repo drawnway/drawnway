@@ -6,10 +6,12 @@ use roxmltree::{Document, Node, ParsingOptions};
 
 use crate::{DrawnFile, DrawnLine, NamedPoint, RouteError};
 
-/// Largest file accepted. A day-long recording at one point per second is about 10 MiB.
 /// Longest line accepted, two and a half times around the Earth.
 const MAX_LINE_KM: u32 = 100_000;
-const MAX_BYTES: usize = 32 * 1024 * 1024;
+/// Largest file accepted. Reading takes about six times the file size in memory at its peak
+/// (245 MB measured for 32 MiB), which a phone may not give. 16 MiB still holds some 270,000
+/// points with elevation: days of driving recorded once a second.
+const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Largest number of XML nodes accepted.
 const MAX_NODES: u32 = 4_000_000;
 /// Names longer than this are cut. They are shown in lists, not stored as documents.
@@ -287,6 +289,10 @@ mod tests {
 
     #[test]
     #[ignore = "set DW_GPX_DIR to a folder of GPX files"]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a local test, never part of the core: it reads real routes from disk and times them"
+    )]
     fn reads_every_file_in_a_local_folder() {
         let folder = std::env::var("DW_GPX_DIR").unwrap();
         let mut seen = 0;

@@ -1,4 +1,4 @@
-use dw_geo::{Kph, Meters, Polyline, SegmentIndex};
+use dw_geo::{Kph, LatLng, Meters, Nearby, Polyline, SegmentIndex};
 
 use crate::RouteError;
 
@@ -170,9 +170,14 @@ impl Route {
         &self.line
     }
 
-    #[must_use]
-    pub fn index(&self) -> &SegmentIndex {
-        &self.index
+    /// Leaves in `nearby.hits` the places on the line within `radius` of `position`, in route
+    /// order. When none is that close the nearest one is given, which still tells how far the
+    /// route is and where to rejoin it, so there is always at least one.
+    pub fn near(&self, position: LatLng, radius: Meters, nearby: &mut Nearby) {
+        self.index.find(&self.line, position, radius, nearby);
+        if nearby.hits.is_empty() {
+            nearby.hits.push(self.line.project(position));
+        }
     }
 
     #[must_use]

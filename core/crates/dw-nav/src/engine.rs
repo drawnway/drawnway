@@ -57,7 +57,7 @@ impl NavEngine {
                 step,
             }
         });
-        let matched = match_fix(&trip.route, fix, expected, &self.config);
+        let matched = match_fix(&trip.route, fix, expected, &self.config, &mut trip.nearby);
         let projection = match matched {
             Match::Accepted(projection) => {
                 trip.pending_jump = None;
@@ -184,29 +184,10 @@ impl NavEngine {
         events: &mut Vec<NavEvent>,
     ) {
         let along = projection.along.get();
-        let previous = trip.cursor;
-        let moved = previous.map_or(0.0, |cursor| along - cursor.along.get());
+        let moved = trip.cursor.map_or(0.0, |cursor| along - cursor.along.get());
         let on_route = trip.deviation != Deviation::OffRoute;
 
-        let next_maneuver = if jumped || previous.is_none() {
-            // A fresh position: maneuvers behind it were never driven, so none is reported.
-            trip.route
-                .next_maneuver(projection.along)
-                .map_or_else(|| trip.route.maneuvers().len(), |(i, _)| i)
-        } else {
-            let mut next = previous.map_or(0, |cursor| cursor.next_maneuver);
-            while on_route
-                && trip
-                    .route
-                    .maneuvers()
-                    .get(next)
-                    .is_some_and(|m| m.at.get() <= along)
-            {
-                events.push(NavEvent::ManeuverPassed { index: next });
-                next += 1;
-            }
-            next
-        };
+        let next_maneuver = Self::next_maneuver(trip, projection, jumped, on_route, events);
         if !jumped && on_route && moved > 0.0 {
             trip.progress_m += moved;
         }
@@ -223,13 +204,47 @@ impl NavEngine {
             next_maneuver,
             confidence: Confidence::High,
         });
-
-        let length = trip.route.line().length().get();
-        let required = self.config.arrival_min_progress_m.min(length / 2.0);
-        if on_route && along >= length - self.config.arrival_m && trip.progress_m >= required {
+        if on_route && self.has_arrived(trip, along) {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
         }
+    }
+
+    /// The position in the route's list of the maneuver ahead, reporting the ones just driven
+    /// past.
+    fn next_maneuver(
+        trip: &Trip,
+        projection: Projection,
+        jumped: bool,
+        on_route: bool,
+        events: &mut Vec<NavEvent>,
+    ) -> usize {
+        let maneuvers = trip.route.maneuvers();
+        let Some(previous) = trip.cursor.filter(|_| !jumped) else {
+            // A fresh position: maneuvers behind it were never driven, so none is reported.
+            return trip
+                .route
+                .next_maneuver(projection.along)
+                .map_or(maneuvers.len(), |(index, _)| index);
+        };
+        let mut next = previous.next_maneuver;
+        while on_route
+            && maneuvers
+                .get(next)
+                .is_some_and(|maneuver| maneuver.at.get() <= projection.along.get())
+        {
+            events.push(NavEvent::ManeuverPassed { index: next });
+            next += 1;
+        }
+        next
+    }
+
+    /// At the end of the line, having driven enough of it that a route which ends where it
+    /// starts is not finished at the first fix.
+    fn has_arrived(&self, trip: &Trip, along: f64) -> bool {
+        let length = trip.route.line().length().get();
+        let required = self.config.arrival_min_progress_m.min(length / 2.0);
+        along >= length - self.config.arrival_m && trip.progress_m >= required
     }
 
     /// Announces the next maneuver when a stage it has not reached yet is due. A stage that

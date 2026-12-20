@@ -13,15 +13,29 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 
+/** The single screen: it hosts [DriveScreen] and owns what only an activity can do. */
 class MainActivity : ComponentActivity() {
-    private val viewModel: DriveViewModel by viewModels()
+    // Read once in attachBaseContext, which needs the language before anything else exists, and
+    // handed to the view model so the file is not read a second time. It is not a constructor
+    // value: an activity has no context until the system attaches one.
+    private lateinit var preferences: Preferences
+
+    private val viewModel: DriveViewModel by viewModels {
+        viewModelFactory {
+            initializer { DriveViewModel(checkNotNull(this[APPLICATION_KEY]), preferences) }
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(newBase.withLanguage(PreferenceStore(newBase).read().language))
+        preferences = PreferenceStore(newBase).read()
+        super.attachBaseContext(newBase.withLanguage(preferences.language))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,15 +46,17 @@ class MainActivity : ComponentActivity() {
             DrawnwayTheme {
                 val state by viewModel.state.collectAsStateWithLifecycle()
 
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) viewModel.openRoute(uri)
-                }
-                val permission = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestMultiplePermissions(),
-                ) {
-                    // Start either way: without the permission the screen says what is missing.
-                    viewModel.start()
-                }
+                val picker =
+                    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null) viewModel.openRoute(uri)
+                    }
+                val permission =
+                    rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestMultiplePermissions(),
+                    ) {
+                        // Start either way: without the permission the screen says what is missing.
+                        viewModel.start()
+                    }
 
                 // The screen stays on while driving, and only then.
                 DisposableEffect(state.phase == Phase.Driving) {
@@ -55,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
                 DriveScreen(
                     state = state,
+                    drive = viewModel.drive,
                     // GPX has no registered type on most devices, so any file can be picked
                     // and the core decides whether it is a route.
                     onOpenRoute = { picker.launch(arrayOf("*/*")) },
@@ -72,7 +89,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onStop = viewModel::stop,
                     onChooseLanguage = { language ->
-                        if (language != state.preferences.language) {
+                        if (language != viewModel.state.value.preferences.language) {
                             viewModel.chooseLanguage(language)
                             // The screen text is read through the activity's resources.
                             recreate()

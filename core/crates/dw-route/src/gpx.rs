@@ -250,8 +250,13 @@ mod tests {
                 let file = DrawnFile::from_gpx(&std::fs::read(&path).unwrap()).unwrap();
                 let points: usize = file.lines.iter().map(|l| l.line.points().len()).sum();
                 let meters: f64 = file.lines.iter().map(|l| l.line.length().get()).sum();
+                let turns: usize = file
+                    .lines
+                    .iter()
+                    .map(|l| crate::infer_maneuvers(&l.line).len() - 2)
+                    .sum();
                 println!(
-                    "file {seen}: {} lines, {points} points, {meters:.0} m",
+                    "file {seen}: {} lines, {points} points, {meters:.0} m, {turns} inferred turns",
                     file.lines.len()
                 );
                 seen += 1;

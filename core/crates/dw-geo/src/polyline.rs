@@ -2,6 +2,8 @@ use crate::{Bearing, GeoError, LatLng, Meters};
 
 /// Upper bound on points in one line. Route files are untrusted input.
 const MAX_POINTS: usize = 2_000_000;
+/// The same bound as a float, for estimates made before allocating.
+const MAX_ADDED_POINTS: f64 = 2_000_000.0;
 
 /// A line of at least two distinct points, with the distance from the start cached per point.
 #[derive(Debug, Clone, PartialEq)]
@@ -195,6 +197,38 @@ impl Polyline {
         })
     }
 
+    /// The same line with extra points, so that no two neighbours are farther apart than
+    /// `max_gap`. A line clicked on a map has long straight stretches; matching it against roads
+    /// needs points all along them. A `max_gap` that is not positive returns the line unchanged.
+    ///
+    /// # Errors
+    /// [`GeoError::TooManyPoints`] when the result would exceed the point limit.
+    pub fn densified(&self, max_gap: Meters) -> Result<Self, GeoError> {
+        let gap = max_gap.get();
+        if !gap.is_finite() || gap <= 0.0 {
+            return Ok(self.clone());
+        }
+        // The added points alone are checked here; `new` checks the exact total.
+        if self.length / gap > MAX_ADDED_POINTS {
+            return Err(GeoError::TooManyPoints {
+                got: usize::MAX,
+                max: MAX_POINTS,
+            });
+        }
+        let mut points = Vec::with_capacity(self.points.len());
+        for segment in self.segments() {
+            points.push(segment.a);
+            let pieces = ((segment.end - segment.start) / gap).ceil();
+            let mut piece = 1.0;
+            while piece < pieces {
+                points.push(segment.a.lerp(segment.b, piece / pieces));
+                piece += 1.0;
+            }
+        }
+        points.push(self.last);
+        Self::new(points)
+    }
+
     fn clamp(&self, along: f64) -> f64 {
         if along.is_finite() {
             along.clamp(0.0, self.length)
@@ -331,6 +365,26 @@ mod tests {
         assert!((part.length().get() - 1_000.0).abs() < 0.5);
         assert!(line.slice(Meters::new(800.0), Meters::new(800.0)).is_err());
         assert!(line.slice(Meters::new(900.0), Meters::new(100.0)).is_err());
+    }
+
+    #[test]
+    fn densified_fills_long_stretches_and_keeps_the_shape() {
+        let line = corner();
+        let dense = line.densified(Meters::new(10.0)).unwrap();
+        assert!((dense.length().get() - line.length().get()).abs() < 0.01);
+        assert!(
+            dense.points().contains(&p(0.0, 0.01)),
+            "the corner must survive"
+        );
+        for pair in dense.points().windows(2) {
+            assert!(pair[0].distance_to(pair[1]).get() <= 10.01);
+        }
+        assert_eq!(line.densified(Meters::new(0.0)).unwrap(), line);
+        assert_eq!(line.densified(Meters::new(f64::NAN)).unwrap(), line);
+        assert!(matches!(
+            line.densified(Meters::new(1e-6)),
+            Err(GeoError::TooManyPoints { .. })
+        ));
     }
 
     fn arbitrary_line() -> impl Strategy<Value = Polyline> {

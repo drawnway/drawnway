@@ -6,10 +6,12 @@
 mod drawn;
 mod error;
 mod gpx;
+mod infer;
 mod model;
 
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use error::RouteError;
+pub use infer::infer_maneuvers;
 pub use model::{
     Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable, SpeedLimit,
     SpeedLimitSource, StreetName,

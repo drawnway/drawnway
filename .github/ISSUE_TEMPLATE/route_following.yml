@@ -1,6 +1,6 @@
 name: Route-following report
 description: Navigation left the drawn line, rerouted, snapped to the wrong street, or gave a wrong turn prompt.
-labels: ["route-following", "triage"]
+labels: ["bug", "route-following", "triage"]
 body:
   - type: markdown
     attributes:
@@ -63,6 +63,7 @@ body:
       options:
         - Driving with a real device
         - Emulator route playback
+        - Replay or test of the core library
     validations:
       required: true
   - type: textarea
@@ -70,10 +71,9 @@ body:
     attributes:
       label: Environment
       value: |
-        Drawnway version:
+        Drawnway version or commit:
         Android version:
         Device model:
-        Offline map edition date:
     validations:
       required: true
   - type: textarea

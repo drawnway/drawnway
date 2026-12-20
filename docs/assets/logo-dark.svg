@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 512" role="img" aria-label="Drawnway">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F1B2D"/>
+      <stop offset="1" stop-color="#16324A"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#22C55E"/>
+      <stop offset="1" stop-color="#5EEAD4"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <path d="M110 404 C 170 340, 250 360, 240 290 C 232 230, 168 214, 200 170 C 228 132, 300 160, 340 126"
+        fill="none" stroke="url(#line)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="110" cy="404" r="30" fill="#0F1B2D" stroke="#22C55E" stroke-width="14"/>
+  <g transform="translate(366 100) rotate(48)">
+    <path d="M0 -58 L42 46 L0 24 L-42 46 Z" fill="#FFFFFF" stroke="#0F1B2D" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+  <text x="584" y="326" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="210" font-weight="700" letter-spacing="-5" fill="#F1F5F9"><tspan fill="#4ADE80">drawn</tspan>way</text>
+</svg>

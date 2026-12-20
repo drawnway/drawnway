@@ -32,16 +32,15 @@ body:
     id: version
     attributes:
       label: Drawnway version
-      description: Settings, About.
+      description: The app version from Settings, About, or the commit when you built it yourself.
     validations:
       required: true
   - type: input
     id: device
     attributes:
       label: Device and Android version
+      description: Leave empty for a problem in the core library alone.
       placeholder: Pixel 8, Android 16
-    validations:
-      required: true
   - type: textarea
     id: logs
     attributes:

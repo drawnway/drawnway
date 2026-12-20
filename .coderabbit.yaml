@@ -1,0 +1,37 @@
+# CodeRabbit review settings. Docs: https://docs.coderabbit.ai/reference/configuration
+language: "en-US"
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: ["main"]
+  path_filters:
+    - "!**/target/**"
+    - "!**/build/**"
+    - "!core/Cargo.lock"
+  path_instructions:
+    - path: "core/**/*.rs"
+      instructions: |
+        Pure Rust navigation core. It does no I/O, reads no clock and spawns no threads: flag any
+        of those. Focus on correctness, panics on untrusted input (route files, server answers),
+        allocations on the path that handles a position fix, and crate boundaries (see
+        core/tools/check_crate_graph.py). No sentence or user-facing text belongs in code: text
+        lives in the Fluent files.
+    - path: "core/**/*.ftl"
+      instructions: |
+        Every message must exist in all launch locales (en, pt-BR, es, zh-CN) with the same
+        variables.
+    - path: "**/Cargo.toml"
+      instructions: |
+        Check new dependencies: maintained, license accepted by core/deny.toml, no git or
+        wildcard versions.
+    - path: ".github/workflows/**"
+      instructions: |
+        Actions pinned by commit SHA, least-privilege permissions, no untrusted input in run
+        steps, short timeouts. Pipelines must stay fast.
+chat:
+  auto_reply: true

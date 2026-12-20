@@ -30,6 +30,17 @@ python3 -I tools/check_crate_graph.py
 cargo deny check        # needs cargo-deny
 ```
 
+## CI
+
+One workflow, `CI`, runs on every pull request and on pushes to `main`. Its jobs run in parallel:
+format and lint, test, MSRV check (the `rust-version` in `core/Cargo.toml`), licenses and
+advisories, dependency review (pull requests only) and workflow lint (actionlint and zizmor).
+The `CI gate` job passes only when all of them pass, so it is the one check to require.
+
+CodeQL and OpenSSF Scorecard run weekly and on `main`, never on pull requests. Every action is
+pinned to a full commit SHA; Dependabot bumps them. Check workflow changes locally with
+`actionlint` and `zizmor .github`.
+
 ## Rules for changes
 
 - **The core does no I/O.** No network, files, clock or threads inside `core/crates`. Time and

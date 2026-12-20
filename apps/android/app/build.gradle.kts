@@ -1,10 +1,14 @@
-import javax.inject.Inject
 import org.gradle.process.ExecOperations
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
 }
+
+val appMinSdk = 26
 
 android {
     namespace = "app.drawnway"
@@ -15,7 +19,7 @@ android {
 
     defaultConfig {
         applicationId = "app.drawnway"
-        minSdk = 26
+        minSdk = appMinSdk
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
@@ -56,6 +60,12 @@ android {
         }
     }
 
+    lint {
+        // MapLibre brings Timber's lint check with it, but the app has no Timber: it logs with
+        // android.util.Log, which is what the check would flag in every line.
+        disable += "LogNotTimber"
+    }
+
     androidResources {
         localeFilters += listOf("en", "pt-rBR", "es", "zh-rCN")
     }
@@ -64,11 +74,9 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
-    implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.maplibre)
@@ -76,6 +84,7 @@ dependencies {
     implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // The Rust core. Two tasks: one builds the native library for each Android ABI, the other
@@ -83,92 +92,148 @@ dependencies {
 // `cargo-ndk` and ANDROID_NDK_HOME. Nothing they produce is committed.
 
 val coreDir = rootProject.layout.projectDirectory.dir("../../core")
-val coreSources = fileTree(coreDir) {
-    include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/**", "tools/uniffi-bindgen/**")
-    exclude("**/target/**")
-}
+val coreSources =
+    fileTree(coreDir) {
+        include("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/**", "tools/uniffi-bindgen/**")
+        exclude("**/target/**")
+    }
 
-abstract class CargoNdkTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val sources: ConfigurableFileCollection
+abstract class CargoNdkTask
+    @Inject
+    constructor(
+        private val exec: ExecOperations,
+    ) : DefaultTask() {
+        @get:InputFiles
+        @get:PathSensitive(PathSensitivity.RELATIVE)
+        abstract val sources: ConfigurableFileCollection
 
-    @get:Internal
-    abstract val workspace: DirectoryProperty
+        @get:Internal
+        abstract val workspace: DirectoryProperty
 
-    @get:Input
-    abstract val abis: ListProperty<String>
+        @get:Input
+        abstract val abis: ListProperty<String>
 
-    @get:Input
-    abstract val minSdk: Property<Int>
+        @get:Input
+        abstract val minSdk: Property<Int>
 
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
+        @get:OutputDirectory
+        abstract val outputDir: DirectoryProperty
 
-    @TaskAction
-    fun build() {
-        val command = mutableListOf("cargo", "ndk")
-        abis.get().forEach { command += listOf("-t", it) }
-        command += listOf(
-            "--platform", minSdk.get().toString(),
-            "-o", outputDir.get().asFile.absolutePath,
-            "build", "--release", "--locked", "-p", "dw-ffi",
-        )
-        exec.exec {
-            workingDir = workspace.get().asFile
-            commandLine(command)
+        @TaskAction
+        fun build() {
+            val command = mutableListOf("cargo", "ndk")
+            abis.get().forEach { command += listOf("-t", it) }
+            command +=
+                listOf(
+                    "--platform",
+                    minSdk.get().toString(),
+                    "-o",
+                    outputDir.get().asFile.absolutePath,
+                    "build",
+                    "--release",
+                    "--locked",
+                    "-p",
+                    "dw-ffi",
+                )
+            exec.exec {
+                workingDir = workspace.get().asFile
+                commandLine(command)
+            }
         }
     }
-}
 
-abstract class UniffiBindgenTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val sources: ConfigurableFileCollection
+abstract class UniffiBindgenTask
+    @Inject
+    constructor(
+        private val exec: ExecOperations,
+    ) : DefaultTask() {
+        @get:InputFiles
+        @get:PathSensitive(PathSensitivity.RELATIVE)
+        abstract val sources: ConfigurableFileCollection
 
-    @get:Internal
-    abstract val workspace: DirectoryProperty
+        @get:Internal
+        abstract val workspace: DirectoryProperty
 
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
+        @get:OutputDirectory
+        abstract val outputDir: DirectoryProperty
 
-    @TaskAction
-    fun generate() {
-        val root = workspace.get().asFile
-        // The generator reads the interface out of a library built for this machine.
-        exec.exec {
-            workingDir = root
-            commandLine("cargo", "build", "--locked", "-p", "dw-ffi")
+        @TaskAction
+        fun generate() {
+            val root = workspace.get().asFile
+            // The generator reads the interface out of a library built for this machine.
+            exec.exec {
+                workingDir = root
+                commandLine("cargo", "build", "--locked", "-p", "dw-ffi")
+            }
+            val extension = if (System.getProperty("os.name").lowercase().contains("mac")) "dylib" else "so"
+            val out = outputDir.get().asFile
+            out.deleteRecursively()
+            exec.exec {
+                workingDir = root
+                commandLine(
+                    "cargo",
+                    "run",
+                    "--locked",
+                    "-p",
+                    "uniffi-bindgen",
+                    "--",
+                    "generate",
+                    "target/debug/libdw_ffi.$extension",
+                    "--language",
+                    "kotlin",
+                    "--no-format",
+                    "--out-dir",
+                    out.absolutePath,
+                )
+            }
         }
-        val extension = if (System.getProperty("os.name").lowercase().contains("mac")) "dylib" else "so"
-        val out = outputDir.get().asFile
-        out.deleteRecursively()
-        exec.exec {
-            workingDir = root
-            commandLine(
-                "cargo", "run", "--locked", "-p", "uniffi-bindgen", "--",
-                "generate", "target/debug/libdw_ffi.$extension",
-                "--language", "kotlin", "--no-format", "--out-dir", out.absolutePath,
+    }
+
+val buildRustCore =
+    tasks.register<CargoNdkTask>("buildRustCore") {
+        group = "rust"
+        description = "Builds the Rust core for each Android ABI."
+        sources.from(coreSources)
+        workspace.set(coreDir)
+        // Both by default. `-Pdw.abis=x86_64` builds one, which is what CI and an Intel emulator need.
+        abis
+            .set(
+                providers
+                    .gradleProperty("dw.abis")
+                    .map { value -> value.split(",").map(String::trim).filter(String::isNotEmpty) }
+                    .orElse(listOf("arm64-v8a", "x86_64")),
             )
-        }
+        minSdk.set(appMinSdk)
+    }
+
+val generateCoreBindings =
+    tasks.register<UniffiBindgenTask>("generateCoreBindings") {
+        group = "rust"
+        description = "Generates the Kotlin bindings of the Rust core."
+        sources.from(coreSources)
+        workspace.set(coreDir)
+    }
+
+// The classes of the generated bindings are plain data holders that nothing mutates, but
+// their properties are `var`, so the compiler would call them unstable and recompose every
+// composable that takes one on each GPS fix. A config file states the promise once, which
+// also covers `DriveState`, `NextTurn` and every list of them, where an @Immutable wrapper
+// would only cover the route line.
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
+ktlint {
+    version.set(libs.versions.ktlint)
+    android.set(true)
+    filter {
+        exclude { it.file.path.contains("/build/") }
     }
 }
 
-val buildRustCore = tasks.register<CargoNdkTask>("buildRustCore") {
-    group = "rust"
-    description = "Builds the Rust core for each Android ABI."
-    sources.from(coreSources)
-    workspace.set(coreDir)
-    // Both by default. `-Pdw.abis=x86_64` builds one, which is what CI and an Intel emulator need.
-    abis.set(providers.gradleProperty("dw.abis").map { it.split(",") }.orElse(listOf("arm64-v8a", "x86_64")))
-    minSdk.set(26)
-}
-
-val generateCoreBindings = tasks.register<UniffiBindgenTask>("generateCoreBindings") {
-    group = "rust"
-    description = "Generates the Kotlin bindings of the Rust core."
-    sources.from(coreSources)
-    workspace.set(coreDir)
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(layout.projectDirectory.file("../config/detekt/detekt.yml"))
 }
 
 androidComponents {

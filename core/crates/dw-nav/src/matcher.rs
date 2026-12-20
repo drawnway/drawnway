@@ -1,6 +1,6 @@
 //! Chooses the position along the route for one fix.
 
-use dw_geo::{Meters, Projection};
+use dw_geo::{Meters, Nearby, Projection};
 use dw_route::Route;
 
 use crate::{Fix, NavConfig};
@@ -30,16 +30,12 @@ pub(crate) fn match_fix(
     fix: &Fix,
     expected: Option<Expected>,
     config: &NavConfig,
+    nearby: &mut Nearby,
 ) -> Match {
     let line = route.line();
     let radius = config.search_radius_m.max(2.0 * fix.accuracy.get());
-    let mut candidates = route
-        .index()
-        .within(line, fix.position, Meters::new(radius));
-    if candidates.is_empty() {
-        // Away from the route: the nearest point still tells how far and where to rejoin.
-        candidates.push(line.project(fix.position));
-    }
+    route.near(fix.position, Meters::new(radius), nearby);
+    let candidates = nearby.hits.as_slice();
 
     let heading = fix.bearing.filter(|_| {
         fix.speed
@@ -55,25 +51,28 @@ pub(crate) fn match_fix(
         candidate.lateral.get() + heading_cost + continuity_cost
     };
 
+    // `Route::near` always gives one candidate; the type cannot say so.
     let Some(&fallback) = candidates.first() else {
         return Match::Accepted(line.project(fix.position));
     };
     let Some(expected) = expected else {
-        return Match::Accepted(first_match(&candidates, cost, fallback, config));
+        return Match::Accepted(first_match(candidates, cost, fallback, config));
     };
     let jump_limit = config.jump_m.max(2.0 * expected.step);
-    let is_jump =
-        |candidate: &Projection| (candidate.along.get() - expected.along).abs() > jump_limit;
-    let best_of = |jumps: bool| {
-        candidates
-            .iter()
-            .filter(|candidate| is_jump(candidate) == jumps)
-            .min_by(|a, b| cost(a).total_cmp(&cost(b)))
-            .copied()
-    };
-    match (best_of(false), best_of(true)) {
-        (Some(near), _) => Match::Accepted(near),
-        (None, Some(far)) => Match::Jump(far),
+    // One pass, one cost per candidate: the cheapest near the expected position and the
+    // cheapest far from it. The earliest along the route wins a tie.
+    let (mut near, mut far) = (None::<(f64, Projection)>, None::<(f64, Projection)>);
+    for candidate in candidates {
+        let is_jump = (candidate.along.get() - expected.along).abs() > jump_limit;
+        let best = if is_jump { &mut far } else { &mut near };
+        let candidate_cost = cost(candidate);
+        if best.is_none_or(|(cheapest, _)| candidate_cost.total_cmp(&cheapest).is_lt()) {
+            *best = Some((candidate_cost, *candidate));
+        }
+    }
+    match (near, far) {
+        (Some((_, near)), _) => Match::Accepted(near),
+        (None, Some((_, far))) => Match::Jump(far),
         (None, None) => Match::Accepted(fallback),
     }
 }

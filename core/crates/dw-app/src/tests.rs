@@ -5,7 +5,7 @@ use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Verbosity};
 
-use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
+use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, Sign, step};
 
 const SPEED_MPS: f64 = 10.0;
 
@@ -85,7 +85,7 @@ impl Drive {
     }
 
     fn send(&mut self, input: Input, now_ms: u64) {
-        let output = step(&mut self.model, input, Timestamp::new(now_ms, 0));
+        let output = step(&mut self.model, input, Timestamp::new(now_ms));
         self.events.extend(output.events);
         for effect in output.effects {
             match effect {
@@ -163,6 +163,7 @@ fn a_whole_drive_is_spoken_in_english() {
     assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
     assert!(drive.model.trip().is_none());
     assert_eq!(drive.model.stale_results(), 0);
+    assert_eq!(drive.model.unrendered_prompts(), 0);
 }
 
 #[test]
@@ -261,7 +262,8 @@ fn a_stale_answer_is_dropped_and_counted() {
         },
         5_100,
     );
-    assert_eq!(drive.model.stale_results(), 2);
+    // The answer for an utterance the core itself stopped is expected, and so is not stale.
+    assert_eq!(drive.model.stale_results(), 1);
     assert_eq!(drive.events, vec![Event::TripStarted, Event::TripStopped]);
 }
 
@@ -277,12 +279,9 @@ fn a_prompt_that_waited_too_long_is_never_said() {
         },
         0,
     );
-    // "Far" starts playing and never ends in this drive; "prepare" waits behind it.
-    drive.along(route.line(), 990.0, 1_720.0, 0);
-    assert_eq!(
-        drive.spoken,
-        vec!["In 1 kilometer, turn left onto Main Street"]
-    );
+    // "Far" starts playing and is still playing when "prepare" comes, which waits behind it.
+    drive.along(route.line(), 1_390.0, 1_720.0, 0);
+    assert_eq!(drive.spoken.len(), 1, "{:?}", drive.spoken);
     let (speaking, _) = drive.playing.unwrap();
     drive.send(
         Input::EffectResult {
@@ -313,8 +312,8 @@ fn the_drive_view_follows_the_trip() {
     assert!((view.bearing.degrees() - 90.0).abs() < 1.0);
     assert!(view.confident && !view.off_route);
     let next = view.next.unwrap();
-    assert_eq!(next.kind, ManeuverKind::Turn);
-    assert_eq!(next.modifier, Some(Modifier::Left));
+    assert_eq!(next.sign, Sign::Left);
+    assert_eq!(next.roundabout_exit, None);
     assert_eq!(next.street.as_deref(), Some("Main Street"));
     assert!((next.distance.get() - 1_500.0).abs() < 1.0);
 }

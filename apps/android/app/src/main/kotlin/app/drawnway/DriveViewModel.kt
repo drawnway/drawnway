@@ -5,6 +5,7 @@ import android.content.res.Resources
 import android.location.Location
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.drawnway.core.Core
@@ -14,75 +15,96 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
 import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
-import app.drawnway.core.Point
 import app.drawnway.core.Update
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
-import java.nio.ByteBuffer
-import java.util.Locale
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.coroutines.EmptyCoroutineContext
 
-enum class Phase { Idle, Loading, Ready, Driving, Arrived }
+private const val TAG = "DriveViewModel"
 
-enum class Problem { BadFile, NoLocation, Other }
+/** The core refuses larger files too; this avoids reading them into memory first. */
+private const val MAX_ROUTE_BYTES = 16 * 1024 * 1024
+private const val READ_CHUNK_BYTES = 64 * 1024
+private const val UNKNOWN_ACCURACY_M = 50.0
+private const val NANOS_PER_MILLI = 1_000_000
 
-data class LoadedRoute(
-    val name: String?,
-    val lengthMeters: Double,
-    val turns: Int,
-    val line: List<Point>,
-)
-
-data class UiState(
-    val phase: Phase = Phase.Idle,
-    val route: LoadedRoute? = null,
-    val drive: DriveState? = null,
-    val problem: Problem? = null,
-    val voiceMissing: Boolean = false,
-    val preferences: Preferences = Preferences(),
+/**
+ * Where the work runs. [core] is one thread that owns the core, so inputs reach it in the order
+ * they happened. The Default dispatcher has no work here: the CPU-bound work in this app is the
+ * drawing and the route geometry, which take their own dispatcher where they run.
+ */
+class DriveDispatchers(
+    val io: CoroutineDispatcher = Dispatchers.IO,
+    val main: CoroutineDispatcher = Dispatchers.Main,
+    val core: CoroutineDispatcher = Executors.newSingleThreadExecutor { Thread(it, "dw-core") }.asCoroutineDispatcher(),
 )
 
 /**
  * Carries inputs to the core and does what the core asks. No navigation decision is made
  * here: this class only moves data between the platform and the core.
  */
-class DriveViewModel(application: Application) : AndroidViewModel(application) {
-    // One thread owns the core, so inputs reach it in the order they happened.
-    private val coreThread = Executors.newSingleThreadExecutor { Thread(it, "dw-core") }
-    private val coreDispatcher = coreThread.asCoroutineDispatcher()
-
+class DriveViewModel(
+    application: Application,
+    initialPreferences: Preferences,
+    private val dispatchers: DriveDispatchers = DriveDispatchers(),
+    private val clock: () -> ULong = ::elapsedMillis,
+) : AndroidViewModel(application) {
     private val preferenceStore = PreferenceStore(application)
-    private val _state = MutableStateFlow(UiState(preferences = preferenceStore.read()))
+    private val _state = MutableStateFlow(UiState(preferences = initialPreferences))
     val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val _drive = MutableStateFlow<DriveState?>(null)
+
+    /** The position, the next turn and the distance left. Null outside a trip and before the first fix. */
+    val drive: StateFlow<DriveState?> = _drive.asStateFlow()
+
+    /** Keeps the phase and the position in step when the screen reads both. */
+    private val tripLock = Any()
 
     /** The language the core was last told to speak. Main thread only. */
     private var spokenTag = Locale.getDefault().toLanguageTag()
 
     private val location = LocationSource(application)
-    private val speaker = Speaker(
-        application,
-        onFinished = { id, succeeded -> onCore { speechFinished(id, succeeded, now()) } },
-        onVoiceMissing = { _state.update { it.copy(voiceMissing = true) } },
-    )
+    private val speaker =
+        Speaker(
+            application,
+            onFinished = { id, succeeded ->
+                val now = clock()
+                onCore { speechFinished(id, succeeded, now) }
+            },
+            onVoiceMissing = { _state.update { it.copy(voiceMissing = true) } },
+        )
+
+    /** Touched on the core thread only, which is why it needs no lock. */
     private var core: Core? = null
 
+    /** Set once the core exists, so a trip is never started without one. */
+    @Volatile
+    private var coreReady = false
+
     init {
-        viewModelScope.launch(coreDispatcher) {
-            core = try {
-                Core(spokenTag)
-            } catch (_: CoreException) {
-                _state.update { it.copy(problem = Problem.Other) }
-                null
-            }
+        val tag = spokenTag
+        viewModelScope.launch(dispatchers.core) {
+            core = createCore(tag)
+            coreReady = core != null
         }
     }
 
@@ -90,61 +112,46 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openRoute(uri: Uri) {
         _state.update { it.copy(phase = Phase.Loading, problem = null) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val loaded = try {
-                val bytes = readCapped(uri)
-                // The bindings pass the file to Rust without copying it, which needs a
-                // direct buffer.
-                val buffer = ByteBuffer.allocateDirect(bytes.size).put(bytes)
-                buffer.flip()
-                withContext(coreDispatcher) { core?.loadGpx(buffer) }
-            } catch (_: CoreException) {
-                null
-            } catch (_: java.io.IOException) {
-                null
-            } catch (_: SecurityException) {
-                null
-            }
-            _state.update { current ->
-                if (loaded == null) {
-                    current.copy(
-                        phase = if (current.route == null) Phase.Idle else Phase.Ready,
-                        problem = Problem.BadFile,
-                    )
-                } else {
-                    current.copy(
-                        phase = Phase.Ready,
-                        route = LoadedRoute(
-                            name = loaded.name,
-                            lengthMeters = loaded.lengthM,
-                            // The first and last maneuvers are the departure and the arrival.
-                            turns = (loaded.maneuverCount.toInt() - 2).coerceAtLeast(0),
-                            line = loaded.geometry,
-                        ),
-                        drive = null,
-                        problem = null,
-                    )
-                }
-            }
+        viewModelScope.launch(dispatchers.io) {
+            val load = loadRoute(uri)
+            _state.update { it.afterRouteLoad(load) }
         }
     }
 
     fun start() {
         // A second tap, or the permission answer after a tap, must not start a second trip.
         if (_state.value.phase == Phase.Driving) return
-        val listening = location.start { fix -> onCore { location(fix.toCoreFix(), now()) } }
+        if (!coreReady) {
+            _state.update { it.copy(problem = Problem.Other) }
+            return
+        }
+        val listening =
+            location.start { fix ->
+                // Read the clock and convert on this thread: the core thread may run this much later.
+                val coreFix = fix.toCoreFix()
+                val now = clock()
+                onCore { location(coreFix, now) }
+            }
         if (!listening) {
             _state.update { it.copy(problem = Problem.NoLocation) }
             return
         }
-        _state.update { it.copy(phase = Phase.Driving, drive = null, problem = null) }
-        onCore { startTrip(now()) }
+        synchronized(tripLock) {
+            _state.update { it.copy(phase = Phase.Driving, problem = null) }
+            _drive.value = null
+        }
+        val now = clock()
+        onCore { startTrip(now) }
     }
 
     fun stop() {
         location.stop()
-        _state.update { it.copy(phase = Phase.Ready, drive = null) }
-        onCore { stopTrip(now()) }
+        synchronized(tripLock) {
+            _state.update { it.copy(phase = Phase.Ready) }
+            _drive.value = null
+        }
+        val now = clock()
+        onCore { stopTrip(now) }
     }
 
     fun chooseShape(shape: VehicleShape) = save { it.copy(shape = shape) }
@@ -165,36 +172,62 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
      * which is also what happens when the device language changes while the app is open.
      */
     fun syncLanguage() {
-        val tag = _state.value.preferences.language?.tag
-            ?: Resources.getSystem().configuration.locales[0].toLanguageTag()
+        val tag =
+            _state.value.preferences.language
+                ?.tag
+                ?: Resources
+                    .getSystem()
+                    .configuration.locales[0]
+                    .toLanguageTag()
         if (tag == spokenTag) return
         spokenTag = tag
         _state.update { it.copy(voiceMissing = false) }
-        onCore { setLanguage(coreLanguage(tag), now()) }
+        val now = clock()
+        onCore { setLanguage(coreLanguage(tag), now) }
     }
 
     private fun save(change: (Preferences) -> Preferences) {
-        val updated = change(_state.value.preferences)
+        val updated = _state.updateAndGet { it.copy(preferences = change(it.preferences)) }.preferences
         preferenceStore.write(updated)
-        _state.update { it.copy(preferences = updated) }
     }
 
+    /** Runs on the core thread. Starting the core can fail when its native library is missing. */
+    private fun createCore(tag: String): Core? =
+        try {
+            Core(tag)
+        } catch (e: CoreException) {
+            coreFailed(e)
+        } catch (e: LinkageError) {
+            coreFailed(e)
+        }
+
+    private fun coreFailed(cause: Throwable): Core? {
+        Log.w(TAG, "The core did not start", cause)
+        _state.update { it.copy(problem = Problem.Other) }
+        return null
+    }
+
+    // The generic catch is on purpose: the core is native code, and whatever it throws must end in
+    // an error line on screen, never in a crash in the middle of a drive.
+    @Suppress("TooGenericExceptionCaught")
     private fun onCore(call: Core.() -> Update?) {
-        viewModelScope.launch(coreDispatcher) {
-            val update = try {
-                core?.call()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // A failure in the core must not take the app down in the middle of a drive.
-                _state.update { it.copy(problem = Problem.Other) }
-                null
-            }
-            update?.let { apply(it) }
+        viewModelScope.launch(dispatchers.core) {
+            val update =
+                try {
+                    core?.call()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    // Only the class is logged: the message may quote a position.
+                    Log.w(TAG, "The core failed on an input (${e.javaClass.simpleName})")
+                    _state.update { it.copy(problem = Problem.Other) }
+                    null
+                }
+            update?.let { perform(it) }
         }
     }
 
-    private suspend fun apply(update: Update) {
+    private suspend fun perform(update: Update) {
         for (effect in update.effects) {
             when (effect) {
                 is CoreEffect.Speak -> speaker.speak(effect.id, effect.text, effect.languageTag)
@@ -203,28 +236,70 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
         }
         // An update that was queued before the driver stopped belongs to a trip that is over.
         if (_state.value.phase != Phase.Driving) return
-        val arrived = CoreEvent.ARRIVED in update.events
-        if (arrived) withContext(Dispatchers.Main) { location.stop() }
-        _state.update { current ->
-            when {
-                current.phase != Phase.Driving -> current
-                arrived -> current.copy(phase = Phase.Arrived, drive = null)
-                else -> current.copy(drive = update.drive)
-            }
+        if (CoreEvent.ARRIVED in update.events) withContext(dispatchers.main) { location.stop() }
+        synchronized(tripLock) {
+            val next = _state.updateAndGet { it.afterUpdate(update) }
+            _drive.value = if (next.phase == Phase.Driving) update.drive else null
         }
     }
 
-    private fun readCapped(uri: Uri): ByteArray {
+    private suspend fun loadRoute(uri: Uri): RouteLoad =
+        try {
+            val bytes = readCapped(uri)
+            // The bindings pass the file to Rust without copying it, which needs a direct buffer.
+            val buffer =
+                ByteBuffer.allocateDirect(bytes.size).apply {
+                    put(bytes)
+                    flip()
+                }
+            withContext(dispatchers.core) {
+                val ready = core
+                if (ready == null) {
+                    RouteLoad.Unavailable
+                } else {
+                    val loaded = ready.loadGpx(buffer)
+                    RouteLoad.Loaded(
+                        LoadedRoute(
+                            name = loaded.name,
+                            lengthMeters = loaded.lengthM,
+                            // The first and last maneuvers are the departure and the arrival.
+                            turns = (loaded.maneuverCount.toInt() - 2).coerceAtLeast(0),
+                            line = loaded.geometry,
+                        ),
+                    )
+                }
+            }
+        } catch (e: CoreException) {
+            rejected(e)
+        } catch (e: IOException) {
+            rejected(e)
+        } catch (e: SecurityException) {
+            rejected(e)
+        }
+
+    /**
+     * Only the class and the core's kind of problem are logged: the message of these can hold
+     * the file name or its content.
+     */
+    private fun rejected(cause: Exception): RouteLoad {
+        val problem = (cause as? CoreException.BadRouteFile)?.problem
+        Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
+        return RouteLoad.BadFile
+    }
+
+    private suspend fun readCapped(uri: Uri): ByteArray {
         val resolver = getApplication<Application>().contentResolver
-        val stream = resolver.openInputStream(uri) ?: throw java.io.IOException("no stream")
+        val stream = resolver.openInputStream(uri) ?: throw IOException("no stream")
         return stream.use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            val chunk = ByteArray(64 * 1024)
+            val out = ByteArrayOutputStream()
+            val chunk = ByteArray(READ_CHUNK_BYTES)
             while (true) {
+                // Leaving the screen cancels the read at the next chunk instead of after the file.
+                currentCoroutineContext().ensureActive()
                 val read = input.read(chunk)
                 if (read < 0) break
                 out.write(chunk, 0, read)
-                if (out.size() > MAX_ROUTE_BYTES) throw java.io.IOException("file too large")
+                if (out.size() > MAX_ROUTE_BYTES) throw IOException("file too large")
             }
             out.toByteArray()
         }
@@ -232,35 +307,34 @@ class DriveViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         location.stop()
-        speaker.close()
-        coreThread.execute {
+        // Work already queued still runs first. The last block frees what the core feeds, then
+        // closes the dispatcher, which stops its thread.
+        dispatchers.core.dispatch(EmptyCoroutineContext) {
             core?.close()
             core = null
+            speaker.close()
+            (dispatchers.core as? AutoCloseable)?.close()
         }
-        coreThread.shutdown()
-    }
-
-    private companion object {
-        /** The core refuses larger files too; this avoids reading them into memory first. */
-        const val MAX_ROUTE_BYTES = 32 * 1024 * 1024
-
-        fun now(): ULong = SystemClock.elapsedRealtime().toULong()
-
-        /** The core picks the closest language it speaks; English when there is none. */
-        fun coreLanguage(tag: String): Language = when (Locale.forLanguageTag(tag).language) {
-            "pt" -> Language.PORTUGUESE_BRAZIL
-            "es" -> Language.SPANISH
-            "zh" -> Language.CHINESE_SIMPLIFIED
-            else -> Language.ENGLISH
-        }
-
-        fun Location.toCoreFix() = LocationFix(
-            lat = latitude,
-            lng = longitude,
-            accuracyM = if (hasAccuracy()) accuracy.toDouble() else 50.0,
-            speedMps = if (hasSpeed()) speed.toDouble() else null,
-            bearingDeg = if (hasBearing()) bearing.toDouble() else null,
-            timeMs = (elapsedRealtimeNanos / 1_000_000).toULong(),
-        )
     }
 }
+
+private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()
+
+/** The core picks the closest language it speaks; English when there is none. */
+internal fun coreLanguage(tag: String): Language =
+    when (Locale.forLanguageTag(tag).language) {
+        "pt" -> Language.PORTUGUESE_BRAZIL
+        "es" -> Language.SPANISH
+        "zh" -> Language.CHINESE_SIMPLIFIED
+        else -> Language.ENGLISH
+    }
+
+private fun Location.toCoreFix() =
+    LocationFix(
+        lat = latitude,
+        lng = longitude,
+        accuracyM = if (hasAccuracy()) accuracy.toDouble() else UNKNOWN_ACCURACY_M,
+        speedMps = if (hasSpeed()) speed.toDouble() else null,
+        bearingDeg = if (hasBearing()) bearing.toDouble() else null,
+        timeMs = (elapsedRealtimeNanos / NANOS_PER_MILLI).toULong(),
+    )

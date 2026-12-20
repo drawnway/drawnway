@@ -2,3 +2,19 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+
+# The core does no I/O: time comes in as an argument and work for the platform goes out as an
+# effect. These make that a build error instead of a convention.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "the core never reads a clock: take the time as an argument" },
+    { path = "std::time::SystemTime::now", reason = "the core never reads a clock: take the time as an argument" },
+    { path = "std::thread::spawn", reason = "the core starts no thread: the platform owns them" },
+    { path = "std::thread::sleep", reason = "the core never waits: return and be called again" },
+    { path = "std::env::var", reason = "the core reads no environment: take settings as arguments" },
+]
+disallowed-types = [
+    { path = "std::fs::File", reason = "the core does no I/O: the platform reads files and passes bytes" },
+    { path = "std::fs::OpenOptions", reason = "the core does no I/O: the platform reads files and passes bytes" },
+    { path = "std::net::TcpStream", reason = "the core does no I/O: ask the platform with an effect" },
+    { path = "std::net::UdpSocket", reason = "the core does no I/O: ask the platform with an effect" },
+]

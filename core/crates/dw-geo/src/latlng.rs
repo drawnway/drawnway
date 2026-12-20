@@ -92,10 +92,32 @@ impl LatLng {
         } else {
             0.0
         };
-        // A blend of two valid coordinates stays inside the valid ranges.
+        // The short way round, so a line across the antimeridian does not go around the globe.
+        let lng = self.lng + self.lng_to(other) * t;
+        let lng = if lng > 180.0 {
+            lng - 360.0
+        } else if lng < -180.0 {
+            lng + 360.0
+        } else {
+            lng
+        };
         Self {
             lat: self.lat + (other.lat - self.lat) * t,
-            lng: self.lng + (other.lng - self.lng) * t,
+            lng,
+        }
+    }
+
+    /// The change in longitude from here to `other` the short way round, in degrees within
+    /// `-180.0..=180.0`. Exact when the two are less than half a turn apart.
+    #[must_use]
+    pub fn lng_to(self, other: Self) -> f64 {
+        let delta = other.lng - self.lng;
+        if delta > 180.0 {
+            delta - 360.0
+        } else if delta < -180.0 {
+            delta + 360.0
+        } else {
+            delta
         }
     }
 }

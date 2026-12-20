@@ -1,3 +1,5 @@
+use std::f64::consts::FRAC_PI_4;
+
 use crate::{Bearing, GeoError, LatLng, Meters};
 
 /// Upper bound on points in one line. Route files are untrusted input.
@@ -130,20 +132,79 @@ impl Polyline {
     /// The closest point of the whole line to `position`. On a tie the earliest one wins.
     #[must_use]
     pub fn project(&self, position: LatLng) -> Projection {
-        let mut best: Option<Projection> = None;
+        // Compared on one flat plane, the one around `position`, so that segments at other
+        // latitudes are measured with the same ruler. The great-circle distance is worked out
+        // once, for the winner, and not for every segment of a long line.
+        let scale = position.lat().to_radians().cos();
+        let mut best: Option<(Segment, f64, f64)> = None;
         for segment in self.segments() {
-            let candidate = segment.project(position);
-            if best.is_none_or(|b| candidate.lateral < b.lateral) {
-                best = Some(candidate);
+            let (t, distance_squared) = segment.nearest(position, scale);
+            if best.is_none_or(|(_, _, closest)| distance_squared < closest) {
+                best = Some((segment, t, distance_squared));
             }
         }
         // A line always has a segment, so the fallback is never used.
-        best.unwrap_or_else(|| Projection {
-            along: self.length(),
-            point: self.last,
-            lateral: position.distance_to(self.last),
-            segment: 0,
-        })
+        best.map_or_else(
+            || Projection {
+                along: self.length(),
+                point: self.last,
+                lateral: position.distance_to(self.last),
+                segment: 0,
+            },
+            |(segment, t, _)| segment.at(t, position),
+        )
+    }
+
+    /// The points worth drawing: every point that is more than `tolerance` away from the line
+    /// through the points kept. The first and last points are always kept.
+    ///
+    /// The work is bounded, so a line shaped to make this slow comes back less reduced and
+    /// never late.
+    #[must_use]
+    pub fn simplified(&self, tolerance: Meters) -> Vec<LatLng> {
+        let points = self.points();
+        let mut keep = vec![false; points.len()];
+        if let Some(first) = keep.first_mut() {
+            *first = true;
+        }
+        if let Some(last) = keep.last_mut() {
+            *last = true;
+        }
+        let mut budget = points.len().saturating_mul(SIMPLIFY_WORK_PER_POINT);
+        let mut spans = vec![(0, points.len().saturating_sub(1))];
+        while let Some((start, end)) = spans.pop() {
+            let inner = points.get(start + 1..end).unwrap_or_default();
+            let (Some(&a), Some(&b)) = (points.get(start), points.get(end)) else {
+                continue;
+            };
+            if inner.len() > budget {
+                // Out of budget: keep this stretch as it is.
+                for flag in keep.get_mut(start..=end).into_iter().flatten() {
+                    *flag = true;
+                }
+                continue;
+            }
+            budget -= inner.len();
+            let farthest = inner
+                .iter()
+                .enumerate()
+                .map(|(offset, &point)| (start + 1 + offset, meters_from_chord(a, b, point)))
+                .max_by(|x, y| x.1.total_cmp(&y.1));
+            if let Some((index, distance)) = farthest
+                && distance > tolerance.get()
+            {
+                if let Some(flag) = keep.get_mut(index) {
+                    *flag = true;
+                }
+                spans.push((start, index));
+                spans.push((index, end));
+            }
+        }
+        points
+            .iter()
+            .zip(keep)
+            .filter_map(|(&point, kept)| kept.then_some(point))
+            .collect()
     }
 
     /// The closest point of one segment to `position`, or `None` for an unknown segment.
@@ -260,10 +321,18 @@ impl Segment {
     /// Projects on a flat plane local to the segment: one degree of longitude is scaled by the
     /// cosine of the latitude. The error is negligible at the length of a road segment.
     pub(crate) fn project(&self, position: LatLng) -> Projection {
+        let (t, _) = self.nearest(position, 1.0);
+        self.at(t, position)
+    }
+
+    /// How far along the segment its closest point to `position` is (`0.0..=1.0`), and the
+    /// squared distance to it in degrees, with longitude shrunk by `lng_scale`. The squared
+    /// distance only orders candidates measured with the same scale; it is not a length.
+    pub(crate) fn nearest(&self, position: LatLng, lng_scale: f64) -> (f64, f64) {
         let scale = self.a.lat().to_radians().cos();
-        let bx = (self.b.lng() - self.a.lng()) * scale;
+        let bx = self.a.lng_to(self.b) * scale;
         let by = self.b.lat() - self.a.lat();
-        let px = (position.lng() - self.a.lng()) * scale;
+        let px = self.a.lng_to(position) * scale;
         let py = position.lat() - self.a.lat();
         let length_squared = bx * bx + by * by;
         let t = if length_squared > 0.0 {
@@ -271,6 +340,15 @@ impl Segment {
         } else {
             0.0
         };
+        // The closest point is found on the segment's own plane; the distance to it is
+        // measured on the caller's.
+        let d_lng = (self.a.lng_to(position) - self.a.lng_to(self.b) * t) * lng_scale;
+        let d_lat = py - by * t;
+        (t, d_lng * d_lng + d_lat * d_lat)
+    }
+
+    /// The projection for a known fraction along the segment.
+    fn at(&self, t: f64, position: LatLng) -> Projection {
         let point = self.a.lerp(self.b, t);
         Projection {
             along: Meters::new(self.start + (self.end - self.start) * t),
@@ -281,10 +359,98 @@ impl Segment {
     }
 }
 
+/// How many point checks [`Polyline::simplified`] may spend per point of the line. A road
+/// needs about the logarithm of its point count.
+const SIMPLIFY_WORK_PER_POINT: usize = 64;
+const EARTH_RADIUS_M: f64 = 6_371_008.8;
+const MERCATOR_MAX_LAT: f64 = 85.051_128;
+
+/// Distance in meters from `point` to the straight stretch from `a` to `b` as a map draws it.
+///
+/// Maps use the Web Mercator projection and join two points with a straight stroke there, so
+/// the gap is measured there and turned into meters on the ground at `point`. Measuring on a
+/// plane around one end would be wrong for a long stretch far from the equator.
+fn meters_from_chord(a: LatLng, b: LatLng, point: LatLng) -> f64 {
+    let (bx, by) = (a.lng_to(b).to_radians(), mercator_y(b) - mercator_y(a));
+    let (px, py) = (
+        a.lng_to(point).to_radians(),
+        mercator_y(point) - mercator_y(a),
+    );
+    let length_squared = bx * bx + by * by;
+    let t = if length_squared > 0.0 {
+        ((px * bx + py * by) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let on_map = (px - bx * t).hypot(py - by * t);
+    // The same latitude the projection used: past its end the map draws nothing closer.
+    on_map * mercator_lat(point).to_radians().cos() * EARTH_RADIUS_M
+}
+
+/// The vertical map coordinate of a point, in radians. The projection ends near 85 degrees.
+fn mercator_y(point: LatLng) -> f64 {
+    (FRAC_PI_4 + mercator_lat(point).to_radians() / 2.0)
+        .tan()
+        .ln()
+}
+
+fn mercator_lat(point: LatLng) -> f64 {
+    point.lat().clamp(-MERCATOR_MAX_LAT, MERCATOR_MAX_LAT)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn the_nearest_segment_is_judged_on_one_plane() {
+        // A long segment from far north ends where a short one starts on the equator.
+        let line = Polyline::new(vec![p(80.0, 0.0), p(0.0, 0.0), p(0.0, 0.005)]).unwrap();
+        let found = line.project(p(0.0, 0.01));
+        assert_eq!(found.segment, 1);
+        assert!((found.lateral.get() - 556.0).abs() < 2.0, "{found:?}");
+    }
+
+    #[test]
+    fn a_point_is_kept_when_the_map_would_draw_the_line_away_from_it() {
+        // On the map, the straight stroke from the first to the last point misses the
+        // middle one by hundreds of meters at this latitude.
+        let far_north = Polyline::new(vec![p(60.0, 0.0), p(60.5, 0.5), p(61.0, 1.0)]).unwrap();
+        assert_eq!(far_north.simplified(Meters::new(1.0)).len(), 3);
+        // A point 4 m off a meridian that spans most of a hemisphere.
+        let long = Polyline::new(vec![p(80.0, 0.0), p(0.0, 0.00004), p(0.0, 0.0)]).unwrap();
+        assert_eq!(long.simplified(Meters::new(1.0)).len(), 3);
+        // A corner at the pole, where a plain cosine would shrink any gap to nothing.
+        let pole = Polyline::new(vec![p(84.0, 0.0), p(90.0, 1.0), p(84.0, 2.0)]).unwrap();
+        assert_eq!(pole.simplified(Meters::new(1.0)).len(), 3);
+    }
+
+    #[test]
+    fn a_line_is_drawn_with_its_corners_and_without_the_points_between() {
+        let degree = 111_195.0;
+        let east = (0..=100).map(|i| LatLng::new(0.0, f64::from(i) * 10.0 / degree).unwrap());
+        let north = (1..=30).map(|i| LatLng::new(f64::from(i) * 10.0 / degree, 1_000.0 / degree));
+        let line = Polyline::new(east.chain(north.map(Result::unwrap)).collect()).unwrap();
+        let drawn = line.simplified(Meters::new(1.0));
+        assert_eq!(drawn.len(), 3);
+        assert_eq!(drawn.first(), line.points().first());
+        assert_eq!(drawn.last(), line.points().last());
+        // A curve keeps what a straight line through its ends would miss.
+        let curve: Vec<LatLng> = (0..=90)
+            .map(|i| {
+                let angle = f64::from(i).to_radians();
+                LatLng::new(angle.sin() * 0.01, angle.cos() * 0.01).unwrap()
+            })
+            .collect();
+        let curve = Polyline::new(curve).unwrap();
+        let drawn = curve.simplified(Meters::new(1.0));
+        assert!(drawn.len() > 10 && drawn.len() < 91, "{}", drawn.len());
+        for &point in curve.points() {
+            let simple = Polyline::new(drawn.clone()).unwrap();
+            assert!(simple.project(point).lateral.get() <= 1.5);
+        }
+    }
 
     fn p(lat: f64, lng: f64) -> LatLng {
         LatLng::new(lat, lng).unwrap()

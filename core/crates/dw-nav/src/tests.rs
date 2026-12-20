@@ -274,6 +274,86 @@ fn driving_the_route_backwards_is_reported_once() {
 }
 
 #[test]
+fn a_fix_that_is_not_newer_than_the_last_one_is_ignored() {
+    let path = line(&[(2_000.0, 0.0)]);
+    let route = route(path.clone(), &[(0.0, ManeuverKind::Depart)]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(&path, 0.0, 100.0, 10_000));
+    let before = trip.cursor().unwrap().along;
+
+    // The same instant again, then one from the past, both far ahead on the route.
+    let stale = [fix_at(&path, 900.0, 20_000), fix_at(&path, 1_200.0, 5_000)];
+    assert_eq!(run(&mut trip, &stale), vec![]);
+    let cursor = trip.cursor().unwrap();
+    assert_eq!(cursor.along, before);
+    assert_eq!(cursor.confidence, Confidence::Low);
+
+    // Time moves on and the drive continues from where it was.
+    assert_eq!(run(&mut trip, &fixes(&path, 110.0, 150.0, 21_000)), vec![]);
+    let cursor = trip.cursor().unwrap();
+    assert!((cursor.along.get() - 150.0).abs() < 1.0);
+    assert_eq!(cursor.confidence, Confidence::High);
+}
+
+#[test]
+fn a_speed_that_is_not_a_number_does_not_spread() {
+    let path = line(&[(1_000.0, 0.0), (0.0, 300.0)]);
+    let route = route(
+        path.clone(),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (1_000.0, ManeuverKind::Turn),
+            (1_300.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let drive: Vec<Fix> = fixes(&path, 0.0, 1_300.0, 0)
+        .into_iter()
+        .map(|fix| Fix {
+            speed: Some(Kph::new(f64::NAN)),
+            ..fix
+        })
+        .collect();
+    let events = run_all(&mut trip, &drive);
+    assert_eq!(events.last(), Some(&NavEvent::Arrived));
+    for (_, _, distance) in announced(&events) {
+        assert!(distance.is_finite());
+    }
+    let cursor = trip.cursor().unwrap();
+    assert!(cursor.speed.get().is_finite() && cursor.along.get().is_finite());
+}
+
+#[test]
+fn the_early_cue_is_given_at_motorway_speed() {
+    let speed_mps = 30.0;
+    let path = line(&[(5_000.0, 0.0), (0.0, 500.0)]);
+    let route = route(
+        path.clone(),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (5_000.0, ManeuverKind::Turn),
+            (5_500.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let mut drive = Vec::new();
+    let (mut along, mut time_ms) = (0.0, 0);
+    while along <= 4_900.0 {
+        drive.push(Fix {
+            speed: Some(Kph::from_meters_per_second(speed_mps)),
+            ..fix_at(&path, along, time_ms)
+        });
+        along += speed_mps;
+        time_ms += 1_000;
+    }
+    let said = announced(&run_all(&mut trip, &drive));
+    let stages: Vec<Stage> = said.iter().map(|&(_, stage, _)| stage).collect();
+    assert_eq!(stages, vec![Stage::Far, Stage::Prepare, Stage::Now]);
+    // "Prepare" is 600 m out at this speed, so the early cue is 1.5 km out.
+    assert!((said[0].2 - 1_500.0).abs() <= speed_mps + 1.0, "{said:?}");
+}
+
+#[test]
 fn each_stage_is_announced_once_and_in_order() {
     let route = route(
         line(&[(2_000.0, 0.0), (0.0, 500.0)]),
@@ -340,6 +420,10 @@ fn nothing_happens_after_arrival() {
 
 #[test]
 #[ignore = "set DW_GPX_DIR to a folder of GPX files"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a local test, never part of the core: it reads real routes from disk and times them"
+)]
 fn replays_every_route_in_a_local_folder() {
     let folder = std::env::var("DW_GPX_DIR").unwrap();
     let mut seen = 0;

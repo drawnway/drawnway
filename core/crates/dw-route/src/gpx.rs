@@ -6,8 +6,12 @@ use roxmltree::{Document, Node, ParsingOptions};
 
 use crate::{DrawnFile, DrawnLine, NamedPoint, RouteError};
 
-/// Largest file accepted. A day-long recording at one point per second is about 10 MiB.
-const MAX_BYTES: usize = 32 * 1024 * 1024;
+/// Longest line accepted, two and a half times around the Earth.
+const MAX_LINE_KM: u32 = 100_000;
+/// Largest file accepted. Reading takes about six times the file size in memory at its peak
+/// (245 MB measured for 32 MiB), which a phone may not give. 16 MiB still holds some 270,000
+/// points with elevation: days of driving recorded once a second.
+const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Largest number of XML nodes accepted.
 const MAX_NODES: u32 = 4_000_000;
 /// Names longer than this are cut. They are shown in lists, not stored as documents.
@@ -85,9 +89,21 @@ fn push_line<'a, 'input: 'a>(
         .collect::<Result<Vec<LatLng>, RouteError>>()?;
     // A line with a single place is not an error in the file, only nothing to follow.
     if let Ok(line) = Polyline::new(positions) {
+        check_length(&line)?;
         lines.push(DrawnLine {
             name: name_of(parent),
             line,
+        });
+    }
+    Ok(())
+}
+
+/// Refuses a line no vehicle could drive. Everything done with a line afterwards costs time in
+/// proportion to its length, so an absurd one must not get that far.
+pub(crate) fn check_length(line: &Polyline) -> Result<(), RouteError> {
+    if line.length().get() > f64::from(MAX_LINE_KM) * 1_000.0 {
+        return Err(RouteError::TooLong {
+            limit_km: MAX_LINE_KM,
         });
     }
     Ok(())
@@ -109,21 +125,21 @@ impl LocalName for Node<'_, '_> {
 }
 
 fn position(node: Node<'_, '_>, index: usize) -> Result<LatLng, RouteError> {
-    let lat = coordinate(node, "lat", index)?;
-    let lng = coordinate(node, "lon", index)?;
-    LatLng::new(lat, lng).map_err(|_| RouteError::BadPoint {
-        index,
-        attribute: "lat",
-    })
+    let lat = coordinate(node, "lat", index, 90.0)?;
+    let lng = coordinate(node, "lon", index, 180.0)?;
+    // Both were checked against their ranges, so this cannot fail; the error keeps its cause.
+    LatLng::new(lat, lng).map_err(RouteError::Geometry)
 }
 
 fn coordinate(
     node: Node<'_, '_>,
     attribute: &'static str,
     index: usize,
+    limit: f64,
 ) -> Result<f64, RouteError> {
     node.attribute(attribute)
         .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.abs() <= limit)
         .ok_or(RouteError::BadPoint { index, attribute })
 }
 
@@ -174,6 +190,38 @@ mod tests {
     fn reads_a_file_without_a_namespace() {
         let gpx = r#"<gpx><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="1"/></trkseg></trk></gpx>"#;
         assert_eq!(DrawnFile::from_gpx(gpx.as_bytes()).unwrap().lines.len(), 1);
+    }
+
+    #[test]
+    fn a_bad_longitude_is_reported_as_the_longitude() {
+        let gpx = r#"<gpx><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="1" lon="500"/></trkseg></trk></gpx>"#;
+        assert!(matches!(
+            DrawnFile::from_gpx(gpx.as_bytes()),
+            Err(RouteError::BadPoint {
+                index: 2,
+                attribute: "lon"
+            })
+        ));
+    }
+
+    #[test]
+    fn a_line_longer_than_any_drive_is_refused() {
+        use std::fmt::Write as _;
+        let mut gpx = String::from("<gpx><trk><trkseg>");
+        for i in 0..40 {
+            let lon = if i % 2 == 0 { -90 } else { 90 };
+            write!(
+                gpx,
+                r#"<trkpt lat="{}" lon="{lon}"/>"#,
+                f64::from(i) * 0.001
+            )
+            .unwrap();
+        }
+        gpx.push_str("</trkseg></trk></gpx>");
+        assert!(matches!(
+            DrawnFile::from_gpx(gpx.as_bytes()),
+            Err(RouteError::TooLong { .. })
+        ));
     }
 
     #[test]
@@ -241,6 +289,10 @@ mod tests {
 
     #[test]
     #[ignore = "set DW_GPX_DIR to a folder of GPX files"]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a local test, never part of the core: it reads real routes from disk and times them"
+    )]
     fn reads_every_file_in_a_local_folder() {
         let folder = std::env::var("DW_GPX_DIR").unwrap();
         let mut seen = 0;

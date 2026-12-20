@@ -8,7 +8,9 @@ import androidx.core.content.edit
 import java.util.Locale
 
 /** The shape of the marker that shows the vehicle on the map. */
-enum class VehicleShape(@StringRes val label: Int) {
+enum class VehicleShape(
+    @StringRes val label: Int,
+) {
     Car(R.string.vehicle_car),
     Suv(R.string.vehicle_suv),
     Motorcycle(R.string.vehicle_motorcycle),
@@ -16,7 +18,10 @@ enum class VehicleShape(@StringRes val label: Int) {
 }
 
 /** Body colors. None is the green of the route line, so the vehicle never blends into it. */
-enum class VehicleColor(val argb: Int, @StringRes val label: Int) {
+enum class VehicleColor(
+    val argb: Int,
+    @StringRes val label: Int,
+) {
     White(0xFFF4F7FA.toInt(), R.string.color_white),
     Red(0xFFE5484D.toInt(), R.string.color_red),
     Blue(0xFF2F6FED.toInt(), R.string.color_blue),
@@ -26,13 +31,17 @@ enum class VehicleColor(val argb: Int, @StringRes val label: Int) {
 }
 
 /** A language the app ships. The name is written in that language, so it is never translated. */
-enum class AppLanguage(val tag: String, val nativeName: String) {
+enum class AppLanguage(
+    val tag: String,
+    val nativeName: String,
+) {
     English("en", "English"),
     PortugueseBrazil("pt-BR", "Português (Brasil)"),
     Spanish("es", "Español"),
     ChineseSimplified("zh-CN", "简体中文"),
 }
 
+/** The choices the user made in the settings sheet. */
 data class Preferences(
     /** Null follows the language of the device. */
     val language: AppLanguage? = null,
@@ -44,20 +53,26 @@ data class Preferences(
  * The few choices the shell keeps for itself, in the app's private storage. They never leave
  * the device.
  */
-class PreferenceStore(context: Context) {
+class PreferenceStore(
+    context: Context,
+) {
     private val store = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
 
-    fun read() = Preferences(
-        language = store.getString(KEY_LANGUAGE, null)?.let { tag ->
-            AppLanguage.entries.firstOrNull { it.tag == tag }
-        },
-        shape = store.getString(KEY_SHAPE, null)?.let { name ->
-            VehicleShape.entries.firstOrNull { it.name == name }
-        } ?: VehicleShape.Car,
-        color = store.getString(KEY_COLOR, null)?.let { name ->
-            VehicleColor.entries.firstOrNull { it.name == name }
-        } ?: VehicleColor.White,
-    )
+    fun read(): Preferences =
+        Preferences(
+            language =
+                store.getString(KEY_LANGUAGE, null)?.let { tag ->
+                    AppLanguage.entries.firstOrNull { it.tag == tag }
+                },
+            shape =
+                store.getString(KEY_SHAPE, null)?.let { name ->
+                    VehicleShape.entries.firstOrNull { it.name == name }
+                } ?: VehicleShape.Car,
+            color =
+                store.getString(KEY_COLOR, null)?.let { name ->
+                    VehicleColor.entries.firstOrNull { it.name == name }
+                } ?: VehicleColor.White,
+        )
 
     fun write(preferences: Preferences) {
         store.edit {

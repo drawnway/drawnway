@@ -5,16 +5,22 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
 
+private const val TAG = "LocationSource"
+private const val INTERVAL_MS = 1_000L
+
 /**
  * Position updates straight from the platform's location service, with no Google Play
  * services, so the app also runs on devices without them.
  */
-class LocationSource(private val context: Context) {
+class LocationSource(
+    private val context: Context,
+) {
     private val manager = context.getSystemService(LocationManager::class.java)
     private var listener: LocationListenerCompat? = null
 
@@ -28,10 +34,12 @@ class LocationSource(private val context: Context) {
         if (!hasPermission() || !manager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
             return false
         }
-        val request = LocationRequestCompat.Builder(1_000)
-            .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
-            .setMinUpdateIntervalMillis(1_000)
-            .build()
+        val request =
+            LocationRequestCompat
+                .Builder(INTERVAL_MS)
+                .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
+                .setMinUpdateIntervalMillis(INTERVAL_MS)
+                .build()
         val created = LocationListenerCompat { location -> onFix(location) }
         return try {
             LocationManagerCompat.requestLocationUpdates(
@@ -43,8 +51,9 @@ class LocationSource(private val context: Context) {
             )
             listener = created
             true
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
             // The permission was taken away between the check and the request.
+            Log.w(TAG, "Location updates were refused", e)
             false
         }
     }
@@ -54,8 +63,9 @@ class LocationSource(private val context: Context) {
         listener = null
         try {
             LocationManagerCompat.removeUpdates(manager, current)
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
             // Without the permission there are no updates left to remove.
+            Log.w(TAG, "Location updates could not be removed", e)
         }
     }
 }

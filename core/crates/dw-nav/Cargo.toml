@@ -12,5 +12,12 @@ publish.workspace = true
 dw-geo.workspace = true
 dw-route.workspace = true
 
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "step"
+harness = false
+
 [lints]
 workspace = true

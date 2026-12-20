@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Bearing, Kph, LatLng, Meters};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby};
 use dw_route::Route;
 
 use crate::{Fix, RouteKind, Stage};
@@ -61,6 +61,8 @@ pub struct Trip {
     pub(crate) arrived: bool,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
+    /// Buffers for the search around each fix, kept so that a fix allocates nothing.
+    pub(crate) nearby: Nearby,
 }
 
 impl Trip {
@@ -79,6 +81,7 @@ impl Trip {
             progress_m: 0.0,
             arrived: false,
             announced: None,
+            nearby: Nearby::default(),
         }
     }
 

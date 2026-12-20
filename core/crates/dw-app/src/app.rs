@@ -35,6 +35,8 @@ pub enum Input {
 pub enum Event {
     TripStarted,
     TripStopped,
+    /// The end of the route was reached. This ends the trip: no `TripStopped` follows and
+    /// there is no drive view after it.
     Arrived,
     LeftRoute,
     BackOnRoute,
@@ -72,7 +74,8 @@ pub struct Model {
     speech: SpeechQueue,
     effect_ids: EffectIds,
     stale_results: u64,
-    /// Reused between steps so that a position update allocates nothing here.
+    unrendered_prompts: u64,
+    /// Reused between steps, so a position update that says nothing allocates nothing.
     nav_events: Vec<NavEvent>,
 }
 
@@ -88,6 +91,7 @@ impl Model {
             speech: SpeechQueue::default(),
             effect_ids: EffectIds::default(),
             stale_results: 0,
+            unrendered_prompts: 0,
             nav_events: Vec::new(),
         })
     }
@@ -114,6 +118,13 @@ impl Model {
     #[must_use]
     pub fn stale_results(&self) -> u64 {
         self.stale_results
+    }
+
+    /// How many prompts were skipped because their sentence could not be built. Anything
+    /// above zero is a defect in a prompt file.
+    #[must_use]
+    pub fn unrendered_prompts(&self) -> u64 {
+        self.unrendered_prompts
     }
 }
 
@@ -167,86 +178,58 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     nav_events.clear();
     model.engine.update(trip, fix, &mut nav_events);
 
-    let verbosity = model.settings.verbosity;
-    let mut arrived = false;
-    for event in &nav_events {
-        let (prompt, app_event) = match *event {
-            NavEvent::Announce {
-                maneuver,
-                stage,
-                distance,
-            } => {
-                let cue = match stage {
-                    Stage::Far => Cue::Far(distance),
-                    Stage::Prepare => Cue::Prepare(distance),
-                    Stage::Now => Cue::Now,
-                };
-                let prompt = trip
-                    .route()
-                    .maneuvers()
-                    .get(maneuver)
-                    .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity));
-                (prompt, None)
-            }
-            NavEvent::ManeuverPassed { .. } => (None, None),
-            NavEvent::OffRoute { .. } => (
-                status_prompt(Status::OffRoute, verbosity),
-                Some(Event::LeftRoute),
-            ),
-            NavEvent::BackOnRoute => (
-                status_prompt(Status::BackOnRoute, verbosity),
-                Some(Event::BackOnRoute),
-            ),
-            NavEvent::WrongWay => (
-                status_prompt(Status::WrongWay, verbosity),
-                Some(Event::WrongWay),
-            ),
-            NavEvent::Arrived => {
-                arrived = true;
-                (
-                    status_prompt(Status::Arrived, verbosity),
-                    Some(Event::Arrived),
-                )
-            }
-        };
+    for &event in &nav_events {
+        let (prompt, app_event) = react(trip, event, model.settings.verbosity);
         output.events.extend(app_event);
-        if let Some(prompt) = prompt {
-            speak(
-                &model.catalog,
-                &mut model.speech,
+        let Some(prompt) = prompt else {
+            continue;
+        };
+        let locale = model.settings.spoken_locale();
+        // A prompt that cannot be built is skipped and counted: silence is better than a
+        // wrong sentence, and the count says a prompt file is broken.
+        match model.catalog.render(&prompt, locale) {
+            Ok(text) => model.speech.say(
+                text,
+                locale,
+                prompt.priority(),
+                now.mono_ms,
                 &mut model.effect_ids,
-                model.settings,
-                &prompt,
-                now,
-                output,
-            );
+                &mut output.effects,
+            ),
+            Err(_) => model.unrendered_prompts += 1,
         }
     }
-    model.nav_events = nav_events;
-    if arrived {
+    if nav_events.contains(&NavEvent::Arrived) {
         model.trip = None;
     }
+    model.nav_events = nav_events;
 }
 
-fn speak(
-    catalog: &Catalog,
-    speech: &mut SpeechQueue,
-    ids: &mut EffectIds,
-    settings: Settings,
-    prompt: &Prompt,
-    now: Timestamp,
-    output: &mut Output,
-) {
-    let locale = settings.spoken_locale();
-    // A prompt that cannot be rendered is skipped: silence is better than a wrong sentence.
-    if let Ok(text) = catalog.render(prompt, locale) {
-        speech.say(
-            text,
-            locale,
-            prompt.priority(),
-            now.mono_ms,
-            ids,
-            &mut output.effects,
-        );
+/// What to say and what to tell the screen about one thing the engine reported.
+fn react(trip: &Trip, event: NavEvent, verbosity: Verbosity) -> (Option<Prompt>, Option<Event>) {
+    let status = |status, event| (status_prompt(status, verbosity), Some(event));
+    match event {
+        NavEvent::Announce {
+            maneuver,
+            stage,
+            distance,
+        } => {
+            let cue = match stage {
+                Stage::Far => Cue::Far(distance),
+                Stage::Prepare => Cue::Prepare(distance),
+                Stage::Now => Cue::Now,
+            };
+            let prompt = trip
+                .route()
+                .maneuvers()
+                .get(maneuver)
+                .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity));
+            (prompt, None)
+        }
+        NavEvent::ManeuverPassed { .. } => (None, None),
+        NavEvent::OffRoute { .. } => status(Status::OffRoute, Event::LeftRoute),
+        NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
+        NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),
+        NavEvent::Arrived => status(Status::Arrived, Event::Arrived),
     }
 }

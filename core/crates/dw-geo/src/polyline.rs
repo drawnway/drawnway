@@ -383,13 +383,19 @@ fn meters_from_chord(a: LatLng, b: LatLng, point: LatLng) -> f64 {
         0.0
     };
     let on_map = (px - bx * t).hypot(py - by * t);
-    on_map * point.lat().to_radians().cos() * EARTH_RADIUS_M
+    // The same latitude the projection used: past its end the map draws nothing closer.
+    on_map * mercator_lat(point).to_radians().cos() * EARTH_RADIUS_M
 }
 
 /// The vertical map coordinate of a point, in radians. The projection ends near 85 degrees.
 fn mercator_y(point: LatLng) -> f64 {
-    let lat = point.lat().clamp(-MERCATOR_MAX_LAT, MERCATOR_MAX_LAT);
-    (FRAC_PI_4 + lat.to_radians() / 2.0).tan().ln()
+    (FRAC_PI_4 + mercator_lat(point).to_radians() / 2.0)
+        .tan()
+        .ln()
+}
+
+fn mercator_lat(point: LatLng) -> f64 {
+    point.lat().clamp(-MERCATOR_MAX_LAT, MERCATOR_MAX_LAT)
 }
 
 #[cfg(test)]
@@ -415,6 +421,9 @@ mod tests {
         // A point 4 m off a meridian that spans most of a hemisphere.
         let long = Polyline::new(vec![p(80.0, 0.0), p(0.0, 0.00004), p(0.0, 0.0)]).unwrap();
         assert_eq!(long.simplified(Meters::new(1.0)).len(), 3);
+        // A corner at the pole, where a plain cosine would shrink any gap to nothing.
+        let pole = Polyline::new(vec![p(84.0, 0.0), p(90.0, 1.0), p(84.0, 2.0)]).unwrap();
+        assert_eq!(pole.simplified(Meters::new(1.0)).len(), 3);
     }
 
     #[test]

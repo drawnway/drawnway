@@ -50,7 +50,9 @@ pub enum RouteFileProblem {
 impl From<RouteError> for CoreError {
     fn from(error: RouteError) -> Self {
         let problem = match error {
-            RouteError::TooLarge { .. } => RouteFileProblem::TooLarge,
+            RouteError::TooLarge { .. } | RouteError::TooComplex { .. } => {
+                RouteFileProblem::TooLarge
+            }
             RouteError::NotText(_)
             | RouteError::Xml(_)
             | RouteError::Json(_)

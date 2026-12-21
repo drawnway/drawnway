@@ -8,6 +8,8 @@ use thiserror::Error;
 pub enum RouteError {
     #[error("file is {size} bytes, the limit is {limit}")]
     TooLarge { size: usize, limit: usize },
+    #[error("file has more nested values than a route needs, the limit is {limit}")]
+    TooComplex { limit: usize },
     #[error("file is not valid UTF-8 text")]
     NotText(#[source] std::str::Utf8Error),
     #[error("archive holds no KML document")]

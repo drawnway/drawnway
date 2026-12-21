@@ -187,7 +187,15 @@ private fun Panel(
             when (state.phase) {
                 Phase.Idle -> {
                     if (state.saved.isNotEmpty()) {
-                        SavedRoutes(state.saved, library.open, library.rename, library.delete)
+                        // The buttons below are measured first: on a short window the list
+                        // gets what is left, never the room of the buttons.
+                        SavedRoutes(
+                            state.saved,
+                            library.open,
+                            library.rename,
+                            library.delete,
+                            Modifier.weight(1f, fill = false),
+                        )
                     }
                     PrimaryButton(stringResource(R.string.open_route), onOpenRoute)
                     SettingsButton(onOpenSettings)

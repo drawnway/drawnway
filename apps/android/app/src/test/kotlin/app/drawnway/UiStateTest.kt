@@ -78,4 +78,32 @@ class UiStateTest {
         val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile(Problem.FileCompressed))
         assertEquals(Problem.FileCompressed, after.problem)
     }
+
+    @Test
+    fun aSecondLoadOrALoadOverATripIsRefused() {
+        assertEquals(Phase.Loading, UiState(problem = Problem.BadFile).loading()?.phase)
+        assertNull(UiState(problem = Problem.BadFile).loading()?.problem)
+        assertNull(UiState(phase = Phase.Loading).loading())
+        assertNull(UiState(phase = Phase.Driving).loading())
+    }
+
+    @Test
+    fun aSavedRouteOpensUnderTheNameItHasInTheLibrary() {
+        val route = LoadedRoute(name = "In the file", lengthMeters = 10.0, turns = 0, line = emptyList())
+        val entry = SavedRoute("id", "Renamed", 10.0, 0, 1)
+        assertEquals("Renamed", route.named(entry).name)
+        assertEquals("In the file", route.named(entry.copy(name = null)).name)
+        assertEquals("In the file", route.named(null).name)
+    }
+
+    @Test
+    fun onlyARouteAtRestCanBePutAway() {
+        val route = LoadedRoute(name = null, lengthMeters = 10.0, turns = 0, line = emptyList())
+        for (phase in listOf(Phase.Ready, Phase.Arrived)) {
+            val after = UiState(phase = phase, route = route, problem = Problem.Other).withoutRoute()
+            assertEquals(UiState(), after)
+        }
+        val driving = UiState(phase = Phase.Driving, route = route)
+        assertEquals(driving, driving.withoutRoute())
+    }
 }

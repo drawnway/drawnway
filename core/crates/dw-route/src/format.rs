@@ -48,10 +48,18 @@ impl DrawnFile {
 fn kml_of_archive(bytes: &[u8]) -> Result<Vec<u8>, RouteError> {
     let archive_error = |error: zip::result::ZipError| RouteError::Archive(Box::new(error));
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(archive_error)?;
-    // A name the archive cannot decode is no KML document either.
+    // A name the archive cannot decode is no KML document either. Nor is what macOS adds
+    // next to each file of an archive, under the same name.
     let names: Vec<String> = archive
         .file_names()
         .filter_map(Result::ok)
+        .filter(|name| {
+            !name.starts_with("__MACOSX/")
+                && !name
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|base| base.starts_with("._"))
+        })
         .map(Cow::into_owned)
         .collect();
     let is_kml = |name: &&String| {
@@ -126,6 +134,15 @@ mod tests {
             let file = DrawnFile::from_bytes(&kmz).unwrap();
             assert_eq!(file.lines[0].name.as_deref(), Some("Zipped"));
         }
+        let from_a_mac = archive(
+            &[
+                ("__MACOSX/._route.kml", "\u{0}\u{5}"),
+                ("._route.kml", "\u{0}"),
+                ("route.kml", KML),
+            ],
+            CompressionMethod::Stored,
+        );
+        assert_eq!(DrawnFile::from_bytes(&from_a_mac).unwrap().lines.len(), 1);
         let renamed = archive(&[("My Route.KML", KML)], CompressionMethod::Deflated);
         assert_eq!(DrawnFile::from_bytes(&renamed).unwrap().lines.len(), 1);
     }

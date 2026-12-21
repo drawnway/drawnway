@@ -28,19 +28,27 @@ private const val MAX_NAME_CHARS = 120
 internal class RouteLibrary(
     private val folder: File,
 ) {
-    /** Newest first. An unreadable index is an empty library, never a crash. */
-    fun list(): List<SavedRoute> {
-        val index = File(folder, INDEX)
-        if (!index.isFile) return emptyList()
-        return try {
-            index
-                .readLines()
-                .mapNotNull(::parse)
-                .filter { File(folder, it.id).isFile }
-                .sortedByDescending { it.addedAtMillis }
+    /** Newest first. An unreadable index shows as an empty library, never a crash. */
+    fun list(): List<SavedRoute> =
+        try {
+            readIndex()
         } catch (_: IOException) {
             emptyList()
         }
+
+    /**
+     * What every change starts from. It throws when the index cannot be read, so a change never
+     * writes an empty list over routes that are still there.
+     */
+    @Throws(IOException::class)
+    private fun readIndex(): List<SavedRoute> {
+        val index = File(folder, INDEX)
+        if (!index.isFile) return emptyList()
+        return index
+            .readLines()
+            .mapNotNull(::parse)
+            .filter { File(folder, it.id).isFile }
+            .sortedByDescending { it.addedAtMillis }
     }
 
     /** Keeps the file and returns the list with it first. An existing entry keeps its name. */
@@ -52,7 +60,7 @@ internal class RouteLibrary(
     ): List<SavedRoute> {
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no route folder")
         val id = idOf(bytes)
-        val current = list()
+        val current = readIndex()
         val known = current.firstOrNull { it.id == id }
         if (known == null) File(folder, id).writeAtomically(bytes)
         val entry = SavedRoute(id, known?.name ?: route.name, route.lengthMeters, route.turns, nowMillis)
@@ -75,12 +83,12 @@ internal class RouteLibrary(
         name: String,
     ): List<SavedRoute> {
         val clean = cleanName(name)
-        return write(list().map { if (it.id == id) it.copy(name = clean) else it })
+        return write(readIndex().map { if (it.id == id) it.copy(name = clean) else it })
     }
 
     @Throws(IOException::class)
     fun delete(id: String): List<SavedRoute> {
-        val remaining = write(list().filterNot { it.id == id })
+        val remaining = write(readIndex().filterNot { it.id == id })
         fileOf(id)?.delete()
         return remaining
     }
@@ -131,9 +139,11 @@ private fun idOf(bytes: ByteArray): String =
 /** Writes beside the target and renames, so a crash never leaves half a file under its name. */
 private fun File.writeAtomically(bytes: ByteArray) {
     val temporary = File(parentFile, "$name.tmp")
-    temporary.writeBytes(bytes)
-    if (!temporary.renameTo(this)) {
+    try {
+        temporary.writeBytes(bytes)
+        if (!temporary.renameTo(this)) throw IOException("could not replace $name")
+    } finally {
+        // Gone already after a rename. After a failure, such as a full disk, it must not stay.
         temporary.delete()
-        throw IOException("could not replace $name")
     }
 }

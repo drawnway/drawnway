@@ -13,39 +13,61 @@ pub(crate) fn read(root: Node<'_, '_>) -> Result<DrawnFile, RouteError> {
     let mut point_index = 0;
     let mut lines = Vec::new();
     let mut waypoints = Vec::new();
-    let named = |name: &'static str| {
-        root.descendants()
-            .filter(move |node| node.is_element() && node.has_tag_name_local(name))
-    };
-    for holder in named("Course").chain(named("Activity")) {
-        let mut positions = Vec::new();
-        for point in holder.descendants().filter(Node::is_element) {
-            let course_point = point.has_tag_name_local("CoursePoint");
-            if !course_point && !point.has_tag_name_local("Trackpoint") {
-                continue;
-            }
-            let Some(place) = elements(point).find(|child| child.has_tag_name_local("Position"))
-            else {
-                continue;
-            };
-            point_index += 1;
-            let position = position(place, point_index)?;
-            if course_point {
-                waypoints.push(NamedPoint {
-                    name: text_of(point, "Name"),
-                    position,
-                });
-            } else {
-                positions.push(position);
+    // One walk over the document. A point belongs to the nearest course or activity around
+    // it, so holders nested in each other, which no device writes, cost nothing extra to read.
+    let mut holders: Vec<Holder> = Vec::new();
+    for node in root.descendants().filter(Node::is_element) {
+        let start = node.range().start;
+        while holders.last().is_some_and(|holder| holder.end <= start) {
+            if let Some(done) = holders.pop() {
+                push_line(&mut lines, done.name, done.positions)?;
             }
         }
-        // A course has a name. An activity only has the time it started, which names nothing.
-        push_line(&mut lines, text_of(holder, "Name"), positions)?;
+        if node.has_tag_name_local("Course") || node.has_tag_name_local("Activity") {
+            holders.push(Holder {
+                end: node.range().end,
+                // A course has a name. An activity only has the time it started.
+                name: text_of(node, "Name"),
+                positions: Vec::new(),
+            });
+            continue;
+        }
+        let course_point = node.has_tag_name_local("CoursePoint");
+        if !course_point && !node.has_tag_name_local("Trackpoint") {
+            continue;
+        }
+        let Some(holder) = holders.last_mut() else {
+            continue;
+        };
+        let Some(place) = elements(node).find(|child| child.has_tag_name_local("Position")) else {
+            continue;
+        };
+        point_index += 1;
+        let position = position(place, point_index)?;
+        if course_point {
+            waypoints.push(NamedPoint {
+                name: text_of(node, "Name"),
+                position,
+            });
+        } else {
+            holder.positions.push(position);
+        }
+    }
+    while let Some(done) = holders.pop() {
+        push_line(&mut lines, done.name, done.positions)?;
     }
     if lines.is_empty() {
         return Err(RouteError::NoLine);
     }
     Ok(DrawnFile { lines, waypoints })
+}
+
+/// A course or an activity being read.
+struct Holder {
+    /// Where it ends in the text.
+    end: usize,
+    name: Option<String>,
+    positions: Vec<LatLng>,
 }
 
 fn position(place: Node<'_, '_>, index: usize) -> Result<LatLng, RouteError> {
@@ -132,5 +154,20 @@ mod tests {
             DrawnFile::from_bytes(document(body).as_bytes()),
             Err(RouteError::NoLine)
         ));
+    }
+
+    #[test]
+    fn nested_courses_read_each_point_once() {
+        let depth = 2_000;
+        let body = format!(
+            "<Courses>{}<Track>{}{}</Track>{}</Courses>",
+            "<Course>".repeat(depth),
+            point("0", "0"),
+            point("0", "1"),
+            "</Course>".repeat(depth)
+        );
+        let file = DrawnFile::from_bytes(document(&body).as_bytes()).unwrap();
+        assert_eq!(file.lines.len(), 1);
+        assert_eq!(file.lines[0].line.points().len(), 2);
     }
 }

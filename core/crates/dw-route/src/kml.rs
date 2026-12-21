@@ -24,33 +24,42 @@ pub(crate) fn read(root: Node<'_, '_>) -> Result<DrawnFile, RouteError> {
     let mut point_index = 0;
     let mut lines = Vec::new();
     let mut waypoints = Vec::new();
-    let placemarks = root
-        .descendants()
-        .filter(|node| node.is_element() && node.has_tag_name_local("Placemark"));
-    for placemark in placemarks {
-        let name = name_of(placemark);
-        for geometry in placemark.descendants().filter(Node::is_element) {
-            match geometry.tag_name().name() {
-                "LineString" => {
-                    let positions = tuples(geometry, "coordinates", ',', &mut point_index)?;
-                    push_line(&mut lines, name.clone(), positions)?;
-                }
-                // A recorded track: one `gx:coord` per fix, separated by spaces.
-                "Track" => {
-                    let positions = tuples(geometry, "coord", ' ', &mut point_index)?;
-                    push_line(&mut lines, name.clone(), positions)?;
-                }
-                "Point" => {
-                    let positions = tuples(geometry, "coordinates", ',', &mut point_index)?;
-                    if let Some(&position) = positions.first() {
-                        waypoints.push(NamedPoint {
-                            name: name.clone(),
-                            position,
-                        });
-                    }
-                }
-                _ => {}
+    // One walk over the document. A geometry belongs to the nearest placemark around it, so
+    // placemarks nested in each other, which no editor writes, cost nothing extra to read.
+    // Each entry is where a placemark ends in the text, and its name.
+    let mut placemarks: Vec<(usize, Option<String>)> = Vec::new();
+    for node in root.descendants().filter(Node::is_element) {
+        let start = node.range().start;
+        while placemarks.last().is_some_and(|(end, _)| *end <= start) {
+            placemarks.pop();
+        }
+        if node.has_tag_name_local("Placemark") {
+            placemarks.push((node.range().end, name_of(node)));
+            continue;
+        }
+        let Some((_, name)) = placemarks.last() else {
+            continue;
+        };
+        match node.tag_name().name() {
+            "LineString" => {
+                let positions = tuples(node, "coordinates", ',', &mut point_index)?;
+                push_line(&mut lines, name.clone(), positions)?;
             }
+            // A recorded track: one `gx:coord` per fix, separated by spaces.
+            "Track" => {
+                let positions = tuples(node, "coord", ' ', &mut point_index)?;
+                push_line(&mut lines, name.clone(), positions)?;
+            }
+            "Point" => {
+                let positions = tuples(node, "coordinates", ',', &mut point_index)?;
+                if let Some(&position) = positions.first() {
+                    waypoints.push(NamedPoint {
+                        name: name.clone(),
+                        position,
+                    });
+                }
+            }
+            _ => {}
         }
     }
     if lines.is_empty() {
@@ -69,8 +78,10 @@ fn tuples(
 ) -> Result<Vec<LatLng>, RouteError> {
     let mut positions = Vec::new();
     for holder in elements(geometry).filter(|child| child.has_tag_name_local(element)) {
-        // Comments and CDATA split the text into several nodes.
-        for text in holder.children().filter_map(|child| child.text()) {
+        // Comments and CDATA split the text into several nodes. A comment has text of its own,
+        // which is not part of the line.
+        let texts = holder.children().filter(Node::is_text);
+        for text in texts.filter_map(|child| child.text()) {
             if separator == ' ' {
                 if !text.trim().is_empty() {
                     *point_index += 1;
@@ -192,6 +203,27 @@ mod tests {
             DrawnFile::from_kml(kml.as_bytes()),
             Err(RouteError::NoLine)
         ));
+    }
+
+    #[test]
+    fn a_comment_between_the_coordinates_is_not_a_point() {
+        let kml = "<kml><Placemark><LineString><coordinates><!-- day 1 -->0,0 <!-- 5,5 --> 1,0</coordinates></LineString></Placemark></kml>";
+        let file = DrawnFile::from_kml(kml.as_bytes()).unwrap();
+        assert_eq!(file.lines[0].line.points().len(), 2);
+    }
+
+    #[test]
+    fn nested_placemarks_read_each_geometry_once() {
+        let line = "<LineString><coordinates>0,0 1,0</coordinates></LineString>";
+        let depth = 2_000;
+        let kml = format!(
+            "<kml>{}<name>Inner</name>{line}{}</kml>",
+            "<Placemark>".repeat(depth),
+            "</Placemark>".repeat(depth)
+        );
+        let file = DrawnFile::from_kml(kml.as_bytes()).unwrap();
+        assert_eq!(file.lines.len(), 1);
+        assert_eq!(file.lines[0].name.as_deref(), Some("Inner"));
     }
 
     proptest! {

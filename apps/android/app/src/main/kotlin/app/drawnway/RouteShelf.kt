@@ -6,17 +6,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 private const val TAG = "RouteShelf"
 
-/** Runs the library's file work off the main thread and publishes the list after each change. */
+/**
+ * Runs the library's file work off the main thread and publishes the list after each change.
+ * The work runs one job at a time, in the order it was asked for: two changes never read the
+ * same index and lose one of them, and the list is published in the order it was written.
+ */
 internal class RouteShelf(
     private val library: RouteLibrary,
     private val scope: CoroutineScope,
-    private val io: CoroutineDispatcher,
+    io: CoroutineDispatcher,
     private val state: MutableStateFlow<UiState>,
 ) {
+    private val files = io.limitedParallelism(1)
+
     fun load() = change { list() }
 
     fun rename(
@@ -26,27 +33,35 @@ internal class RouteShelf(
 
     fun delete(id: String) = change { delete(id) }
 
-    /** Call it off the main thread. */
-    fun bytes(id: String): ByteArray? = library.bytes(id)
+    /** The file of a saved route with the entry that names it, or null when it is gone. */
+    suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =
+        withContext(files) {
+            val entry = library.list().firstOrNull { it.id == id }
+            val bytes = library.bytes(id)
+            if (entry == null || bytes == null) null else entry to bytes
+        }
 
     /**
-     * Call it off the main thread. A route that cannot be kept can still be driven now, so this
-     * failure only goes to the log.
+     * Keeps a route and returns its entry. A route that cannot be kept can still be driven now,
+     * so this failure only goes to the log.
      */
-    fun keep(
+    suspend fun keep(
         bytes: ByteArray,
         route: LoadedRoute,
-    ) {
-        try {
-            val saved = library.add(bytes, route, System.currentTimeMillis())
-            state.update { it.copy(saved = saved) }
-        } catch (e: IOException) {
-            Log.w(TAG, "The route was not kept in the library (${e.javaClass.simpleName})")
+    ): SavedRoute? =
+        withContext(files) {
+            try {
+                val saved = library.add(bytes, route, System.currentTimeMillis())
+                state.update { it.copy(saved = saved) }
+                saved.firstOrNull()
+            } catch (e: IOException) {
+                Log.w(TAG, "The route was not kept in the library (${e.javaClass.simpleName})")
+                null
+            }
         }
-    }
 
     private fun change(work: RouteLibrary.() -> List<SavedRoute>) {
-        scope.launch(io) {
+        scope.launch(files) {
             try {
                 val saved = library.work()
                 state.update { it.copy(saved = saved) }

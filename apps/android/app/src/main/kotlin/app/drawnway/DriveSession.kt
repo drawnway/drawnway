@@ -27,6 +27,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -125,7 +126,9 @@ internal class DriveSession(
 
     /** Opens a picked file or a route of the library. A picked file that holds a route is kept. */
     fun open(source: RouteSource) {
-        _state.update { it.copy(phase = Phase.Loading, problem = null) }
+        // One load at a time, and none over a trip: two quick taps must not race to be the route.
+        val before = _state.getAndUpdate { it.loading() ?: it }
+        if (before.loading() == null) return
         scope.launch(dispatchers.io) {
             val load = loadRoute(source)
             _state.update { it.afterRouteLoad(load) }
@@ -284,34 +287,32 @@ internal class DriveSession(
 
     private suspend fun loadRoute(source: RouteSource): RouteLoad =
         try {
-            val bytes =
-                when (source) {
-                    is RouteSource.Picked -> application.contentResolver.readCapped(source.uri)
-                    is RouteSource.Saved -> shelf.bytes(source.id) ?: throw IOException("saved route is gone")
-                }
+            val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
+            val bytes = saved?.second ?: application.contentResolver.readCapped((source as RouteSource.Picked).uri)
             // The bindings pass the file to Rust without copying it, which needs a direct buffer.
             val buffer =
                 ByteBuffer.allocateDirect(bytes.size).apply {
                     put(bytes)
                     flip()
                 }
-            withContext(dispatchers.core) {
-                val ready = core
-                if (ready == null) {
-                    RouteLoad.Unavailable
-                } else {
-                    val loaded = ready.loadRoute(buffer)
-                    RouteLoad.Loaded(
+            val route =
+                withContext(dispatchers.core) {
+                    core?.loadRoute(buffer)?.let { loaded ->
                         LoadedRoute(
                             name = loaded.name,
                             lengthMeters = loaded.lengthM,
                             // The first and last maneuvers are the departure and the arrival.
                             turns = (loaded.maneuverCount.toInt() - 2).coerceAtLeast(0),
                             line = loaded.geometry,
-                        ),
-                    )
+                        )
+                    }
                 }
-            }.also { load -> if (source is RouteSource.Picked && load is RouteLoad.Loaded) shelf.keep(bytes, load.route) }
+            if (route == null) {
+                RouteLoad.Unavailable
+            } else {
+                // The name the user gave it in the library wins over the one inside the file.
+                RouteLoad.Loaded(route.named(saved?.first ?: shelf.keep(bytes, route)))
+            }
         } catch (e: CoreException) {
             rejected(e)
         } catch (e: IOException) {

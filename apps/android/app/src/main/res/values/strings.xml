@@ -14,7 +14,7 @@
     <string name="error_file_too_long">The line in this file is longer than any drive.</string>
     <string name="your_routes">Your routes</string>
     <string name="unnamed_route">Unnamed route</string>
-    <string name="route_options">Route options</string>
+    <string name="route_options">Options for %1$s</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="save">Save</string>

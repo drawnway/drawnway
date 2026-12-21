@@ -13,7 +13,7 @@
     <string name="error_file_too_long">La línea de este archivo es más larga que cualquier viaje.</string>
     <string name="your_routes">Tus rutas</string>
     <string name="unnamed_route">Ruta sin nombre</string>
-    <string name="route_options">Opciones de la ruta</string>
+    <string name="route_options">Opciones de %1$s</string>
     <string name="rename">Cambiar nombre</string>
     <string name="delete">Eliminar</string>
     <string name="save">Guardar</string>

@@ -6,6 +6,12 @@ use serde_json::Value;
 use crate::xml::{clean_name, push_line};
 use crate::{DrawnFile, DrawnLine, NamedPoint, RouteError};
 
+/// A route is a few objects and many positions. Every object and array of the file is kept in
+/// memory while it is read, and an object costs far more there than in the file, so their
+/// numbers are bounded as well as the bytes.
+const MAX_OBJECTS: usize = 100_000;
+const MAX_ARRAYS: usize = 2_000_000;
+
 #[derive(Default)]
 struct Reader {
     point_index: usize,
@@ -16,6 +22,12 @@ struct Reader {
 /// Reads every `LineString` and `MultiLineString` as lines and every `Point` as a waypoint,
 /// named after the `name` property of the feature they belong to. Areas are skipped.
 pub(crate) fn read(bytes: &[u8]) -> Result<DrawnFile, RouteError> {
+    // Counted on the bytes, so a bracket inside a name counts too: the bound only has to hold.
+    for (open, limit) in [(b'{', MAX_OBJECTS), (b'[', MAX_ARRAYS)] {
+        if memchr::memchr_iter(open, bytes).count() > limit {
+            return Err(RouteError::TooComplex { limit });
+        }
+    }
     // The parser refuses nesting deeper than 128 levels, which also bounds the walk below.
     let document: Value =
         serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -37,7 +49,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<DrawnFile, RouteError> {
 }
 
 impl Reader {
-    /// Returns whether the object was a kind of `GeoJSON` object at all.
+    /// Returns whether the object was a kind of `GeoJSON` object at all. `name` is already clean.
     fn object(&mut self, object: &Value, name: Option<&str>) -> Result<bool, RouteError> {
         let list = |key: &str| object.get(key).and_then(Value::as_array);
         match object.get("type").and_then(Value::as_str) {
@@ -47,12 +59,14 @@ impl Reader {
                 }
             }
             Some("Feature") => {
+                // Cleaned here, once, and not again for each geometry of the feature.
                 let name = object
                     .get("properties")
                     .and_then(|properties| properties.get("name"))
-                    .and_then(Value::as_str);
+                    .and_then(Value::as_str)
+                    .and_then(clean_name);
                 if let Some(geometry) = object.get("geometry") {
-                    self.object(geometry, name)?;
+                    self.object(geometry, name.as_deref())?;
                 }
             }
             Some("GeometryCollection") => {
@@ -75,7 +89,7 @@ impl Reader {
                 if let Some(coordinates) = object.get("coordinates") {
                     let position = self.position(coordinates)?;
                     self.waypoints.push(NamedPoint {
-                        name: name.and_then(clean_name),
+                        name: name.map(str::to_owned),
                         position,
                     });
                 }
@@ -91,7 +105,7 @@ impl Reader {
             .iter()
             .map(|pair| self.position(pair))
             .collect::<Result<Vec<LatLng>, RouteError>>()?;
-        push_line(&mut self.lines, name.and_then(clean_name), positions)
+        push_line(&mut self.lines, name.map(str::to_owned), positions)
     }
 
     /// A position is longitude, latitude and an optional altitude.
@@ -172,6 +186,16 @@ mod tests {
         assert!(matches!(
             read(br#"{"type":"Point","coordinates":[1,1]}"#),
             Err(RouteError::NoLine)
+        ));
+    }
+
+    #[test]
+    fn a_file_made_of_tiny_objects_is_refused_before_it_is_built_in_memory() {
+        let filler = r#"{"":0},"#.repeat(MAX_OBJECTS + 1);
+        let json = format!(r#"{{"type":"FeatureCollection","features":[{filler}{{}}]}}"#);
+        assert!(matches!(
+            read(json.as_bytes()),
+            Err(RouteError::TooComplex { limit: MAX_OBJECTS })
         ));
     }
 

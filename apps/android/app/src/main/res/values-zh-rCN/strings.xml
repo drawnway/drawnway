@@ -13,7 +13,7 @@
     <string name="error_file_too_long">此文件中的线路比任何行程都长。</string>
     <string name="your_routes">我的路线</string>
     <string name="unnamed_route">未命名路线</string>
-    <string name="route_options">路线选项</string>
+    <string name="route_options">“%1$s”的选项</string>
     <string name="rename">重命名</string>
     <string name="delete">删除</string>
     <string name="save">保存</string>

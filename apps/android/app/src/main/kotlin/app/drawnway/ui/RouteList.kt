@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +44,9 @@ import app.drawnway.R
 import app.drawnway.SavedRoute
 
 private val LIST_MAX_HEIGHT = 264.dp
+
+/** The share of the window the list may take, so the map stays on screen when it is short. */
+private const val LIST_WINDOW_SHARE = 0.3f
 private val ROW_MIN_HEIGHT = 64.dp
 private val TARGET = 48.dp
 
@@ -72,7 +77,9 @@ internal fun SavedRoutes(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        LazyColumn(Modifier.heightIn(max = LIST_MAX_HEIGHT)) {
+        val windowPixels = LocalWindowInfo.current.containerSize.height
+        val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
+        LazyColumn(Modifier.heightIn(max = minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE))) {
             items(routes, key = SavedRoute::id) { route ->
                 SavedRouteRow(
                     route = route,
@@ -128,17 +135,18 @@ private fun SavedRouteRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        RouteMenu(onRename, onDelete)
+        RouteMenu(route.name ?: stringResource(R.string.unnamed_route), onRename, onDelete)
     }
 }
 
 @Composable
 private fun RouteMenu(
+    routeName: String,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.route_options)
+    val label = stringResource(R.string.route_options, routeName)
     Box {
         Box(
             contentAlignment = Alignment.Center,
@@ -180,11 +188,12 @@ private fun RenameDialog(
         mutableStateOf(TextFieldValue(current, TextRange(0, current.length)))
     }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.rename_route)) },
         text = {
+            // Inside the dialog, so the field is on screen when it is asked to take the focus.
+            LaunchedEffect(Unit) { focus.requestFocus() }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },

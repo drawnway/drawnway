@@ -78,6 +78,13 @@ internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
         RouteLoad.Unavailable -> copy(phase = phaseWithoutLoad(), problem = Problem.Other)
     }
 
+/** The state while a file is read, or null when a load or a trip is already under way. */
+internal fun UiState.loading(): UiState? =
+    if (phase == Phase.Loading || phase == Phase.Driving) null else copy(phase = Phase.Loading, problem = null)
+
+/** The route under the name its library entry has, when it has one. */
+internal fun LoadedRoute.named(entry: SavedRoute?): LoadedRoute = if (entry?.name == null) this else copy(name = entry.name)
+
 /** The state after the route was put away. A route being read or driven stays where it is. */
 internal fun UiState.withoutRoute(): UiState =
     if (phase == Phase.Ready || phase == Phase.Arrived) copy(phase = Phase.Idle, route = null, problem = null) else this

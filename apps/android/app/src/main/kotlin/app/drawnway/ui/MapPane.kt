@@ -107,10 +107,9 @@ fun MapPane(
     LaunchedEffect(map, styleUrl) {
         val ready = map ?: return@LaunchedEffect
         style = null
-        ready.setStyle(Style.Builder().fromUri(styleUrl)) { loaded ->
-            addRouteLayers(loaded)
-            style = loaded
-        }
+        val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
+        addRouteLayers(loaded)
+        style = loaded
     }
 
     RouteLine(style, line, computeDispatcher)

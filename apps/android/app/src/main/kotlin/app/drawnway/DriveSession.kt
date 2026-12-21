@@ -109,6 +109,8 @@ internal class DriveSession(
         }
     }
 
+    fun isLocationEnabled(): Boolean = location.isEnabled()
+
     fun hasLocationPermission(): Boolean = location.hasPermission()
 
     suspend fun awaitArrivalSpeech() {

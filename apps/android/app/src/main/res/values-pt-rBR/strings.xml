@@ -14,6 +14,11 @@
     <string name="permission_continue">Continuar</string>
     <string name="permission_not_now">Agora não</string>
     <string name="permission_drive_without">Navegar sem notificações</string>
+    <string name="location_disabled">A localização do aparelho está desativada. Ative-a para navegar nesta rota.</string>
+    <string name="location_approximate">O Drawnway tem acesso apenas à localização aproximada. Nas permissões do app, ative a localização precisa para navegar.</string>
+    <string name="location_blocked">O acesso do Drawnway à localização está bloqueado. Para navegar, permita a localização precisa nas permissões do app.</string>
+    <string name="open_location_settings">Configurações de localização</string>
+    <string name="open_app_settings">Configurações do app</string>
     <string name="error_generic">Algo deu errado. Tente de novo.</string>
     <string name="error_navigation_start">Não foi possível iniciar a navegação. Tente de novo.</string>
     <string name="navigation_channel">Navegação</string>

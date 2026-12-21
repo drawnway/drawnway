@@ -14,6 +14,11 @@
     <string name="permission_continue">继续</string>
     <string name="permission_not_now">暂不</string>
     <string name="permission_drive_without">不启用通知，继续导航</string>
+    <string name="location_disabled">设备定位已关闭。请开启定位以沿此路线导航。</string>
+    <string name="location_approximate">Drawnway 只能获取大致位置。请在应用权限中开启精确位置以进行导航。</string>
+    <string name="location_blocked">Drawnway 的位置访问权限已被禁止。请在应用权限中允许访问精确位置以进行导航。</string>
+    <string name="open_location_settings">位置设置</string>
+    <string name="open_app_settings">应用设置</string>
     <string name="error_generic">出了点问题，请重试。</string>
     <string name="error_navigation_start">无法启动导航，请重试。</string>
     <string name="navigation_channel">导航</string>

@@ -81,6 +81,17 @@ class PreferenceStore(
         store.edit { putBoolean(KEY_NOTIFICATION_OFFER_HANDLED, true) }
     }
 
+    internal var locationDenial: LocationDenial
+        get() {
+            val saved = store.getString(KEY_LOCATION_DENIAL, null)
+            return LocationDenial.entries.firstOrNull { it.name == saved } ?: LocationDenial.None
+        }
+        set(value) {
+            store.edit {
+                if (value == LocationDenial.None) remove(KEY_LOCATION_DENIAL) else putString(KEY_LOCATION_DENIAL, value.name)
+            }
+        }
+
     fun write(preferences: Preferences) {
         store.edit {
             if (preferences.language == null) remove(KEY_LANGUAGE) else putString(KEY_LANGUAGE, preferences.language.tag)
@@ -90,6 +101,7 @@ class PreferenceStore(
     }
 
     private companion object {
+        const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
         const val KEY_LANGUAGE = "language"
         const val KEY_SHAPE = "vehicle_shape"

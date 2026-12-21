@@ -15,6 +15,11 @@
     <string name="permission_continue">Continue</string>
     <string name="permission_not_now">Not now</string>
     <string name="permission_drive_without">Drive without notifications</string>
+    <string name="location_disabled">Device location is off. Turn it on to navigate this route.</string>
+    <string name="location_approximate">Drawnway has approximate location only. In the app permissions, turn on precise location to navigate.</string>
+    <string name="location_blocked">Location access is blocked for Drawnway. Allow precise location in the app permissions to navigate.</string>
+    <string name="open_location_settings">Location settings</string>
+    <string name="open_app_settings">App settings</string>
     <string name="error_generic">Something went wrong. Try again.</string>
     <string name="error_navigation_start">Could not start navigation. Try again.</string>
     <string name="navigation_channel">Navigation</string>

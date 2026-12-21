@@ -74,6 +74,12 @@ class PreferenceStore(
                 } ?: VehicleColor.White,
         )
 
+    fun notificationOfferHandled(): Boolean = store.getBoolean(KEY_NOTIFICATION_OFFER_HANDLED, false)
+
+    fun markNotificationOfferHandled() {
+        store.edit { putBoolean(KEY_NOTIFICATION_OFFER_HANDLED, true) }
+    }
+
     fun write(preferences: Preferences) {
         store.edit {
             if (preferences.language == null) remove(KEY_LANGUAGE) else putString(KEY_LANGUAGE, preferences.language.tag)
@@ -83,6 +89,7 @@ class PreferenceStore(
     }
 
     private companion object {
+        const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
         const val KEY_LANGUAGE = "language"
         const val KEY_SHAPE = "vehicle_shape"
         const val KEY_COLOR = "vehicle_color"

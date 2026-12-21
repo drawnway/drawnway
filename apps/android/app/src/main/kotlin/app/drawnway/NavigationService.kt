@@ -1,0 +1,118 @@
+package app.drawnway
+
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Binder
+import android.os.Build
+import android.util.Log
+import androidx.core.app.ServiceCompat
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+private const val TAG = "NavigationService"
+
+/**
+ * Bound while a screen needs the session, started only for a trip. This lets the driver
+ * close and reopen the screen without creating a second GPS listener or speech engine.
+ */
+class NavigationService : Service() {
+    private val scope = MainScope()
+    private var updates: Job? = null
+    internal val session by lazy { DriveSession(application, scope, PreferenceStore(this).read()) }
+
+    internal inner class LocalBinder : Binder() {
+        val service: NavigationService get() = this@NavigationService
+    }
+
+    override fun onBind(intent: Intent): Binder = LocalBinder()
+
+    /** Called from the visible activity, after the permission dialog has closed. */
+    internal fun requestStart() {
+        if (session.state.value.phase != Phase.Ready) return
+        if (!session.hasLocationPermission()) {
+            session.startFailed(Problem.NoLocation)
+            return
+        }
+        try {
+            if (startForegroundService(Intent(this, NavigationService::class.java)) == null) {
+                session.startFailed(Problem.NavigationStart)
+            }
+        } catch (failure: IllegalStateException) {
+            startFailed(failure)
+        } catch (failure: SecurityException) {
+            startFailed(failure)
+        }
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        when {
+            intent?.action == ACTION_STOP -> stopNavigation()
+            session.state.value.phase == Phase.Driving -> Unit
+            session.state.value.phase == Phase.Ready -> startNavigation()
+            else -> stopSelf(startId)
+        }
+        // Route data lives in memory. A recreated process has no trip to resume.
+        return START_NOT_STICKY
+    }
+
+    private fun startNavigation() {
+        val notification = NavigationNotification(withLanguage(session.state.value.preferences.language))
+        val initial = GuidanceNotice(R.string.waiting_for_gps)
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification.build(initial),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0,
+            )
+        } catch (failure: SecurityException) {
+            startFailed(failure)
+            return
+        } catch (failure: IllegalStateException) {
+            startFailed(failure)
+            return
+        }
+        session.start()
+        updates?.cancel()
+        updates =
+            scope.launch {
+                var previous = initial
+                guidanceNotices(session.state, session.drive).collect { notice ->
+                    if (notice != previous) notification.update(notice)
+                    previous = notice
+                }
+                session.awaitArrivalSpeech()
+                releaseForeground()
+            }
+    }
+
+    internal fun stopNavigation() {
+        updates?.cancel()
+        session.stop()
+        releaseForeground()
+    }
+
+    private fun startFailed(failure: RuntimeException) {
+        Log.w(TAG, "Navigation service start refused (${failure.javaClass.simpleName})")
+        session.startFailed(if (session.hasLocationPermission()) Problem.NavigationStart else Problem.NoLocation)
+        releaseForeground()
+    }
+
+    private fun releaseForeground() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        session.close()
+        super.onDestroy()
+    }
+}

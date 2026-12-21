@@ -187,12 +187,17 @@ class Speaker(
 
     /** Stops the current utterance, if any. Only one utterance plays at a time, so it takes no id. */
     fun stop() {
-        if (synchronized(lock) { ready }) engine.stop()
+        val started =
+            synchronized(lock) {
+                waiting = null
+                ready
+            }
+        if (started) engine.stop()
         playing.get()?.let(::release)
     }
 
     fun close() {
-        engine.stop()
+        stop()
         engine.shutdown()
         audio.abandonAudioFocusRequest(focus)
     }

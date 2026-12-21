@@ -57,10 +57,12 @@ in it runs and is tested without a phone:
 
 The Android app in [`apps/android`](apps/android) is a first, minimal shell around that core:
 it shows the map, opens a GPX file, draws the route, follows it with the device GPS and speaks
-the prompts with the system voice. Settings let you pick the language and the vehicle shown on
+the prompts with the system voice. Guidance continues with the screen off. If you allow
+notifications, the next turn appears there with a button to stop navigation.
+Settings let you pick the language and the vehicle shown on
 the map (car, SUV, motorcycle or arrow, in six colors).
 
-Not there yet: a route library, KML import, driving in the background, search and calculated
+Not there yet: a route library, KML import, search and calculated
 routes, offline maps.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are

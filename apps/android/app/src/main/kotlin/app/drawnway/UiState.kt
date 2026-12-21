@@ -8,7 +8,7 @@ import app.drawnway.core.Update
 enum class Phase { Idle, Loading, Ready, Driving, Arrived }
 
 /** What went wrong, for the one line of text the panel shows. */
-enum class Problem { BadFile, NoLocation, Other }
+enum class Problem { BadFile, NoLocation, NavigationStart, Other }
 
 /** The route as the screen summarizes it, plus the line the map draws. */
 data class LoadedRoute(

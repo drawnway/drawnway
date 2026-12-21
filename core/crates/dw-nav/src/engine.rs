@@ -2,7 +2,7 @@ use dw_geo::{Kph, Meters, Projection};
 use dw_route::ManeuverKind;
 
 use crate::matcher::{Expected, Match, match_fix};
-use crate::trip::PendingJump;
+use crate::trip::{PendingJump, TimeLeft};
 use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, Stage, Trip};
 
 /// Advances a trip one fix at a time.
@@ -196,17 +196,47 @@ impl NavEngine {
             self.announce(trip, along, next_maneuver, speed_mps, events);
         }
 
+        let shown_speed = trip.shown_speed_mps.map_or(speed_mps, |shown| {
+            shown + self.config.speed_smoothing * (speed_mps - shown)
+        });
+        trip.shown_speed_mps = Some(shown_speed);
+        trip.started_ms.get_or_insert(fix.time_ms);
+        self.estimate_time_left(trip, fix, along, speed_mps);
+
         trip.cursor = Some(Cursor {
             along: projection.along,
             snapped: projection.point,
             bearing: trip.route.line().bearing_at(projection.along),
-            speed: Kph::from_meters_per_second(speed_mps),
+            speed: Kph::from_meters_per_second(shown_speed),
             next_maneuver,
             confidence: Confidence::High,
         });
         if on_route && self.has_arrived(trip, along) {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
+        }
+    }
+
+    /// Learns the driver's pace and, when the last estimate is old enough, works out the
+    /// time left again.
+    fn estimate_time_left(&self, trip: &mut Trip, fix: &Fix, along: f64, speed_mps: f64) {
+        if speed_mps >= self.config.pace_min_speed_mps {
+            let pace = trip.pace_mps.unwrap_or(self.config.pace_start_mps);
+            trip.pace_mps = Some(pace + self.config.pace_smoothing * (speed_mps - pace));
+        }
+        let due = trip.time_left.is_none_or(|left| {
+            fix.time_ms.saturating_sub(left.at_ms) >= self.config.time_left_hold_ms
+        });
+        if due {
+            let pace = trip
+                .pace_mps
+                .unwrap_or(self.config.pace_start_mps)
+                .max(self.config.pace_min_speed_mps);
+            let remaining = (trip.route.line().length().get() - along).max(0.0);
+            trip.time_left = Some(TimeLeft {
+                seconds: remaining / pace,
+                at_ms: fix.time_ms,
+            });
         }
     }
 

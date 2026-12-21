@@ -10,7 +10,10 @@ use dw_voice::{
 
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
-use crate::view::DriveView;
+use crate::view::{DriveView, TripSummary};
+
+/// With no position for this long during a trip, the driver is told the signal is gone.
+const SIGNAL_LIMIT_MS: u64 = 10_000;
 
 /// Everything that can happen to the app.
 #[derive(Debug, Clone)]
@@ -25,6 +28,8 @@ pub enum Input {
     SetLocale(Locale),
     SetVerbosity(Verbosity),
     SetUnits(Units),
+    /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
+    Tick,
     /// The platform's answer to an effect.
     EffectResult {
         id: EffectId,
@@ -43,6 +48,9 @@ pub enum Event {
     LeftRoute,
     BackOnRoute,
     WrongWay,
+    /// No position has arrived for a while. The trip goes on, blind.
+    SignalLost,
+    SignalBack,
 }
 
 /// The result of one step.
@@ -51,6 +59,9 @@ pub struct Output {
     pub events: Vec<Event>,
     /// Work for the platform, in the order it must be started.
     pub effects: Vec<Effect>,
+    /// When to send [`Input::Tick`] if nothing else is sent before, on the clock of `now`.
+    /// One moment at most: a later answer replaces it.
+    pub wake_at_ms: Option<u64>,
 }
 
 /// What the user chose.
@@ -74,6 +85,11 @@ pub struct Model {
     engine: NavEngine,
     settings: Settings,
     trip: Option<Trip>,
+    /// When the last position of the trip arrived, or when the trip started.
+    last_position_ms: u64,
+    signal_lost: bool,
+    /// What the last trip came to, until the next one starts.
+    summary: Option<TripSummary>,
     speech: SpeechQueue,
     effect_ids: EffectIds,
     stale_results: u64,
@@ -91,6 +107,9 @@ impl Model {
             engine: NavEngine::new(NavConfig::default()),
             settings,
             trip: None,
+            last_position_ms: 0,
+            signal_lost: false,
+            summary: None,
             speech: SpeechQueue::default(),
             effect_ids: EffectIds::default(),
             stale_results: 0,
@@ -113,7 +132,21 @@ impl Model {
     /// What the driving screen shows, while a trip has a position.
     #[must_use]
     pub fn drive_view(&self) -> Option<DriveView> {
-        self.trip.as_ref().and_then(DriveView::of)
+        let mut view = self.trip.as_ref().and_then(DriveView::of)?;
+        view.confident &= !self.signal_lost;
+        Some(view)
+    }
+
+    /// What the last trip came to. Absent before the first trip ends and while one runs.
+    #[must_use]
+    pub fn summary(&self) -> Option<TripSummary> {
+        self.summary
+    }
+
+    /// When [`Input::Tick`] is next due, if nothing else is sent before.
+    #[must_use]
+    pub fn wake_at_ms(&self) -> Option<u64> {
+        (self.trip.is_some() && !self.signal_lost).then(|| self.last_position_ms + SIGNAL_LIMIT_MS)
     }
 
     /// How many answers arrived for effects that were no longer waiting for one. They are
@@ -138,18 +171,29 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StartTrip { route, kind } => {
             model.speech.clear(&mut output.effects);
             model.trip = Some(Trip::new(route, kind));
+            model.summary = None;
+            model.signal_lost = false;
+            model.last_position_ms = now.mono_ms;
             output.events.push(Event::TripStarted);
         }
         Input::StopTrip => {
             // Arrival ends the trip before its final prompt has necessarily finished.
             model.speech.clear(&mut output.effects);
-            if model.trip.take().is_some() {
+            if let Some(trip) = model.trip.take() {
+                model.summary = Some(TripSummary::of(&trip, false));
                 output.events.push(Event::TripStopped);
             }
         }
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetUnits(units) => model.settings.units = units,
+        Input::Tick => {
+            let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
+            if model.trip.is_some() && !model.signal_lost && silent_ms >= SIGNAL_LIMIT_MS {
+                model.signal_lost = true;
+                output.events.push(Event::SignalLost);
+            }
+        }
         Input::SetVerbosity(verbosity) => {
             model.settings.verbosity = verbosity;
             if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {
@@ -172,6 +216,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             }
         }
     }
+    output.wake_at_ms = model.wake_at_ms();
     output
 }
 
@@ -179,6 +224,11 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     let Some(trip) = model.trip.as_mut() else {
         return;
     };
+    model.last_position_ms = now.mono_ms;
+    if model.signal_lost {
+        model.signal_lost = false;
+        output.events.push(Event::SignalBack);
+    }
     let mut nav_events = std::mem::take(&mut model.nav_events);
     nav_events.clear();
     model.engine.update(trip, fix, &mut nav_events);
@@ -205,7 +255,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         }
     }
     if nav_events.contains(&NavEvent::Arrived) {
-        model.trip = None;
+        model.summary = model.trip.take().map(|trip| TripSummary::of(&trip, true));
     }
     model.nav_events = nav_events;
 }

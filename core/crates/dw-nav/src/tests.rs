@@ -467,3 +467,69 @@ fn replays_every_route_in_a_local_folder() {
     }
     assert!(seen > 0);
 }
+
+#[test]
+fn the_time_left_follows_the_pace_and_only_counts_down_between_estimates() {
+    let route = route(
+        line(&[(20_000.0, 0.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (20_000.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    assert_eq!(trip.time_left(), None);
+    run(&mut trip, &fixes(route.line(), 0.0, 0.0, 0));
+    let first = trip.time_left().unwrap().get();
+    // 20 km at the starting pace, nudged once towards the 10 m/s being driven.
+    assert!((first - 20_000.0 / 10.98).abs() < 1.0, "{first}");
+
+    // Twenty more seconds: the estimate is the same one, twenty seconds shorter.
+    run(&mut trip, &fixes(route.line(), 10.0, 200.0, 1_000));
+    let held = trip.time_left().unwrap().get();
+    assert!((first - held - 20.0).abs() < 1e-6, "{first} {held}");
+
+    // After the hold it is worked out again, from the distance left and the learned pace.
+    run(&mut trip, &fixes(route.line(), 210.0, 3_000.0, 21_000));
+    let pace = trip.pace_mps.unwrap();
+    assert!(pace < 10.98 && pace > 10.0, "{pace}");
+    let left = trip.time_left().unwrap().get();
+    assert!(
+        left < 17_000.0 / 10.0 && left > 17_000.0 / 11.0 - 30.0,
+        "{left}"
+    );
+}
+
+#[test]
+fn waiting_at_a_light_does_not_change_the_pace() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 100.0, 0));
+    let pace = trip.pace_mps;
+    let stopped: Vec<Fix> = (0..60)
+        .map(|second| Fix {
+            speed: Some(Kph::ZERO),
+            ..fix_at(route.line(), 100.0, 11_000 + second * 1_000)
+        })
+        .collect();
+    run(&mut trip, &stopped);
+    assert_eq!(trip.pace_mps, pace);
+}
+
+#[test]
+fn the_speed_shown_moves_smoothly_and_the_trip_keeps_its_totals() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 200.0, 0));
+    assert!((trip.cursor().unwrap().speed.get() - 36.0).abs() < 1e-6);
+    // One reading at twice the speed moves the needle part of the way.
+    let spike = Fix {
+        speed: Some(Kph::from_meters_per_second(2.0 * SPEED_MPS)),
+        ..fix_at(route.line(), 210.0, 21_000)
+    };
+    run(&mut trip, &[spike]);
+    let shown = trip.cursor().unwrap().speed.get();
+    assert!(shown > 40.0 && shown < 60.0, "{shown}");
+    assert!((trip.driven().get() - 210.0).abs() < 1.0);
+    assert!((trip.elapsed().get() - 21.0).abs() < 1e-9);
+}

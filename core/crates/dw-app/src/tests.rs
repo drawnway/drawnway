@@ -384,3 +384,88 @@ fn the_language_can_change_mid_drive() {
     );
     assert_eq!(drive.model.settings().locale, Some(Locale::Es));
 }
+
+#[test]
+fn a_trip_with_no_position_for_a_while_says_the_signal_is_gone_once() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    let wake = step(&mut drive.model, start, Timestamp::new(1_000)).wake_at_ms;
+    assert_eq!(wake, Some(11_000));
+    let now_ms = drive.along(route.line(), 0.0, 100.0, 2_000);
+    assert!(drive.model.drive_view().unwrap().confident);
+
+    // A tick that comes early changes nothing and asks to be woken at the same moment.
+    let early = step(&mut drive.model, Input::Tick, Timestamp::new(now_ms));
+    assert_eq!(
+        (early.events.len(), early.wake_at_ms),
+        (0, Some(now_ms + 9_000))
+    );
+
+    drive.send(Input::Tick, now_ms + 9_000);
+    drive.send(Input::Tick, now_ms + 20_000);
+    assert_eq!(drive.events, vec![Event::SignalLost]);
+    assert!(!drive.model.drive_view().unwrap().confident);
+    // Nothing to wait for while the signal is gone.
+    assert_eq!(
+        step(
+            &mut drive.model,
+            Input::Tick,
+            Timestamp::new(now_ms + 21_000)
+        )
+        .wake_at_ms,
+        None
+    );
+
+    drive.along(route.line(), 400.0, 410.0, now_ms + 30_000);
+    assert_eq!(drive.events, vec![Event::SignalLost, Event::SignalBack]);
+}
+
+#[test]
+fn a_trip_leaves_a_summary_when_it_ends() {
+    let arrived = drive(Locale::En, Verbosity::Full);
+    let summary = arrived.model.summary().unwrap();
+    assert!(summary.arrived);
+    // Arrival is called within 30 m of the end, at 10 m/s.
+    assert!(
+        (summary.distance.get() - 2_480.0).abs() < 1.0,
+        "{summary:?}"
+    );
+    assert!((summary.duration.get() - 248.0).abs() < 1e-9, "{summary:?}");
+
+    let route = route();
+    let mut stopped = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    stopped.send(start.clone(), 0);
+    assert_eq!(stopped.model.summary(), None);
+    stopped.along(route.line(), 0.0, 500.0, 0);
+    stopped.send(Input::StopTrip, 60_000);
+    let summary = stopped.model.summary().unwrap();
+    assert!(!summary.arrived);
+    assert!((summary.distance.get() - 500.0).abs() < 1.0);
+    // The next trip starts with no summary of the last one.
+    stopped.send(start, 61_000);
+    assert_eq!(stopped.model.summary(), None);
+}
+
+#[test]
+fn the_drive_view_carries_the_time_left() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    drive.along(route.line(), 0.0, 0.0, 0);
+    let left = drive.model.drive_view().unwrap().time_left.unwrap().get();
+    assert!((left - 2_500.0 / 10.98).abs() < 1.0, "{left}");
+}

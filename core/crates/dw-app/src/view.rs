@@ -1,4 +1,4 @@
-use dw_geo::{Bearing, Kph, LatLng, Meters};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{Confidence, Deviation, Trip};
 use dw_route::{ManeuverKind, Modifier};
 
@@ -74,6 +74,8 @@ pub struct DriveView {
     pub bearing: Bearing,
     pub speed: Kph,
     pub remaining: Meters,
+    /// The driving time left, estimated from the driver's own pace.
+    pub time_left: Option<Seconds>,
     pub next: Option<NextManeuver>,
     pub off_route: bool,
     /// False while the position is uncertain. The screen should then avoid precise claims.
@@ -106,9 +108,30 @@ impl DriveView {
             bearing: cursor.bearing,
             speed: cursor.speed,
             remaining: trip.remaining(),
+            time_left: trip.time_left(),
             next,
             off_route: trip.deviation() == Deviation::OffRoute,
             confident: cursor.confidence == Confidence::High,
         })
+    }
+}
+
+/// What a trip came to, for the screen shown when it ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TripSummary {
+    /// Driven along the route.
+    pub distance: Meters,
+    /// From the first position to the last.
+    pub duration: Seconds,
+    pub arrived: bool,
+}
+
+impl TripSummary {
+    pub(crate) fn of(trip: &Trip, arrived: bool) -> Self {
+        Self {
+            distance: trip.driven(),
+            duration: trip.elapsed(),
+            arrived,
+        }
     }
 }

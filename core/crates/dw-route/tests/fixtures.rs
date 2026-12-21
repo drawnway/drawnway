@@ -1,0 +1,40 @@
+//! The route files kept in the repository for tests and demos. They are synthetic lines
+//! between public landmarks. A real recorded drive shows where someone lives, so a file
+//! that leaves these areas fails the build.
+
+use std::fs;
+use std::path::Path;
+
+use dw_route::DrawnFile;
+
+/// Around each landmark area: south, west, north, east.
+const PUBLIC_AREAS: [(f64, f64, f64, f64); 3] = [
+    (-23.60, -46.67, -23.55, -46.65),
+    (48.85, 2.28, 48.88, 2.30),
+    (35.65, 139.73, 35.69, 139.76),
+];
+
+#[test]
+fn every_fixture_is_a_route_between_public_places() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/routes");
+    let mut seen = 0;
+    for entry in fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        let file = DrawnFile::from_bytes(&fs::read(&path).unwrap()).unwrap();
+        for line in &file.lines {
+            assert!(line.name.is_some(), "{}", path.display());
+            for point in line.line.points() {
+                let public = PUBLIC_AREAS.iter().any(|&(south, west, north, east)| {
+                    (south..=north).contains(&point.lat()) && (west..=east).contains(&point.lng())
+                });
+                assert!(
+                    public,
+                    "{} leaves the public areas at {point:?}",
+                    path.display()
+                );
+            }
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, 3);
+}

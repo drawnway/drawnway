@@ -56,6 +56,18 @@ pub struct NavConfig {
     pub arrival_m: f64,
     /// Arrival also needs this much progress along the route, so a loop cannot end at its start.
     pub arrival_min_progress_m: f64,
+    /// How much of each new speed reading goes into the speed shown, from 0 to 1. A reading
+    /// from a phone jumps by a few km/h from one second to the next.
+    pub speed_smoothing: f64,
+    /// The pace the time left is worked out with before the driver has shown their own.
+    pub pace_start_mps: f64,
+    /// How much of each moving second goes into the driver's pace, from 0 to 1.
+    pub pace_smoothing: f64,
+    /// Below this speed the driver is waiting, which says nothing about their pace.
+    pub pace_min_speed_mps: f64,
+    /// The time left is worked out again this often. Between two times it only counts down,
+    /// so the arrival time on the screen does not flicker.
+    pub time_left_hold_ms: u64,
 }
 
 impl Default for NavConfig {
@@ -86,6 +98,11 @@ impl Default for NavConfig {
             now_seconds: 5.0,
             arrival_m: 30.0,
             arrival_min_progress_m: 50.0,
+            speed_smoothing: 0.4,
+            pace_start_mps: 11.0,
+            pace_smoothing: 0.02,
+            pace_min_speed_mps: 1.5,
+            time_left_hold_ms: 30_000,
         }
     }
 }

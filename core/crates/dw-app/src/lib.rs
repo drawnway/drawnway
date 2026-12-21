@@ -13,4 +13,4 @@ mod view;
 
 pub use app::{Event, Input, Model, Output, Settings, step};
 pub use effect::{Effect, EffectId, EffectResult};
-pub use view::{DriveView, NextManeuver, Sign};
+pub use view::{DriveView, NextManeuver, Sign, TripSummary};

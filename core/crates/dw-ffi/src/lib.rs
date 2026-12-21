@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
 use dw_app::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
-use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Timestamp};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::RouteKind;
 use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
 use dw_voice::Units as CoreUnits;
@@ -169,6 +169,15 @@ pub fn route_file_extension(bytes: &[u8]) -> String {
     file_extension(bytes).to_owned()
 }
 
+/// The route file written again as GPX, the format every navigation app reads.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file cannot be read.
+#[uniffi::export]
+pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
+    Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
+}
+
 /// Rounds a distance for the screen. It needs no core, so a list can call it for every row.
 #[uniffi::export]
 #[must_use]
@@ -232,6 +241,8 @@ pub struct DriveState {
     pub bearing_deg: f64,
     pub speed_kph: f64,
     pub remaining_m: f64,
+    /// The driving time left, in seconds, estimated from the driver's own pace.
+    pub time_left_s: Option<f64>,
     pub next: Option<NextTurn>,
     pub off_route: bool,
     pub confident: bool,
@@ -246,6 +257,17 @@ pub enum CoreEvent {
     LeftRoute,
     BackOnRoute,
     WrongWay,
+    /// No position has arrived for a while.
+    SignalLost,
+    SignalBack,
+}
+
+/// What a trip came to, for the screen shown when it ends.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct TripTotals {
+    pub distance_m: f64,
+    pub duration_s: f64,
+    pub arrived: bool,
 }
 
 /// Work the platform must do.
@@ -269,6 +291,9 @@ pub struct Update {
     pub effects: Vec<CoreEffect>,
     /// Absent when no trip is running or its first position is not known yet.
     pub drive: Option<DriveState>,
+    /// When to call `tick` if no other call is made before, on the clock of `now_ms`. Each
+    /// answer replaces the one before it, and an absent one means there is nothing to wait for.
+    pub wake_at_ms: Option<u64>,
 }
 
 /// Points closer than this to the drawn line are left out of it: under a pixel on the map.
@@ -373,6 +398,20 @@ impl Core {
         advance(&mut self.lock(), Input::StopTrip, now_ms)
     }
 
+    /// Tells the core that the moment it asked to be woken at has come.
+    pub fn tick(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::Tick, now_ms)
+    }
+
+    /// What the last trip came to. Absent before a trip ends and while one runs.
+    pub fn trip_totals(&self) -> Option<TripTotals> {
+        self.lock().model.summary().map(|summary| TripTotals {
+            distance_m: summary.distance.get(),
+            duration_s: summary.duration.get(),
+            arrived: summary.arrived,
+        })
+    }
+
     /// Feeds one position. A reading with impossible coordinates is ignored.
     pub fn location(&self, fix: LocationFix, now_ms: u64) -> Update {
         let mut state = self.lock();
@@ -455,6 +494,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         bearing_deg: view.bearing.degrees(),
         speed_kph: view.speed.get(),
         remaining_m: view.remaining.get(),
+        time_left_s: view.time_left.map(Seconds::get),
         next: view.next.map(|next| NextTurn {
             sign: next.sign.into(),
             roundabout_exit: next.roundabout_exit,
@@ -468,6 +508,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         events,
         effects,
         drive,
+        wake_at_ms: model.wake_at_ms(),
     }
 }
 
@@ -512,6 +553,8 @@ impl From<Event> for CoreEvent {
             Event::LeftRoute => Self::LeftRoute,
             Event::BackOnRoute => Self::BackOnRoute,
             Event::WrongWay => Self::WrongWay,
+            Event::SignalLost => Self::SignalLost,
+            Event::SignalBack => Self::SignalBack,
         }
     }
 }
@@ -763,7 +806,8 @@ mod tests {
             Update {
                 events: vec![],
                 effects: vec![],
-                drive: None
+                drive: None,
+                wake_at_ms: None,
             }
         );
         assert_eq!(core.speech_finished(42, true, 0).effects, vec![]);

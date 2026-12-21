@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -47,6 +49,9 @@ private const val TAG = "DriveSession"
 /** The core refuses larger files too; this avoids reading them into memory first. */
 private const val MAX_ROUTE_BYTES = 16 * 1024 * 1024
 private const val READ_CHUNK_BYTES = 64 * 1024
+
+/** How long another app may take to hand over a file. */
+private const val PROVIDER_LIMIT_MS = 30_000L
 private const val UNKNOWN_ACCURACY_M = 50.0
 private const val NANOS_PER_MILLI = 1_000_000
 
@@ -230,6 +235,12 @@ internal class DriveSession(
                     .getSystem()
                     .configuration.locales[0]
                     .toLanguageTag()
+        // The region can change with the language, and the units follow it unless one was chosen.
+        if (_state.value.preferences.units == null) {
+            val units = _state.value.preferences.coreUnits()
+            val at = clock()
+            onCore { setUnits(units, at) }
+        }
         if (tag == spokenTag) return
         spokenTag = tag
         _state.update { it.copy(voiceMissing = false) }
@@ -309,7 +320,7 @@ internal class DriveSession(
         try {
             val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
             val reversed = (source as? RouteSource.Saved)?.reversed == true
-            val bytes = saved?.second ?: application.contentResolver.readCapped((source as RouteSource.Picked).uri)
+            val bytes = saved?.second ?: readFromProvider((source as RouteSource.Picked).uri)
             // The bindings pass the file to Rust without copying it, which needs a direct buffer.
             val buffer =
                 ByteBuffer.allocateDirect(bytes.size).apply {
@@ -343,6 +354,22 @@ internal class DriveSession(
             rejected(e)
         }
 
+    /**
+     * Reads a file another app serves. That app is not trusted: it may fail in any way, or
+     * never answer, and neither may crash this app or leave the screen waiting forever.
+     */
+    private suspend fun readFromProvider(uri: Uri): ByteArray {
+        val reading = scope.async(dispatchers.io) { application.contentResolver.readGuarded(uri) }
+        // The wait ends on time even when the read itself is stuck inside the other app.
+        val read = withTimeoutOrNull(PROVIDER_LIMIT_MS) { reading.await() }
+        reading.cancel()
+        return when (read) {
+            is ProviderRead.Done -> read.bytes
+            is ProviderRead.Failed -> throw read.error
+            null -> throw IOException("the provider did not answer")
+        }
+    }
+
     override fun close() {
         location.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then
@@ -371,6 +398,16 @@ internal sealed interface RouteSource {
 
 private class FileTooLargeException : IOException("file too large")
 
+private sealed interface ProviderRead {
+    class Done(
+        val bytes: ByteArray,
+    ) : ProviderRead
+
+    class Failed(
+        val error: Exception,
+    ) : ProviderRead
+}
+
 /**
  * Only the class and the core's kind of problem are logged: the message of these can hold
  * the file name or its content.
@@ -380,6 +417,21 @@ private fun rejected(cause: Exception): RouteLoad {
     Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
     return RouteLoad.BadFile(if (cause is FileTooLargeException) Problem.FileTooLarge else fileProblem(problem))
 }
+
+// Any exception of the other app's provider reaches this call, whatever its type.
+@Suppress("TooGenericExceptionCaught")
+private suspend fun ContentResolver.readGuarded(uri: Uri): ProviderRead =
+    try {
+        ProviderRead.Done(readCapped(uri))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        ProviderRead.Failed(e)
+    } catch (e: SecurityException) {
+        ProviderRead.Failed(e)
+    } catch (e: RuntimeException) {
+        ProviderRead.Failed(IOException("the provider failed (${e.javaClass.simpleName})"))
+    }
 
 private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
     val stream = openInputStream(uri) ?: throw IOException("no stream")

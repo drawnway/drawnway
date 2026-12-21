@@ -82,6 +82,7 @@
     <string name="profile_default_name">Driver</string>
     <string name="profile_local">Kept on this device only. No account.</string>
     <string name="profile_name">Your name</string>
+    <string name="profile_change_name">Change your name</string>
     <string name="voice">Voice</string>
     <string name="talk_full">All prompts</string>
     <string name="talk_less">Fewer prompts</string>

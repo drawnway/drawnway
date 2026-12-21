@@ -54,3 +54,19 @@ internal fun formatShown(
         }
     return "${format.format(shown.amount)} $unit"
 }
+
+private const val PROFILE_NAME_MAX = 40
+
+/** The name cut to fit, never in the middle of a character made of two code units, like an emoji. */
+internal fun shortName(name: String): String? {
+    val trimmed = name.trim()
+    val cut =
+        if (trimmed.length > PROFILE_NAME_MAX &&
+            trimmed[PROFILE_NAME_MAX - 1].isHighSurrogate()
+        ) {
+            PROFILE_NAME_MAX - 1
+        } else {
+            PROFILE_NAME_MAX
+        }
+    return trimmed.take(cut).trim().ifEmpty { null }
+}

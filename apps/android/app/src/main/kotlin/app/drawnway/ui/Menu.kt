@@ -121,13 +121,11 @@ fun Menu(
             onDismiss = { renaming = false },
         ) { name ->
             renaming = false
-            change { it.copy(profileName = name.trim().take(PROFILE_NAME_MAX).ifEmpty { null }) }
+            change { it.copy(profileName = shortName(name)) }
         }
     }
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
 }
-
-private const val PROFILE_NAME_MAX = 40
 
 /** The driver's picture, name and choices at a glance. A tap changes the name. */
 @Composable
@@ -149,7 +147,7 @@ private fun ProfileHeader(
             Modifier
                 .fillMaxWidth()
                 .background(Navy)
-                .clickable(onClickLabel = stringResource(R.string.profile_name), role = Role.Button, onClick = onRename)
+                .clickable(onClickLabel = stringResource(R.string.profile_change_name), role = Role.Button, onClick = onRename)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
                 .padding(horizontal = 24.dp, vertical = 20.dp),
     ) {

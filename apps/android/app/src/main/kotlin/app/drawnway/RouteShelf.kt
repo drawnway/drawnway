@@ -33,7 +33,21 @@ internal class RouteShelf(
         name: String,
     ) = change { rename(id, name) }
 
-    fun delete(id: String) = change { delete(id) }
+    fun delete(id: String) = change { delete(id).also { shared?.clear() } }
+
+    /** Where the copy handed to another app is kept. It does not outlive its route or the session. */
+    @Volatile
+    private var shared: File? = null
+
+    private fun File.clear() {
+        listFiles()?.forEach(File::delete)
+    }
+
+    /** Removes a copy left by an earlier run. */
+    fun forgetShared(folder: File) {
+        shared = folder
+        scope.launch(files) { folder.clear() }
+    }
 
     /** The file of a saved route with the entry that names it, or null when it is gone. */
     suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =
@@ -74,9 +88,10 @@ internal class RouteShelf(
         withContext(files) {
             val (entry, bytes) = open(id) ?: return@withContext null
             try {
+                shared = folder
                 folder.mkdirs()
                 // One shared file at a time: the folder never grows.
-                folder.listFiles()?.forEach(File::delete)
+                folder.clear()
                 File(folder, "${shareName(entry.name)}.${extensionOf(bytes)}").apply { writeBytes(bytes) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route could not be copied for sharing (${e.javaClass.simpleName})")
@@ -103,9 +118,13 @@ internal class RouteShelf(
 private const val SHARE_NAME_MAX = 60
 private val SPACES = Regex(" +")
 
+/** Accents and vowel signs written as their own character, as Thai, Hindi and decomposed Latin do. */
+private fun Char.isCombining() =
+    category == CharCategory.NON_SPACING_MARK || category == CharCategory.COMBINING_SPACING_MARK || category == CharCategory.ENCLOSING_MARK
+
 /** A file name made of the route's name: letters, digits, spaces, dashes and underscores only. */
 internal fun shareName(name: String?): String {
-    val kept = name.orEmpty().map { if (it.isLetterOrDigit() || it in " -_") it else ' ' }.joinToString("")
+    val kept = name.orEmpty().map { if (it.isLetterOrDigit() || it.isCombining() || it in " -_") it else ' ' }.joinToString("")
     val short = kept.trim().replace(SPACES, " ").take(SHARE_NAME_MAX)
     return short.trim().ifEmpty { "route" }
 }

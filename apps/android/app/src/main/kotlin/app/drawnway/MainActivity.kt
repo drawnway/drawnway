@@ -60,7 +60,11 @@ class MainActivity : ComponentActivity() {
         id: String,
     ) {
         lifecycleScope.launch {
-            val copy = session.shelf.export(id, File(cacheDir, SHARED_FOLDER)) { extensionOf(it) } ?: return@launch
+            val copy = session.shelf.export(id, File(cacheDir, SHARED_FOLDER)) { extensionOf(it) }
+            if (copy == null) {
+                session.startFailed(Problem.Other)
+                return@launch
+            }
             val send =
                 Intent(Intent.ACTION_SEND)
                     .setType("application/octet-stream")
@@ -111,15 +115,22 @@ class MainActivity : ComponentActivity() {
             val connected by binding.service.collectAsStateWithLifecycle()
             val service = connected ?: return@setContent
             val session = service.session
-            LaunchedEffect(session) { session.syncLanguage() }
-            LaunchedEffect(session, handedOver) {
-                handedOver?.let { uri ->
-                    handedOver = null
-                    session.open(RouteSource.Picked(uri))
-                }
+            LaunchedEffect(session) {
+                session.syncLanguage()
+                session.shelf.forgetShared(File(cacheDir, SHARED_FOLDER))
             }
             DrawnwayTheme {
                 val state by session.state.collectAsStateWithLifecycle()
+
+                // A file that arrives during a trip or another load waits for it to end.
+                val free = state.phase != Phase.Loading && state.phase != Phase.Driving
+                LaunchedEffect(session, handedOver, free) {
+                    val uri = handedOver
+                    if (uri != null && free) {
+                        handedOver = null
+                        session.open(RouteSource.Picked(uri))
+                    }
+                }
 
                 val picker =
                     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -170,7 +181,10 @@ private fun routeFileOf(intent: Intent?): Uri? {
             Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else -> null
         }
-    return uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+    // Reopened from the recent apps list, the system sends the old intent again: its file was
+    // taken the first time and the permission to read it is gone.
+    val replayed = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+    return uri?.takeIf { !replayed && it.scheme == ContentResolver.SCHEME_CONTENT }
 }
 
 /** The core reads a file without copying it, which needs a direct buffer. */

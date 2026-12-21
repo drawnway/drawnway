@@ -108,6 +108,9 @@ class RouteLibraryTest {
         assertEquals("etc passwd", shareName("../etc/passwd"))
         assertEquals("route", shareName("///"))
         assertEquals("route", shareName(null))
+        // Vowel signs and accents written as their own character stay with their letter.
+        assertEquals("\u0e01\u0e34\u0e19", shareName("\u0e01\u0e34\u0e19"))
+        assertEquals("Sa\u0303o", shareName("Sa\u0303o"))
         assertEquals(60, shareName("a".repeat(200)).length)
     }
 

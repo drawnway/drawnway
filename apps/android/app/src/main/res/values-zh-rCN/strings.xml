@@ -80,6 +80,7 @@
     <string name="profile_default_name">驾驶员</string>
     <string name="profile_local">仅保存在此设备上，无需账号。</string>
     <string name="profile_name">你的名字</string>
+    <string name="profile_change_name">更改你的名字</string>
     <string name="voice">语音</string>
     <string name="talk_full">全部提示</string>
     <string name="talk_less">较少提示</string>

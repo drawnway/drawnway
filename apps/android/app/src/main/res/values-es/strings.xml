@@ -80,6 +80,7 @@
     <string name="profile_default_name">Conductor</string>
     <string name="profile_local">Se guarda solo en este dispositivo. Sin cuenta.</string>
     <string name="profile_name">Tu nombre</string>
+    <string name="profile_change_name">Cambiar tu nombre</string>
     <string name="voice">Voz</string>
     <string name="talk_full">Todas las indicaciones</string>
     <string name="talk_less">Menos indicaciones</string>

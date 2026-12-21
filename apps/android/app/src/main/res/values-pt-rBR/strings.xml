@@ -80,6 +80,7 @@
     <string name="profile_default_name">Motorista</string>
     <string name="profile_local">Fica só neste aparelho. Sem conta.</string>
     <string name="profile_name">Seu nome</string>
+    <string name="profile_change_name">Mudar seu nome</string>
     <string name="voice">Voz</string>
     <string name="talk_full">Todos os avisos</string>
     <string name="talk_less">Menos avisos</string>

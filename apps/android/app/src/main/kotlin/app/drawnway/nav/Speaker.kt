@@ -8,6 +8,8 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -21,6 +23,10 @@ private const val TAG = "Speaker"
 
 /** How long a dead engine is left alone before it is started again. */
 private const val RECONNECT_AFTER_MS = 15_000L
+
+/** How long a prompt may take before the engine is taken for dead: a base, plus time per character. */
+private const val PROMPT_LIMIT_BASE_MS = 10_000L
+private const val PROMPT_LIMIT_PER_CHAR_MS = 250L
 
 /** A request that arrived before the speech engine was ready. */
 private data class Pending(
@@ -71,11 +77,19 @@ class Speaker(
     @Volatile
     var onPhoneSpeaker = false
 
+    /**
+     * Guards [rendering] and the handoff of [player]: the engine reports on its own thread
+     * while the core stops and starts prompts on another.
+     */
+    private val clipLock = Any()
+
     /** The utterance being written to [clip], to be played from there once it is whole. */
-    @Volatile
     private var rendering: String? = null
     private val clip = File(appContext.cacheDir, "prompt.wav")
     private val player = AtomicReference<MediaPlayer?>(null)
+
+    /** Ends a prompt whose end the engine never reports, which is how a dead engine looks. */
+    private val watchdog = Handler(Looper.getMainLooper())
 
     /** The utterance that holds audio focus now. Set and cleared from several threads. */
     private val playing = AtomicReference<String?>(null)
@@ -127,8 +141,9 @@ class Speaker(
                     override fun onStart(utteranceId: String) = Unit
 
                     // A prompt written to a file is only half done: it still has to be played.
-                    override fun onDone(utteranceId: String) =
-                        if (utteranceId == rendering) playClip(utteranceId) else finish(utteranceId, true)
+                    override fun onDone(utteranceId: String) {
+                        if (!playClip(utteranceId)) finish(utteranceId, true)
+                    }
 
                     @Deprecated("Replaced by the overload with an error code, which calls this one.")
                     override fun onError(utteranceId: String) = finish(utteranceId, false)
@@ -154,6 +169,7 @@ class Speaker(
         // objects: so the stored one is compared by value and then swapped out itself.
         val current = playing.get()
         if (current == utteranceId && playing.compareAndSet(current, null)) {
+            watchdog.removeCallbacksAndMessages(null)
             audio.abandonAudioFocusRequest(focus)
         }
     }
@@ -176,8 +192,9 @@ class Speaker(
             synchronized(lock) {
                 when {
                     failed && SystemClock.elapsedRealtime() - connectedAtMs >= RECONNECT_AFTER_MS -> {
-                        reconnect()
+                        // Before the new engine: it can report a failed start from its constructor.
                         waiting = Pending(id, text, languageTag)
+                        reconnect()
                         Decision.Wait
                     }
 
@@ -212,13 +229,20 @@ class Speaker(
         languageTag: String,
     ) {
         if (!useLanguage(languageTag)) {
-            // A voice of another language would read this text as nonsense. Stay silent.
-            onVoiceMissing()
+            // A dead engine refuses every language too, and has no list of voices to give.
+            if (engine.voices == null) {
+                synchronized(lock) { failed = true }
+            } else {
+                // A voice of another language would read this text as nonsense. Stay silent.
+                onVoiceMissing()
+            }
             onFinished(id, false)
             return
         }
         val utterance = id.toString()
         playing.set(utterance)
+        watchdog.removeCallbacksAndMessages(null)
+        watchdog.postDelayed({ expire(utterance) }, PROMPT_LIMIT_BASE_MS + PROMPT_LIMIT_PER_CHAR_MS * text.length)
         // Focus asks other apps to lower their sound. It is not a condition to speak: Android
         // refuses it to an app in the background, and a trip goes on with the screen off.
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -227,13 +251,13 @@ class Speaker(
         val speaker = if (onPhoneSpeaker) phoneSpeaker() else null
         val asked =
             if (speaker == null) {
-                rendering = null
+                synchronized(clipLock) { rendering = null }
                 engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance)
             } else {
                 // The engine plays in its own process, where no output can be chosen. So it
                 // writes the prompt to a file and this app plays it on the speaker.
                 engine.stop()
-                rendering = utterance
+                synchronized(clipLock) { rendering = utterance }
                 engine.synthesizeToFile(text, Bundle(), clip, utterance)
             }
         if (asked != TextToSpeech.SUCCESS) {
@@ -250,17 +274,41 @@ class Speaker(
         return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
     }
 
-    /** Plays the prompt the engine wrote to [clip], on the phone's speaker. */
-    private fun playClip(utterance: String) {
-        rendering = null
-        val speaker = phoneSpeaker()
-        // A stop or a newer prompt may have come while the engine was writing.
-        if (playing.get() != utterance || speaker == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            finish(utterance, false)
-            return
+    /** The engine reported nothing for too long. The prompt fails and the next one starts a new engine. */
+    private fun expire(utterance: String) {
+        if (playing.get() != utterance) return
+        Log.w(TAG, "The speech engine did not report the end of a prompt")
+        synchronized(lock) { failed = true }
+        synchronized(clipLock) {
+            if (rendering == utterance) rendering = null
+            player.getAndSet(null)?.release()
         }
-        val clipPlayer = MediaPlayer()
-        player.getAndSet(clipPlayer)?.release()
+        finish(utterance, false)
+    }
+
+    /**
+     * Plays the prompt the engine wrote to [clip], on the phone's speaker. False when
+     * [utterance] was not written to the file, so there is nothing to play.
+     */
+    private fun playClip(utterance: String): Boolean {
+        val speaker = phoneSpeaker()
+        val clipPlayer =
+            synchronized(clipLock) {
+                // A newer prompt may be the one being written now: its mark stays.
+                if (rendering != utterance) return false
+                rendering = null
+                // A stop may have come while the engine was writing. Checked and published in
+                // one step, so a stop either prevents this player or finds it.
+                if (playing.get() != utterance || speaker == null) {
+                    null
+                } else {
+                    MediaPlayer().also { player.getAndSet(it)?.release() }
+                }
+            }
+        if (clipPlayer == null || speaker == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            finish(utterance, false)
+            return true
+        }
         val end = { succeeded: Boolean ->
             if (player.compareAndSet(clipPlayer, null)) {
                 clipPlayer.release()
@@ -270,7 +318,10 @@ class Speaker(
         try {
             clipPlayer.setAudioAttributes(attributes)
             clipPlayer.setDataSource(clip.path)
-            clipPlayer.setPreferredDevice(speaker)
+            if (!clipPlayer.setPreferredDevice(speaker)) {
+                Log
+                    .w(TAG, "The phone speaker was refused, the prompt plays where the system sends it")
+            }
             clipPlayer.setOnCompletionListener { end(true) }
             clipPlayer.setOnErrorListener { _, _, _ ->
                 end(false)
@@ -285,6 +336,7 @@ class Speaker(
             Log.w(TAG, "The prompt could not be played on the phone speaker (${e.javaClass.simpleName})")
             end(false)
         }
+        return true
     }
 
     /** Switches the engine to [languageTag] when it is not on it. False when no voice exists. */
@@ -304,13 +356,16 @@ class Speaker(
                 ready
             }
         if (started) engine.stop()
-        rendering = null
-        player.getAndSet(null)?.release()
+        synchronized(clipLock) {
+            rendering = null
+            player.getAndSet(null)?.release()
+        }
         playing.get()?.let(::release)
     }
 
     fun close() {
         stop()
+        watchdog.removeCallbacksAndMessages(null)
         engine.shutdown()
         audio.abandonAudioFocusRequest(focus)
         clip.delete()

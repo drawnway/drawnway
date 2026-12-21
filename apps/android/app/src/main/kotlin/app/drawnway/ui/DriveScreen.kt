@@ -291,7 +291,7 @@ private fun DrivingPanel(
     val current = drive.collectAsStateWithLifecycle().value
     val remaining = current?.let { rememberRemainingText(it.remainingM) }
     val change = actions.menu.change
-    DrivingControls(remaining, muted, onMute = { change { it.copy(muted = !muted) } }, onStop = actions.stop)
+    DrivingControls(remaining, muted, onMute = { change { it.copy(muted = !it.muted) } }, onStop = actions.stop)
 }
 
 @Composable

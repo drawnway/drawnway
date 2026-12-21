@@ -23,7 +23,7 @@ class DrivingStyleLoaderTest {
         }
 
     @Test
-    fun aLoadFailureTriesTheBundledStyleJustOnce() =
+    fun aLoadFailureTriesTheBundledStyleAtMostTwice() =
         runTest {
             val requests = mutableListOf<String>()
             val loaded =
@@ -32,7 +32,18 @@ class DrivingStyleLoaderTest {
                     null
                 }
             assertNull(loaded)
-            assertEquals(listOf("preferred", ROUTE_ONLY_STYLE), requests)
+            assertEquals(listOf("preferred", ROUTE_ONLY_STYLE, ROUTE_ONLY_STYLE), requests)
+        }
+
+    @Test
+    fun aLateFailureOfTheReplacedRequestDoesNotLoseTheBundledStyle() =
+        runTest {
+            var bundledTries = 0
+            val loaded =
+                loadDrivingStyle("preferred") { uri ->
+                    if (uri == "preferred" || bundledTries++ == 0) null else uri
+                }
+            assertEquals(ROUTE_ONLY_STYLE, loaded)
         }
 
     @Test

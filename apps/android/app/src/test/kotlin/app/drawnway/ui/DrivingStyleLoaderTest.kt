@@ -69,6 +69,7 @@ class DrivingStyleLoaderTest {
         assertTrue(style.getAsJsonObject("sources").entrySet().isEmpty())
         assertFalse(style.has("glyphs"))
         assertFalse(style.has("sprite"))
-        assertEquals("background", style.getAsJsonArray("layers").single().asJsonObject.get("type").asString)
+        val layer = style.getAsJsonArray("layers").single().asJsonObject
+        assertEquals("background", layer.get("type").asString)
     }
 }

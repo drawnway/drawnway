@@ -7,7 +7,9 @@ mod drawn;
 mod error;
 mod gpx;
 mod infer;
+mod kml;
 mod model;
+mod xml;
 
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use error::RouteError;

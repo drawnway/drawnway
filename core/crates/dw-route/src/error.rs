@@ -10,6 +10,10 @@ pub enum RouteError {
     TooLarge { size: usize, limit: usize },
     #[error("file is not valid UTF-8 text")]
     NotText(#[source] std::str::Utf8Error),
+    #[error("file is a compressed archive, such as KMZ")]
+    Compressed,
+    #[error("file is XML but neither GPX nor KML")]
+    UnknownFormat,
     #[error("file is not well-formed XML")]
     Xml(#[source] Box<dyn StdError + Send + Sync>),
     #[error("point {index} has a missing or unreadable `{attribute}`")]

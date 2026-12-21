@@ -61,13 +61,16 @@ class Speaker(
         TextToSpeech(context.applicationContext) { status ->
             // The listener goes in before anyone can speak, or the first utterance ends unheard.
             val started = status == TextToSpeech.SUCCESS && configure()
-            val next =
-                synchronized(lock) {
-                    ready = started
-                    failed = !started
-                    waiting.also { waiting = null }
+            synchronized(lock) {
+                ready = started
+                failed = !started
+                val next = waiting
+                waiting = null
+                if (next != null) {
+                    // Keep this handoff ordered with stop(): it may already have removed the request.
+                    if (started) play(next.id, next.text, next.languageTag) else onFinished(next.id, false)
                 }
-            next?.let { speak(it.id, it.text, it.languageTag) }
+            }
         }
 
     private fun configure(): Boolean {
@@ -187,12 +190,17 @@ class Speaker(
 
     /** Stops the current utterance, if any. Only one utterance plays at a time, so it takes no id. */
     fun stop() {
-        if (synchronized(lock) { ready }) engine.stop()
+        val started =
+            synchronized(lock) {
+                waiting = null
+                ready
+            }
+        if (started) engine.stop()
         playing.get()?.let(::release)
     }
 
     fun close() {
-        engine.stop()
+        stop()
         engine.shutdown()
         audio.abandonAudioFocusRequest(focus)
     }

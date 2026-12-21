@@ -210,6 +210,7 @@ private fun Panel(
                 when {
                     state.problem == Problem.BadFile -> stringResource(R.string.error_bad_file)
                     state.problem == Problem.NoLocation -> stringResource(R.string.error_no_gps_permission)
+                    state.problem == Problem.NavigationStart -> stringResource(R.string.error_navigation_start)
                     state.problem == Problem.Other -> stringResource(R.string.error_generic)
                     state.voiceMissing -> stringResource(R.string.speech_unavailable)
                     else -> null

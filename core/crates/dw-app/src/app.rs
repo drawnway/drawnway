@@ -138,8 +138,9 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             output.events.push(Event::TripStarted);
         }
         Input::StopTrip => {
+            // Arrival ends the trip before its final prompt has necessarily finished.
+            model.speech.clear(&mut output.effects);
             if model.trip.take().is_some() {
-                model.speech.clear(&mut output.effects);
                 output.events.push(Event::TripStopped);
             }
         }

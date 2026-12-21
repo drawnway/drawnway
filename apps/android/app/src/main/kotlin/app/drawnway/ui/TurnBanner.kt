@@ -81,7 +81,7 @@ fun TurnBanner(
 
 /** What the sign means, for a screen reader: the drawing alone says nothing to it. */
 @StringRes
-private fun signLabel(sign: Sign): Int =
+internal fun signLabel(sign: Sign): Int =
     when (sign) {
         Sign.DEPART -> R.string.sign_depart
         Sign.STRAIGHT -> R.string.sign_straight

@@ -7,6 +7,7 @@
     <string name="loading_route">Leyendo la ruta…</string>
     <string name="error_bad_file">No se pudo leer este archivo como una ruta GPX.</string>
     <string name="error_no_gps_permission">Para navegar, permite el acceso a la ubicación precisa. Puedes seguir viendo o eligiendo rutas. Para permitir el acceso, abre los permisos de la aplicación en los ajustes de Android.</string>
+    <string name="error_no_gps">Este dispositivo no tiene receptor GPS y no puede seguir una ruta.</string>
     <string name="permission_location_title">¿Usar la ubicación precisa para navegar?</string>
     <string name="permission_location_body">Durante el viaje, Drawnway usa tu ubicación precisa para seguir la ruta y anunciar los giros, incluso con la pantalla apagada. Puedes ver la ruta sin dar acceso a tu ubicación.</string>
     <string name="permission_notifications_title">¿Mostrar los próximos giros en una notificación?</string>

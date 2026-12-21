@@ -110,13 +110,13 @@ class PreferenceStore(
 }
 
 /**
- * Returns a context whose resources use the chosen language, and makes it the default locale
- * so numbers and the core follow it too. With no choice, the device language comes back.
+ * The configuration that puts the chosen language over the device's, or null to follow the
+ * device. It also makes that language the default locale, so numbers and the core follow it.
  */
-fun Context.withLanguage(language: AppLanguage?): Context {
-    val locales = language?.let { LocaleList.forLanguageTags(it.tag) } ?: Resources.getSystem().configuration.locales
-    Locale.setDefault(locales[0])
-    return withLocales(locales)
+fun languageOverride(language: AppLanguage?): Configuration? {
+    val chosen = language?.let { LocaleList.forLanguageTags(it.tag) }
+    Locale.setDefault((chosen ?: Resources.getSystem().configuration.locales)[0])
+    return chosen?.let { Configuration().apply { setLocales(it) } }
 }
 
 internal fun Context.withLocales(locales: LocaleList): Context =

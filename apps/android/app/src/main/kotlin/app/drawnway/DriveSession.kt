@@ -143,7 +143,9 @@ internal class DriveSession(
                 onCore { location(coreFix, now) }
             }
         if (!listening) {
-            _state.update { it.copy(problem = Problem.NoLocation) }
+            // Permission and the location switch were checked before this, so what is left is a
+            // device with no GPS receiver.
+            _state.update { it.copy(problem = if (location.hasPermission()) Problem.NoGps else Problem.NoLocation) }
             return
         }
         synchronized(tripLock) {
@@ -155,20 +157,12 @@ internal class DriveSession(
     }
 
     fun stop() {
+        // Outside a trip only the prompt is stopped: the arrival screen stays, and so does a route
+        // opened while the last prompt of the previous trip is still playing.
         synchronized(tripLock) {
-            when (_state.value.phase) {
-                Phase.Driving -> {
-                    _state.update { it.copy(phase = Phase.Ready) }
-                    _drive.value = null
-                }
-
-                Phase.Arrived -> {
-                    // Stop the final prompt and keep the arrival screen.
-                }
-
-                else -> {
-                    return
-                }
+            if (_state.value.phase == Phase.Driving) {
+                _state.update { it.copy(phase = Phase.Ready) }
+                _drive.value = null
             }
         }
         location.stop()

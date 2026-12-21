@@ -7,6 +7,7 @@
     <string name="loading_route">正在读取路线…</string>
     <string name="error_bad_file">无法将此文件读取为 GPX 路线。</string>
     <string name="error_no_gps_permission">导航需要访问精确位置。您仍可预览或选择路线。要允许访问，请前往 Android 设置中的应用权限。</string>
+    <string name="error_no_gps">此设备没有 GPS 接收器，无法沿路线导航。</string>
     <string name="permission_location_title">使用精确位置进行导航？</string>
     <string name="permission_location_body">导航时，Drawnway 会使用您的精确位置来跟踪路线并播报转向提示，即使屏幕关闭也会继续。您也可以在不授权位置访问的情况下预览路线。</string>
     <string name="permission_notifications_title">在通知中显示转向提示？</string>

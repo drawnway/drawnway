@@ -20,7 +20,9 @@ internal suspend fun <T : Any> loadDrivingStyle(
     if (loaded != null) return loaded
     // Let MapLibre finish dispatching the failed request before installing its replacement.
     yield()
-    return load(ROUTE_ONLY_STYLE)
+    // A late failure of the request just replaced can still end the first try. The bundled
+    // style needs no network, so one more try is cheap and keeps the route on the map.
+    return load(ROUTE_ONLY_STYLE) ?: load(ROUTE_ONLY_STYLE)
 }
 
 internal suspend fun MapLibreMap.awaitStyle(

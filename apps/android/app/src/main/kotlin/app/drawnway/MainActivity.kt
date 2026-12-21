@@ -13,9 +13,11 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
+import app.drawnway.ui.LibraryActions
 
 /** The single screen: it hosts [DriveScreen] and owns what only an activity can do. */
 class MainActivity : ComponentActivity() {
@@ -41,9 +43,18 @@ class MainActivity : ComponentActivity() {
 
                 val picker =
                     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                        if (uri != null) session.openRoute(uri)
+                        if (uri != null) session.open(RouteSource.Picked(uri))
                     }
                 val startNavigation = navigationStartAction(service)
+                val library =
+                    remember(session) {
+                        LibraryActions(
+                            open = { session.open(RouteSource.Saved(it)) },
+                            rename = session.shelf::rename,
+                            delete = session.shelf::delete,
+                            close = session::closeRoute,
+                        )
+                    }
 
                 // The screen stays on while driving, and only then.
                 DisposableEffect(state.phase == Phase.Driving) {
@@ -59,9 +70,10 @@ class MainActivity : ComponentActivity() {
                 DriveScreen(
                     state = state,
                     drive = session.drive,
-                    // GPX has no registered type on most devices, so any file can be picked
+                    // Route files have no registered type on most devices, so any file can be picked
                     // and the core decides whether it is a route.
                     onOpenRoute = { picker.launch(arrayOf("*/*")) },
+                    library = library,
                     onStart = startNavigation,
                     onStop = service::stopNavigation,
                     onChooseLanguage = { language ->

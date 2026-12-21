@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.CoreEvent
+import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.Update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -41,14 +42,14 @@ class UiStateTest {
 
     @Test
     fun aBadFileWithNoRouteGoesBackToIdle() {
-        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile)
+        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile())
         assertEquals(Phase.Idle, after.phase)
         assertEquals(Problem.BadFile, after.problem)
     }
 
     @Test
     fun aBadFileKeepsTheRouteThatWasLoaded() {
-        val after = UiState(phase = Phase.Loading, route = route).afterRouteLoad(RouteLoad.BadFile)
+        val after = UiState(phase = Phase.Loading, route = route).afterRouteLoad(RouteLoad.BadFile())
         assertEquals(Phase.Ready, after.phase)
         assertEquals(route, after.route)
     }
@@ -58,5 +59,23 @@ class UiStateTest {
         val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.Unavailable)
         assertEquals(Problem.Other, after.problem)
         assertEquals(Phase.Idle, after.phase)
+    }
+
+    @Test
+    fun everyFileProblemOfTheCoreHasItsOwnMessageOrTheGenericOne() {
+        assertEquals(Problem.FileTooLarge, fileProblem(RouteFileProblem.TOO_LARGE))
+        assertEquals(Problem.FileCompressed, fileProblem(RouteFileProblem.COMPRESSED))
+        assertEquals(Problem.FileWithoutLine, fileProblem(RouteFileProblem.NO_LINE))
+        assertEquals(Problem.FileBadPoint, fileProblem(RouteFileProblem.BAD_POINT))
+        assertEquals(Problem.FileTooLong, fileProblem(RouteFileProblem.TOO_LONG))
+        for (generic in listOf(RouteFileProblem.NOT_ROUTE_FILE, RouteFileProblem.UNUSABLE, null)) {
+            assertEquals(Problem.BadFile, fileProblem(generic))
+        }
+    }
+
+    @Test
+    fun aBadFileCarriesTheProblemTheCoreNamed() {
+        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile(Problem.FileCompressed))
+        assertEquals(Problem.FileCompressed, after.problem)
     }
 }

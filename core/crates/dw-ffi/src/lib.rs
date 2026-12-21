@@ -33,9 +33,9 @@ pub enum CoreError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RouteFileProblem {
     TooLarge,
-    /// Not text, or not XML, or XML that is neither GPX nor KML.
+    /// Broken, or in no route format the core reads.
     NotRouteFile,
-    /// A compressed archive such as KMZ. The same route saved as KML or GPX can be read.
+    /// A compressed archive with no KML document inside.
     Compressed,
     /// A point without a usable latitude or longitude.
     BadPoint,
@@ -51,9 +51,11 @@ impl From<RouteError> for CoreError {
     fn from(error: RouteError) -> Self {
         let problem = match error {
             RouteError::TooLarge { .. } => RouteFileProblem::TooLarge,
-            RouteError::NotText(_) | RouteError::Xml(_) | RouteError::UnknownFormat => {
-                RouteFileProblem::NotRouteFile
-            }
+            RouteError::NotText(_)
+            | RouteError::Xml(_)
+            | RouteError::Json(_)
+            | RouteError::Archive(_)
+            | RouteError::UnknownFormat => RouteFileProblem::NotRouteFile,
             RouteError::Compressed => RouteFileProblem::Compressed,
             RouteError::BadPoint { .. } => RouteFileProblem::BadPoint,
             RouteError::NoLine => RouteFileProblem::NoLine,
@@ -246,7 +248,7 @@ impl Core {
         }))
     }
 
-    /// Reads a GPX or KML file and keeps its first line as the route to follow. Parsing is the slow
+    /// Reads a route file (GPX, KML, KMZ, TCX, `GeoJSON` or ITN) and keeps its first line as the route to follow. Parsing is the slow
     /// part and runs before the core is locked, so position updates are never held up by it.
     /// Call it from a background thread.
     ///

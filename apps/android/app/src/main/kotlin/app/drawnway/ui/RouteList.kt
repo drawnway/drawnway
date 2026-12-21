@@ -1,0 +1,213 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.drawnway.R
+import app.drawnway.SavedRoute
+
+private val LIST_MAX_HEIGHT = 264.dp
+private val ROW_MIN_HEIGHT = 64.dp
+private val TARGET = 48.dp
+
+/** What the user asked to do with one saved route, waiting for a dialog to confirm it. */
+private enum class Pending { Rename, Delete }
+
+/** The routes kept in the app. A tap opens one; its menu renames or deletes it. */
+@Composable
+internal fun SavedRoutes(
+    routes: List<SavedRoute>,
+    onOpen: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Saved by id, so a dialog survives a rotation and closes by itself when the route is gone.
+    var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pending by rememberSaveable { mutableStateOf<Pending?>(null) }
+    val ask = { id: String, what: Pending ->
+        pendingId = id
+        pending = what
+    }
+    val dismiss = { pending = null }
+
+    Column(modifier) {
+        Text(
+            stringResource(R.string.your_routes),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LazyColumn(Modifier.heightIn(max = LIST_MAX_HEIGHT)) {
+            items(routes, key = SavedRoute::id) { route ->
+                SavedRouteRow(
+                    route = route,
+                    onOpen = { onOpen(route.id) },
+                    onRename = { ask(route.id, Pending.Rename) },
+                    onDelete = { ask(route.id, Pending.Delete) },
+                )
+            }
+        }
+    }
+
+    val target = routes.firstOrNull { it.id == pendingId } ?: return
+    when (pending) {
+        Pending.Rename -> {
+            RenameDialog(target.name.orEmpty(), onDismiss = dismiss) { name ->
+                dismiss()
+                onRename(target.id, name)
+            }
+        }
+
+        Pending.Delete -> {
+            DeleteDialog(target.name ?: stringResource(R.string.unnamed_route), onDismiss = dismiss) {
+                dismiss()
+                onDelete(target.id)
+            }
+        }
+
+        null -> {}
+    }
+}
+
+@Composable
+private fun SavedRouteRow(
+    route: SavedRoute,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = ROW_MIN_HEIGHT).clickable(role = Role.Button, onClick = onOpen),
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(
+                route.name ?: stringResource(R.string.unnamed_route),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${rememberDistanceText(route.lengthMeters)} · ${pluralStringResource(R.plurals.turns, route.turns, route.turns)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RouteMenu(onRename, onDelete)
+    }
+}
+
+@Composable
+private fun RouteMenu(
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.route_options)
+    Box {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                Modifier
+                    .sizeIn(minWidth = TARGET, minHeight = TARGET)
+                    .clickable(role = Role.Button) { open = true }
+                    .semantics { contentDescription = label },
+        ) {
+            Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.rename)) },
+                onClick = {
+                    open = false
+                    onRename()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete)) },
+                onClick = {
+                    open = false
+                    onDelete()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenameDialog(
+    current: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    // The whole name starts selected, so typing replaces it and one tap keeps it.
+    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(current, TextRange(0, current.length)))
+    }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename_route)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                modifier = Modifier.focusRequester(focus),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(name.text) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun DeleteDialog(
+    name: String,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_route)) },
+        text = { Text(stringResource(R.string.delete_route_body, name)) },
+        confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}

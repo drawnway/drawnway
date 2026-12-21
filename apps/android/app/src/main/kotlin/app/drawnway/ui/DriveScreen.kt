@@ -61,6 +61,7 @@ fun DriveScreen(
     state: UiState,
     drive: StateFlow<DriveState?>,
     onOpenRoute: () -> Unit,
+    library: LibraryActions,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onChooseLanguage: (AppLanguage?) -> Unit,
@@ -98,6 +99,7 @@ fun DriveScreen(
             state = state,
             drive = drive,
             onOpenRoute = onOpenRoute,
+            library = library,
             onStart = onStart,
             onStop = onStop,
             onOpenSettings = { showSettings = true },
@@ -135,9 +137,17 @@ private fun DriveBanner(
     )
 }
 
+/** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
+class LibraryActions(
+    val open: (String) -> Unit,
+    val rename: (String, String) -> Unit,
+    val delete: (String) -> Unit,
+    val close: () -> Unit,
+)
+
 /** The text of [meters], written again only when the rounded distance changes. */
 @Composable
-private fun rememberDistanceText(meters: Double): String {
+internal fun rememberDistanceText(meters: Double): String {
     val rounded = roundDistance(meters)
     val locale = LocalResources.current.configuration.locales[0]
     return remember(rounded, locale) { formatRounded(rounded, locale) }
@@ -159,6 +169,7 @@ private fun Panel(
     state: UiState,
     drive: StateFlow<DriveState?>,
     onOpenRoute: () -> Unit,
+    library: LibraryActions,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -175,6 +186,9 @@ private fun Panel(
             val route = state.route
             when (state.phase) {
                 Phase.Idle -> {
+                    if (state.saved.isNotEmpty()) {
+                        SavedRoutes(state.saved, library.open, library.rename, library.delete)
+                    }
                     PrimaryButton(stringResource(R.string.open_route), onOpenRoute)
                     SettingsButton(onOpenSettings)
                 }
@@ -189,7 +203,7 @@ private fun Panel(
                     }
                     PrimaryButton(stringResource(R.string.start), onStart)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onOpenRoute, modifier = Modifier.heightIn(min = 48.dp)) {
+                        TextButton(onClick = library.close, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.choose_another))
                         }
                         SettingsButton(onOpenSettings)
@@ -202,19 +216,10 @@ private fun Panel(
 
                 Phase.Arrived -> {
                     Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
-                    PrimaryButton(stringResource(R.string.open_route), onOpenRoute)
+                    PrimaryButton(stringResource(R.string.choose_another), library.close)
                 }
             }
-            val message =
-                when {
-                    state.problem == Problem.BadFile -> stringResource(R.string.error_bad_file)
-                    state.problem == Problem.NoLocation -> stringResource(R.string.error_no_gps_permission)
-                    state.problem == Problem.NoGps -> stringResource(R.string.error_no_gps)
-                    state.problem == Problem.NavigationStart -> stringResource(R.string.error_navigation_start)
-                    state.problem == Problem.Other -> stringResource(R.string.error_generic)
-                    state.voiceMissing -> stringResource(R.string.speech_unavailable)
-                    else -> null
-                }
+            val message = statusText(state)
             if (message != null) {
                 Text(
                     text = message,
@@ -225,6 +230,26 @@ private fun Panel(
             }
         }
     }
+}
+
+/** The one line under the buttons: what went wrong, or that the voice is missing. */
+@Composable
+private fun statusText(state: UiState): String? {
+    val text =
+        when (state.problem) {
+            Problem.BadFile -> R.string.error_bad_file
+            Problem.FileTooLarge -> R.string.error_file_too_large
+            Problem.FileCompressed -> R.string.error_file_compressed
+            Problem.FileWithoutLine -> R.string.error_file_no_line
+            Problem.FileBadPoint -> R.string.error_file_bad_point
+            Problem.FileTooLong -> R.string.error_file_too_long
+            Problem.NoLocation -> R.string.error_no_gps_permission
+            Problem.NoGps -> R.string.error_no_gps
+            Problem.NavigationStart -> R.string.error_navigation_start
+            Problem.Other -> R.string.error_generic
+            null -> if (state.voiceMissing) R.string.speech_unavailable else null
+        }
+    return text?.let { stringResource(it) }
 }
 
 /** Reads the position and passes on the remaining distance as text: null until the first fix. */

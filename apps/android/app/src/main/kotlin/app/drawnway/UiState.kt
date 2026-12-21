@@ -2,13 +2,36 @@ package app.drawnway
 
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
+import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.Update
 
 /** Where the user is in the journey from picking a file to arriving. */
 enum class Phase { Idle, Loading, Ready, Driving, Arrived }
 
 /** What went wrong, for the one line of text the panel shows. */
-enum class Problem { BadFile, NoLocation, NoGps, NavigationStart, Other }
+enum class Problem {
+    BadFile,
+    FileTooLarge,
+    FileCompressed,
+    FileWithoutLine,
+    FileBadPoint,
+    FileTooLong,
+    NoLocation,
+    NoGps,
+    NavigationStart,
+    Other,
+}
+
+/** What the core found wrong with a file, as the problem the panel names. */
+internal fun fileProblem(problem: RouteFileProblem?): Problem =
+    when (problem) {
+        RouteFileProblem.TOO_LARGE -> Problem.FileTooLarge
+        RouteFileProblem.COMPRESSED -> Problem.FileCompressed
+        RouteFileProblem.NO_LINE -> Problem.FileWithoutLine
+        RouteFileProblem.BAD_POINT -> Problem.FileBadPoint
+        RouteFileProblem.TOO_LONG -> Problem.FileTooLong
+        RouteFileProblem.NOT_ROUTE_FILE, RouteFileProblem.UNUSABLE, null -> Problem.BadFile
+    }
 
 /** The route as the screen summarizes it, plus the line the map draws. */
 data class LoadedRoute(
@@ -27,6 +50,8 @@ data class UiState(
     val route: LoadedRoute? = null,
     val problem: Problem? = null,
     val voiceMissing: Boolean = false,
+    /** The routes kept in the app, newest first. */
+    val saved: List<SavedRoute> = emptyList(),
     val preferences: Preferences = Preferences(),
 )
 
@@ -37,7 +62,9 @@ internal sealed interface RouteLoad {
     ) : RouteLoad
 
     /** The file could not be read, or the core found no line to follow in it. */
-    data object BadFile : RouteLoad
+    data class BadFile(
+        val problem: Problem = Problem.BadFile,
+    ) : RouteLoad
 
     /** The core never started, so no file can be read, whatever it holds. */
     data object Unavailable : RouteLoad
@@ -47,9 +74,13 @@ internal sealed interface RouteLoad {
 internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
     when (load) {
         is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = null)
-        RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = Problem.BadFile)
+        is RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = load.problem)
         RouteLoad.Unavailable -> copy(phase = phaseWithoutLoad(), problem = Problem.Other)
     }
+
+/** The state after the route was put away. A route being read or driven stays where it is. */
+internal fun UiState.withoutRoute(): UiState =
+    if (phase == Phase.Ready || phase == Phase.Arrived) copy(phase = Phase.Idle, route = null, problem = null) else this
 
 private fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle else Phase.Ready
 

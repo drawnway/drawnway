@@ -32,7 +32,8 @@ instead of computing a new one.
 
 What Drawnway will do:
 
-- Import a route drawn in Google My Maps (KML) or any GPX track.
+- Import a route drawn in Google My Maps (KML, KMZ) or a GPX, TCX, GeoJSON or TomTom ITN file,
+  and keep it in the app's route library.
 - Navigate it with voice, following the drawn line exactly.
 - Guide you back to the line when you leave it, instead of computing a new route.
 - Keep a short library of saved routes you can start in one tap.
@@ -49,14 +50,14 @@ in it runs and is tested without a phone:
 | Crate | What it does today |
 |---|---|
 | [`dw-geo`](core/crates/dw-geo) | Validated coordinates, units, lines with projection and slicing, a spatial index |
-| [`dw-route`](core/crates/dw-route) | Route model, a GPX reader for untrusted files, turns inferred from the shape of a line |
+| [`dw-route`](core/crates/dw-route) | Route model, readers for untrusted route files (GPX, KML, KMZ, TCX, GeoJSON, ITN), turns inferred from the shape of a line |
 | [`dw-nav`](core/crates/dw-nav) | Finds the position on the route, announces maneuvers in stages, detects off route, wrong way and arrival |
 | [`dw-voice`](core/crates/dw-voice) | Turns a maneuver into a spoken sentence in four languages, from [Fluent](https://projectfluent.org) files |
 | [`dw-app`](core/crates/dw-app) | The app as one pure function: inputs in, events and effects out, with the speech queue |
 | [`dw-ffi`](core/crates/dw-ffi) | The one interface the apps call, exported to Kotlin with [UniFFI](https://mozilla.github.io/uniffi-rs/) |
 
 The Android app in [`apps/android`](apps/android) is a first, minimal shell around that core:
-it shows the map, opens a GPX file, draws the route, follows it with the device GPS and speaks
+it shows the map, opens a route file, draws the route, follows it with the device GPS and speaks
 the prompts with the system voice. Guidance continues with the screen off. If you allow
 notifications, the next turn appears there with a button to stop navigation.
 Settings let you pick the language and the vehicle shown on

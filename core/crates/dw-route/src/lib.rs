@@ -5,10 +5,14 @@
 
 mod drawn;
 mod error;
+mod format;
+mod geojson;
 mod gpx;
 mod infer;
+mod itn;
 mod kml;
 mod model;
+mod tcx;
 mod xml;
 
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};

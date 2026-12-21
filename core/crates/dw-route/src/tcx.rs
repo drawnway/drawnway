@@ -1,0 +1,136 @@
+//! TCX reader (Garmin Training Center): courses and recorded activities.
+
+use dw_geo::LatLng;
+use roxmltree::Node;
+
+use crate::xml::{LocalName, elements, push_line, text_of};
+use crate::{DrawnFile, NamedPoint, RouteError};
+
+/// Reads every course and every activity as one line, joining its laps and tracks in order.
+/// Trackpoints without a position, which a paused recording writes, are skipped. Course points
+/// become waypoints.
+pub(crate) fn read(root: Node<'_, '_>) -> Result<DrawnFile, RouteError> {
+    let mut point_index = 0;
+    let mut lines = Vec::new();
+    let mut waypoints = Vec::new();
+    let named = |name: &'static str| {
+        root.descendants()
+            .filter(move |node| node.is_element() && node.has_tag_name_local(name))
+    };
+    for holder in named("Course").chain(named("Activity")) {
+        let mut positions = Vec::new();
+        for point in holder.descendants().filter(Node::is_element) {
+            let course_point = point.has_tag_name_local("CoursePoint");
+            if !course_point && !point.has_tag_name_local("Trackpoint") {
+                continue;
+            }
+            let Some(place) = elements(point).find(|child| child.has_tag_name_local("Position"))
+            else {
+                continue;
+            };
+            point_index += 1;
+            let position = position(place, point_index)?;
+            if course_point {
+                waypoints.push(NamedPoint {
+                    name: text_of(point, "Name"),
+                    position,
+                });
+            } else {
+                positions.push(position);
+            }
+        }
+        // A course has a name. An activity only has the time it started, which names nothing.
+        push_line(&mut lines, text_of(holder, "Name"), positions)?;
+    }
+    if lines.is_empty() {
+        return Err(RouteError::NoLine);
+    }
+    Ok(DrawnFile { lines, waypoints })
+}
+
+fn position(place: Node<'_, '_>, index: usize) -> Result<LatLng, RouteError> {
+    let degrees = |element: &'static str, limit: f64| {
+        elements(place)
+            .find(|child| child.has_tag_name_local(element))
+            .and_then(|child| child.text())
+            .and_then(|text| text.trim().parse::<f64>().ok())
+            .filter(|value| value.abs() <= limit)
+            .ok_or(RouteError::BadPoint {
+                index,
+                attribute: element,
+            })
+    };
+    let lat = degrees("LatitudeDegrees", 90.0)?;
+    let lng = degrees("LongitudeDegrees", 180.0)?;
+    LatLng::new(lat, lng).map_err(RouteError::Geometry)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{DrawnFile, RouteError};
+
+    fn point(lat: &str, lng: &str) -> String {
+        format!(
+            "<Trackpoint><Time>t</Time><Position><LatitudeDegrees>{lat}</LatitudeDegrees>\
+             <LongitudeDegrees>{lng}</LongitudeDegrees></Position></Trackpoint>"
+        )
+    }
+
+    fn document(body: &str) -> String {
+        format!(
+            r#"<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">{body}</TrainingCenterDatabase>"#
+        )
+    }
+
+    #[test]
+    fn reads_a_course_with_its_points_and_an_activity_across_laps() {
+        let course = format!(
+            "<Courses><Course><Name> Hill loop </Name><Track>{}{}<Trackpoint><Time>paused</Time></Trackpoint>{}</Track>\
+             <CoursePoint><Name>Summit</Name><Position><LatitudeDegrees>10.5</LatitudeDegrees>\
+             <LongitudeDegrees>20.5</LongitudeDegrees></Position></CoursePoint></Course></Courses>",
+            point("10.0", "20.0"),
+            point("10.001", "20.0"),
+            point("10.002", "20.001"),
+        );
+        let activity = format!(
+            "<Activities><Activity Sport=\"Biking\"><Id>2020-01-01T00:00:00Z</Id>\
+             <Lap><Track>{}</Track></Lap><Lap><Track>{}</Track></Lap></Activity></Activities>",
+            point("1", "1"),
+            point("1", "1.01"),
+        );
+        let file =
+            DrawnFile::from_bytes(document(&format!("{course}{activity}")).as_bytes()).unwrap();
+        assert_eq!(file.lines.len(), 2);
+        assert_eq!(file.lines[0].name.as_deref(), Some("Hill loop"));
+        assert_eq!(file.lines[0].line.points().len(), 3);
+        assert_eq!(file.lines[1].name, None);
+        assert_eq!(file.lines[1].line.points().len(), 2);
+        assert_eq!(file.waypoints[0].name.as_deref(), Some("Summit"));
+    }
+
+    #[test]
+    fn reports_the_bad_point_by_its_element() {
+        let body = format!(
+            "<Courses><Course><Track>{}{}</Track></Course></Courses>",
+            point("0", "0"),
+            point("1", "500")
+        );
+        assert!(matches!(
+            DrawnFile::from_bytes(document(&body).as_bytes()),
+            Err(RouteError::BadPoint {
+                index: 2,
+                attribute: "LongitudeDegrees"
+            })
+        ));
+    }
+
+    #[test]
+    fn a_file_with_no_positions_has_nothing_to_follow() {
+        let body =
+            "<Activities><Activity><Lap><Track><Trackpoint/></Track></Lap></Activity></Activities>";
+        assert!(matches!(
+            DrawnFile::from_bytes(document(body).as_bytes()),
+            Err(RouteError::NoLine)
+        ));
+    }
+}

@@ -1,58 +1,27 @@
-//! What the route file readers share. Files are untrusted: size, node count and every number
+//! What the XML route file readers share, and the limits every reader keeps. Files are untrusted: size, node count and every number
 //! are checked, and document type definitions are refused, so entities cannot be expanded.
 
 use dw_geo::{LatLng, Polyline};
 use roxmltree::{Document, Node, ParsingOptions};
 
-use crate::{DrawnFile, DrawnLine, RouteError, gpx, kml};
+use crate::{DrawnLine, RouteError};
 
 /// Longest line accepted, two and a half times around the Earth.
 const MAX_LINE_KM: u32 = 100_000;
 /// Largest file accepted. Reading takes about six times the file size in memory at its peak
 /// (245 MB measured for 32 MiB), which a phone may not give. 16 MiB still holds some 270,000
 /// points with elevation: days of driving recorded once a second.
-const MAX_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Largest number of XML nodes accepted.
 const MAX_NODES: u32 = 4_000_000;
 /// Names longer than this are cut. They are shown in lists, not stored as documents.
 pub(crate) const MAX_NAME_CHARS: usize = 120;
-/// How a zip archive starts. A KMZ file is one.
-const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
-
-impl DrawnFile {
-    /// Reads a route file of any kind this crate knows, told apart by its root element: GPX
-    /// or KML.
-    ///
-    /// # Errors
-    /// Those of [`DrawnFile::from_gpx`] and [`DrawnFile::from_kml`],
-    /// [`RouteError::Compressed`] for a KMZ archive, and [`RouteError::UnknownFormat`] for
-    /// XML that is neither.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, RouteError> {
-        with_document(bytes, |document| {
-            let root = document.root_element();
-            match root.tag_name().name() {
-                "gpx" => gpx::read(root),
-                "kml" => kml::read(root),
-                _ => Err(RouteError::UnknownFormat),
-            }
-        })
-    }
-}
-
 /// Parses the bytes within the limits and hands the document to `read`.
 pub(crate) fn with_document<T>(
     bytes: &[u8],
     read: impl FnOnce(&Document<'_>) -> Result<T, RouteError>,
 ) -> Result<T, RouteError> {
-    if bytes.len() > MAX_BYTES {
-        return Err(RouteError::TooLarge {
-            size: bytes.len(),
-            limit: MAX_BYTES,
-        });
-    }
-    if bytes.starts_with(ZIP_MAGIC) {
-        return Err(RouteError::Compressed);
-    }
+    check_size(bytes)?;
     let text = std::str::from_utf8(bytes).map_err(RouteError::NotText)?;
     let options = ParsingOptions {
         allow_dtd: false,
@@ -62,6 +31,16 @@ pub(crate) fn with_document<T>(
     let document = Document::parse_with_options(text, options)
         .map_err(|error| RouteError::Xml(Box::new(error)))?;
     read(&document)
+}
+
+pub(crate) fn check_size(bytes: &[u8]) -> Result<(), RouteError> {
+    if bytes.len() > MAX_BYTES {
+        return Err(RouteError::TooLarge {
+            size: bytes.len(),
+            limit: MAX_BYTES,
+        });
+    }
+    Ok(())
 }
 
 /// Adds the line when it has something to follow. A line with a single place is not an error
@@ -106,11 +85,22 @@ impl LocalName for Node<'_, '_> {
     }
 }
 
+/// The text of the first child called `element`, cleaned for a list.
+pub(crate) fn text_of(node: Node<'_, '_>, element: &str) -> Option<String> {
+    clean_name(
+        elements(node)
+            .find(|child| child.has_tag_name_local(element))?
+            .text()?,
+    )
+}
+
 pub(crate) fn name_of(node: Node<'_, '_>) -> Option<String> {
-    let text = elements(node)
-        .find(|child| child.has_tag_name_local("name"))?
-        .text()?
-        .trim();
+    text_of(node, "name")
+}
+
+/// A name fit for a list: trimmed, without control characters, bounded.
+pub(crate) fn clean_name(text: &str) -> Option<String> {
+    let text = text.trim();
     if text.is_empty() {
         return None;
     }
@@ -120,38 +110,4 @@ pub(crate) fn name_of(node: Node<'_, '_>) -> Option<String> {
             .take(MAX_NAME_CHARS)
             .collect(),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const LINE: &str =
-        "<trk><trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"1\"/></trkseg></trk>";
-
-    #[test]
-    fn tells_the_formats_apart_by_the_root_element() {
-        let gpx = format!("<gpx>{LINE}</gpx>");
-        assert_eq!(
-            DrawnFile::from_bytes(gpx.as_bytes()).unwrap().lines.len(),
-            1
-        );
-        let kml = "<kml><Placemark><LineString><coordinates>0,0 1,0</coordinates></LineString></Placemark></kml>";
-        assert_eq!(
-            DrawnFile::from_bytes(kml.as_bytes()).unwrap().lines.len(),
-            1
-        );
-    }
-
-    #[test]
-    fn other_xml_and_archives_get_their_own_errors() {
-        assert!(matches!(
-            DrawnFile::from_bytes(b"<html/>"),
-            Err(RouteError::UnknownFormat)
-        ));
-        assert!(matches!(
-            DrawnFile::from_bytes(b"PK\x03\x04rest of a kmz"),
-            Err(RouteError::Compressed)
-        ));
-    }
 }

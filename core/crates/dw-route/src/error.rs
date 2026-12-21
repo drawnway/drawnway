@@ -10,9 +10,13 @@ pub enum RouteError {
     TooLarge { size: usize, limit: usize },
     #[error("file is not valid UTF-8 text")]
     NotText(#[source] std::str::Utf8Error),
-    #[error("file is a compressed archive, such as KMZ")]
+    #[error("archive holds no KML document")]
     Compressed,
-    #[error("file is XML but neither GPX nor KML")]
+    #[error("archive cannot be read")]
+    Archive(#[source] Box<dyn StdError + Send + Sync>),
+    #[error("file is not well-formed JSON")]
+    Json(#[source] Box<dyn StdError + Send + Sync>),
+    #[error("file is in no route format this app reads")]
     UnknownFormat,
     #[error("file is not well-formed XML")]
     Xml(#[source] Box<dyn StdError + Send + Sync>),

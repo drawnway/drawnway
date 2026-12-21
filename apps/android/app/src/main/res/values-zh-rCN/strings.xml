@@ -35,6 +35,8 @@
     <string name="location_blocked">Drawnway 的位置访问权限已被禁止。请在应用权限中允许访问精确位置以进行导航。</string>
     <string name="open_location_settings">位置设置</string>
     <string name="open_app_settings">应用设置</string>
+    <string name="error_library">无法更改已保存的路线，请重试。</string>
+    <string name="error_route_not_kept">此路线现在可以行驶，但无法保存到应用中。</string>
     <string name="error_generic">出了点问题，请重试。</string>
     <string name="error_navigation_start">无法启动导航，请重试。</string>
     <string name="navigation_channel">导航</string>

@@ -253,7 +253,10 @@ private fun statusText(state: UiState): String? {
             Problem.FileTooLong -> R.string.error_file_too_long
             Problem.NoLocation -> R.string.error_no_gps_permission
             Problem.NoGps -> R.string.error_no_gps
+            Problem.LocationOff -> R.string.location_disabled
             Problem.NavigationStart -> R.string.error_navigation_start
+            Problem.Library -> R.string.error_library
+            Problem.RouteNotKept -> R.string.error_route_not_kept
             Problem.Other -> R.string.error_generic
             null -> if (state.voiceMissing) R.string.speech_unavailable else null
         }

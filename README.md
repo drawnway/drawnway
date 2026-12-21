@@ -63,8 +63,7 @@ notifications, the next turn appears there with a button to stop navigation.
 Settings let you pick the language and the vehicle shown on
 the map (car, SUV, motorcycle or arrow, in six colors).
 
-Not there yet: a route library, KML import, search and calculated
-routes, offline maps.
+Not there yet: search, calculated routes and offline maps.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).

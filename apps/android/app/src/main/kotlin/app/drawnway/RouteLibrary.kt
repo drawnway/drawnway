@@ -18,23 +18,42 @@ private const val ID_BYTES = 16
 private const val ID_CHARS = ID_BYTES * 2
 private const val HEX = "0123456789abcdef"
 private const val FIELDS = 5
+
+/** One writer at a time in this process, whichever object asks. */
+private val CHANGES = Any()
 private const val MAX_NAME_CHARS = 120
 
 /**
  * The routes the user imported, kept as the original files in the app's private storage with a
  * small index next to them. A route is identified by its content, so importing the same file
  * twice keeps one entry. Every call reads or writes files: call it off the main thread.
+ *
+ * Changes take one lock for the whole process, so a library object that outlives its owner
+ * cannot write an old index over the change of the next one.
  */
 internal class RouteLibrary(
     private val folder: File,
 ) {
-    /** Newest first. An unreadable index shows as an empty library, never a crash. */
+    /**
+     * Newest first. An unreadable index shows as an empty library, never a crash. Files the
+     * index does not name are removed: a copy whose entry was never written, or one that a
+     * delete left behind, must not stay on the device where nobody can see it.
+     */
     fun list(): List<SavedRoute> =
-        try {
-            readIndex()
-        } catch (_: IOException) {
-            emptyList()
+        synchronized(CHANGES) {
+            try {
+                readIndex().also(::sweep)
+            } catch (_: IOException) {
+                emptyList()
+            }
         }
+
+    private fun sweep(routes: List<SavedRoute>) {
+        val named = routes.mapTo(HashSet()) { it.id }
+        folder
+            .listFiles { file -> file.name != INDEX && file.name !in named }
+            ?.forEach { it.delete() }
+    }
 
     /**
      * What every change starts from. It throws when the index cannot be read, so a change never
@@ -57,15 +76,18 @@ internal class RouteLibrary(
         bytes: ByteArray,
         route: LoadedRoute,
         nowMillis: Long,
-    ): List<SavedRoute> {
-        if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no route folder")
-        val id = idOf(bytes)
-        val current = readIndex()
-        val known = current.firstOrNull { it.id == id }
-        if (known == null) File(folder, id).writeAtomically(bytes)
-        val entry = SavedRoute(id, known?.name ?: route.name, route.lengthMeters, route.turns, nowMillis)
-        return write(listOf(entry) + current.filterNot { it.id == id })
-    }
+    ): List<SavedRoute> =
+        synchronized(CHANGES) {
+            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no route folder")
+            val id = idOf(bytes)
+            val current = readIndex()
+            val known = current.firstOrNull { it.id == id }
+            if (known == null) File(folder, id).writeAtomically(bytes)
+            // The name of a known entry is the user's, also when they cleared it.
+            val name = if (known == null) route.name else known.name
+            val entry = SavedRoute(id, name, route.lengthMeters, route.turns, nowMillis)
+            write(listOf(entry) + current.filterNot { it.id == id })
+        }
 
     /** The original file, or null when it is gone. */
     fun bytes(id: String): ByteArray? {
@@ -81,17 +103,21 @@ internal class RouteLibrary(
     fun rename(
         id: String,
         name: String,
-    ): List<SavedRoute> {
-        val clean = cleanName(name)
-        return write(readIndex().map { if (it.id == id) it.copy(name = clean) else it })
-    }
+    ): List<SavedRoute> =
+        synchronized(CHANGES) {
+            val clean = cleanName(name)
+            write(readIndex().map { if (it.id == id) it.copy(name = clean) else it })
+        }
 
     @Throws(IOException::class)
-    fun delete(id: String): List<SavedRoute> {
-        val remaining = write(readIndex().filterNot { it.id == id })
-        fileOf(id)?.delete()
-        return remaining
-    }
+    fun delete(id: String): List<SavedRoute> =
+        synchronized(CHANGES) {
+            // The file goes first. If it cannot go, the entry stays and the delete can be tried
+            // again. If the index write fails after it, the entry has no file and is not listed.
+            val file = fileOf(id)
+            if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
+            write(readIndex().filterNot { it.id == id })
+        }
 
     /** Ids are hex digests, which also keeps a made-up id from naming a path outside the folder. */
     private fun fileOf(id: String): File? =

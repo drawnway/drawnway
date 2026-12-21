@@ -18,7 +18,14 @@ enum class Problem {
     FileTooLong,
     NoLocation,
     NoGps,
+    LocationOff,
     NavigationStart,
+
+    /** A change to the saved routes failed. It goes away when one works. */
+    Library,
+
+    /** The opened route can be driven, but no copy of it was saved. */
+    RouteNotKept,
     Other,
 }
 
@@ -59,6 +66,8 @@ data class UiState(
 internal sealed interface RouteLoad {
     data class Loaded(
         val route: LoadedRoute,
+        /** False when the route can be driven but no copy of it could be saved. */
+        val kept: Boolean = true,
     ) : RouteLoad
 
     /** The file could not be read, or the core found no line to follow in it. */
@@ -73,7 +82,7 @@ internal sealed interface RouteLoad {
 /** The state after a file was opened. A failed open keeps the route that was loaded before. */
 internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
     when (load) {
-        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = null)
+        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = Problem.RouteNotKept.takeUnless { load.kept })
         is RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = load.problem)
         RouteLoad.Unavailable -> copy(phase = phaseWithoutLoad(), problem = Problem.Other)
     }

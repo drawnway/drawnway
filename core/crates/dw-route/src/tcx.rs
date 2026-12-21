@@ -3,7 +3,7 @@
 use dw_geo::LatLng;
 use roxmltree::Node;
 
-use crate::xml::{LocalName, elements, push_line, text_of};
+use crate::xml::{LocalName, elements, own_text, push_line, text_of};
 use crate::{DrawnFile, NamedPoint, RouteError};
 
 /// Reads every course and every activity as one line, joining its laps and tracks in order.
@@ -74,8 +74,7 @@ fn position(place: Node<'_, '_>, index: usize) -> Result<LatLng, RouteError> {
     let degrees = |element: &'static str, limit: f64| {
         elements(place)
             .find(|child| child.has_tag_name_local(element))
-            .and_then(|child| child.text())
-            .and_then(|text| text.trim().parse::<f64>().ok())
+            .and_then(|child| own_text(child).trim().parse::<f64>().ok())
             .filter(|value| value.abs() <= limit)
             .ok_or(RouteError::BadPoint {
                 index,
@@ -169,5 +168,16 @@ mod tests {
         let file = DrawnFile::from_bytes(document(&body).as_bytes()).unwrap();
         assert_eq!(file.lines.len(), 1);
         assert_eq!(file.lines[0].line.points().len(), 2);
+    }
+
+    #[test]
+    fn a_comment_inside_a_coordinate_does_not_cut_it() {
+        let tcx = "<TrainingCenterDatabase><Courses><Course><Track>\
+            <Trackpoint><Position><LatitudeDegrees>1<!-- n -->0</LatitudeDegrees><LongitudeDegrees><!-- n -->2</LongitudeDegrees></Position></Trackpoint>\
+            <Trackpoint><Position><LatitudeDegrees>11</LatitudeDegrees><LongitudeDegrees>2</LongitudeDegrees></Position></Trackpoint>\
+            </Track></Course></Courses></TrainingCenterDatabase>";
+        let file = DrawnFile::from_bytes(tcx.as_bytes()).unwrap();
+        let first = file.lines[0].line.points()[0];
+        assert!((first.lat() - 10.0).abs() < 1e-9 && (first.lng() - 2.0).abs() < 1e-9);
     }
 }

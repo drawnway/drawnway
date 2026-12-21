@@ -3,7 +3,7 @@
 use dw_geo::LatLng;
 use roxmltree::Node;
 
-use crate::xml::{self, LocalName, elements, name_of, push_line};
+use crate::xml::{self, LocalName, elements, name_of, own_text, push_line};
 use crate::{DrawnFile, NamedPoint, RouteError};
 
 impl DrawnFile {
@@ -78,20 +78,17 @@ fn tuples(
 ) -> Result<Vec<LatLng>, RouteError> {
     let mut positions = Vec::new();
     for holder in elements(geometry).filter(|child| child.has_tag_name_local(element)) {
-        // Comments and CDATA split the text into several nodes. A comment has text of its own,
-        // which is not part of the line.
-        let texts = holder.children().filter(Node::is_text);
-        for text in texts.filter_map(|child| child.text()) {
-            if separator == ' ' {
-                if !text.trim().is_empty() {
-                    *point_index += 1;
-                    positions.push(position(text.split_whitespace(), *point_index)?);
-                }
-            } else {
-                for tuple in text.split_whitespace() {
-                    *point_index += 1;
-                    positions.push(position(tuple.split(separator), *point_index)?);
-                }
+        // In one piece first: a comment in the middle of a number must not cut it in two.
+        let text = own_text(holder);
+        if separator == ' ' {
+            if !text.trim().is_empty() {
+                *point_index += 1;
+                positions.push(position(text.split_whitespace(), *point_index)?);
+            }
+        } else {
+            for tuple in text.split_whitespace() {
+                *point_index += 1;
+                positions.push(position(tuple.split(separator), *point_index)?);
             }
         }
     }
@@ -210,6 +207,28 @@ mod tests {
         let kml = "<kml><Placemark><LineString><coordinates><!-- day 1 -->0,0 <!-- 5,5 --> 1,0</coordinates></LineString></Placemark></kml>";
         let file = DrawnFile::from_kml(kml.as_bytes()).unwrap();
         assert_eq!(file.lines[0].line.points().len(), 2);
+    }
+
+    #[test]
+    fn a_comment_inside_a_value_does_not_cut_it() {
+        let kml = "<kml><Placemark><name><!-- draft -->Coast<!-- x --> road</name><LineString><coordinates>0,0 1,<!-- note -->5</coordinates></LineString></Placemark></kml>";
+        let file = DrawnFile::from_kml(kml.as_bytes()).unwrap();
+        assert_eq!(file.lines[0].name.as_deref(), Some("Coast road"));
+        let last = file.lines[0].line.points()[1];
+        assert!((last.lat() - 5.0).abs() < 1e-9 && (last.lng() - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_line_with_more_points_than_any_route_is_refused_and_not_skipped() {
+        let mut coordinates = "0,0 ".repeat(2_000_001);
+        coordinates.push_str("1,0");
+        let kml = format!(
+            "<kml><Placemark><LineString><coordinates>{coordinates}</coordinates></LineString></Placemark><Placemark><LineString><coordinates>0,0 2,0</coordinates></LineString></Placemark></kml>"
+        );
+        assert!(matches!(
+            DrawnFile::from_kml(kml.as_bytes()),
+            Err(RouteError::Geometry(_))
+        ));
     }
 
     #[test]

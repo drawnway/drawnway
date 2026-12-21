@@ -36,6 +36,8 @@
     <string name="location_blocked">Location access is blocked for Drawnway. Allow precise location in the app permissions to navigate.</string>
     <string name="open_location_settings">Location settings</string>
     <string name="open_app_settings">App settings</string>
+    <string name="error_library">The saved routes could not be changed. Try again.</string>
+    <string name="error_route_not_kept">This route can be driven now, but it could not be saved in the app.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
     <string name="error_navigation_start">Could not start navigation. Try again.</string>
     <string name="navigation_channel">Navigation</string>

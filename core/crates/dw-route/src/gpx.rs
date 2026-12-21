@@ -1,21 +1,10 @@
-//! GPX 1.0 and 1.1 reader. Files are untrusted: size, node count and every number are checked,
-//! and document type definitions are refused, so entities cannot be expanded.
+//! GPX 1.0 and 1.1 reader.
 
-use dw_geo::{LatLng, Polyline};
-use roxmltree::{Document, Node, ParsingOptions};
+use dw_geo::LatLng;
+use roxmltree::Node;
 
-use crate::{DrawnFile, DrawnLine, NamedPoint, RouteError};
-
-/// Longest line accepted, two and a half times around the Earth.
-const MAX_LINE_KM: u32 = 100_000;
-/// Largest file accepted. Reading takes about six times the file size in memory at its peak
-/// (245 MB measured for 32 MiB), which a phone may not give. 16 MiB still holds some 270,000
-/// points with elevation: days of driving recorded once a second.
-const MAX_BYTES: usize = 16 * 1024 * 1024;
-/// Largest number of XML nodes accepted.
-const MAX_NODES: u32 = 4_000_000;
-/// Names longer than this are cut. They are shown in lists, not stored as documents.
-const MAX_NAME_CHARS: usize = 120;
+use crate::xml::{self, LocalName, elements, name_of, push_line};
+use crate::{DrawnFile, NamedPoint, RouteError};
 
 impl DrawnFile {
     /// Reads the tracks, routes and waypoints of a GPX file. Each track and each route becomes
@@ -27,101 +16,55 @@ impl DrawnFile {
     /// cannot be read, [`RouteError::BadPoint`] for a point without valid coordinates, and
     /// [`RouteError::NoLine`] when nothing navigable is left.
     pub fn from_gpx(bytes: &[u8]) -> Result<Self, RouteError> {
-        if bytes.len() > MAX_BYTES {
-            return Err(RouteError::TooLarge {
-                size: bytes.len(),
-                limit: MAX_BYTES,
-            });
-        }
-        let text = std::str::from_utf8(bytes).map_err(RouteError::NotText)?;
-        let options = ParsingOptions {
-            allow_dtd: false,
-            nodes_limit: MAX_NODES,
-            ..ParsingOptions::default()
-        };
-        let document = Document::parse_with_options(text, options)
-            .map_err(|error| RouteError::Xml(Box::new(error)))?;
-
-        let mut point_index = 0;
-        let mut lines = Vec::new();
-        let mut waypoints = Vec::new();
-        for node in elements(document.root_element()) {
-            match node.tag_name().name() {
-                "trk" => {
-                    let points = elements(node)
-                        .filter(|child| child.has_tag_name_local("trkseg"))
-                        .flat_map(elements)
-                        .filter(|child| child.has_tag_name_local("trkpt"));
-                    push_line(&mut lines, node, points, &mut point_index)?;
-                }
-                "rte" => {
-                    let points = elements(node).filter(|child| child.has_tag_name_local("rtept"));
-                    push_line(&mut lines, node, points, &mut point_index)?;
-                }
-                "wpt" => {
-                    point_index += 1;
-                    waypoints.push(NamedPoint {
-                        name: name_of(node),
-                        position: position(node, point_index)?,
-                    });
-                }
-                _ => {}
-            }
-        }
-        if lines.is_empty() {
-            return Err(RouteError::NoLine);
-        }
-        Ok(Self { lines, waypoints })
+        xml::with_document(bytes, |document| read(document.root_element()))
     }
 }
 
-fn push_line<'a, 'input: 'a>(
-    lines: &mut Vec<DrawnLine>,
-    parent: Node<'a, 'input>,
+pub(crate) fn read(root: Node<'_, '_>) -> Result<DrawnFile, RouteError> {
+    let mut point_index = 0;
+    let mut lines = Vec::new();
+    let mut waypoints = Vec::new();
+    for node in elements(root) {
+        match node.tag_name().name() {
+            "trk" => {
+                let points = elements(node)
+                    .filter(|child| child.has_tag_name_local("trkseg"))
+                    .flat_map(elements)
+                    .filter(|child| child.has_tag_name_local("trkpt"));
+                let positions = positions(points, &mut point_index)?;
+                push_line(&mut lines, name_of(node), positions)?;
+            }
+            "rte" => {
+                let points = elements(node).filter(|child| child.has_tag_name_local("rtept"));
+                let positions = positions(points, &mut point_index)?;
+                push_line(&mut lines, name_of(node), positions)?;
+            }
+            "wpt" => {
+                point_index += 1;
+                waypoints.push(NamedPoint {
+                    name: name_of(node),
+                    position: position(node, point_index)?,
+                });
+            }
+            _ => {}
+        }
+    }
+    if lines.is_empty() {
+        return Err(RouteError::NoLine);
+    }
+    Ok(DrawnFile { lines, waypoints })
+}
+
+fn positions<'a, 'input: 'a>(
     points: impl Iterator<Item = Node<'a, 'input>>,
     point_index: &mut usize,
-) -> Result<(), RouteError> {
-    let positions = points
+) -> Result<Vec<LatLng>, RouteError> {
+    points
         .map(|point| {
             *point_index += 1;
             position(point, *point_index)
         })
-        .collect::<Result<Vec<LatLng>, RouteError>>()?;
-    // A line with a single place is not an error in the file, only nothing to follow.
-    if let Ok(line) = Polyline::new(positions) {
-        check_length(&line)?;
-        lines.push(DrawnLine {
-            name: name_of(parent),
-            line,
-        });
-    }
-    Ok(())
-}
-
-/// Refuses a line no vehicle could drive. Everything done with a line afterwards costs time in
-/// proportion to its length, so an absurd one must not get that far.
-pub(crate) fn check_length(line: &Polyline) -> Result<(), RouteError> {
-    if line.length().get() > f64::from(MAX_LINE_KM) * 1_000.0 {
-        return Err(RouteError::TooLong {
-            limit_km: MAX_LINE_KM,
-        });
-    }
-    Ok(())
-}
-
-fn elements<'a, 'input: 'a>(node: Node<'a, 'input>) -> impl Iterator<Item = Node<'a, 'input>> {
-    node.children().filter(Node::is_element)
-}
-
-trait LocalName {
-    fn has_tag_name_local(&self, name: &str) -> bool;
-}
-
-impl LocalName for Node<'_, '_> {
-    /// GPX 1.0 and 1.1 use different namespaces, and some writers use none.
-    fn has_tag_name_local(&self, name: &str) -> bool {
-        self.tag_name().name() == name
-    }
+        .collect()
 }
 
 fn position(node: Node<'_, '_>, index: usize) -> Result<LatLng, RouteError> {
@@ -143,25 +86,10 @@ fn coordinate(
         .ok_or(RouteError::BadPoint { index, attribute })
 }
 
-fn name_of(node: Node<'_, '_>) -> Option<String> {
-    let text = elements(node)
-        .find(|child| child.has_tag_name_local("name"))?
-        .text()?
-        .trim();
-    if text.is_empty() {
-        return None;
-    }
-    Some(
-        text.chars()
-            .filter(|c| !c.is_control())
-            .take(MAX_NAME_CHARS)
-            .collect(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::xml::MAX_NAME_CHARS;
     use proptest::prelude::*;
 
     const TRACK: &str = r#"<?xml version="1.0" encoding="UTF-8"?>

@@ -33,8 +33,10 @@ pub enum CoreError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RouteFileProblem {
     TooLarge,
-    /// Not text, or not XML a GPX reader understands.
-    NotGpx,
+    /// Broken, or in no route format the core reads.
+    NotRouteFile,
+    /// A compressed archive with no KML document inside.
+    Compressed,
     /// A point without a usable latitude or longitude.
     BadPoint,
     /// No track or route with at least two different points.
@@ -48,8 +50,15 @@ pub enum RouteFileProblem {
 impl From<RouteError> for CoreError {
     fn from(error: RouteError) -> Self {
         let problem = match error {
-            RouteError::TooLarge { .. } => RouteFileProblem::TooLarge,
-            RouteError::NotText(_) | RouteError::Xml(_) => RouteFileProblem::NotGpx,
+            RouteError::TooLarge { .. } | RouteError::TooComplex { .. } => {
+                RouteFileProblem::TooLarge
+            }
+            RouteError::NotText(_)
+            | RouteError::Xml(_)
+            | RouteError::Json(_)
+            | RouteError::Archive(_)
+            | RouteError::UnknownFormat => RouteFileProblem::NotRouteFile,
+            RouteError::Compressed => RouteFileProblem::Compressed,
             RouteError::BadPoint { .. } => RouteFileProblem::BadPoint,
             RouteError::NoLine => RouteFileProblem::NoLine,
             RouteError::TooLong { .. } => RouteFileProblem::TooLong,
@@ -241,14 +250,14 @@ impl Core {
         }))
     }
 
-    /// Reads a GPX file and keeps its first line as the route to follow. Parsing is the slow
+    /// Reads a route file (GPX, KML, KMZ, TCX, `GeoJSON` or ITN) and keeps its first line as the route to follow. Parsing is the slow
     /// part and runs before the core is locked, so position updates are never held up by it.
     /// Call it from a background thread.
     ///
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
-    pub fn load_gpx(&self, bytes: &[u8]) -> Result<RouteInfo, CoreError> {
-        let file = DrawnFile::from_gpx(bytes)?;
+    pub fn load_route(&self, bytes: &[u8]) -> Result<RouteInfo, CoreError> {
+        let file = DrawnFile::from_bytes(bytes)?;
         let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
         let maneuvers = infer_maneuvers(&drawn.line);
         let route = Route::new(drawn.line, maneuvers, SegmentTable::default())?;
@@ -471,7 +480,7 @@ mod tests {
         let core = Core::new("pt_BR").unwrap();
         assert!(matches!(core.start_trip(0), Err(CoreError::NoRoute)));
 
-        let info = core.load_gpx(&gpx()).unwrap();
+        let info = core.load_route(&gpx()).unwrap();
         assert_eq!(info.name.as_deref(), Some("Test drive"));
         assert!((info.length_m - 1_300.0).abs() < 1.0);
         assert_eq!(info.maneuver_count, 3);
@@ -539,14 +548,14 @@ mod tests {
     fn bad_input_is_an_error_or_is_ignored_and_never_a_panic() {
         let core = Core::new("xx").unwrap();
         assert!(matches!(
-            core.load_gpx(b"not a route"),
+            core.load_route(b"not a route"),
             Err(CoreError::BadRouteFile {
-                problem: RouteFileProblem::NotGpx,
+                problem: RouteFileProblem::NotRouteFile,
                 ..
             })
         ));
         assert!(matches!(
-            core.load_gpx(b"<gpx/>"),
+            core.load_route(b"<gpx/>"),
             Err(CoreError::BadRouteFile {
                 problem: RouteFileProblem::NoLine,
                 ..

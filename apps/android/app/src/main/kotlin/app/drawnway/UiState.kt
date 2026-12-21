@@ -2,13 +2,43 @@ package app.drawnway
 
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
+import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.Update
 
 /** Where the user is in the journey from picking a file to arriving. */
 enum class Phase { Idle, Loading, Ready, Driving, Arrived }
 
 /** What went wrong, for the one line of text the panel shows. */
-enum class Problem { BadFile, NoLocation, NavigationStart, Other }
+enum class Problem {
+    BadFile,
+    FileTooLarge,
+    FileCompressed,
+    FileWithoutLine,
+    FileBadPoint,
+    FileTooLong,
+    NoLocation,
+    NoGps,
+    LocationOff,
+    NavigationStart,
+
+    /** A change to the saved routes failed. It goes away when one works. */
+    Library,
+
+    /** The opened route can be driven, but no copy of it was saved. */
+    RouteNotKept,
+    Other,
+}
+
+/** What the core found wrong with a file, as the problem the panel names. */
+internal fun fileProblem(problem: RouteFileProblem?): Problem =
+    when (problem) {
+        RouteFileProblem.TOO_LARGE -> Problem.FileTooLarge
+        RouteFileProblem.COMPRESSED -> Problem.FileCompressed
+        RouteFileProblem.NO_LINE -> Problem.FileWithoutLine
+        RouteFileProblem.BAD_POINT -> Problem.FileBadPoint
+        RouteFileProblem.TOO_LONG -> Problem.FileTooLong
+        RouteFileProblem.NOT_ROUTE_FILE, RouteFileProblem.UNUSABLE, null -> Problem.BadFile
+    }
 
 /** The route as the screen summarizes it, plus the line the map draws. */
 data class LoadedRoute(
@@ -27,6 +57,8 @@ data class UiState(
     val route: LoadedRoute? = null,
     val problem: Problem? = null,
     val voiceMissing: Boolean = false,
+    /** The routes kept in the app, newest first. */
+    val saved: List<SavedRoute> = emptyList(),
     val preferences: Preferences = Preferences(),
 )
 
@@ -34,10 +66,14 @@ data class UiState(
 internal sealed interface RouteLoad {
     data class Loaded(
         val route: LoadedRoute,
+        /** False when the route can be driven but no copy of it could be saved. */
+        val kept: Boolean = true,
     ) : RouteLoad
 
     /** The file could not be read, or the core found no line to follow in it. */
-    data object BadFile : RouteLoad
+    data class BadFile(
+        val problem: Problem = Problem.BadFile,
+    ) : RouteLoad
 
     /** The core never started, so no file can be read, whatever it holds. */
     data object Unavailable : RouteLoad
@@ -46,10 +82,21 @@ internal sealed interface RouteLoad {
 /** The state after a file was opened. A failed open keeps the route that was loaded before. */
 internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
     when (load) {
-        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = null)
-        RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = Problem.BadFile)
+        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = Problem.RouteNotKept.takeUnless { load.kept })
+        is RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = load.problem)
         RouteLoad.Unavailable -> copy(phase = phaseWithoutLoad(), problem = Problem.Other)
     }
+
+/** The state while a file is read, or null when a load or a trip is already under way. */
+internal fun UiState.loading(): UiState? =
+    if (phase == Phase.Loading || phase == Phase.Driving) null else copy(phase = Phase.Loading, problem = null)
+
+/** The route under the name its library entry has, when it has one. */
+internal fun LoadedRoute.named(entry: SavedRoute?): LoadedRoute = if (entry?.name == null) this else copy(name = entry.name)
+
+/** The state after the route was put away. A route being read or driven stays where it is. */
+internal fun UiState.withoutRoute(): UiState =
+    if (phase == Phase.Ready || phase == Phase.Arrived) copy(phase = Phase.Idle, route = null, problem = null) else this
 
 private fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle else Phase.Ready
 

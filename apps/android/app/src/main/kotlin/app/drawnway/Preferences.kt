@@ -81,6 +81,17 @@ class PreferenceStore(
         store.edit { putBoolean(KEY_NOTIFICATION_OFFER_HANDLED, true) }
     }
 
+    internal var locationDenial: LocationDenial
+        get() {
+            val saved = store.getString(KEY_LOCATION_DENIAL, null)
+            return LocationDenial.entries.firstOrNull { it.name == saved } ?: LocationDenial.None
+        }
+        set(value) {
+            store.edit {
+                if (value == LocationDenial.None) remove(KEY_LOCATION_DENIAL) else putString(KEY_LOCATION_DENIAL, value.name)
+            }
+        }
+
     fun write(preferences: Preferences) {
         store.edit {
             if (preferences.language == null) remove(KEY_LANGUAGE) else putString(KEY_LANGUAGE, preferences.language.tag)
@@ -90,6 +101,7 @@ class PreferenceStore(
     }
 
     private companion object {
+        const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
         const val KEY_LANGUAGE = "language"
         const val KEY_SHAPE = "vehicle_shape"
@@ -98,13 +110,13 @@ class PreferenceStore(
 }
 
 /**
- * Returns a context whose resources use the chosen language, and makes it the default locale
- * so numbers and the core follow it too. With no choice, the device language comes back.
+ * The configuration that puts the chosen language over the device's, or null to follow the
+ * device. It also makes that language the default locale, so numbers and the core follow it.
  */
-fun Context.withLanguage(language: AppLanguage?): Context {
-    val locales = language?.let { LocaleList.forLanguageTags(it.tag) } ?: Resources.getSystem().configuration.locales
-    Locale.setDefault(locales[0])
-    return withLocales(locales)
+fun languageOverride(language: AppLanguage?): Configuration? {
+    val chosen = language?.let { LocaleList.forLanguageTags(it.tag) }
+    Locale.setDefault((chosen ?: Resources.getSystem().configuration.locales)[0])
+    return chosen?.let { Configuration().apply { setLocales(it) } }
 }
 
 internal fun Context.withLocales(locales: LocaleList): Context =

@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.CoreEvent
+import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.Update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -40,15 +41,22 @@ class UiStateTest {
     }
 
     @Test
+    fun aRouteThatCouldNotBeSavedIsReadyAndSaysSo() {
+        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.Loaded(route, kept = false))
+        assertEquals(Phase.Ready, after.phase)
+        assertEquals(Problem.RouteNotKept, after.problem)
+    }
+
+    @Test
     fun aBadFileWithNoRouteGoesBackToIdle() {
-        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile)
+        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile())
         assertEquals(Phase.Idle, after.phase)
         assertEquals(Problem.BadFile, after.problem)
     }
 
     @Test
     fun aBadFileKeepsTheRouteThatWasLoaded() {
-        val after = UiState(phase = Phase.Loading, route = route).afterRouteLoad(RouteLoad.BadFile)
+        val after = UiState(phase = Phase.Loading, route = route).afterRouteLoad(RouteLoad.BadFile())
         assertEquals(Phase.Ready, after.phase)
         assertEquals(route, after.route)
     }
@@ -58,5 +66,51 @@ class UiStateTest {
         val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.Unavailable)
         assertEquals(Problem.Other, after.problem)
         assertEquals(Phase.Idle, after.phase)
+    }
+
+    @Test
+    fun everyFileProblemOfTheCoreHasItsOwnMessageOrTheGenericOne() {
+        assertEquals(Problem.FileTooLarge, fileProblem(RouteFileProblem.TOO_LARGE))
+        assertEquals(Problem.FileCompressed, fileProblem(RouteFileProblem.COMPRESSED))
+        assertEquals(Problem.FileWithoutLine, fileProblem(RouteFileProblem.NO_LINE))
+        assertEquals(Problem.FileBadPoint, fileProblem(RouteFileProblem.BAD_POINT))
+        assertEquals(Problem.FileTooLong, fileProblem(RouteFileProblem.TOO_LONG))
+        for (generic in listOf(RouteFileProblem.NOT_ROUTE_FILE, RouteFileProblem.UNUSABLE, null)) {
+            assertEquals(Problem.BadFile, fileProblem(generic))
+        }
+    }
+
+    @Test
+    fun aBadFileCarriesTheProblemTheCoreNamed() {
+        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile(Problem.FileCompressed))
+        assertEquals(Problem.FileCompressed, after.problem)
+    }
+
+    @Test
+    fun aSecondLoadOrALoadOverATripIsRefused() {
+        assertEquals(Phase.Loading, UiState(problem = Problem.BadFile).loading()?.phase)
+        assertNull(UiState(problem = Problem.BadFile).loading()?.problem)
+        assertNull(UiState(phase = Phase.Loading).loading())
+        assertNull(UiState(phase = Phase.Driving).loading())
+    }
+
+    @Test
+    fun aSavedRouteOpensUnderTheNameItHasInTheLibrary() {
+        val route = LoadedRoute(name = "In the file", lengthMeters = 10.0, turns = 0, line = emptyList())
+        val entry = SavedRoute("id", "Renamed", 10.0, 0, 1)
+        assertEquals("Renamed", route.named(entry).name)
+        assertEquals("In the file", route.named(entry.copy(name = null)).name)
+        assertEquals("In the file", route.named(null).name)
+    }
+
+    @Test
+    fun onlyARouteAtRestCanBePutAway() {
+        val route = LoadedRoute(name = null, lengthMeters = 10.0, turns = 0, line = emptyList())
+        for (phase in listOf(Phase.Ready, Phase.Arrived)) {
+            val after = UiState(phase = phase, route = route, problem = Problem.Other).withoutRoute()
+            assertEquals(UiState(), after)
+        }
+        val driving = UiState(phase = Phase.Driving, route = route)
+        assertEquals(driving, driving.withoutRoute())
     }
 }

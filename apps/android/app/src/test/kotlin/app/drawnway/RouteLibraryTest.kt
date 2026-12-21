@@ -1,0 +1,112 @@
+package app.drawnway
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+
+class RouteLibraryTest {
+    @get:Rule
+    val disk = TemporaryFolder()
+
+    private val folder get() = File(disk.root, "routes")
+    private val library get() = RouteLibrary(folder)
+
+    private fun route(name: String?) = LoadedRoute(name = name, lengthMeters = 1_200.5, turns = 3, line = emptyList())
+
+    @Test
+    fun anEmptyOrMissingFolderIsAnEmptyLibrary() {
+        assertEquals(emptyList<SavedRoute>(), library.list())
+    }
+
+    @Test
+    fun aRouteSurvivesANewLibraryOverTheSameFolderAndIsListedNewestFirst() {
+        library.add("first".toByteArray(), route("Loop"), nowMillis = 10)
+        library.add("second".toByteArray(), route(null), nowMillis = 20)
+        val saved = library.list()
+        assertEquals(listOf(null, "Loop"), saved.map { it.name })
+        assertEquals(1_200.5, saved[1].lengthMeters, 0.0)
+        assertEquals(3, saved[1].turns)
+        assertArrayEquals("first".toByteArray(), library.bytes(saved[1].id))
+    }
+
+    @Test
+    fun theSameFileImportedAgainIsOneEntryThatKeepsItsNewNameAndMovesToTheTop() {
+        val id = library.add("same".toByteArray(), route("Original"), nowMillis = 10).first().id
+        library.rename(id, "  Sunday\tdrive\n ")
+        library.add("other".toByteArray(), route("Other"), nowMillis = 20)
+        val saved = library.add("same".toByteArray(), route("Original"), nowMillis = 30)
+        assertEquals(listOf("Sundaydrive", "Other"), saved.map { it.name })
+    }
+
+    @Test
+    fun deletingRemovesTheEntryAndTheFile() {
+        val id = library.add("gone".toByteArray(), route("Gone"), nowMillis = 10).first().id
+        assertEquals(emptyList<SavedRoute>(), library.delete(id))
+        assertNull(library.bytes(id))
+        assertEquals(listOf("index.tsv"), folder.list()?.toList())
+    }
+
+    @Test
+    fun anIdThatIsNotADigestNeverReachesAFile() {
+        library.add("kept".toByteArray(), route("Kept"), nowMillis = 10)
+        File(disk.root, "secret").writeText("outside")
+        assertNull(library.bytes("../secret"))
+        assertNull(library.bytes("index.tsv"))
+    }
+
+    @Test
+    fun brokenIndexLinesAndEntriesWithoutAFileAreSkipped() {
+        val id = library.add("kept".toByteArray(), route("Kept"), nowMillis = 10).first().id
+        val tab = '\t'
+        val broken =
+            listOf(
+                "not a line",
+                listOf("0".repeat(32), "1.0", "1", "5", "No file").joinToString("$tab"),
+                listOf(id, "x", "1", "5", "Bad number").joinToString("$tab"),
+            )
+        File(folder, "index.tsv").appendText(broken.joinToString(separator = System.lineSeparator(), prefix = System.lineSeparator()))
+        assertEquals(listOf("Kept"), library.list().map { it.name })
+    }
+
+    @Test
+    fun aNameOfOnlySpacesClearsTheName() {
+        assertNull(cleanName(" \t "))
+        assertEquals(120, cleanName("a".repeat(500))?.length)
+    }
+
+    @Test
+    fun aClearedNameStaysClearedWhenTheSameFileIsImportedAgain() {
+        val id = library.add("same".toByteArray(), route("Original"), nowMillis = 10).first().id
+        library.rename(id, " ")
+        assertNull(library.add("same".toByteArray(), route("Original"), nowMillis = 20).single().name)
+    }
+
+    @Test
+    fun aFileTheIndexDoesNotNameIsRemovedFromTheDevice() {
+        val id = library.add("kept".toByteArray(), route("Kept"), nowMillis = 10).first().id
+        val orphan = File(folder, "0".repeat(id.length)).apply { writeText("left behind") }
+        val unfinished = File(folder, "$id.tmp").apply { writeText("half written") }
+        assertEquals(listOf("Kept"), library.list().map { it.name })
+        assertEquals(false, orphan.exists())
+        assertEquals(false, unfinished.exists())
+        assertArrayEquals("kept".toByteArray(), library.bytes(id))
+    }
+
+    @Test
+    fun aRouteWhoseFileCannotBeDeletedStaysInTheList() {
+        val id = library.add("stuck".toByteArray(), route("Stuck"), nowMillis = 10).first().id
+        folder.setWritable(false)
+        try {
+            assertThrows(IOException::class.java) { library.delete(id) }
+        } finally {
+            folder.setWritable(true)
+        }
+        assertEquals(listOf("Stuck"), library.list().map { it.name })
+    }
+}

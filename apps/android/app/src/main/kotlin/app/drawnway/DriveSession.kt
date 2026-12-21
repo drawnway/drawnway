@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.app.Application
+import android.content.ContentResolver
 import android.content.res.Resources
 import android.location.Location
 import android.net.Uri
@@ -26,11 +27,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.Locale
@@ -83,6 +86,9 @@ internal class DriveSession(
     private var spokenTag = Locale.getDefault().toLanguageTag()
 
     private val location = LocationSource(application)
+
+    /** The routes kept in the app. Its changes show up in [state]. */
+    val shelf = RouteShelf(RouteLibrary(File(application.filesDir, "routes")), scope, dispatchers.io, _state)
     private val speech = TripSpeech()
     private val speaker =
         Speaker(
@@ -107,7 +113,10 @@ internal class DriveSession(
             core = createCore(tag)
             coreReady = core != null
         }
+        shelf.load()
     }
+
+    fun isLocationEnabled(): Boolean = location.isEnabled()
 
     fun hasLocationPermission(): Boolean = location.hasPermission()
 
@@ -115,12 +124,20 @@ internal class DriveSession(
         if (state.value.phase == Phase.Arrived) speech.awaitIdle()
     }
 
-    fun openRoute(uri: Uri) {
-        _state.update { it.copy(phase = Phase.Loading, problem = null) }
+    /** Opens a picked file or a route of the library. A picked file that holds a route is kept. */
+    fun open(source: RouteSource) {
+        // One load at a time, and none over a trip: two quick taps must not race to be the route.
+        val before = _state.getAndUpdate { it.loading() ?: it }
+        if (before.loading() == null) return
         scope.launch(dispatchers.io) {
-            val load = loadRoute(uri)
+            val load = loadRoute(source)
             _state.update { it.afterRouteLoad(load) }
         }
+    }
+
+    /** Back to the list of routes. Only a route that is not being driven can be put away. */
+    fun closeRoute() {
+        _state.update { it.withoutRoute() }
     }
 
     fun startFailed(problem: Problem) {
@@ -141,7 +158,14 @@ internal class DriveSession(
                 onCore { location(coreFix, now) }
             }
         if (!listening) {
-            _state.update { it.copy(problem = Problem.NoLocation) }
+            // Both were checked before this, but either can change while the service starts.
+            val problem =
+                when {
+                    !location.hasPermission() -> Problem.NoLocation
+                    !location.isEnabled() -> Problem.LocationOff
+                    else -> Problem.NoGps
+                }
+            _state.update { it.copy(problem = problem) }
             return
         }
         synchronized(tripLock) {
@@ -153,20 +177,12 @@ internal class DriveSession(
     }
 
     fun stop() {
+        // Outside a trip only the prompt is stopped: the arrival screen stays, and so does a route
+        // opened while the last prompt of the previous trip is still playing.
         synchronized(tripLock) {
-            when (_state.value.phase) {
-                Phase.Driving -> {
-                    _state.update { it.copy(phase = Phase.Ready) }
-                    _drive.value = null
-                }
-
-                Phase.Arrived -> {
-                    // Stop the final prompt and keep the arrival screen.
-                }
-
-                else -> {
-                    return
-                }
+            if (_state.value.phase == Phase.Driving) {
+                _state.update { it.copy(phase = Phase.Ready) }
+                _drive.value = null
             }
         }
         location.stop()
@@ -274,31 +290,34 @@ internal class DriveSession(
         }
     }
 
-    private suspend fun loadRoute(uri: Uri): RouteLoad =
+    private suspend fun loadRoute(source: RouteSource): RouteLoad =
         try {
-            val bytes = readCapped(uri)
+            val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
+            val bytes = saved?.second ?: application.contentResolver.readCapped((source as RouteSource.Picked).uri)
             // The bindings pass the file to Rust without copying it, which needs a direct buffer.
             val buffer =
                 ByteBuffer.allocateDirect(bytes.size).apply {
                     put(bytes)
                     flip()
                 }
-            withContext(dispatchers.core) {
-                val ready = core
-                if (ready == null) {
-                    RouteLoad.Unavailable
-                } else {
-                    val loaded = ready.loadGpx(buffer)
-                    RouteLoad.Loaded(
+            val route =
+                withContext(dispatchers.core) {
+                    core?.loadRoute(buffer)?.let { loaded ->
                         LoadedRoute(
                             name = loaded.name,
                             lengthMeters = loaded.lengthM,
                             // The first and last maneuvers are the departure and the arrival.
                             turns = (loaded.maneuverCount.toInt() - 2).coerceAtLeast(0),
                             line = loaded.geometry,
-                        ),
-                    )
+                        )
+                    }
                 }
+            if (route == null) {
+                RouteLoad.Unavailable
+            } else {
+                // The name the user gave it in the library wins over the one inside the file.
+                val entry = saved?.first ?: shelf.keep(bytes, route)
+                RouteLoad.Loaded(route.named(entry), kept = entry != null)
             }
         } catch (e: CoreException) {
             rejected(e)
@@ -307,34 +326,6 @@ internal class DriveSession(
         } catch (e: SecurityException) {
             rejected(e)
         }
-
-    /**
-     * Only the class and the core's kind of problem are logged: the message of these can hold
-     * the file name or its content.
-     */
-    private fun rejected(cause: Exception): RouteLoad {
-        val problem = (cause as? CoreException.BadRouteFile)?.problem
-        Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
-        return RouteLoad.BadFile
-    }
-
-    private suspend fun readCapped(uri: Uri): ByteArray {
-        val resolver = application.contentResolver
-        val stream = resolver.openInputStream(uri) ?: throw IOException("no stream")
-        return stream.use { input ->
-            val out = ByteArrayOutputStream()
-            val chunk = ByteArray(READ_CHUNK_BYTES)
-            while (true) {
-                // Closing the session cancels the read at the next chunk.
-                currentCoroutineContext().ensureActive()
-                val read = input.read(chunk)
-                if (read < 0) break
-                out.write(chunk, 0, read)
-                if (out.size() > MAX_ROUTE_BYTES) throw IOException("file too large")
-            }
-            out.toByteArray()
-        }
-    }
 
     override fun close() {
         location.stop()
@@ -346,6 +337,46 @@ internal class DriveSession(
             speaker.close()
             (dispatchers.core as? AutoCloseable)?.close()
         }
+    }
+}
+
+/** Where a route comes from when it is opened. */
+internal sealed interface RouteSource {
+    data class Picked(
+        val uri: Uri,
+    ) : RouteSource
+
+    data class Saved(
+        val id: String,
+    ) : RouteSource
+}
+
+private class FileTooLargeException : IOException("file too large")
+
+/**
+ * Only the class and the core's kind of problem are logged: the message of these can hold
+ * the file name or its content.
+ */
+private fun rejected(cause: Exception): RouteLoad {
+    val problem = (cause as? CoreException.BadRouteFile)?.problem
+    Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
+    return RouteLoad.BadFile(if (cause is FileTooLargeException) Problem.FileTooLarge else fileProblem(problem))
+}
+
+private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
+    val stream = openInputStream(uri) ?: throw IOException("no stream")
+    return stream.use { input ->
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(READ_CHUNK_BYTES)
+        while (true) {
+            // Closing the session cancels the read at the next chunk.
+            currentCoroutineContext().ensureActive()
+            val read = input.read(chunk)
+            if (read < 0) break
+            out.write(chunk, 0, read)
+            if (out.size() > MAX_ROUTE_BYTES) throw FileTooLargeException()
+        }
+        out.toByteArray()
     }
 }
 

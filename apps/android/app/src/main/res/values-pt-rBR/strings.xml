@@ -35,6 +35,8 @@
     <string name="location_blocked">O acesso do Drawnway à localização está bloqueado. Para navegar, permita a localização precisa nas permissões do app.</string>
     <string name="open_location_settings">Configurações de localização</string>
     <string name="open_app_settings">Configurações do app</string>
+    <string name="error_library">Não foi possível alterar as rotas salvas. Tente de novo.</string>
+    <string name="error_route_not_kept">Esta rota pode ser dirigida agora, mas não foi possível salvá-la no app.</string>
     <string name="error_generic">Algo deu errado. Tente de novo.</string>
     <string name="error_navigation_start">Não foi possível iniciar a navegação. Tente de novo.</string>
     <string name="navigation_channel">Navegação</string>

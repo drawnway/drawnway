@@ -167,9 +167,14 @@ internal class DriveSession(
                 onCore { location(coreFix, now) }
             }
         if (!listening) {
-            // Permission and the location switch were checked before this, so what is left is a
-            // device with no GPS receiver.
-            _state.update { it.copy(problem = if (location.hasPermission()) Problem.NoGps else Problem.NoLocation) }
+            // Both were checked before this, but either can change while the service starts.
+            val problem =
+                when {
+                    !location.hasPermission() -> Problem.NoLocation
+                    !location.isEnabled() -> Problem.LocationOff
+                    else -> Problem.NoGps
+                }
+            _state.update { it.copy(problem = problem) }
             return
         }
         synchronized(tripLock) {
@@ -327,7 +332,8 @@ internal class DriveSession(
                 RouteLoad.Unavailable
             } else {
                 // The name the user gave it in the library wins over the one inside the file.
-                RouteLoad.Loaded(route.named(saved?.first ?: shelf.keep(bytes, route)))
+                val entry = saved?.first ?: shelf.keep(bytes, route)
+                RouteLoad.Loaded(route.named(entry), kept = entry != null)
             }
         } catch (e: CoreException) {
             rejected(e)

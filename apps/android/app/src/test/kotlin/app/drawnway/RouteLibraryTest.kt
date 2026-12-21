@@ -8,6 +8,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class RouteLibraryTest {
     @get:Rule
@@ -108,5 +109,35 @@ class RouteLibraryTest {
         assertEquals("route", shareName("///"))
         assertEquals("route", shareName(null))
         assertEquals(60, shareName("a".repeat(200)).length)
+    }
+
+    @Test
+    fun aClearedNameStaysClearedWhenTheSameFileIsImportedAgain() {
+        val id = library.add("same".toByteArray(), route("Original"), nowMillis = 10).first().id
+        library.rename(id, " ")
+        assertNull(library.add("same".toByteArray(), route("Original"), nowMillis = 20).single().name)
+    }
+
+    @Test
+    fun aFileTheIndexDoesNotNameIsRemovedFromTheDevice() {
+        val id = library.add("kept".toByteArray(), route("Kept"), nowMillis = 10).first().id
+        val orphan = File(folder, "0".repeat(id.length)).apply { writeText("left behind") }
+        val unfinished = File(folder, "$id.tmp").apply { writeText("half written") }
+        assertEquals(listOf("Kept"), library.list().map { it.name })
+        assertEquals(false, orphan.exists())
+        assertEquals(false, unfinished.exists())
+        assertArrayEquals("kept".toByteArray(), library.bytes(id))
+    }
+
+    @Test
+    fun aRouteWhoseFileCannotBeDeletedStaysInTheList() {
+        val id = library.add("stuck".toByteArray(), route("Stuck"), nowMillis = 10).first().id
+        folder.setWritable(false)
+        try {
+            assertThrows(IOException::class.java) { library.delete(id) }
+        } finally {
+            folder.setWritable(true)
+        }
+        assertEquals(listOf("Stuck"), library.list().map { it.name })
     }
 }

@@ -11,6 +11,7 @@ import java.io.File
 import java.io.IOException
 
 private const val TAG = "RouteShelf"
+private val LIBRARY_PROBLEMS = setOf(Problem.Library, Problem.NameTaken)
 
 /**
  * Runs the library's file work off the main thread and publishes the list after each change.
@@ -43,8 +44,8 @@ internal class RouteShelf(
         }
 
     /**
-     * Keeps a route and returns its entry. A route that cannot be kept can still be driven now,
-     * so this failure only goes to the log.
+     * Keeps a route and returns its entry, or null when it could not be kept. Such a route can
+     * still be driven now, and the caller tells the user it was not saved.
      */
     suspend fun keep(
         bytes: ByteArray,
@@ -87,12 +88,13 @@ internal class RouteShelf(
         scope.launch(files) {
             try {
                 val saved = library.work()
-                state.update { it.copy(saved = saved, problem = if (it.problem == Problem.NameTaken) null else it.problem) }
+                // A change that works takes away the message of the one that failed, and only it.
+                state.update { it.copy(saved = saved, problem = it.problem.takeUnless { shown -> shown in LIBRARY_PROBLEMS }) }
             } catch (_: NameTakenException) {
                 state.update { it.copy(problem = Problem.NameTaken) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route library could not be changed (${e.javaClass.simpleName})")
-                state.update { it.copy(problem = Problem.Other) }
+                state.update { it.copy(problem = Problem.Library) }
             }
         }
     }

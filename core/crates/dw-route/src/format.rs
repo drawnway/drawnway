@@ -10,6 +10,8 @@ use crate::{DrawnFile, RouteError, geojson, gpx, itn, kml, tcx};
 
 /// How a zip archive starts. A KMZ file is one.
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
+/// How an archive with nothing inside starts.
+const EMPTY_ZIP_MAGIC: &[u8] = b"PK\x05\x06";
 const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
 
 impl DrawnFile {
@@ -22,7 +24,7 @@ impl DrawnFile {
     /// broken JSON and [`RouteError::UnknownFormat`] for anything else.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, RouteError> {
         check_size(bytes)?;
-        if bytes.starts_with(ZIP_MAGIC) {
+        if bytes.starts_with(ZIP_MAGIC) || bytes.starts_with(EMPTY_ZIP_MAGIC) {
             return Self::from_kml(&kml_of_archive(bytes)?);
         }
         let text = bytes.strip_prefix(UTF8_BOM).unwrap_or(bytes);
@@ -224,6 +226,12 @@ mod tests {
         let no_kml = archive(&[("readme.txt", "hello")], CompressionMethod::Stored);
         assert!(matches!(
             DrawnFile::from_bytes(&no_kml),
+            Err(RouteError::Compressed)
+        ));
+        // An archive with no files at all starts differently from one with files.
+        let empty = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+        assert!(matches!(
+            DrawnFile::from_bytes(empty),
             Err(RouteError::Compressed)
         ));
         assert!(matches!(

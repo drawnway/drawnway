@@ -65,7 +65,7 @@ Bluetooth or the phone speaker), kilometers or miles, the language, and the vehi
 the map (car, SUV, motorcycle or arrow, in six colors). Saved routes can be renamed, driven in
 reverse, shared as a file and opened from another app.
 
-Not there yet: search and calculated routes, offline maps.
+Not there yet: search, calculated routes and offline maps.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).

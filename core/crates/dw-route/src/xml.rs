@@ -1,7 +1,7 @@
 //! What the XML route file readers share, and the limits every reader keeps. Files are untrusted: size, node count and every number
 //! are checked, and document type definitions are refused, so entities cannot be expanded.
 
-use dw_geo::{LatLng, Polyline};
+use dw_geo::{GeoError, LatLng, Polyline};
 use roxmltree::{Document, Node, ParsingOptions};
 
 use crate::{DrawnLine, RouteError};
@@ -50,11 +50,16 @@ pub(crate) fn push_line(
     name: Option<String>,
     positions: Vec<LatLng>,
 ) -> Result<(), RouteError> {
-    if let Ok(line) = Polyline::new(positions) {
-        check_length(&line)?;
-        lines.push(DrawnLine { name, line });
+    match Polyline::new(positions) {
+        Ok(line) => {
+            check_length(&line)?;
+            lines.push(DrawnLine { name, line });
+            Ok(())
+        }
+        Err(GeoError::TooFewPoints(_)) => Ok(()),
+        // Anything else is a real line this crate refuses, not a missing one.
+        Err(error) => Err(RouteError::Geometry(error)),
     }
-    Ok(())
 }
 
 /// Refuses a line no vehicle could drive. Everything done with a line afterwards costs time in
@@ -87,11 +92,17 @@ impl LocalName for Node<'_, '_> {
 
 /// The text of the first child called `element`, cleaned for a list.
 pub(crate) fn text_of(node: Node<'_, '_>, element: &str) -> Option<String> {
-    clean_name(
-        elements(node)
-            .find(|child| child.has_tag_name_local(element))?
-            .text()?,
-    )
+    let holder = elements(node).find(|child| child.has_tag_name_local(element))?;
+    clean_name(&own_text(holder))
+}
+
+/// The text directly inside an element, in one piece. A comment or a CDATA section splits it
+/// into several nodes, and a comment has text of its own that is not part of the value.
+pub(crate) fn own_text(node: Node<'_, '_>) -> String {
+    node.children()
+        .filter(Node::is_text)
+        .filter_map(|child| child.text())
+        .collect()
 }
 
 pub(crate) fn name_of(node: Node<'_, '_>) -> Option<String> {

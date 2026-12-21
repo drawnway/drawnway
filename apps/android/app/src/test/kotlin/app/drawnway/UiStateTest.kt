@@ -41,6 +41,13 @@ class UiStateTest {
     }
 
     @Test
+    fun aRouteThatCouldNotBeSavedIsReadyAndSaysSo() {
+        val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.Loaded(route, kept = false))
+        assertEquals(Phase.Ready, after.phase)
+        assertEquals(Problem.RouteNotKept, after.problem)
+    }
+
+    @Test
     fun aBadFileWithNoRouteGoesBackToIdle() {
         val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.BadFile())
         assertEquals(Phase.Idle, after.phase)

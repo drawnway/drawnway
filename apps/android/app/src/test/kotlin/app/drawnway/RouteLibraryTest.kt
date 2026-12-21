@@ -3,6 +3,7 @@ package app.drawnway
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -76,5 +77,36 @@ class RouteLibraryTest {
     fun aNameOfOnlySpacesClearsTheName() {
         assertNull(cleanName(" \t "))
         assertEquals(120, cleanName("a".repeat(500))?.length)
+    }
+
+    @Test
+    fun aSecondRouteWithANameAlreadyThereGetsANumber() {
+        library.add("one".toByteArray(), route("Loop"), nowMillis = 10)
+        library.add("two".toByteArray(), route("loop"), nowMillis = 20)
+        val saved = library.add("three".toByteArray(), route("Loop"), nowMillis = 30)
+        assertEquals(listOf("Loop (3)", "loop (2)", "Loop"), saved.map { it.name })
+    }
+
+    @Test
+    fun renamingToANameAnotherRouteHasIsRefusedAndChangesNothing() {
+        library.add("one".toByteArray(), route("Loop"), nowMillis = 10)
+        val id = library.add("two".toByteArray(), route("Other"), nowMillis = 20).first().id
+        assertThrows(NameTakenException::class.java) { library.rename(id, " LOOP ") }
+        assertEquals(listOf("Other", "Loop"), library.list().map { it.name })
+    }
+
+    @Test
+    fun aRouteCanKeepItsOwnNameOnRename() {
+        val id = library.add("one".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        assertEquals(listOf("loop"), library.rename(id, "loop").map { it.name })
+    }
+
+    @Test
+    fun aSharedFileIsNamedAfterTheRouteWithNothingAPathCouldUse() {
+        assertEquals("Sunday drive", shareName("  Sunday   drive "))
+        assertEquals("etc passwd", shareName("../etc/passwd"))
+        assertEquals("route", shareName("///"))
+        assertEquals("route", shareName(null))
+        assertEquals(60, shareName("a".repeat(200)).length)
     }
 }

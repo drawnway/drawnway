@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 
 private const val TAG = "RouteShelf"
@@ -60,15 +61,49 @@ internal class RouteShelf(
             }
         }
 
+    /**
+     * Writes a copy of a saved route into [folder] under a name another app recognizes, and
+     * returns it. Null when the route is gone or the copy cannot be written.
+     */
+    suspend fun export(
+        id: String,
+        folder: File,
+        extensionOf: (ByteArray) -> String,
+    ): File? =
+        withContext(files) {
+            val (entry, bytes) = open(id) ?: return@withContext null
+            try {
+                folder.mkdirs()
+                // One shared file at a time: the folder never grows.
+                folder.listFiles()?.forEach(File::delete)
+                File(folder, "${shareName(entry.name)}.${extensionOf(bytes)}").apply { writeBytes(bytes) }
+            } catch (e: IOException) {
+                Log.w(TAG, "The route could not be copied for sharing (${e.javaClass.simpleName})")
+                null
+            }
+        }
+
     private fun change(work: RouteLibrary.() -> List<SavedRoute>) {
         scope.launch(files) {
             try {
                 val saved = library.work()
-                state.update { it.copy(saved = saved) }
+                state.update { it.copy(saved = saved, problem = if (it.problem == Problem.NameTaken) null else it.problem) }
+            } catch (_: NameTakenException) {
+                state.update { it.copy(problem = Problem.NameTaken) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route library could not be changed (${e.javaClass.simpleName})")
                 state.update { it.copy(problem = Problem.Other) }
             }
         }
     }
+}
+
+private const val SHARE_NAME_MAX = 60
+private val SPACES = Regex(" +")
+
+/** A file name made of the route's name: letters, digits, spaces, dashes and underscores only. */
+internal fun shareName(name: String?): String {
+    val kept = name.orEmpty().map { if (it.isLetterOrDigit() || it in " -_") it else ' ' }.joinToString("")
+    val short = kept.trim().replace(SPACES, " ").take(SHARE_NAME_MAX)
+    return short.trim().ifEmpty { "route" }
 }

@@ -57,9 +57,7 @@ private enum class Pending { Rename, Delete }
 @Composable
 internal fun SavedRoutes(
     routes: List<SavedRoute>,
-    onOpen: (String) -> Unit,
-    onRename: (String, String) -> Unit,
-    onDelete: (String) -> Unit,
+    actions: LibraryActions,
     modifier: Modifier = Modifier,
 ) {
     // Saved by id, so a dialog survives a rotation and closes by itself when the route is gone.
@@ -83,9 +81,14 @@ internal fun SavedRoutes(
             items(routes, key = SavedRoute::id) { route ->
                 SavedRouteRow(
                     route = route,
-                    onOpen = { onOpen(route.id) },
-                    onRename = { ask(route.id, Pending.Rename) },
-                    onDelete = { ask(route.id, Pending.Delete) },
+                    onOpen = { actions.open(route.id) },
+                    menu =
+                        RowMenu(
+                            reverse = { actions.openReversed(route.id) },
+                            share = { actions.share(route.id) },
+                            rename = { ask(route.id, Pending.Rename) },
+                            delete = { ask(route.id, Pending.Delete) },
+                        ),
                 )
             }
         }
@@ -94,16 +97,16 @@ internal fun SavedRoutes(
     val target = routes.firstOrNull { it.id == pendingId } ?: return
     when (pending) {
         Pending.Rename -> {
-            RenameDialog(target.name.orEmpty(), onDismiss = dismiss) { name ->
+            NameDialog(stringResource(R.string.rename_route), target.name.orEmpty(), onDismiss = dismiss) { name ->
                 dismiss()
-                onRename(target.id, name)
+                actions.rename(target.id, name)
             }
         }
 
         Pending.Delete -> {
             DeleteDialog(target.name ?: stringResource(R.string.unnamed_route), onDismiss = dismiss) {
                 dismiss()
-                onDelete(target.id)
+                actions.delete(target.id)
             }
         }
 
@@ -111,12 +114,19 @@ internal fun SavedRoutes(
     }
 }
 
+/** What the menu of one row can do. */
+private class RowMenu(
+    val reverse: () -> Unit,
+    val share: () -> Unit,
+    val rename: () -> Unit,
+    val delete: () -> Unit,
+)
+
 @Composable
 private fun SavedRouteRow(
     route: SavedRoute,
     onOpen: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
+    menu: RowMenu,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -135,15 +145,14 @@ private fun SavedRouteRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        RouteMenu(route.name ?: stringResource(R.string.unnamed_route), onRename, onDelete)
+        RouteMenu(route.name ?: stringResource(R.string.unnamed_route), menu)
     }
 }
 
 @Composable
 private fun RouteMenu(
     routeName: String,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
+    menu: RowMenu,
 ) {
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.route_options, routeName)
@@ -159,26 +168,30 @@ private fun RouteMenu(
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.rename)) },
-                onClick = {
-                    open = false
-                    onRename()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete)) },
-                onClick = {
-                    open = false
-                    onDelete()
-                },
-            )
+            val items =
+                listOf(
+                    R.string.drive_reversed to menu.reverse,
+                    R.string.share to menu.share,
+                    R.string.rename to menu.rename,
+                    R.string.delete to menu.delete,
+                )
+            for ((label, action) in items) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        open = false
+                        action()
+                    },
+                )
+            }
         }
     }
 }
 
+/** Asks for one line of text, a name. */
 @Composable
-private fun RenameDialog(
+internal fun NameDialog(
+    title: String,
     current: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
@@ -190,7 +203,7 @@ private fun RenameDialog(
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename_route)) },
+        title = { Text(title) },
         text = {
             // Inside the dialog, so the field is on screen when it is asked to take the focus.
             LaunchedEffect(Unit) { focus.requestFocus() }

@@ -2,16 +2,25 @@ package app.drawnway.nav
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "Speaker"
+
+/** How long a dead engine is left alone before it is started again. */
+private const val RECONNECT_AFTER_MS = 15_000L
 
 /** A request that arrived before the speech engine was ready. */
 private data class Pending(
@@ -26,6 +35,9 @@ private enum class Decision { Reject, Wait, Play }
 /**
  * Plays one utterance at a time with the system speech engine and reports when each one ends.
  * It knows nothing about priorities or queues: the core decides what is said and when.
+ *
+ * The engine is a service of another app and can die or be updated in the middle of a trip. A
+ * prompt that finds it dead starts it again, so the voice comes back by itself.
  */
 class Speaker(
     context: Context,
@@ -45,10 +57,25 @@ class Speaker(
             .setAudioAttributes(attributes)
             .build()
 
+    private val appContext = context.applicationContext
     private val lock = Any()
     private var ready = false
     private var failed = false
     private var waiting: Pending? = null
+    private var connectedAtMs = 0L
+
+    /**
+     * Plays on the phone's own speaker even when the car is connected. Sound goes where the
+     * system sends it otherwise, which is the car over Bluetooth.
+     */
+    @Volatile
+    var onPhoneSpeaker = false
+
+    /** The utterance being written to [clip], to be played from there once it is whole. */
+    @Volatile
+    private var rendering: String? = null
+    private val clip = File(appContext.cacheDir, "prompt.wav")
+    private val player = AtomicReference<MediaPlayer?>(null)
 
     /** The utterance that holds audio focus now. Set and cleared from several threads. */
     private val playing = AtomicReference<String?>(null)
@@ -57,8 +84,14 @@ class Speaker(
     @Volatile
     private var engineTag: String? = null
 
-    private val engine: TextToSpeech =
-        TextToSpeech(context.applicationContext) { status ->
+    @Volatile
+    private var engine: TextToSpeech = connect()
+
+    private fun connect(): TextToSpeech {
+        connectedAtMs = SystemClock.elapsedRealtime()
+        // A new engine starts on its own default language.
+        engineTag = null
+        return TextToSpeech(appContext) { status ->
             // The listener goes in before anyone can speak, or the first utterance ends unheard.
             val started = status == TextToSpeech.SUCCESS && configure()
             synchronized(lock) {
@@ -72,6 +105,16 @@ class Speaker(
                 }
             }
         }
+    }
+
+    /** Starts a new engine in place of a dead one. Called with [lock] held. */
+    private fun reconnect() {
+        Log.i(TAG, "Starting the speech engine again")
+        failed = false
+        ready = false
+        engine.shutdown()
+        engine = connect()
+    }
 
     private fun configure(): Boolean {
         if (engine.setAudioAttributes(attributes) != TextToSpeech.SUCCESS) {
@@ -83,7 +126,9 @@ class Speaker(
                 object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String) = Unit
 
-                    override fun onDone(utteranceId: String) = finish(utteranceId, true)
+                    // A prompt written to a file is only half done: it still has to be played.
+                    override fun onDone(utteranceId: String) =
+                        if (utteranceId == rendering) playClip(utteranceId) else finish(utteranceId, true)
 
                     @Deprecated("Replaced by the overload with an error code, which calls this one.")
                     override fun onError(utteranceId: String) = finish(utteranceId, false)
@@ -130,6 +175,12 @@ class Speaker(
         val decision =
             synchronized(lock) {
                 when {
+                    failed && SystemClock.elapsedRealtime() - connectedAtMs >= RECONNECT_AFTER_MS -> {
+                        reconnect()
+                        waiting = Pending(id, text, languageTag)
+                        Decision.Wait
+                    }
+
                     failed -> {
                         Decision.Reject
                     }
@@ -173,9 +224,66 @@ class Speaker(
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             Log.i(TAG, "Audio focus was not granted, speaking without it")
         }
-        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance) != TextToSpeech.SUCCESS) {
+        val speaker = if (onPhoneSpeaker) phoneSpeaker() else null
+        val asked =
+            if (speaker == null) {
+                rendering = null
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance)
+            } else {
+                // The engine plays in its own process, where no output can be chosen. So it
+                // writes the prompt to a file and this app plays it on the speaker.
+                engine.stop()
+                rendering = utterance
+                engine.synthesizeToFile(text, Bundle(), clip, utterance)
+            }
+        if (asked != TextToSpeech.SUCCESS) {
+            // The engine is gone. The next prompt starts a new one.
+            synchronized(lock) { failed = true }
             release(utterance)
             onFinished(id, false)
+        }
+    }
+
+    /** The speaker of the phone, where this Android version lets a player be sent to it. */
+    private fun phoneSpeaker(): AudioDeviceInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    }
+
+    /** Plays the prompt the engine wrote to [clip], on the phone's speaker. */
+    private fun playClip(utterance: String) {
+        rendering = null
+        val speaker = phoneSpeaker()
+        // A stop or a newer prompt may have come while the engine was writing.
+        if (playing.get() != utterance || speaker == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            finish(utterance, false)
+            return
+        }
+        val clipPlayer = MediaPlayer()
+        player.getAndSet(clipPlayer)?.release()
+        val end = { succeeded: Boolean ->
+            if (player.compareAndSet(clipPlayer, null)) {
+                clipPlayer.release()
+                finish(utterance, succeeded)
+            }
+        }
+        try {
+            clipPlayer.setAudioAttributes(attributes)
+            clipPlayer.setDataSource(clip.path)
+            clipPlayer.setPreferredDevice(speaker)
+            clipPlayer.setOnCompletionListener { end(true) }
+            clipPlayer.setOnErrorListener { _, _, _ ->
+                end(false)
+                true
+            }
+            clipPlayer.prepare()
+            clipPlayer.start()
+        } catch (e: IOException) {
+            Log.w(TAG, "The prompt could not be played on the phone speaker (${e.javaClass.simpleName})")
+            end(false)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "The prompt could not be played on the phone speaker (${e.javaClass.simpleName})")
+            end(false)
         }
     }
 
@@ -196,6 +304,8 @@ class Speaker(
                 ready
             }
         if (started) engine.stop()
+        rendering = null
+        player.getAndSet(null)?.release()
         playing.get()?.let(::release)
     }
 
@@ -203,5 +313,6 @@ class Speaker(
         stop()
         engine.shutdown()
         audio.abandonAudioFocusRequest(focus)
+        clip.delete()
     }
 }

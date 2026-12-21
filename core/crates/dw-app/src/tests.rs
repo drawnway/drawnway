@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dw_geo::{Kph, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
-use dw_voice::{Locale, Verbosity};
+use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, Sign, step};
 
@@ -57,6 +57,7 @@ fn model(locale: Locale) -> Model {
     Model::new(Settings {
         locale: Some(locale),
         verbosity: Verbosity::Full,
+        units: Units::Metric,
     })
     .unwrap()
 }

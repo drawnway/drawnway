@@ -60,11 +60,12 @@ The Android app in [`apps/android`](apps/android) is a first, minimal shell arou
 it shows the map, opens a route file, draws the route, follows it with the device GPS and speaks
 the prompts with the system voice. Guidance continues with the screen off. If you allow
 notifications, the next turn appears there with a button to stop navigation.
-Settings let you pick the language and the vehicle shown on
-the map (car, SUV, motorcycle or arrow, in six colors).
+A side menu holds every choice: how much the voice says and where it plays (the car over
+Bluetooth or the phone speaker), kilometers or miles, the language, and the vehicle shown on
+the map (car, SUV, motorcycle or arrow, in six colors). Saved routes can be renamed, driven in
+reverse, shared as a file and opened from another app.
 
-Not there yet: a route library, KML import, search and calculated
-routes, offline maps.
+Not there yet: search and calculated routes, offline maps.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).

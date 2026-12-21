@@ -63,7 +63,9 @@ internal class RouteLibrary(
         val current = readIndex()
         val known = current.firstOrNull { it.id == id }
         if (known == null) File(folder, id).writeAtomically(bytes)
-        val entry = SavedRoute(id, known?.name ?: route.name, route.lengthMeters, route.turns, nowMillis)
+        // Two routes with one name cannot be told apart in the list, so a new one gets a number.
+        val name = if (known != null) known.name else uniqueName(route.name, current.mapNotNull { it.name })
+        val entry = SavedRoute(id, name, route.lengthMeters, route.turns, nowMillis)
         return write(listOf(entry) + current.filterNot { it.id == id })
     }
 
@@ -77,13 +79,16 @@ internal class RouteLibrary(
         }
     }
 
+    /** @throws NameTakenException when another route already has the name. */
     @Throws(IOException::class)
     fun rename(
         id: String,
         name: String,
     ): List<SavedRoute> {
         val clean = cleanName(name)
-        return write(readIndex().map { if (it.id == id) it.copy(name = clean) else it })
+        val current = readIndex()
+        if (clean != null && current.any { it.id != id && it.name.equals(clean, ignoreCase = true) }) throw NameTakenException()
+        return write(current.map { if (it.id == id) it.copy(name = clean) else it })
     }
 
     @Throws(IOException::class)
@@ -119,6 +124,20 @@ internal class RouteLibrary(
             SavedRoute(id, name.ifEmpty { null }, length, turns, added)
         }
     }
+}
+
+/** Another route already has the name asked for. */
+internal class NameTakenException : IOException("name taken")
+
+/** [name], or [name] with the first free number after it when a route in [taken] has it. */
+internal fun uniqueName(
+    name: String?,
+    taken: Collection<String>,
+): String? {
+    if (name == null) return null
+    val used = taken.mapTo(HashSet()) { it.lowercase() }
+    if (name.lowercase() !in used) return name
+    return generateSequence(2) { it + 1 }.map { "$name ($it)" }.first { it.lowercase() !in used }
 }
 
 /** A name fit for one line of the index and of the list: no control characters, bounded. */

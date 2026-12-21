@@ -31,6 +31,9 @@ internal val Navy = Color(0xFF0F1B2D)
 /** The color of the route line. No vehicle color is this green, so the two never blend. */
 internal val RouteGreen = Color(0xFF22C55E)
 
+/** The part of the route already driven. */
+internal val TraveledGray = Color(0xFF8B95A5)
+
 private val LightColors =
     lightColorScheme(
         primary = Color(0xFF15803D),

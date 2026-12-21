@@ -8,6 +8,12 @@ distance-kilometers = { $n ->
 }
 # $n is already formatted with the decimal separator of the locale, such as "1.5".
 distance-kilometers-decimal = { $n } kilometers
+distance-feet = { $n } feet
+distance-miles = { $n ->
+    [one] { $n } mile
+   *[other] { $n } miles
+}
+distance-miles-decimal = { $n } miles
 
 announce-ahead = in { $distance }, { $action }
 announce-ahead-onto = in { $distance }, { $action } onto { $street }

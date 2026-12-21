@@ -1,7 +1,7 @@
 use dw_geo::Meters;
 use dw_route::{Maneuver, ManeuverKind, Modifier};
 
-use crate::SpokenDistance;
+use crate::{SpokenDistance, Units};
 
 /// How much the app talks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -90,7 +90,12 @@ impl Prompt {
 
 /// The prompt for a maneuver, or nothing when it should not be spoken.
 #[must_use]
-pub fn maneuver_prompt(maneuver: &Maneuver, cue: Cue, verbosity: Verbosity) -> Option<Prompt> {
+pub fn maneuver_prompt(
+    maneuver: &Maneuver,
+    cue: Cue,
+    verbosity: Verbosity,
+    units: Units,
+) -> Option<Prompt> {
     let with_names = match verbosity {
         Verbosity::Full => true,
         Verbosity::Less => false,
@@ -98,7 +103,7 @@ pub fn maneuver_prompt(maneuver: &Maneuver, cue: Cue, verbosity: Verbosity) -> O
     };
     let distance = match cue {
         Cue::Far(_) if !with_names => return None,
-        Cue::Far(left) | Cue::Prepare(left) => Some(SpokenDistance::round(left)),
+        Cue::Far(left) | Cue::Prepare(left) => Some(SpokenDistance::round(left, units)),
         Cue::Now => None,
     };
     let action = action_for(maneuver)?;
@@ -184,7 +189,12 @@ mod tests {
             Some(Modifier::Left),
             Some("Main Street"),
         );
-        let prompt = maneuver_prompt(&turn, Cue::Prepare(Meters::new(289.0)), Verbosity::Full);
+        let prompt = maneuver_prompt(
+            &turn,
+            Cue::Prepare(Meters::new(289.0)),
+            Verbosity::Full,
+            Units::Metric,
+        );
         assert_eq!(
             prompt,
             Some(Prompt::Maneuver {
@@ -204,10 +214,15 @@ mod tests {
             Some("Main Street"),
         );
         assert_eq!(
-            maneuver_prompt(&turn, Cue::Far(Meters::new(1_000.0)), Verbosity::Less),
+            maneuver_prompt(
+                &turn,
+                Cue::Far(Meters::new(1_000.0)),
+                Verbosity::Less,
+                Units::Metric
+            ),
             None
         );
-        let now = maneuver_prompt(&turn, Cue::Now, Verbosity::Less);
+        let now = maneuver_prompt(&turn, Cue::Now, Verbosity::Less, Units::Metric);
         assert_eq!(
             now,
             Some(Prompt::Maneuver {
@@ -223,7 +238,10 @@ mod tests {
     fn quiet_modes_say_nothing_about_navigation() {
         let turn = maneuver(ManeuverKind::Turn, Some(Modifier::Left), None);
         for verbosity in [Verbosity::AlertsOnly, Verbosity::Mute] {
-            assert_eq!(maneuver_prompt(&turn, Cue::Now, verbosity), None);
+            assert_eq!(
+                maneuver_prompt(&turn, Cue::Now, verbosity, Units::Metric),
+                None
+            );
             assert_eq!(status_prompt(Status::OffRoute, verbosity), None);
         }
         assert_eq!(
@@ -235,11 +253,22 @@ mod tests {
     #[test]
     fn departures_and_the_moment_of_arrival_are_not_maneuver_prompts() {
         let depart = maneuver(ManeuverKind::Depart, None, None);
-        assert_eq!(maneuver_prompt(&depart, Cue::Now, Verbosity::Full), None);
-        let arrive = maneuver(ManeuverKind::Arrive, None, Some("Main Street"));
-        assert_eq!(maneuver_prompt(&arrive, Cue::Now, Verbosity::Full), None);
         assert_eq!(
-            maneuver_prompt(&arrive, Cue::Prepare(Meters::new(300.0)), Verbosity::Full),
+            maneuver_prompt(&depart, Cue::Now, Verbosity::Full, Units::Metric),
+            None
+        );
+        let arrive = maneuver(ManeuverKind::Arrive, None, Some("Main Street"));
+        assert_eq!(
+            maneuver_prompt(&arrive, Cue::Now, Verbosity::Full, Units::Metric),
+            None
+        );
+        assert_eq!(
+            maneuver_prompt(
+                &arrive,
+                Cue::Prepare(Meters::new(300.0)),
+                Verbosity::Full,
+                Units::Metric
+            ),
             Some(Prompt::Maneuver {
                 action: Action::Arrive,
                 distance: Some(SpokenDistance::Meters(300)),
@@ -253,10 +282,11 @@ mod tests {
         let fork = maneuver(ManeuverKind::Fork, Some(Modifier::SlightRight), None);
         let roundabout = maneuver(ManeuverKind::Roundabout { exit: 2 }, None, None);
         let unknown = maneuver(ManeuverKind::Roundabout { exit: 0 }, None, None);
-        let action = |m: &Maneuver| match maneuver_prompt(m, Cue::Now, Verbosity::Full) {
-            Some(Prompt::Maneuver { action, .. }) => Some(action),
-            _ => None,
-        };
+        let action =
+            |m: &Maneuver| match maneuver_prompt(m, Cue::Now, Verbosity::Full, Units::Metric) {
+                Some(Prompt::Maneuver { action, .. }) => Some(action),
+                _ => None,
+            };
         assert_eq!(action(&fork), Some(Action::KeepRight));
         assert_eq!(action(&roundabout), Some(Action::Roundabout { exit: 2 }));
         assert_eq!(action(&unknown), Some(Action::EnterRoundabout));

@@ -132,6 +132,21 @@ impl Catalog {
                 args.set("n", format!("{}{separator}{}", tenths / 10, tenths % 10));
                 "distance-kilometers-decimal"
             }
+            SpokenDistance::Feet(feet) => {
+                args.set("n", FluentValue::from(feet));
+                "distance-feet"
+            }
+            SpokenDistance::MileTenths(tenths) if tenths % 10 == 0 => {
+                args.set("n", FluentValue::from(tenths / 10));
+                "distance-miles"
+            }
+            SpokenDistance::MileTenths(tenths) => {
+                let separator = locale.decimal_separator();
+                args.set("n", format!("{}{separator}{}", tenths / 10, tenths % 10));
+                // Under one mile some languages use the singular: "0,5 milha".
+                args.set("whole", FluentValue::from(tenths / 10));
+                "distance-miles-decimal"
+            }
         };
         self.message(locale, key, Some(&args))
     }
@@ -276,6 +291,11 @@ mod tests {
             Some(SpokenDistance::KilometerTenths(10)),
             Some(SpokenDistance::KilometerTenths(15)),
             Some(SpokenDistance::KilometerTenths(20)),
+            Some(SpokenDistance::Feet(350)),
+            Some(SpokenDistance::MileTenths(2)),
+            Some(SpokenDistance::MileTenths(10)),
+            Some(SpokenDistance::MileTenths(15)),
+            Some(SpokenDistance::MileTenths(20)),
         ];
         let mut prompts: Vec<Prompt> = [
             Status::Arrived,
@@ -389,5 +409,22 @@ mod tests {
         let text = catalog.render(&prompt, Locale::En).unwrap();
         assert!(text.starts_with("Turn left onto Rua a"));
         assert!(text.chars().count() < 120);
+    }
+
+    #[test]
+    fn miles_are_spoken_with_the_grammar_of_each_language() {
+        let catalog = Catalog::new().unwrap();
+        let say = |locale, tenths| {
+            catalog
+                .distance(locale, SpokenDistance::MileTenths(tenths))
+                .unwrap()
+        };
+        assert_eq!(say(Locale::En, 10), "1 mile");
+        assert_eq!(say(Locale::En, 20), "2 miles");
+        assert_eq!(say(Locale::En, 5), "0.5 miles");
+        assert_eq!(say(Locale::PtBr, 5), "0,5 milha");
+        assert_eq!(say(Locale::PtBr, 15), "1,5 milhas");
+        assert_eq!(say(Locale::Es, 10), "1 milla");
+        assert_eq!(say(Locale::ZhCn, 15), "1.5英里");
     }
 }

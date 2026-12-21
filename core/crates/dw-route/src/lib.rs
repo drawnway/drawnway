@@ -17,6 +17,7 @@ mod xml;
 
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use error::RouteError;
+pub use format::file_extension;
 pub use infer::infer_maneuvers;
 pub use model::{
     Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable, SpeedLimit,

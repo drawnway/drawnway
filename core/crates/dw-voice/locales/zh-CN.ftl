@@ -1,6 +1,9 @@
 distance-meters = { $n }米
 distance-kilometers = { $n }公里
 distance-kilometers-decimal = { $n }公里
+distance-feet = { $n }英尺
+distance-miles = { $n }英里
+distance-miles-decimal = { $n }英里
 
 announce-ahead = { $distance }后{ $action }
 announce-ahead-onto = { $distance }后{ $action }，进入{ $street }

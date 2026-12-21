@@ -1,9 +1,14 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,18 +19,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.R
 import app.drawnway.VehicleColor
 import app.drawnway.VehicleShape
 import app.drawnway.core.DriveState
@@ -33,7 +42,9 @@ import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -43,9 +54,11 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -53,6 +66,10 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point as GeoPoint
 
 private const val ROUTE_SOURCE = "dw-route"
+private const val ROUTE_LINE_LAYER = "dw-route-line"
+
+/** The traveled share moves in steps of a thousandth of the route, so the line is not restyled for less. */
+private const val SHARE_STEPS = 1000f
 
 /** How far down the map the vehicle sits while driving: more road ahead than behind. */
 private const val VEHICLE_HEIGHT_FRACTION = 0.68f
@@ -80,6 +97,7 @@ private const val LINE_WIDTH = 6f
 fun MapPane(
     styleUrl: String,
     line: List<Point>,
+    lengthMeters: Double,
     drive: StateFlow<DriveState?>,
     shape: VehicleShape,
     color: VehicleColor,
@@ -96,6 +114,8 @@ fun MapPane(
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    // A style with map tiles shows other people's data, and says whose it is.
+    var credited by remember { mutableStateOf(false) }
     LaunchedEffect(mapView) {
         mapView.getMapAsync { ready ->
             // The map turns with the vehicle while driving, and the banner owns the top edge.
@@ -108,11 +128,13 @@ fun MapPane(
         val ready = map ?: return@LaunchedEffect
         style = null
         val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
+        credited = loaded.sources.isNotEmpty()
         addRouteLayers(loaded)
         style = loaded
     }
 
     RouteLine(style, line, computeDispatcher)
+    TraveledPart(style, drive, lengthMeters)
 
     // Following starts with the first position, so the route stays framed until then. Reading
     // the flow through a derived state recomposes only when the answer changes, not every fix.
@@ -136,6 +158,7 @@ fun MapPane(
 
     Box(modifier.onSizeChanged { heightPx = it.height }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        if (credited) MapCredit(Modifier.align(Alignment.BottomEnd))
 
         if (following) {
             rememberVehicleBitmap(shape, color, vehiclePx)?.let { picture ->
@@ -167,6 +190,50 @@ private fun RouteLine(
         val ready = geoJson ?: return@LaunchedEffect
         loaded.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(ready)
     }
+}
+
+/** Grays the part of the line already driven, so what is left stands out. */
+@Composable
+private fun TraveledPart(
+    style: Style?,
+    drive: StateFlow<DriveState?>,
+    lengthMeters: Double,
+) {
+    LaunchedEffect(style, drive, lengthMeters) {
+        val layer = style?.getLayerAs<LineLayer>(ROUTE_LINE_LAYER) ?: return@LaunchedEffect
+        drive.map { traveledShare(it?.remainingM, lengthMeters) }.distinctUntilChanged().collect { share ->
+            layer.setProperties(
+                PropertyFactory.lineGradient(
+                    Expression.step(
+                        Expression.lineProgress(),
+                        Expression.color(TraveledGray.toArgb()),
+                        Expression.stop(share, Expression.color(RouteGreen.toArgb())),
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+/** The share of the route behind the vehicle, from 0 to 1. Zero outside a trip. */
+internal fun traveledShare(
+    remainingMeters: Double?,
+    lengthMeters: Double,
+): Float {
+    if (remainingMeters == null || !remainingMeters.isFinite() || !(lengthMeters > 0.0)) return 0f
+    val share = (1.0 - remainingMeters / lengthMeters).coerceIn(0.0, 1.0)
+    return Math.round(share * SHARE_STEPS) / SHARE_STEPS
+}
+
+/** Who the map data is from, always readable over the map. */
+@Composable
+private fun MapCredit(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.map_credit),
+        style = MaterialTheme.typography.labelSmall,
+        color = Navy,
+        modifier = modifier.padding(4.dp).background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+    )
 }
 
 /**
@@ -246,7 +313,8 @@ private fun routeBounds(line: List<Point>): LatLngBounds? {
 }
 
 private fun addRouteLayers(style: Style) {
-    style.addSource(GeoJsonSource(ROUTE_SOURCE))
+    // Line metrics let the line be colored by how far along it a point is.
+    style.addSource(GeoJsonSource(ROUTE_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     style.addLayer(
         LineLayer("dw-route-casing", ROUTE_SOURCE).withProperties(
             PropertyFactory.lineColor(Navy.toArgb()),
@@ -256,7 +324,7 @@ private fun addRouteLayers(style: Style) {
         ),
     )
     style.addLayer(
-        LineLayer("dw-route-line", ROUTE_SOURCE).withProperties(
+        LineLayer(ROUTE_LINE_LAYER, ROUTE_SOURCE).withProperties(
             PropertyFactory.lineColor(RouteGreen.toArgb()),
             PropertyFactory.lineWidth(LINE_WIDTH),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),

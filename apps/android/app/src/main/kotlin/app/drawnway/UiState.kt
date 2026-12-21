@@ -19,6 +19,7 @@ enum class Problem {
     NoLocation,
     NoGps,
     NavigationStart,
+    NameTaken,
     Other,
 }
 
@@ -39,6 +40,8 @@ data class LoadedRoute(
     val lengthMeters: Double,
     val turns: Int,
     val line: List<Point>,
+    /** Driven from the end of the file to its start. */
+    val reversed: Boolean = false,
 )
 
 /**

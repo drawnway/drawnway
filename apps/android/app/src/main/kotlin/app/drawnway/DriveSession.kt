@@ -14,6 +14,8 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
 import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
+import app.drawnway.core.Talk
+import app.drawnway.core.Units
 import app.drawnway.core.Update
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
@@ -94,6 +96,8 @@ internal class DriveSession(
         Speaker(
             application,
             onFinished = { id, succeeded ->
+                // A prompt that played proves there is a voice again.
+                if (succeeded) _state.update { if (it.voiceMissing) it.copy(voiceMissing = false) else it }
                 val now = clock()
                 onCore(completedSpeech = id) { speechFinished(id, succeeded, now) }
             },
@@ -112,7 +116,12 @@ internal class DriveSession(
         scope.launch(dispatchers.core) {
             core = createCore(tag)
             coreReady = core != null
+            // No trip runs yet, so these answer with nothing to do.
+            val chosen = _state.value.preferences
+            core?.setUnits(chosen.coreUnits(), clock())
+            core?.setTalk(chosen.coreTalk(), clock())
         }
+        speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
         shelf.load()
     }
 
@@ -185,10 +194,6 @@ internal class DriveSession(
         onCore { stopTrip(now) }
     }
 
-    fun chooseShape(shape: VehicleShape) = save { it.copy(shape = shape) }
-
-    fun chooseColor(color: VehicleColor) = save { it.copy(color = color) }
-
     /**
      * Stores the language and tells the core, which speaks the next prompt in it. The screen
      * text changes when the activity is recreated with the new language.
@@ -196,6 +201,16 @@ internal class DriveSession(
     fun chooseLanguage(language: AppLanguage?) {
         save { it.copy(language = language) }
         syncLanguage()
+    }
+
+    /** Applies a change to what the menu holds. The voice follows it at once, mid trip too. */
+    fun choose(change: (Preferences) -> Preferences) {
+        val before = _state.value.preferences
+        save(change)
+        val after = _state.value.preferences
+        speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
+        if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
+        if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
     }
 
     /**
@@ -288,6 +303,7 @@ internal class DriveSession(
     private suspend fun loadRoute(source: RouteSource): RouteLoad =
         try {
             val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
+            val reversed = (source as? RouteSource.Saved)?.reversed == true
             val bytes = saved?.second ?: application.contentResolver.readCapped((source as RouteSource.Picked).uri)
             // The bindings pass the file to Rust without copying it, which needs a direct buffer.
             val buffer =
@@ -297,13 +313,13 @@ internal class DriveSession(
                 }
             val route =
                 withContext(dispatchers.core) {
-                    core?.loadRoute(buffer)?.let { loaded ->
+                    core?.loadRoute(buffer, reversed)?.let { loaded ->
                         LoadedRoute(
                             name = loaded.name,
                             lengthMeters = loaded.lengthM,
-                            // The first and last maneuvers are the departure and the arrival.
-                            turns = (loaded.maneuverCount.toInt() - 2).coerceAtLeast(0),
+                            turns = loaded.turns.toInt(),
                             line = loaded.geometry,
+                            reversed = reversed,
                         )
                     }
                 }
@@ -342,6 +358,8 @@ internal sealed interface RouteSource {
 
     data class Saved(
         val id: String,
+        /** Driven from the end of the file to its start. */
+        val reversed: Boolean = false,
     ) : RouteSource
 }
 
@@ -375,6 +393,16 @@ private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
 }
 
 private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()
+
+private fun Preferences.coreUnits(): Units = if (unitsIn(deviceCountry()) == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
+
+private fun Preferences.coreTalk(): Talk =
+    when {
+        muted -> Talk.MUTE
+        talk == TalkLevel.Full -> Talk.FULL
+        talk == TalkLevel.Less -> Talk.LESS
+        else -> Talk.ALERTS_ONLY
+    }
 
 /** The core picks the closest language it speaks; English when there is none. */
 internal fun coreLanguage(tag: String): Language =

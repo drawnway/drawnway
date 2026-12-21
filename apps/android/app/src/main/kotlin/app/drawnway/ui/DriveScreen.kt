@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,22 +14,27 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,16 +44,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.drawnway.AppLanguage
 import app.drawnway.BuildConfig
+import app.drawnway.LoadedRoute
 import app.drawnway.Phase
 import app.drawnway.Problem
 import app.drawnway.R
 import app.drawnway.UiState
-import app.drawnway.VehicleColor
-import app.drawnway.VehicleShape
 import app.drawnway.core.DriveState
+import app.drawnway.deviceCountry
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * The whole screen: the map with the turn banner over it, and the panel under it.
@@ -62,57 +68,72 @@ fun DriveScreen(
     drive: StateFlow<DriveState?>,
     onOpenRoute: () -> Unit,
     library: LibraryActions,
+    menu: MenuActions,
     onStart: () -> Unit,
     onStop: () -> Unit,
-    onChooseLanguage: (AppLanguage?) -> Unit,
-    onChooseShape: (VehicleShape) -> Unit,
-    onChooseColor: (VehicleColor) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val units = state.preferences.unitsIn(deviceCountry())
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    CompositionLocalProvider(LocalUnits provides units) {
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
+            gesturesEnabled = drawer.isOpen,
+            drawerContent = { Menu(state.preferences, units, menu) },
+            modifier = modifier,
+        ) {
+            Content(
+                state = state,
+                drive = drive,
+                onOpenMenu = { scope.launch { drawer.open() } },
+                panel = PanelActions(onOpenRoute, library, menu, onStart, onStop),
+            )
+        }
+    }
+}
+
+/** What the panel under the map can ask for. One value, so it is passed down whole. */
+private class PanelActions(
+    val openRoute: () -> Unit,
+    val library: LibraryActions,
+    val menu: MenuActions,
+    val start: () -> Unit,
+    val stop: () -> Unit,
+)
+
+@Composable
+private fun Content(
+    state: UiState,
+    drive: StateFlow<DriveState?>,
+    onOpenMenu: () -> Unit,
+    panel: PanelActions,
+) {
     val styleUrl = if (isSystemInDarkTheme()) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
+    val topInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     // The panel sits under the map, not over it, so the map credits stay readable and a route
     // fitted to the map is never hidden behind the panel.
-    Column(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             MapPane(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
+                lengthMeters = state.route?.lengthMeters ?: 0.0,
                 drive = drive,
                 shape = state.preferences.shape,
                 color = state.preferences.color,
                 modifier = Modifier.fillMaxSize(),
             )
             if (state.phase == Phase.Driving) {
-                DriveBanner(
-                    drive = drive,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                            ).padding(12.dp),
-                )
+                DriveBanner(drive, Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp))
+            } else {
+                // While driving the banner owns the top edge, and the menu is not for a moving car.
+                MenuButton(onOpenMenu, Modifier.align(Alignment.TopStart).windowInsetsPadding(topInsets).padding(12.dp))
             }
         }
-        Panel(
-            state = state,
-            drive = drive,
-            onOpenRoute = onOpenRoute,
-            library = library,
-            onStart = onStart,
-            onStop = onStop,
-            onOpenSettings = { showSettings = true },
-        )
-    }
-    if (showSettings) {
-        SettingsSheet(
-            preferences = state.preferences,
-            onChooseLanguage = onChooseLanguage,
-            onChooseShape = onChooseShape,
-            onChooseColor = onChooseColor,
-            onDismiss = { showSettings = false },
-        )
+        Panel(state, drive, panel)
     }
 }
 
@@ -140,6 +161,10 @@ private fun DriveBanner(
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
 class LibraryActions(
     val open: (String) -> Unit,
+    /** Opens a route to be driven from its end to its start. */
+    val openReversed: (String) -> Unit,
+    /** Hands the route's file to another app. */
+    val share: (String) -> Unit,
     val rename: (String, String) -> Unit,
     val delete: (String) -> Unit,
     val close: () -> Unit,
@@ -148,19 +173,19 @@ class LibraryActions(
 /** The text of [meters], written again only when the rounded distance changes. */
 @Composable
 internal fun rememberDistanceText(meters: Double): String {
-    val rounded = roundDistance(meters)
+    val shown = shownDistance(meters, LocalUnits.current)
     val locale = LocalResources.current.configuration.locales[0]
-    return remember(rounded, locale) { formatRounded(rounded, locale) }
+    return remember(shown, locale) { formatShown(shown, locale) }
 }
 
 /** "1.5 km left" for [meters], written again only when the rounded distance changes. */
 @Composable
 private fun rememberRemainingText(meters: Double): String {
-    val rounded = roundDistance(meters)
+    val shown = shownDistance(meters, LocalUnits.current)
     val locale = LocalResources.current.configuration.locales[0]
     val resources = LocalResources.current
-    return remember(rounded, locale, resources) {
-        resources.getString(R.string.remaining, formatRounded(rounded, locale))
+    return remember(shown, locale, resources) {
+        resources.getString(R.string.remaining, formatShown(shown, locale))
     }
 }
 
@@ -168,13 +193,10 @@ private fun rememberRemainingText(meters: Double): String {
 private fun Panel(
     state: UiState,
     drive: StateFlow<DriveState?>,
-    onOpenRoute: () -> Unit,
-    library: LibraryActions,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-    onOpenSettings: () -> Unit,
+    actions: PanelActions,
     modifier: Modifier = Modifier,
 ) {
+    val library = actions.library
     Surface(shadowElevation = 8.dp, modifier = modifier.fillMaxWidth()) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -189,16 +211,9 @@ private fun Panel(
                     if (state.saved.isNotEmpty()) {
                         // The buttons below are measured first: on a short window the list
                         // gets what is left, never the room of the buttons.
-                        SavedRoutes(
-                            state.saved,
-                            library.open,
-                            library.rename,
-                            library.delete,
-                            Modifier.weight(1f, fill = false),
-                        )
+                        SavedRoutes(state.saved, library, Modifier.weight(1f, fill = false))
                     }
-                    PrimaryButton(stringResource(R.string.open_route), onOpenRoute)
-                    SettingsButton(onOpenSettings)
+                    PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
                 }
 
                 Phase.Loading -> {
@@ -207,19 +222,16 @@ private fun Panel(
 
                 Phase.Ready -> {
                     if (route != null) {
-                        RouteSummary(route.name, rememberDistanceText(route.lengthMeters), route.turns)
+                        RouteSummary(route, rememberDistanceText(route.lengthMeters))
                     }
-                    PrimaryButton(stringResource(R.string.start), onStart)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = library.close, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.choose_another))
-                        }
-                        SettingsButton(onOpenSettings)
+                    PrimaryButton(stringResource(R.string.start), actions.start)
+                    TextButton(onClick = library.close, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.choose_another))
                     }
                 }
 
                 Phase.Driving -> {
-                    DrivingPanel(drive, onStop)
+                    DrivingPanel(drive, state.preferences.muted, actions)
                 }
 
                 Phase.Arrived -> {
@@ -235,6 +247,11 @@ private fun Panel(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
+            }
+            if (state.problem == null && state.voiceMissing) {
+                TextButton(onClick = actions.menu.installVoice, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.install_voice))
+                }
             }
         }
     }
@@ -254,6 +271,7 @@ private fun statusText(state: UiState): String? {
             Problem.NoLocation -> R.string.error_no_gps_permission
             Problem.NoGps -> R.string.error_no_gps
             Problem.NavigationStart -> R.string.error_navigation_start
+            Problem.NameTaken -> R.string.error_name_taken
             Problem.Other -> R.string.error_generic
             null -> if (state.voiceMissing) R.string.speech_unavailable else null
         }
@@ -264,47 +282,55 @@ private fun statusText(state: UiState): String? {
 @Composable
 private fun DrivingPanel(
     drive: StateFlow<DriveState?>,
-    onStop: () -> Unit,
+    muted: Boolean,
+    actions: PanelActions,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
     val remaining = current?.let { rememberRemainingText(it.remainingM) }
-    DrivingControls(remaining, onStop)
+    val change = actions.menu.change
+    DrivingControls(remaining, muted, onMute = { change { it.copy(muted = !muted) } }, onStop = actions.stop)
 }
 
 @Composable
 private fun DrivingControls(
     remainingText: String?,
+    muted: Boolean,
+    onMute: () -> Unit,
     onStop: () -> Unit,
 ) {
-    Text(
-        text = remainingText ?: stringResource(R.string.waiting_for_gps),
-        fontSize = 22.sp,
-        style = MaterialTheme.typography.titleLarge,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = remainingText ?: stringResource(R.string.waiting_for_gps),
+            fontSize = 22.sp,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+        )
+        // One tap silences the voice and one brings it back, with no menu to open while moving.
+        FilledTonalIconButton(onClick = onMute, modifier = Modifier.size(56.dp)) {
+            Icon(
+                painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
+                contentDescription = stringResource(if (muted) R.string.unmute else R.string.mute),
+            )
+        }
+    }
     OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Text(stringResource(R.string.stop), fontSize = 18.sp)
     }
 }
 
 @Composable
-private fun SettingsButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.settings))
-    }
-}
-
-@Composable
 private fun RouteSummary(
-    name: String?,
+    route: LoadedRoute,
     length: String,
-    turns: Int,
 ) {
+    val turns = pluralStringResource(R.plurals.turns, route.turns, route.turns)
+    val reversed = if (route.reversed) " · ${stringResource(R.string.reversed)}" else ""
     Column {
-        if (name != null) {
-            Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (route.name != null) {
+            Text(route.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            "$length · ${pluralStringResource(R.plurals.turns, turns, turns)}",
+            "$length · $turns$reversed",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

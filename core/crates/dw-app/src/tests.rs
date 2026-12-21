@@ -167,6 +167,37 @@ fn a_whole_drive_is_spoken_in_english() {
 }
 
 #[test]
+fn stopping_after_arrival_cancels_speech_and_a_late_result_spares_the_next_trip() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.speech_ms = 10_000;
+    let start = || Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start(), 0);
+    let now = drive.along(route.line(), 0.0, 2_500.0, 0);
+    let (arrival, _) = drive.playing.unwrap();
+    drive.send(Input::StopTrip, now);
+    assert_eq!(drive.playing, None);
+    assert_eq!(drive.cancelled.last(), Some(&arrival));
+    assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
+
+    drive.send(start(), now + 1);
+    let later = drive.along(route.line(), 1_000.0, 1_010.0, now + 2);
+    let next = drive.playing.unwrap();
+    drive.send(
+        Input::EffectResult {
+            id: arrival,
+            result: EffectResult::SpeechDone,
+        },
+        later,
+    );
+    assert_eq!(drive.playing, Some(next));
+    assert_eq!(drive.model.stale_results(), 0);
+}
+
+#[test]
 fn the_same_drive_in_portuguese_and_chinese() {
     assert_eq!(
         drive(Locale::PtBr, Verbosity::Full).spoken,

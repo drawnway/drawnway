@@ -52,6 +52,26 @@ class GuidanceNoticeTest {
     }
 
     @Test
+    fun languageChangesRefreshTheNoticeOnlyWhenItsEffectiveLocalesChange() =
+        runTest {
+            val state = MutableStateFlow(driving)
+            val device = MutableStateFlow("en-US,es")
+            val emitted = mutableListOf<String>()
+            backgroundScope.launch { notificationLocaleTags(state, device).toList(emitted) }
+            testScheduler.runCurrent()
+            device.value = "es,en-US"
+            testScheduler.runCurrent()
+            state.value = driving.copy(preferences = Preferences(language = AppLanguage.PortugueseBrazil))
+            testScheduler.runCurrent()
+            device.value = "zh-CN,en-US"
+            state.value = state.value.copy(voiceMissing = true)
+            testScheduler.runCurrent()
+            state.value = driving
+            testScheduler.runCurrent()
+            assertEquals(listOf("en-US,es", "es,en-US", "pt-BR", "zh-CN,en-US"), emitted)
+        }
+
+    @Test
     fun onlyVisibleChangesArePublishedAndArrivalEndsCollection() =
         runTest {
             val state = MutableStateFlow(driving)

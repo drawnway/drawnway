@@ -16,6 +16,11 @@ internal data class GuidanceNotice(
     val meters: Int? = null,
 )
 
+internal fun notificationLocaleTags(
+    state: Flow<UiState>,
+    deviceLocales: Flow<String>,
+): Flow<String> = combine(state, deviceLocales) { ui, device -> ui.preferences.language?.tag ?: device }.distinctUntilChanged()
+
 internal fun guidanceNotice(
     state: UiState,
     fix: DriveState?,

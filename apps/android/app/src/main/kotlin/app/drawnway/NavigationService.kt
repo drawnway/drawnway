@@ -3,6 +3,7 @@ package app.drawnway
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Binder
 import android.os.Build
 import android.util.Log
@@ -10,6 +11,7 @@ import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 private const val TAG = "NavigationService"
@@ -20,6 +22,7 @@ private const val TAG = "NavigationService"
  */
 class NavigationService : Service() {
     private val scope = MainScope()
+    private val deviceLocales by lazy { MutableStateFlow(resources.configuration.locales.toLanguageTags()) }
     private var updates: Job? = null
     internal val session by lazy { DriveSession(application, scope, PreferenceStore(this).read()) }
 
@@ -28,6 +31,11 @@ class NavigationService : Service() {
     }
 
     override fun onBind(intent: Intent): Binder = LocalBinder()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        deviceLocales.value = newConfig.locales.toLanguageTags()
+    }
 
     /** Called from the visible activity, after the permission dialog has closed. */
     internal fun requestStart() {
@@ -63,13 +71,14 @@ class NavigationService : Service() {
     }
 
     private fun startNavigation() {
-        val notification = NavigationNotification(withLanguage(session.state.value.preferences.language))
-        val initial = GuidanceNotice(R.string.waiting_for_gps)
+        val language = session.state.value.preferences.language
+        val localeTags = language?.tag ?: deviceLocales.value
+        val notification = NavigationNotification(this, GuidanceNotice(R.string.waiting_for_gps), localeTags)
         try {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
-                notification.build(initial),
+                notification.build(),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0,
             )
         } catch (failure: SecurityException) {
@@ -83,12 +92,13 @@ class NavigationService : Service() {
         updates?.cancel()
         updates =
             scope.launch {
-                var previous = initial
-                guidanceNotices(session.state, session.drive).collect { notice ->
-                    if (notice != previous) notification.update(notice)
-                    previous = notice
-                }
+                val languageChanges =
+                    launch {
+                        notificationLocaleTags(session.state, deviceLocales).collect { notification.update(localeTags = it) }
+                    }
+                guidanceNotices(session.state, session.drive).collect { notification.update(notice = it) }
                 session.awaitArrivalSpeech()
+                languageChanges.cancel()
                 releaseForeground()
             }
     }

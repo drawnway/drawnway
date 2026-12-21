@@ -3,6 +3,7 @@ package app.drawnway
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import java.util.Locale
@@ -101,16 +102,10 @@ class PreferenceStore(
  * so numbers and the core follow it too. With no choice, the device language comes back.
  */
 fun Context.withLanguage(language: AppLanguage?): Context {
-    val configuration = Configuration(resources.configuration)
-    if (language == null) {
-        // The whole list, so a second device language we ship still wins over English.
-        val device = Resources.getSystem().configuration.locales
-        Locale.setDefault(device[0])
-        configuration.setLocales(device)
-    } else {
-        val locale = Locale.forLanguageTag(language.tag)
-        Locale.setDefault(locale)
-        configuration.setLocale(locale)
-    }
-    return createConfigurationContext(configuration)
+    val locales = language?.let { LocaleList.forLanguageTags(it.tag) } ?: Resources.getSystem().configuration.locales
+    Locale.setDefault(locales[0])
+    return withLocales(locales)
 }
+
+internal fun Context.withLocales(locales: LocaleList): Context =
+    createConfigurationContext(Configuration(resources.configuration).apply { setLocales(locales) })

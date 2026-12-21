@@ -153,12 +153,23 @@ internal class DriveSession(
     }
 
     fun stop() {
-        if (_state.value.phase != Phase.Driving) return
-        location.stop()
         synchronized(tripLock) {
-            _state.update { it.copy(phase = Phase.Ready) }
-            _drive.value = null
+            when (_state.value.phase) {
+                Phase.Driving -> {
+                    _state.update { it.copy(phase = Phase.Ready) }
+                    _drive.value = null
+                }
+
+                Phase.Arrived -> {
+                    // Stop the final prompt and keep the arrival screen.
+                }
+
+                else -> {
+                    return
+                }
+            }
         }
+        location.stop()
         val now = clock()
         onCore { stopTrip(now) }
     }

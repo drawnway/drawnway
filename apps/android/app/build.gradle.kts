@@ -29,10 +29,9 @@ android {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
 
-        // Where the map comes from. A style URL is configuration, never logic: change it here
-        // or per build type to point at another tile host.
-        buildConfigField("String", "MAP_STYLE_DAY", "\"https://tiles.openfreemap.org/styles/liberty\"")
-        buildConfigField("String", "MAP_STYLE_NIGHT", "\"https://tiles.openfreemap.org/styles/dark\"")
+        // Build types can also point either style at an HTTPS endpoint.
+        buildConfigField("String", "MAP_STYLE_DAY", "\"asset://styles/driving-day.json\"")
+        buildConfigField("String", "MAP_STYLE_NIGHT", "\"asset://styles/driving-night.json\"")
     }
 
     buildTypes {
@@ -84,6 +83,8 @@ dependencies {
     implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)
+    // Use the Gson version already selected by the map SDK.
+    testImplementation(libs.gson)
     testImplementation(libs.kotlinx.coroutines.test)
 }
 

@@ -1,0 +1,12 @@
+{
+  "version": 8,
+  "name": "Drawnway route only",
+  "sources": {},
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": { "background-color": "#35414a" }
+    }
+  ]
+}

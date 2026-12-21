@@ -1,5 +1,6 @@
 package app.drawnway
 
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -35,6 +36,17 @@ class NavigationService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         deviceLocales.value = newConfig.locales.toLanguageTags()
+        // The screen may be gone during a trip, so the voice follows the device language from here.
+        session.syncLanguage()
+    }
+
+    /**
+     * Swiping the app away keeps a trip that has a notification, which is where the driver stops
+     * it. With notifications off there is no such control, so the trip ends with the screen.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) stopNavigation()
     }
 
     /** Called from the visible activity, after the permission dialog has closed. */
@@ -44,6 +56,8 @@ class NavigationService : Service() {
             session.startFailed(Problem.NoLocation)
             return
         }
+        // An arrival still waiting for its last prompt must not stop the service under the new trip.
+        updates?.cancel()
         try {
             if (startForegroundService(Intent(this, NavigationService::class.java)) == null) {
                 session.startFailed(Problem.NavigationStart)
@@ -62,9 +76,12 @@ class NavigationService : Service() {
     ): Int {
         when {
             intent?.action == ACTION_STOP -> stopNavigation()
+
             session.state.value.phase == Phase.Driving -> Unit
-            session.state.value.phase == Phase.Ready -> startNavigation()
-            else -> stopSelf(startId)
+
+            // Every other start goes foreground first, as the system requires. With no route
+            // ready the first notice is missing, which releases the service again.
+            else -> startNavigation()
         }
         // Route data lives in memory. A recreated process has no trip to resume.
         return START_NOT_STICKY

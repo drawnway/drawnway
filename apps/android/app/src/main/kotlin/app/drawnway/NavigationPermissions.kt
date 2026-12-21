@@ -1,8 +1,10 @@
 package app.drawnway
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -33,66 +35,87 @@ internal fun nextPermission(
     }
 
 @Composable
-internal fun navigationStartAction(service: NavigationService): () -> Unit {
+internal fun ComponentActivity.navigationStartAction(service: NavigationService): () -> Unit {
     val context = LocalContext.current
     val store = remember(context) { PreferenceStore(context) }
     var disclosure by rememberSaveable { mutableStateOf<NavigationPermission?>(null) }
 
+    var issue by rememberSaveable { mutableStateOf<LocationIssue?>(null) }
+
     val advance = {
-        disclosure =
-            nextPermission(
-                preciseLocation = service.session.hasLocationPermission(),
-                offerNotifications =
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        !store.notificationOfferHandled() &&
-                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED,
-            )
-        if (disclosure == null) service.requestStart()
+        if (service.session.state.value.phase == Phase.Ready) {
+            issue = locationIssue(service.session, store)
+            if (issue == null) {
+                disclosure =
+                    nextPermission(
+                        preciseLocation = service.session.hasLocationPermission(),
+                        offerNotifications = context.shouldOfferNotifications(store),
+                    )
+                if (disclosure == null) service.requestStart()
+            }
+        }
     }
     val location =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (service.session.hasLocationPermission()) advance() else service.session.startFailed(Problem.NoLocation)
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            if (service.session.hasLocationPermission()) {
+                advance()
+            } else {
+                issue = locationIssue(service.session, store, refused = grants[Manifest.permission.ACCESS_FINE_LOCATION] == false)
+                if (issue == null) service.session.startFailed(Problem.NoLocation)
+            }
         }
     val notifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            service.requestStart()
+            advance()
         }
 
     disclosure?.let { permission ->
-        PermissionDisclosure(
-            permission = permission,
-            onContinue = {
-                disclosure = null
-                when (permission) {
-                    NavigationPermission.Location -> {
-                        location.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                    }
-
-                    NavigationPermission.Notifications -> {
-                        store.markNotificationOfferHandled()
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }
-                }
-            },
-            onSkip = {
-                disclosure = null
-                when (permission) {
-                    NavigationPermission.Location -> {
-                        service.session.startFailed(Problem.NoLocation)
-                    }
-
-                    NavigationPermission.Notifications -> {
-                        store.markNotificationOfferHandled()
-                        service.requestStart()
-                    }
-                }
-            },
+        NavigationDisclosure(
+            permission,
             onDismiss = { disclosure = null },
+            requestLocation = {
+                location.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+            },
+            handleNotifications = { request ->
+                store.markNotificationOfferHandled()
+                if (request && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    advance()
+                }
+            },
+            skipLocation = { service.session.startFailed(Problem.NoLocation) },
         )
     }
+    LocationSettingsDialog(issue, onDismiss = { issue = null }, onReturn = advance)
     return advance
+}
+
+private fun Context.shouldOfferNotifications(store: PreferenceStore): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !store.notificationOfferHandled() &&
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+@Composable
+private fun NavigationDisclosure(
+    permission: NavigationPermission,
+    onDismiss: () -> Unit,
+    requestLocation: () -> Unit,
+    handleNotifications: (Boolean) -> Unit,
+    skipLocation: () -> Unit,
+) {
+    PermissionDisclosure(
+        permission,
+        onContinue = {
+            onDismiss()
+            if (permission == NavigationPermission.Location) requestLocation() else handleNotifications(true)
+        },
+        onSkip = {
+            onDismiss()
+            if (permission == NavigationPermission.Location) skipLocation() else handleNotifications(false)
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

@@ -22,8 +22,10 @@ class MainActivity : ComponentActivity() {
     private val binding: DriveViewModel by viewModels()
 
     override fun attachBaseContext(newBase: Context) {
-        val preferences = PreferenceStore(newBase).read()
-        super.attachBaseContext(newBase.withLanguage(preferences.language))
+        super.attachBaseContext(newBase)
+        // An override and not a fixed context: the system merges it into every later
+        // configuration, so night mode still reaches the screen and the language stays.
+        languageOverride(PreferenceStore(newBase).read().language)?.let(::applyOverrideConfiguration)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

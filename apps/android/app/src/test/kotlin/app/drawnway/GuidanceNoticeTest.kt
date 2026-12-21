@@ -46,7 +46,7 @@ class GuidanceNoticeTest {
 
     @Test
     fun noNoticeOutsideAnActiveTripEvenWithAStaleFix() {
-        for (phase in Phase.entries.filterNot { it == Phase.Driving }) {
+        for (phase in Phase.entries.filterNot { it == Phase.Driving || it == Phase.Arrived }) {
             assertNull(guidanceNotice(UiState(phase), fix(30.0)))
         }
     }
@@ -90,8 +90,28 @@ class GuidanceNoticeTest {
                     GuidanceNotice(R.string.waiting_for_gps),
                     GuidanceNotice(R.string.sign_left, 80),
                     GuidanceNotice(R.string.sign_left, 70),
+                    GuidanceNotice(R.string.arrived),
                 ),
                 notices,
             )
+        }
+
+    @Test
+    fun stoppingEndsCollectionWithoutAnArrivalNotice() =
+        runTest {
+            val state = MutableStateFlow(driving)
+            val notices = mutableListOf<GuidanceNotice>()
+            val collector = launch { guidanceNotices(state, MutableStateFlow(null)).toList(notices) }
+            testScheduler.runCurrent()
+            state.value = driving.copy(phase = Phase.Ready)
+            collector.join()
+            assertEquals(listOf(GuidanceNotice(R.string.waiting_for_gps)), notices)
+        }
+
+    @Test
+    fun aStartWithNoRouteReadyEndsAtOnce() =
+        runTest {
+            val notices = guidanceNotices(MutableStateFlow(UiState(Phase.Idle)), MutableStateFlow(null)).toList()
+            assertEquals(emptyList<GuidanceNotice>(), notices)
         }
 }

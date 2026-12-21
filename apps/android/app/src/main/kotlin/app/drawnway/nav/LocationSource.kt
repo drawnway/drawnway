@@ -24,6 +24,8 @@ class LocationSource(
     private val manager = context.getSystemService(LocationManager::class.java)
     private var listener: LocationListenerCompat? = null
 
+    fun isEnabled(): Boolean = LocationManagerCompat.isLocationEnabled(manager)
+
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
@@ -31,7 +33,7 @@ class LocationSource(
     /** Starts updates about once per second. Returns false when it cannot. */
     fun start(onFix: (Location) -> Unit): Boolean {
         stop()
-        if (!hasPermission() || !manager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
+        if (!isEnabled() || !hasPermission() || !manager.allProviders.contains(LocationManager.GPS_PROVIDER)) {
             return false
         }
         val request =

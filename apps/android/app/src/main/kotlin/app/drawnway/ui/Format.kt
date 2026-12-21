@@ -39,10 +39,13 @@ internal fun roundDistance(meters: Double): Int {
     return ((safe / step).roundToInt() * step).coerceAtLeast(if (safe < TINY_LIMIT_M) 0 else step)
 }
 
-/** Writes a value from [roundDistance]: "300 m", "1.5 km" or "1,5 km" by locale. */
+/**
+ * Writes a value from [roundDistance]: "300 m", "1.5 km" or "1,5 km" by locale. The locale is
+ * always the one the screen shows: the process default follows the device, not the app language.
+ */
 internal fun formatRounded(
     rounded: Int,
-    locale: Locale = Locale.getDefault(),
+    locale: Locale,
 ): String {
     if (rounded < METERS_PER_KILOMETER) {
         return "${NumberFormat.getIntegerInstance(locale).format(rounded)} m"
@@ -58,5 +61,5 @@ internal fun formatRounded(
 /** A distance as it is shown on screen: "300 m", "1.5 km" or "1,5 km" by locale. */
 fun formatDistance(
     meters: Double,
-    locale: Locale = Locale.getDefault(),
+    locale: Locale,
 ): String = formatRounded(roundDistance(meters), locale)

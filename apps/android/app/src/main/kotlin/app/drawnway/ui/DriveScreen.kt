@@ -28,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -140,7 +139,7 @@ private fun DriveBanner(
 @Composable
 private fun rememberDistanceText(meters: Double): String {
     val rounded = roundDistance(meters)
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = LocalResources.current.configuration.locales[0]
     return remember(rounded, locale) { formatRounded(rounded, locale) }
 }
 
@@ -148,7 +147,7 @@ private fun rememberDistanceText(meters: Double): String {
 @Composable
 private fun rememberRemainingText(meters: Double): String {
     val rounded = roundDistance(meters)
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = LocalResources.current.configuration.locales[0]
     val resources = LocalResources.current
     return remember(rounded, locale, resources) {
         resources.getString(R.string.remaining, formatRounded(rounded, locale))
@@ -186,7 +185,7 @@ private fun Panel(
 
                 Phase.Ready -> {
                     if (route != null) {
-                        RouteSummary(route.name, formatDistance(route.lengthMeters), route.turns)
+                        RouteSummary(route.name, rememberDistanceText(route.lengthMeters), route.turns)
                     }
                     PrimaryButton(stringResource(R.string.start), onStart)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -210,6 +209,7 @@ private fun Panel(
                 when {
                     state.problem == Problem.BadFile -> stringResource(R.string.error_bad_file)
                     state.problem == Problem.NoLocation -> stringResource(R.string.error_no_gps_permission)
+                    state.problem == Problem.NoGps -> stringResource(R.string.error_no_gps)
                     state.problem == Problem.NavigationStart -> stringResource(R.string.error_navigation_start)
                     state.problem == Problem.Other -> stringResource(R.string.error_generic)
                     state.voiceMissing -> stringResource(R.string.speech_unavailable)

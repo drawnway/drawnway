@@ -104,11 +104,11 @@ cd apps/android
 
 ## Map
 
-The map is drawn by MapLibre from vector tiles. Development builds use the public
-[OpenFreeMap](https://openfreemap.org) server, which needs no key and no account. The style
-address is build configuration (`MAP_STYLE_DAY` and `MAP_STYLE_NIGHT` in
-`apps/android/app/build.gradle.kts`), so any server that speaks the same format can replace it,
-including one you host yourself.
+MapLibre draws the map using Drawnway's day and night driving styles, bundled under
+`apps/android/app/src/main/assets/styles/`. The styles load OpenMapTiles vector tiles and
+label glyphs from [OpenFreeMap](https://openfreemap.org). To use a different tile server,
+change the source and glyph URLs in both styles. To use a hosted style, set
+`MAP_STYLE_DAY` or `MAP_STYLE_NIGHT` in `apps/android/app/build.gradle.kts` to its HTTPS URL.
 
 ## Contributing
 
@@ -123,7 +123,8 @@ security issues privately, as described in [SECURITY.md](SECURITY.md).
 | Source code in this repository | [Apache-2.0](LICENSE) |
 | Logo and artwork in `docs/assets` | Apache-2.0, see the note below |
 | Map data | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL |
-| Map tiles and styles | [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org) |
+| Driving map styles | [Apache License 2.0](LICENSE) |
+| Map tiles | [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org) |
 
 The name Drawnway and its logo identify this project. Forks are welcome under the license;
 please use a different name and logo for a modified app you distribute.

@@ -26,6 +26,17 @@ class OfflineMapsTest {
     }
 
     @Test
+    fun aRouteMapIsCalledKeptOnlyWhenSomeOfItIs() {
+        val parts = listOf(first, second)
+        assertEquals(Note.MapKept, routeMapNote(setOf(first, second), emptySet(), parts, complete = true))
+        assertEquals(Note.MapKeptPartly, routeMapNote(setOf(first, second), emptySet(), parts, complete = false))
+        assertEquals(Note.MapKeptPartly, routeMapNote(setOf(first), setOf(second), parts, complete = true))
+        // Its only part was too heavy: nothing is on the device, so nothing is reported as kept.
+        assertNull(routeMapNote(emptySet(), setOf(first), listOf(first), complete = true))
+        assertNull(routeMapNote(setOf(third), setOf(first, second), parts, complete = true))
+    }
+
+    @Test
     fun aRouteDrivenTheOtherWayOrAnotherOfTheSameNameIsNotTakenForKept() {
         // The way back is cut from the other end, so its first part is not the one kept.
         assertEquals(1, nextRoutePart(setOf(first), listOf(third, second, first).map { it.copy(north = it.north + 0.5) }))

@@ -35,6 +35,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Stretched and right-to-left stand-in languages, to find text that is cut or not translated.
+            isPseudoLocalesEnabled = true
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -67,6 +71,8 @@ android {
 
     androidResources {
         localeFilters += listOf("en", "pt-rBR", "es", "zh-rCN")
+        // The stand-in languages of the debug build. A release build has nothing under them.
+        localeFilters += setOf("en-rXA", "ar-rXB")
     }
 }
 

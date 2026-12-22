@@ -25,7 +25,9 @@ class GuidanceNoticeTest {
         bearingDeg = 0.0,
         speedKph = 40.0,
         remainingM = 900.0,
+        timeLeftS = 90.0,
         next = NextTurn(Sign.LEFT, null, null, distance),
+        speeding = false,
         offRoute = offRoute,
         confident = true,
     )
@@ -116,6 +118,12 @@ class GuidanceNoticeTest {
             val notices = guidanceNotices(MutableStateFlow(UiState(Phase.Idle)), MutableStateFlow(null)).toList()
             assertEquals(emptyList<GuidanceNotice>(), notices)
         }
+
+    @Test
+    fun aLostSignalIsWhatTheNotificationSaysUntilItIsBack() {
+        val lost = UiState(phase = Phase.Driving, signalLost = true)
+        assertEquals(GuidanceNotice(R.string.signal_lost_title), guidanceNotice(lost, null) { _, _ -> error("no distance is shown") })
+    }
 }
 
 /** Stands in for the core's rounding, which the JVM tests cannot load: whole tens of meters. */

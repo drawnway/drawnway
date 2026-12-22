@@ -42,6 +42,18 @@ enum class AppLanguage(
     ChineseSimplified("zh-CN", "简体中文"),
 }
 
+/**
+ * The app language for a list of language tags, as the system's per-app language setting
+ * gives it. An empty list, or a language the app does not ship, follows the device.
+ */
+internal fun appLanguageOf(tags: String): AppLanguage? {
+    val first = tags.substringBefore(',').trim()
+    if (first.isEmpty()) return null
+    val language = Locale.forLanguageTag(first).language
+    return AppLanguage.entries.firstOrNull { it.tag.equals(first, ignoreCase = true) }
+        ?: AppLanguage.entries.firstOrNull { Locale.forLanguageTag(it.tag).language == language }
+}
+
 /** The units distances are shown and spoken in. */
 enum class UnitSystem(
     @StringRes val label: Int,
@@ -70,6 +82,24 @@ enum class VoiceOutput(
     PhoneSpeaker(R.string.output_speaker),
 }
 
+/** Which colors the app wears. */
+enum class ThemeChoice(
+    @StringRes val label: Int,
+) {
+    System(R.string.language_system),
+    Light(R.string.theme_light),
+    Dark(R.string.theme_dark),
+}
+
+/** The order of the saved routes. */
+enum class RouteOrder(
+    @StringRes val label: Int,
+) {
+    Newest(R.string.order_newest),
+    Name(R.string.order_name),
+    Length(R.string.order_length),
+}
+
 /** The choices the user made in the menu. Together they are the profile kept on this device. */
 data class Preferences(
     /** Null follows the language of the device. */
@@ -83,10 +113,32 @@ data class Preferences(
     val output: VoiceOutput = VoiceOutput.FollowPhone,
     /** What the driver wants to be called. It never leaves the device. */
     val profileName: String? = null,
+    val theme: ThemeChoice = ThemeChoice.System,
+    val order: RouteOrder = RouteOrder.Newest,
+    /** Fewer frames and a flat map while driving. The device's own battery saver does the same. */
+    val saveBattery: Boolean = false,
+    /** The speed to warn above, in km/h. Null gives no warning. */
+    val speedAlertKph: Int? = null,
+    /** Whether going over that speed also makes a sound. */
+    val speedSound: Boolean = true,
+    /** Whether the speed is shown while driving. */
+    val speedometer: Boolean = true,
 ) {
     /** The units in use: the chosen ones, or those of the device's region. */
     fun unitsIn(country: String): UnitSystem = units ?: unitsOf(country)
 }
+
+/** A trip that was running, kept so it can be taken up again if the app is closed under it. */
+data class TripMarker(
+    val routeId: String,
+    val reversed: Boolean,
+    val startedAtMillis: Long,
+) {
+    /** A trip started long ago is over, whatever happened to the app. */
+    fun freshAt(nowMillis: Long): Boolean = nowMillis - startedAtMillis in 0..RESUME_WINDOW_MS
+}
+
+private const val RESUME_WINDOW_MS = 12 * 60 * 60 * 1000L
 
 /** The countries whose road signs are in miles. */
 private val MILE_COUNTRIES = setOf("US", "GB", "LR", "MM")
@@ -109,32 +161,13 @@ class PreferenceStore(
 ) {
     private val store = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
 
-    fun read(): Preferences =
-        Preferences(
-            language =
-                store.getString(KEY_LANGUAGE, null)?.let { tag ->
-                    AppLanguage.entries.firstOrNull { it.tag == tag }
-                },
-            shape =
-                store.getString(KEY_SHAPE, null)?.let { name ->
-                    VehicleShape.entries.firstOrNull { it.name == name }
-                } ?: VehicleShape.Car,
-            color =
-                store.getString(KEY_COLOR, null)?.let { name ->
-                    VehicleColor.entries.firstOrNull { it.name == name }
-                } ?: VehicleColor.White,
-            units = choice<UnitSystem>(KEY_UNITS),
-            talk = choice<TalkLevel>(KEY_TALK) ?: TalkLevel.Full,
-            muted = store.getBoolean(KEY_MUTED, false),
-            output = choice<VoiceOutput>(KEY_OUTPUT) ?: VoiceOutput.FollowPhone,
-            profileName = store.getString(KEY_PROFILE_NAME, null),
-        )
+    fun read(): Preferences = preferencesOf(values())
 
-    /** A stored enum name, or null when nothing or an unknown name is stored. */
-    private inline fun <reified T : Enum<T>> choice(key: String): T? {
-        val name = store.getString(key, null) ?: return null
-        return enumValues<T>().firstOrNull { it.name == name }
-    }
+    /** Everything stored, as text. Older versions stored the mute switch as a boolean. */
+    private fun values(): Map<String, String> =
+        buildMap {
+            for ((key, value) in store.all) if (value != null) put(key, value.toString())
+        }
 
     fun notificationOfferHandled(): Boolean = store.getBoolean(KEY_NOTIFICATION_OFFER_HANDLED, false)
 
@@ -154,29 +187,45 @@ class PreferenceStore(
         }
 
     fun write(preferences: Preferences) {
+        val values = preferences.toValues()
         store.edit {
-            if (preferences.language == null) remove(KEY_LANGUAGE) else putString(KEY_LANGUAGE, preferences.language.tag)
-            putString(KEY_SHAPE, preferences.shape.name)
-            putString(KEY_COLOR, preferences.color.name)
-            if (preferences.units == null) remove(KEY_UNITS) else putString(KEY_UNITS, preferences.units.name)
-            putString(KEY_TALK, preferences.talk.name)
-            putBoolean(KEY_MUTED, preferences.muted)
-            putString(KEY_OUTPUT, preferences.output.name)
-            if (preferences.profileName == null) remove(KEY_PROFILE_NAME) else putString(KEY_PROFILE_NAME, preferences.profileName)
+            for (key in PREFERENCE_KEYS) {
+                val value = values[key]
+                if (value == null) remove(key) else putString(key, value)
+            }
         }
     }
+
+    /** The trip under way, if any. Written when a trip starts and removed when it ends. */
+    internal var tripMarker: TripMarker?
+        get() {
+            val id = store.getString(KEY_TRIP_ROUTE, null) ?: return null
+            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0))
+        }
+        set(value) {
+            store.edit {
+                if (value == null) {
+                    remove(KEY_TRIP_ROUTE).remove(KEY_TRIP_REVERSED).remove(KEY_TRIP_STARTED)
+                } else {
+                    putString(KEY_TRIP_ROUTE, value.routeId)
+                    putBoolean(KEY_TRIP_REVERSED, value.reversed)
+                    putLong(KEY_TRIP_STARTED, value.startedAtMillis)
+                }
+            }
+        }
+
+    /** Set once the language chosen in the app was given to the system's own per-app setting. */
+    var languageHandedOver: Boolean
+        get() = store.getBoolean(KEY_LANGUAGE_HANDED_OVER, false)
+        set(value) = store.edit { putBoolean(KEY_LANGUAGE_HANDED_OVER, value) }
 
     private companion object {
         const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
-        const val KEY_LANGUAGE = "language"
-        const val KEY_SHAPE = "vehicle_shape"
-        const val KEY_COLOR = "vehicle_color"
-        const val KEY_UNITS = "units"
-        const val KEY_TALK = "talk"
-        const val KEY_MUTED = "muted"
-        const val KEY_OUTPUT = "voice_output"
-        const val KEY_PROFILE_NAME = "profile_name"
+        const val KEY_TRIP_ROUTE = "trip_route"
+        const val KEY_TRIP_REVERSED = "trip_reversed"
+        const val KEY_TRIP_STARTED = "trip_started"
+        const val KEY_LANGUAGE_HANDED_OVER = "language_handed_over"
     }
 }
 

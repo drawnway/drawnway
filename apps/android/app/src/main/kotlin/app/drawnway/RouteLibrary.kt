@@ -3,6 +3,7 @@ package app.drawnway
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.text.Collator
 
 /** A route kept in the app, as the list shows it. The file itself is read only when opened. */
 data class SavedRoute(
@@ -11,9 +12,14 @@ data class SavedRoute(
     val lengthMeters: Double,
     val turns: Int,
     val addedAtMillis: Long,
+    /** The line as a small drawing. Empty for a route kept before drawings were. */
+    val shape: List<Float> = emptyList(),
 )
 
 private const val INDEX = "index.tsv"
+
+/** Next to each route file, its small drawing. */
+private const val SKETCH_SUFFIX = ".sketch"
 private const val ID_BYTES = 16
 private const val ID_CHARS = ID_BYTES * 2
 private const val HEX = "0123456789abcdef"
@@ -51,7 +57,7 @@ internal class RouteLibrary(
     private fun sweep(routes: List<SavedRoute>) {
         val named = routes.mapTo(HashSet()) { it.id }
         folder
-            .listFiles { file -> file.name != INDEX && file.name !in named }
+            .listFiles { file -> file.name != INDEX && file.name.removeSuffix(SKETCH_SUFFIX) !in named }
             ?.forEach { it.delete() }
     }
 
@@ -67,6 +73,7 @@ internal class RouteLibrary(
             .readLines()
             .mapNotNull(::parse)
             .filter { File(folder, it.id).isFile }
+            .map { it.copy(shape = readSketch(it.id)) }
             .sortedByDescending { it.addedAtMillis }
     }
 
@@ -83,10 +90,11 @@ internal class RouteLibrary(
             val current = readIndex()
             val known = current.firstOrNull { it.id == id }
             if (known == null) File(folder, id).writeAtomically(bytes)
+            val shape = known?.shape?.ifEmpty { null } ?: writeSketch(id, sketchOf(route.line))
             // The name of a known entry is the user's, also when they cleared it. Two routes with
             // one name cannot be told apart in the list, so a new one gets a number.
             val name = if (known == null) uniqueName(route.name, current.mapNotNull { it.name }) else known.name
-            val entry = SavedRoute(id, name, route.lengthMeters, route.turns, nowMillis)
+            val entry = SavedRoute(id, name, route.lengthMeters, route.turns, nowMillis, shape)
             write(listOf(entry) + current.filterNot { it.id == id })
         }
 
@@ -120,7 +128,35 @@ internal class RouteLibrary(
             // again. If the index write fails after it, the entry has no file and is not listed.
             val file = fileOf(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
+            File(folder, id + SKETCH_SUFFIX).delete()
             write(readIndex().filterNot { it.id == id })
+        }
+
+    /** Draws a route that was kept before drawings were. A route that is gone changes nothing. */
+    @Throws(IOException::class)
+    fun sketch(
+        id: String,
+        shape: List<Float>,
+    ): List<SavedRoute> =
+        synchronized(CHANGES) {
+            if (fileOf(id) != null) writeSketch(id, shape)
+            readIndex()
+        }
+
+    private fun writeSketch(
+        id: String,
+        shape: List<Float>,
+    ): List<Float> {
+        File(folder, id + SKETCH_SUFFIX).writeAtomically(sketchText(shape).toByteArray())
+        return shape
+    }
+
+    /** A drawing that cannot be read is no drawing: the list still shows the route. */
+    private fun readSketch(id: String): List<Float> =
+        try {
+            File(folder, id + SKETCH_SUFFIX).takeIf(File::isFile)?.let { sketchFrom(it.readText()) }.orEmpty()
+        } catch (_: IOException) {
+            emptyList()
         }
 
     /** Ids are hex digests, which also keeps a made-up id from naming a path outside the folder. */
@@ -150,6 +186,17 @@ internal class RouteLibrary(
         }
     }
 }
+
+/** The routes in the order the user chose. Routes with no name come after the named ones. */
+internal fun List<SavedRoute>.inOrder(
+    order: RouteOrder,
+    collator: Collator,
+): List<SavedRoute> =
+    when (order) {
+        RouteOrder.Newest -> sortedByDescending { it.addedAtMillis }
+        RouteOrder.Name -> sortedWith(compareBy(nullsLast(collator)) { it.name })
+        RouteOrder.Length -> sortedBy { it.lengthMeters }
+    }
 
 /** Another route already has the name asked for. */
 internal class NameTakenException : IOException("name taken")

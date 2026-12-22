@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,7 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -41,7 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.R
+import app.drawnway.RouteOrder
 import app.drawnway.SavedRoute
+import app.drawnway.inOrder
+import java.text.Collator
 
 private val LIST_MAX_HEIGHT = 264.dp
 
@@ -49,6 +59,8 @@ private val LIST_MAX_HEIGHT = 264.dp
 private const val LIST_WINDOW_SHARE = 0.3f
 private val ROW_MIN_HEIGHT = 64.dp
 private val TARGET = 48.dp
+private val SKETCH_SIZE = 44.dp
+private val SKETCH_STROKE = 2.5.dp
 
 /** What the user asked to do with one saved route, waiting for a dialog to confirm it. */
 private enum class Pending { Rename, Delete }
@@ -58,8 +70,12 @@ private enum class Pending { Rename, Delete }
 internal fun SavedRoutes(
     routes: List<SavedRoute>,
     actions: LibraryActions,
+    order: RouteOrder,
+    onOrder: (RouteOrder) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val locale = LocalResources.current.configuration.locales[0]
+    val shown = remember(routes, order, locale) { routes.inOrder(order, Collator.getInstance(locale)) }
     // Saved by id, so a dialog survives a rotation and closes by itself when the route is gone.
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     var pending by rememberSaveable { mutableStateOf<Pending?>(null) }
@@ -70,15 +86,11 @@ internal fun SavedRoutes(
     val dismiss = { pending = null }
 
     Column(modifier) {
-        Text(
-            stringResource(R.string.your_routes),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ListHeader(order, onOrder)
         val windowPixels = LocalWindowInfo.current.containerSize.height
         val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
         LazyColumn(Modifier.heightIn(max = minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE))) {
-            items(routes, key = SavedRoute::id) { route ->
+            items(shown, key = SavedRoute::id) { route ->
                 SavedRouteRow(
                     route = route,
                     onOpen = { actions.open(route.id) },
@@ -86,6 +98,7 @@ internal fun SavedRoutes(
                         RowMenu(
                             reverse = { actions.openReversed(route.id) },
                             share = { actions.share(route.id) },
+                            shareGpx = { actions.shareGpx(route.id) },
                             rename = { ask(route.id, Pending.Rename) },
                             delete = { ask(route.id, Pending.Delete) },
                         ),
@@ -118,6 +131,7 @@ internal fun SavedRoutes(
 private class RowMenu(
     val reverse: () -> Unit,
     val share: () -> Unit,
+    val shareGpx: () -> Unit,
     val rename: () -> Unit,
     val delete: () -> Unit,
 )
@@ -132,6 +146,7 @@ private fun SavedRouteRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().heightIn(min = ROW_MIN_HEIGHT).clickable(role = Role.Button, onClick = onOpen),
     ) {
+        RouteSketch(route.shape, Modifier.padding(end = 12.dp).size(SKETCH_SIZE))
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(
                 route.name ?: stringResource(R.string.unnamed_route),
@@ -172,6 +187,7 @@ private fun RouteMenu(
                 listOf(
                     R.string.drive_reversed to menu.reverse,
                     R.string.share to menu.share,
+                    R.string.share_gpx to menu.shareGpx,
                     R.string.rename to menu.rename,
                     R.string.delete to menu.delete,
                 )
@@ -185,6 +201,60 @@ private fun RouteMenu(
                 )
             }
         }
+    }
+}
+
+/** The title of the list and the order it is in. A tap on the order changes it. */
+@Composable
+private fun ListHeader(
+    order: RouteOrder,
+    onOrder: (RouteOrder) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.your_routes),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Box {
+            TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = TARGET)) {
+                Text(stringResource(order.label))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for (choice in RouteOrder.entries) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(choice.label)) },
+                        onClick = {
+                            open = false
+                            onOrder(choice)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The line of a route as a small drawing. A route with no drawing leaves the space empty. */
+@Composable
+private fun RouteSketch(
+    shape: List<Float>,
+    modifier: Modifier = Modifier,
+) {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(modifier) {
+        if (shape.size < 2 * 2) return@Canvas
+        val inset = SKETCH_STROKE.toPx()
+        val side = size.minDimension - 2 * inset
+        val path = Path()
+        for (index in shape.indices step 2) {
+            val x = inset + shape[index] * side
+            val y = inset + shape[index + 1] * side
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = Stroke(width = inset, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

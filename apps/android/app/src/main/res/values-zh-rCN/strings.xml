@@ -109,4 +109,31 @@
     <plurals name="turns">
         <item quantity="other">%d 个转弯</item>
     </plurals>
+    <string name="signal_lost">没有 GPS 信号。信号恢复后继续导航。</string>
+    <string name="duration_minutes">%1$d 分钟</string>
+    <string name="duration_hours">%1$d 小时 %2$d 分钟</string>
+    <string name="arrival_at">%1$s 到达</string>
+    <string name="share_gpx">以 GPX 格式分享</string>
+    <string name="order_newest">最新</string>
+    <string name="order_name">按名称</string>
+    <string name="order_length">最短</string>
+    <string name="theme">外观</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="battery_saver">驾驶时省电</string>
+    <string name="speed">速度</string>
+    <string name="speedometer">显示我的速度</string>
+    <string name="speed_warning">超过设定速度时提醒</string>
+    <string name="speed_warn_above">超过 %1$s 时提醒</string>
+    <string name="speed_sound">播放提示音</string>
+    <string name="speed_lower">降低速度</string>
+    <string name="speed_raise">提高速度</string>
+    <string name="backup_save">保存备份</string>
+    <string name="backup_restore">恢复备份</string>
+    <string name="backup_saved">备份已保存。</string>
+    <string name="backup_restored">备份已恢复。</string>
+    <string name="error_backup">无法保存或读取备份。请换一个文件再试。</string>
+    <string name="resume_trip">继续行程？</string>
+    <string name="resume_continue">继续</string>
+    <string name="signal_lost_title">没有 GPS 信号</string>
 </resources>

@@ -15,6 +15,13 @@ use crate::view::{DriveView, TripSummary};
 /// With no position for this long during a trip, the driver is told the signal is gone.
 const SIGNAL_LIMIT_MS: u64 = 10_000;
 
+/// How far over the limit the speed shown must be before the driver is warned. A speed that
+/// sits on the limit would warn and stop warning every few seconds without it.
+const SPEED_TOLERANCE_KPH: f64 = 3.0;
+
+/// A driver who stays over the limit is told again this often.
+const SPEED_REPEAT_MS: u64 = 120_000;
+
 /// Everything that can happen to the app.
 #[derive(Debug, Clone)]
 pub enum Input {
@@ -28,6 +35,8 @@ pub enum Input {
     SetLocale(Locale),
     SetVerbosity(Verbosity),
     SetUnits(Units),
+    /// The speed the driver wants to be warned above, in whole km/h. `None` turns it off.
+    SetSpeedLimit(Option<u16>),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -51,6 +60,10 @@ pub enum Event {
     /// No position has arrived for a while. The trip goes on, blind.
     SignalLost,
     SignalBack,
+    /// The driver went over the speed limit in force.
+    Speeding,
+    /// The speed is back at the limit or under it.
+    SpeedOk,
 }
 
 /// The result of one step.
@@ -70,6 +83,9 @@ pub struct Settings {
     pub locale: Option<Locale>,
     pub verbosity: Verbosity,
     pub units: Units,
+    /// The speed the driver chose to be warned above, in km/h. The limit of the road takes
+    /// its place once the map supplies one.
+    pub speed_limit_kph: Option<u16>,
 }
 
 impl Settings {
@@ -88,6 +104,9 @@ pub struct Model {
     /// When the last position of the trip arrived, or when the trip started.
     last_position_ms: u64,
     signal_lost: bool,
+    speeding: bool,
+    /// When the driver was last told they are over the limit.
+    speed_warned_ms: u64,
     /// What the last trip came to, until the next one starts.
     summary: Option<TripSummary>,
     speech: SpeechQueue,
@@ -109,6 +128,8 @@ impl Model {
             trip: None,
             last_position_ms: 0,
             signal_lost: false,
+            speeding: false,
+            speed_warned_ms: 0,
             summary: None,
             speech: SpeechQueue::default(),
             effect_ids: EffectIds::default(),
@@ -134,6 +155,7 @@ impl Model {
     pub fn drive_view(&self) -> Option<DriveView> {
         let mut view = self.trip.as_ref().and_then(DriveView::of)?;
         view.confident &= !self.signal_lost;
+        view.speeding = self.speeding;
         Some(view)
     }
 
@@ -173,6 +195,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.trip = Some(Trip::new(route, kind));
             model.summary = None;
             model.signal_lost = false;
+            model.speeding = false;
             model.last_position_ms = now.mono_ms;
             output.events.push(Event::TripStarted);
         }
@@ -187,6 +210,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetUnits(units) => model.settings.units = units,
+        Input::SetSpeedLimit(limit) => {
+            model.settings.speed_limit_kph = limit;
+            judge_speed(model, now, &mut output);
+        }
         Input::Tick => {
             let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
             if model.trip.is_some() && !model.signal_lost && silent_ms >= SIGNAL_LIMIT_MS {
@@ -258,6 +285,35 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         model.summary = model.trip.take().map(|trip| TripSummary::of(&trip, true));
     }
     model.nav_events = nav_events;
+    judge_speed(model, now, output);
+}
+
+/// Compares the speed shown with the limit in force and reports when the answer changes.
+/// Going over needs a margin, coming back does not, so the warning cannot flicker.
+fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let speed = model
+        .trip
+        .as_ref()
+        .and_then(Trip::cursor)
+        .map(|cursor| cursor.speed.get());
+    let speeding = match (speed, model.settings.speed_limit_kph) {
+        (Some(speed), Some(limit)) => {
+            let limit = f64::from(limit);
+            speed > limit + SPEED_TOLERANCE_KPH || (model.speeding && speed > limit)
+        }
+        _ => false,
+    };
+    let again = speeding
+        && model.speeding
+        && now.mono_ms.saturating_sub(model.speed_warned_ms) >= SPEED_REPEAT_MS;
+    if speeding && (!model.speeding || again) {
+        model.speed_warned_ms = now.mono_ms;
+        output.events.push(Event::Speeding);
+    } else if !speeding && model.speeding && model.trip.is_some() {
+        // A trip that ended has nobody to tell that the speed is fine again.
+        output.events.push(Event::SpeedOk);
+    }
+    model.speeding = speeding;
 }
 
 /// What to say and what to tell the screen about one thing the engine reported.

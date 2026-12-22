@@ -11,7 +11,7 @@ import org.junit.Test
 class UiStateTest {
     private val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
 
-    private fun update(vararg events: CoreEvent) = Update(events = events.toList(), effects = emptyList(), drive = null)
+    private fun update(vararg events: CoreEvent) = Update(events = events.toList(), effects = emptyList(), drive = null, wakeAtMs = null)
 
     @Test
     fun arrivingEndsATripThatWasDriving() {
@@ -112,5 +112,35 @@ class UiStateTest {
         }
         val driving = UiState(phase = Phase.Driving, route = route)
         assertEquals(driving, driving.withoutRoute())
+    }
+
+    @Test
+    fun losingTheSignalIsShownUntilItIsBackOrTheTripEnds() {
+        val driving = UiState(phase = Phase.Driving, route = route)
+        val lost = driving.afterUpdate(update(CoreEvent.SIGNAL_LOST))
+        assertEquals(true, lost.signalLost)
+        assertEquals(false, lost.afterUpdate(update(CoreEvent.SIGNAL_BACK)).signalLost)
+        assertEquals(false, lost.afterUpdate(update(CoreEvent.ARRIVED)).signalLost)
+    }
+
+    @Test
+    fun aTripIsOfferedAgainOnlyWhileItsRouteIsKeptAndItIsRecent() {
+        val saved = SavedRoute(id = "a", name = "Loop", lengthMeters = 1.0, turns = 0, addedAtMillis = 0)
+        val marker = TripMarker(routeId = "a", reversed = false, startedAtMillis = 1_000)
+        assertEquals(saved, UiState(saved = listOf(saved), resumable = marker).resumableRoute())
+        assertNull(UiState(saved = emptyList(), resumable = marker).resumableRoute())
+        assertEquals(true, marker.freshAt(1_000 + 60 * 60 * 1000L))
+        assertEquals(false, marker.freshAt(1_000 + 13 * 60 * 60 * 1000L))
+        // A clock that went backwards says nothing about the trip.
+        assertEquals(false, marker.freshAt(0))
+    }
+
+    @Test
+    fun theLanguageOfTheSystemSettingIsOneTheAppShipsOrTheDevices() {
+        assertNull(appLanguageOf(""))
+        assertEquals(AppLanguage.PortugueseBrazil, appLanguageOf("pt-BR"))
+        assertEquals(AppLanguage.PortugueseBrazil, appLanguageOf("pt-PT,en"))
+        assertEquals(AppLanguage.ChineseSimplified, appLanguageOf("zh-Hans-CN"))
+        assertNull(appLanguageOf("fr-FR"))
     }
 }

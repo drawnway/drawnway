@@ -6,7 +6,12 @@ import app.drawnway.core.DistanceUnit
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Units
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import app.drawnway.core.shownDistance as coreShownDistance
 
 /** The units the screen writes distances in, set once at the top of the screen. */
@@ -69,4 +74,46 @@ internal fun shortName(name: String): String? {
             PROFILE_NAME_MAX
         }
     return trimmed.take(cut).trim().ifEmpty { null }
+}
+
+private const val SECONDS_PER_MINUTE = 60
+private const val MINUTES_PER_HOUR = 60
+private const val MILES_PER_KM = 0.621371
+
+/** A length of time as the screen shows it: whole minutes, rounded up so it never promises too little. */
+internal data class ShownDuration(
+    val hours: Int,
+    val minutes: Int,
+)
+
+internal fun shownDuration(seconds: Double): ShownDuration {
+    val minutes = if (seconds.isFinite()) ceil(seconds.coerceAtLeast(0.0) / SECONDS_PER_MINUTE).toInt() else 0
+    return ShownDuration(minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+}
+
+/** The speed as a whole number in the driver's units. */
+internal fun shownSpeed(
+    kph: Double,
+    units: UnitSystem,
+): Int = (if (units == UnitSystem.Imperial) kph * MILES_PER_KM else kph).coerceAtLeast(0.0).roundToInt()
+
+internal fun speedUnit(units: UnitSystem): String = if (units == UnitSystem.Imperial) "mph" else "km/h"
+
+/** The minute of the day a trip ends, counted from 1970, when [timeLeftSeconds] are left at [nowMillis]. */
+internal fun arrivalMinute(
+    nowMillis: Long,
+    timeLeftSeconds: Double,
+): Long = (nowMillis / MILLIS_PER_SECOND + timeLeftSeconds.toLong()) / SECONDS_PER_MINUTE
+
+private const val MILLIS_PER_SECOND = 1_000L
+
+/** A time of day the way the device shows the time: "14:05", or "2:05 PM" on a 12 hour clock. */
+internal fun formatClock(
+    minute: Long,
+    zone: ZoneId,
+    locale: Locale,
+    twentyFourHours: Boolean,
+): String {
+    val pattern = if (twentyFourHours) "HH:mm" else "h:mm a"
+    return DateTimeFormatter.ofPattern(pattern, locale).format(Instant.ofEpochSecond(minute * SECONDS_PER_MINUTE).atZone(zone))
 }

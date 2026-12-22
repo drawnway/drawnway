@@ -78,6 +78,8 @@ pub struct DriveView {
     pub time_left: Option<Seconds>,
     pub next: Option<NextManeuver>,
     pub off_route: bool,
+    /// Over the speed limit in force.
+    pub speeding: bool,
     /// False while the position is uncertain. The screen should then avoid precise claims.
     pub confident: bool,
 }
@@ -110,6 +112,7 @@ impl DriveView {
             remaining: trip.remaining(),
             time_left: trip.time_left(),
             next,
+            speeding: false,
             off_route: trip.deviation() == Deviation::OffRoute,
             confident: cursor.confidence == Confidence::High,
         })

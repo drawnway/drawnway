@@ -58,6 +58,7 @@ fn model(locale: Locale) -> Model {
         locale: Some(locale),
         verbosity: Verbosity::Full,
         units: Units::Metric,
+        speed_limit_kph: None,
     })
     .unwrap()
 }
@@ -468,4 +469,39 @@ fn the_drive_view_carries_the_time_left() {
     drive.along(route.line(), 0.0, 0.0, 0);
     let left = drive.model.drive_view().unwrap().time_left.unwrap().get();
     assert!((left - 2_500.0 / 10.98).abs() < 1.0, "{left}");
+}
+
+#[test]
+fn going_over_the_chosen_speed_is_reported_once_until_the_speed_is_back() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // The helper drives at 36 km/h. A limit of 35 is inside the margin, so nothing is said.
+    drive.send(Input::SetSpeedLimit(Some(35)), 0);
+    let now_ms = drive.along(route.line(), 0.0, 100.0, 0);
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert!(!drive.model.drive_view().unwrap().speeding);
+
+    drive.send(Input::SetSpeedLimit(Some(30)), now_ms);
+    let now_ms = drive.along(route.line(), 110.0, 200.0, now_ms);
+    let speeding = |events: &[Event]| events.iter().filter(|&&e| e == Event::Speeding).count();
+    assert_eq!(speeding(&drive.events), 1);
+    assert!(drive.model.drive_view().unwrap().speeding);
+
+    // Still over two minutes later: said once more, and not before.
+    let now_ms = drive.along(route.line(), 210.0, 1_300.0, now_ms);
+    assert_eq!(speeding(&drive.events), 1);
+    let now_ms = drive.along(route.line(), 1_310.0, 1_500.0, now_ms);
+    assert_eq!(speeding(&drive.events), 2);
+
+    // Back inside the margin is still over the limit: the warning stays.
+    drive.send(Input::SetSpeedLimit(Some(34)), now_ms);
+    assert!(drive.model.drive_view().unwrap().speeding);
+    drive.send(Input::SetSpeedLimit(None), now_ms);
+    assert_eq!(drive.events.last(), Some(&Event::SpeedOk));
+    assert!(!drive.model.drive_view().unwrap().speeding);
 }

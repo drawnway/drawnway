@@ -19,6 +19,7 @@ import app.drawnway.core.Units
 import app.drawnway.core.Update
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
+import app.drawnway.nav.SpeedTone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -46,12 +47,6 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 private const val TAG = "DriveSession"
 
-/** The core refuses larger files too; this avoids reading them into memory first. */
-private const val MAX_ROUTE_BYTES = 16 * 1024 * 1024
-private const val READ_CHUNK_BYTES = 64 * 1024
-
-/** How long another app may take to hand over a file. */
-private const val PROVIDER_LIMIT_MS = 30_000L
 private const val UNKNOWN_ACCURACY_M = 50.0
 private const val NANOS_PER_MILLI = 1_000_000
 
@@ -78,6 +73,7 @@ internal class DriveSession(
     private val clock: () -> ULong = ::elapsedMillis,
 ) : AutoCloseable {
     private val preferenceStore = PreferenceStore(application)
+    private val wallClock: () -> Long = System::currentTimeMillis
     private val _state = MutableStateFlow(UiState(preferences = initialPreferences))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -97,6 +93,19 @@ internal class DriveSession(
     /** The routes kept in the app. Its changes show up in [state]. */
     val shelf = RouteShelf(RouteLibrary(File(application.filesDir, "routes")), scope, dispatchers.io, _state)
     private val speech = TripSpeech()
+    private val speedTone = SpeedTone()
+
+    /** Wakes the core when it asked to be woken and nothing else happened by then. */
+    private val wake =
+        WakeTimer(scope, dispatchers.core, clock) {
+            val now = clock()
+            onCore { tick(now) }
+        }
+
+    /** Reads route files. Also used to bring routes back from a backup. */
+    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
+
+    val backups = Backups(application.contentResolver, scope, dispatchers, _state, shelf, loader, ::restore)
     private val speaker =
         Speaker(
             application,
@@ -119,13 +128,16 @@ internal class DriveSession(
     init {
         val tag = spokenTag
         scope.launch(dispatchers.core) {
-            core = createCore(tag)
+            core = createCore(tag) { _state.update { it.copy(problem = Problem.Other) } }
             coreReady = core != null
             // No trip runs yet, so these answer with nothing to do.
             val chosen = _state.value.preferences
             core?.setUnits(chosen.coreUnits(), clock())
             core?.setTalk(chosen.coreTalk(), clock())
+            core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
         }
+        val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
+        if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
         speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
         shelf.load()
     }
@@ -144,7 +156,7 @@ internal class DriveSession(
         val before = _state.getAndUpdate { it.loading() ?: it }
         if (before.loading() == null) return
         scope.launch(dispatchers.io) {
-            val load = loadRoute(source)
+            val load = loader.load(source)
             _state.update { it.afterRouteLoad(load) }
         }
     }
@@ -183,9 +195,11 @@ internal class DriveSession(
             return
         }
         synchronized(tripLock) {
-            _state.update { it.copy(phase = Phase.Driving, problem = null) }
+            _state.update { it.copy(phase = Phase.Driving, problem = null, signalLost = false, totals = null, resumable = null) }
             _drive.value = null
         }
+        // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
+        preferenceStore.tripMarker = _state.value.route?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
         val now = clock()
         onCore { startTrip(now) }
     }
@@ -200,8 +214,22 @@ internal class DriveSession(
             }
         }
         location.stop()
+        wake.arm(null)
+        forgetTrip()
         val now = clock()
         onCore { stopTrip(now) }
+    }
+
+    /** Drops the trip that was offered again, or the record of the one that just ended. */
+    fun forgetTrip() {
+        preferenceStore.tripMarker = null
+        _state.update { if (it.resumable == null) it else it.copy(resumable = null) }
+    }
+
+    /** Applies a profile read from a backup, language included. */
+    fun restore(preferences: Preferences) {
+        choose { preferences }
+        syncLanguage()
     }
 
     /**
@@ -221,6 +249,9 @@ internal class DriveSession(
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
+        if (after.speedAlertKph != before.speedAlertKph) {
+            clock().let { now -> onCore { setSpeedLimit(after.speedAlertKph?.toUShort(), now) } }
+        }
     }
 
     /**
@@ -251,22 +282,6 @@ internal class DriveSession(
     private fun save(change: (Preferences) -> Preferences) {
         val updated = _state.updateAndGet { it.copy(preferences = change(it.preferences)) }.preferences
         preferenceStore.write(updated)
-    }
-
-    /** Runs on the core thread. Starting the core can fail when its native library is missing. */
-    private fun createCore(tag: String): Core? =
-        try {
-            Core(tag)
-        } catch (e: CoreException) {
-            coreFailed(e)
-        } catch (e: LinkageError) {
-            coreFailed(e)
-        }
-
-    private fun coreFailed(cause: Throwable): Core? {
-        Log.w(TAG, "The core did not start", cause)
-        _state.update { it.copy(problem = Problem.Other) }
-        return null
     }
 
     // The generic catch is on purpose: the core is native code, and whatever it throws must end in
@@ -309,64 +324,17 @@ internal class DriveSession(
         }
         // An update that was queued before the driver stopped belongs to a trip that is over.
         if (_state.value.phase != Phase.Driving) return
-        if (CoreEvent.ARRIVED in update.events) withContext(dispatchers.main) { location.stop() }
+        wake.arm(update.wakeAtMs)
+        if (CoreEvent.SPEEDING in update.events && _state.value.preferences.speedSound) speedTone.play()
+        val arrived = CoreEvent.ARRIVED in update.events
+        if (arrived) {
+            preferenceStore.tripMarker = null
+            withContext(dispatchers.main) { location.stop() }
+        }
+        val totals = if (arrived) core?.tripTotals() else null
         synchronized(tripLock) {
-            val next = _state.updateAndGet { it.afterUpdate(update) }
+            val next = _state.updateAndGet { it.afterUpdate(update, totals) }
             _drive.value = if (next.phase == Phase.Driving) update.drive else null
-        }
-    }
-
-    private suspend fun loadRoute(source: RouteSource): RouteLoad =
-        try {
-            val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
-            val reversed = (source as? RouteSource.Saved)?.reversed == true
-            val bytes = saved?.second ?: readFromProvider((source as RouteSource.Picked).uri)
-            // The bindings pass the file to Rust without copying it, which needs a direct buffer.
-            val buffer =
-                ByteBuffer.allocateDirect(bytes.size).apply {
-                    put(bytes)
-                    flip()
-                }
-            val route =
-                withContext(dispatchers.core) {
-                    core?.loadRoute(buffer, reversed)?.let { loaded ->
-                        LoadedRoute(
-                            name = loaded.name,
-                            lengthMeters = loaded.lengthM,
-                            turns = loaded.turns.toInt(),
-                            line = loaded.geometry,
-                            reversed = reversed,
-                        )
-                    }
-                }
-            if (route == null) {
-                RouteLoad.Unavailable
-            } else {
-                // The name the user gave it in the library wins over the one inside the file.
-                val entry = saved?.first ?: shelf.keep(bytes, route)
-                RouteLoad.Loaded(route.named(entry), kept = entry != null)
-            }
-        } catch (e: CoreException) {
-            rejected(e)
-        } catch (e: IOException) {
-            rejected(e)
-        } catch (e: SecurityException) {
-            rejected(e)
-        }
-
-    /**
-     * Reads a file another app serves. That app is not trusted: it may fail in any way, or
-     * never answer, and neither may crash this app or leave the screen waiting forever.
-     */
-    private suspend fun readFromProvider(uri: Uri): ByteArray {
-        val reading = scope.async(dispatchers.io) { application.contentResolver.readGuarded(uri) }
-        // The wait ends on time even when the read itself is stuck inside the other app.
-        val read = withTimeoutOrNull(PROVIDER_LIMIT_MS) { reading.await() }
-        reading.cancel()
-        return when (read) {
-            is ProviderRead.Done -> read.bytes
-            is ProviderRead.Failed -> throw read.error
-            null -> throw IOException("the provider did not answer")
         }
     }
 
@@ -378,76 +346,32 @@ internal class DriveSession(
             core?.close()
             core = null
             speaker.close()
+            speedTone.close()
             (dispatchers.core as? AutoCloseable)?.close()
         }
     }
 }
 
-/** Where a route comes from when it is opened. */
-internal sealed interface RouteSource {
-    data class Picked(
-        val uri: Uri,
-    ) : RouteSource
-
-    data class Saved(
-        val id: String,
-        /** Driven from the end of the file to its start. */
-        val reversed: Boolean = false,
-    ) : RouteSource
-}
-
-private class FileTooLargeException : IOException("file too large")
-
-private sealed interface ProviderRead {
-    class Done(
-        val bytes: ByteArray,
-    ) : ProviderRead
-
-    class Failed(
-        val error: Exception,
-    ) : ProviderRead
-}
-
-/**
- * Only the class and the core's kind of problem are logged: the message of these can hold
- * the file name or its content.
- */
-private fun rejected(cause: Exception): RouteLoad {
-    val problem = (cause as? CoreException.BadRouteFile)?.problem
-    Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
-    return RouteLoad.BadFile(if (cause is FileTooLargeException) Problem.FileTooLarge else fileProblem(problem))
-}
-
-// Any exception of the other app's provider reaches this call, whatever its type.
-@Suppress("TooGenericExceptionCaught")
-private suspend fun ContentResolver.readGuarded(uri: Uri): ProviderRead =
+/** Runs on the core thread. Starting the core can fail when its native library is missing. */
+private fun createCore(
+    tag: String,
+    onFailure: () -> Unit,
+): Core? =
     try {
-        ProviderRead.Done(readCapped(uri))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: IOException) {
-        ProviderRead.Failed(e)
-    } catch (e: SecurityException) {
-        ProviderRead.Failed(e)
-    } catch (e: RuntimeException) {
-        ProviderRead.Failed(IOException("the provider failed (${e.javaClass.simpleName})"))
+        Core(tag)
+    } catch (e: CoreException) {
+        coreFailed(e, onFailure)
+    } catch (e: LinkageError) {
+        coreFailed(e, onFailure)
     }
 
-private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
-    val stream = openInputStream(uri) ?: throw IOException("no stream")
-    return stream.use { input ->
-        val out = ByteArrayOutputStream()
-        val chunk = ByteArray(READ_CHUNK_BYTES)
-        while (true) {
-            // Closing the session cancels the read at the next chunk.
-            currentCoroutineContext().ensureActive()
-            val read = input.read(chunk)
-            if (read < 0) break
-            out.write(chunk, 0, read)
-            if (out.size() > MAX_ROUTE_BYTES) throw FileTooLargeException()
-        }
-        out.toByteArray()
-    }
+private fun coreFailed(
+    cause: Throwable,
+    onFailure: () -> Unit,
+): Core? {
+    Log.w(TAG, "The core did not start", cause)
+    onFailure()
+    return null
 }
 
 private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()

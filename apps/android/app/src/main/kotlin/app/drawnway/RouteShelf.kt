@@ -35,6 +35,12 @@ internal class RouteShelf(
 
     fun delete(id: String) = change { delete(id).also { shared?.clear() } }
 
+    /** Gives a route kept by an older version its drawing. */
+    fun sketch(
+        id: String,
+        shape: List<Float>,
+    ) = change { sketch(id, shape) }
+
     /** Where the copy handed to another app is kept. It does not outlive its route or the session. */
     @Volatile
     private var shared: File? = null
@@ -78,12 +84,13 @@ internal class RouteShelf(
 
     /**
      * Writes a copy of a saved route into [folder] under a name another app recognizes, and
-     * returns it. Null when the route is gone or the copy cannot be written.
+     * returns it. [convert] gives the extension and the bytes to write, which lets the copy be
+     * in another format than the file kept. Null when the route is gone or cannot be written.
      */
     suspend fun export(
         id: String,
         folder: File,
-        extensionOf: (ByteArray) -> String,
+        convert: (ByteArray) -> Pair<String, ByteArray>,
     ): File? =
         withContext(files) {
             val (entry, bytes) = open(id) ?: return@withContext null
@@ -92,7 +99,8 @@ internal class RouteShelf(
                 folder.mkdirs()
                 // One shared file at a time: the folder never grows.
                 folder.clear()
-                File(folder, "${shareName(entry.name)}.${extensionOf(bytes)}").apply { writeBytes(bytes) }
+                val (extension, content) = convert(bytes)
+                File(folder, "${shareName(entry.name)}.$extension").apply { writeBytes(content) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route could not be copied for sharing (${e.javaClass.simpleName})")
                 null

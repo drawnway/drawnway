@@ -1,0 +1,128 @@
+package app.drawnway
+
+import app.drawnway.ui.shortName
+import kotlin.math.roundToInt
+
+/**
+ * The version of the stored choices. It goes up when a key changes meaning, with a step in
+ * [preferencesOf] that reads the old form. A backup made by a newer version is refused.
+ */
+internal const val SETTINGS_VERSION = 1
+
+internal const val KEY_VERSION = "settings_version"
+private const val KEY_LANGUAGE = "language"
+private const val KEY_SHAPE = "vehicle_shape"
+private const val KEY_COLOR = "vehicle_color"
+private const val KEY_UNITS = "units"
+private const val KEY_TALK = "talk"
+private const val KEY_MUTED = "muted"
+private const val KEY_OUTPUT = "voice_output"
+private const val KEY_PROFILE_NAME = "profile_name"
+private const val KEY_THEME = "theme"
+private const val KEY_ORDER = "route_order"
+private const val KEY_SAVE_BATTERY = "save_battery"
+private const val KEY_SPEED_ALERT = "speed_alert_kph"
+private const val KEY_SPEED_SOUND = "speed_sound"
+private const val KEY_SPEEDOMETER = "speedometer"
+
+/** Every key a profile is stored under. A key with no value is removed from the store. */
+internal val PREFERENCE_KEYS =
+    listOf(
+        KEY_VERSION,
+        KEY_LANGUAGE,
+        KEY_SHAPE,
+        KEY_COLOR,
+        KEY_UNITS,
+        KEY_TALK,
+        KEY_MUTED,
+        KEY_OUTPUT,
+        KEY_PROFILE_NAME,
+        KEY_THEME,
+        KEY_ORDER,
+        KEY_SAVE_BATTERY,
+        KEY_SPEED_ALERT,
+        KEY_SPEED_SOUND,
+        KEY_SPEEDOMETER,
+    )
+
+/** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
+internal val SPEED_ALERT_RANGE = 20..200
+
+/** The profile as text, for the store and for a backup. A choice left to the device has no key. */
+internal fun Preferences.toValues(): Map<String, String> =
+    buildMap {
+        put(KEY_VERSION, SETTINGS_VERSION.toString())
+        language?.let { put(KEY_LANGUAGE, it.tag) }
+        put(KEY_SHAPE, shape.name)
+        put(KEY_COLOR, color.name)
+        units?.let { put(KEY_UNITS, it.name) }
+        put(KEY_TALK, talk.name)
+        put(KEY_MUTED, muted.toString())
+        put(KEY_OUTPUT, output.name)
+        profileName?.let { put(KEY_PROFILE_NAME, it) }
+        put(KEY_THEME, theme.name)
+        put(KEY_ORDER, order.name)
+        put(KEY_SAVE_BATTERY, saveBattery.toString())
+        speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
+        put(KEY_SPEED_SOUND, speedSound.toString())
+        put(KEY_SPEEDOMETER, speedometer.toString())
+    }
+
+/**
+ * Reads a profile from text that may come from a file: a value that is not one of the choices
+ * falls back to the default, and the name is cleaned like one typed in the app.
+ */
+internal fun preferencesOf(values: Map<String, String>): Preferences {
+    val defaults = Preferences()
+    return Preferences(
+        language = values[KEY_LANGUAGE]?.let { tag -> AppLanguage.entries.firstOrNull { it.tag == tag } },
+        shape = values.choice<VehicleShape>(KEY_SHAPE) ?: defaults.shape,
+        color = values.choice<VehicleColor>(KEY_COLOR) ?: defaults.color,
+        units = values.choice<UnitSystem>(KEY_UNITS),
+        talk = values.choice<TalkLevel>(KEY_TALK) ?: defaults.talk,
+        muted = values[KEY_MUTED] == "true",
+        output = values.choice<VoiceOutput>(KEY_OUTPUT) ?: defaults.output,
+        profileName = values[KEY_PROFILE_NAME]?.let(::cleanName)?.let(::shortName),
+        theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
+        order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
+        saveBattery = values[KEY_SAVE_BATTERY] == "true",
+        speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
+        speedSound = values[KEY_SPEED_SOUND] != "false",
+        speedometer = values[KEY_SPEEDOMETER] != "false",
+    )
+}
+
+/** The version a set of stored values was written by. Values with no version are the first. */
+internal fun versionOf(values: Map<String, String>): Int = values[KEY_VERSION]?.toIntOrNull() ?: SETTINGS_VERSION
+
+private inline fun <reified T : Enum<T>> Map<String, String>.choice(key: String): T? {
+    val name = this[key] ?: return null
+    return enumValues<T>().firstOrNull { it.name == name }
+}
+
+private const val KM_PER_MILE = 1.609344
+private const val METRIC_STEP = 10
+private const val IMPERIAL_STEP = 5
+
+/** The speed the warning starts at when it is first turned on: 80 km/h, or 50 mph. */
+internal const val FIRST_ALERT_KPH = 80
+
+/**
+ * The warning speed one step up or down from [kph], in the driver's units: 10 km/h, or 5 mph.
+ * It lands on a round number of those units and stays inside what can be chosen.
+ */
+internal fun steppedAlertKph(
+    kph: Int,
+    units: UnitSystem,
+    up: Boolean,
+): Int {
+    val direction = if (up) 1 else -1
+    val stepped =
+        if (units == UnitSystem.Imperial) {
+            val mph = (kph / KM_PER_MILE / IMPERIAL_STEP).roundToInt() * IMPERIAL_STEP + direction * IMPERIAL_STEP
+            (mph * KM_PER_MILE).roundToInt()
+        } else {
+            (kph.toDouble() / METRIC_STEP).roundToInt() * METRIC_STEP + direction * METRIC_STEP
+        }
+    return stepped.coerceIn(SPEED_ALERT_RANGE.first, SPEED_ALERT_RANGE.last)
+}

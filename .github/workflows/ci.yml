@@ -48,6 +48,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Crate graph
         run: python3 -I tools/check_crate_graph.py
+      - name: Screen text
+        run: python3 -I ../apps/android/tools/check_ui_text.py
 
   test:
     name: Test

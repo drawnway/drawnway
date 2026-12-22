@@ -5,6 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -46,12 +47,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.BuildConfig
 import app.drawnway.LoadedRoute
+import app.drawnway.Note
 import app.drawnway.Phase
 import app.drawnway.Problem
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
+import app.drawnway.resumableRoute
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -111,7 +114,8 @@ private fun Content(
     onOpenMenu: () -> Unit,
     panel: PanelActions,
 ) {
-    val styleUrl = if (isSystemInDarkTheme()) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
+    val styleUrl = if (LocalDarkTheme.current) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
+    val saving = state.preferences.saveBattery || rememberPowerSaving()
     val topInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     // The panel sits under the map, not over it, so the map credits stay readable and a route
     // fitted to the map is never hidden behind the panel.
@@ -125,6 +129,7 @@ private fun Content(
                 shape = state.preferences.shape,
                 color = state.preferences.color,
                 modifier = Modifier.fillMaxSize(),
+                saving = saving,
             )
             if (state.phase == Phase.Driving) {
                 DriveBanner(drive, Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp))
@@ -165,6 +170,11 @@ class LibraryActions(
     val openReversed: (String) -> Unit,
     /** Hands the route's file to another app. */
     val share: (String) -> Unit,
+    /** Hands the route to another app as a GPX file, whatever format it was imported in. */
+    val shareGpx: (String) -> Unit,
+    /** Takes up the trip the app was closed under. */
+    val resume: () -> Unit,
+    val forgetTrip: () -> Unit,
     val rename: (String, String) -> Unit,
     val delete: (String) -> Unit,
     val close: () -> Unit,
@@ -176,17 +186,6 @@ internal fun rememberDistanceText(meters: Double): String {
     val shown = shownDistance(meters, LocalUnits.current)
     val locale = LocalResources.current.configuration.locales[0]
     return remember(shown, locale) { formatShown(shown, locale) }
-}
-
-/** "1.5 km left" for [meters], written again only when the rounded distance changes. */
-@Composable
-private fun rememberRemainingText(meters: Double): String {
-    val shown = shownDistance(meters, LocalUnits.current)
-    val locale = LocalResources.current.configuration.locales[0]
-    val resources = LocalResources.current
-    return remember(shown, locale, resources) {
-        resources.getString(R.string.remaining, formatShown(shown, locale))
-    }
 }
 
 @Composable
@@ -208,12 +207,7 @@ private fun Panel(
             val route = state.route
             when (state.phase) {
                 Phase.Idle -> {
-                    if (state.saved.isNotEmpty()) {
-                        // The buttons below are measured first: on a short window the list
-                        // gets what is left, never the room of the buttons.
-                        SavedRoutes(state.saved, library, Modifier.weight(1f, fill = false))
-                    }
-                    PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
+                    IdlePanel(state, actions)
                 }
 
                 Phase.Loading -> {
@@ -231,11 +225,16 @@ private fun Panel(
                 }
 
                 Phase.Driving -> {
-                    DrivingPanel(drive, state.preferences.muted, actions)
+                    DrivingPanel(
+                        drive = drive,
+                        preferences = state.preferences,
+                        onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
+                        onStop = actions.stop,
+                    )
                 }
 
                 Phase.Arrived -> {
-                    Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
+                    ArrivedSummary(state.totals)
                     PrimaryButton(stringResource(R.string.choose_another), library.close)
                 }
             }
@@ -257,6 +256,29 @@ private fun Panel(
     }
 }
 
+/** Before a route is chosen: a trip to take up again, the saved routes and the way to open a file. */
+@Composable
+private fun ColumnScope.IdlePanel(
+    state: UiState,
+    actions: PanelActions,
+) {
+    state.resumableRoute()?.let { trip ->
+        ResumeOffer(trip.name ?: stringResource(R.string.unnamed_route), actions.library.resume, actions.library.forgetTrip)
+    }
+    if (state.saved.isNotEmpty()) {
+        // The buttons below are measured first: on a short window the list
+        // gets what is left, never the room of the buttons.
+        SavedRoutes(
+            routes = state.saved,
+            actions = actions.library,
+            order = state.preferences.order,
+            onOrder = { order -> actions.menu.change { it.copy(order = order) } },
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+    PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
+}
+
 /** The one line under the buttons: what went wrong, or that the voice is missing. */
 @Composable
 private fun statusText(state: UiState): String? {
@@ -275,51 +297,22 @@ private fun statusText(state: UiState): String? {
             Problem.NameTaken -> R.string.error_name_taken
             Problem.Library -> R.string.error_library
             Problem.RouteNotKept -> R.string.error_route_not_kept
+            Problem.Backup -> R.string.error_backup
             Problem.Other -> R.string.error_generic
-            null -> if (state.voiceMissing) R.string.speech_unavailable else null
+            null -> quietText(state)
         }
     return text?.let { stringResource(it) }
 }
 
-/** Reads the position and passes on the remaining distance as text: null until the first fix. */
-@Composable
-private fun DrivingPanel(
-    drive: StateFlow<DriveState?>,
-    muted: Boolean,
-    actions: PanelActions,
-) {
-    val current = drive.collectAsStateWithLifecycle().value
-    val remaining = current?.let { rememberRemainingText(it.remainingM) }
-    val change = actions.menu.change
-    DrivingControls(remaining, muted, onMute = { change { it.copy(muted = !it.muted) } }, onStop = actions.stop)
-}
-
-@Composable
-private fun DrivingControls(
-    remainingText: String?,
-    muted: Boolean,
-    onMute: () -> Unit,
-    onStop: () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = remainingText ?: stringResource(R.string.waiting_for_gps),
-            fontSize = 22.sp,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f),
-        )
-        // One tap silences the voice and one brings it back, with no menu to open while moving.
-        FilledTonalIconButton(onClick = onMute, modifier = Modifier.size(56.dp)) {
-            Icon(
-                painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
-                contentDescription = stringResource(if (muted) R.string.unmute else R.string.mute),
-            )
-        }
+/** With nothing wrong: what the trip lacks, or what just went well. */
+private fun quietText(state: UiState): Int? =
+    when {
+        state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
+        state.voiceMissing -> R.string.speech_unavailable
+        state.note == Note.BackupSaved -> R.string.backup_saved
+        state.note == Note.BackupRestored -> R.string.backup_restored
+        else -> null
     }
-    OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Text(stringResource(R.string.stop), fontSize = 18.sp)
-    }
-}
 
 @Composable
 private fun RouteSummary(

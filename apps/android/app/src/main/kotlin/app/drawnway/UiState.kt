@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
 import app.drawnway.core.RouteFileProblem
+import app.drawnway.core.TripTotals
 import app.drawnway.core.Update
 
 /** Where the user is in the journey from picking a file to arriving. */
@@ -27,8 +28,14 @@ enum class Problem {
 
     /** The opened route can be driven, but no copy of it was saved. */
     RouteNotKept,
+
+    /** A backup could not be written, or the file picked is not one. */
+    Backup,
     Other,
 }
+
+/** Something that went well and is worth one line. */
+enum class Note { BackupSaved, BackupRestored }
 
 /** What the core found wrong with a file, as the problem the panel names. */
 internal fun fileProblem(problem: RouteFileProblem?): Problem =
@@ -49,6 +56,8 @@ data class LoadedRoute(
     val line: List<Point>,
     /** Driven from the end of the file to its start. */
     val reversed: Boolean = false,
+    /** Its entry in the library. Null for a route that could not be kept. */
+    val id: String? = null,
 )
 
 /**
@@ -63,6 +72,13 @@ data class UiState(
     /** The routes kept in the app, newest first. */
     val saved: List<SavedRoute> = emptyList(),
     val preferences: Preferences = Preferences(),
+    /** No position has arrived for a while during the trip. */
+    val signalLost: Boolean = false,
+    /** What the trip that just ended came to. */
+    val totals: TripTotals? = null,
+    /** A trip the app was closed under, offered again. */
+    val resumable: TripMarker? = null,
+    val note: Note? = null,
 )
 
 /** How opening a route file ended. */
@@ -92,7 +108,7 @@ internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
 
 /** The state while a file is read, or null when a load or a trip is already under way. */
 internal fun UiState.loading(): UiState? =
-    if (phase == Phase.Loading || phase == Phase.Driving) null else copy(phase = Phase.Loading, problem = null)
+    if (phase == Phase.Loading || phase == Phase.Driving) null else copy(phase = Phase.Loading, problem = null, note = null)
 
 /** The route under the name its library entry has, when it has one. */
 internal fun LoadedRoute.named(entry: SavedRoute?): LoadedRoute = if (entry?.name == null) this else copy(name = entry.name)
@@ -107,9 +123,17 @@ private fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle el
  * The state after the core answered. An answer that comes after the driver stopped belongs to a
  * trip that is over and changes nothing.
  */
-internal fun UiState.afterUpdate(update: Update): UiState =
+internal fun UiState.afterUpdate(
+    update: Update,
+    totals: TripTotals? = null,
+): UiState =
     when {
         phase != Phase.Driving -> this
-        CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived)
+        CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived, signalLost = false, totals = totals)
+        CoreEvent.SIGNAL_LOST in update.events -> copy(signalLost = true)
+        CoreEvent.SIGNAL_BACK in update.events -> copy(signalLost = false)
         else -> this
     }
+
+/** The trip to offer again: one whose route is still in the library. */
+internal fun UiState.resumableRoute(): SavedRoute? = resumable?.let { marker -> saved.firstOrNull { it.id == marker.routeId } }

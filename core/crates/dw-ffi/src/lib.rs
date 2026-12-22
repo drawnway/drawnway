@@ -244,6 +244,8 @@ pub struct DriveState {
     /// The driving time left, in seconds, estimated from the driver's own pace.
     pub time_left_s: Option<f64>,
     pub next: Option<NextTurn>,
+    /// Over the speed limit in force.
+    pub speeding: bool,
     pub off_route: bool,
     pub confident: bool,
 }
@@ -260,6 +262,9 @@ pub enum CoreEvent {
     /// No position has arrived for a while.
     SignalLost,
     SignalBack,
+    /// The driver went over the speed limit in force.
+    Speeding,
+    SpeedOk,
 }
 
 /// What a trip came to, for the screen shown when it ends.
@@ -329,6 +334,7 @@ impl Core {
             locale: Some(Locale::negotiate(language_tag)),
             verbosity: Verbosity::Full,
             units: CoreUnits::Metric,
+            speed_limit_kph: None,
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -462,6 +468,11 @@ impl Core {
         advance(&mut self.lock(), Input::SetUnits(units.into()), now_ms)
     }
 
+    /// The speed to warn above, in whole km/h. Absent turns the warning off.
+    pub fn set_speed_limit(&self, kph: Option<u16>, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetSpeedLimit(kph), now_ms)
+    }
+
     pub fn set_talk(&self, talk: Talk, now_ms: u64) -> Update {
         let verbosity = match talk {
             Talk::Full => Verbosity::Full,
@@ -502,6 +513,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: next.distance.get(),
         }),
         off_route: view.off_route,
+        speeding: view.speeding,
         confident: view.confident,
     });
     Update {
@@ -555,6 +567,8 @@ impl From<Event> for CoreEvent {
             Event::WrongWay => Self::WrongWay,
             Event::SignalLost => Self::SignalLost,
             Event::SignalBack => Self::SignalBack,
+            Event::Speeding => Self::Speeding,
+            Event::SpeedOk => Self::SpeedOk,
         }
     }
 }

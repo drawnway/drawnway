@@ -111,4 +111,31 @@
         <item quantity="many">%d de giros</item>
         <item quantity="other">%d giros</item>
     </plurals>
+    <string name="signal_lost">Sin señal de GPS. La navegación vuelve cuando regrese la señal.</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h %2$02d min</string>
+    <string name="arrival_at">Llegada a las %1$s</string>
+    <string name="share_gpx">Compartir como GPX</string>
+    <string name="order_newest">Más recientes</string>
+    <string name="order_name">Por nombre</string>
+    <string name="order_length">Más cortas</string>
+    <string name="theme">Apariencia</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="battery_saver">Ahorrar batería al conducir</string>
+    <string name="speed">Velocidad</string>
+    <string name="speedometer">Mostrar mi velocidad</string>
+    <string name="speed_warning">Avisar por encima de una velocidad</string>
+    <string name="speed_warn_above">Avisar por encima de %1$s</string>
+    <string name="speed_sound">Reproducir un sonido</string>
+    <string name="speed_lower">Bajar la velocidad</string>
+    <string name="speed_raise">Subir la velocidad</string>
+    <string name="backup_save">Guardar una copia de seguridad</string>
+    <string name="backup_restore">Restaurar una copia de seguridad</string>
+    <string name="backup_saved">Copia de seguridad guardada.</string>
+    <string name="backup_restored">Copia de seguridad restaurada.</string>
+    <string name="error_backup">No se pudo guardar o leer la copia de seguridad. Prueba con otro archivo.</string>
+    <string name="resume_trip">¿Continuar el viaje?</string>
+    <string name="resume_continue">Continuar</string>
+    <string name="signal_lost_title">Sin señal de GPS</string>
 </resources>

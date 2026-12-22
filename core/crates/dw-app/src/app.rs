@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip};
-use dw_route::Route;
+use dw_route::{ManeuverKind, Route};
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
     maneuver_prompt, place_prompt, status_prompt,
@@ -10,6 +10,7 @@ use dw_voice::{
 
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
+use crate::track::DrivenTrack;
 use crate::view::{DriveView, TripSummary};
 
 /// Closer than this, a repeated instruction names no distance: it is "now".
@@ -53,6 +54,9 @@ pub enum Input {
     /// replaced. The trip begins where the first position finds the driver.
     StartTripTo {
         place: LatLng,
+        /// The trip is one taken up again after the app was closed: the way to here was
+        /// driven unseen, so what is driven from here is not a whole way to keep.
+        taken_up: bool,
     },
     StopTrip,
     /// Stop guiding for a while without ending the trip: a stop for fuel or a detour the
@@ -187,6 +191,9 @@ pub struct Model {
     over_limit_ms: u64,
     /// What the last trip came to, until the next one starts.
     summary: Option<TripSummary>,
+    /// The way driven on a trip straight to a place, until the next trip starts. A trip on a
+    /// route has its line already.
+    driven: DrivenTrack,
     speech: SpeechQueue,
     effect_ids: EffectIds,
     stale_results: u64,
@@ -224,6 +231,7 @@ impl Model {
             stale_results: 0,
             unrendered_prompts: 0,
             nav_events: Vec::new(),
+            driven: DrivenTrack::default(),
         })
     }
 
@@ -274,6 +282,24 @@ impl Model {
         self.summary
     }
 
+    /// The way driven on the last trip straight to a place, as a route file to follow again.
+    /// Absent while a trip runs, after a trip on a route, when the vehicle hardly moved and
+    /// when a stretch of the way was not seen: a pause that moved the vehicle, or a long time
+    /// with no signal.
+    #[must_use]
+    pub fn driven_gpx(&self) -> Option<String> {
+        if self.active() {
+            return None;
+        }
+        self.driven.to_gpx()
+    }
+
+    /// Whether [`Self::driven_gpx`] has a way to give.
+    #[must_use]
+    pub fn has_driven_way(&self) -> bool {
+        !self.active() && self.driven.is_whole()
+    }
+
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
     #[must_use]
     pub fn wake_at_ms(&self) -> Option<u64> {
@@ -303,8 +329,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StartTrip { route, kind } => {
             begin(model, Some(Trip::new(route, kind)), None, now, &mut output);
         }
-        Input::StartTripTo { place } => {
+        Input::StartTripTo { place, taken_up } => {
             begin(model, None, Some(place), now, &mut output);
+            if taken_up {
+                model.driven.break_off();
+            }
             // No turn will be announced on the way to such a place. Said once, so that the
             // silence that follows is not taken for a fault.
             if let Some(prompt) = status_prompt(Status::NoRoadKnown, model.settings.verbosity) {
@@ -357,6 +386,8 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let watching = model.active() && !model.paused && !model.signal_lost;
             if watching && silent_ms >= SIGNAL_LIMIT_MS {
                 model.signal_lost = true;
+                // Where the vehicle went meanwhile is not known to the way that is kept.
+                model.driven.lose_sight();
                 // The speed shown is no longer the speed driven. What was driven over the
                 // chosen speed up to here is counted first, or a stop would find nothing.
                 count_over_limit(model, now);
@@ -397,6 +428,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
     if model.active() && !model.paused {
         model.paused = true;
+        model.driven.lose_sight();
         // Counted before it is forgotten: the time since the last position was driven too.
         count_over_limit(model, now);
         model.speeding = false;
@@ -440,6 +472,7 @@ fn begin(
     model.trip = trip;
     model.heading_to = heading_to;
     model.summary = None;
+    model.driven.clear();
     model.signal_lost = false;
     model.paused = false;
     model.speeding = false;
@@ -493,6 +526,16 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         return;
     }
     model.last_position_ms = now.mono_ms;
+    let direct = trip.kind() == RouteKind::Direct;
+    if direct {
+        // Unknown, the speed is taken for that of a moving vehicle: the step and the accuracy
+        // still keep a short drift out.
+        let slowest = model.engine.config().min_heading_speed_mps;
+        let moving = fix
+            .speed
+            .is_none_or(|speed| speed.meters_per_second() >= slowest);
+        model.driven.record(fix.position, fix.accuracy, moving);
+    }
     if model.signal_lost {
         model.signal_lost = false;
         output.events.push(Event::SignalBack);
@@ -511,6 +554,9 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         }
     }
     if nav_events.contains(&NavEvent::Arrived) {
+        if direct {
+            model.driven.finish(fix.position);
+        }
         count_over_limit(model, now);
         let over = model.over_limit();
         model.summary = model
@@ -622,7 +668,8 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
 /// would be wrong, or unwanted.
 ///
 /// `ahead` counts maneuvers past the next one: with 1 the driver hears what follows it, at
-/// its own distance from here. With none that far ahead nothing is said.
+/// its own distance from here. With none that far ahead, as when the next one is the arrival,
+/// the next one is said: a driver who asks is answered, and silence would pass for a fault.
 fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Output) {
     let settings = model.settings;
     let known = !model.paused && !model.signal_lost;
@@ -633,17 +680,25 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
         .cursor()
         .filter(|cursor| trip.off_route_by().is_none() && cursor.confidence == Confidence::High)
         .and_then(|cursor| {
-            let maneuver = trip
-                .route()
-                .maneuvers()
-                .get(cursor.next_maneuver.checked_add(ahead)?)?;
+            let maneuvers = trip.route().maneuvers();
+            let asked = cursor
+                .next_maneuver
+                .checked_add(ahead)
+                .and_then(|index| maneuvers.get(index));
+            let (maneuver, ahead) = match asked {
+                Some(maneuver) => (maneuver, ahead),
+                None => (maneuvers.get(cursor.next_maneuver)?, 0),
+            };
             let left = if ahead == 0 {
                 trip.distance_to_next_maneuver()?
             } else {
                 Meters::new((maneuver.at.get() - cursor.along.get()).max(0.0))
             };
             // What follows is never "now": the next maneuver is still to be made before it.
-            let cue = if ahead == 0 && left.get() <= REPEAT_NOW_M {
+            // Nor is the arrival, which is only said as done once the trip ends: asked for a
+            // few steps short of the place, it is said with the distance left.
+            let now = ahead == 0 && maneuver.kind != ManeuverKind::Arrive;
+            let cue = if now && left.get() <= REPEAT_NOW_M {
                 Cue::Now
             } else {
                 Cue::Prepare(left)

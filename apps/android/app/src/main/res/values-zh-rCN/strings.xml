@@ -146,6 +146,7 @@
     <string name="repeat_instruction">再说一遍</string>
     <string name="trip_speeds">平均 %1$s · 最高 %2$s</string>
     <string name="over_lock_screen">在锁屏上显示</string>
+    <string name="floating_window">离开应用时在小窗口中显示下一个转弯</string>
     <string name="volume">音量</string>
     <string name="volume_quiet">小</string>
     <string name="volume_medium">中</string>
@@ -175,6 +176,9 @@
     <string name="trips_clear_title">清除行程记录？</string>
     <plurals name="trips_total">
         <item quantity="other">%1$d 次行程 · %2$s</item>
+    </plurals>
+    <plurals name="trips_in_days">
+        <item quantity="other">最近 %1$d 天：%2$d 次行程 · %3$s</item>
     </plurals>
     <string name="demo_drive">演示行程</string>
     <string name="search_routes">搜索路线</string>
@@ -264,4 +268,15 @@
     <string name="error_place_unread">无法读取收到的地点。</string>
     <string name="error_places_full">已保存的地点已满。请先移除一个。</string>
     <string name="place_waits">关闭这条路线后会打开收到的地点。</string>
+    <string name="keep_driven">保存这条路线</string>
+    <string name="driven_kept">已保存到我的路线</string>
+    <string name="hint_route_options">点按路线旁的圆点，可反向行驶、重命名或分享该路线。</string>
+    <string name="hint_banner_touch">行程中点按提示栏可再听一次转弯提示，长按可听下一个。</string>
+    <string name="hint_small_window">行程中离开应用，下一个转弯会显示在小窗口中。</string>
+    <string name="hints">显示提示</string>
+    <string name="hint_seen">知道了</string>
+    <string name="music_buttons">行程界面上的音乐按钮</string>
+    <string name="music_play">播放音乐</string>
+    <string name="music_pause">暂停音乐</string>
+    <string name="music_next">下一首</string>
 </resources>

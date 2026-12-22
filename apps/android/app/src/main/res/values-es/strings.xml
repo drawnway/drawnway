@@ -148,6 +148,7 @@
     <string name="repeat_instruction">Repetir</string>
     <string name="trip_speeds">Media %1$s · máxima %2$s</string>
     <string name="over_lock_screen">Mostrar sobre la pantalla de bloqueo</string>
+    <string name="floating_window">Mantener el próximo giro en una ventana pequeña al salir de la app</string>
     <string name="volume">Volumen</string>
     <string name="volume_quiet">Bajo</string>
     <string name="volume_medium">Medio</string>
@@ -179,6 +180,11 @@
         <item quantity="one">%1$d viaje · %2$s</item>
         <item quantity="many">%1$d de viajes · %2$s</item>
         <item quantity="other">%1$d viajes · %2$s</item>
+    </plurals>
+    <plurals name="trips_in_days">
+        <item quantity="one">Últimos %1$d días: %2$d viaje · %3$s</item>
+        <item quantity="many">Últimos %1$d días: %2$d de viajes · %3$s</item>
+        <item quantity="other">Últimos %1$d días: %2$d viajes · %3$s</item>
     </plurals>
     <string name="demo_drive">Viaje de demostración</string>
     <string name="search_routes">Buscar rutas</string>
@@ -270,4 +276,15 @@
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>
     <string name="error_places_full">No hay espacio para más lugares guardados. Quita uno antes.</string>
     <string name="place_waits">El lugar recibido se abre cuando se cierre esta ruta.</string>
+    <string name="keep_driven">Guardar esta ruta</string>
+    <string name="driven_kept">Guardada en tus rutas</string>
+    <string name="hint_route_options">Toca los puntos junto a una ruta para conducirla al revés, cambiarle el nombre o compartirla.</string>
+    <string name="hint_banner_touch">En el viaje, toca el aviso para oír el giro otra vez. Mantenlo pulsado para oír el siguiente.</string>
+    <string name="hint_small_window">Sal de la app durante el viaje y el próximo giro queda en una ventana pequeña.</string>
+    <string name="hints">Mostrar consejos</string>
+    <string name="hint_seen">Entendido</string>
+    <string name="music_buttons">Botones de música en la pantalla del viaje</string>
+    <string name="music_play">Reproducir música</string>
+    <string name="music_pause">Pausar música</string>
+    <string name="music_next">Pista siguiente</string>
 </resources>

@@ -150,6 +150,7 @@
     <string name="repeat_instruction">Say it again</string>
     <string name="trip_speeds">Average %1$s · top %2$s</string>
     <string name="over_lock_screen">Show over the lock screen</string>
+    <string name="floating_window">Keep the next turn in a small window when I leave the app</string>
     <string name="volume">Volume</string>
     <string name="volume_quiet">Quiet</string>
     <string name="volume_medium">Medium</string>
@@ -180,6 +181,10 @@
     <plurals name="trips_total">
         <item quantity="one">%1$d trip · %2$s</item>
         <item quantity="other">%1$d trips · %2$s</item>
+    </plurals>
+    <plurals name="trips_in_days">
+        <item quantity="one">Last %1$d days: %2$d trip · %3$s</item>
+        <item quantity="other">Last %1$d days: %2$d trips · %3$s</item>
     </plurals>
     <string name="demo_drive">Demo drive</string>
     <string name="search_routes">Search routes</string>
@@ -270,4 +275,15 @@
     <string name="error_place_unread">The place you received could not be read.</string>
     <string name="error_places_full">No room for more saved places. Remove one first.</string>
     <string name="place_waits">The place you received opens when this route is closed.</string>
+    <string name="keep_driven">Save this route</string>
+    <string name="driven_kept">Saved to your routes</string>
+    <string name="hint_route_options">Touch the dots beside a route to drive it backwards, rename it or share it.</string>
+    <string name="hint_banner_touch">On a trip, touch the banner to hear the turn again. Hold it to hear the one after.</string>
+    <string name="hint_small_window">Leave the app during a trip and the next turn stays in a small window.</string>
+    <string name="hints">Show tips</string>
+    <string name="hint_seen">Got it</string>
+    <string name="music_buttons">Music buttons on the trip screen</string>
+    <string name="music_play">Play music</string>
+    <string name="music_pause">Pause music</string>
+    <string name="music_next">Next track</string>
 </resources>

@@ -1,0 +1,55 @@
+package app.drawnway
+
+import app.drawnway.core.Point
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class HintsTest {
+    private val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
+    private val saved = SavedRoute(id = "a", name = "Loop", lengthMeters = 1_200.0, turns = 3, addedAtMillis = 0)
+
+    private fun seen(vararg hints: Hint) = Preferences(hintsSeen = hints.toSet())
+
+    @Test
+    fun aTipIsShownWhereItsSubjectIsAtHandAndOnlyUntilSeen() {
+        // An empty list has no route whose options could be opened.
+        assertNull(UiState().hint())
+        val listed = UiState(saved = listOf(saved))
+        assertEquals(Hint.RouteOptions, listed.hint())
+        assertNull(listed.copy(preferences = seen(Hint.RouteOptions)).hint())
+
+        val ready = UiState(phase = Phase.Ready, route = route)
+        assertEquals(Hint.BannerTouch, ready.hint())
+        assertEquals(Hint.SmallWindow, ready.copy(preferences = seen(Hint.BannerTouch)).hint())
+        assertNull(ready.copy(preferences = seen(Hint.BannerTouch, Hint.SmallWindow)).hint())
+    }
+
+    @Test
+    fun noTipIsShownOnATripNorWhenTheyAreTurnedOffNorOverAProblem() {
+        for (phase in listOf(Phase.Driving, Phase.Loading, Phase.Arrived)) {
+            assertNull(phase.name, UiState(phase = phase, route = route, saved = listOf(saved)).hint())
+        }
+        val ready = UiState(phase = Phase.Ready, route = route)
+        assertNull(ready.copy(preferences = Preferences(hints = false)).hint())
+        assertNull(ready.copy(problem = Problem.Other).hint())
+    }
+
+    @Test
+    fun aTipAboutSomethingThatIsNotThereIsLeftForLater() {
+        // Straight to a place there is no turn to hear again, and the window may be turned off.
+        val toPlace = UiState(phase = Phase.Ready, route = route.copy(toPlace = Point(48.0, 2.0)))
+        assertEquals(Hint.SmallWindow, toPlace.hint())
+        assertNull(toPlace.copy(preferences = Preferences(floatingWindow = false)).hint())
+        // Nor is a window promised on a device that has none.
+        assertNull(toPlace.copy(smallWindows = false).hint())
+    }
+
+    @Test
+    fun theTipsSeenSurviveBeingStoredAndUnknownNamesAreLeftOut() {
+        val seen = setOf(Hint.SmallWindow, Hint.RouteOptions)
+        assertEquals(seen, hintsOf(seen.stored()))
+        assertEquals(setOf(Hint.BannerTouch), hintsOf("BannerTouch,FromALaterVersion,"))
+        assertEquals(emptySet<Hint>(), hintsOf(""))
+    }
+}

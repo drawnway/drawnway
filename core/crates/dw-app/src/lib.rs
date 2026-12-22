@@ -9,6 +9,7 @@ mod effect;
 mod speech;
 #[cfg(test)]
 mod tests;
+mod track;
 mod view;
 
 pub use app::{

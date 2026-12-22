@@ -148,6 +148,7 @@
     <string name="repeat_instruction">Repetir</string>
     <string name="trip_speeds">Média %1$s · máxima %2$s</string>
     <string name="over_lock_screen">Mostrar sobre a tela de bloqueio</string>
+    <string name="floating_window">Manter a próxima manobra em uma janela pequena ao sair do app</string>
     <string name="volume">Volume</string>
     <string name="volume_quiet">Baixo</string>
     <string name="volume_medium">Médio</string>
@@ -179,6 +180,11 @@
         <item quantity="one">%1$d viagem · %2$s</item>
         <item quantity="many">%1$d de viagens · %2$s</item>
         <item quantity="other">%1$d viagens · %2$s</item>
+    </plurals>
+    <plurals name="trips_in_days">
+        <item quantity="one">Últimos %1$d dias: %2$d viagem · %3$s</item>
+        <item quantity="many">Últimos %1$d dias: %2$d de viagens · %3$s</item>
+        <item quantity="other">Últimos %1$d dias: %2$d viagens · %3$s</item>
     </plurals>
     <string name="demo_drive">Viagem de demonstração</string>
     <string name="search_routes">Buscar rotas</string>
@@ -270,4 +276,15 @@
     <string name="error_place_unread">Não foi possível ler o lugar recebido.</string>
     <string name="error_places_full">Não há espaço para mais lugares salvos. Remova um antes.</string>
     <string name="place_waits">O lugar recebido abre quando esta rota for fechada.</string>
+    <string name="keep_driven">Salvar esta rota</string>
+    <string name="driven_kept">Salva nas suas rotas</string>
+    <string name="hint_route_options">Toque nos pontos ao lado de uma rota para dirigi-la ao contrário, renomear ou compartilhar.</string>
+    <string name="hint_banner_touch">Na viagem, toque na faixa para ouvir a manobra de novo. Segure para ouvir a seguinte.</string>
+    <string name="hint_small_window">Saia do app durante a viagem e a próxima manobra fica em uma janela pequena.</string>
+    <string name="hints">Mostrar dicas</string>
+    <string name="hint_seen">Entendi</string>
+    <string name="music_buttons">Botões de música na tela da viagem</string>
+    <string name="music_play">Tocar música</string>
+    <string name="music_pause">Pausar música</string>
+    <string name="music_next">Próxima faixa</string>
 </resources>

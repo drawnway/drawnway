@@ -176,7 +176,7 @@ internal fun signLabel(sign: Sign): Int =
 
 /** An arrow turned the way the driver turns. Roundabouts and the arrival get their own shape. */
 @Composable
-private fun SignIcon(
+internal fun SignIcon(
     sign: Sign,
     color: Color,
     modifier: Modifier = Modifier,

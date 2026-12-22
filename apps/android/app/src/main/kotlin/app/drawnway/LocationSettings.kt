@@ -71,7 +71,7 @@ internal fun Activity.locationIssue(
     if (previous != denial) store.locationDenial = denial
     return locationIssue(
         // A demo drive makes its own positions, so it starts with the device location off too.
-        enabled = session.demoNext || session.isLocationEnabled(),
+        enabled = session.demoNext || session.locationEnabled,
         precise = precise,
         approximate = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
         blocked = denial == LocationDenial.Blocked,

@@ -16,6 +16,10 @@ internal const val ACTION_STOP = "app.drawnway.STOP_NAVIGATION"
 internal const val ACTION_PAUSE = "app.drawnway.PAUSE_NAVIGATION"
 internal const val ACTION_RESUME = "app.drawnway.RESUME_NAVIGATION"
 
+/** What a button outside the app, on the notification or the small window, asks of the trip. */
+internal fun Context.tripCommand(action: String): PendingIntent =
+    PendingIntent.getService(this, 0, Intent(this, NavigationService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+
 /** Uses the language selected in the app, including when it differs from the phone's. */
 internal class NavigationNotification(
     private val context: Context,
@@ -25,12 +29,9 @@ internal class NavigationNotification(
     private var localized = context.withLocales(LocaleList.forLanguageTags(localeTags))
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-    private val stop = command(ACTION_STOP)
-    private val pause = command(ACTION_PAUSE)
-    private val resume = command(ACTION_RESUME)
-
-    private fun command(action: String) =
-        PendingIntent.getService(context, 0, Intent(context, NavigationService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+    private val stop = context.tripCommand(ACTION_STOP)
+    private val pause = context.tripCommand(ACTION_PAUSE)
+    private val resume = context.tripCommand(ACTION_RESUME)
 
     init {
         createChannel()
@@ -64,6 +65,7 @@ internal class NavigationNotification(
                 .setContentTitle(localized.getString(notice.title))
                 .setContentText(detail)
                 .setContentIntent(open)
+                .apply { notice.progress?.let { setProgress(PROGRESS_STEPS, it, false) } }
         }
         // A locked screen that hides private notifications shows the turn and the distances,
         // which name no place, and not the buttons: whoever holds the phone without unlocking

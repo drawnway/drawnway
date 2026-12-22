@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -27,6 +28,7 @@ import app.drawnway.R
 import app.drawnway.SPEED_MARGINS_KPH
 import app.drawnway.ThemeChoice
 import app.drawnway.UnitSystem
+import app.drawnway.hasSmallWindows
 import app.drawnway.steppedAlertKph
 
 /** The speed shown while driving, and the warning above a speed the driver chooses. */
@@ -135,4 +137,9 @@ internal fun AppearanceChoices(
     SwitchRow(stringResource(R.string.battery_saver), preferences.saveBattery) { on -> change { it.copy(saveBattery = on) } }
     SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
     SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }
+    if (LocalContext.current.hasSmallWindows()) {
+        SwitchRow(stringResource(R.string.floating_window), preferences.floatingWindow) { on -> change { it.copy(floatingWindow = on) } }
+    }
+    SwitchRow(stringResource(R.string.music_buttons), preferences.musicButtons) { on -> change { it.copy(musicButtons = on) } }
+    SwitchRow(stringResource(R.string.hints), preferences.hints) { on -> change { it.copy(hints = on) } }
 }

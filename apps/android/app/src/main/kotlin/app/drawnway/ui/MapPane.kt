@@ -4,9 +4,14 @@ import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -165,7 +170,7 @@ fun MapPane(
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
-    FollowCamera(map, drive, focusPadding, saving || follow.northUp, follow)
+    FollowCamera(map.takeIf { style != null }, drive, focusPadding, saving || follow.northUp, follow)
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -210,11 +215,14 @@ private fun RouteLine(
 /** Who the map data is from, always readable over the map. */
 @Composable
 private fun MapCredit(modifier: Modifier = Modifier) {
+    // Beside the panel the map reaches the bottom of the window, where the system draws.
+    val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+    val placed = if (LocalPanelBeside.current) modifier.windowInsetsPadding(bottom) else modifier
     Text(
         stringResource(R.string.map_credit),
         style = MaterialTheme.typography.labelSmall,
         color = Navy,
-        modifier = modifier.padding(4.dp).background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        modifier = placed.padding(4.dp).background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
     )
 }
 
@@ -287,7 +295,11 @@ data class FollowChoice(
     val buildings: Boolean = false,
 )
 
-/** Moves the camera with each position, without recomposing anything. */
+/**
+ * Moves the camera with each position, without recomposing anything. It waits for a [map] with
+ * its style loaded: a move asked of a map still loading is dropped, and with no new position
+ * after it, as on the way back from the small window with no signal, nothing would ask again.
+ */
 @Composable
 private fun FollowCamera(
     map: MapLibreMap?,
@@ -415,6 +427,10 @@ private fun MapLifecycle(mapView: MapView) {
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            // Taken off a screen that is still shown, the map is wound down in order first.
+            val state = lifecycle.currentState
+            if (state.isAtLeast(Lifecycle.State.RESUMED)) mapView.onPause()
+            if (state.isAtLeast(Lifecycle.State.STARTED)) mapView.onStop()
             mapView.onDestroy()
         }
     }

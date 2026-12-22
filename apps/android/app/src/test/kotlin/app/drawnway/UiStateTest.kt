@@ -1,7 +1,9 @@
 package app.drawnway
 
 import app.drawnway.core.CoreEvent
+import app.drawnway.core.Point
 import app.drawnway.core.RouteFileProblem
+import app.drawnway.core.TripTotals
 import app.drawnway.core.Update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +14,18 @@ import org.junit.Test
 
 class UiStateTest {
     private val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
+
+    private fun totals(wayDriven: Boolean) =
+        TripTotals(
+            distanceM = 1_000.0,
+            durationS = 120.0,
+            averageKph = 30.0,
+            topKph = 40.0,
+            overLimitS = 0.0,
+            arrived = true,
+            arrivedAt = null,
+            wayDriven = wayDriven,
+        )
 
     private fun update(vararg events: CoreEvent) =
         Update(events = events.toList(), effects = emptyList(), drive = null, wakeAtMs = null, paused = false)
@@ -190,5 +204,31 @@ class UiStateTest {
         val arrived = blind.afterUpdate(update(CoreEvent.SIGNAL_BACK, CoreEvent.BREAK_SUGGESTED, CoreEvent.ARRIVED))
         assertEquals(Phase.Arrived, arrived.phase)
         assertFalse(arrived.breakDue)
+    }
+
+    @Test
+    fun onlyAWayDrivenStraightToAPlaceIsOfferedToBeKept() {
+        // The core says whether the trip left a way: none on a route, none when part of it was not seen.
+        val driving = UiState(phase = Phase.Driving, route = route.copy(toPlace = Point(48.0, 2.0)))
+        assertEquals(DrivenWay.None, driving.afterUpdate(update(CoreEvent.ARRIVED), null).driven)
+        assertEquals(DrivenWay.None, driving.afterUpdate(update(CoreEvent.ARRIVED), totals(wayDriven = false)).driven)
+        val arrived = driving.afterUpdate(update(CoreEvent.ARRIVED), totals(wayDriven = true))
+        assertEquals(DrivenWay.Offered, arrived.driven)
+
+        // An answer nobody waits for changes nothing.
+        assertSame(arrived, arrived.keptDriven(true))
+        val keeping = arrived.copy(driven = DrivenWay.Keeping)
+        assertEquals(DrivenWay.Kept, keeping.keptDriven(true).driven)
+        // One that failed says so and can be asked for again.
+        val failed = keeping.keptDriven(false)
+        assertEquals(DrivenWay.Offered, failed.driven)
+        assertEquals(Problem.Other, failed.problem)
+        // Asked again, the failure before it is not shown beside what the new try comes to.
+        val again = failed.keepingDriven()
+        assertEquals(DrivenWay.Keeping, again.driven)
+        assertNull(again.problem)
+        assertNull(again.keptDriven(true).problem)
+        // With no way to give after all, the offer goes: asking again would fail the same.
+        assertEquals(DrivenWay.None, keeping.keptDriven(null).driven)
     }
 }

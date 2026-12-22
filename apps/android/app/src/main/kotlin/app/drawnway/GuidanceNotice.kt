@@ -16,7 +16,25 @@ internal data class GuidanceNotice(
     val distance: ShownDistance? = null,
     /** What is left of the trip, shown beside a turn: the distance above is then the turn's. */
     val left: ShownDistance? = null,
+    /** How much of the route is behind, out of [PROGRESS_STEPS]. Null when the trip has no length to measure by. */
+    val progress: Int? = null,
 )
+
+/** The bar of the notification moves in this many steps, so it is not drawn again at every position. */
+internal const val PROGRESS_STEPS = 20
+
+/**
+ * How much of a route of [lengthM] is behind with [remainingM] to go, in steps of the bar. A
+ * trip straight to a place has no length: what is left of it grows when the driver turns away.
+ */
+internal fun tripProgress(
+    lengthM: Double?,
+    remainingM: Double,
+): Int? {
+    // A length of zero, or one that is no number, gives a share that is no number either.
+    val behind = lengthM?.let { 1.0 - remainingM / it }?.takeIf { lengthM > 0.0 && it.isFinite() } ?: return null
+    return (behind.coerceIn(0.0, 1.0) * PROGRESS_STEPS).toInt()
+}
 
 /** Rounds a distance for display. A parameter, so the JVM tests need no native library. */
 internal typealias Rounder = (meters: Double, preferences: Preferences) -> ShownDistance
@@ -38,6 +56,7 @@ internal fun guidanceNotice(
 ): GuidanceNotice? {
     val turn = fix?.next
     val units = state.preferences
+    val progress = fix?.let { tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, it.remainingM) }
     return when {
         state.phase == Phase.Arrived -> GuidanceNotice(R.string.arrived)
 
@@ -52,9 +71,9 @@ internal fun guidanceNotice(
 
         fix.offRoute -> GuidanceNotice(R.string.off_route)
 
-        turn == null -> GuidanceNotice(R.string.navigation_active, round(fix.remainingM, units))
+        turn == null -> GuidanceNotice(R.string.navigation_active, round(fix.remainingM, units), progress = progress)
 
-        else -> GuidanceNotice(signLabel(turn.sign), round(turn.distanceM, units), round(fix.remainingM, units))
+        else -> GuidanceNotice(signLabel(turn.sign), round(turn.distanceM, units), round(fix.remainingM, units), progress)
     }
 }
 

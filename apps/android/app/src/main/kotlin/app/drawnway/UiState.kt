@@ -1,5 +1,7 @@
 package app.drawnway
 
+import android.content.Context
+import android.content.pm.PackageManager
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
 import app.drawnway.core.RouteFileProblem
@@ -103,6 +105,45 @@ data class LoadedRoute(
     val toPlace: Point? = null,
 )
 
+/** Whether this device has small windows over other apps at all. Some with little memory do not. */
+internal fun Context.hasSmallWindows(): Boolean = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+/** The way driven on a trip straight to a place, which has no line of its own to drive again. */
+enum class DrivenWay {
+    /** Nothing to keep: the trip followed a route, or none has ended. */
+    None,
+    Offered,
+    Keeping,
+    Kept,
+}
+
+/**
+ * The answer to keeping the way driven: kept, not kept, or null when there was none to keep.
+ * One that could not be written can be asked for again.
+ */
+
+internal fun UiState.keptDriven(kept: Boolean?): UiState =
+    when {
+        driven != DrivenWay.Keeping -> this
+
+        kept == true -> copy(driven = DrivenWay.Kept)
+
+        // The core has no way to give after all: asking again would fail the same.
+        kept == null -> copy(driven = DrivenWay.None, problem = Problem.Other)
+
+        else -> copy(driven = DrivenWay.Offered, problem = Problem.Other)
+    }
+
+/** The trip ended at its place. The core says whether it left a way worth keeping: one driven with no route, and seen whole. */
+private fun UiState.arrived(totals: TripTotals?) =
+    copy(
+        phase = Phase.Arrived,
+        signalLost = false,
+        breakDue = false,
+        totals = totals,
+        driven = if (totals?.wayDriven == true) DrivenWay.Offered else DrivenWay.None,
+    )
+
 /**
  * Everything the screen shows except the position. The position changes every second and has
  * its own flow, so a new fix does not rebuild this and redraw the whole screen.
@@ -127,6 +168,10 @@ data class UiState(
     val demo: Boolean = false,
     /** What the trip that just ended came to. */
     val totals: TripTotals? = null,
+    /** Whether this device can keep the trip in a small window over other apps. */
+    val smallWindows: Boolean = true,
+    /** Whether the way just driven to a place can be kept as a route, or was. */
+    val driven: DrivenWay = DrivenWay.None,
     /** The trips driven, newest first. */
     val trips: List<TripEntry> = emptyList(),
     /** The parts of the map kept on the device, newest first. */
@@ -146,7 +191,11 @@ data class UiState(
     val parked: Point? = null,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
-)
+) {
+    /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */
+    internal fun keepingDriven(): UiState =
+        if (driven == DrivenWay.Offered) copy(driven = DrivenWay.Keeping, problem = problem.takeUnless { it == Problem.Other }) else this
+}
 
 /** How opening a route file ended. */
 internal sealed interface RouteLoad {
@@ -215,7 +264,7 @@ internal fun UiState.afterUpdate(
         }
     val next =
         when {
-            CoreEvent.ARRIVED in events -> copy(phase = Phase.Arrived, signalLost = false, breakDue = false, totals = totals)
+            CoreEvent.ARRIVED in events -> arrived(totals)
             lost != signalLost || due != breakDue -> copy(signalLost = lost, breakDue = due)
             else -> this
         }

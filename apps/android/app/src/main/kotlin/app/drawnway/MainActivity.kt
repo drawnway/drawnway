@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
                 return@DrawnwayTheme
             }
             HandedOverFile(session, state.phase, state.route != null)
-            HandedOverPlace(handedPlace, state.phase, session.places) { handedPlace = null }
+            HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
             val picker =
                 rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) session.open(RouteSource.Picked(uri))

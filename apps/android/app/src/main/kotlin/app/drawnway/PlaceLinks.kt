@@ -103,6 +103,11 @@ internal fun HandedOverPlace(
     places: Places,
     onTaken: () -> Unit,
 ) {
+    // What is done with the text ends its wait, here and where it is kept past this screen.
+    val taken = {
+        places.waiting = null
+        onTaken()
+    }
     LaunchedEffect(text, phase) {
         when {
             text == null || phase == Phase.Loading -> {}
@@ -112,7 +117,7 @@ internal fun HandedOverPlace(
             phase == Phase.Idle -> {
                 if (places.free()) {
                     if (places.show(text, go = asksForGuidance(text), typed = false) != null) places.notShown(read = false)
-                    onTaken()
+                    taken()
                 }
             }
 
@@ -120,14 +125,19 @@ internal fun HandedOverPlace(
             // read again.
             !places.names(text) -> {
                 places.notShown(read = false)
-                onTaken()
+                taken()
             }
 
             // A place that was only waiting to be started for gives way, and this runs again
             // with the screen free. A route from a file, or a trip under way, makes the place
             // wait, and says so.
             else -> {
-                if (!places.makeRoom()) places.notShown(read = true)
+                if (!places.makeRoom()) {
+                    // Kept with the trip, which outlives this screen: closed with Back and
+                    // opened again, the place is still waiting.
+                    places.waiting = text
+                    places.notShown(read = true)
+                }
             }
         }
     }

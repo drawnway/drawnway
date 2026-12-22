@@ -182,6 +182,12 @@ internal class Places(
         }
     }
 
+    /**
+     * The text of a place another app handed over while a route was in its way. Read and
+     * written on the main thread. It lasts as long as the trip does, and is never stored.
+     */
+    var waiting: String? = null
+
     /** Whether a place can be shown now: only when no route is open or being opened. */
     fun free(): Boolean = state.value.phase == Phase.Idle
 

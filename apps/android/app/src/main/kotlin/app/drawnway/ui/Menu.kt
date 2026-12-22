@@ -63,6 +63,8 @@ import app.drawnway.OfflineArea
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.TalkLevel
+import app.drawnway.TrackerActions
+import app.drawnway.TrackerState
 import app.drawnway.TripEntry
 import app.drawnway.UnitSystem
 import app.drawnway.VehicleColor
@@ -96,6 +98,7 @@ class MenuActions(
     val offline: OfflineActions,
     /** The map reports the part it shows, so that part can be downloaded. */
     val mapMoved: (MapArea) -> Unit,
+    val tracker: TrackerActions,
 )
 
 /** What the menu lists besides the choices. */
@@ -103,6 +106,7 @@ class MenuLists(
     val trips: List<TripEntry>,
     val maps: List<OfflineArea>,
     val hasRoute: Boolean,
+    val tracker: TrackerState,
 )
 
 /**

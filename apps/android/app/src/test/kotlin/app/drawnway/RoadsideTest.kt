@@ -164,4 +164,20 @@ class RoadsideTest {
             assertEquals(5, refreshed()?.cameras?.size)
             assertEquals("newer", kept.readText())
         }
+
+    @Test
+    fun aFileTheOpenRouteReadsIsNotDroppedHoweverOldAndAnotherOneIs() =
+        scope.runTest {
+            val tiles = File(disk.root, "tiles").apply { mkdirs() }
+            val read = File(tiles, "47-72.csv").apply { writeText("old") }
+            val other = File(tiles, "1-1.csv").apply { writeText("x") }
+            read.setLastModified(now - 100 * DAY_MS)
+            other.setLastModified(now - 100 * DAY_MS)
+
+            // No network for a long time: the old file is all there is.
+            assertEquals(3, refreshed()?.cameras?.size)
+
+            assertTrue(read.exists())
+            assertFalse(other.exists())
+        }
 }

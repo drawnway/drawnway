@@ -25,6 +25,7 @@ import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.RouteChoice
 import app.drawnway.SPEED_MARGINS_KPH
 import app.drawnway.ThemeChoice
 import app.drawnway.UnitSystem
@@ -90,6 +91,27 @@ internal fun BreakChoices(
 
 private const val MINUTES_IN_HOUR = 60
 
+/** Which road route is asked for when the driver asks for one to a place. */
+@Composable
+internal fun RoadRouteChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.route_style))
+    Column(Modifier.selectableGroup()) {
+        for (choice in RouteChoice.entries) {
+            Choice(stringResource(choice.label), preferences.routeChoice == choice) { change { it.copy(routeChoice = choice) } }
+        }
+    }
+    // The shortest way is weighed by distance alone, so there is nothing to avoid with it.
+    if (preferences.routeChoice != RouteChoice.Shortest) {
+        SwitchRow(stringResource(R.string.route_avoid_highways), preferences.avoidHighways) { on ->
+            change { it.copy(avoidHighways = on) }
+        }
+        SwitchRow(stringResource(R.string.route_avoid_tolls), preferences.avoidTolls) { on -> change { it.copy(avoidTolls = on) } }
+    }
+}
+
 /** The warning speed with a button on each side to lower and raise it. */
 @Composable
 private fun AlertSpeed(
@@ -128,6 +150,7 @@ internal fun MapChoices(
             Choice(stringResource(theme.label), preferences.theme == theme) { change { it.copy(theme = theme) } }
         }
     }
+    SwitchRow(stringResource(R.string.clear_colors), preferences.clearColors) { on -> change { it.copy(clearColors = on) } }
     GroupTitle(stringResource(R.string.map_view))
     Column(Modifier.selectableGroup()) {
         Choice(stringResource(R.string.map_view_3d), !preferences.flatMap) { change { it.copy(flatMap = false) } }
@@ -140,6 +163,7 @@ internal fun MapChoices(
         }
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
+    SwitchRow(stringResource(R.string.junction_view), preferences.junctionView) { on -> change { it.copy(junctionView = on) } }
     if (!preferences.flatMap) {
         SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
     }

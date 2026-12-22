@@ -37,6 +37,7 @@ data class PlaceTarget(
 )
 
 private const val TO_PLACE_SOURCE = "dw-to-place"
+internal const val TO_PLACE_LAYER = "dw-to-place-line"
 private const val TO_PLACE_WIDTH = 4f
 private const val GLOBE = 360.0
 private const val HALF_GLOBE = 180.0
@@ -46,7 +47,7 @@ private const val DASH = 1.5f
 internal fun addToPlaceLayer(style: Style) {
     style.addSource(GeoJsonSource(TO_PLACE_SOURCE))
     style.addLayer(
-        LineLayer("dw-to-place-line", TO_PLACE_SOURCE).withProperties(
+        LineLayer(TO_PLACE_LAYER, TO_PLACE_SOURCE).withProperties(
             PropertyFactory.lineColor(RouteGreen.toArgb()),
             PropertyFactory.lineWidth(TO_PLACE_WIDTH),
             PropertyFactory.lineDasharray(arrayOf(DASH, DASH)),
@@ -128,7 +129,11 @@ internal fun placeTarget(
     return PlaceTarget(
         // On the way there the camera follows the vehicle: a look at the place would take the
         // map away from the driver whenever the style is loaded again, as at nightfall.
-        focus = state.place?.point ?: toward.takeUnless { driving },
+        // With neither, the vehicle the tracker just found, on a screen with no route to frame.
+        focus =
+            state.place?.point ?: toward.takeUnless { driving } ?: state.tracker.car
+                ?.point
+                ?.takeIf { state.phase == Phase.Idle },
         onLongPress = pin.takeIf { state.phase == Phase.Idle },
         toward = toward.takeIf { driving },
     )

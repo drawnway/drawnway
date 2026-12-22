@@ -4,6 +4,11 @@ import app.drawnway.core.MapArea
 import java.security.MessageDigest
 
 private const val MARK_VERSION = "1"
+
+/** A part of a route's map says whose it is, in one line more. */
+private const val ROUTE_MARK_VERSION = "2"
+private const val ROUTE_LINE = 4
+private const val ROUTE_FIELDS = 5
 private const val DONE = "done"
 private const val PART = "part"
 private const val MARK_LINES = 5
@@ -22,6 +27,21 @@ internal data class KeptMark(
     val source: String,
     /** False from the start of a download until its last tile. A part left so is half a map. */
     val done: Boolean,
+    /** Set on a part of a route's map. */
+    val route: RoutePiece? = null,
+)
+
+/**
+ * What a part of a route's map says of the route: how far the parts kept up to this one reach.
+ * Written on the part, so it goes when the part goes and never disagrees with the store.
+ */
+data class RoutePiece(
+    val routeId: String,
+    val keptAtMs: Long,
+    val coveredMeters: Double,
+    val totalMeters: Double,
+    /** Whether with this part the whole route has its map. */
+    val whole: Boolean,
 )
 
 internal fun encodeKept(mark: KeptMark): ByteArray {
@@ -30,18 +50,53 @@ internal fun encodeKept(mark: KeptMark): ByteArray {
     // The name comes last and whole, whatever it holds, but on one line.
     val name = mark.name.replace(LINE, ' ')
     val source = mark.source.replace(LINE, ' ')
-    return listOf(MARK_VERSION, if (mark.done) DONE else PART, edges, source, name).joinToString(LINE.toString()).encodeToByteArray()
+    val piece = mark.route?.run { listOf(routeId, keptAtMs, coveredMeters, totalMeters, whole).joinToString(",") }
+    val version = if (piece == null) MARK_VERSION else ROUTE_MARK_VERSION
+    val state = if (mark.done) DONE else PART
+    return listOfNotNull(version, state, edges, source, piece, name).joinToString(LINE.toString()).encodeToByteArray()
 }
 
 /** The mark on a kept part, or null when the app did not write it or cannot read it. */
 internal fun decodeKept(bytes: ByteArray): KeptMark? {
-    val lines = bytes.decodeToString().split(LINE, limit = MARK_LINES)
+    val text = bytes.decodeToString()
+    return when (text.substringBefore(LINE)) {
+        MARK_VERSION -> {
+            markOf(text.split(LINE, limit = MARK_LINES), null)
+        }
+
+        ROUTE_MARK_VERSION -> {
+            val lines = text.split(LINE, limit = MARK_LINES + 1)
+            lines.getOrNull(ROUTE_LINE)?.let(::pieceOf)?.let { piece ->
+                markOf(lines.filterIndexed { index, _ -> index != ROUTE_LINE }, piece)
+            }
+        }
+
+        else -> {
+            null
+        }
+    }
+}
+
+private fun markOf(
+    lines: List<String>,
+    piece: RoutePiece?,
+): KeptMark? {
     if (lines.size != MARK_LINES) return null
-    val (version, state, box, source, name) = lines
+    val (_, state, box, source, name) = lines
     val edges = box.split(',').mapNotNull(String::toDoubleOrNull)
-    if (version != MARK_VERSION || edges.size != EDGES) return null
-    val (south, west, north, east) = edges
-    return KeptMark(name, MapArea(south, west, north, east), source, state == DONE)
+    return edges.takeIf { it.size == EDGES }?.let { (south, west, north, east) ->
+        KeptMark(name, MapArea(south, west, north, east), source, state == DONE, piece)
+    }
+}
+
+private fun pieceOf(line: String): RoutePiece? {
+    val fields = line.split(',')
+    if (fields.size != ROUTE_FIELDS) return null
+    val (id, keptText, coveredText, totalText, whole) = fields
+    val kept = keptText.toLongOrNull()
+    val covered = coveredText.toDoubleOrNull()
+    val total = totalText.toDoubleOrNull()
+    return if (kept == null || covered == null || total == null) null else RoutePiece(id, kept, covered, total, whole.toBoolean())
 }
 
 /** What becomes of the parts found in the map library's store. */

@@ -83,6 +83,33 @@ private val NightHud = DayHud.copy(surface = Color(0xFF16324A), onSurface = Colo
 
 val LocalHudColors = staticCompositionLocalOf { DayHud }
 
+/** The color of the route line still to drive. */
+internal val LocalRouteColor = staticCompositionLocalOf { RouteGreen }
+
+// For eyes that tell red from green poorly: blue for the way and for what is chosen, orange for
+// what is wrong. The two differ in lightness too, so they hold apart with no color seen at all.
+private val RouteBlue = Color(0xFF0072B2)
+private val RouteBlueNight = Color(0xFF56B4E9)
+private val ClearOrange = Color(0xFFE69F00)
+
+private val LightClearColors =
+    LightColors.copy(
+        primary = Color(0xFF005A9C),
+        primaryContainer = Color(0xFFD6E9F8),
+        onPrimaryContainer = Color(0xFF00344F),
+        error = Color(0xFFA84300),
+    )
+
+private val DarkClearColors =
+    DarkColors.copy(
+        primary = RouteBlueNight,
+        onPrimary = Color(0xFF00263A),
+        primaryContainer = Color(0xFF004A75),
+        onPrimaryContainer = Color(0xFFD6E9F8),
+        error = ClearOrange,
+        onError = Color(0xFF3A2500),
+    )
+
 /** Whether the app wears its dark colors, which the user can choose apart from the device. */
 val LocalDarkTheme = staticCompositionLocalOf { false }
 
@@ -101,6 +128,8 @@ private const val VEHICLE_CACHE_ENTRIES = 24
 @Composable
 fun DrawnwayTheme(
     dark: Boolean = isSystemInDarkTheme(),
+    /** Colors that do not ask the eye to tell red from green. */
+    clearColors: Boolean = false,
     drawDispatcher: CoroutineDispatcher = Dispatchers.Default,
     content: @Composable () -> Unit,
 ) {
@@ -111,10 +140,30 @@ fun DrawnwayTheme(
             }
         }
     CompositionLocalProvider(
-        LocalHudColors provides if (dark) NightHud else DayHud,
+        LocalHudColors provides (if (dark) NightHud else DayHud).let { if (clearColors) it.copy(warning = ClearOrange) else it },
+        LocalRouteColor provides routeColor(dark, clearColors),
         LocalDarkTheme provides dark,
         LocalVehicleBitmaps provides vehicleBitmaps,
     ) {
-        MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, content = content)
+        MaterialTheme(colorScheme = colorsFor(dark, clearColors), content = content)
     }
+}
+
+private fun routeColor(
+    dark: Boolean,
+    clearColors: Boolean,
+): Color =
+    when {
+        !clearColors -> RouteGreen
+        dark -> RouteBlueNight
+        else -> RouteBlue
+    }
+
+private fun colorsFor(
+    dark: Boolean,
+    clearColors: Boolean,
+) = when {
+    clearColors -> if (dark) DarkClearColors else LightClearColors
+    dark -> DarkColors
+    else -> LightColors
 }

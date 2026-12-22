@@ -49,8 +49,8 @@ internal class RoadsideSources(
 /**
  * The speed cameras and traffic lights beside the open route. They come from files published
  * for the app, one for each part of the map, kept on the device and shared by every route
- * through that part: the route itself is told to nobody. A map service is asked about the
- * route only when a file is missing, and its answer is kept with the route.
+ * through that part: the route itself is told to nobody. The files cover some countries. Where
+ * one is missing a map service is asked about the route, and its answer is kept with the route.
  */
 internal class Roadside(
     private val state: MutableStateFlow<UiState>,
@@ -62,6 +62,9 @@ internal class Roadside(
     private val wallClock: () -> Long,
 ) {
     private var loading: Job? = null
+
+    /** The files the open route reads. They stay, however old, while it does. */
+    private var inUse: Set<String> = emptySet()
 
     /** Called when a route opens, and when the driver turns the marks on or off. */
     fun refresh() {
@@ -80,17 +83,16 @@ internal class Roadside(
 
     /** Null when a file the route needs could not be had, new or old. */
     private suspend fun fromFiles(): RoadMarks? {
-        val files = core.tiles().map { tile -> fileOf(tile) ?: return null }
+        val tiles = core.tiles()
+        inUse = tiles.map(::nameOf).toSet()
+        val files = tiles.map { tile -> fileOf(tile) ?: return null }
         return if (files.isEmpty()) null else core.takeTiles(files)
     }
 
     private suspend fun fileOf(tile: RoadTile): ByteArray? {
-        val kept = File(File(folder, FILES), "${tile.x}-${tile.y}.csv")
+        val kept = File(File(folder, FILES), nameOf(tile))
         val old = withContext(io) { read(kept) }
-        if (old != null && wallClock() - kept.lastModified() < FILE_FRESH_MS) {
-            // Marked as used, so it is not dropped while routes still run through it.
-            return old
-        }
+        if (old != null && wallClock() - kept.lastModified() < FILE_FRESH_MS) return old
         val fresh = sources.file(tile)
         if (fresh != null) withContext(io) { write(kept, fresh) }
         return fresh ?: old
@@ -106,6 +108,8 @@ internal class Roadside(
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }
         return marks ?: old?.let { core.take(it) }
     }
+
+    private fun nameOf(tile: RoadTile) = "${tile.x}-${tile.y}.csv"
 
     private fun read(file: File): ByteArray? =
         try {
@@ -141,7 +145,10 @@ internal class Roadside(
             if (libraryRead) {
                 folder.listFiles()?.filter { it.isFile && it.name.removeSuffix(".json") !in keep }?.forEach { it.delete() }
             }
-            File(folder, FILES).listFiles()?.filter { now - it.lastModified() > FILE_KEPT_MS }?.forEach { it.delete() }
+            val reading = inUse
+            File(folder, FILES).listFiles()?.filter { it.name !in reading && now - it.lastModified() > FILE_KEPT_MS }?.forEach {
+                it.delete()
+            }
         }
     }
 }

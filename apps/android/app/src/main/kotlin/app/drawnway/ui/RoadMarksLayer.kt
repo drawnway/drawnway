@@ -24,6 +24,9 @@ private const val SIGNAL_IMAGE = "dw-signal"
 /** Traffic lights are many: they show only once single streets can be told apart. */
 private const val SIGNALS_FROM_ZOOM = 14.5f
 
+/** A camera is the one mark a driver looks for: it is drawn larger than the lights around it. */
+private const val CAMERA_SCALE = 1.35f
+
 /** A camera matters from farther out, but not on a map of the whole city. */
 private const val CAMERAS_FROM_ZOOM = 11f
 
@@ -43,7 +46,7 @@ internal fun RoadMarksLayer(
             loaded.addSource(GeoJsonSource(SIGNALS_SOURCE))
             loaded.addSource(GeoJsonSource(CAMERAS_SOURCE))
             loaded.addLayer(symbols("dw-signals-layer", SIGNALS_SOURCE, SIGNAL_IMAGE, SIGNALS_FROM_ZOOM))
-            loaded.addLayer(symbols("dw-cameras-layer", CAMERAS_SOURCE, CAMERA_IMAGE, CAMERAS_FROM_ZOOM))
+            loaded.addLayer(symbols("dw-cameras-layer", CAMERAS_SOURCE, CAMERA_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
         }
         loaded.getSourceAs<GeoJsonSource>(SIGNALS_SOURCE)?.setGeoJson(features(marks?.signals.orEmpty()))
         loaded.getSourceAs<GeoJsonSource>(CAMERAS_SOURCE)?.setGeoJson(features(marks?.cameras.orEmpty()))
@@ -55,10 +58,12 @@ private fun symbols(
     source: String,
     image: String,
     fromZoom: Float,
+    scale: Float = 1f,
 ): SymbolLayer =
     SymbolLayer(id, source)
         .withProperties(
             PropertyFactory.iconImage(image),
+            PropertyFactory.iconSize(scale),
             // Each one is a fact about the road: none gives way to another or to a street name.
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),

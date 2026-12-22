@@ -40,6 +40,9 @@ class PreferenceRestoreTest {
         assertTrue(preferencesOf(flat.toValues()).flatMap)
         assertTrue(preferencesOf(emptyMap(), kept = flat).flatMap)
         assertFalse(preferencesOf(mapOf("flat_map" to "false"), kept = flat).flatMap)
+        val clear = Preferences(clearColors = true)
+        assertTrue(preferencesOf(clear.toValues()).clearColors)
+        assertTrue(preferencesOf(emptyMap(), kept = clear).clearColors)
     }
 
     @Test

@@ -5,6 +5,7 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.foundPlaces
 import app.drawnway.core.roadRouteAsGpx
+import app.drawnway.core.roadRouteRequest
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineScope
@@ -60,7 +61,8 @@ internal class Roads(
 
     private suspend fun fetch(place: PlacePin): Problem? {
         val from = here() ?: return Problem.NoLocation
-        val answer = service.route(from, place.point)
+        val request = requestFor(from, place.point) ?: return Problem.NoRoad
+        val answer = service.route(request)
         val bytes = answer.bytes ?: return if (answer.problem == RoadProblem.Nothing) Problem.NoRoad else Problem.RoadService
         val gpx =
             try {
@@ -70,4 +72,15 @@ internal class Roads(
             }
         return if (open(RouteSource.Fetched(gpx))) null else Problem.Other
     }
+
+    /** What to ask the route service, with the driver's choices. Null for a point off the Earth. */
+    private fun requestFor(
+        from: Point,
+        to: Point,
+    ): String? =
+        try {
+            roadRouteRequest(from, to, state.value.preferences.routeOptions)
+        } catch (_: CoreException) {
+            null
+        }
 }

@@ -26,6 +26,11 @@ use dw_voice::{Locale, SpokenDistance, Verbosity};
 
 uniffi::setup_scaffolding!();
 
+mod coverage;
+mod junction;
+mod restrictions;
+mod tracker;
+
 /// Why a call failed. The message is for logs; the kind is for the screen to choose its text.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
@@ -215,6 +220,57 @@ pub fn road_route_as_gpx(answer: &[u8], name: &str) -> Result<Vec<u8>, CoreError
     Ok(DrawnFile::from_road_route(answer, Some(name))?
         .to_gpx()
         .into_bytes())
+}
+
+/// Which road route to ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RouteStyle {
+    Comfortable,
+    Fastest,
+    Shortest,
+    FewerTurns,
+}
+
+/// The choices of the driver for a road route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RouteOptions {
+    pub style: RouteStyle,
+    pub avoid_highways: bool,
+    pub avoid_tolls: bool,
+}
+
+impl From<RouteOptions> for dw_route::RouteOptions {
+    fn from(options: RouteOptions) -> Self {
+        let style = match options.style {
+            RouteStyle::Comfortable => dw_route::RouteStyle::Comfortable,
+            RouteStyle::Fastest => dw_route::RouteStyle::Fastest,
+            RouteStyle::Shortest => dw_route::RouteStyle::Shortest,
+            RouteStyle::FewerTurns => dw_route::RouteStyle::FewerTurns,
+        };
+        Self {
+            style,
+            avoid_highways: options.avoid_highways,
+            avoid_tolls: options.avoid_tolls,
+        }
+    }
+}
+
+/// The body to send the route service for a road route between two points.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a point is not on Earth.
+#[uniffi::export]
+pub fn road_route_request(
+    from: Point,
+    to: Point,
+    options: RouteOptions,
+) -> Result<String, CoreError> {
+    let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
+    Ok(dw_route::road_route_request(
+        place(from)?,
+        place(to)?,
+        options.into(),
+    ))
 }
 
 /// A place a search found, to pick from a list.
@@ -1067,6 +1123,28 @@ mod tests {
     use std::fmt::Write as _;
 
     use super::*;
+
+    #[test]
+    fn a_road_route_is_not_asked_for_from_a_point_off_the_earth() {
+        let here = Point { lat: 0.0, lng: 0.0 };
+        let off = Point {
+            lat: 91.0,
+            lng: 0.0,
+        };
+        let options = RouteOptions {
+            style: RouteStyle::Shortest,
+            avoid_highways: false,
+            avoid_tolls: false,
+        };
+
+        let body = road_route_request(here, here, options).unwrap();
+
+        assert!(body.contains(r#""costing_options":{"auto":{"shortest":true}}"#));
+        assert!(matches!(
+            road_route_request(here, off, options),
+            Err(CoreError::BadPlace)
+        ));
+    }
 
     /// A straight kilometer east, then a left turn and 300 m north, one point every 10 m.
     fn gpx() -> Vec<u8> {

@@ -205,6 +205,7 @@
     <string name="arrival_message">I should arrive around %1$s.</string>
     <string name="share_trip">Share the trip</string>
     <string name="trip_message">I drove %1$s in %2$s.</string>
+    <string name="clear_colors">Colors for color blindness</string>
     <string name="map_view">Map view</string>
     <string name="map_view_3d" translatable="false">3D</string>
     <string name="map_view_2d" translatable="false">2D</string>
@@ -213,6 +214,7 @@
     <string name="zoom_normal">Normal</string>
     <string name="zoom_far">Far</string>
     <string name="north_up">North at the top</string>
+    <string name="junction_view">Show a picture of difficult junctions</string>
     <string name="trips">Trips</string>
     <string name="trips_none">No trips yet.</string>
     <string name="trips_export">Export the trip history</string>
@@ -233,7 +235,13 @@
     <string name="voice_downloading">Downloading the voice…</string>
     <string name="offline_maps">Offline maps</string>
     <string name="offline_download_area">Download the area on the map</string>
-    <string name="offline_download_route">Download the next part of the map along the route</string>
+    <string name="offline_keep_route">Keep this route offline</string>
+    <string name="offline_keep_rest">Keep the next part</string>
+    <string name="offline_refresh">Refresh the offline map</string>
+    <string name="offline_kept">Offline map kept</string>
+    <string name="offline_mark">Offline</string>
+    <string name="offline_partly">Offline: %1$s of %2$s</string>
+    <string name="offline_downloading">Downloading %1$d%%</string>
     <string name="offline_none">No map is kept on this device yet.</string>
     <string name="offline_area">Map area</string>
     <string name="offline_delete">Delete %1$s</string>
@@ -242,7 +250,7 @@
     <string name="error_map_download">The map could not be downloaded.</string>
     <string name="map_saved">This part of the map is now on this device.</string>
     <string name="map_kept">The map along this route is already on this device.</string>
-    <string name="map_kept_partly">This route is too long to keep whole. Its map is on this device as far as it can be kept.</string>
+    <string name="map_kept_partly">Only part of this route’s map is on this device.</string>
     <string name="offline_delete_ask">Delete %1$s from this device?</string>
     <string name="offline_outdated">Made for an older map. Download it again.</string>
     <string name="error_map_wait">One map download at a time. Wait a moment and try again.</string>
@@ -338,6 +346,13 @@
     <string name="place_searching">Searching</string>
     <string name="place_search_none">No place found with this name</string>
     <string name="place_route">Route by road</string>
+    <string name="route_style">Road route</string>
+    <string name="route_comfortable">Comfortable</string>
+    <string name="route_fastest">Fastest</string>
+    <string name="route_shortest">Shortest</string>
+    <string name="route_fewer_turns">Fewer turns</string>
+    <string name="route_avoid_highways">Avoid highways</string>
+    <string name="route_avoid_tolls">Avoid tolls</string>
     <string name="error_no_road">No road leads from here to this place</string>
     <string name="error_road_service">The search and route service did not answer. Try again in a minute</string>
     <string name="camera_alerts">Warn of speed cameras</string>
@@ -345,4 +360,37 @@
     <string name="camera_ahead">Speed camera</string>
     <string name="camera_zone">Speed check zone</string>
     <string name="privacy_roadside">With cameras and traffic lights on, opening a route sends its line once to the Private.coffee Overpass service, which runs on OpenStreetMap data. The answer is kept on this device with the route. Speed cameras are not announced where the law forbids it.</string>
+    <string name="tracker_title">Locate my vehicle</string>
+    <string name="tracker_address_hint" translatable="false">https://</string>
+    <string name="tracker_address">Traccar server address</string>
+    <string name="tracker_token">Access token</string>
+    <string name="tracker_check">Check</string>
+    <string name="tracker_checking">Checking…</string>
+    <string name="tracker_forget">Forget server and token</string>
+    <string name="tracker_locate">Locate my vehicle</string>
+    <string name="tracker_car">My vehicle</string>
+    <string name="tracker_go">Go there</string>
+    <string name="tracker_moving">Moving at %s</string>
+    <string name="tracker_seen_now">Seen just now</string>
+    <plurals name="tracker_seen_minutes">
+        <item quantity="one">Seen %d minute ago</item>
+        <item quantity="other">Seen %d minutes ago</item>
+    </plurals>
+    <plurals name="tracker_seen_hours">
+        <item quantity="one">Seen %d hour ago</item>
+        <item quantity="other">Seen %d hours ago</item>
+    </plurals>
+    <plurals name="tracker_seen_days">
+        <item quantity="one">Old position: seen %d day ago</item>
+        <item quantity="other">Old position: seen %d days ago</item>
+    </plurals>
+    <string name="tracker_bad_address">Type an HTTPS server address</string>
+    <string name="tracker_bad_token">This is not a token. Copy it again</string>
+    <string name="tracker_unreachable">The server cannot be reached</string>
+    <string name="tracker_refused">The server refused the token</string>
+    <string name="tracker_bad_answer">The server gave no usable answer. Check the address and the token</string>
+    <string name="tracker_no_devices">The account has no devices</string>
+    <string name="tracker_no_position">No position yet</string>
+    <string name="tracker_storage">The token could not be kept safely. Forget it and set it up again</string>
+    <string name="privacy_tracker">Locate my vehicle does nothing until you set it up. Then it talks to the Traccar server you typed, and to nobody else about it: your access token goes there to ask for your devices and the last position of your vehicle. The token is kept encrypted on this device and is not in backups. The map around the vehicle is fetched like any other area.</string>
 </resources>

@@ -210,6 +210,7 @@ internal fun SettingsContent(
 
         SettingsPage.Vehicle -> {
             VehicleChoices(preferences, change)
+            TrackerSection(lists.tracker, actions.tracker)
         }
 
         SettingsPage.Speed -> {
@@ -217,6 +218,7 @@ internal fun SettingsContent(
         }
 
         SettingsPage.Driving -> {
+            RoadRouteChoices(preferences, change)
             BreakChoices(preferences, change)
         }
 

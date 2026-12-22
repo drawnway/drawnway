@@ -27,6 +27,7 @@ private val FLOWS =
         R.string.privacy_roadside,
         R.string.privacy_voice,
         R.string.privacy_files,
+        R.string.privacy_tracker,
     )
 
 /** Says what happens to the driver's data, and clears the trips kept on the device. */

@@ -53,7 +53,9 @@ class RoadServiceTest {
         )
 
     private val masp = Point(-23.561414, -46.655881)
-    private val park = Point(-23.587416, -46.657634)
+
+    /** The core writes these. Here any body does. */
+    private val request = """{"costing":"auto"}"""
 
     @Test
     fun theSearchSaysWhoAsksAndOnlyRoughlyWhere() =
@@ -77,12 +79,11 @@ class RoadServiceTest {
     }
 
     @Test
-    fun theRouteIsAskedFromOnePointToTheOther() =
+    fun theRouteRequestIsSentAsItWasWritten() =
         runTest {
-            service.route(masp, park)
+            service.route(request)
             val sent = Buffer().also { asked.single().body!!.writeTo(it) }.readUtf8()
-            assertEquals(routeRequest(masp, park), sent)
-            assertTrue(sent.contains("""{"lat":-23.561414,"lon":-46.655881},{"lat":-23.587416,"lon":-46.657634}"""))
+            assertEquals(request, sent)
             assertEquals("Drawnway/test", asked.single().header("X-Client-Id"))
         }
 
@@ -105,7 +106,7 @@ class RoadServiceTest {
             code = 429
             assertEquals(RoadProblem.Refused, service.places("a", null, "en").problem)
             code = 200
-            assertNull(service.route(masp, park).problem)
+            assertNull(service.route(request).problem)
             assertNull(service.beside("query").problem)
         }
 
@@ -113,11 +114,11 @@ class RoadServiceTest {
     fun anAnswerThatIsAnErrorOrTooLargeIsNothing() =
         runTest {
             code = 400
-            assertEquals(RoadProblem.Nothing, service.route(masp, park).problem)
+            assertEquals(RoadProblem.Nothing, service.route(request).problem)
             code = 200
             body = "x".repeat(4 * 1024 * 1024 + 1)
             now += 2_000
-            assertEquals(RoadProblem.Nothing, service.route(masp, park).problem)
+            assertEquals(RoadProblem.Nothing, service.route(request).problem)
         }
 
     @Test

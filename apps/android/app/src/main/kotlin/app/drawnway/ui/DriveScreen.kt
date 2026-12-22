@@ -88,7 +88,7 @@ fun DriveScreen(
     val units = state.preferences.unitsIn(deviceCountry())
     // The map of a route is cut along its line. A place to head for has none.
     val hasRoute = state.route?.line?.isNotEmpty() == true
-    val lists = remember(state.trips, state.maps, hasRoute) { MenuLists(state.trips, state.maps, hasRoute) }
+    val lists = remember(state.trips, state.maps, hasRoute, state.tracker) { MenuLists(state.trips, state.maps, hasRoute, state.tracker) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     CompositionLocalProvider(LocalUnits provides units) {
         ModalNavigationDrawer(
@@ -137,6 +137,8 @@ private fun Content(
             // Beside the map, the far edge of the window is the panel's to keep clear of.
             val topInsets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
             Box(room) {
+                val junction = remember { JunctionState() }
+                val showJunction = state.phase == Phase.Driving && !state.paused && state.preferences.junctionView
                 MapPane(
                     styleUrl = styleUrl,
                     line = state.route?.line.orEmpty(),
@@ -144,6 +146,7 @@ private fun Content(
                     places = state.pointsOnMap(),
                     place = placeTarget(state, panel.places.pin),
                     marks = state.roadMarks,
+                    junction = junction.takeIf { showJunction },
                     drive = drive,
                     onArea = panel.menu.mapMoved,
                     look = state.preferences.look,
@@ -157,7 +160,11 @@ private fun Content(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
                 ) {
-                    if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
+                    if (driving && !state.paused) {
+                        DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
+                        RoadAlertCard(drive, Modifier.align(Alignment.Start))
+                        if (showJunction) JunctionInset(junction, Modifier.align(Alignment.End))
+                    }
                     // Beside the menu button outside a trip, under the banner during one.
                     val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
                     if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, beside)
@@ -232,6 +239,8 @@ class LibraryActions(
     val forgetTrip: () -> Unit,
     val rename: (String, String) -> Unit,
     val delete: (String) -> Unit,
+    /** Keeps the map along a route on the device. */
+    val keepOffline: (String) -> Unit,
     val close: () -> Unit,
     /** Keeps the way just driven to a place as a route. */
     val keepDriven: () -> Unit,
@@ -276,6 +285,7 @@ private fun Panel(
                 Phase.Ready -> {
                     if (route != null) {
                         RouteSummary(route, rememberDistanceText(route.lengthMeters))
+                        RouteMapRow(route, state, library.keepOffline)
                     }
                     PrimaryButton(stringResource(R.string.start), actions.start)
                     OtherStarts(onChooseAnother = library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
@@ -331,12 +341,14 @@ private fun ColumnScope.IdlePanel(
     if (trip != null) ResumeOffer(trip, actions.library.resume, actions.library.forgetTrip)
     MarkedPlaces(markedPlaces(state.places, state.marks), actions.places.headFor)
     state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
+    TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
     if (state.saved.isNotEmpty()) {
         // The buttons below are measured first: on a short window the list
         // gets what is left, never the room of the buttons.
         SavedRoutes(
             routes = state.saved,
             actions = actions.library,
+            offline = rememberRouteMaps(state),
             order = state.preferences.order,
             onOrder = { order -> actions.menu.change { it.copy(order = order) } },
             modifier = Modifier.weight(1f, fill = false),

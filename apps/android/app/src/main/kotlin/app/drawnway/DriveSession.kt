@@ -38,6 +38,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -141,8 +142,9 @@ internal class DriveSession(
     private val alerts = TripAlerts(application)
 
     /** The parts of the map kept on the device. Used from the main thread. */
-    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
+    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main)
     val parked = ParkedCar(application, _state)
+    val tracker = trackerFor(application, _state, scope, dispatchers.io)
 
     /** One lane for what the places publish, so that the last change is the one that stays. */
     private val placeWork = dispatchers.io.limitedParallelism(1)
@@ -213,6 +215,35 @@ internal class DriveSession(
             wallClock,
         )
 
+    /** The maps kept along whole routes. */
+    private val routeKeeper =
+        RouteKeeper(state, maps, scope, dispatchers.main, dispatchers.compute, online = application::isOnline)
+
+    /**
+     * Keeps the map of a saved route, at the driver's tap. The route is opened for it, which
+     * also has the cameras and traffic lights beside it fetched and kept.
+     */
+    val keepOffline: (String) -> Unit = { id ->
+        if (state.value.route?.id != id) {
+            open(RouteSource.Saved(id))
+        } else if (state.value.roadMarks == null) {
+            roadside.refresh()
+        }
+        scope.launch(dispatchers.main) {
+            state
+                .first { it.phase != Phase.Loading }
+                .route
+                ?.takeIf { it.id == id }
+                ?.let(routeKeeper::keep)
+        }
+    }
+
+    /** Removes a route from the library, its map with it. */
+    val deleteRoute: (String) -> Unit = { id ->
+        shelf.delete(id)
+        routeKeeper.forget(id)
+    }
+
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
         WakeTimer(scope, dispatchers.core, clock) {
@@ -258,7 +289,7 @@ internal class DriveSession(
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
     init {
-        maps.load()
+        maps.kept.load()
         places.load()
         parked.load()
         val tag = voice.spoken

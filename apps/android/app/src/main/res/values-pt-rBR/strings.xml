@@ -203,12 +203,14 @@
     <string name="arrival_message">Devo chegar por volta de %1$s.</string>
     <string name="share_trip">Compartilhar a viagem</string>
     <string name="trip_message">Dirigi %1$s em %2$s.</string>
+    <string name="clear_colors">Cores para daltonismo</string>
     <string name="map_view">Vista do mapa</string>
     <string name="map_distance">Distância do mapa</string>
     <string name="zoom_near">Perto</string>
     <string name="zoom_normal">Normal</string>
     <string name="zoom_far">Longe</string>
     <string name="north_up">Norte para cima</string>
+    <string name="junction_view">Mostrar o desenho de cruzamentos difíceis</string>
     <string name="trips">Viagens</string>
     <string name="trips_none">Nenhuma viagem ainda.</string>
     <string name="trips_export">Exportar o histórico de viagens</string>
@@ -231,7 +233,13 @@
     <string name="voice_downloading">Baixando a voz…</string>
     <string name="offline_maps">Mapas offline</string>
     <string name="offline_download_area">Baixar a área do mapa</string>
-    <string name="offline_download_route">Baixar a próxima parte do mapa ao longo da rota</string>
+    <string name="offline_keep_route">Guardar esta rota offline</string>
+    <string name="offline_keep_rest">Guardar a próxima parte</string>
+    <string name="offline_refresh">Atualizar o mapa offline</string>
+    <string name="offline_kept">Mapa offline guardado</string>
+    <string name="offline_mark">Offline</string>
+    <string name="offline_partly">Offline: %1$s de %2$s</string>
+    <string name="offline_downloading">Baixando %1$d%%</string>
     <string name="offline_none">Nenhum mapa guardado neste aparelho ainda.</string>
     <string name="offline_area">Área do mapa</string>
     <string name="offline_delete">Apagar %1$s</string>
@@ -240,7 +248,7 @@
     <string name="error_map_download">Não foi possível baixar o mapa.</string>
     <string name="map_saved">Esta parte do mapa agora está neste aparelho.</string>
     <string name="map_kept">O mapa ao longo desta rota já está neste aparelho.</string>
-    <string name="map_kept_partly">Esta rota é longa demais para guardar inteira. O mapa está neste aparelho até onde pode ser guardado.</string>
+    <string name="map_kept_partly">Só parte do mapa desta rota está neste aparelho.</string>
     <string name="offline_delete_ask">Apagar %1$s deste aparelho?</string>
     <string name="offline_outdated">Feito para um mapa antigo. Baixe de novo.</string>
     <string name="error_map_wait">Um download de mapa por vez. Aguarde um momento e tente de novo.</string>
@@ -337,6 +345,13 @@
     <string name="place_searching">Buscando</string>
     <string name="place_search_none">Nenhum lugar achado com esse nome</string>
     <string name="place_route">Rota pelas ruas</string>
+    <string name="route_style">Rota pelas ruas</string>
+    <string name="route_comfortable">Confortável</string>
+    <string name="route_fastest">Mais rápida</string>
+    <string name="route_shortest">Mais curta</string>
+    <string name="route_fewer_turns">Menos conversões</string>
+    <string name="route_avoid_highways">Evitar rodovias</string>
+    <string name="route_avoid_tolls">Evitar pedágios</string>
     <string name="error_no_road">Nenhuma rua leva daqui até esse lugar</string>
     <string name="error_road_service">O serviço de busca e de rotas não respondeu. Tente de novo em um minuto</string>
     <string name="camera_alerts">Avisar de radares</string>
@@ -344,4 +359,39 @@
     <string name="camera_ahead">Radar</string>
     <string name="camera_zone">Zona de fiscalização</string>
     <string name="privacy_roadside">Com radares e semáforos ligados, abrir uma rota envia a linha dela uma vez ao serviço Overpass da Private.coffee, que usa dados do OpenStreetMap. A resposta fica neste aparelho junto com a rota. Radares não são avisados onde a lei proíbe.</string>
+    <string name="tracker_title">Localizar meu veículo</string>
+    <string name="tracker_address">Endereço do servidor Traccar</string>
+    <string name="tracker_token">Token de acesso</string>
+    <string name="tracker_check">Verificar</string>
+    <string name="tracker_checking">Verificando…</string>
+    <string name="tracker_forget">Esquecer servidor e token</string>
+    <string name="tracker_locate">Localizar meu veículo</string>
+    <string name="tracker_car">Meu veículo</string>
+    <string name="tracker_go">Ir até lá</string>
+    <string name="tracker_moving">Em movimento a %s</string>
+    <string name="tracker_seen_now">Visto agora</string>
+    <plurals name="tracker_seen_minutes">
+        <item quantity="one">Visto há %d minuto</item>
+        <item quantity="many">Visto há %d de minutos</item>
+        <item quantity="other">Visto há %d minutos</item>
+    </plurals>
+    <plurals name="tracker_seen_hours">
+        <item quantity="one">Visto há %d hora</item>
+        <item quantity="many">Visto há %d de horas</item>
+        <item quantity="other">Visto há %d horas</item>
+    </plurals>
+    <plurals name="tracker_seen_days">
+        <item quantity="one">Posição antiga: visto há %d dia</item>
+        <item quantity="many">Posição antiga: visto há %d de dias</item>
+        <item quantity="other">Posição antiga: visto há %d dias</item>
+    </plurals>
+    <string name="tracker_bad_address">Digite um endereço de servidor HTTPS</string>
+    <string name="tracker_bad_token">Isto não é um token. Copie de novo</string>
+    <string name="tracker_unreachable">Não foi possível acessar o servidor</string>
+    <string name="tracker_refused">O servidor recusou o token</string>
+    <string name="tracker_bad_answer">O servidor não deu uma resposta utilizável. Confira o endereço e o token</string>
+    <string name="tracker_no_devices">A conta não tem dispositivos</string>
+    <string name="tracker_no_position">Ainda sem posição</string>
+    <string name="tracker_storage">Não foi possível guardar o token com segurança. Esqueça e configure de novo</string>
+    <string name="privacy_tracker">Localizar meu veículo não faz nada até você configurar. Depois, o app fala com o servidor Traccar que você digitou, e com mais ninguém sobre isso: seu token de acesso vai para lá para pedir seus dispositivos e a última posição do veículo. O token fica cifrado neste aparelho e não entra em backups. O mapa em volta do veículo é baixado como qualquer outra área.</string>
 </resources>

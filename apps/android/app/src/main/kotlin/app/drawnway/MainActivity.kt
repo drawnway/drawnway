@@ -165,7 +165,8 @@ class MainActivity : ComponentActivity() {
         },
         forgetTrip = session::forgetTrip,
         rename = session.shelf::rename,
-        delete = session.shelf::delete,
+        delete = session.deleteRoute,
+        keepOffline = session.keepOffline,
         close = session::closeRoute,
         keepDriven = session::keepDriven,
     )
@@ -238,7 +239,7 @@ class MainActivity : ComponentActivity() {
             val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
-        DrawnwayTheme(dark = dark) {
+        DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
             TripWindowOr(this, state, session.drive) { Main(service, state) }
@@ -399,11 +400,13 @@ class MainActivity : ComponentActivity() {
                         downloadArea = { session.maps.downloadVisible(areaName()) },
                         downloadRoute = {
                             session.state.value.route
-                                ?.let { route -> session.maps.downloadRoutePart(route.line, route.name.orEmpty()) }
+                                ?.id
+                                ?.let(session.keepOffline)
                         },
-                        delete = session.maps::delete,
+                        delete = { ids -> session.maps.kept.delete { id, _ -> id in ids } },
                     ),
                 mapMoved = { session.maps.visible = it },
+                tracker = session.tracker.actions,
             )
         }
     }

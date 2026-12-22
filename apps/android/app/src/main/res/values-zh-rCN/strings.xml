@@ -201,12 +201,14 @@
     <string name="arrival_message">我大约 %1$s 到达。</string>
     <string name="share_trip">分享行程</string>
     <string name="trip_message">我行驶了 %1$s，用时 %2$s。</string>
+    <string name="clear_colors">色觉辅助配色</string>
     <string name="map_view">地图视图</string>
     <string name="map_distance">地图远近</string>
     <string name="zoom_near">近</string>
     <string name="zoom_normal">标准</string>
     <string name="zoom_far">远</string>
     <string name="north_up">上北下南</string>
+    <string name="junction_view">显示复杂路口示意图</string>
     <string name="trips">行程</string>
     <string name="trips_none">还没有行程。</string>
     <string name="trips_export">导出行程记录</string>
@@ -225,7 +227,13 @@
     <string name="voice_downloading">正在下载语音…</string>
     <string name="offline_maps">离线地图</string>
     <string name="offline_download_area">下载地图上的区域</string>
-    <string name="offline_download_route">下载路线沿途地图的下一部分</string>
+    <string name="offline_keep_route">离线保存此路线</string>
+    <string name="offline_keep_rest">保存下一段</string>
+    <string name="offline_refresh">更新离线地图</string>
+    <string name="offline_kept">离线地图已保存</string>
+    <string name="offline_mark">离线</string>
+    <string name="offline_partly">离线：%1$s / %2$s</string>
+    <string name="offline_downloading">正在下载 %1$d%%</string>
     <string name="offline_none">此设备上还没有保存地图。</string>
     <string name="offline_area">地图区域</string>
     <string name="offline_delete">删除%1$s</string>
@@ -234,7 +242,7 @@
     <string name="error_map_download">无法下载地图。</string>
     <string name="map_saved">这部分地图已保存到此设备。</string>
     <string name="map_kept">这条路线沿途的地图已保存在此设备上。</string>
-    <string name="map_kept_partly">这条路线太长，无法完整保存。沿途地图已尽可能保存在此设备上。</string>
+    <string name="map_kept_partly">此设备上只有该路线的部分地图。</string>
     <string name="offline_delete_ask">要从此设备删除“%1$s”吗？</string>
     <string name="offline_outdated">为旧版地图制作。请重新下载。</string>
     <string name="error_map_wait">一次只能下载一张地图。请稍候再试。</string>
@@ -329,6 +337,13 @@
     <string name="place_searching">正在搜索</string>
     <string name="place_search_none">没有找到这个名称的地点</string>
     <string name="place_route">按道路规划路线</string>
+    <string name="route_style">道路路线</string>
+    <string name="route_comfortable">舒适</string>
+    <string name="route_fastest">最快</string>
+    <string name="route_shortest">最短</string>
+    <string name="route_fewer_turns">少转弯</string>
+    <string name="route_avoid_highways">避开高速公路</string>
+    <string name="route_avoid_tolls">避开收费道路</string>
     <string name="error_no_road">从这里没有道路通往该地点</string>
     <string name="error_road_service">搜索和路线服务没有响应，请一分钟后再试</string>
     <string name="camera_alerts">测速摄像头提醒</string>
@@ -336,4 +351,33 @@
     <string name="camera_ahead">测速摄像头</string>
     <string name="camera_zone">测速路段</string>
     <string name="privacy_roadside">开启测速摄像头和红绿灯后，打开路线时会将路线线条发送一次给 Private.coffee 的 Overpass 服务（使用 OpenStreetMap 数据）。结果会与路线一起保存在此设备上。在法律禁止的地区不会提醒测速摄像头。</string>
+    <string name="tracker_title">定位我的车辆</string>
+    <string name="tracker_address">Traccar 服务器地址</string>
+    <string name="tracker_token">访问令牌</string>
+    <string name="tracker_check">检查</string>
+    <string name="tracker_checking">正在检查…</string>
+    <string name="tracker_forget">忘记服务器和令牌</string>
+    <string name="tracker_locate">定位我的车辆</string>
+    <string name="tracker_car">我的车辆</string>
+    <string name="tracker_go">前往这里</string>
+    <string name="tracker_moving">正在移动，速度 %s</string>
+    <string name="tracker_seen_now">刚刚定位</string>
+    <plurals name="tracker_seen_minutes">
+        <item quantity="other">%d 分钟前定位</item>
+    </plurals>
+    <plurals name="tracker_seen_hours">
+        <item quantity="other">%d 小时前定位</item>
+    </plurals>
+    <plurals name="tracker_seen_days">
+        <item quantity="other">旧位置：%d 天前定位</item>
+    </plurals>
+    <string name="tracker_bad_address">请输入 HTTPS 服务器地址</string>
+    <string name="tracker_bad_token">这不是有效的令牌，请重新复制</string>
+    <string name="tracker_unreachable">无法连接服务器</string>
+    <string name="tracker_refused">服务器拒绝了令牌</string>
+    <string name="tracker_bad_answer">服务器没有返回可用的结果，请检查地址和令牌</string>
+    <string name="tracker_no_devices">该账户没有设备</string>
+    <string name="tracker_no_position">暂无位置</string>
+    <string name="tracker_storage">无法安全保存令牌，请忘记后重新设置</string>
+    <string name="privacy_tracker">“定位我的车辆”在您设置之前不会执行任何操作。设置后，应用只与您输入的 Traccar 服务器通信，不会就此告知其他任何方：您的访问令牌会发送到该服务器，用于查询您的设备和车辆的最新位置。令牌在此设备上加密保存，不会包含在备份中。车辆周围的地图像其他区域一样下载。</string>
 </resources>

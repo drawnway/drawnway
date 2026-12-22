@@ -22,5 +22,5 @@ pub use latlng::LatLng;
 pub use place_text::{PlaceError, parse_place};
 pub use polyline::{Polyline, Projection};
 pub use sun::{is_night, sun_elevation_deg};
-pub use tiles::{Area, Corridor, corridor_areas};
+pub use tiles::{Area, Corridor, corridor_areas, covered_length};
 pub use units::{Bearing, Kph, Meters, Seconds, Timestamp};

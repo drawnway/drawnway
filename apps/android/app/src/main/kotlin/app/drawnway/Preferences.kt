@@ -7,6 +7,8 @@ import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import app.drawnway.core.Point
+import app.drawnway.core.RouteOptions
+import app.drawnway.core.RouteStyle
 import java.util.Locale
 
 /** The shape of the marker that shows the vehicle on the map. */
@@ -162,6 +164,17 @@ enum class RouteOrder(
     Length(R.string.order_length),
 }
 
+/** The kind of road route the driver wants. */
+enum class RouteChoice(
+    @StringRes val label: Int,
+    val style: RouteStyle,
+) {
+    Comfortable(R.string.route_comfortable, RouteStyle.COMFORTABLE),
+    Fastest(R.string.route_fastest, RouteStyle.FASTEST),
+    Shortest(R.string.route_shortest, RouteStyle.SHORTEST),
+    FewerTurns(R.string.route_fewer_turns, RouteStyle.FEWER_TURNS),
+}
+
 /** The choices the user made in the menu. Together they are the profile kept on this device. */
 data class Preferences(
     /** Null follows the language of the device. */
@@ -184,6 +197,8 @@ data class Preferences(
     val saveBattery: Boolean = false,
     /** Buildings drawn with their height on the map, while it is tilted. */
     val buildings: Boolean = true,
+    /** Blue and orange in place of green and red, for eyes that tell those two apart poorly. */
+    val clearColors: Boolean = false,
     /** The map seen from straight above while driving, and not tilted toward the road ahead. */
     val flatMap: Boolean = false,
     /** The speed to warn above, in km/h. Null gives no warning. */
@@ -211,11 +226,20 @@ data class Preferences(
     val roadMarks: Boolean = true,
     /** The driver is told of a speed camera ahead, where the law of the country allows it. */
     val cameraAlerts: Boolean = true,
+    /** A picture of the roads at a junction that is easy to get wrong. */
+    val junctionView: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
     /** North stays at the top of the map while driving, instead of the way ahead. */
     val northUp: Boolean = false,
     val zoom: MapZoom = MapZoom.Normal,
+    /** Which road route is asked for. */
+    val routeChoice: RouteChoice = RouteChoice.Comfortable,
+    val avoidHighways: Boolean = false,
+    val avoidTolls: Boolean = false,
 ) {
+    /** What the core is told when a road route is asked for. */
+    val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls)
+
     /** How the vehicle is drawn. */
     val look: VehicleLook get() = VehicleLook(shape, color, decoration)
 

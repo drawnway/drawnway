@@ -117,6 +117,8 @@ fun MapPane(
     place: PlaceTarget = PlaceTarget(),
     /** The speed cameras and traffic lights beside the route. */
     marks: RoadMarks? = null,
+    /** Where the picture of a hard junction ahead is written. Null when none is wanted. */
+    junction: JunctionState? = null,
     /** Draw less to use less battery: fewer frames and a flat map. */
     saving: Boolean = false,
     follow: FollowChoice = FollowChoice(),
@@ -156,6 +158,7 @@ fun MapPane(
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     ReportArea(map, sizePx, onArea)
     Route(style, drive, line, along, computeDispatcher)
+    JunctionQuery(style, drive, line to along, junction, computeDispatcher)
     Places(map, style, Marked(places, marks), place, drive)
     Buildings(style, drive, follow.buildings && !follow.flat, saving)
 
@@ -172,9 +175,7 @@ fun MapPane(
     val focusPadding = (2 * vehicleCenterPx - sizePx.height).toInt().coerceAtLeast(0)
 
     // While following, a pan or turn by hand would slide the map from under the vehicle.
-    LaunchedEffect(map, following) {
-        map?.uiSettings?.setAllGesturesEnabled(!following)
-    }
+    LaunchedEffect(map, following) { map?.uiSettings?.setAllGesturesEnabled(!following) }
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.

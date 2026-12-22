@@ -185,6 +185,8 @@ data class UiState(
     val maps: List<OfflineArea> = emptyList(),
     /** How much of a map download is done, from 0 to 1. Null when none is running. */
     val mapDownload: Float? = null,
+    /** The route whose map is being downloaded, by its id. */
+    val mapRoute: String? = null,
     /** A trip the app was closed under, offered again. */
     val resumable: TripMarker? = null,
     val note: Note? = null,
@@ -196,6 +198,8 @@ data class UiState(
     val marks: Map<PlaceMark, String> = emptyMap(),
     /** Where the vehicle was left, at the end of the last trip that arrived. */
     val parked: Point? = null,
+    /** The driver's own tracker server, and where it last saw the vehicle. */
+    val tracker: TrackerState = TrackerState(),
     /** A road route to a place was asked for and has not come yet. */
     val findingRoad: Boolean = false,
     /** The speed cameras and traffic lights beside the open route, once the map told of them. */

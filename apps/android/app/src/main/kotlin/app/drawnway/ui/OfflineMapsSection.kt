@@ -23,8 +23,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.drawnway.KeptEntry
 import app.drawnway.OfflineArea
 import app.drawnway.R
+import app.drawnway.keptEntries
 
 /** What the menu can do with the maps kept on the device. */
 class OfflineActions(
@@ -32,7 +34,8 @@ class OfflineActions(
     val downloadArea: () -> Unit,
     /** Downloads the next part of the map along the route that is open. */
     val downloadRoute: () -> Unit,
-    val delete: (Long) -> Unit,
+    /** Deletes the parts with these ids: an area, or all of one route. */
+    val delete: (List<Long>) -> Unit,
 )
 
 /** The parts of the map kept on the device, and the ways to keep more. */
@@ -49,7 +52,7 @@ internal fun OfflineMapsSection(
         onDownload()
     }
     if (hasRoute) {
-        MenuRow(stringResource(R.string.offline_download_route)) {
+        MenuRow(stringResource(R.string.offline_keep_route)) {
             actions.downloadRoute()
             onDownload()
         }
@@ -60,18 +63,18 @@ internal fun OfflineMapsSection(
     }
     val context = LocalContext.current
     // A map deleted by a slip costs the shared map server a whole download again, so it asks.
-    var leaving by remember { mutableStateOf<OfflineArea?>(null) }
+    var leaving by remember { mutableStateOf<KeptEntry?>(null) }
     leaving?.let { map ->
         DeleteMapDialog(
             name = map.name.ifBlank { stringResource(R.string.offline_area) },
             onConfirm = {
-                actions.delete(map.id)
+                actions.delete(map.ids)
                 leaving = null
             },
             onDismiss = { leaving = null },
         )
     }
-    for (map in maps) {
+    for (map in keptEntries(maps)) {
         val name = map.name.ifBlank { stringResource(R.string.offline_area) }
         val delete = stringResource(R.string.offline_delete, name)
         Row(
@@ -85,7 +88,7 @@ internal fun OfflineMapsSection(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!map.current) {
+                if (map.outdated) {
                     Text(
                         text = stringResource(R.string.offline_outdated),
                         style = MaterialTheme.typography.bodyMedium,

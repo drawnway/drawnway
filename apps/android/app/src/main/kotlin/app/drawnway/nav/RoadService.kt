@@ -35,7 +35,6 @@ private const val LONGEST_REST_DOUBLINGS = 6
 private const val MAX_ANSWER_BYTES = 4L * 1024 * 1024
 private const val PLACES_ASKED = 8
 private const val HTTP_FORBIDDEN = 403
-private const val HTTP_NOT_FOUND = 404
 private const val HTTP_TOO_MANY = 429
 
 /** The languages the place search answers in. Any other gets the names as they are written locally. */
@@ -62,15 +61,6 @@ internal class RoadAnswer(
 internal fun searchLanguage(languageTag: String): String =
     Locale.forLanguageTag(languageTag).language.takeIf { it in SEARCH_LANGUAGES } ?: "default"
 
-/** What the route service is asked: a car from one point to another, nothing spoken. */
-internal fun routeRequest(
-    from: Point,
-    to: Point,
-): String {
-    val place = { point: Point -> String.format(Locale.ROOT, """{"lat":%.6f,"lon":%.6f}""", point.lat, point.lng) }
-    return """{"locations":[${place(from)},${place(to)}],"costing":"auto","directions_type":"none","units":"kilometers"}"""
-}
-
 /**
  * Asks the free public services for places and for a road route. They are shared by everyone
  * and promise nothing, so this asks one thing at a time, never more than once a second, only
@@ -94,7 +84,7 @@ internal class RoadService(
     private val search = Lane()
     private val routing = Lane()
     private val points = pointsUrls.map { Lane(BESIDE_TIMEOUT_S, it) }
-    private val files = Lane(emptyWhenMissing = true)
+    private val files = Lane()
 
     suspend fun places(
         text: String,
@@ -116,11 +106,9 @@ internal class RoadService(
         return ask(search, Request.Builder().url(url.build()))
     }
 
-    suspend fun route(
-        from: Point,
-        to: Point,
-    ): RoadAnswer {
-        val body = routeRequest(from, to).toRequestBody("application/json".toMediaType())
+    /** Sends a route request as the core wrote it. */
+    suspend fun route(request: String): RoadAnswer {
+        val body = request.toRequestBody("application/json".toMediaType())
         return ask(
             routing,
             Request
@@ -153,8 +141,9 @@ internal class RoadService(
     }
 
     /**
-     * Fetches a file of data published for the app. A file that does not exist is an answer
-     * too, an empty one: the data has nothing for that part of the map.
+     * Fetches a file of data published for the app. One that does not exist gives nothing:
+     * the data may have no points there, or not cover that part of the world at all, and
+     * only a map service can tell the two apart.
      */
     suspend fun file(url: String): RoadAnswer = ask(files, Request.Builder().url(url), between = 0)
 
@@ -186,10 +175,6 @@ internal class RoadService(
                     RoadAnswer(problem = RoadProblem.Refused)
                 }
 
-                response.code == HTTP_NOT_FOUND && lane.emptyWhenMissing -> {
-                    RoadAnswer(ByteArray(0))
-                }
-
                 !response.isSuccessful -> {
                     RoadAnswer(problem = RoadProblem.Nothing)
                 }
@@ -211,8 +196,6 @@ internal class RoadService(
 private class Lane(
     val timeoutS: Long = TIMEOUT_S,
     val url: String = "",
-    /** A file that is not there is an empty one, and not a failure. */
-    val emptyWhenMissing: Boolean = false,
 ) {
     val gate = Mutex()
     var lastAt = 0L

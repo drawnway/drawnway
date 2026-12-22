@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import android.content.res.Resources
 import android.text.format.DateFormat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.time.ZoneId
 
 private val SPEED_SIZE = 64.dp
+private val SPEED_RING = 4.dp
 private val SPEED_DIGITS = 24.dp
 private val SPEED_UNIT = 11.dp
 
@@ -129,7 +131,6 @@ internal fun DrivingPanel(
         ) {
             SpeedReadout(speedKnown(current, trip.signalLost || trip.paused), current.speeding, trip.signalLost)
         }
-        CameraBadge(current?.camera)
         Column(Modifier.weight(1f)) {
             when {
                 trip.paused -> {
@@ -233,6 +234,8 @@ private fun SpeedReadout(
         shape = CircleShape,
         color = if (speeding) colors.error else colors.surfaceVariant,
         contentColor = if (speeding) colors.onError else colors.onSurfaceVariant,
+        // A ring as well as the color: over the limit must show to an eye that sees no red.
+        border = BorderStroke(SPEED_RING, colors.onError).takeIf { speeding },
         modifier = Modifier.size(SPEED_SIZE).clearAndSetSemantics { contentDescription = spoken },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

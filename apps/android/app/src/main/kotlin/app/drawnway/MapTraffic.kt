@@ -28,6 +28,8 @@ internal class Allowance(
 
     fun spent(): Boolean = left.get() <= 0
 
+    fun left(): Long = left.get()
+
     /** Sets aside up to [wanted] bytes and says how many may be read now. None when all are taken. */
     fun reserve(wanted: Long): Long {
         while (true) {

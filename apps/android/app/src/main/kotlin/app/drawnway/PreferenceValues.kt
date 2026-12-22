@@ -29,6 +29,7 @@ private const val KEY_ORDER = "route_order"
 private const val KEY_SAVE_BATTERY = "save_battery"
 private const val KEY_BUILDINGS = "buildings_3d"
 private const val KEY_FLAT_MAP = "flat_map"
+private const val KEY_CLEAR_COLORS = "clear_colors"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
 private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
@@ -45,9 +46,13 @@ private const val NEVER = "off"
 private const val KEY_VIBRATE = "vibrate"
 private const val KEY_ROAD_MARKS = "road_marks"
 private const val KEY_CAMERA_ALERTS = "camera_alerts"
+private const val KEY_JUNCTION_VIEW = "junction_view"
 private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
 private const val KEY_ZOOM = "map_zoom"
+private const val KEY_ROUTE_CHOICE = "route_style"
+private const val KEY_AVOID_HIGHWAYS = "avoid_highways"
+private const val KEY_AVOID_TOLLS = "avoid_tolls"
 
 /** Every key a profile is stored under. A key with no value is removed from the store. */
 internal val PREFERENCE_KEYS =
@@ -80,9 +85,13 @@ internal val PREFERENCE_KEYS =
         KEY_VIBRATE,
         KEY_ROAD_MARKS,
         KEY_CAMERA_ALERTS,
+        KEY_JUNCTION_VIEW,
         KEY_VOLUME,
         KEY_NORTH_UP,
         KEY_ZOOM,
+        KEY_ROUTE_CHOICE,
+        KEY_AVOID_HIGHWAYS,
+        KEY_AVOID_TOLLS,
     )
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
@@ -109,6 +118,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_SAVE_BATTERY, saveBattery.toString())
         put(KEY_BUILDINGS, buildings.toString())
         put(KEY_FLAT_MAP, flatMap.toString())
+        put(KEY_CLEAR_COLORS, clearColors.toString())
         speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
         put(KEY_SPEED_SOUND, speedSound.toString())
         put(KEY_SPEEDOMETER, speedometer.toString())
@@ -122,9 +132,13 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_VIBRATE, vibrate.toString())
         put(KEY_ROAD_MARKS, roadMarks.toString())
         put(KEY_CAMERA_ALERTS, cameraAlerts.toString())
+        put(KEY_JUNCTION_VIEW, junctionView.toString())
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
         put(KEY_ZOOM, zoom.name)
+        put(KEY_ROUTE_CHOICE, routeChoice.name)
+        put(KEY_AVOID_HIGHWAYS, avoidHighways.toString())
+        put(KEY_AVOID_TOLLS, avoidTolls.toString())
     }
 
 /**
@@ -154,6 +168,7 @@ internal fun preferencesOf(
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
         buildings = values.switch(KEY_BUILDINGS, kept.buildings),
         flatMap = values.switch(KEY_FLAT_MAP, kept.flatMap),
+        clearColors = values.switch(KEY_CLEAR_COLORS, kept.clearColors),
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
@@ -167,9 +182,13 @@ internal fun preferencesOf(
         vibrate = values[KEY_VIBRATE] != "false",
         roadMarks = values[KEY_ROAD_MARKS] != "false",
         cameraAlerts = values[KEY_CAMERA_ALERTS] != "false",
+        junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
         northUp = values[KEY_NORTH_UP] == "true",
         zoom = values.choice<MapZoom>(KEY_ZOOM) ?: defaults.zoom,
+        routeChoice = values.choice<RouteChoice>(KEY_ROUTE_CHOICE) ?: kept.routeChoice,
+        avoidHighways = values.switch(KEY_AVOID_HIGHWAYS, kept.avoidHighways),
+        avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
     )
 }
 

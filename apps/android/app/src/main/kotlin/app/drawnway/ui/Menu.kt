@@ -60,6 +60,7 @@ import app.drawnway.AppLanguage
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.TalkLevel
+import app.drawnway.TripEntry
 import app.drawnway.UnitSystem
 import app.drawnway.VehicleColor
 import app.drawnway.VehicleShape
@@ -79,6 +80,7 @@ class MenuActions(
     val saveBackup: () -> Unit,
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
+    val clearTrips: () -> Unit,
 )
 
 /**
@@ -91,6 +93,7 @@ fun Menu(
     preferences: Preferences,
     units: UnitSystem,
     actions: MenuActions,
+    trips: List<TripEntry>,
     modifier: Modifier = Modifier,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -117,6 +120,7 @@ fun Menu(
             }
             VehicleChoices(preferences, change)
             AppearanceChoices(preferences, change)
+            TripsSection(trips, actions.clearTrips)
             HorizontalDivider(Modifier.padding(top = 16.dp))
             MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
             MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
@@ -373,7 +377,7 @@ internal fun SwitchRow(
 
 /** A row that opens something. */
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     label: String,
     onClick: () -> Unit,
 ) {

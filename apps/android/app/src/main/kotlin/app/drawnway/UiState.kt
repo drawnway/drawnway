@@ -82,6 +82,8 @@ data class UiState(
     val paused: Boolean = false,
     /** What the trip that just ended came to. */
     val totals: TripTotals? = null,
+    /** The trips driven, newest first. */
+    val trips: List<TripEntry> = emptyList(),
     /** A trip the app was closed under, offered again. */
     val resumable: TripMarker? = null,
     val note: Note? = null,

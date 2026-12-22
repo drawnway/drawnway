@@ -105,6 +105,9 @@ internal class DriveSession(
             File(application.cacheDir, SHARED_FOLDER),
         ).apply { forgetOldShared() }
     private val speech = TripSpeech()
+
+    /** The trips driven. Its changes show up in [state]. */
+    val history = TripHistory(TripLog(File(application.filesDir, "trips.tsv")), scope, dispatchers.io, _state, wallClock)
     private val alerts = TripAlerts(application)
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
@@ -156,6 +159,7 @@ internal class DriveSession(
         speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
         speaker.volume = initialPreferences.volume.gain
         shelf.load()
+        history.load()
     }
 
     fun isLocationEnabled(): Boolean = location.isEnabled()
@@ -236,8 +240,13 @@ internal class DriveSession(
     fun stop() {
         // Outside a trip only the prompt is stopped: the arrival screen stays, and so does a route
         // opened while the last prompt of the previous trip is still playing.
+        // The name of a trip cut short, for the history. One that arrived is already in it.
+        var cut: String? = null
+        var driving = false
         synchronized(tripLock) {
-            if (_state.value.phase == Phase.Driving) {
+            driving = _state.value.phase == Phase.Driving
+            if (driving) {
+                cut = _state.value.route?.name
                 _state.update { it.copy(phase = Phase.Ready, paused = false) }
                 _drive.value = null
             }
@@ -246,7 +255,10 @@ internal class DriveSession(
         wake.arm(null)
         forgetTrip()
         val now = clock()
-        onCore { stopTrip(now) }
+        onCore {
+            if (driving) tripTotals()?.let { history.record(it, cut) }
+            stopTrip(now)
+        }
     }
 
     /** Guidance goes quiet and the trip stays, for a stop or a detour the driver chose. */
@@ -385,6 +397,7 @@ internal class DriveSession(
             withContext(dispatchers.main) { location.stop() }
         }
         val totals = if (arrived) core?.tripTotals() else null
+        totals?.let { history.record(it, _state.value.route?.name) }
         synchronized(tripLock) {
             val next = _state.updateAndGet { it.afterUpdate(update, totals) }
             _drive.value = if (next.phase == Phase.Driving) update.drive else null

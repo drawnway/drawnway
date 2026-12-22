@@ -168,4 +168,13 @@
     <string name="zoom_normal">Normal</string>
     <string name="zoom_far">Lejos</string>
     <string name="north_up">Norte arriba</string>
+    <string name="trips">Viajes</string>
+    <string name="trips_none">Aún no hay viajes.</string>
+    <string name="trips_clear">Borrar el historial de viajes</string>
+    <string name="trips_clear_title">¿Borrar el historial de viajes?</string>
+    <plurals name="trips_total">
+        <item quantity="one">%1$d viaje · %2$s</item>
+        <item quantity="many">%1$d de viajes · %2$s</item>
+        <item quantity="other">%1$d viajes · %2$s</item>
+    </plurals>
 </resources>

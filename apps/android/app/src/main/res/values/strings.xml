@@ -170,4 +170,12 @@
     <string name="zoom_normal">Normal</string>
     <string name="zoom_far">Far</string>
     <string name="north_up">North at the top</string>
+    <string name="trips">Trips</string>
+    <string name="trips_none">No trips yet.</string>
+    <string name="trips_clear">Clear the trip history</string>
+    <string name="trips_clear_title">Clear the trip history?</string>
+    <plurals name="trips_total">
+        <item quantity="one">%1$d trip · %2$s</item>
+        <item quantity="other">%1$d trips · %2$s</item>
+    </plurals>
 </resources>

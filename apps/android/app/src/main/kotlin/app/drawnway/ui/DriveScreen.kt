@@ -85,7 +85,7 @@ fun DriveScreen(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
             gesturesEnabled = drawer.isOpen,
-            drawerContent = { Menu(state.preferences, units, menu) },
+            drawerContent = { Menu(state.preferences, units, menu, state.trips) },
             modifier = modifier,
         ) {
             Content(

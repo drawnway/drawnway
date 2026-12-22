@@ -1,0 +1,67 @@
+package app.drawnway.ui
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.drawnway.OfflineArea
+import app.drawnway.R
+
+/** What the menu can do with the maps kept on the device. */
+class OfflineActions(
+    /** Downloads the part of the map on screen. */
+    val downloadArea: () -> Unit,
+    /** Downloads the next part of the map along the route that is open. */
+    val downloadRoute: () -> Unit,
+    val delete: (Long) -> Unit,
+)
+
+/** The parts of the map kept on the device, and the ways to keep more. */
+@Composable
+internal fun OfflineMapsSection(
+    maps: List<OfflineArea>,
+    hasRoute: Boolean,
+    actions: OfflineActions,
+) {
+    GroupTitle(stringResource(R.string.offline_maps))
+    MenuRow(stringResource(R.string.offline_download_area), onClick = actions.downloadArea)
+    if (hasRoute) MenuRow(stringResource(R.string.offline_download_route), onClick = actions.downloadRoute)
+    if (maps.isEmpty()) {
+        TripLine(stringResource(R.string.offline_none), null)
+        return
+    }
+    val context = LocalContext.current
+    for (map in maps) {
+        val name = map.name.ifBlank { stringResource(R.string.offline_area) }
+        val delete = stringResource(R.string.offline_delete, name)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
+        ) {
+            Text(
+                text = "$name · ${Formatter.formatShortFileSize(context, map.bytes)}",
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = { actions.delete(map.id) },
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = delete },
+            ) { Text(stringResource(R.string.delete)) }
+        }
+    }
+}

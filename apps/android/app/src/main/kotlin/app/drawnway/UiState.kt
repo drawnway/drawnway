@@ -31,11 +31,14 @@ enum class Problem {
 
     /** A backup could not be written, or the file picked is not one. */
     Backup,
+    MapTooLarge,
+    MapDownload,
+    MapWait,
     Other,
 }
 
 /** Something that went well and is worth one line. */
-enum class Note { BackupSaved, BackupSavedPartly, BackupRestored, BackupRestoredPartly, SpeakerRefused }
+enum class Note { BackupSaved, BackupSavedPartly, BackupRestored, BackupRestoredPartly, SpeakerRefused, MapSaved }
 
 /** What the core found wrong with a file, as the problem the panel names. */
 internal fun fileProblem(problem: RouteFileProblem?): Problem =
@@ -88,6 +91,10 @@ data class UiState(
     val totals: TripTotals? = null,
     /** The trips driven, newest first. */
     val trips: List<TripEntry> = emptyList(),
+    /** The parts of the map kept on the device, newest first. */
+    val maps: List<OfflineArea> = emptyList(),
+    /** How much of a map download is done, from 0 to 1. Null when none is running. */
+    val mapDownload: Float? = null,
     /** A trip the app was closed under, offered again. */
     val resumable: TripMarker? = null,
     val note: Note? = null,

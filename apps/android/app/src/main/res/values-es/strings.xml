@@ -182,4 +182,15 @@
     <string name="search_none">Ninguna ruta con ese nombre.</string>
     <string name="speed_unknown">Velocidad desconocida</string>
     <string name="voice_downloading">Descargando la voz…</string>
+    <string name="offline_maps">Mapas sin conexión</string>
+    <string name="offline_download_area">Descargar el área del mapa</string>
+    <string name="offline_download_route">Descargar la siguiente parte del mapa a lo largo de la ruta</string>
+    <string name="offline_none">Todavía no hay ningún mapa guardado en este dispositivo.</string>
+    <string name="offline_area">Área del mapa</string>
+    <string name="offline_delete">Eliminar %1$s</string>
+    <string name="map_downloading">Descargando el mapa…</string>
+    <string name="error_map_too_large">Esta área es demasiado grande para una descarga. Acerca el mapa e inténtalo de nuevo.</string>
+    <string name="error_map_download">No se pudo descargar el mapa.</string>
+    <string name="map_saved">Esta parte del mapa ya está en este dispositivo.</string>
+    <string name="error_map_wait">Una descarga de mapa a la vez. Espera un momento e inténtalo de nuevo.</string>
 </resources>

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
+import app.drawnway.OfflineArea
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.TalkLevel
@@ -66,6 +67,7 @@ import app.drawnway.VehicleColor
 import app.drawnway.VehicleShape
 import app.drawnway.VoiceOutput
 import app.drawnway.VoiceVolume
+import app.drawnway.core.MapArea
 
 private val TILE_PICTURE = 64.dp
 private val AVATAR = 64.dp
@@ -81,6 +83,16 @@ class MenuActions(
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
     val clearTrips: () -> Unit,
+    val offline: OfflineActions,
+    /** The map reports the part it shows, so that part can be downloaded. */
+    val mapMoved: (MapArea) -> Unit,
+)
+
+/** What the menu lists besides the choices. */
+class MenuLists(
+    val trips: List<TripEntry>,
+    val maps: List<OfflineArea>,
+    val hasRoute: Boolean,
 )
 
 /**
@@ -93,7 +105,7 @@ fun Menu(
     preferences: Preferences,
     units: UnitSystem,
     actions: MenuActions,
-    trips: List<TripEntry>,
+    lists: MenuLists,
     modifier: Modifier = Modifier,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -120,7 +132,8 @@ fun Menu(
             }
             VehicleChoices(preferences, change)
             AppearanceChoices(preferences, change)
-            TripsSection(trips, actions.clearTrips)
+            OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline)
+            TripsSection(lists.trips, actions.clearTrips)
             HorizontalDivider(Modifier.padding(top = 16.dp))
             MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
             MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)

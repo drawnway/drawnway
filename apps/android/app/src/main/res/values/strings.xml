@@ -183,4 +183,15 @@
     <string name="search_none">No route with that name.</string>
     <string name="speed_unknown">Speed not known</string>
     <string name="voice_downloading">Downloading the voice…</string>
+    <string name="offline_maps">Offline maps</string>
+    <string name="offline_download_area">Download the area on the map</string>
+    <string name="offline_download_route">Download the next part of the map along the route</string>
+    <string name="offline_none">No map is kept on this device yet.</string>
+    <string name="offline_area">Map area</string>
+    <string name="offline_delete">Delete %1$s</string>
+    <string name="map_downloading">Downloading the map…</string>
+    <string name="error_map_too_large">This area is too large for one download. Zoom in and try again.</string>
+    <string name="error_map_download">The map could not be downloaded.</string>
+    <string name="map_saved">This part of the map is now on this device.</string>
+    <string name="error_map_wait">One map download at a time. Wait a moment and try again.</string>
 </resources>

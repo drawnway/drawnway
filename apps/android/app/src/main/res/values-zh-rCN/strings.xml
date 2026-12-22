@@ -178,4 +178,15 @@
     <string name="search_none">没有这个名称的路线。</string>
     <string name="speed_unknown">速度未知</string>
     <string name="voice_downloading">正在下载语音…</string>
+    <string name="offline_maps">离线地图</string>
+    <string name="offline_download_area">下载地图上的区域</string>
+    <string name="offline_download_route">下载路线沿途地图的下一部分</string>
+    <string name="offline_none">此设备上还没有保存地图。</string>
+    <string name="offline_area">地图区域</string>
+    <string name="offline_delete">删除%1$s</string>
+    <string name="map_downloading">正在下载地图…</string>
+    <string name="error_map_too_large">此区域太大，无法一次下载。请放大地图后重试。</string>
+    <string name="error_map_download">无法下载地图。</string>
+    <string name="map_saved">这部分地图已保存到此设备。</string>
+    <string name="error_map_wait">一次只能下载一张地图。请稍候再试。</string>
 </resources>

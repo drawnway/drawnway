@@ -41,6 +41,7 @@ import app.drawnway.R
 import app.drawnway.VehicleColor
 import app.drawnway.VehicleShape
 import app.drawnway.core.DriveState
+import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +99,8 @@ fun MapPane(
     shape: VehicleShape,
     color: VehicleColor,
     modifier: Modifier = Modifier,
+    /** Told the part of the map on screen each time the map comes to rest. */
+    onArea: (MapArea) -> Unit = {},
     /** The named places of the route file, drawn as dots. */
     places: List<Point> = emptyList(),
     /** Draw less to use less battery: fewer frames and a flat map. */
@@ -135,6 +138,7 @@ fun MapPane(
         style = loaded
     }
 
+    ReportArea(map, onArea)
     RouteLine(style, line, computeDispatcher)
     Places(style, places)
     TraveledPart(style, drive, line, along, computeDispatcher)

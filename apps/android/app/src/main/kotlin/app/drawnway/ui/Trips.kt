@@ -65,7 +65,7 @@ internal fun TripsSection(
 }
 
 @Composable
-private fun TripLine(
+internal fun TripLine(
     title: String,
     detail: String?,
 ) {

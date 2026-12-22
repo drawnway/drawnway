@@ -42,6 +42,7 @@ import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.MenuActions
+import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import kotlinx.coroutines.launch
@@ -308,6 +309,16 @@ class MainActivity : ComponentActivity() {
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
                 clearTrips = session.history::clear,
+                offline =
+                    OfflineActions(
+                        downloadArea = { session.maps.downloadVisible("") },
+                        downloadRoute = {
+                            session.state.value.route
+                                ?.let { route -> session.maps.downloadRoutePart(route.line, route.name.orEmpty()) }
+                        },
+                        delete = session.maps::delete,
+                    ),
+                mapMoved = { session.maps.visible = it },
             )
         }
     }

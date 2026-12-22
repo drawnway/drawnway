@@ -88,7 +88,7 @@ internal fun mergePlaces(
     val ids = saved.mapNotNullTo(HashSet(), PlacePin::id)
     val known = saved.mapTo(HashSet()) { it.point to it.name }
     val added = restored.filter { it.id != null && it.id !in ids && (it.point to it.name) !in known }.distinctBy(PlacePin::id)
-    return (saved + added).take(MAX_PLACES)
+    return saved + added
 }
 
 /** The saved places with one more, or renamed. Null when it is new and there is no room for it. */
@@ -177,9 +177,14 @@ internal class Places(
         state.update { if (it.place?.id == id) it.copy(place = it.place.copy(id = null)) else it }
     }
 
-    /** Adds the places of a backup to the saved ones. One that is saved already is not added twice. */
-    fun restore(places: List<PlacePin>) {
-        write(mergePlaces(state.value.places, places))
+    /**
+     * Adds the places of a backup to the saved ones. One that is saved already is not added
+     * twice. Answers whether all of them fit: the ones saved before are never the ones left out.
+     */
+    fun restore(places: List<PlacePin>): Boolean {
+        val all = mergePlaces(state.value.places, places)
+        write(all.take(MAX_PLACES))
+        return all.size <= MAX_PLACES
     }
 
     /** Says that a place another app handed over has to wait for the route to be closed. */

@@ -32,8 +32,8 @@ internal class Backups(
     private val loader: RouteLoader,
     /** Applies a restored profile. Called on the main thread. */
     private val apply: (Map<String, String>) -> Unit,
-    /** Adds restored places to the saved ones. Called on the main thread. */
-    private val addPlaces: (List<PlacePin>) -> Unit,
+    /** Adds restored places to the saved ones, and answers whether all of them fit. Called on the main thread. */
+    private val addPlaces: (List<PlacePin>) -> Boolean,
 ) {
     fun save(uri: Uri) = run { write(uri) }
 
@@ -127,7 +127,7 @@ internal class Backups(
         currentCoroutineContext().ensureActive()
         return when (item) {
             is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { true }
-            is BackupItem.Places -> withContext(dispatchers.main) { addPlaces(item.places) }.let { true }
+            is BackupItem.Places -> withContext(dispatchers.main) { addPlaces(item.places) }
             is BackupItem.Route -> loader.restore(item.bytes, item.name)
         }
     }

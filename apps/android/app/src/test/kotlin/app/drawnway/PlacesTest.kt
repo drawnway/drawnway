@@ -109,6 +109,15 @@ class PlacesTest {
     }
 
     @Test
+    fun aRestoreThatDoesNotFitKeepsWhatWasSavedBefore() {
+        val saved = List(MAX_PLACES - 1) { PlacePin(Point(1.0, it / 1000.0), null, "id$it") }
+        val merged = mergePlaces(saved, listOf(lookout, unnamed))
+        // One more than fits: the caller sees it, and cuts from the end, where the new ones are.
+        assertEquals(MAX_PLACES + 1, merged.size)
+        assertEquals(saved + lookout, merged.take(MAX_PLACES))
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())

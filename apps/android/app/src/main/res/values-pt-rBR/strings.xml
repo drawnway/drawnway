@@ -217,4 +217,20 @@
     <string name="privacy_map">O mapa vem do servidor OpenFreeMap. Como qualquer site, ele vê o seu endereço de rede e a área que você olha. Um mapa baixado não precisa de pedido nenhum.</string>
     <string name="privacy_voice">Os avisos são falados pelo mecanismo de voz deste aparelho.</string>
     <string name="privacy_files">Rotas, viagens e ajustes ficam neste aparelho. Um backup vai apenas para o arquivo que você escolher.</string>
+    <string name="place">Lugar</string>
+    <string name="place_find">Achar um lugar por coordenadas</string>
+    <string name="place_hint">Coordenadas, plus code ou link de mapa</string>
+    <string name="place_example">Por exemplo: -17.7134, 178.065</string>
+    <string name="place_show">Mostrar no mapa</string>
+    <string name="place_error_not">Isto não são coordenadas. Digite a latitude e depois a longitude.</string>
+    <string name="place_error_ambiguous">Isto pode ser lido como dois lugares. Use ponto nos decimais e vírgula entre os dois números.</string>
+    <string name="place_error_range">Estas coordenadas não ficam na Terra. A latitude vai até 90 e a longitude até 180.</string>
+    <string name="place_error_short_code">Este plus code é curto. Use o completo, com oito caracteres antes do sinal de mais.</string>
+    <string name="place_open_elsewhere">Abrir em outro app</string>
+    <string name="place_copy">Copiar</string>
+    <string name="place_forget">Tirar dos lugares salvos</string>
+    <string name="place_name">Nome do lugar</string>
+    <string name="saved_places">Lugares salvos</string>
+    <string name="error_place_unread">Não foi possível ler o lugar recebido.</string>
+    <string name="place_waits">O lugar recebido abre quando esta rota for fechada.</string>
 </resources>

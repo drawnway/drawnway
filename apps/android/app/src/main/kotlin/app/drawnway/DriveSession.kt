@@ -130,6 +130,7 @@ internal class DriveSession(
 
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
+    val places = Places(application, _state)
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -167,6 +168,7 @@ internal class DriveSession(
 
     init {
         maps.load()
+        places.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -203,7 +205,8 @@ internal class DriveSession(
         if (before.loading() == null) return false
         scope.launch(dispatchers.io) {
             val load = loader.load(source)
-            _state.update { it.afterRouteLoad(load) }
+            // A route that opens takes the screen from a place that was being looked at.
+            _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
         }
         return true
     }

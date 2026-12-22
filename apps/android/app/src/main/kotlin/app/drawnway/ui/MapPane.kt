@@ -103,6 +103,8 @@ fun MapPane(
     onArea: (MapArea) -> Unit = {},
     /** The named places of the route file, drawn as dots. */
     places: List<Point> = emptyList(),
+    /** A place to bring into view, and what a long press on the map does. */
+    place: PlaceTarget = PlaceTarget(),
     /** Draw less to use less battery: fewer frames and a flat map. */
     saving: Boolean = false,
     follow: FollowChoice = FollowChoice(),
@@ -140,7 +142,7 @@ fun MapPane(
 
     ReportArea(map, onArea)
     RouteLine(style, line, computeDispatcher)
-    Places(style, places)
+    Places(map, style, places, place)
     TraveledPart(style, drive, line, along, computeDispatcher)
 
     // Following starts with the first position, so the route stays framed until then. Reading
@@ -295,12 +297,18 @@ private fun FollowCamera(
     }
 }
 
-/** The named places of the file. There are few of them, so they are written where they are read. */
+/**
+ * The named places of the file, or the one place being looked at. There are few of them, so
+ * they are written where they are read.
+ */
 @Composable
 private fun Places(
+    map: MapLibreMap?,
     style: Style?,
     places: List<Point>,
+    target: PlaceTarget,
 ) {
+    PlaceOnMap(map, style, target)
     LaunchedEffect(style, places) {
         val loaded = style ?: return@LaunchedEffect
         val features = places.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }

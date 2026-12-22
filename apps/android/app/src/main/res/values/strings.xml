@@ -218,4 +218,20 @@
     <string name="privacy_map">The map comes from the OpenFreeMap server. Like any website, it sees your network address and the area you look at. A downloaded map needs no request.</string>
     <string name="privacy_voice">Prompts are spoken by the speech engine of this device.</string>
     <string name="privacy_files">Routes, trips and settings are kept on this device. A backup goes only to the file you choose.</string>
+    <string name="place">Place</string>
+    <string name="place_find">Find a place by coordinates</string>
+    <string name="place_hint">Coordinates, plus code or map link</string>
+    <string name="place_example">For example: -17.7134, 178.065</string>
+    <string name="place_show">Show on the map</string>
+    <string name="place_error_not">This is not coordinates. Type the latitude, then the longitude.</string>
+    <string name="place_error_ambiguous">This can be read as two places. Use a dot for decimals and a comma between the two numbers.</string>
+    <string name="place_error_range">These coordinates are not on Earth. Latitude goes up to 90 and longitude up to 180.</string>
+    <string name="place_error_short_code">This is a short plus code. Use the full one, with eight characters before the plus sign.</string>
+    <string name="place_open_elsewhere">Open in another app</string>
+    <string name="place_copy">Copy</string>
+    <string name="place_forget">Remove from saved places</string>
+    <string name="place_name">Name of the place</string>
+    <string name="saved_places">Saved places</string>
+    <string name="error_place_unread">The place you received could not be read.</string>
+    <string name="place_waits">The place you received opens when this route is closed.</string>
 </resources>

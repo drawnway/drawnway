@@ -1,0 +1,199 @@
+package app.drawnway.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.drawnway.PlacePin
+import app.drawnway.R
+import app.drawnway.core.PlaceReadException
+import app.drawnway.core.Point
+import app.drawnway.placeText
+
+/** No place written out is longer. The core refuses more. */
+private const val MAX_TYPED = 128
+
+/** What the screen can do with a place. One value, so it is passed down whole. */
+class PlaceActions(
+    /** Shows the place a text names. Answers why not, or null when it is on screen. */
+    val show: (String) -> PlaceReadException?,
+    /** Shows the point pressed on the map. */
+    val pin: (Point) -> Unit,
+    /** Shows a saved place, by its id. */
+    val open: (String) -> Unit,
+    val close: () -> Unit,
+    /** Saves the place on screen under a name. */
+    val save: (String) -> Unit,
+    val forget: (String) -> Unit,
+    val share: (PlacePin) -> Unit,
+    val copy: (PlacePin) -> Unit,
+    /** Hands the place to a map or navigation app the driver picks. */
+    val openElsewhere: (PlacePin) -> Unit,
+)
+
+/** A place with no address, on the map: where it is and what can be done with it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PlacePanel(
+    place: PlacePin,
+    actions: PlaceActions,
+) {
+    var naming by rememberSaveable { mutableStateOf(false) }
+    Text(
+        text = place.name ?: stringResource(R.string.place),
+        style = MaterialTheme.typography.headlineSmall,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.semantics { heading() },
+    )
+    SelectionContainer { Text(placeText(place.point), style = MaterialTheme.typography.bodyLarge) }
+    Button(onClick = { actions.openElsewhere(place) }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+        Text(stringResource(R.string.place_open_elsewhere), fontSize = 20.sp)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlaceButton(R.string.share) { actions.share(place) }
+        PlaceButton(R.string.place_copy) { actions.copy(place) }
+        PlaceButton(if (place.id == null) R.string.save else R.string.rename) { naming = true }
+        place.id?.let { id -> PlaceButton(R.string.place_forget) { actions.forget(id) } }
+        PlaceButton(R.string.close, actions.close)
+    }
+    if (naming) {
+        NameDialog(
+            title = stringResource(R.string.place_name),
+            current = place.name.orEmpty(),
+            onDismiss = { naming = false },
+            onSave = { name ->
+                actions.save(name)
+                naming = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlaceButton(
+    @StringRes label: Int,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(label)) }
+}
+
+/** The way to a place from the first screen: type or paste where it is, or pick a saved one. */
+@Composable
+internal fun PlaceEntry(
+    saved: List<PlacePin>,
+    actions: PlaceActions,
+) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    PlaceButton(R.string.place_find) { asking = true }
+    if (asking) PlaceDialog(saved, actions, onDone = { asking = false })
+}
+
+@Composable
+private fun PlaceDialog(
+    saved: List<PlacePin>,
+    actions: PlaceActions,
+    onDone: () -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var refused by remember { mutableStateOf<PlaceReadException?>(null) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(stringResource(R.string.place_find)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it.take(MAX_TYPED)
+                        refused = null
+                    },
+                    label = { Text(stringResource(R.string.place_hint)) },
+                    isError = refused != null,
+                    supportingText = { Text(stringResource(refused?.let(::problemText) ?: R.string.place_example)) },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SavedPlaces(saved) { id ->
+                    actions.open(id)
+                    onDone()
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    refused = actions.show(text)
+                    if (refused == null) onDone()
+                },
+            ) { Text(stringResource(R.string.place_show)) }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun SavedPlaces(
+    saved: List<PlacePin>,
+    onOpen: (String) -> Unit,
+) {
+    if (saved.isEmpty()) return
+    Text(
+        text = stringResource(R.string.saved_places),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 16.dp).semantics { heading() },
+    )
+    for (place in saved) {
+        val id = place.id ?: continue
+        Text(
+            text = place.name ?: placeText(place.point),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { onOpen(id) }
+                    .heightIn(min = 48.dp)
+                    .padding(vertical = 12.dp),
+        )
+    }
+}
+
+@StringRes
+private fun problemText(problem: PlaceReadException): Int =
+    when (problem) {
+        is PlaceReadException.Empty, is PlaceReadException.NotCoordinates -> R.string.place_error_not
+        is PlaceReadException.Ambiguous -> R.string.place_error_ambiguous
+        is PlaceReadException.OutOfRange -> R.string.place_error_range
+        is PlaceReadException.NeedsPlaceNearby -> R.string.place_error_short_code
+    }

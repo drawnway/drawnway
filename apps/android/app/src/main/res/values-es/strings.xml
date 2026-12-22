@@ -246,6 +246,9 @@
     <string name="place_unset_home">Ya no es casa</string>
     <string name="place_unset_work">Ya no es trabajo</string>
     <string name="place_shortcut_gone">Este lugar ya no está marcado</string>
+    <string name="parked_name">Coche aparcado</string>
+    <string name="parked_go">Volver al coche aparcado</string>
+    <string name="parked_forget">Olvidar</string>
     <string name="place_forget">Quitar de los lugares guardados</string>
     <string name="place_name">Nombre del lugar</string>
     <string name="saved_places">Lugares guardados</string>

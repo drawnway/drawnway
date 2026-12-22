@@ -244,6 +244,20 @@ class PlacesTest {
     }
 
     @Test
+    fun whereTheVehicleWasLeftIsOnTheMapUntilARouteIsOpen() {
+        val parked = Point(48.8616, 2.2893)
+        assertEquals(listOf(parked), UiState(parked = parked).pointsOnMap())
+        assertEquals(emptyList<Point>(), UiState().pointsOnMap())
+        // With a place on screen both are marked, and the same point is marked once.
+        assertEquals(listOf(lookout.point, parked), UiState(parked = parked, place = lookout).pointsOnMap())
+        assertEquals(listOf(parked), UiState(parked = parked, place = PlacePin(parked)).pointsOnMap())
+        // A route that is open shows its own points only.
+        assertEquals(listOf(lookout.point), UiState(parked = parked, phase = Phase.Ready, route = routeTo(lookout)).pointsOnMap())
+        // What is stored reads back, and a damaged value is no place.
+        assertEquals(parked, decodeTripPlace(encodeTripPlace(parked), name = null)?.point)
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())

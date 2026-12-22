@@ -247,6 +247,9 @@
     <string name="place_unset_home">No longer home</string>
     <string name="place_unset_work">No longer work</string>
     <string name="place_shortcut_gone">This place is no longer marked</string>
+    <string name="parked_name">Parked car</string>
+    <string name="parked_go">Back to the parked car</string>
+    <string name="parked_forget">Forget</string>
     <string name="place_forget">Remove from saved places</string>
     <string name="place_name">Name of the place</string>
     <string name="saved_places">Saved places</string>

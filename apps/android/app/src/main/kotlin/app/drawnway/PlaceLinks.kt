@@ -144,6 +144,7 @@ internal fun placeActions(
         forget = places::forget,
         mark = places::mark,
         clearRecent = places::clearRecent,
+        forgetParked = { session.parked.set(null) },
         share = { share(placeShareText(it)) },
         // Under the name of the place when it is on the map kept, and as any other area when not.
         keepMap = { place ->

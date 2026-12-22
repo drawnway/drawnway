@@ -56,6 +56,7 @@ import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
 import app.drawnway.markedPlaces
 import app.drawnway.placeText
+import app.drawnway.pointsOnMap
 import app.drawnway.recentToOffer
 import app.drawnway.resumableRoute
 import kotlinx.coroutines.flow.StateFlow
@@ -139,7 +140,7 @@ private fun Content(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
                 along = state.route?.along.orEmpty(),
-                places = state.route?.places ?: listOfNotNull(state.place?.point),
+                places = state.pointsOnMap(),
                 place = placeTarget(state, panel.places.pin),
                 drive = drive,
                 onArea = panel.menu.mapMoved,
@@ -321,6 +322,7 @@ private fun ColumnScope.IdlePanel(
         toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
     if (trip != null) ResumeOffer(trip, actions.library.resume, actions.library.forgetTrip)
     MarkedPlaces(markedPlaces(state.places, state.marks), actions.places.headFor)
+    state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
     if (state.saved.isNotEmpty()) {
         // The buttons below are measured first: on a short window the list
         // gets what is left, never the room of the buttons.

@@ -242,6 +242,9 @@
     <string name="place_unset_home">不再设为家</string>
     <string name="place_unset_work">不再设为公司</string>
     <string name="place_shortcut_gone">此地点已不再标记</string>
+    <string name="parked_name">停车位置</string>
+    <string name="parked_go">返回停车位置</string>
+    <string name="parked_forget">忘记</string>
     <string name="place_forget">从已保存的地点中移除</string>
     <string name="place_name">地点名称</string>
     <string name="saved_places">已保存的地点</string>

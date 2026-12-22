@@ -130,6 +130,7 @@ internal class DriveSession(
 
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
+    val parked = ParkedCar(application, _state)
     val places =
         Places(
             application,
@@ -178,6 +179,7 @@ internal class DriveSession(
     init {
         maps.load()
         places.load()
+        parked.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -464,6 +466,7 @@ internal class DriveSession(
         val totals = if (arrived) core?.tripTotals() else null
         totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
+            parked.arrived(driven.demo, update.drive, _drive.value)
             preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
                 // A trip started meanwhile has its own positions coming: they are not stopped.

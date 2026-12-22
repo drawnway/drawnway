@@ -80,7 +80,7 @@ internal fun TripsSection(
     val total = rememberDistanceText(totalMeters(trips))
     TripLine(pluralStringResource(R.plurals.trips_total, trips.size, trips.size, total), null)
     for ((days, sum) in remember(trips) { sumsToShow(trips, now()) }) {
-        val driven = "${rememberDistanceText(sum.meters)} · ${rememberDurationText(sum.seconds)}"
+        val driven = "${rememberDistanceText(sum.meters)} · ${rememberElapsedText(sum.seconds)}"
         TripLine(pluralStringResource(R.plurals.trips_in_days, sum.trips, days, sum.trips, driven), null)
     }
     val locale = LocalResources.current.configuration.locales[0]

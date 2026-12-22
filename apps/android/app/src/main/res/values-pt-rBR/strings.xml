@@ -180,6 +180,11 @@
         <item quantity="many">%1$d de viagens · %2$s</item>
         <item quantity="other">%1$d viagens · %2$s</item>
     </plurals>
+    <plurals name="trips_in_days">
+        <item quantity="one">Últimos %1$d dias: %2$d viagem · %3$s</item>
+        <item quantity="many">Últimos %1$d dias: %2$d de viagens · %3$s</item>
+        <item quantity="other">Últimos %1$d dias: %2$d viagens · %3$s</item>
+    </plurals>
     <string name="demo_drive">Viagem de demonstração</string>
     <string name="search_routes">Buscar rotas</string>
     <string name="search_none">Nenhuma rota com esse nome.</string>

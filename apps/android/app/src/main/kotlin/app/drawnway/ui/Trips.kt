@@ -27,6 +27,41 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 private const val SHOWN_TRIPS = 5
+private const val DAY_MS = 86_400_000L
+
+/** The stretches of time the history is summed over, in days. */
+private val SUMMED_DAYS = listOf(7, 30)
+
+/** What was driven in a stretch of time. */
+internal data class TripSum(
+    val trips: Int,
+    val meters: Double,
+    val seconds: Double,
+)
+
+/** The trips that ended in the [days] before [nowMillis], summed. One from the future, as after the clock was set back, counts too. */
+internal fun drivenIn(
+    trips: List<TripEntry>,
+    nowMillis: Long,
+    days: Int,
+): TripSum {
+    val since = nowMillis - days * DAY_MS
+    val recent = trips.filter { it.endedAtMillis >= since }
+    return TripSum(recent.size, recent.sumOf { it.distanceM }, recent.sumOf { it.durationS })
+}
+
+/**
+ * The sums worth a line each, by their days: a stretch with no trip says nothing, and neither
+ * does a longer one that holds the same trips as the one before it.
+ */
+internal fun sumsToShow(
+    trips: List<TripEntry>,
+    nowMillis: Long,
+): List<Pair<Int, TripSum>> =
+    SUMMED_DAYS
+        .map { days -> days to drivenIn(trips, nowMillis, days) }
+        .filter { (_, sum) -> sum.trips > 0 }
+        .distinctBy { (_, sum) -> sum.trips }
 
 /** How many trips were driven and how far in all, then the latest ones. */
 @Composable
@@ -34,6 +69,7 @@ internal fun TripsSection(
     trips: List<TripEntry>,
     onExport: () -> Unit,
     onClear: () -> Unit,
+    now: () -> Long = System::currentTimeMillis,
 ) {
     var clearing by rememberSaveable { mutableStateOf(false) }
     GroupTitle(stringResource(R.string.trips))
@@ -43,6 +79,10 @@ internal fun TripsSection(
     }
     val total = rememberDistanceText(totalMeters(trips))
     TripLine(pluralStringResource(R.plurals.trips_total, trips.size, trips.size, total), null)
+    for ((days, sum) in remember(trips) { sumsToShow(trips, now()) }) {
+        val driven = "${rememberDistanceText(sum.meters)} · ${rememberDurationText(sum.seconds)}"
+        TripLine(pluralStringResource(R.plurals.trips_in_days, sum.trips, days, sum.trips, driven), null)
+    }
     val locale = LocalResources.current.configuration.locales[0]
     for (trip in trips.take(SHOWN_TRIPS)) {
         val day = remember(trip.endedAtMillis, locale) { tripDay(trip.endedAtMillis, ZoneId.systemDefault(), locale) }

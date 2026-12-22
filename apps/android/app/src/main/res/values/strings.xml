@@ -181,6 +181,10 @@
         <item quantity="one">%1$d trip · %2$s</item>
         <item quantity="other">%1$d trips · %2$s</item>
     </plurals>
+    <plurals name="trips_in_days">
+        <item quantity="one">Last %1$d days: %2$d trip · %3$s</item>
+        <item quantity="other">Last %1$d days: %2$d trips · %3$s</item>
+    </plurals>
     <string name="demo_drive">Demo drive</string>
     <string name="search_routes">Search routes</string>
     <string name="search_none">No route with that name.</string>

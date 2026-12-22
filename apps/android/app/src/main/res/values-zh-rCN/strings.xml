@@ -176,6 +176,9 @@
     <plurals name="trips_total">
         <item quantity="other">%1$d 次行程 · %2$s</item>
     </plurals>
+    <plurals name="trips_in_days">
+        <item quantity="other">最近 %1$d 天：%2$d 次行程 · %3$s</item>
+    </plurals>
     <string name="demo_drive">演示行程</string>
     <string name="search_routes">搜索路线</string>
     <string name="search_none">没有这个名称的路线。</string>

@@ -22,7 +22,7 @@ class JunctionGeometryTest {
         val across = MapRoad(listOf(Point(0.0, -80 * meter), Point(0.0, 80 * meter)), major = false, level = 0)
         val viaduct = MapRoad(listOf(Point(-20 * meter, -90 * meter), Point(-20 * meter, 90 * meter)), major = true, level = 2)
 
-        val picture = requireNotNull(junctionPicture(RouteWindow(turn, 100.0), listOf(viaduct, north, east, across)))
+        val picture = junctionPicture(RouteWindow(turn, listOf(0.0, 100.0, 200.0), 100.0), listOf(viaduct, north, east, across))
 
         val (wayIn, node, wayOut) = picture.route
         assertSpot(0f, 100f, wayIn)
@@ -53,6 +53,18 @@ class JunctionGeometryTest {
     }
 
     @Test
+    fun theTurnIsPlacedByTheDistancesOfTheRouteAndNotOfTheLineDrawn() {
+        // The full route winds: it is a fifth longer than the line drawn of it.
+        val longer = along.map { it * 1.2 }
+        val window = requireNotNull(routeWindow(line, longer, longer[2]))
+
+        assertEquals(line[2].lat, window.pointAlong(window.atM).lat, 1e-9)
+        assertEquals(line.subList(1, 3), window.upTo(window.atM).distinct())
+        assertEquals(line[1], window.pointAlong(-5.0))
+        assertEquals(line[3], window.pointAlong(1_000.0))
+    }
+
+    @Test
     fun aRoadIsCutToWhatPassesTheBox() {
         val box = boxAround(listOf(Point(lat = 0.0, lng = 0.0)))
         val far = Point(lat = 0.0, lng = 0.01)
@@ -71,5 +83,10 @@ class JunctionGeometryTest {
         looks.looked(first, found = true)
         assertEquals(false, looks.isDue(TurnAhead(500.0, 10.0, false)))
         assertEquals(true, looks.isDue(TurnAhead(900.0, 300.0, false)))
+        // The junction came to be known: judged once more, and only once.
+        val plain = TurnAhead(500.0, 10.0, false, tricky = false)
+        assertEquals(true, looks.isDue(plain))
+        looks.looked(plain, found = true)
+        assertEquals(false, looks.isDue(plain))
     }
 }

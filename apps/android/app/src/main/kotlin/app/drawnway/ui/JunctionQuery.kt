@@ -69,17 +69,20 @@ internal fun turnAhead(
 internal class JunctionLooks {
     private var turnM = Double.NEGATIVE_INFINITY
     private var nextLookM = 0.0
+    private var tricky: Boolean? = null
 
     /** Whether [turn] is one not seen before. What was shown is then out of date. */
     fun isNew(turn: TurnAhead): Boolean = abs(turn.alongM - turnM) >= SAME_TURN_M
 
-    fun isDue(turn: TurnAhead): Boolean = isNew(turn) || turn.distanceM <= nextLookM
+    /** The core can come to know the junction while the turn is ahead: what was shown is then judged again. */
+    fun isDue(turn: TurnAhead): Boolean = isNew(turn) || turn.tricky != tricky || turn.distanceM <= nextLookM
 
     fun looked(
         turn: TurnAhead,
         found: Boolean,
     ) {
         turnM = turn.alongM
+        tricky = turn.tricky
         nextLookM = if (found) Double.NEGATIVE_INFINITY else turn.distanceM - LOOK_AGAIN_M
     }
 }
@@ -109,7 +112,10 @@ internal fun JunctionQuery(
             // Passed, or not near any: the picture goes at once.
             if (turn == null || looks.isNew(turn)) target.view = null
             if (turn == null || !looks.isDue(turn)) return@collect
-            if (turn.tricky == false) return@collect looks.looked(turn, found = true)
+            if (turn.tricky == false) {
+                target.view = null
+                return@collect looks.looked(turn, found = true)
+            }
             val window = routeWindow(line, along, turn.alongM) ?: return@collect
             // The map is read on the main thread, as it must be. The rest is done off it.
             val features = roadFeatures(loaded)

@@ -4,7 +4,6 @@ import app.drawnway.core.Point
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 
 /** How much of the route to each side of a turn is handed to the core with the map roads. */
 private const val WINDOW_M = 90.0
@@ -15,9 +14,14 @@ private const val METERS_PER_DEGREE = 111_195.0
 private const val MIN_LONGITUDE_SCALE = 0.01
 private const val HALF_TURN_DEG = 180.0
 
-/** The stretch of the route around a turn, and where on it the turn is. */
+/**
+ * The stretch of the route around a turn: how far along it each point of [line] is, and where on
+ * it the turn is. The distances are those of the full route. [line] has fewer points and is
+ * shorter, so measuring it again would place the turn elsewhere.
+ */
 internal class RouteWindow(
     val line: List<Point>,
+    val along: List<Double>,
     val atM: Double,
 )
 
@@ -32,7 +36,8 @@ internal fun routeWindow(
     val first = (lastUpTo(along, turnM - WINDOW_M)).coerceAtLeast(0)
     val last = (lastUpTo(along, turnM + WINDOW_M) + 1).coerceAtMost(line.lastIndex)
     if (last <= first) return null
-    return RouteWindow(line.subList(first, last + 1), turnM - along[first])
+    val start = along[first]
+    return RouteWindow(line.subList(first, last + 1), along.subList(first, last + 1).map { it - start }, turnM - start)
 }
 
 private fun lastUpTo(
@@ -96,28 +101,18 @@ internal fun metersFrom(
 ): Pair<Double, Double> =
     (to.lng - from.lng) * METERS_PER_DEGREE * cos(from.lat * PI / HALF_TURN_DEG) to (to.lat - from.lat) * METERS_PER_DEGREE
 
-/** [line] cut at [endM] along it. */
-internal fun lineUpTo(
-    line: List<Point>,
-    endM: Double,
-): List<Point> {
-    val kept = mutableListOf(line.first())
-    var left = endM
-    for ((from, to) in line.zipWithNext()) {
-        val (east, north) = metersFrom(from, to)
-        val length = hypot(east, north)
-        if (length >= left) {
-            val share = if (length > 0) left / length else 0.0
-            kept.add(Point(from.lat + (to.lat - from.lat) * share, from.lng + (to.lng - from.lng) * share))
-            return kept
-        }
-        left -= length
-        kept.add(to)
-    }
-    return kept
+/** The line of the window cut at [endM] along it. */
+internal fun RouteWindow.upTo(endM: Double): List<Point> {
+    val last = lastUpTo(along, endM).coerceAtLeast(0)
+    val kept = line.subList(0, last + 1)
+    return if (last == line.lastIndex) kept else kept + pointAlong(endM)
 }
 
-internal fun pointAlong(
-    line: List<Point>,
-    meters: Double,
-): Point? = if (line.isEmpty()) null else lineUpTo(line, meters.coerceAtLeast(0.0)).last()
+internal fun RouteWindow.pointAlong(meters: Double): Point {
+    val last = lastUpTo(along, meters).coerceAtLeast(0)
+    if (last == line.lastIndex) return line[last]
+    val (from, to) = line[last] to line[last + 1]
+    val length = along[last + 1] - along[last]
+    val share = if (length > 0) ((meters - along[last]) / length).coerceIn(0.0, 1.0) else 0.0
+    return Point(from.lat + (to.lat - from.lat) * share, from.lng + (to.lng - from.lng) * share)
+}

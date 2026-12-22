@@ -247,23 +247,27 @@ impl Trip {
     }
 
     /// Goes on along `route`, the same line with other maneuvers, as when the junctions of the
-    /// map become known during the drive. What was already announced is not said again.
-    pub fn retell(&mut self, route: Arc<Route>) {
-        if Arc::ptr_eq(&self.route, &route) {
-            return;
-        }
+    /// map become known during the drive. What was already announced is not said again, and
+    /// what was already passed does not come back.
+    pub(crate) fn retell(&mut self, route: Arc<Route>) {
         self.announced = self
             .announced
             .and_then(|(index, stage)| Some((self.retold(index, &route)?, stage)));
         let still_ahead = self
             .cursor
             .and_then(|cursor| self.retold(cursor.next_maneuver, &route));
+        let past = self
+            .cursor
+            .and_then(|cursor| self.retold(cursor.next_maneuver.checked_sub(1)?, &route))
+            .map_or(0, |passed| passed + 1);
         if let Some(cursor) = self.cursor.as_mut() {
             let ahead = route
                 .next_maneuver(cursor.along)
                 .map_or_else(|| route.maneuvers().len(), |(index, _)| index);
             // A turn just behind is still the next one while the vehicle stands past it.
-            cursor.next_maneuver = still_ahead.map_or(ahead, |index| index.min(ahead));
+            cursor.next_maneuver = still_ahead
+                .map_or(ahead, |index| index.min(ahead))
+                .max(past);
         }
         self.route = route;
     }

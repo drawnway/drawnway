@@ -64,15 +64,48 @@ pub struct Decision {
     pub turn_deg: f64,
 }
 
+/// What the answer tells of the junctions of the line.
+pub(crate) struct Junctions {
+    /// In route order.
+    pub(crate) decisions: Vec<Decision>,
+    /// Around each junction told without the directions of its roads, in route order. Nothing
+    /// is known of these, which is not the same as nothing to decide.
+    pub(crate) unknown: Vec<(f64, f64)>,
+}
+
 /// A road of the answer, as far as its junctions need it.
 struct Road<'a> {
+    /// Of the part the line takes.
     length_m: f64,
+    /// Where on the whole road that part begins and ends, as a share of it. A line that starts
+    /// in the middle of a road takes only the rest of it.
+    part: (f64, f64),
     begin: Option<f64>,
     end: Option<f64>,
     kind: Kind<'a>,
     roundabout: bool,
     /// The other roads at its end.
     others: &'a [Value],
+}
+
+impl Road<'_> {
+    /// Meters left to the end of the part taken, from a share of the whole road.
+    fn left_m(&self, share: f64) -> f64 {
+        let (from, to) = self.part;
+        let taken = to - from;
+        if taken > 0.0 {
+            self.length_m * ((to - share) / taken).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// Whether the answer tells which way each road at its end leaves.
+    fn tells_others(&self) -> bool {
+        self.others.iter().all(|road| {
+            heading(road, "begin_heading").is_some() && road.get("driveability").is_some()
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -143,7 +176,12 @@ fn road(edge: &Value) -> Road<'_> {
         .and_then(|node| node.get("intersecting_edges"))
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
+    let share = |key: &str| edge.get(key).and_then(Value::as_f64);
     Road {
+        part: (
+            share("source_percent_along").unwrap_or(0.0),
+            share("target_percent_along").unwrap_or(1.0),
+        ),
         length_m: edge.get("length").and_then(Value::as_f64).unwrap_or(0.0) * 1_000.0,
         begin: heading(edge, "begin_heading"),
         end: heading(edge, "end_heading"),
@@ -195,27 +233,40 @@ fn last_points(points: &[(f64, &Value)], roads: usize) -> Vec<Option<(f64, f64)>
     last
 }
 
-/// The junctions the line passes with another road to take, in route order.
-fn nodes<'a>(edges: &'a [Value], points: &[(f64, &Value)], length: f64) -> Vec<Node<'a>> {
+/// The junctions the line passes with another road to take, and where those are of which the
+/// directions were not told, both in route order.
+fn nodes<'a>(
+    edges: &'a [Value],
+    points: &[(f64, &Value)],
+    length: f64,
+) -> (Vec<Node<'a>>, Vec<f64>) {
     let roads: Vec<Road<'a>> = edges.iter().map(road).collect();
     let last = last_points(points, roads.len());
     let mut found = Vec::new();
+    let mut unknown = Vec::new();
     let mut end: Option<f64> = None;
     for (index, pair) in roads.windows(2).enumerate() {
         let [from, to] = pair else { continue };
         let seen = last.get(index).copied().flatten();
         // A road too short for a point of its own starts where the one before it ended.
         end = seen
-            .map(|(along, share)| (1.0 - share).mul_add(from.length_m, along))
+            .map(|(along, share)| along + from.left_m(share))
             .or_else(|| end.map(|end| end + from.length_m))
             .map(|at| end.map_or(at, |before| at.max(before)));
-        let (Some(at), Some(arrive), Some(leave)) = (end, from.end, to.begin) else {
+        let Some(at) = end.filter(|_| !from.others.is_empty()) else {
             continue;
         };
         // A roundabout is told by its exit, not by each road that leaves it.
         if from.roundabout || to.roundabout || !(END_M..=length - END_M).contains(&at) {
             continue;
         }
+        if !from.tells_others() {
+            unknown.push(at);
+        }
+        let (Some(arrive), Some(leave)) = (from.end, to.begin) else {
+            unknown.push(at);
+            continue;
+        };
         let others: Vec<Other<'a>> = from
             .others
             .iter()
@@ -232,7 +283,7 @@ fn nodes<'a>(edges: &'a [Value], points: &[(f64, &Value)], length: f64) -> Vec<N
             });
         }
     }
-    found
+    (found, unknown)
 }
 
 /// Whether anyone would go on along the road taken without being told: it is the one ahead,
@@ -296,9 +347,9 @@ fn choice_at(node: &Node<'_>, before: &[Node<'_>]) -> Option<Choice> {
 
 /// The decisions along a line of `length` meters, from the roads of the answer and the points
 /// of the line matched to them, each with how far along the line it is.
-pub(crate) fn decisions(edges: &[Value], points: &[(f64, &Value)], length: f64) -> Vec<Decision> {
-    let nodes = nodes(edges, points, length);
-    nodes
+pub(crate) fn decisions(edges: &[Value], points: &[(f64, &Value)], length: f64) -> Junctions {
+    let (nodes, unknown) = nodes(edges, points, length);
+    let decisions = nodes
         .iter()
         .enumerate()
         .filter_map(|(index, node)| {
@@ -311,7 +362,17 @@ pub(crate) fn decisions(edges: &[Value], points: &[(f64, &Value)], length: f64) 
             })
         })
         .take(MAX_DECISIONS)
-        .collect()
+        .collect();
+    let around = |at: f64| {
+        (
+            (at - SAME_PLACE_M).max(0.0),
+            (at + SAME_PLACE_M).min(length),
+        )
+    };
+    Junctions {
+        decisions,
+        unknown: unknown.into_iter().map(around).collect(),
+    }
 }
 
 /// The letter a choice is kept as.
@@ -511,6 +572,7 @@ mod tests {
             &points,
             f64::from(u32::try_from(points.len()).unwrap()) * 100.0,
         )
+        .decisions
     }
 
     /// What is decided coming in at `arrive` and going out at `leave`.
@@ -588,6 +650,7 @@ mod tests {
         let edges = [first, short, edge(90, 90, "road", "secondary", &[])];
         let points = [json!({"edge_index": 0, "distance_along_edge": 0.0})];
         let choices: Vec<_> = decisions(&edges, &[(0.0, &points[0])], 500.0)
+            .decisions
             .iter()
             .map(|decision| (decision.at.get().round(), decision.choice))
             .collect();

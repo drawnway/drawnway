@@ -47,6 +47,8 @@ pub enum CoreError {
     },
     #[error("no route is loaded")]
     NoRoute,
+    #[error("another route was loaded since")]
+    OtherRoute,
     #[error("the place cannot be driven to from here")]
     BadPlace,
     #[error("the core could not start: {reason}")]
@@ -133,6 +135,9 @@ pub struct RouteInfo {
     pub places: Vec<Place>,
     /// The stops on the way, in the order they are driven, to number on the map.
     pub stops: Vec<Point>,
+    /// Which loading of a route this was, to say later which one something is about. Zero for
+    /// a file that was only looked at.
+    pub load: u64,
 }
 
 /// A named place of a route file.
@@ -627,6 +632,8 @@ const DRAWN_TOLERANCE_M: f64 = 1.0;
 struct State {
     model: Model,
     route: Option<Arc<Route>>,
+    /// Counts the routes loaded. A route that gained its junctions is still the same loading.
+    load: u64,
     /// What the map knows beside the loaded route. It goes with the route.
     beside: Option<Arc<RoadPoints>>,
     /// The speed limits along the loaded route. They go with it.
@@ -683,6 +690,7 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
         geometry_along_m,
         places,
         stops: stops.into_iter().map(Point::from).collect(),
+        load: 0,
     };
     Ok((route, info))
 }
@@ -879,6 +887,7 @@ impl Core {
             state: Mutex::new(State {
                 model,
                 route: None,
+                load: 0,
                 beside: None,
                 limits: None,
             }),
@@ -895,13 +904,15 @@ impl Core {
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
-        let (route, info) = read_route(bytes, reversed)?;
+        let (route, mut info) = read_route(bytes, reversed)?;
         // The previous route can be large: it is freed after the lock is released.
         let previous = {
             let mut state = self.lock();
             // What was beside the route before says nothing of this one.
             state.beside = None;
             state.limits = None;
+            state.load += 1;
+            info.load = state.load;
             state.route.replace(Arc::new(route))
         };
         drop(previous);

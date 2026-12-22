@@ -661,12 +661,13 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
 /// Keeps the limits for a trip along a route, and tells its junctions from here on. A trip
 /// straight to a place has none.
 fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits>) {
+    let engine = model.engine;
     let on_route = model
         .trip
         .as_mut()
         .filter(|trip| trip.kind() != RouteKind::Direct);
     model.road_limits = on_route.map(|trip| {
-        trip.retell(route);
+        engine.retell(trip, route);
         limits
     });
 }

@@ -23,9 +23,12 @@ class RoadLimitsTest {
     private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
     private var online = true
     private var asked = 0
+
+    /** The route the core holds. The screen hears of a new one a moment later. */
+    private var loaded = 7uL
     private val restored = mutableListOf<String>()
 
-    private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id)
+    private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id, load = 7uL)
 
     private fun saved(id: String) = SavedRoute(id, name = null, lengthMeters = 900.0, turns = 2, addedAtMillis = 0)
 
@@ -44,11 +47,11 @@ class RoadLimitsTest {
             },
             core =
                 RoadLimitsCore(
-                    request = { "request" },
-                    take = { it },
-                    restore = { bytes ->
+                    request = { load -> "request $load" },
+                    take = { load, answer -> answer.takeIf { load == loaded } },
+                    restore = { load, bytes ->
                         restored += bytes.decodeToString()
-                        bytes.decodeToString() !in listOf("damaged", "older")
+                        load == loaded && bytes.decodeToString() !in listOf("damaged", "older")
                     },
                 ),
             folder = disk.root,
@@ -108,6 +111,17 @@ class RoadLimitsTest {
 
             assertEquals(1, asked)
             assertEquals("answer", kept("a").readText())
+        }
+
+    @Test
+    fun anAnswerThatComesAfterAnotherRouteWasLoadedIsNotKept() =
+        scope.runTest {
+            loaded = 8uL
+
+            refresh()
+
+            assertEquals(1, asked)
+            assertFalse(kept("a").exists())
         }
 
     @Test

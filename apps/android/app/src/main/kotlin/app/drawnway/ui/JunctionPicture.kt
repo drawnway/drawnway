@@ -50,9 +50,9 @@ private const val JOINED_STEP_M = 5
 internal fun junctionPicture(
     window: RouteWindow,
     roads: List<MapRoad>,
-): JunctionPicture? {
-    val center = pointAlong(window.line, window.atM) ?: return null
-    val before = pointAlong(window.line, window.atM - WAY_IN_M) ?: return null
+): JunctionPicture {
+    val center = window.pointAlong(window.atM)
+    val before = window.pointAlong(window.atM - WAY_IN_M)
     val (east, north) = metersFrom(center, before)
     // The way in points up: what is behind the driver is straight below.
     val heading = atan2(-east, -north)
@@ -65,7 +65,7 @@ internal fun junctionPicture(
         )
     }
     val meeting =
-        (-JOINED_BEFORE_M..JOINED_AFTER_M step JOINED_STEP_M).mapNotNull { pointAlong(window.line, window.atM + it)?.let(::spot) }
+        (-JOINED_BEFORE_M..JOINED_AFTER_M step JOINED_STEP_M).map { spot(window.pointAlong(window.atM + it)) }
     val lines = roads.map { road -> road.line.map(::spot) }
     // The route is as high as the roads it runs along.
     val levels =
@@ -84,7 +84,7 @@ internal fun junctionPicture(
             .map { (layer, members) ->
                 members.map { PictureRoad(lines[it], roads[it].major, layer.joined) }.sortedBy { it.major }
             }
-    return JunctionPicture(layers, lineUpTo(window.line, window.atM + WAY_OUT_M).map(::spot))
+    return JunctionPicture(layers, window.upTo(window.atM + WAY_OUT_M).map(::spot))
 }
 
 private data class Layer(

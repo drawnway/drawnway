@@ -70,6 +70,10 @@ pub struct Trip {
     pub(crate) course_from: Option<LatLng>,
     /// The way the vehicle moves over the ground, from its own positions.
     pub(crate) course: Option<Bearing>,
+    /// The last course known, for drawing only. It outlives a break in which the course is
+    /// forgotten: nothing is decided from it, and a vehicle that stays where it was seen
+    /// must not turn on the map with no new position.
+    pub(crate) drawn_course: Option<Bearing>,
     /// The direction of the nearest point of the line from the last position.
     pub(crate) back_toward: Option<Bearing>,
     /// On a trip straight to a place, the smallest distance mark already passed.
@@ -126,6 +130,7 @@ impl Trip {
             driven_from: None,
             course_from: None,
             course: None,
+            drawn_course: None,
             back_toward: None,
             mark_passed_m: None,
             closest_m: None,
@@ -229,7 +234,7 @@ impl Trip {
         let seen = self
             .seen_at
             .filter(|_| self.deviation == Deviation::OffRoute)?;
-        Some((seen, self.course))
+        Some((seen, self.course.or(self.drawn_course)))
     }
 
     /// The highest speed of the trip, smoothed the way the shown speed is.

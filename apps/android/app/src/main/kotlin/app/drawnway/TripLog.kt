@@ -146,7 +146,17 @@ internal const val SHARED_TRIPS_NAME = "drawnway-trips.csv"
 internal fun sharedTripsFile(
     cache: File,
     id: String = UUID.randomUUID().toString(),
-): File = File(cache, "shared/trips-$id/$SHARED_TRIPS_NAME")
+): File = File(cache, "$SHARED_TRIPS_PARENT/$SHARED_TRIPS_PREFIX$id/$SHARED_TRIPS_NAME")
+
+private const val SHARED_TRIPS_PARENT = "shared"
+private const val SHARED_TRIPS_PREFIX = "trips-"
+
+/** Removes every copy of the history written under [cache] to hand to another app. */
+internal fun forgetSharedTrips(cache: File) {
+    File(cache, SHARED_TRIPS_PARENT)
+        .listFiles { folder -> folder.name.startsWith(SHARED_TRIPS_PREFIX) }
+        ?.forEach { it.deleteRecursively() }
+}
 
 /**
  * Writes a text to a file in a folder made for it. It fails when the folder is there already:
@@ -209,7 +219,15 @@ internal class TripHistory(
         change { add(entry) }
     }
 
-    fun clear() = change { clear() }
+    /**
+     * Forgets every trip, and with them the copies written under [cache] to hand to other
+     * apps: one of those still served after the list is empty would be the history all the same.
+     */
+    fun clear(cache: File) =
+        change {
+            forgetSharedTrips(cache)
+            clear()
+        }
 
     /**
      * The history as a new file under [cache] to hand to another app, written where the history

@@ -153,7 +153,7 @@ impl NavEngine {
         // The vehicle points the way it moves. Standing still it keeps the way it pointed, and
         // before any move it faces the place.
         Self::track_course(trip, fix, moving);
-        let bearing = trip.course.unwrap_or(toward);
+        let bearing = trip.course.or(trip.drawn_course).unwrap_or(toward);
         trip.cursor = Some(Cursor {
             along: Meters::new((length - left).clamp(0.0, length)),
             snapped: fix.position,
@@ -228,6 +228,7 @@ impl NavEngine {
         if from.distance_to(fix.position).get() >= COURSE_STEP_M {
             trip.course_from = Some(fix.position);
             trip.course = Some(from.bearing_to(fix.position));
+            trip.drawn_course = trip.course;
         }
     }
 

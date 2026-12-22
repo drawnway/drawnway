@@ -51,21 +51,28 @@ internal class NavigationNotification(
                 localized.getString(R.string.remaining, formatShown(it, localized.resources.configuration.locales[0]))
             }
         val detail = if (notice.title == R.string.navigation_active) localized.getString(R.string.remaining, distance) else distance
-        return NotificationCompat
-            .Builder(localized, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_navigation)
-            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setOngoing(true)
-            // Shown in full on a locked screen: it names a turn and distances, never a place.
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setSubText(left)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setContentTitle(localized.getString(notice.title))
-            .setContentText(detail)
-            .setContentIntent(open)
-            .apply { notice.progress?.let { setProgress(PROGRESS_STEPS, it, false) } }
+        val told = { visibility: Int ->
+            NotificationCompat
+                .Builder(localized, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_navigation)
+                .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .setOngoing(true)
+                .setVisibility(visibility)
+                .setSubText(left)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setContentTitle(localized.getString(notice.title))
+                .setContentText(detail)
+                .setContentIntent(open)
+                .apply { notice.progress?.let { setProgress(PROGRESS_STEPS, it, false) } }
+        }
+        // A locked screen that hides private notifications shows the turn and the distances,
+        // which name no place, and not the buttons: whoever holds the phone without unlocking
+        // it does not pause or end the trip.
+        val onLockedScreen = told(NotificationCompat.VISIBILITY_PUBLIC).build()
+        return told(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(onLockedScreen)
             .addAction(0, localized.getString(if (paused) R.string.resume_continue else R.string.pause), if (paused) resume else pause)
             .addAction(0, localized.getString(R.string.stop), stop)
             .build()

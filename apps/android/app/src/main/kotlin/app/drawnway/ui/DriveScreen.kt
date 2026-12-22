@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -451,12 +452,13 @@ private fun OtherStarts(
     onChooseAnother: () -> Unit,
     onDemo: (() -> Unit)?,
 ) {
-    Row {
-        TextButton(onClick = onChooseAnother, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+    // Side by side while both fit: with a large font each takes its own line, and no word is cut.
+    FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = onChooseAnother, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.choose_another))
         }
         if (onDemo != null) {
-            TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            TextButton(onClick = onDemo, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.demo_drive))
             }
         }

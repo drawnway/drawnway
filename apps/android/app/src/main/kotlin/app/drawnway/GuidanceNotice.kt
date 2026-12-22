@@ -94,7 +94,7 @@ internal fun tripProgress(
 /** Rounds a distance for display. A parameter, so the JVM tests need no native library. */
 internal typealias Rounder = (meters: Double, preferences: Preferences) -> ShownDistance
 
-private fun shownFor(
+internal fun shownFor(
     meters: Double,
     preferences: Preferences,
 ): ShownDistance = shownDistance(meters, preferences.unitsIn(deviceCountry()))
@@ -170,7 +170,8 @@ private fun onRouteNotice(
         title = turn?.let { signLabel(it.sign) } ?: R.string.navigation_active,
         icon = turn?.let { signDrawable(it.sign) } ?: R.drawable.ic_navigation,
         distance = turn?.let { round(it.distanceM, preferences) },
-        left = round(fix.remainingM, preferences),
+        // With no route nothing is left to drive.
+        left = round(fix.remainingM, preferences).takeUnless { state.freeDrive },
         arrival = fix.timeLeftS?.let { arrivalMinute(nowMillis, it) },
         camera =
             fix.camera?.let { camera ->

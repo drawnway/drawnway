@@ -90,7 +90,7 @@ internal fun spotsToAvoid(
     kept: List<Point>,
     way: List<Point>,
 ): List<Point> {
-    val corridorM = (way.zipWithNext(::metersBetween).sum() / CORRIDOR_SHARE).coerceIn(MIN_CORRIDOR_M, MAX_CORRIDOR_M)
+    val corridorM = corridorOf(way)
     val near =
         kept
             .filter { spot -> own.none { metersBetween(it, spot) <= AVOID_REACH_M } && way.none { metersBetween(it, spot) <= END_CLEAR_M } }
@@ -99,6 +99,10 @@ internal fun spotsToAvoid(
             .map { it.first }
     return (own + near).take(MAX_AVOIDED)
 }
+
+/** How far to the side of the straight [way] a road can still be on the route. */
+internal fun corridorOf(way: List<Point>): Double =
+    (way.zipWithNext(::metersBetween).sum() / CORRIDOR_SHARE).coerceIn(MIN_CORRIDOR_M, MAX_CORRIDOR_M)
 
 /** The name of a saved or recent place at [spot]. */
 internal fun placeNameAt(

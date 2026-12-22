@@ -7,6 +7,9 @@
 mod alerts;
 mod app;
 mod effect;
+mod free;
+#[cfg(test)]
+mod free_tests;
 mod speech;
 mod surface;
 #[cfg(test)]

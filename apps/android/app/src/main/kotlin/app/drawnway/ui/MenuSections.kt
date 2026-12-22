@@ -123,6 +123,7 @@ internal fun RoadRouteChoices(
         }
         SwitchRow(stringResource(R.string.route_avoid_tolls), preferences.avoidTolls) { on -> change { it.copy(avoidTolls = on) } }
     }
+    SwitchRow(stringResource(R.string.road_unlit_counts), preferences.unlitCounts) { on -> change { it.copy(unlitCounts = on) } }
 }
 
 /** The warning speed with a button on each side to lower and raise it. */
@@ -177,6 +178,7 @@ internal fun MapChoices(
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
     SwitchRow(stringResource(R.string.junction_view), preferences.junctionView) { on -> change { it.copy(junctionView = on) } }
+    SwitchRow(stringResource(R.string.way_back), preferences.wayBack) { on -> change { it.copy(wayBack = on) } }
     SwitchRow(stringResource(R.string.offer_parking), preferences.offerParking) { on -> change { it.copy(offerParking = on) } }
     if (!preferences.flatMap) {
         SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
@@ -192,6 +194,7 @@ internal fun ScreenChoices(
     GroupTitle(stringResource(R.string.settings_screen))
     SwitchRow(stringResource(R.string.battery_saver), preferences.saveBattery) { on -> change { it.copy(saveBattery = on) } }
     SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
+    SwitchRow(stringResource(R.string.road_alert_popups), preferences.roadAlertPopups) { on -> change { it.copy(roadAlertPopups = on) } }
     SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }
     if (LocalContext.current.hasSmallWindows()) {
         SwitchRow(stringResource(R.string.floating_window), preferences.floatingWindow) { on -> change { it.copy(floatingWindow = on) } }

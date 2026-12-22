@@ -342,6 +342,7 @@
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>
     <string name="error_places_full">No hay espacio para más lugares guardados. Quita uno antes.</string>
     <string name="place_waits">El lugar recibido se abre cuando se cierre esta ruta.</string>
+    <string name="just_drive">Solo conducir</string>
     <string name="keep_driven">Guardar esta ruta</string>
     <string name="driven_kept">Guardada en tus rutas</string>
     <string name="hint_route_options">Toca los puntos junto a una ruta para conducirla al revés, cambiarle el nombre o compartirla.</string>
@@ -595,4 +596,45 @@
         <item quantity="many">%d de puntos</item>
         <item quantity="other">%d puntos</item>
     </plurals>
+    <string name="road_alert_channel">Alertas en la vía</string>
+    <string name="road_alert_popups">Mostrar alertas de la vía sobre otras apps durante el viaje</string>
+    <string name="privacy_note">Informar un problema del mapa envía a OpenStreetMap lo que escribes y el lugar señalado, solo cuando tocas Enviar. La nota es pública, anónima y permanente. No incluye ninguna posición tuya ni datos del dispositivo.</string>
+    <string name="report_problem">Informar un problema del mapa</string>
+    <string name="report_kind_road_missing">Falta una calle</string>
+    <string name="report_kind_direction">Sentido incorrecto</string>
+    <string name="report_kind_limit">Límite de velocidad incorrecto</string>
+    <string name="report_kind_closed">Vía cerrada</string>
+    <string name="report_kind_other">Otra cosa</string>
+    <string name="report_text">¿Qué está mal?</string>
+    <string name="report_place">Dónde quedará la nota</string>
+    <string name="report_public">Esta nota es PÚBLICA, anónima y permanente. Cualquiera puede leerla, con este lugar exacto. No escribas nombres ni nada sobre ti.</string>
+    <string name="report_send">Enviar</string>
+    <string name="report_sending">Enviando…</string>
+    <string name="report_sent">Nota enviada. Gracias.</string>
+    <string name="report_no_connection">Sin conexión. No se confirmó el envío.</string>
+    <string name="report_refused">OpenStreetMap rechazó la nota.</string>
+    <string name="report_too_many">Demasiadas notas por ahora. Inténtalo más tarde.</string>
+    <string name="report_unsure">No se pudo leer la respuesta. Puede que la nota ya esté publicada.</string>
+    <string name="report_how">Sin ninguna ruta abierta, mantén pulsado el lugar en el mapa y toca Informar un problema del mapa.</string>
+    <string name="way_back">Camino de vuelta</string>
+    <string name="way_back_offline">Sin conexión</string>
+    <string name="way_back_none">No hay camino de vuelta</string>
+    <string name="share_link">Compartir como enlace</string>
+    <string name="link_note">El enlace muestra toda la línea, incluido el punto de partida. Quien lo reciba puede verlo.</string>
+    <string name="link_too_long">Esta ruta es demasiado larga para un enlace. Compártela como archivo.</string>
+    <string name="share_file">Compartir archivo</string>
+    <string name="error_link_unreadable">Este enlace de ruta está roto o incompleto.</string>
+    <string name="error_link_newer">Este enlace de ruta necesita una versión más reciente de Drawnway.</string>
+    <string name="road_unlit_counts">Contar cruces sin semáforo</string>
+    <plurals name="road_unlit">
+        <item quantity="one">%d cruce o giro sin semáforo</item>
+        <item quantity="many">%d de cruces y giros sin semáforo</item>
+        <item quantity="other">%d cruces y giros sin semáforo</item>
+    </plurals>
+    <string name="avoid_street">Evitar una calle</string>
+    <string name="avoid_street_hint">Nombre de la calle</string>
+    <string name="avoid_street_always">Evitar siempre %1$s</string>
+    <string name="avoid_street_still">No hay otro camino: la ruta aún usa un tramo</string>
+    <string name="road_along">pasa por %1$s</string>
+    <string name="error_no_road_around">Ningún camino lleva allí sin las vías que evitas. Permite una de ellas.</string>
 </resources>

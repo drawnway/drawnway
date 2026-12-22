@@ -3,7 +3,7 @@ package app.drawnway.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +55,7 @@ import app.drawnway.Phase
 import app.drawnway.Problem
 import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.WayBackActions
 import app.drawnway.avoidedOnMap
 import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
@@ -84,6 +87,7 @@ fun DriveScreen(
     places: PlaceActions,
     onStart: () -> Unit,
     onDemo: () -> Unit,
+    onFreeDrive: () -> Unit,
     trip: TripActions,
     nearby: NearbyActions,
     modifier: Modifier = Modifier,
@@ -96,8 +100,9 @@ fun DriveScreen(
     val lists = remember(state.trips, state.maps, hasRoute, state.tracker) { MenuLists(state.trips, state.maps, hasRoute, state.tracker) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places)
-    val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, places.roads)
-    CompositionLocalProvider(*shown, always, LocalStops provides state.stopsOnMap(), LocalAvoided provides state.avoidedOnMap()) {
+    val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
+    val back = LocalWayBack provides trip.wayBack.shown
+    CompositionLocalProvider(*shown, always, back, LocalStops provides state.stopsOnMap(), LocalAvoided provides state.avoidedOnMap()) {
         ModalNavigationDrawer(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
@@ -112,7 +117,7 @@ fun DriveScreen(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
-                panel = PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, trip, nearby),
+                panel = PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, onFreeDrive, trip, nearby),
             )
         }
     }
@@ -127,6 +132,8 @@ private class PanelActions(
     val start: () -> Unit,
     /** Starts with the route driving itself. */
     val demo: () -> Unit,
+    /** Drives with no route. */
+    val freeDrive: () -> Unit,
     val trip: TripActions,
     val nearby: NearbyActions,
 )
@@ -144,7 +151,8 @@ private fun Content(
         map = { room ->
             // Beside the map, the far edge of the window is the panel's to keep clear of.
             val topInsets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
-            Box(room) {
+            BoxWithConstraints(room) {
+                val banner = bannerFrame(maxWidth, shown = state.phase == Phase.Driving && !state.paused)
                 val junction = remember { JunctionState() }
                 val showJunction = state.phase == Phase.Driving && !state.paused && state.preferences.junctionView
                 MapPane(
@@ -161,18 +169,20 @@ private fun Content(
                     modifier = Modifier.fillMaxSize(),
                     saving = saving,
                     follow = with(state.preferences) { FollowChoice(northUp, zoom.levels, buildings, flatMap) },
+                    coveredStart = banner.covered,
                 )
                 val driving = state.phase == Phase.Driving
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
+                    modifier =
+                        Modifier
+                            .align(if (banner.place.atStart) Alignment.TopStart else Alignment.TopCenter)
+                            .windowInsetsPadding(topInsets)
+                            .padding(MAP_MARGIN)
+                            .widthIn(max = banner.place.maxWidthDp?.dp ?: Dp.Unspecified),
                 ) {
-                    if (driving && !state.paused) {
-                        DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
-                        RoadAlertCard(drive, Modifier.align(Alignment.Start))
-                        if (showJunction) JunctionInset(junction, state.preferences.clearColors, Modifier.align(Alignment.End))
-                    }
+                    if (driving && !state.paused) DrivingCards(state, drive, panel.trip, junction.takeIf { showJunction })
                     // Beside the menu button outside a trip, under the banner during one.
                     val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
                     Downloads(state, beside)
@@ -201,7 +211,7 @@ private fun Content(
  * it shows changes. This is the one place the banner is exposed to every fix.
  */
 @Composable
-private fun DriveBanner(
+internal fun DriveBanner(
     drive: StateFlow<DriveState?>,
     onSay: (following: Boolean) -> Unit,
     toPlace: Boolean,
@@ -243,6 +253,8 @@ class TripActions(
     val share: (String) -> Unit,
     /** Leaves out the next stop, given how many are ahead. */
     val skipStop: (Int) -> Unit = {},
+    /** The path back to the route, asked for by hand while off it. */
+    val wayBack: WayBackActions = WayBackActions(),
 )
 
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
@@ -254,6 +266,7 @@ class LibraryActions(
     val share: (String) -> Unit,
     /** Hands the route to another app as a GPX file, whatever format it was imported in. */
     val shareGpx: (String) -> Unit,
+    val shareLink: (String) -> Unit,
     /** Takes up the trip the app was closed under. */
     val resume: () -> Unit,
     val forgetTrip: () -> Unit,
@@ -383,7 +396,11 @@ private fun ColumnScope.IdlePanel(
             modifier = Modifier.weight(1f, fill = false),
         )
     }
+    KeepDriven(state.driven, actions.library.keepDriven)
     PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
+    OutlinedButton(onClick = actions.freeDrive, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.just_drive))
+    }
     OutlinedButton(onClick = actions.library.draw, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.draw_route))
     }
@@ -413,8 +430,11 @@ private fun statusText(state: UiState): String? {
             Problem.MapDownload -> R.string.error_map_download
             Problem.MapWait -> R.string.error_map_wait
             Problem.PlaceUnread -> R.string.error_place_unread
+            Problem.LinkUnreadable -> R.string.error_link_unreadable
+            Problem.LinkNewer -> R.string.error_link_newer
             Problem.PlacesFull -> R.string.error_places_full
             Problem.NoRoad -> R.string.error_no_road
+            Problem.NoRoadAround -> R.string.error_no_road_around
             Problem.RoadService -> R.string.error_road_service
             Problem.Other -> R.string.error_generic
             null -> quietText(state)

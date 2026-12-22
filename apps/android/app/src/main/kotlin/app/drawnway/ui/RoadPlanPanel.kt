@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.LoadedRoute
+import app.drawnway.MAX_KEPT_AVOIDED
 import app.drawnway.MAX_STOPS
 import app.drawnway.PlacePin
 import app.drawnway.R
@@ -57,7 +59,11 @@ internal fun RoadPreview(
 ) {
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.plan.choices.forEachIndexed { index, choice ->
-            ChoiceRow(choice, selected = index == state.plan.selected) { actions.select(index) }
+            val unlit =
+                state.plan.unlit
+                    .getOrNull(index)
+                    .takeIf { state.preferences.unlitCounts }
+            ChoiceRow(choice, unlit, selected = index == state.plan.selected) { actions.select(index) }
         }
     }
     Button(onClick = actions.go, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
@@ -72,11 +78,13 @@ internal fun RoadPreview(
         }
     }
     AvoidedRows(state.plan.avoided, state.findingRoad, actions)
+    AvoidedStreets(state.plan, state.findingRoad, actions)
 }
 
 @Composable
 private fun ChoiceRow(
     choice: RoadChoice,
+    unlit: Int?,
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
@@ -84,7 +92,14 @@ private fun ChoiceRow(
     val duration = rememberDurationText(choice.timeS)
     val toll = stringResource(R.string.road_toll).takeIf { choice.hasToll }
     val highway = stringResource(R.string.road_highway).takeIf { choice.hasHighway }
-    val uses = listOfNotNull(toll, highway).joinToString(" · ")
+    // Unknown is said by saying nothing.
+    val crossings = unlit?.let { pluralStringResource(R.plurals.road_unlit, it, it) }
+    val along =
+        choice.stillAlong
+            .map { it.street }
+            .distinct()
+            .map { stringResource(R.string.road_along, it) }
+    val uses = (along + listOfNotNull(crossings, toll, highway)).joinToString(" · ")
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -150,6 +165,7 @@ internal fun StopList(
     Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
         plan.stops.forEachIndexed { index, stop -> StopRow(stop, index, plan.stops.lastIndex, busy, actions) }
         AvoidedRows(plan.avoided, busy, actions)
+        if (!plan.adding) AvoidedStreets(plan, busy, actions)
         if (plan.stops.size >= STOPS_TO_ORDER) {
             TextButton(onClick = actions.bestOrder, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
                 Text(stringResource(R.string.stop_best_order))
@@ -210,7 +226,11 @@ private fun AvoidedRows(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            AlwaysChip(spot, index + 1, busy)
+            AlwaysChip(
+                kept = kept != null,
+                enabled = !busy && (kept != null || always.spots.size < MAX_KEPT_AVOIDED),
+                label = stringResource(R.string.avoid_always_row, index + 1),
+            ) { if (kept != null) always.forget(spot) else always.keep(spot) }
             StopButton(R.drawable.ic_remove, stringResource(R.string.avoid_road_remove, index + 1), !busy) { actions.allow(index) }
         }
     }

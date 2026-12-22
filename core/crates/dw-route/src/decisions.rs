@@ -131,7 +131,7 @@ impl<'a> Kind<'a> {
     }
 
     /// The lower, the more important. A class not known is as minor as they come.
-    fn rank(self) -> usize {
+    pub(crate) fn rank(self) -> usize {
         const ORDER: [&str; 7] = [
             "motorway",
             "trunk",

@@ -260,7 +260,8 @@ private fun DrawnSoFar(drawing: Drawing) {
     val meters = remember(drawing.trace) { lengthMeters(drawing.trace.line()) }
     val points = drawing.trace.points.size
     val about = "${pluralStringResource(R.plurals.draw_points, points, points)} · ${rememberDistanceText(meters)}"
-    Text(about, style = MaterialTheme.typography.titleMedium)
+    // The shortest distance written is ten meters, which an empty drawing is not.
+    if (points > 0) Text(about, style = MaterialTheme.typography.titleMedium)
     val news =
         when {
             drawing.waiting -> R.string.draw_finding

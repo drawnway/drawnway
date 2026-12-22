@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.drawnway.PreferenceStore
 import app.drawnway.R
 import app.drawnway.RouteMap
 import app.drawnway.RouteOrder
@@ -65,7 +67,7 @@ private val SKETCH_SIZE = 44.dp
 private val SKETCH_STROKE = 2.5.dp
 
 /** What the user asked to do with one saved route, waiting for a dialog to confirm it. */
-private enum class Pending { Rename, Delete }
+private enum class Pending { Rename, Delete, Link }
 
 /** With fewer routes than this the list needs no search. */
 private const val SEARCH_FROM = 6
@@ -105,6 +107,8 @@ internal fun SavedRoutes(
     modifier: Modifier = Modifier,
 ) {
     val locale = LocalResources.current.configuration.locales[0]
+    val context = LocalContext.current
+    val store = remember(context) { PreferenceStore(context) }
     var query by rememberSaveable { mutableStateOf("") }
     // A short list is read at a glance: the search shows up when there is something to search.
     val searchable = routes.size >= SEARCH_FROM
@@ -140,6 +144,9 @@ internal fun SavedRoutes(
                             keepOffline = { actions.keepOffline(route.id) },
                             share = { actions.share(route.id) },
                             shareGpx = { actions.shareGpx(route.id) },
+                            shareLink = {
+                                if (store.linkNoteSeen) actions.shareLink(route.id) else ask(route.id, Pending.Link)
+                            },
                             rename = { ask(route.id, Pending.Rename) },
                             delete = { ask(route.id, Pending.Delete) },
                         ),
@@ -149,6 +156,22 @@ internal fun SavedRoutes(
     }
 
     val target = routes.firstOrNull { it.id == pendingId } ?: return
+    val linked = {
+        store.linkNoteSeen = true
+        actions.shareLink(target.id)
+    }
+    PendingDialog(pending, target, actions, dismiss, linked)
+}
+
+/** The dialog that confirms what was asked of [target], if anything was. */
+@Composable
+private fun PendingDialog(
+    pending: Pending?,
+    target: SavedRoute,
+    actions: LibraryActions,
+    dismiss: () -> Unit,
+    shareLink: () -> Unit,
+) {
     when (pending) {
         Pending.Rename -> {
             NameDialog(stringResource(R.string.rename_route), target.name.orEmpty(), onDismiss = dismiss) { name ->
@@ -164,6 +187,13 @@ internal fun SavedRoutes(
             }
         }
 
+        Pending.Link -> {
+            LinkNoteDialog(onDismiss = dismiss) {
+                dismiss()
+                shareLink()
+            }
+        }
+
         null -> {}
     }
 }
@@ -174,6 +204,7 @@ private class RowMenu(
     val keepOffline: () -> Unit,
     val share: () -> Unit,
     val shareGpx: () -> Unit,
+    val shareLink: () -> Unit,
     val rename: () -> Unit,
     val delete: () -> Unit,
 )
@@ -233,6 +264,7 @@ private fun RouteMenu(
                     R.string.offline_keep_route to menu.keepOffline,
                     R.string.share to menu.share,
                     R.string.share_gpx to menu.shareGpx,
+                    R.string.share_link to menu.shareLink,
                     R.string.rename to menu.rename,
                     R.string.delete to menu.delete,
                 )

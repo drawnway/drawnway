@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.drawnway.core.CoreException
@@ -46,6 +47,7 @@ import app.drawnway.ui.DrawingOr
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
+import app.drawnway.ui.LinkTooLongDialog
 import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.Opening
@@ -89,6 +91,9 @@ class MainActivity : ComponentActivity() {
 
     /** A place another app handed over, as text, waiting to be shown. */
     private var handedPlace by mutableStateOf<String?>(null)
+
+    /** A saved route whose line did not fit a link, to be offered as a file instead. */
+    private var tooLongForLink by mutableStateOf<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -168,6 +173,7 @@ class MainActivity : ComponentActivity() {
         openReversed = { session.open(RouteSource.Saved(it, reversed = true)) },
         share = { share(session, it, asGpx = false) },
         shareGpx = { share(session, it, asGpx = true) },
+        shareLink = { id -> lifecycleScope.launch { shareRouteLink(session, id, ::shareText, { tooLongForLink = id }) } },
         resume = {
             session.state.value.resumable
                 ?.let(onResume)
@@ -255,6 +261,11 @@ class MainActivity : ComponentActivity() {
             followSystemLanguage(session)
             session.syncLanguage()
         }
+        // Started covers the floating window too, so nothing drops over either.
+        LifecycleStartEffect(session) {
+            session.onScreen.value = true
+            onStopOrDispose { session.onScreen.value = false }
+        }
         val state by session.state.collectAsStateWithLifecycle()
         // The screen text is read through the activity's resources, built for one language.
         LaunchedEffect(state.preferences.language) {
@@ -290,6 +301,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         HandedOverFile(session, state.phase, state.route != null)
+        LinkTooLongDialog(tooLongForLink, { tooLongForLink = null }) { share(session, it, asGpx = false) }
         HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
         val picker =
             rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -298,10 +310,12 @@ class MainActivity : ComponentActivity() {
         val startNavigation = navigationStartAction(service)
         // A demo asked for and then given up (a permission refused, a dialog closed) must not
         // turn the next real start into one.
-        val startTrip = {
-            session.demoNext = false
+        val startAs = { demo: Boolean, free: Boolean ->
+            session.demoNext = demo
+            session.freeNext = free
             startNavigation()
         }
+        val startTrip = { startAs(false, false) }
         val resume = resumeAction(session, state, startTrip)
         val menu = menuActions(session, welcome::learn)
         val library = remember(session, resume) { libraryActions(session, resume) }
@@ -312,7 +326,8 @@ class MainActivity : ComponentActivity() {
         val trip =
             remember(service, session) {
                 val skip = session.roadTrips::skipStop
-                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText, skip)
+                val wayBack = WayBackActions(session.wayBack.shown, session.wayBack::ask, session.wayBack::dismiss)
+                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText, skip, wayBack)
             }
         DriveScreen(
             state = state,
@@ -322,10 +337,8 @@ class MainActivity : ComponentActivity() {
             menu = menu,
             places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
             onStart = startTrip,
-            onDemo = {
-                session.demoNext = true
-                startNavigation()
-            },
+            onFreeDrive = { startAs(false, true) },
+            onDemo = { startAs(true, false) },
             trip = trip,
             nearby = remember(session) { nearbyActions(session.nearby) },
             // Under the tour the app stays as it was, map and menu, but out of reach of a
@@ -354,11 +367,17 @@ class MainActivity : ComponentActivity() {
         // That also holds after arriving, where the route and the trip's totals still show.
         val asks = free && hasRoute
         val uri = handedOver
+        val read = remember(uri) { uri?.let(::handed) }
         // The file waits until the session takes it: a load that started meanwhile refuses it.
-        val take = { if (uri != null && session.open(RouteSource.Picked(uri))) handedOver = null }
-        if (uri != null && asks) ReplaceRouteDialog(onOpen = take, onDismiss = { handedOver = null })
+        val take = { if (read is Handed.Route && session.open(read.source)) handedOver = null }
+        if (read is Handed.Route && asks) ReplaceRouteDialog(onOpen = take, onDismiss = { handedOver = null })
         LaunchedEffect(session, uri, free, asks) {
-            if (free && !asks) take()
+            if (read is Handed.Unread) {
+                session.startFailed(read.problem)
+                handedOver = null
+            } else if (free && !asks) {
+                take()
+            }
         }
     }
 
@@ -485,8 +504,8 @@ private const val KEY_HANDED_OVER = "handed_over"
 private const val KEY_HANDED_PLACE = "handed_place"
 
 /**
- * The file in an intent that opens or shares one with this app, or null. Only content
- * addresses are taken: a file path could point this app at its own private files.
+ * The file or route link in an intent that opens or shares one with this app, or null. Of
+ * files only content addresses are taken: a path could point at the app's own private files.
  */
 private fun routeFileOf(intent: Intent?): Uri? {
     val uri =
@@ -498,7 +517,7 @@ private fun routeFileOf(intent: Intent?): Uri? {
     // Reopened from the recent apps list, the system sends the old intent again: its file was
     // taken the first time and the permission to read it is gone.
     val replayed = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-    return uri?.takeIf { !replayed && it.scheme == ContentResolver.SCHEME_CONTENT }
+    return uri?.takeIf { !replayed && (it.scheme == ContentResolver.SCHEME_CONTENT || isRouteLink(it.scheme, it.host)) }
 }
 
 /** The core reads a file without copying it, which needs a direct buffer. */

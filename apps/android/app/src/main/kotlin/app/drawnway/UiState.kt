@@ -2,6 +2,7 @@ package app.drawnway
 
 import android.content.Context
 import android.content.pm.PackageManager
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
 import app.drawnway.core.RoadMarks
@@ -48,8 +49,15 @@ enum class Problem {
     PlaceUnread,
     PlacesFull,
 
+    /** A route link that is cut short or changed, or one of a version not known yet. */
+    LinkUnreadable,
+    LinkNewer,
+
     /** No road leads from here to the place. */
     NoRoad,
+
+    /** No road leads there without the ones the driver chose to avoid. */
+    NoRoadAround,
 
     /** The place search or the route service did not answer, or asked to be left alone. */
     RoadService,
@@ -182,6 +190,8 @@ data class UiState(
     val paused: Boolean = false,
     /** The route drives itself, to try the app with no trip to make. */
     val demo: Boolean = false,
+    /** A drive with no route: the vehicle, its speed and what is beside the road ahead. */
+    val freeDrive: Boolean = false,
     /** What the trip that just ended came to. */
     val totals: TripTotals? = null,
     /** Whether this device can keep the trip in a small window over other apps. */
@@ -225,6 +235,8 @@ data class UiState(
     val routeCheck: RouteCheckState = RouteCheckState(),
     /** The roads every calculated route stays off. Kept on the device only. */
     val keptAvoided: List<KeptSpot> = emptyList(),
+    /** The streets always avoided, from end to end. */
+    val keptStreets: List<AvoidedStreet> = emptyList(),
 ) {
     /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */
     internal fun keepingDriven(): UiState =

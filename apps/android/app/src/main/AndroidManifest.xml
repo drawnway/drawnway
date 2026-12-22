@@ -77,6 +77,14 @@
                 <data android:mimeType="text/xml" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+            <!-- A route carried whole in a link, after the #. The app's own scheme, as there is
+                 no domain of its own to verify. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="drawnway" android:host="route" />
+            </intent-filter>
             <!-- A place opened from a map app, or shared as text from a chat: coordinates, a
                  plus code or a map link. The core reads it on the device. -->
             <intent-filter>

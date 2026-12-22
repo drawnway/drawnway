@@ -25,6 +25,7 @@ class NavigationService : Service() {
     private val scope = MainScope()
     private val deviceLocales by lazy { MutableStateFlow(resources.configuration.locales.toLanguageTags()) }
     private var updates: Job? = null
+    private val roadAlerts by lazy { RoadAlertNotifier(this) }
     internal val session by lazy { DriveSession(application, scope, PreferenceStore(this).read()) }
 
     internal inner class LocalBinder : Binder() {
@@ -51,7 +52,8 @@ class NavigationService : Service() {
 
     /** Called from the visible activity, after the permission dialog has closed. */
     internal fun requestStart() {
-        if (session.state.value.phase != Phase.Ready) return
+        // A drive with no route starts from the start screen, every other one from an open route.
+        if (session.state.value.phase != if (session.freeNext) Phase.Idle else Phase.Ready) return
         if (!session.hasLocationPermission()) {
             session.startFailed(Problem.NoLocation)
             return
@@ -84,6 +86,8 @@ class NavigationService : Service() {
             intent?.action == ACTION_MUTE -> session.choose { it.copy(muted = true) }
 
             intent?.action == ACTION_UNMUTE -> session.choose { it.copy(muted = false) }
+
+            intent?.action == ACTION_DISMISS_ALERT -> roadAlerts.dismissed()
 
             session.state.value.phase == Phase.Driving -> Unit
 
@@ -121,7 +125,14 @@ class NavigationService : Service() {
                     launch {
                         notificationLocaleTags(session.state, deviceLocales).collect { notification.update(localeTags = it) }
                     }
+                val alertChanges =
+                    launch {
+                        val tags = notificationLocaleTags(session.state, deviceLocales)
+                        roadAlerts.follow(roadHeadsUps(session.state, session.drive, session.onScreen, tags))
+                    }
                 guidanceNotices(session.state, session.drive).collect { notification.update(notice = it) }
+                // Nothing is ahead once the trip is over, so the alert goes before the last prompt ends.
+                alertChanges.cancel()
                 session.awaitArrivalSpeech()
                 languageChanges.cancel()
                 releaseForeground()

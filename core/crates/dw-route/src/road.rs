@@ -6,8 +6,9 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, Seconds};
 use serde_json::Value;
 
+use crate::avoid_street::{NamedStretch, stretches_of_leg};
 use crate::gpx::write_name;
-use crate::provider::line_of_trip;
+use crate::provider::{decode_shape, line_of_trip};
 use crate::xml::{self, check_size, clean_name, elements};
 use crate::{Maneuver, ManeuverKind, NamedPoint, RouteError, road_route_gpx};
 
@@ -44,6 +45,8 @@ pub struct RoadChoice {
     pub time: Seconds,
     pub has_toll: bool,
     pub has_highway: bool,
+    /// The roads it runs along, in order. Empty when the answer was not asked to name them.
+    pub roads: Vec<NamedStretch>,
 }
 
 /// Reads the answer of a route request: the route preferred first, then the others, each
@@ -121,11 +124,29 @@ fn choice(
         time: Seconds::new(time),
         has_toll: flag("has_toll"),
         has_highway: flag("has_highway"),
+        roads: named_roads(trip),
     })
 }
 
+/// The roads the legs of a route run along. A leg whose shape cannot be read names none.
+fn named_roads(trip: &Value) -> Vec<NamedStretch> {
+    let legs = trip.get("legs").and_then(Value::as_array);
+    legs.into_iter()
+        .flatten()
+        .filter(|leg| leg.get("maneuvers").is_some())
+        .flat_map(|leg| {
+            let mut shape = Vec::new();
+            let encoded = leg.get("shape").and_then(Value::as_str).unwrap_or_default();
+            match decode_shape(encoded, &mut shape) {
+                Ok(()) => stretches_of_leg(leg, &shape),
+                Err(_) => Vec::new(),
+            }
+        })
+        .collect()
+}
+
 /// Adds the stops to a written route file, as waypoints before its track.
-fn with_stop_points(gpx: String, stops: &[NamedPoint]) -> String {
+pub(crate) fn with_stop_points(gpx: String, stops: &[NamedPoint]) -> String {
     if stops.is_empty() {
         return gpx;
     }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
 import okhttp3.FormBody
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -37,6 +38,13 @@ private const val LONGEST_REST_DOUBLINGS = 6
 /** An answer larger than this is not a list of places or a route. */
 private const val MAX_ANSWER_BYTES = 4L * 1024 * 1024
 private const val PLACES_ASKED = 8
+
+/** Some rows are more stretches of a street already listed, so more are asked for than are shown. */
+private const val STREETS_ASKED = 20
+private const val STRETCHES_ASKED = 50
+
+/** About 15 km: a street of the same name further away is another one. */
+private const val AROUND_DEG = 0.135
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_TOO_MANY = 429
 
@@ -101,13 +109,50 @@ internal class RoadService(
                 .addQueryParameter("q", text)
                 .addQueryParameter("limit", PLACES_ASKED.toString())
                 .addQueryParameter("lang", searchLanguage(languageTag))
-        if (near != null) {
-            // Rounded: the service needs the region to rank by, not where the driver stands.
-            url.addQueryParameter("lat", String.format(Locale.ROOT, "%.2f", near.lat))
-            url.addQueryParameter("lon", String.format(Locale.ROOT, "%.2f", near.lng))
-        }
+        return ask(search, Request.Builder().url(url.near(near).build()))
+    }
+
+    /** Streets by name. Asked for by their local names, which are those the route answer gives. */
+    suspend fun streets(
+        name: String,
+        near: Point?,
+    ): RoadAnswer = ask(search, Request.Builder().url(streetUrl(name, STREETS_ASKED).near(near).build()))
+
+    /** Every stretch of one street around a point of it. */
+    suspend fun stretches(
+        name: String,
+        around: Point,
+    ): RoadAnswer {
+        val corners = listOf(around.lng - AROUND_DEG, around.lat - AROUND_DEG, around.lng + AROUND_DEG, around.lat + AROUND_DEG)
+        val url =
+            streetUrl(name, STRETCHES_ASKED)
+                .near(around)
+                .addQueryParameter("dedupe", "0")
+                .addQueryParameter("bbox", corners.joinToString(",") { String.format(Locale.ROOT, "%.3f", it) })
         return ask(search, Request.Builder().url(url.build()))
     }
+
+    private fun streetUrl(
+        name: String,
+        limit: Int,
+    ): HttpUrl.Builder =
+        searchUrl
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("q", name)
+            .addQueryParameter("limit", limit.toString())
+            .addQueryParameter("lang", "default")
+            .addQueryParameter("osm_tag", "highway")
+            .addQueryParameter("layer", "street")
+
+    /** Rounded: the service needs the region to rank by, not where the driver stands. */
+    private fun HttpUrl.Builder.near(point: Point?): HttpUrl.Builder =
+        apply {
+            if (point != null) {
+                addQueryParameter("lat", String.format(Locale.ROOT, "%.2f", point.lat))
+                addQueryParameter("lon", String.format(Locale.ROOT, "%.2f", point.lng))
+            }
+        }
 
     /**
      * Sends a route request as the core wrote it. With [bestOrder] the same server also puts

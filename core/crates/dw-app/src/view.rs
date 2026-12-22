@@ -101,7 +101,7 @@ pub struct DriveView {
     pub bearing: Bearing,
     pub speed: Kph,
     pub remaining: Meters,
-    /// The driving time left, estimated from the driver's own pace.
+    /// The driving time left, estimated from the limits of the roads ahead and the driver's own pace.
     pub time_left: Option<Seconds>,
     pub next: Option<NextManeuver>,
     pub off_route: bool,

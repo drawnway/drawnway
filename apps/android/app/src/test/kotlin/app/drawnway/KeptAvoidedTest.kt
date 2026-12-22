@@ -1,6 +1,8 @@
 package app.drawnway
 
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Point
+import app.drawnway.core.StreetStretch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -75,5 +77,46 @@ class KeptAvoidedTest {
         assertNull(placeNameAt(listOf(PlacePin(ARC, "Arc")), CONCORDE))
         assertEquals("near", nearestRoadName(listOf("far" to farther, "near" to beside), CONCORDE))
         assertNull(nearestRoadName(listOf("near" to beside), ARC))
+    }
+
+    @Test
+    fun streetsAreReadBackAsTheyWereKept() {
+        val streets =
+            listOf(
+                AvoidedStreet("Rue\tde Rivoli", listOf(LOUVRE, CONCORDE), listOf(ARC)),
+                AvoidedStreet("Quai", listOf(EIFFEL), emptyList()),
+            )
+
+        val back = decodeStreets(encodeStreets(streets))
+
+        // What one route missed is not kept, and a tab in a name does not break the line.
+        assertEquals(listOf(AvoidedStreet("Rue de Rivoli", listOf(LOUVRE, CONCORDE), emptyList()), streets[1]), back)
+        assertEquals(emptyList<AvoidedStreet>(), decodeStreets(listOf("no points", "", "Quai\t99\t2", "Quai\tx").joinToString("\n")))
+    }
+
+    @Test
+    fun aKeptStreetCountsOnlyNearTheRouteAndOnce() {
+        val rivoli = AvoidedStreet("Rue de Rivoli", listOf(CONCORDE), emptyList())
+        val strand = AvoidedStreet("Strand", listOf(LONDON_EYE), emptyList())
+
+        assertEquals(listOf(rivoli), streetsNear(listOf(rivoli, strand), emptyList(), way))
+        assertEquals(emptyList<AvoidedStreet>(), streetsNear(listOf(rivoli), listOf(rivoli.copy(missed = listOf(ARC))), way))
+    }
+
+    @Test
+    fun aMissedStretchGoesToItsStreetOnce() {
+        val rivoli = AvoidedStreet("Rue de Rivoli", listOf(CONCORDE), emptyList())
+        val quai = AvoidedStreet("Quai", listOf(EIFFEL), emptyList())
+        val along = listOf(StreetStretch("Rue de Rivoli", LOUVRE), StreetStretch("Rue de Rivoli", LOUVRE))
+
+        assertEquals(listOf(rivoli.copy(missed = listOf(LOUVRE)), quai), missing(listOf(rivoli, quai), along))
+    }
+
+    @Test
+    fun theSameStreetIsAvoidedOnce() {
+        val rivoli = AvoidedStreet("Rue de Rivoli", listOf(CONCORDE), emptyList())
+
+        assertNull(withStreet(listOf(rivoli), rivoli.copy(missed = listOf(ARC))))
+        assertNull(withStreet(List(MAX_AVOIDED_STREETS) { rivoli.copy(name = "$it") }, rivoli))
     }
 }

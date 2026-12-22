@@ -1,12 +1,8 @@
 package app.drawnway
 
-import app.drawnway.core.CoreException
-import app.drawnway.core.Place
+import app.drawnway.core.AvoidedStreet
+import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
-import app.drawnway.core.RoadChoice
-import app.drawnway.core.roadChoices
-import app.drawnway.core.roadRouteRequest
-import app.drawnway.core.roadStopOrder
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineScope
@@ -37,25 +33,20 @@ class RoadActions(
     /** Keeps an avoided spot for every route, with the street under it when the map told it. */
     val keep: (Point, String?) -> Unit = { _, _ -> },
     val forget: (Point) -> Unit = {},
+    /** Looks for streets by name, near the route. */
+    val findStreet: suspend (String) -> PlaceSearch = { PlaceSearch.Failed(RoadProblem.Nothing) },
+    /** Asks for the way again, off the whole of a street, and through it again. */
+    val avoidStreet: (FoundPlace) -> Unit = {},
+    val allowStreet: (AvoidedStreet) -> Unit = {},
+    /** Keeps a street avoided for every route. */
+    val keepStreet: (AvoidedStreet) -> Unit = {},
+    val forgetStreet: (AvoidedStreet) -> Unit = {},
 )
-
-/** What the route service came back with. */
-private sealed interface Answer {
-    class Routes(
-        val choices: List<RoadChoice>,
-        /** In the order the routes go through them. */
-        val stops: List<PlacePin>,
-    ) : Answer
-
-    class Failed(
-        val problem: Problem,
-    ) : Answer
-}
 
 /**
  * The way to a place along the roads, through the stops the driver chose. A road route is
  * kept like a route from a file, so it is followed the same way and opens again with no
- * network. Each thing the driver asks makes at most one request.
+ * network. Each thing the driver asks makes one request, and a few when a street is avoided.
  *
  * Used from the main thread only.
  */
@@ -64,7 +55,7 @@ internal class RoadTrips(
     private val scope: CoroutineScope,
     private val service: RoadService,
     /** Where the driver is now, asked when a route needs its start. */
-    private val here: suspend () -> Point?,
+    here: suspend () -> Point?,
     private val open: (RouteSource) -> Boolean,
     /** Puts a route under the trip being driven. */
     private val replace: suspend (ByteArray) -> Boolean,
@@ -73,11 +64,18 @@ internal class RoadTrips(
     /** The roads always avoided. */
     private val kept: KeptAvoided,
 ) {
+    private val counts = CrossingCounts(state, scope, service)
+    private val streets = Streets(service)
+    private val asker = RoadAsk(state, service, streets, here)
+
     val actions =
         RoadActions(
             select = { index -> state.update { it.copy(plan = it.plan.selecting(index)) } },
             go = { openChosen(state.value.plan) },
-            cancel = { state.update { it.copy(plan = RoadPlan()) } },
+            cancel = {
+                counts.stop()
+                state.update { it.copy(plan = RoadPlan()) }
+            },
             findStop = {
                 state.update { now ->
                     val plan = (now.planNow() ?: now.plan).copy(adding = true, choosing = false)
@@ -103,6 +101,14 @@ internal class RoadTrips(
             },
             keep = kept::keep,
             forget = kept::forget,
+            findStreet = { text -> streets.find(text, middleOfRoute()) },
+            avoidStreet = { street -> state.value.planNow()?.let { ask(it, street = street, found = ::take) } },
+            allowStreet = { street ->
+                kept.forgetStreet(street)
+                state.value.planNow()?.let { plan -> ask(plan.copy(streets = plan.streets.filterNot(street::isSameAs)), found = ::take) }
+            },
+            keepStreet = kept::keepStreet,
+            forgetStreet = kept::forgetStreet,
         )
 
     /** Asks for the road routes from where the driver is to [place]. */
@@ -126,6 +132,12 @@ internal class RoadTrips(
         }
     }
 
+    /** Where a street is looked for: along the route shown, not where the driver is. */
+    private val middleOfRoute: () -> Point? = {
+        val now = state.value
+        now.shownLine().let { it.getOrNull(it.size / 2) } ?: now.planNow()?.destination?.point
+    }
+
     private val stopsNow: () -> List<PlacePin> = {
         state.value
             .planNow()
@@ -145,7 +157,7 @@ internal class RoadTrips(
         best: Boolean = false,
     ) {
         val plan = state.value.planNow() ?: return
-        ask(plan.copy(stops = stops), best, ::take)
+        ask(plan.copy(stops = stops), best, found = ::take)
     }
 
     private fun backToRoute() {
@@ -172,6 +184,7 @@ internal class RoadTrips(
     private fun take(found: RoadPlan) {
         if (found.choices.size > 1 && state.value.phase == Phase.Idle) {
             state.update { it.copy(plan = found.copy(choosing = true, adding = false), place = null) }
+            counts.count(found)
         } else {
             openChosen(found)
         }
@@ -179,6 +192,7 @@ internal class RoadTrips(
 
     private fun openChosen(plan: RoadPlan) {
         val chosen = plan.chosen ?: return
+        counts.stop()
         val known = savedIds()
         if (open(RouteSource.Fetched(chosen.gpx))) {
             // Opening a route clears the plan of the one before, so this one is set after.
@@ -205,19 +219,28 @@ internal class RoadTrips(
     private fun ask(
         wanted: RoadPlan,
         best: Boolean = false,
+        street: FoundPlace? = null,
         found: suspend (RoadPlan) -> Unit,
     ) {
         if (state.value.findingRoad) return
+        counts.stop()
         state.update { it.copy(findingRoad = true, problem = null) }
         val before = state.value
         scope.launch {
-            val answer = fetch(wanted, best)
+            val answer = asker.routes(wanted, best, street)
             state.update { it.copy(findingRoad = false) }
             // The driver moved on to something else meanwhile: the answer is to an old question.
             if (!state.value.stillAsking(before)) return@launch
             when (answer) {
-                is Answer.Failed -> state.update { it.copy(problem = answer.problem) }
-                is Answer.Routes -> found(wanted.copy(stops = answer.stops, choices = answer.choices, selected = 0))
+                is PlanAnswer.Failed -> {
+                    state.update { it.copy(problem = answer.problem) }
+                }
+
+                is PlanAnswer.Routes -> {
+                    // What was counted before was of other routes.
+                    val asked = wanted.copy(stops = answer.stops, streets = answer.streets)
+                    found(asked.copy(choices = answer.choices, selected = 0, unlit = emptyList()))
+                }
             }
         }
     }
@@ -228,55 +251,4 @@ internal class RoadTrips(
             // The card of the place asked about was closed, or another one opened.
             place == before.place &&
             planNow()?.destination == before.planNow()?.destination
-
-    private suspend fun fetch(
-        plan: RoadPlan,
-        best: Boolean,
-    ): Answer {
-        val destination = plan.destination ?: return Answer.Failed(Problem.NoRoad)
-        val from = here() ?: return Answer.Failed(Problem.NoLocation)
-        val request = requestFor(from, plan, destination.point) ?: return Answer.Failed(Problem.NoRoad)
-        val answer = service.route(request, bestOrder = best)
-        val bytes = answer.bytes
-        return if (bytes == null) {
-            Answer.Failed(if (answer.problem == RoadProblem.Nothing) Problem.NoRoad else Problem.RoadService)
-        } else {
-            read(bytes, destination, if (best) ordered(bytes, plan.stops) else plan.stops)
-        }
-    }
-
-    private fun read(
-        bytes: ByteArray,
-        destination: PlacePin,
-        stops: List<PlacePin>?,
-    ): Answer =
-        try {
-            val name = destination.name ?: placeText(destination.point)
-            if (stops == null) {
-                Answer.Failed(Problem.RoadService)
-            } else {
-                Answer.Routes(roadChoices(bytes.direct(), name, stops.map { Place(it.name, it.point) }), stops)
-            }
-        } catch (_: CoreException) {
-            Answer.Failed(Problem.NoRoad)
-        }
-
-    /** The stops as the answer orders them. Null when it gives no order of them. */
-    private val ordered: (ByteArray, List<PlacePin>) -> List<PlacePin>? = { bytes, stops ->
-        inOrder(stops, roadStopOrder(bytes.direct(), stops.size.toUInt()).map { it.toInt() })
-    }
-
-    /** What to ask the route service, with the driver's choices. Null for a point off the Earth. */
-    private fun requestFor(
-        from: Point,
-        plan: RoadPlan,
-        to: Point,
-    ): String? =
-        try {
-            val stops = plan.stops.map { it.point }
-            val avoided = spotsToAvoid(plan.avoided, state.value.keptAvoided.map { it.point }, listOf(from) + stops + to)
-            roadRouteRequest(from, stops, to, state.value.preferences.routeOptions, avoided)
-        } catch (_: CoreException) {
-            null
-        }
 }

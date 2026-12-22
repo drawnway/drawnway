@@ -141,7 +141,8 @@ internal fun DrivingPanel(
                     )
                 }
 
-                else -> {
+                // With no route there is no arrival to tell, nor a distance left.
+                !trip.freeDrive -> {
                     TripProgress(current)
                 }
             }
@@ -180,6 +181,8 @@ internal data class TripView(
     val demo: Boolean = false,
     /** A stop can be left out: only on a road route, never on a line the driver brought. */
     val canSkipStop: Boolean = false,
+    /** A drive with no route. */
+    val freeDrive: Boolean = false,
 )
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */

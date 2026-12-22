@@ -27,13 +27,11 @@ import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.line
 import app.drawnway.nav.herePoint
-import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -81,12 +79,7 @@ internal fun DrawMap(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val mapView =
-        remember {
-            MapLibre.getInstance(context)
-            MapView(context, MapLibreMapOptions.createFromAttributes(context).attributionEnabled(false)).apply { onCreate(null) }
-        }
-    MapLifecycle(mapView)
+    val mapView = rememberMapView(context)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styled by remember { mutableStateOf<Pair<String, Style>?>(null) }
     // The style of the address asked for now: the one before must not be touched any more.

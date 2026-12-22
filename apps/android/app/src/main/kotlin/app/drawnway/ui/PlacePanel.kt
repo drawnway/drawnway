@@ -149,6 +149,7 @@ private fun PlaceCard(
         PlaceButton(R.string.place_copy) { actions.copy(place) }
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
         PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
+        ReportProblemButton(place.point)
         place.id?.let { id ->
             MarkButtons(id, marks, actions.mark)
             PlaceButton(R.string.place_forget) { actions.forget(id) }
@@ -309,7 +310,7 @@ private fun problemText(problem: PlaceReadException): Int =
 
 /** What the search found, to pick from, or why it found nothing. */
 @Composable
-private fun FoundList(
+internal fun FoundList(
     search: PlaceSearch?,
     searching: Boolean,
     onPick: (FoundPlace) -> Unit,

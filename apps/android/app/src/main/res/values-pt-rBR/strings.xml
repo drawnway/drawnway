@@ -342,6 +342,7 @@
     <string name="error_place_unread">Não foi possível ler o lugar recebido.</string>
     <string name="error_places_full">Não há espaço para mais lugares salvos. Remova um antes.</string>
     <string name="place_waits">O lugar recebido abre quando esta rota for fechada.</string>
+    <string name="just_drive">Só dirigir</string>
     <string name="keep_driven">Salvar esta rota</string>
     <string name="driven_kept">Salva nas suas rotas</string>
     <string name="hint_route_options">Toque nos pontos ao lado de uma rota para dirigi-la ao contrário, renomear ou compartilhar.</string>
@@ -595,4 +596,45 @@
         <item quantity="many">%d de pontos</item>
         <item quantity="other">%d pontos</item>
     </plurals>
+    <string name="road_alert_channel">Alertas na via</string>
+    <string name="road_alert_popups">Mostrar alertas da via sobre outros apps durante a viagem</string>
+    <string name="privacy_note">Relatar um problema no mapa envia ao OpenStreetMap o que você escreve e o lugar apontado, só quando você toca em Enviar. A nota é pública, anônima e permanente. Nenhuma posição sua e nenhum dado do aparelho vão junto.</string>
+    <string name="report_problem">Relatar problema no mapa</string>
+    <string name="report_kind_road_missing">Rua faltando</string>
+    <string name="report_kind_direction">Sentido errado</string>
+    <string name="report_kind_limit">Limite de velocidade errado</string>
+    <string name="report_kind_closed">Via interditada</string>
+    <string name="report_kind_other">Outra coisa</string>
+    <string name="report_text">O que está errado?</string>
+    <string name="report_place">Onde a nota vai ficar</string>
+    <string name="report_public">Esta nota é PÚBLICA, anônima e permanente. Qualquer pessoa pode lê-la, com este lugar exato. Não escreva nomes nem nada sobre você.</string>
+    <string name="report_send">Enviar</string>
+    <string name="report_sending">Enviando…</string>
+    <string name="report_sent">Nota enviada. Obrigado.</string>
+    <string name="report_no_connection">Sem conexão. Nada foi confirmado como enviado.</string>
+    <string name="report_refused">O OpenStreetMap recusou a nota.</string>
+    <string name="report_too_many">Notas demais por agora. Tente mais tarde.</string>
+    <string name="report_unsure">Não foi possível ler a resposta. A nota pode já estar lá.</string>
+    <string name="report_how">Sem rota aberta, segure o dedo no lugar no mapa e toque em Relatar problema no mapa.</string>
+    <string name="way_back">Caminho de volta</string>
+    <string name="way_back_offline">Sem conexão</string>
+    <string name="way_back_none">Nenhum caminho de volta</string>
+    <string name="share_link">Compartilhar como link</string>
+    <string name="link_note">O link mostra a linha inteira, inclusive onde ela começa. Quem receber pode ver.</string>
+    <string name="link_too_long">Esta rota é longa demais para um link. Compartilhe como arquivo.</string>
+    <string name="share_file">Compartilhar arquivo</string>
+    <string name="error_link_unreadable">Este link de rota está quebrado ou incompleto.</string>
+    <string name="error_link_newer">Este link de rota precisa de uma versão mais nova do Drawnway.</string>
+    <string name="road_unlit_counts">Contar cruzamentos sem semáforo</string>
+    <plurals name="road_unlit">
+        <item quantity="one">%d cruzamento ou conversão sem semáforo</item>
+        <item quantity="many">%d de cruzamentos e conversões sem semáforo</item>
+        <item quantity="other">%d cruzamentos e conversões sem semáforo</item>
+    </plurals>
+    <string name="avoid_street">Evitar uma rua</string>
+    <string name="avoid_street_hint">Nome da rua</string>
+    <string name="avoid_street_always">Sempre evitar %1$s</string>
+    <string name="avoid_street_still">Sem outro caminho: a rota ainda usa um trecho</string>
+    <string name="road_along">passa por %1$s</string>
+    <string name="error_no_road_around">Nenhum caminho leva até lá sem as vias que você evita. Libere uma delas.</string>
 </resources>

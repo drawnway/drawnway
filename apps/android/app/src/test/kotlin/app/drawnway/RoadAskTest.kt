@@ -1,0 +1,94 @@
+package app.drawnway
+
+import app.drawnway.core.AvoidedStreet
+import app.drawnway.core.Point
+import app.drawnway.core.RoadChoice
+import app.drawnway.core.StreetStretch
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+// Public places of Paris.
+private val START = Point(48.8606, 2.3376)
+private val HALFWAY = Point(48.8656, 2.3212)
+private val STREET = AvoidedStreet("Rue de Rivoli", listOf(START), emptyList())
+
+class RoadAskTest {
+    private val asked = mutableListOf<List<AvoidedStreet>>()
+
+    @Test
+    fun aClearRouteIsTakenAtOnceAndTheOthersAreLeftOut() =
+        runTest {
+            val clear = choice()
+            val answer = ask(routes(choice(HALFWAY), clear)) as PlanAnswer.Routes
+
+            assertEquals(listOf(clear), answer.choices)
+            assertEquals(1, asked.size)
+        }
+
+    @Test
+    fun aRouteStillAlongTheStreetIsAskedForAgainWithoutThatStretch() =
+        runTest {
+            val clear = choice()
+            val answer = ask(routes(choice(HALFWAY)), routes(clear)) as PlanAnswer.Routes
+
+            assertEquals(listOf(clear), answer.choices)
+            assertEquals(listOf(HALFWAY), asked.last().single().missed)
+            // The plan keeps what was learned.
+            assertEquals(listOf(HALFWAY), answer.streets.single().missed)
+        }
+
+    @Test
+    fun withNoOtherWayTheRouteIsGivenAndSaysSo() =
+        runTest {
+            val along = choice(HALFWAY)
+
+            // The same stretch again: nothing new to ask.
+            val same = ask(routes(along), routes(along)) as PlanAnswer.Routes
+            assertEquals(listOf(along), same.choices)
+            assertEquals(2, asked.size)
+
+            asked.clear()
+            // The stretches taken away left no road at all: the first answer stands.
+            val none = ask(routes(along), PlanAnswer.Failed(Problem.NoRoadAround)) as PlanAnswer.Routes
+            assertEquals(listOf(along), none.choices)
+        }
+
+    @Test
+    fun itGivesUpAfterAFewRequests() =
+        runTest {
+            val answers = List(5) { routes(choice(Point(HALFWAY.lat, HALFWAY.lng + it))) }
+
+            ask(*answers.toTypedArray())
+
+            assertEquals(3, asked.size)
+        }
+
+    @Test
+    fun aFailureIsPassedOn() =
+        runTest {
+            val failed = PlanAnswer.Failed(Problem.RoadService)
+
+            assertSame(failed, ask(failed))
+        }
+
+    private suspend fun ask(vararg answers: PlanAnswer): PlanAnswer =
+        offStreets(listOf(STREET), own = 1, request = { it.toString() }) { _, away ->
+            asked += away
+            answers[asked.size - 1]
+        }
+
+    private fun routes(vararg choices: RoadChoice) = PlanAnswer.Routes(choices.toList(), emptyList(), listOf(STREET))
+
+    private fun choice(along: Point? = null) =
+        RoadChoice(
+            byteArrayOf(),
+            listOf(START, HALFWAY),
+            1_000.0,
+            100.0,
+            false,
+            false,
+            listOfNotNull(along?.let { StreetStretch(STREET.name, it) }),
+        )
+}

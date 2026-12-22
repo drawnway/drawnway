@@ -343,6 +343,7 @@
     <string name="error_place_unread">The place you received could not be read.</string>
     <string name="error_places_full">No room for more saved places. Remove one first.</string>
     <string name="place_waits">The place you received opens when this route is closed.</string>
+    <string name="just_drive">Just drive</string>
     <string name="keep_driven">Save this route</string>
     <string name="driven_kept">Saved to your routes</string>
     <string name="hint_route_options">Touch the dots beside a route to drive it backwards, rename it or share it.</string>
@@ -592,4 +593,44 @@
         <item quantity="one">%d point</item>
         <item quantity="other">%d points</item>
     </plurals>
+    <string name="road_alert_channel">Road alerts</string>
+    <string name="road_alert_popups">Show road alerts over other apps during a trip</string>
+    <string name="privacy_note">Reporting a map problem sends what you write and the place you pointed at to OpenStreetMap, only when you tap Send. The note is public, anonymous and permanent. No position of yours and no device data go with it.</string>
+    <string name="report_problem">Report a map problem</string>
+    <string name="report_kind_road_missing">Road missing</string>
+    <string name="report_kind_direction">Wrong direction</string>
+    <string name="report_kind_limit">Wrong speed limit</string>
+    <string name="report_kind_closed">Road closed</string>
+    <string name="report_kind_other">Something else</string>
+    <string name="report_text">What is wrong?</string>
+    <string name="report_place">Where the note goes</string>
+    <string name="report_public">This note is PUBLIC, anonymous and permanent. Anyone can read it, with this exact place. Do not write names or anything about yourself.</string>
+    <string name="report_send">Send</string>
+    <string name="report_sending">Sending…</string>
+    <string name="report_sent">Note sent. Thank you.</string>
+    <string name="report_no_connection">No connection. Nothing was confirmed as sent.</string>
+    <string name="report_refused">OpenStreetMap refused the note.</string>
+    <string name="report_too_many">Too many notes for now. Try again later.</string>
+    <string name="report_unsure">The answer could not be read. The note may already be there.</string>
+    <string name="report_how">With no route open, hold your finger on the place on the map, then tap Report a map problem.</string>
+    <string name="way_back">Way back</string>
+    <string name="way_back_offline">No connection</string>
+    <string name="way_back_none">No way back found</string>
+    <string name="share_link">Share as a link</string>
+    <string name="link_note">The link shows the whole line, including where it starts. Anyone who gets it can see it.</string>
+    <string name="link_too_long">This route is too long for a link. Share it as a file instead.</string>
+    <string name="share_file">Share file</string>
+    <string name="error_link_unreadable">This route link is broken or incomplete.</string>
+    <string name="error_link_newer">This route link needs a newer version of Drawnway.</string>
+    <string name="road_unlit_counts">Count crossings without a light</string>
+    <plurals name="road_unlit">
+        <item quantity="one">%d crossing or turn without a light</item>
+        <item quantity="other">%d crossings and turns without a light</item>
+    </plurals>
+    <string name="avoid_street">Avoid a street</string>
+    <string name="avoid_street_hint">Street name</string>
+    <string name="avoid_street_always">Always avoid %1$s</string>
+    <string name="avoid_street_still">No other way: the route still uses part of it</string>
+    <string name="road_along">along %1$s</string>
+    <string name="error_no_road_around">No way leads there without the roads you avoid. Let one of them through.</string>
 </resources>

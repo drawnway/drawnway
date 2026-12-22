@@ -28,7 +28,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -36,15 +36,15 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
 import app.drawnway.VehicleLook
@@ -58,15 +58,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.AttributionDialogManager
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
@@ -123,15 +120,11 @@ internal fun MapPane(
     saving: Boolean = false,
     follow: FollowChoice = FollowChoice(),
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** How much of the map's width, from its start edge, is under the banner during a trip. */
+    coveredStart: Dp = 0.dp,
 ) {
     val context = LocalContext.current
-    val mapView =
-        remember {
-            MapLibre.getInstance(context)
-            // The library's own button for the map sources is too small to hit. The credit does its job.
-            MapView(context, MapLibreMapOptions.createFromAttributes(context).attributionEnabled(false)).apply { onCreate(null) }
-        }
-    MapLifecycle(mapView)
+    val mapView = rememberMapView(context)
     LaunchedEffect(mapView, saving) { mapView.setMaximumFps(frameCap(saving)) }
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -172,17 +165,16 @@ internal fun MapPane(
     FitRoute(map, style, line, following, place.focus, computeDispatcher)
 
     val vehiclePx = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
-    // Where the middle of the vehicle image lands, placed by the same rule as the image.
-    val vehicleCenterPx = (sizePx.height - vehiclePx) * VEHICLE_HEIGHT_FRACTION + vehiclePx / 2f
-    // Padding at the top moves the camera's focus down to that point.
-    val focusPadding = (2 * vehicleCenterPx - sizePx.height).toInt().coerceAtLeast(0)
+    val coveredPx = with(LocalDensity.current) { coveredStart.roundToPx() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val frame = cameraFrame(sizePx, vehiclePx, VEHICLE_HEIGHT_FRACTION, coveredPx, fromRight = rtl)
 
     // While following, a pan or turn by hand would slide the map from under the vehicle.
     LaunchedEffect(map, following) { map?.uiSettings?.setAllGesturesEnabled(!following) }
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
-    FollowCamera(map.takeIf { style != null }, drive, focusPadding, saving || follow.northUp || follow.flat, follow)
+    FollowCamera(map.takeIf { style != null }, drive, frame, saving || follow.northUp || follow.flat, follow)
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -199,7 +191,7 @@ internal fun MapPane(
                     modifier =
                         Modifier
                             .size(VEHICLE_SIZE)
-                            .align(BiasAlignment(0f, 2 * VEHICLE_HEIGHT_FRACTION - 1))
+                            .align(BiasAbsoluteAlignment(frame.vehicleBias, 2 * VEHICLE_HEIGHT_FRACTION - 1))
                             .graphicsLayer { rotationZ = if (follow.northUp) heading.value else 0f },
                 )
             }
@@ -350,11 +342,11 @@ data class FollowChoice(
 private fun FollowCamera(
     map: MapLibreMap?,
     drive: StateFlow<DriveState?>,
-    focusPadding: Int,
+    frame: CameraFrame,
     flat: Boolean,
     choice: FollowChoice,
 ) {
-    LaunchedEffect(map, drive, focusPadding, flat, choice) {
+    LaunchedEffect(map, drive, frame, flat, choice) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
         var seen: Point? = null
@@ -380,7 +372,7 @@ private fun FollowCamera(
                     .zoom(view.zoom)
                     .tilt(view.tilt)
                     .bearing(if (choice.northUp) 0.0 else aim.bearingDeg)
-                    .padding(0.0, focusPadding.toDouble(), 0.0, 0.0)
+                    .padding(frame.left.toDouble(), frame.top.toDouble(), frame.right.toDouble(), 0.0)
                     .build()
             // Constant speed over the time between two positions: the map glides instead of
             // surging and stopping once per fix.
@@ -408,6 +400,7 @@ private fun Places(
     drive: StateFlow<DriveState?>,
 ) {
     PlaceOnMap(map, style, target)
+    WayBackLayer(style, drive, LocalWayBack.current)
     ToPlaceLine(style, drive, target.toward)
     RoadMarksLayer(style, marked.beside)
     OtherRoutes(style, target.others)
@@ -463,6 +456,7 @@ private fun addRouteLayers(
     )
     addNearLayer(style, LINE_WIDTH)
     addToPlaceLayer(style)
+    addWayBackLayer(style)
     style.addSource(GeoJsonSource(PLACES_SOURCE))
     style.addLayer(
         CircleLayer("dw-places", PLACES_SOURCE).withProperties(
@@ -477,29 +471,3 @@ private fun addRouteLayers(
 private const val PLACES_SOURCE = "dw-places"
 private const val PLACE_RADIUS = 6f
 private const val PLACE_STROKE = 3f
-
-@Composable
-internal fun MapLifecycle(mapView: MapView) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, mapView) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_START -> mapView.onStart()
-                    Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                    Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                    Lifecycle.Event.ON_STOP -> mapView.onStop()
-                    else -> Unit
-                }
-            }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            // Taken off a screen that is still shown, the map is wound down in order first.
-            val state = lifecycle.currentState
-            if (state.isAtLeast(Lifecycle.State.RESUMED)) mapView.onPause()
-            if (state.isAtLeast(Lifecycle.State.STARTED)) mapView.onStop()
-            mapView.onDestroy()
-        }
-    }
-}

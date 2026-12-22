@@ -194,7 +194,7 @@ internal fun TripWindowOr(
     val units = state.preferences.unitsIn(deviceCountry())
     CompositionLocalProvider(LocalUnits provides units) {
         when (showing) {
-            Floating.Trip -> FloatingSign(drive, toPlace = state.route?.toPlace != null, signalLost = state.signalLost)
+            Floating.Trip -> FloatingSign(drive, state.route?.toPlace != null, state.signalLost, state.freeDrive)
             Floating.Paused -> FloatingText(stringResource(R.string.paused))
             Floating.Arrived -> FloatingText(stringResource(R.string.arrived))
             Floating.Nothing -> FloatingText("")
@@ -244,12 +244,18 @@ private fun FloatingSign(
     drive: StateFlow<DriveState?>,
     toPlace: Boolean,
     signalLost: Boolean,
+    freeDrive: Boolean,
 ) {
     val hud = LocalHudColors.current
     val current = drive.collectAsStateWithLifecycle().value
     if (current == null || signalLost) {
         // An old turn and distance are not shown as if the vehicle were still seen.
         FloatingText(stringResource(if (signalLost) R.string.signal_lost_title else R.string.waiting_for_gps))
+        return
+    }
+    if (freeDrive) {
+        // No turn and no distance to show: the name of the drive says why.
+        FloatingText(stringResource(R.string.just_drive))
         return
     }
     val view = windowView(current, toPlace)

@@ -334,6 +334,7 @@
     <string name="error_place_unread">无法读取收到的地点。</string>
     <string name="error_places_full">已保存的地点已满。请先移除一个。</string>
     <string name="place_waits">关闭这条路线后会打开收到的地点。</string>
+    <string name="just_drive">自由驾驶</string>
     <string name="keep_driven">保存这条路线</string>
     <string name="driven_kept">已保存到我的路线</string>
     <string name="hint_route_options">点按路线旁的圆点，可反向行驶、重命名或分享该路线。</string>
@@ -575,4 +576,43 @@
     <plurals name="draw_points">
         <item quantity="other">%d 个点</item>
     </plurals>
+    <string name="road_alert_channel">道路提醒</string>
+    <string name="road_alert_popups">行程中在其他应用上方显示道路提醒</string>
+    <string name="privacy_note">报告地图问题时，只有在您点按“发送”后，您填写的内容和所指的地点才会发送给 OpenStreetMap。该注记公开、匿名且永久保存。不会附带您的位置或任何设备数据。</string>
+    <string name="report_problem">报告地图问题</string>
+    <string name="report_kind_road_missing">缺少道路</string>
+    <string name="report_kind_direction">行驶方向错误</string>
+    <string name="report_kind_limit">限速错误</string>
+    <string name="report_kind_closed">道路封闭</string>
+    <string name="report_kind_other">其他问题</string>
+    <string name="report_text">哪里有问题？</string>
+    <string name="report_place">注记的位置</string>
+    <string name="report_public">此注记是公开、匿名且永久的。任何人都能看到它以及这个确切地点。请勿填写姓名或任何个人信息。</string>
+    <string name="report_send">发送</string>
+    <string name="report_sending">正在发送…</string>
+    <string name="report_sent">注记已发送，谢谢。</string>
+    <string name="report_no_connection">没有网络连接，无法确认已发送。</string>
+    <string name="report_refused">OpenStreetMap 拒绝了该注记。</string>
+    <string name="report_too_many">目前注记过多，请稍后再试。</string>
+    <string name="report_unsure">无法读取回复，注记可能已经发布。</string>
+    <string name="report_how">关闭路线后，在地图上长按该地点，然后点按“报告地图问题”。</string>
+    <string name="way_back">返回路线</string>
+    <string name="way_back_offline">无网络连接</string>
+    <string name="way_back_none">找不到返回的道路</string>
+    <string name="share_link">以链接分享</string>
+    <string name="link_note">链接会显示整条路线，包括起点。收到链接的人都能看到。</string>
+    <string name="link_too_long">这条路线太长，无法生成链接。请改为分享文件。</string>
+    <string name="share_file">分享文件</string>
+    <string name="error_link_unreadable">此路线链接已损坏或不完整。</string>
+    <string name="error_link_newer">打开此路线链接需要更新版本的 Drawnway。</string>
+    <string name="road_unlit_counts">统计无信号灯的路口</string>
+    <plurals name="road_unlit">
+        <item quantity="other">%d 处无信号灯的路口或转弯</item>
+    </plurals>
+    <string name="avoid_street">避开某条街道</string>
+    <string name="avoid_street_hint">街道名称</string>
+    <string name="avoid_street_always">始终避开%1$s</string>
+    <string name="avoid_street_still">没有其他路线：仍会经过其中一段</string>
+    <string name="road_along">经过%1$s</string>
+    <string name="error_no_road_around">避开所选道路后没有路线可以到达。请放行其中一条。</string>
 </resources>

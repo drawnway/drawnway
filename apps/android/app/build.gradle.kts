@@ -85,6 +85,9 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.maplibre)
+    // The map SDK makes its requests with OkHttp. The app hands it a client that counts them,
+    // in the same version the SDK ships with.
+    implementation(libs.okhttp)
     // The generated bindings call the Rust library through JNA.
     implementation(libs.jna) { artifact { type = "aar" } }
 

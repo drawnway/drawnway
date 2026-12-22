@@ -32,6 +32,8 @@ pub enum CoreError {
     },
     #[error("no route is loaded")]
     NoRoute,
+    #[error("the place cannot be driven to from here")]
+    BadPlace,
     #[error("the core could not start: {reason}")]
     Startup { reason: String },
 }
@@ -271,6 +273,9 @@ pub struct DriveState {
     /// How far away the route line is, in meters, while off it.
     pub off_route_by_m: Option<f64>,
     pub confident: bool,
+    /// On a trip straight to a place, the direction the place is in, in degrees from north.
+    /// `remaining_m` is then how far it is in a straight line.
+    pub toward_deg: Option<f64>,
 }
 
 /// Something that happened once.
@@ -592,6 +597,29 @@ impl Core {
         ))
     }
 
+    /// Starts a trip straight to a place no road is known to reach, from where the driver is.
+    /// The loaded route, if any, stays loaded. The trip says how far the place is and in
+    /// which direction, and ends within reach of it.
+    ///
+    /// # Errors
+    /// [`CoreError::BadPlace`] when either point is not on Earth, or both are the same point.
+    pub fn start_trip_to(&self, from: Point, to: Point, now_ms: u64) -> Result<Update, CoreError> {
+        let point =
+            |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
+        let line =
+            Polyline::new(vec![point(from)?, point(to)?]).map_err(|_| CoreError::BadPlace)?;
+        let route = Route::new(line, Vec::new(), SegmentTable::default())
+            .map_err(|_| CoreError::BadPlace)?;
+        Ok(advance(
+            &mut self.lock(),
+            Input::StartTrip {
+                route: Arc::new(route),
+                kind: RouteKind::Direct,
+            },
+            now_ms,
+        ))
+    }
+
     pub fn stop_trip(&self, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::StopTrip, now_ms)
     }
@@ -729,6 +757,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         off_route_by_m: view.off_route_by.map(Meters::get),
         speeding: view.speeding,
         confident: view.confident,
+        toward_deg: view.toward.map(Bearing::degrees),
     });
     Update {
         events,
@@ -978,6 +1007,57 @@ mod tests {
             !spoken.iter().any(|text| text.contains("left")),
             "{spoken:?}"
         );
+    }
+
+    #[test]
+    fn a_trip_straight_to_a_place_says_how_far_and_which_way_and_ends_there() {
+        let core = Core::new("en").unwrap();
+        let degree = 111_195.0;
+        let here = Point { lat: 0.0, lng: 0.0 };
+        let place = Point {
+            lat: 0.0,
+            lng: 500.0 / degree,
+        };
+        assert!(matches!(
+            core.start_trip_to(here, here, 0),
+            Err(CoreError::BadPlace)
+        ));
+        let off_earth = Point {
+            lat: 95.0,
+            lng: 0.0,
+        };
+        assert!(matches!(
+            core.start_trip_to(here, off_earth, 0),
+            Err(CoreError::BadPlace)
+        ));
+
+        let started = core.start_trip_to(here, place, 0).unwrap();
+        assert_eq!(started.events, vec![CoreEvent::TripStarted]);
+        let mut events = Vec::new();
+        let mut first = None;
+        // A way round: 300 m north of the line the whole way, then down to the place.
+        for second in 0..=80_u32 {
+            let east = (f64::from(second) * 10.0).min(500.0);
+            let north = (300.0 - (f64::from(second) * 10.0 - 500.0).max(0.0)).max(0.0);
+            let fix = LocationFix {
+                lat: north / degree,
+                lng: east / degree,
+                accuracy_m: 5.0,
+                speed_mps: Some(10.0),
+                bearing_deg: Some(if second <= 50 { 90.0 } else { 180.0 }),
+                time_ms: u64::from(second) * 1_000,
+            };
+            let update = core.location(fix, u64::from(second) * 1_000);
+            first = first.or(update.drive);
+            events.extend(update.events);
+        }
+        let first = first.unwrap();
+        // 300 m beside the line and never told so: the place is 583 m away, to the south east.
+        assert!(!first.off_route);
+        assert!((first.remaining_m - 583.1).abs() < 1.0, "{first:?}");
+        assert!((first.toward_deg.unwrap() - 121.0).abs() < 1.0, "{first:?}");
+        assert!(first.next.is_none());
+        assert_eq!(events, vec![CoreEvent::Arrived]);
     }
 
     #[test]

@@ -1078,3 +1078,59 @@ fn straight_to_a_place_the_marks_are_those_of_the_configuration() {
     assert!(told[0] <= 805.0 && told[0] > 805.0 - SPEED_MPS);
     assert!(told[2] <= 161.0 && told[2] > 161.0 - SPEED_MPS);
 }
+
+#[test]
+fn out_of_a_tunnel_the_vehicle_is_believed_at_once_where_the_estimate_expected_it() {
+    let route = straight();
+    let engine = NavEngine::new(NavConfig::default());
+    let tunnel = |estimated: bool| {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        run(&mut trip, &fixes(route.line(), 0.0, 500.0, 0));
+        if estimated {
+            assert!(engine.coast(&mut trip, 10_000));
+        }
+        // What the app does once the signal counts as lost.
+        trip.forget_last_fix();
+        if estimated {
+            assert!(engine.coast(&mut trip, 30_000));
+            let estimate = trip.estimate().unwrap();
+            // Thirty seconds at a fading 10 m/s: well on, and short of the 300 m of a steady drive.
+            assert!((150.0..250.0).contains(&(estimate.along.get() - 500.0)));
+            assert_eq!(trip.cursor().unwrap().confidence, Confidence::Low);
+        }
+        // Thirty seconds later the vehicle comes out 300 m further on.
+        run(&mut trip, &[fix_at(route.line(), 800.0, 81_000)]);
+        (trip.cursor().unwrap().confidence, trip.estimate())
+    };
+    // With no estimate, a place 300 m on has to be confirmed first.
+    assert_eq!(tunnel(false), (Confidence::Low, None));
+    assert_eq!(tunnel(true), (Confidence::High, None));
+}
+
+#[test]
+fn nothing_is_estimated_for_a_vehicle_that_stood_still_or_had_left_the_route() {
+    let route = straight();
+    let engine = NavEngine::new(NavConfig::default());
+
+    let mut standing = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let mut still = fix_at(route.line(), 100.0, 0);
+    still.speed = Some(Kph::from_meters_per_second(0.0));
+    run(&mut standing, &[still]);
+    assert!(!engine.coast(&mut standing, 5_000));
+    assert_eq!(standing.estimate(), None);
+
+    let mut away = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let beside = Polyline::new(vec![
+        LatLng::new(0.001, 0.0).unwrap(),
+        LatLng::new(0.001, 0.1).unwrap(),
+    ])
+    .unwrap();
+    run(&mut away, &fixes(&beside, 0.0, 100.0, 0));
+    assert_eq!(away.deviation(), Deviation::OffRoute);
+    assert!(!engine.coast(&mut away, 5_000));
+    assert_eq!(away.estimate(), None);
+
+    // Nor before the first position, nor on a trip that has no line to go along.
+    let mut fresh = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    assert!(!engine.coast(&mut fresh, 5_000));
+}

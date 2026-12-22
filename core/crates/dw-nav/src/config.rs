@@ -73,6 +73,12 @@ pub struct NavConfig {
     pub pace_smoothing: f64,
     /// Below this speed the driver is waiting, which says nothing about their pace.
     pub pace_min_speed_mps: f64,
+    /// While no position comes, the vehicle is taken to go on along the route at a speed that
+    /// falls to about a third in this many seconds. A tunnel is driven at a steady speed, a
+    /// queue inside one is not, and the estimate must not run far ahead of a vehicle that stopped.
+    pub coast_decay_s: f64,
+    /// The estimate stops moving once its speed has fallen below this.
+    pub coast_min_speed_mps: f64,
     /// The time left is worked out again this often. Between two times it only counts down,
     /// so the arrival time on the screen does not flicker.
     pub time_left_hold_ms: u64,
@@ -111,6 +117,8 @@ impl Default for NavConfig {
             pace_start_mps: 11.0,
             pace_smoothing: 0.02,
             pace_min_speed_mps: 1.5,
+            coast_decay_s: 30.0,
+            coast_min_speed_mps: 1.0,
             time_left_hold_ms: 30_000,
         }
     }

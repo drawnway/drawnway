@@ -401,30 +401,123 @@ fn a_trip_with_no_position_for_a_while_says_the_signal_is_gone_once() {
     let now_ms = drive.along(route.line(), 0.0, 100.0, 2_000);
     assert!(drive.model.drive_view().unwrap().confident);
 
-    // A tick that comes early changes nothing and asks to be woken at the same moment.
+    // A tick that comes early changes nothing. A position is a second late: the next thing
+    // to do, a second on, is to start estimating where the vehicle got to.
     let early = step(&mut drive.model, Input::Tick, Timestamp::new(now_ms));
     assert_eq!(
         (early.events.len(), early.wake_at_ms),
-        (0, Some(now_ms + 9_000))
+        (0, Some(now_ms + 1_000))
     );
+    assert!(drive.model.drive_view().unwrap().confident);
 
     drive.send(Input::Tick, now_ms + 9_000);
     drive.send(Input::Tick, now_ms + 20_000);
     assert_eq!(drive.events, vec![Event::SignalLost]);
     assert!(!drive.model.drive_view().unwrap().confident);
-    // Nothing to wait for while the signal is gone.
-    assert_eq!(
-        step(
-            &mut drive.model,
-            Input::Tick,
-            Timestamp::new(now_ms + 21_000)
-        )
-        .wake_at_ms,
-        None
+    // With the signal gone the estimate goes on for as long as it moves, second by second.
+    let moving = step(
+        &mut drive.model,
+        Input::Tick,
+        Timestamp::new(now_ms + 21_000),
+    );
+    assert_eq!(moving.wake_at_ms, Some(now_ms + 22_000));
+    // Once it has come to rest there is nothing left to wait for.
+    let at_rest = step(
+        &mut drive.model,
+        Input::Tick,
+        Timestamp::new(now_ms + 120_000),
+    );
+    assert_eq!(at_rest.wake_at_ms, None);
+
+    drive.along(route.line(), 400.0, 410.0, now_ms + 130_000);
+    assert_eq!(drive.events, vec![Event::SignalLost, Event::SignalBack]);
+    assert!(drive.model.drive_view().unwrap().confident);
+}
+
+#[test]
+fn in_a_tunnel_the_vehicle_goes_on_along_the_route_and_no_turn_is_called_from_a_guess() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 1_000);
+    // Into the tunnel 200 m before the turn, at 10 m/s.
+    let now_ms = drive.along(route.line(), 0.0, 1_800.0, 2_000);
+    let seen = drive.model.drive_view().unwrap();
+    let said = drive.spoken.len();
+
+    // Forty seconds with no position. The vehicle stood in a queue for most of them.
+    let mut left = seen.remaining.get();
+    for second in 1..=40 {
+        drive.send(Input::Tick, now_ms + second * 1_000);
+        let view = drive.model.drive_view().unwrap();
+        // It only ever goes forward, and never past the turn: taking it is not guessed.
+        assert!(view.remaining.get() <= left, "second {second}");
+        assert!(view.remaining.get() >= 500.0 - 1e-6, "second {second}");
+        left = view.remaining.get();
+    }
+    let guessed = drive.model.drive_view().unwrap();
+    assert!(guessed.remaining.get() < seen.remaining.get() - 100.0);
+    assert!(guessed.position.distance_to(seen.position).get() > 100.0);
+    assert_eq!(guessed.next.as_ref().unwrap().distance.get(), 0.0);
+    assert!(!guessed.confident);
+    // Nothing was said from the guess, though it reached the turn.
+    assert_eq!(drive.spoken.len(), said);
+    // Asked to say it again, the driver hears no "now" either.
+    drive.send(Input::RepeatPrompt, now_ms + 40_500);
+    assert!(
+        drive
+            .spoken
+            .iter()
+            .skip(said)
+            .all(|text| text.starts_with("In "))
     );
 
-    drive.along(route.line(), 400.0, 410.0, now_ms + 30_000);
-    assert_eq!(drive.events, vec![Event::SignalLost, Event::SignalBack]);
+    // Out of the tunnel 130 m before the turn: the vehicle is drawn where it is again, at
+    // once, and the turn is still ahead and still to be called.
+    drive.along(route.line(), 1_870.0, 1_880.0, now_ms + 41_000);
+    let back = drive.model.drive_view().unwrap();
+    assert!(back.confident);
+    assert!((back.remaining.get() - 620.0).abs() < 1.0, "{back:?}");
+    assert!(
+        drive
+            .spoken
+            .iter()
+            .skip(said)
+            .all(|text| text.starts_with("In "))
+    );
+    drive.along(route.line(), 1_890.0, 1_990.0, now_ms + 43_000);
+    assert_eq!(drive.spoken.last().unwrap(), "Turn left onto Main Street");
+}
+
+#[test]
+fn a_paused_trip_is_not_moved_along_the_route_by_a_guess() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 1_000);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 2_000);
+    drive.send(Input::Tick, now_ms + 4_000);
+    let guessed = drive.model.drive_view().unwrap().remaining.get();
+    assert!(guessed < 2_200.0 - 20.0, "{guessed}");
+
+    // Paused, the vehicle is where it was last seen, and stays there.
+    drive.send(Input::PauseTrip, now_ms + 5_000);
+    let paused = drive.model.drive_view().unwrap().remaining.get();
+    assert!((paused - 2_200.0).abs() < 1.0, "{paused}");
+    let tick = step(
+        &mut drive.model,
+        Input::Tick,
+        Timestamp::new(now_ms + 9_000),
+    );
+    assert_eq!(tick.wake_at_ms, None);
+    let later = drive.model.drive_view().unwrap().remaining.get();
+    assert!((later - paused).abs() < 1e-9);
 }
 
 #[test]

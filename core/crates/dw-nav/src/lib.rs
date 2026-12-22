@@ -17,4 +17,4 @@ pub use config::{NavConfig, RouteKind};
 pub use engine::NavEngine;
 pub use event::{NavEvent, Side, Stage};
 pub use fix::Fix;
-pub use trip::{Confidence, Cursor, Deviation, Trip};
+pub use trip::{Confidence, Cursor, Deviation, Estimate, Trip};

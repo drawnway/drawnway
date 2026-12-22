@@ -1,0 +1,111 @@
+package app.drawnway.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.drawnway.R
+import kotlin.math.roundToInt
+
+private const val FULL_TURN = 360f
+private const val QUARTER_TURN = 90
+private const val HALF_QUARTER = 45f
+
+/** The arrow moves in steps of this many degrees, so that a banner is not redrawn on every fix. */
+private const val ARROW_STEP_DEG = 5f
+
+/** Where a place is from a driver: one of four sides, which is as much as a word can say. */
+internal enum class Side(
+    @param:StringRes val label: Int,
+) {
+    Ahead(R.string.place_ahead),
+    Right(R.string.place_right),
+    Behind(R.string.place_behind),
+    Left(R.string.place_left),
+}
+
+/** How far the place is to the right of where the vehicle points, from 0 up to 360 degrees. */
+internal fun turnTo(
+    towardDeg: Double,
+    headingDeg: Double,
+): Float = ((towardDeg - headingDeg) % FULL_TURN).toFloat().let { if (it < 0) it + FULL_TURN else it }
+
+internal fun sideOf(turnDeg: Float): Side = Side.entries[((turnDeg + HALF_QUARTER) / QUARTER_TURN).toInt() % Side.entries.size]
+
+/** The turn as the arrow shows it: the nearest step. */
+internal fun arrowStep(turnDeg: Float): Float = (turnDeg / ARROW_STEP_DEG).roundToInt() * ARROW_STEP_DEG % FULL_TURN
+
+/**
+ * On a trip straight to a place: an arrow to the place, turned from the way the vehicle points,
+ * and how far it is. There is no road known to it, so there is no turn to show.
+ */
+@Composable
+internal fun PlaceBanner(
+    turnDeg: Float,
+    distanceText: String,
+    modifier: Modifier = Modifier,
+) {
+    val hud = LocalHudColors.current
+    val straight = stringResource(R.string.straight_line)
+    val spoken = listOf(stringResource(sideOf(turnDeg).label), distanceText, straight).joinToString(", ")
+    Surface(
+        color = hud.surface,
+        contentColor = hud.onSurface,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = 6.dp,
+        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            val color = hud.onSurface
+            val turn = arrowStep(turnDeg)
+            Canvas(Modifier.size(64.dp)) {
+                val stroke = Stroke(width = size.minDimension * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val center = Offset(size.width / 2, size.height / 2)
+                rotate(turn, center) {
+                    val top = size.height * 0.14f
+                    val head = size.minDimension * 0.24f
+                    val arrow =
+                        Path().apply {
+                            moveTo(center.x, size.height * 0.88f)
+                            lineTo(center.x, top)
+                            moveTo(center.x - head, top + head)
+                            lineTo(center.x, top)
+                            lineTo(center.x + head, top + head)
+                        }
+                    drawPath(arrow, color, style = stroke)
+                }
+            }
+            Column {
+                Text(distanceText, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(straight, fontSize = 20.sp, color = hud.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

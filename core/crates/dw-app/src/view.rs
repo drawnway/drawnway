@@ -68,9 +68,9 @@ pub struct NextManeuver {
 /// Everything the driving screen shows. It is state, rebuilt after each step, never an event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DriveView {
-    /// The position on the route line, where the map draws the vehicle.
+    /// Where the map draws the vehicle: on the route line or, off the route, where it is.
     pub position: LatLng,
-    /// The direction of the route at that position.
+    /// The direction of the route at that position or, off the route, the way the vehicle moves.
     pub bearing: Bearing,
     pub speed: Kph,
     pub remaining: Meters,
@@ -112,9 +112,15 @@ impl DriveView {
                     distance: trip.distance_to_next_maneuver()?,
                 })
             });
+        // Off the route the vehicle is drawn where it is, not on a line it has left.
+        let (position, bearing) = trip
+            .away_at()
+            .map_or((cursor.snapped, cursor.bearing), |(position, course)| {
+                (position, course.unwrap_or(cursor.bearing))
+            });
         Some(Self {
-            position: cursor.snapped,
-            bearing: cursor.bearing,
+            position,
+            bearing,
             speed: cursor.speed,
             remaining: trip.remaining(),
             time_left: trip.time_left(),

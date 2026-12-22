@@ -690,6 +690,13 @@ fn off_the_route_the_view_says_how_far_the_line_is_and_the_trip_sums_up_its_spee
         .unwrap()
         .get();
     assert!((190.0..210.0).contains(&away), "{away}");
+    // The vehicle is drawn where it is, not on the line it left, and heads the way it moves.
+    let view = drive.model.drive_view().unwrap();
+    let on_line = route.line().point_at(Meters::new(380.0));
+    let drawn_away = view.position.distance_to(on_line).get();
+    assert!((190.0..210.0).contains(&drawn_away), "{drawn_away}");
+    let heading = view.bearing.degrees();
+    assert!((80.0..100.0).contains(&heading), "{heading}");
 
     drive.send(Input::StopTrip, now_ms + 9_000);
     let summary = drive.model.summary().unwrap();

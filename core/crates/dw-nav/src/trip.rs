@@ -217,6 +217,17 @@ impl Trip {
         (self.deviation == Deviation::OffRoute).then(|| Meters::new(self.lateral_m))
     }
 
+    /// Where the driver is while off the route, and the way they move if it is known: the
+    /// position on the line is then not where the vehicle is. None on the route, and after a
+    /// break, until a position is believed again.
+    #[must_use]
+    pub fn away_at(&self) -> Option<(LatLng, Option<Bearing>)> {
+        let fix = self
+            .last_fix
+            .filter(|_| self.deviation == Deviation::OffRoute)?;
+        Some((fix.position, self.course))
+    }
+
     /// The highest speed of the trip, smoothed the way the shown speed is.
     #[must_use]
     pub fn top_speed(&self) -> Kph {

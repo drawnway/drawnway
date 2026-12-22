@@ -441,6 +441,29 @@ impl RoadLimits {
         }
     }
 
+    /// These, with the surfaces, the junctions and the signs known from `before` where these tell nothing
+    /// of them. An answer can leave out a part, and that is no reason to lose it. Both must be
+    /// of the same line.
+    #[must_use]
+    pub fn or_known_from(mut self, before: &Self) -> Self {
+        if self.length != before.length {
+            return self;
+        }
+        if !self.surfaces_known && before.surfaces_known {
+            self.rough.clone_from(&before.rough);
+            self.surfaces_known = true;
+        }
+        if !self.junctions_known && before.junctions_known {
+            self.decisions.clone_from(&before.decisions);
+            self.gaps.clone_from(&before.gaps);
+            self.junctions_known = true;
+        }
+        if self.signs.is_none() {
+            self.signs.clone_from(&before.signs);
+        }
+        self
+    }
+
     /// Whether the service was asked everything it is asked now. False for what a version
     /// before kept, which is still to be used until the service answers.
     #[must_use]

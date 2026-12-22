@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#B25000"
+        android:pathData="M15,1a14,14 0,1 0,0.01 0z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2" />
+    <!-- A pump with its hose. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M8,8h9v14h-9z M10,10v4h5v-4z"
+        android:fillType="evenOdd" />
+    <path
+        android:pathData="M17,14h3v6a1.5,1.5 0,0 0,3 0v-8l-3,-3"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" />
+</vector>

@@ -6,6 +6,7 @@ import android.util.Log
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.RouteInfo
+import app.drawnway.core.isRoadRouteFile
 import app.drawnway.core.routeInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +46,7 @@ internal class RouteLoader(
         try {
             val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
             val reversed = (source as? RouteSource.Saved)?.reversed == true
-            val bytes = saved?.second ?: readFromProvider((source as RouteSource.Picked).uri)
+            val bytes = saved?.second ?: (source as? RouteSource.Fetched)?.bytes ?: readFromProvider((source as RouteSource.Picked).uri)
             val route = parse(bytes, reversed)
             if (route == null) {
                 RouteLoad.Unavailable
@@ -105,12 +106,16 @@ internal class RouteLoader(
         reversed: Boolean,
     ): LoadedRoute? {
         val buffer = bytes.direct()
-        return withContext(dispatchers.core) { core()?.loadRoute(buffer, reversed)?.toLoaded(reversed) }
+        return withContext(dispatchers.core) {
+            val loaded = core()?.loadRoute(buffer, reversed)?.toLoaded(reversed)
+            // Turned round, a road route ends where it started, which is no destination.
+            loaded?.copy(calculated = !reversed && isRoadRouteFile(bytes.direct()))
+        }
     }
 }
 
 /** The bindings pass the file to Rust without copying it, which needs a direct buffer. */
-private fun ByteArray.direct(): ByteBuffer =
+internal fun ByteArray.direct(): ByteBuffer =
     ByteBuffer.allocateDirect(size).apply {
         put(this@direct)
         flip()
@@ -124,6 +129,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         line = geometry,
         along = geometryAlongM,
         places = places.map { it.position },
+        stops = stops.map { stop -> PlacePin(stop, places.firstOrNull { it.position == stop }?.name) },
         reversed = reversed,
     )
 
@@ -137,6 +143,11 @@ internal sealed interface RouteSource {
         val id: String,
         /** Driven from the end of the file to its start. */
         val reversed: Boolean = false,
+    ) : RouteSource
+
+    /** A route a service calculated, as the route file it was written into. */
+    class Fetched(
+        val bytes: ByteArray,
     ) : RouteSource
 }
 

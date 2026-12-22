@@ -17,6 +17,8 @@ pub enum ManeuverKind {
         exit: u8,
     },
     Arrive,
+    /// A place on the way to halt at, before the drive goes on.
+    Stop,
 }
 
 /// The direction of a maneuver.

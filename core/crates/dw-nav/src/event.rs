@@ -35,6 +35,8 @@ pub enum NavEvent {
     /// The driver is following the route backwards.
     WrongWay,
     Arrived,
+    /// A stop on the way is reached. The trip goes on.
+    StopReached,
     /// On a trip straight to a place: the place is this far, on this side of the way the
     /// vehicle moves. Reported once for each of a few distance marks, the first time it is passed.
     PlaceAt {

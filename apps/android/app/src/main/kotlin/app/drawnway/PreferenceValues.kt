@@ -24,13 +24,18 @@ private const val KEY_OUTPUT = "voice_output"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_VOICE_NAME = "voice_name"
 private const val VOICE_NAME_LIMIT = 256
+private const val KEY_VOICE_PACK = "voice_pack"
 private const val KEY_THEME = "theme"
 private const val KEY_ORDER = "route_order"
 private const val KEY_SAVE_BATTERY = "save_battery"
 private const val KEY_BUILDINGS = "buildings_3d"
+private const val KEY_FLAT_MAP = "flat_map"
+private const val KEY_CLEAR_COLORS = "clear_colors"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
 private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
+private const val KEY_ROAD_LIMITS = "road_limits"
+private const val KEY_ROAD_LIMIT_ESTIMATES = "road_limit_estimates"
 private const val KEY_OVER_LOCK = "over_lock_screen"
 private const val KEY_FLOATING = "floating_window"
 private const val KEY_HINTS = "hints"
@@ -42,9 +47,20 @@ private const val KEY_BREAK_AFTER = "break_after_min"
 /** Written in place of the minutes when no break is to be suggested. */
 private const val NEVER = "off"
 private const val KEY_VIBRATE = "vibrate"
+private const val KEY_ROAD_MARKS = "road_marks"
+private const val KEY_CAMERA_ALERTS = "camera_alerts"
+private const val KEY_RED_LIGHT_ALERTS = "red_light_alerts"
+private const val KEY_ZONE_ALERTS = "zone_alerts"
+private const val KEY_JUNCTION_VIEW = "junction_view"
+private const val KEY_OFFER_PARKING = "offer_parking"
 private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
 private const val KEY_ZOOM = "map_zoom"
+private const val KEY_ROUTE_CHOICE = "route_style"
+private const val KEY_AVOID_HIGHWAYS = "avoid_highways"
+private const val KEY_AVOID_TOLLS = "avoid_tolls"
+private const val KEY_PLATE = "plate"
+private const val KEY_PLATE_WARNINGS = "plate_warnings"
 
 /** Every key a profile is stored under. A key with no value is removed from the store. */
 internal val PREFERENCE_KEYS =
@@ -60,13 +76,18 @@ internal val PREFERENCE_KEYS =
         KEY_OUTPUT,
         KEY_PROFILE_NAME,
         KEY_VOICE_NAME,
+        KEY_VOICE_PACK,
         KEY_THEME,
         KEY_ORDER,
         KEY_SAVE_BATTERY,
         KEY_BUILDINGS,
+        KEY_FLAT_MAP,
+        KEY_CLEAR_COLORS,
         KEY_SPEED_ALERT,
         KEY_SPEED_SOUND,
         KEY_SPEEDOMETER,
+        KEY_ROAD_LIMITS,
+        KEY_ROAD_LIMIT_ESTIMATES,
         KEY_OVER_LOCK,
         KEY_FLOATING,
         KEY_HINTS,
@@ -75,10 +96,21 @@ internal val PREFERENCE_KEYS =
         KEY_SPEED_MARGIN,
         KEY_BREAK_AFTER,
         KEY_VIBRATE,
+        KEY_ROAD_MARKS,
+        KEY_CAMERA_ALERTS,
+        KEY_RED_LIGHT_ALERTS,
+        KEY_ZONE_ALERTS,
+        KEY_JUNCTION_VIEW,
+        KEY_OFFER_PARKING,
         KEY_VOLUME,
         KEY_NORTH_UP,
         KEY_ZOOM,
-    )
+        KEY_ROUTE_CHOICE,
+        KEY_AVOID_HIGHWAYS,
+        KEY_AVOID_TOLLS,
+        KEY_PLATE,
+        KEY_PLATE_WARNINGS,
+    ) + LargeVehicle.KEYS
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
 internal val SPEED_ALERT_RANGE = 20..200
@@ -99,13 +131,18 @@ internal fun Preferences.toValues(): Map<String, String> =
         // Written also when it is the voice of the system, so a backup that says so is told
         // from an older one that knows of no voice.
         put(KEY_VOICE_NAME, voiceName.orEmpty())
+        put(KEY_VOICE_PACK, voicePackId.orEmpty())
         put(KEY_THEME, theme.name)
         put(KEY_ORDER, order.name)
         put(KEY_SAVE_BATTERY, saveBattery.toString())
         put(KEY_BUILDINGS, buildings.toString())
+        put(KEY_FLAT_MAP, flatMap.toString())
+        put(KEY_CLEAR_COLORS, clearColors.toString())
         speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
         put(KEY_SPEED_SOUND, speedSound.toString())
         put(KEY_SPEEDOMETER, speedometer.toString())
+        put(KEY_ROAD_LIMITS, roadLimits.toString())
+        put(KEY_ROAD_LIMIT_ESTIMATES, roadLimitEstimates.toString())
         put(KEY_OVER_LOCK, overLockScreen.toString())
         put(KEY_FLOATING, floatingWindow.toString())
         put(KEY_HINTS, hints.toString())
@@ -114,9 +151,21 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_SPEED_MARGIN, speedMarginKph.toString())
         put(KEY_BREAK_AFTER, breakAfterMin?.toString() ?: NEVER)
         put(KEY_VIBRATE, vibrate.toString())
+        put(KEY_ROAD_MARKS, roadMarks.toString())
+        put(KEY_CAMERA_ALERTS, cameraAlerts.toString())
+        put(KEY_RED_LIGHT_ALERTS, redLightAlerts.toString())
+        put(KEY_ZONE_ALERTS, zoneAlerts.toString())
+        put(KEY_JUNCTION_VIEW, junctionView.toString())
+        put(KEY_OFFER_PARKING, offerParking.toString())
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
         put(KEY_ZOOM, zoom.name)
+        put(KEY_ROUTE_CHOICE, routeChoice.name)
+        put(KEY_AVOID_HIGHWAYS, avoidHighways.toString())
+        put(KEY_AVOID_TOLLS, avoidTolls.toString())
+        plate?.let { put(KEY_PLATE, it) }
+        put(KEY_PLATE_WARNINGS, plateWarnings.toString())
+        putAll(largeVehicle.toValues())
     }
 
 /**
@@ -140,14 +189,20 @@ internal fun preferencesOf(
         output = values.choice<VoiceOutput>(KEY_OUTPUT) ?: defaults.output,
         profileName = values[KEY_PROFILE_NAME]?.let(::cleanName)?.let(::shortName),
         // A name that matches no voice of the engine is ignored where it is used.
-        voiceName = values.voiceName(kept.voiceName),
+        voiceName = values.voiceName(KEY_VOICE_NAME, kept.voiceName),
+        // An id of a pack this device does not have is ignored where it is used.
+        voicePackId = values.voiceName(KEY_VOICE_PACK, kept.voicePackId),
         theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
         order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
         buildings = values.switch(KEY_BUILDINGS, kept.buildings),
+        flatMap = values.switch(KEY_FLAT_MAP, kept.flatMap),
+        clearColors = values.switch(KEY_CLEAR_COLORS, kept.clearColors),
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
+        roadLimits = values.switch(KEY_ROAD_LIMITS, kept.roadLimits),
+        roadLimitEstimates = values.switch(KEY_ROAD_LIMIT_ESTIMATES, kept.roadLimitEstimates),
         overLockScreen = values.switch(KEY_OVER_LOCK, kept.overLockScreen),
         floatingWindow = values.switch(KEY_FLOATING, kept.floatingWindow),
         hints = values.switch(KEY_HINTS, kept.hints),
@@ -156,9 +211,21 @@ internal fun preferencesOf(
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
         breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], kept.breakAfterMin),
         vibrate = values[KEY_VIBRATE] != "false",
+        roadMarks = values[KEY_ROAD_MARKS] != "false",
+        cameraAlerts = values[KEY_CAMERA_ALERTS] != "false",
+        redLightAlerts = values[KEY_RED_LIGHT_ALERTS] != "false",
+        zoneAlerts = values[KEY_ZONE_ALERTS] != "false",
+        junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
+        offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
         northUp = values[KEY_NORTH_UP] == "true",
         zoom = values.choice<MapZoom>(KEY_ZOOM) ?: defaults.zoom,
+        routeChoice = values.choice<RouteChoice>(KEY_ROUTE_CHOICE) ?: kept.routeChoice,
+        avoidHighways = values.switch(KEY_AVOID_HIGHWAYS, kept.avoidHighways),
+        avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
+        plate = values.plate(kept.plate),
+        plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
+        largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
     )
 }
 
@@ -210,7 +277,13 @@ internal fun breakAfter(
 ): Int? = if (stored == NEVER) null else stored?.toIntOrNull()?.takeIf { it in BREAKS_AFTER_MIN } ?: default
 
 /** The voice picked. Values that say nothing of a voice leave [kept], and an empty name is the voice of the system. */
-private fun Map<String, String>.voiceName(kept: String?): String? {
-    val name = this[KEY_VOICE_NAME] ?: return kept
+private fun Map<String, String>.voiceName(
+    key: String,
+    kept: String?,
+): String? {
+    val name = this[key] ?: return kept
     return name.takeIf { it.isNotBlank() && it.length <= VOICE_NAME_LIMIT }
 }
+
+/** A plate cleaned like one typed in the app. A plate that cleans to nothing leaves the kept one. */
+private fun Map<String, String>.plate(kept: String?): String? = this[KEY_PLATE]?.let(::cleanPlate) ?: kept

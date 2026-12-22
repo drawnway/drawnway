@@ -1,0 +1,139 @@
+package app.drawnway
+
+import android.util.Log
+import app.drawnway.core.Core
+import app.drawnway.core.CoreException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+private const val TAG = "RoadLimits"
+private const val SUFFIX = ".limits"
+private const val BACK = "-back"
+
+/** The core, as far as this needs it. All of it runs on the thread of the core. */
+internal class RoadLimitsCore(
+    /** What to ask the map service about the loaded route. Null with no route. */
+    val request: suspend () -> String?,
+    /** Hands the answer to the core and gives back what to keep. Null when it is not one. */
+    val take: suspend (ByteArray) -> ByteArray?,
+    /** Hands back what was kept. False when the core cannot use it. */
+    val restore: suspend (ByteArray) -> Boolean,
+)
+
+/**
+ * The speed limits along the open route. The map service is asked once for a route, and what
+ * the core made of its answer is kept on the device, so the route has its limits with no network.
+ */
+internal class RoadLimitsKeeper(
+    private val state: StateFlow<UiState>,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+    private val online: () -> Boolean,
+    /** Sends a request to the map service. Null when it gave nothing. */
+    private val ask: suspend (String) -> ByteArray?,
+    private val core: RoadLimitsCore,
+    private val folder: File,
+) {
+    private var loading: Job? = null
+
+    /** The route whose limits the core holds. */
+    private var held: LoadedRoute? = null
+
+    /** Called when a route is loaded into the core, and when the sign is turned on or off. */
+    fun refresh() {
+        loading?.cancel()
+        held = null
+        val route = wanted() ?: return
+        loading =
+            scope.launch {
+                // A route driven backwards has its limits the other way round, and its own file.
+                val file = route.id?.let { File(folder, (if (route.reversed) it + BACK else it) + SUFFIX) }
+                if (fromFile(file) || fromService(file)) held = route
+                forget(route.id)
+            }
+    }
+
+    /** Called when a trip starts: asks only if the route has no limits yet, as after opening it offline. */
+    fun retry() {
+        if (loading?.isActive != true && held !== state.value.route) refresh()
+    }
+
+    /** The open route, if its limits are wanted. A trip straight to a place has no road to read. */
+    private fun wanted(): LoadedRoute? = state.value.route?.takeIf { it.toPlace == null && state.value.preferences.roadLimits }
+
+    private suspend fun fromFile(file: File?): Boolean {
+        val kept = file?.let { withContext(io) { read(it) } }
+        return kept != null && core.restore(kept)
+    }
+
+    private suspend fun fromService(file: File?): Boolean {
+        val answer = if (online()) core.request()?.let { ask(it) } else null
+        val kept = answer?.let { core.take(it) }
+        if (kept != null && file != null) withContext(io) { write(file, kept) }
+        return kept != null
+    }
+
+    private fun read(file: File): ByteArray? =
+        try {
+            file.takeIf(File::isFile)?.readBytes()
+        } catch (e: IOException) {
+            Log.w(TAG, "The limits kept cannot be read", e)
+            null
+        }
+
+    private fun write(
+        file: File,
+        bytes: ByteArray,
+    ) {
+        try {
+            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the limits")
+            file.writeBytes(bytes)
+        } catch (e: IOException) {
+            Log.w(TAG, "The limits cannot be kept", e)
+        }
+    }
+
+    /** Drops what was kept for routes gone from the library. Nothing goes before the library is read. */
+    private suspend fun forget(open: String?) {
+        val saved = state.value.saved
+        if (saved.isEmpty()) return
+        val keep = (saved.map { it.id } + listOfNotNull(open)).flatMap { listOf(it + SUFFIX, it + BACK + SUFFIX) }.toSet()
+        withContext(io) { folder.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
+    }
+}
+
+/** The limits as the native core reads them, each call on its [thread]. */
+internal fun nativeRoadLimitsCore(
+    core: () -> Core?,
+    thread: CoroutineDispatcher,
+    clock: () -> ULong,
+): RoadLimitsCore =
+    RoadLimitsCore(
+        request = { withContext(thread) { core()?.roadLimitsRequest() } },
+        take = { answer ->
+            withContext(thread) {
+                try {
+                    core()?.takeRoadLimits(answer.direct(), clock())
+                } catch (e: CoreException) {
+                    Log.w(TAG, "The limits cannot be read (${e.javaClass.simpleName})")
+                    null
+                }
+            }
+        },
+        restore = { kept ->
+            withContext(thread) {
+                try {
+                    core()?.restoreRoadLimits(kept.direct(), clock()) != null
+                } catch (e: CoreException) {
+                    Log.w(TAG, "The limits kept cannot be used (${e.javaClass.simpleName})")
+                    false
+                }
+            }
+        },
+    )

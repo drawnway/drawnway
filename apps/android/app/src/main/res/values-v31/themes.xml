@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- From Android 12 the system draws the launch screen: the app's own mark on its own color. -->
+    <!--
+      From Android 12 the system draws the launch screen. The route draws itself on the app's
+      navy, in both themes: a pale launch screen would flash before the navy window.
+    -->
     <style name="Theme.Drawnway" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:windowSplashScreenBackground">@color/window_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/window_background</item>
+        <item name="android:windowSplashScreenAnimationDuration">900</item>
     </style>
 </resources>

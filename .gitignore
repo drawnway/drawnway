@@ -9,10 +9,7 @@ build/
 *.aab
 *.keystore
 *.jks
-/android/
-/resources/
 /CLAUDE.md
 /BACKLOG.md
 /BACKLOG-fork.md
-android-*/
 product/

@@ -1,0 +1,154 @@
+package app.drawnway
+
+import android.util.Log
+import app.drawnway.core.RoadMarks
+import app.drawnway.core.RoadTile
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+private const val TAG = "Roadside"
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+/** The roadside data is written again every week: a file of it is good for this long. */
+private const val FILE_FRESH_MS = 7 * DAY_MS
+
+/** What stands beside a road changes slowly: an answer of a map service is good for this long. */
+private const val ANSWER_FRESH_MS = 30 * DAY_MS
+
+/** A file of the roadside data no route asked for in this long is dropped. */
+private const val FILE_KEPT_MS = 90 * DAY_MS
+private const val FILES = "tiles"
+
+/** The core, as far as this needs it. All of it runs on the thread of the core. */
+internal class RoadsideCore(
+    /** The files of the roadside data the loaded route runs through. Empty with no route. */
+    val tiles: suspend () -> List<RoadTile>,
+    /** Hands those files to the core. Null when they are not such files. */
+    val takeTiles: suspend (List<ByteArray>) -> RoadMarks?,
+    /** What to ask a map service about the loaded route. Null with no route. */
+    val query: suspend () -> String?,
+    /** Hands the answer of a map service to the core. Null when it is not one. */
+    val take: suspend (ByteArray) -> RoadMarks?,
+)
+
+/** Where what stands beside the roads comes from. Each is null when it gave nothing. */
+internal class RoadsideSources(
+    /** A file of the roadside data published for the app, by its place among the map tiles. */
+    val file: suspend (RoadTile) -> ByteArray?,
+    /** A map service asked about one route, used when the files cannot be had. */
+    val ask: suspend (String) -> ByteArray?,
+)
+
+/**
+ * The speed cameras and traffic lights beside the open route. They come from files published
+ * for the app, one for each part of the map, kept on the device and shared by every route
+ * through that part: the route itself is told to nobody. The files cover some countries. Where
+ * one is missing a map service is asked about the route, and its answer is kept with the route.
+ */
+internal class Roadside(
+    private val state: MutableStateFlow<UiState>,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+    private val sources: RoadsideSources,
+    private val core: RoadsideCore,
+    private val folder: File,
+    private val wallClock: () -> Long,
+) {
+    private var loading: Job? = null
+
+    /** The files the open route reads. They stay, however old, while it does. */
+    private var inUse: Set<String> = emptySet()
+
+    /** Called when a route opens, and when the driver turns the marks on or off. */
+    fun refresh() {
+        loading?.cancel()
+        val route = state.value.route
+        state.update { it.copy(roadMarks = null) }
+        if (route == null || route.toPlace != null || !state.value.preferences.roadMarks) return
+        loading =
+            scope.launch {
+                val marks = fromFiles() ?: fromService(route.id)
+                // A route opened meanwhile has marks of its own on the way.
+                state.update { if (it.route?.id == route.id) it.copy(roadMarks = marks) else it }
+                forget(route.id)
+            }
+    }
+
+    /** Null when a file the route needs could not be had, new or old. */
+    private suspend fun fromFiles(): RoadMarks? {
+        val tiles = core.tiles()
+        inUse = tiles.map(::nameOf).toSet()
+        val files = tiles.map { tile -> fileOf(tile) ?: return null }
+        return if (files.isEmpty()) null else core.takeTiles(files)
+    }
+
+    private suspend fun fileOf(tile: RoadTile): ByteArray? {
+        val kept = File(File(folder, FILES), nameOf(tile))
+        val old = withContext(io) { read(kept) }
+        if (old != null && wallClock() - kept.lastModified() < FILE_FRESH_MS) return old
+        val fresh = sources.file(tile)
+        if (fresh != null) withContext(io) { write(kept, fresh) }
+        return fresh ?: old
+    }
+
+    private suspend fun fromService(id: String?): RoadMarks? {
+        val kept = id?.let { File(folder, "$it.json") }
+        val old = kept?.let { withContext(io) { read(it) } }
+        val fresh = old != null && wallClock() - kept.lastModified() < ANSWER_FRESH_MS
+        val asked = if (fresh) null else core.query()?.let { sources.ask(it) }
+        // An answer that cannot be read is not kept, and what was kept before stays in use.
+        val marks = asked?.let { core.take(it) }
+        if (marks != null && kept != null) withContext(io) { write(kept, asked) }
+        return marks ?: old?.let { core.take(it) }
+    }
+
+    private fun nameOf(tile: RoadTile) = "${tile.x}-${tile.y}.csv"
+
+    private fun read(file: File): ByteArray? =
+        try {
+            file.takeIf(File::isFile)?.readBytes()
+        } catch (e: IOException) {
+            Log.w(TAG, "What was kept of the roadside cannot be read", e)
+            null
+        }
+
+    private fun write(
+        file: File,
+        bytes: ByteArray,
+    ) {
+        try {
+            val parent = file.parentFile
+            if (parent != null && !parent.isDirectory && !parent.mkdirs()) throw IOException("no folder for the roadside")
+            file.writeBytes(bytes)
+        } catch (e: IOException) {
+            Log.w(TAG, "The roadside cannot be kept", e)
+        }
+    }
+
+    /** Drops the answers kept for routes gone from the library, and files long out of date. */
+    private suspend fun forget(open: String?) {
+        val keep =
+            state.value.saved
+                .map { it.id }
+                .toSet() + listOfNotNull(open)
+        val libraryRead = state.value.saved.isNotEmpty()
+        val now = wallClock()
+        withContext(io) {
+            // Nothing of a route goes before the library is read.
+            if (libraryRead) {
+                folder.listFiles()?.filter { it.isFile && it.name.removeSuffix(".json") !in keep }?.forEach { it.delete() }
+            }
+            val reading = inUse
+            File(folder, FILES).listFiles()?.filter { it.name !in reading && now - it.lastModified() > FILE_KEPT_MS }?.forEach {
+                it.delete()
+            }
+        }
+    }
+}

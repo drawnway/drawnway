@@ -81,6 +81,10 @@ class NavigationService : Service() {
 
             intent?.action == ACTION_RESUME -> session.resume()
 
+            intent?.action == ACTION_MUTE -> session.choose { it.copy(muted = true) }
+
+            intent?.action == ACTION_UNMUTE -> session.choose { it.copy(muted = false) }
+
             session.state.value.phase == Phase.Driving -> Unit
 
             // Every other start goes foreground first, as the system requires. With no route
@@ -92,9 +96,9 @@ class NavigationService : Service() {
     }
 
     private fun startNavigation() {
-        val language = session.state.value.preferences.language
-        val localeTags = language?.tag ?: deviceLocales.value
-        val notification = NavigationNotification(this, GuidanceNotice(R.string.waiting_for_gps), localeTags)
+        val preferences = session.state.value.preferences
+        val localeTags = preferences.language?.tag ?: deviceLocales.value
+        val notification = NavigationNotification(this, waitingNotice(preferences), localeTags)
         try {
             ServiceCompat.startForeground(
                 this,

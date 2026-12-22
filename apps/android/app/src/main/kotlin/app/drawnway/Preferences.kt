@@ -7,6 +7,8 @@ import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import app.drawnway.core.Point
+import app.drawnway.core.RouteOptions
+import app.drawnway.core.RouteStyle
 import java.util.Locale
 
 /** The shape of the marker that shows the vehicle on the map. */
@@ -162,6 +164,17 @@ enum class RouteOrder(
     Length(R.string.order_length),
 }
 
+/** The kind of road route the driver wants. */
+enum class RouteChoice(
+    @StringRes val label: Int,
+    val style: RouteStyle,
+) {
+    Comfortable(R.string.route_comfortable, RouteStyle.COMFORTABLE),
+    Fastest(R.string.route_fastest, RouteStyle.FASTEST),
+    Shortest(R.string.route_shortest, RouteStyle.SHORTEST),
+    FewerTurns(R.string.route_fewer_turns, RouteStyle.FEWER_TURNS),
+}
+
 /** The choices the user made in the menu. Together they are the profile kept on this device. */
 data class Preferences(
     /** Null follows the language of the device. */
@@ -178,18 +191,28 @@ data class Preferences(
     val profileName: String? = null,
     /** The voice of the speech engine the driver picked, by the engine's name for it. Null is the engine's own choice. */
     val voiceName: String? = null,
+    /** The recorded voice in use, by the id of its pack. Null is the voice of the speech engine. */
+    val voicePackId: String? = null,
     val theme: ThemeChoice = ThemeChoice.Daylight,
     val order: RouteOrder = RouteOrder.Newest,
     /** Fewer frames and a flat map while driving. The device's own battery saver does the same. */
     val saveBattery: Boolean = false,
-    /** Buildings drawn with their height on the map. Off unless asked for: it costs frames. */
-    val buildings: Boolean = false,
+    /** Buildings drawn with their height on the map, while it is tilted. */
+    val buildings: Boolean = true,
+    /** Blue and orange in place of green and red, for eyes that tell those two apart poorly. */
+    val clearColors: Boolean = false,
+    /** The map seen from straight above while driving, and not tilted toward the road ahead. */
+    val flatMap: Boolean = false,
     /** The speed to warn above, in km/h. Null gives no warning. */
     val speedAlertKph: Int? = null,
     /** Whether going over that speed also makes a sound. */
     val speedSound: Boolean = true,
     /** Whether the speed is shown while driving. */
     val speedometer: Boolean = true,
+    /** Whether the speed limit of the road is shown while driving. */
+    val roadLimits: Boolean = true,
+    /** Whether an estimate, by country and kind of road, is shown where the map has no limit. */
+    val roadLimitEstimates: Boolean = true,
     /** Whether the trip stays on screen over the lock screen. */
     val overLockScreen: Boolean = true,
     /** The next turn stays in a small window over other apps when the driver leaves this one. */
@@ -205,11 +228,39 @@ data class Preferences(
     val breakAfterMin: Int? = BREAKS_AFTER_MIN[1],
     /** A short vibration on leaving the route and on arriving. */
     val vibrate: Boolean = true,
+    /** Speed cameras and traffic lights beside the route are asked of the map service and drawn. */
+    val roadMarks: Boolean = true,
+    /** The driver is told of a speed camera ahead, where the law of the country allows it. */
+    val cameraAlerts: Boolean = true,
+    /** The same for cameras that watch a red light. */
+    val redLightAlerts: Boolean = true,
+    /** The same for stretches where the average speed is checked. */
+    val zoneAlerts: Boolean = true,
+    /** A picture of the roads at a junction that is easy to get wrong. */
+    val junctionView: Boolean = true,
+    /** Near the end of a road route, car parks there are offered. */
+    val offerParking: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
     /** North stays at the top of the map while driving, instead of the way ahead. */
     val northUp: Boolean = false,
     val zoom: MapZoom = MapZoom.Normal,
+    /** Which road route is asked for. */
+    val routeChoice: RouteChoice = RouteChoice.Comfortable,
+    val avoidHighways: Boolean = false,
+    val avoidTolls: Boolean = false,
+    /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
+    val plate: String? = null,
+    /** Whether a route is checked for places where the plate may not drive. */
+    val plateWarnings: Boolean = true,
+    /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
+    val largeVehicle: LargeVehicle = LargeVehicle(),
 ) {
+    /** What the core is told when a road route is asked for. */
+    val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, vehicle = largeVehicle.size)
+
+    /** The plate to check routes for. Null with none typed, or with the warning off. */
+    val watchedPlate: String? get() = plate.takeIf { plateWarnings }
+
     /** How the vehicle is drawn. */
     val look: VehicleLook get() = VehicleLook(shape, color, decoration)
 
@@ -316,6 +367,13 @@ class PreferenceStore(
     val termsAccepted: Int
         get() = store.getInt(KEY_TERMS_VERSION, 0)
 
+    /** The driver took responsibility for voice packs made by others. Not part of the profile. */
+    var voicePackTermsAccepted: Boolean
+        get() = store.getBoolean(KEY_VOICE_PACK_TERMS, false)
+        set(value) {
+            store.edit { putBoolean(KEY_VOICE_PACK_TERMS, value) }
+        }
+
     /** Records which terms were agreed to, and when. */
     fun acceptTerms(
         version: Int,
@@ -330,6 +388,11 @@ class PreferenceStore(
     var tourSeen: Boolean
         get() = store.getBoolean(KEY_TOUR_SEEN, false)
         set(value) = store.edit { putBoolean(KEY_TOUR_SEEN, value) }
+
+    /** Decides once, on the first start that knows of the tour, whether this install is owed one. */
+    fun settleTour(used: Boolean) {
+        if (!store.contains(KEY_TOUR_SEEN)) tourSeen = used
+    }
 
     fun write(preferences: Preferences) {
         val values = preferences.toValues()
@@ -378,6 +441,7 @@ class PreferenceStore(
     private companion object {
         const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
+        const val KEY_VOICE_PACK_TERMS = "voice_pack_terms"
         const val KEY_TERMS_VERSION = "terms_version"
         const val KEY_TERMS_AT = "terms_accepted_at"
         const val KEY_TOUR_SEEN = "tour_seen"

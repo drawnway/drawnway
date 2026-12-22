@@ -23,6 +23,15 @@
 
 No rerouting through side streets the app thinks are faster: the line you drew is the route.
 
+<p align="center">
+  <img src="docs/assets/screens/route.png" alt="A route with three numbered stops and the speed cameras along it" width="24%">
+  <img src="docs/assets/screens/drive.png" alt="Driving in 3D: the next stop, the speed, the limit of the road and the arrival time" width="24%">
+  <img src="docs/assets/screens/check.png" alt="A drawn route checked against the map, with each problem and a button to fix it" width="24%">
+  <img src="docs/assets/screens/menu.png" alt="The menu, with the choices in groups" width="24%">
+</p>
+
+Free and open source. No ads, no selling of user data, no account.
+
 ## Why
 
 Navigation apps decide the route for you. Draw your own in Google My Maps, or record a track,
@@ -30,80 +39,95 @@ and they will still pull you onto the streets they prefer. Drawnway does the opp
 your line as the route, speaks the turns along it, and when you leave it, guides you back to it
 instead of computing a new one.
 
-What Drawnway will do:
+It also finds the way for you when you bring no line, and there the comfortable route comes
+before the shortest one.
 
-- Import a route drawn in Google My Maps (KML, KMZ) or a GPX, TCX, GeoJSON or TomTom ITN file,
-  and keep it in the app's route library.
-- Navigate it with voice, following the drawn line exactly.
-- Guide you back to the line when you leave it, instead of computing a new route.
-- Keep a short library of saved routes you can start in one tap.
-- Work in any country and in your language: English, Brazilian Portuguese, Spanish and
-  Simplified Chinese ship together.
+## What other apps do not do
 
-Free and open source. No ads, no selling of user data, no account needed.
+- **Follows your line exactly.** Import a route drawn in Google My Maps (KML, KMZ) or a GPX,
+  TCX, GeoJSON or TomTom ITN file. Off the line, the app shows how far it is and leads you back.
+- **Checks a drawn route against the map.** A stretch with no road, or the wrong way down a
+  one-way street, is listed with its place. Fix one, fix all, or keep it as drawn.
+- **Routes for comfort.** Route styles prefer wide roads and crossings with traffic lights.
+  The shortest way is one of the choices, not the only one.
+- **Stops in the order that makes the shortest trip.** Up to eight stops, numbered on the map,
+  moved by hand or put in the best order in one tap. A stop can be left out on the way.
+- **Avoid one road.** Press the route where you do not want to go and the way is found again
+  around it.
+- **Fits the vehicle.** A van, a motorhome or a truck gives its height, width, length and
+  weight, and the route keeps clear of what it does not fit.
+- **Works with no network.** Keep the map around a route or of the area on screen. A route
+  opened once is followed again offline.
+- **Your voice.** Voice packs made by anyone, with no code inside, and a recorder for your own.
+- **Nothing leaves the phone unasked.** A privacy page says where each kind of data goes.
+
+## Features
+
+**Driving.** Voice guidance in stages, a turn banner, a 3D or 2D map, a close view of a hard
+junction, speed and the limit of the road (signed, or estimated for the country and marked so),
+a warning speed you choose, speed camera alerts, arrival time, pause and continue, guidance
+with the screen off and in the notification, a demo drive.
+
+**Routes.** A library with a drawing of each line, search, sort, rename, reverse, share as the
+file kept or as GPX, open from another app. Other routes to choose from. Places along the way
+(fuel, charging, food, parking) and parking near the destination. Sample routes between
+landmarks of eight cities in [`docs/samples`](docs/samples).
+
+**Places.** Search by name or address. Coordinates typed as decimal degrees, as degrees, minutes
+and seconds, as a plus code or as a map link, from a `geo:` link, or pressed on the map.
+
+**Your car.** A vehicle on the map in several shapes and colors. If you run your own
+[Traccar](https://www.traccar.org) server, the app shows where the car is and takes you there.
+
+**Yours to set.** Every feature has its switch, in one menu in groups. English, Brazilian
+Portuguese, Spanish and Simplified Chinese ship together. Choices and routes go into one backup
+file. A tour of six screens on the first start, shown again from the menu.
 
 ## Status
 
-Early development, no app release yet. The navigation core is written in Rust, and everything
-in it runs and is tested without a phone:
+Early development, no app release yet: build it from source (see [Build](#build)). In progress:
+rules for license plate restrictions by city, red light and average speed data, wider coverage
+of the color-blind option. Not there yet: routing and search with no network, live traffic,
+iPhone.
 
-| Crate | What it does today |
+Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
+welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
+
+## Technology
+
+- **A pure Rust core.** It does no I/O, reads no clock and starts no threads. The platform
+  feeds it positions and answers, and it returns what happened and what to do next. The same
+  drive replayed twice gives the same result, on a phone or in a test. An iPhone app can sit on
+  the same core.
+- **A thin shell.** The Android app (Kotlin, Jetpack Compose) draws the screens and does the
+  I/O the core asks for.
+- **Mature open engines.** [MapLibre](https://maplibre.org) renders the map.
+  [Valhalla](https://github.com/valhalla/valhalla) computes routes when you do not bring one.
+  Map data is [OpenStreetMap](https://www.openstreetmap.org).
+- **Free public services, used politely.** Map tiles from [OpenFreeMap](https://openfreemap.org),
+  routes from the [FOSSGIS](https://www.fossgis.de) Valhalla server, search from
+  [Photon](https://photon.komoot.io), places from Overpass. Requests are made only when you ask,
+  at the pace each server allows, with a spare server when one is down.
+- **Text is data.** Every sentence lives in a translation file, so a new language needs no
+  code change. Camera positions come from
+  [`drawnway/roadside-data`](https://github.com/drawnway/roadside-data), in a
+  [documented format](docs/roadside-data-format.md).
+
+| Crate | What it does |
 |---|---|
-| [`dw-geo`](core/crates/dw-geo) | Validated coordinates, units, lines with projection and slicing, a spatial index, map tile counts for an area, day or night from the sun |
-| [`dw-route`](core/crates/dw-route) | Route model, readers for untrusted route files (GPX, KML, KMZ, TCX, GeoJSON, ITN), turns inferred from the shape of a line |
+| [`dw-geo`](core/crates/dw-geo) | Validated coordinates, units, lines with projection and slicing, a spatial index, map tile counts, day or night from the sun |
+| [`dw-route`](core/crates/dw-route) | Route model, readers for untrusted route files, turns inferred from the shape of a line, requests to and answers from the route service |
 | [`dw-nav`](core/crates/dw-nav) | Finds the position on the route, announces maneuvers in stages, detects off route, wrong way and arrival |
 | [`dw-voice`](core/crates/dw-voice) | Turns a maneuver into a spoken sentence in four languages, from [Fluent](https://projectfluent.org) files |
 | [`dw-app`](core/crates/dw-app) | The app as one pure function: inputs in, events and effects out, with the speech queue |
 | [`dw-ffi`](core/crates/dw-ffi) | The one interface the apps call, exported to Kotlin with [UniFFI](https://mozilla.github.io/uniffi-rs/) |
 
-The Android app in [`apps/android`](apps/android) is a first, minimal shell around that core:
-it shows the map, opens a route file, draws the route, follows it with the device GPS and speaks
-the prompts with the system voice. Guidance continues with the screen off. If you allow
-notifications, the next turn appears there with a button to stop navigation.
-While driving, the panel shows your speed, the arrival time and the time and distance left. A
-speed you choose turns the speed red and sounds a warning. The app says when the GPS signal is
-gone, and shows the distance, the time and the average and top speed on arrival. A trip the app
-was closed under is offered again.
-A trip can be paused and continued, from the panel or from the notification. Tapping the turn
-banner says the instruction again. Off the route, the banner shows how far away the line is, and
-the phone vibrates. Ending a trip asks once, and the expected arrival time can be sent to
-another app. A demo drive lets a route drive itself, to try the app with no trip to make.
-A side menu holds every choice: how much the voice says, how loud, and, on Android 9 or later,
-where it plays (the car over Bluetooth or the phone speaker), the speed warning and how far over
-the speed it starts, kilometers or miles, the language, light or dark (by the sun where you
-are, by default), north at the top, how
-close the map sits, a battery saver, and the vehicle shown on the map (car, SUV, motorcycle or
-arrow, in six colors). It also lists the trips driven, kept on the device only.
-Saved routes show a small drawing of their line and can be searched by name, sorted, renamed,
-driven in reverse, shared as the file kept or as GPX, and opened from another app. The choices
-and the routes can be saved to one backup file and restored.
-The map can be kept on the device: the area on screen, or the surroundings of the route that is
-open, one part per tap. A kept area draws with no network. Downloads follow the limits of the
-public map server (see [Map](#map)).
-A place with no address can be found by its coordinates: typed or pasted as decimal degrees,
-as degrees, minutes and seconds, as a plus code, or as a link from a map site, opened from a
-`geo:` link, shared as text from another app, or pressed on the map. The text is read on the
-device. A place can be saved with a name, copied, shared, handed to another app, and have the
-map around it kept for when there is no network. Saved places go into the backup.
-The first start asks you to agree to short safety terms, then shows a tour of two screens that
-the menu can show again. A privacy page in the menu says where each kind of data goes.
+## Community
 
-Not there yet: guidance to a place, address search, calculated routes, and offline search and
-routing.
-
-Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
-welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
-
-## How it is built
-
-- **A pure core.** The core does no I/O, reads no clock and starts no threads. The platform
-  feeds it positions and answers, and it returns what happened and what to do next. The same
-  drive replayed twice gives the same result, on a phone or in a test.
-- **A thin shell.** The Android app (Kotlin, Jetpack Compose) draws the screens and does the
-  I/O the core asks for. [MapLibre](https://maplibre.org) renders the map and
-  [Valhalla](https://github.com/valhalla/valhalla) computes routes when you do not bring one.
-- **Text is data.** Every sentence lives in a translation file, so a new language needs no
-  code change.
+Drawnway is built in the open and wants help: a translation, a voice pack
+([how](docs/voice-packs.md)), camera data for your country, a default speed limit that is wrong
+([table](docs/default-speed-limits.md)), a bug, a feature. AI-assisted contributions are
+welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build
 
@@ -153,9 +177,8 @@ connection, is outside that count. If you point the app at another server, check
 
 ## Contributing
 
-Contributions are welcome, including AI-assisted ones. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Report
-security issues privately, as described in [SECURITY.md](SECURITY.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
@@ -164,16 +187,13 @@ security issues privately, as described in [SECURITY.md](SECURITY.md).
 | Source code in this repository | [Apache-2.0](LICENSE) |
 | Logo and artwork in `docs/assets` | Apache-2.0, see the note below |
 | Map data | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL |
+| Default speed limits table (`core/crates/dw-route/data/default-limits.csv`) | Values from the OpenStreetMap wiki, [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), see [the note](docs/default-speed-limits.md) |
 | Driving map styles | [Apache License 2.0](LICENSE) |
 | Map tiles | [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org) |
 
 The name Drawnway and its logo identify this project. Forks are welcome under the license;
 please use a different name and logo for a modified app you distribute.
 
-## History and credits
+## Credits
 
-The first Drawnway app was a hard fork of [OsmAnd](https://github.com/osmandapp/OsmAnd). It is
-archived, read-only, at
-[drawnway/drawnway-android](https://github.com/drawnway/drawnway-android), and none of its code
-is used here. [PROJECT.md](PROJECT.md) keeps the plan and audit of that first app. See
-[AUTHORS.md](AUTHORS.md) for credits.
+Drawnway is written from scratch. See [AUTHORS.md](AUTHORS.md) for credits.

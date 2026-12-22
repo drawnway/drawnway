@@ -66,19 +66,23 @@ impl Catalog {
     fn render_in(&self, prompt: &Prompt, locale: Locale) -> Result<String, VoiceError> {
         match prompt {
             Prompt::Status(status) => self.message(locale, status_key(*status), None),
+            Prompt::AverageZone { limit } => {
+                let mut args = FluentArgs::new();
+                args.set("limit", limit.to_string());
+                self.message(locale, "average-zone-limit", Some(&args))
+            }
+            Prompt::Camera { distance } => {
+                let mut args = FluentArgs::new();
+                args.set("distance", self.distance(locale, *distance)?);
+                self.message(locale, "camera-ahead", Some(&args))
+            }
             Prompt::Place {
                 distance,
                 whereabouts,
             } => {
                 let mut args = FluentArgs::new();
                 args.set("distance", self.distance(locale, *distance)?);
-                let key = match whereabouts {
-                    Whereabouts::Ahead => "place-ahead",
-                    Whereabouts::Right => "place-right",
-                    Whereabouts::Behind => "place-behind",
-                    Whereabouts::Left => "place-left",
-                };
-                self.message(locale, key, Some(&args))
+                self.message(locale, place_key(*whereabouts), Some(&args))
             }
             Prompt::Maneuver {
                 action,
@@ -104,33 +108,35 @@ impl Catalog {
         }
     }
 
-    fn action(&self, locale: Locale, action: Action) -> Result<String, VoiceError> {
-        let key = match action {
-            Action::Continue => "action-continue",
-            Action::UTurn => "action-u-turn",
-            Action::SharpLeft => "action-sharp-left",
-            Action::Left => "action-left",
-            Action::SlightLeft => "action-slight-left",
-            Action::SlightRight => "action-slight-right",
-            Action::Right => "action-right",
-            Action::SharpRight => "action-sharp-right",
-            Action::KeepLeft => "action-keep-left",
-            Action::KeepRight => "action-keep-right",
-            Action::Merge => "action-merge",
-            Action::TakeRamp => "action-take-ramp",
-            Action::TakeExit => "action-take-exit",
-            Action::EnterRoundabout => "action-enter-roundabout",
-            Action::Arrive => "action-arrive",
-            Action::Roundabout { exit } => {
-                let mut args = FluentArgs::new();
-                args.set("exit", FluentValue::from(exit));
-                return self.message(locale, "action-roundabout", Some(&args));
-            }
-        };
-        self.message(locale, key, None)
+    pub(crate) fn action(&self, locale: Locale, action: Action) -> Result<String, VoiceError> {
+        if let Action::Roundabout { exit } = action {
+            let mut args = FluentArgs::new();
+            args.set("exit", FluentValue::from(exit));
+            return self.message(locale, action_key(action), Some(&args));
+        }
+        self.message(locale, action_key(action), None)
     }
 
-    fn distance(&self, locale: Locale, distance: SpokenDistance) -> Result<String, VoiceError> {
+    /// A message of one language, with no English in its place when it fails: a sentence
+    /// built from clips must not mix languages.
+    pub(crate) fn text(
+        &self,
+        locale: Locale,
+        key: &str,
+        args: Option<&FluentArgs<'_>>,
+    ) -> Option<String> {
+        let bundle = self.bundle(locale);
+        let pattern = bundle.get_message(key)?.value()?;
+        let mut errors = Vec::new();
+        let text = bundle.format_pattern(pattern, args, &mut errors);
+        errors.is_empty().then(|| text.into_owned())
+    }
+
+    pub(crate) fn distance(
+        &self,
+        locale: Locale,
+        distance: SpokenDistance,
+    ) -> Result<String, VoiceError> {
         let mut args = FluentArgs::new();
         let key = match distance {
             SpokenDistance::Meters(meters) => {
@@ -171,22 +177,11 @@ impl Catalog {
         key: &'static str,
         args: Option<&FluentArgs<'_>>,
     ) -> Result<String, VoiceError> {
-        let failed = || VoiceError::Message {
-            key,
-            locale: locale.tag(),
-        };
-        let bundle = self.bundle(locale);
-        let pattern = bundle
-            .get_message(key)
-            .and_then(|message| message.value())
-            .ok_or_else(failed)?;
-        let mut errors = Vec::new();
-        let text = bundle.format_pattern(pattern, args, &mut errors);
-        if errors.is_empty() {
-            Ok(text.into_owned())
-        } else {
-            Err(failed())
-        }
+        self.text(locale, key, args)
+            .ok_or_else(|| VoiceError::Message {
+                key,
+                locale: locale.tag(),
+            })
     }
 }
 
@@ -211,15 +206,50 @@ fn bundle(locale: Locale, source: &'static str) -> Result<Bundle, VoiceError> {
     Ok(bundle)
 }
 
-fn status_key(status: Status) -> &'static str {
+pub(crate) fn action_key(action: Action) -> &'static str {
+    match action {
+        Action::Continue => "action-continue",
+        Action::UTurn => "action-u-turn",
+        Action::SharpLeft => "action-sharp-left",
+        Action::Left => "action-left",
+        Action::SlightLeft => "action-slight-left",
+        Action::SlightRight => "action-slight-right",
+        Action::Right => "action-right",
+        Action::SharpRight => "action-sharp-right",
+        Action::KeepLeft => "action-keep-left",
+        Action::KeepRight => "action-keep-right",
+        Action::Merge => "action-merge",
+        Action::TakeRamp => "action-take-ramp",
+        Action::TakeExit => "action-take-exit",
+        Action::EnterRoundabout => "action-enter-roundabout",
+        Action::Arrive => "action-arrive",
+        Action::Roundabout { .. } => "action-roundabout",
+    }
+}
+
+pub(crate) fn place_key(whereabouts: Whereabouts) -> &'static str {
+    match whereabouts {
+        Whereabouts::Ahead => "place-ahead",
+        Whereabouts::Right => "place-right",
+        Whereabouts::Behind => "place-behind",
+        Whereabouts::Left => "place-left",
+    }
+}
+
+pub(crate) fn status_key(status: Status) -> &'static str {
     match status {
         Status::Arrived => "status-arrived",
+        Status::StopReached => "status-arrived-stop",
         Status::OffRoute => "status-off-route",
         Status::BackOnRoute => "status-back-on-route",
         Status::WrongWay => "status-wrong-way",
         Status::NoRoadKnown => "status-no-road-known",
         Status::MovingAway => "status-moving-away",
         Status::TakeBreak => "status-take-break",
+        Status::DangerZone => "status-danger-zone",
+        Status::RedLight => "status-red-light",
+        Status::AverageZone => "status-average-zone",
+        Status::AverageZoneEnd => "status-average-zone-end",
     }
 }
 
@@ -231,7 +261,7 @@ fn spoken_name(name: &str) -> String {
         .collect()
 }
 
-fn capitalized(text: &str) -> String {
+pub(crate) fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
@@ -316,17 +346,24 @@ mod tests {
         ];
         let mut prompts: Vec<Prompt> = [
             Status::Arrived,
+            Status::StopReached,
             Status::OffRoute,
             Status::BackOnRoute,
             Status::WrongWay,
             Status::NoRoadKnown,
             Status::MovingAway,
             Status::TakeBreak,
+            Status::DangerZone,
+            Status::RedLight,
+            Status::AverageZone,
+            Status::AverageZoneEnd,
         ]
         .into_iter()
         .map(Prompt::Status)
         .collect();
+        prompts.push(Prompt::AverageZone { limit: 80 });
         for distance in distances.into_iter().flatten() {
+            prompts.push(Prompt::Camera { distance });
             for whereabouts in [
                 Whereabouts::Ahead,
                 Whereabouts::Right,

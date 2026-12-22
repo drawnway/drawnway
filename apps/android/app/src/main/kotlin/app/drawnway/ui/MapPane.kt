@@ -51,6 +51,7 @@ import app.drawnway.VehicleLook
 import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
+import app.drawnway.core.RoadMarks
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -114,6 +115,10 @@ fun MapPane(
     places: List<Point> = emptyList(),
     /** A place to bring into view, and what a long press on the map does. */
     place: PlaceTarget = PlaceTarget(),
+    /** The speed cameras and traffic lights beside the route. */
+    marks: RoadMarks? = null,
+    /** Where the picture of a hard junction ahead is written. Null when none is wanted. */
+    junction: JunctionState? = null,
     /** Draw less to use less battery: fewer frames and a flat map. */
     saving: Boolean = false,
     follow: FollowChoice = FollowChoice(),
@@ -153,8 +158,9 @@ fun MapPane(
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     ReportArea(map, sizePx, onArea)
     Route(style, drive, line, along, computeDispatcher)
-    Places(map, style, places, place, drive)
-    Buildings(style, drive, follow.buildings, saving)
+    JunctionQuery(style, drive, line to along, junction, computeDispatcher)
+    Places(map, style, Marked(places, marks), place, drive)
+    Buildings(style, drive, follow.buildings && !follow.flat, saving)
 
     // Following starts with the first position, so the route stays framed until then. Reading
     // the flow through a derived state recomposes only when the answer changes, not every fix.
@@ -169,13 +175,11 @@ fun MapPane(
     val focusPadding = (2 * vehicleCenterPx - sizePx.height).toInt().coerceAtLeast(0)
 
     // While following, a pan or turn by hand would slide the map from under the vehicle.
-    LaunchedEffect(map, following) {
-        map?.uiSettings?.setAllGesturesEnabled(!following)
-    }
+    LaunchedEffect(map, following) { map?.uiSettings?.setAllGesturesEnabled(!following) }
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
-    FollowCamera(map.takeIf { style != null }, drive, focusPadding, saving || follow.northUp, follow)
+    FollowCamera(map.takeIf { style != null }, drive, focusPadding, saving || follow.northUp || follow.flat, follow)
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -184,7 +188,7 @@ fun MapPane(
         if (following) {
             // With north at the top the map does not turn, so the vehicle does. Read where it is
             // drawn, so a new position turns the picture without building the screen again.
-            val heading = remember(drive) { drive.map { it?.bearingDeg?.toFloat() ?: 0f } }.collectAsStateWithLifecycle(0f)
+            val heading = remember(drive) { drive.map { headingOf(it) } }.collectAsStateWithLifecycle(0f)
             rememberVehicleBitmap(look, vehiclePx)?.let { picture ->
                 Image(
                     bitmap = picture,
@@ -324,6 +328,8 @@ data class FollowChoice(
     val closer: Double = 0.0,
     /** Buildings drawn with their height, where the map knows it. */
     val buildings: Boolean = false,
+    /** Seen from straight above, with nothing raised. */
+    val flat: Boolean = false,
 )
 
 /**
@@ -342,23 +348,29 @@ private fun FollowCamera(
     LaunchedEffect(map, drive, focusPadding, flat, choice) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
-        var shown: Point? = null
+        var seen: Point? = null
+        var aimed: CameraAim? = null
         drive.filterNotNull().collect { state ->
-            // The state also changes with no new position, when the signal is lost. That is
-            // not a fix: it moves nothing and must not shorten the glide to the next one.
-            if (state.position == shown) return@collect
-            shown = state.position
+            // The state also changes in ways that move nothing, as a new time left.
+            val aim = cameraAim(state)
+            if (aim == aimed) return@collect
+            aimed = aim
             val view = followView(state.speedKph, flat, choice.closer)
             val nowMs = SystemClock.elapsedRealtime()
             val glide = glideMillis(nowMs - lastFixMs)
-            lastFixMs = nowMs
+            // A move with no new position, as a pause, is not a fix: it must not shorten the
+            // glide to the next one.
+            if (state.position != seen) {
+                seen = state.position
+                lastFixMs = nowMs
+            }
             val camera =
                 CameraPosition
                     .Builder()
-                    .target(LatLng(state.position.lat, state.position.lng))
+                    .target(LatLng(aim.lat, aim.lng))
                     .zoom(view.zoom)
                     .tilt(view.tilt)
-                    .bearing(if (choice.northUp) 0.0 else state.bearingDeg)
+                    .bearing(if (choice.northUp) 0.0 else aim.bearingDeg)
                     .padding(0.0, focusPadding.toDouble(), 0.0, 0.0)
                     .build()
             // Constant speed over the time between two positions: the map glides instead of
@@ -368,6 +380,12 @@ private fun FollowCamera(
     }
 }
 
+/** The points drawn on the map that are not the route: its named places and what stands beside it. */
+private class Marked(
+    val places: List<Point>,
+    val beside: RoadMarks?,
+)
+
 /**
  * The named places of the file, or the one place being looked at. There are few of them, so
  * they are written where they are read.
@@ -376,12 +394,18 @@ private fun FollowCamera(
 private fun Places(
     map: MapLibreMap?,
     style: Style?,
-    places: List<Point>,
+    marked: Marked,
     target: PlaceTarget,
     drive: StateFlow<DriveState?>,
 ) {
     PlaceOnMap(map, style, target)
     ToPlaceLine(style, drive, target.toward)
+    RoadMarksLayer(style, marked.beside)
+    OtherRoutes(style, target.others)
+    NearbyLayer(style, LocalNearbyPlaces.current)
+    StopNumbersLayer(style, LocalStops.current)
+    AvoidedMarksLayer(style, LocalAvoided.current)
+    val places = marked.places
     LaunchedEffect(style, places) {
         val loaded = style ?: return@LaunchedEffect
         val features = places.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }

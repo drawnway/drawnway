@@ -8,6 +8,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.nav.VoiceOption
@@ -21,8 +22,8 @@ private const val ENGINE_WAIT_MS = 1_500L
 
 /**
  * Which voice of the speech engine reads the prompts, among those it has for the language
- * spoken. The engine names its voices with codes, so they are numbered here, and picking one
- * says a line in it. Nothing is shown when the engine has a single voice.
+ * spoken, and the recorded voices. The engine names its voices with codes, so they are
+ * numbered here, and picking one says a line in it.
  */
 @Composable
 internal fun VoicePicker(
@@ -39,22 +40,38 @@ internal fun VoicePicker(
             tries++
         }
     }
-    if (voices.size < 2) return
+    val recorded by actions.voicePacks.packs.state
+        .collectAsStateWithLifecycle()
     val sample = stringResource(R.string.voice_sample)
     val pick = { name: String? ->
-        actions.change { it.copy(voiceName = name) }
+        actions.change { it.copy(voiceName = name, voicePackId = null) }
         actions.sampleVoice(sample)
     }
-    val chosen = preferences.voiceName?.takeIf { name -> voices.any { it.name == name } }
-    GroupTitle(stringResource(R.string.voice_choice))
-    Column(Modifier.selectableGroup()) {
-        Choice(stringResource(R.string.language_system), chosen == null) { pick(null) }
-        val names = voiceNames(voices, stringArrayResource(R.array.voice_names_low), stringArrayResource(R.array.voice_names_high))
-        voices.forEachIndexed { index, voice ->
-            val label = if (voice.installed) R.string.voice_named else R.string.voice_named_download
-            Choice(stringResource(label, names[index]), chosen == voice.name) { pick(voice.name) }
+    // With a single voice there is nothing to choose between, until a recorded one is there.
+    if (voices.size > 1 || recorded.packs.isNotEmpty()) {
+        val engine = if (voices.size > 1) voices else emptyList()
+        val active = recorded.packs.firstOrNull { it.id == preferences.voicePackId }
+        val chosen = preferences.voiceName?.takeIf { name -> engine.any { it.name == name } }
+        GroupTitle(stringResource(R.string.voice_choice))
+        Column(Modifier.selectableGroup()) {
+            Choice(stringResource(R.string.language_system), active == null && chosen == null) { pick(null) }
+            val names = voiceNames(engine, stringArrayResource(R.array.voice_names_low), stringArrayResource(R.array.voice_names_high))
+            engine.forEachIndexed { index, voice ->
+                val label = if (voice.installed) R.string.voice_named else R.string.voice_named_download
+                Choice(stringResource(label, names[index]), active == null && chosen == voice.name) { pick(voice.name) }
+            }
+            recorded.packs.forEach { pack ->
+                VoicePackRow(
+                    pack = pack,
+                    selected = pack === active,
+                    actions = actions.voicePacks,
+                    onPick = { actions.change { it.copy(voicePackId = pack.id) } },
+                    onRemove = { if (pack === active) actions.change { it.copy(voicePackId = null) } },
+                )
+            }
         }
     }
+    VoicePackTools(actions.voicePacks, recorded)
 }
 
 /**

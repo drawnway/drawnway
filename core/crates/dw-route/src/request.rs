@@ -1,0 +1,360 @@
+//! What the route service is asked for a road route, in the words of Valhalla.
+//!
+//! The options are those of its `auto` costing, and of its `truck` costing for a large
+//! vehicle: <https://valhalla.github.io/valhalla/api/route/api-reference/>
+
+use std::ops::RangeInclusive;
+
+use dw_geo::LatLng;
+
+use crate::road::{MAX_ROAD_CHOICES, MAX_STOPS};
+
+/// Seconds a turn onto another road costs when fewer turns are wanted. The service charges 5.
+const FEWER_TURNS_PENALTY_S: u32 = 60;
+
+/// The most places a road route is asked to stay away from. The public service takes 50.
+pub const MAX_AVOIDED: usize = 10;
+
+/// Which road route to ask for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RouteStyle {
+    /// The route of the service as it comes, with nothing changed.
+    #[default]
+    Comfortable,
+    /// Highways are favoured.
+    Fastest,
+    /// The least distance. The service then weighs nothing else, so avoiding has no effect.
+    Shortest,
+    /// A longer way is taken over leaving the road.
+    FewerTurns,
+}
+
+/// The size of a large vehicle: a van, a motorhome or a truck.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VehicleSize {
+    height_m: f64,
+    width_m: f64,
+    length_m: f64,
+    weight_t: f64,
+}
+
+const HEIGHT_M: RangeInclusive<f64> = 1.5..=5.0;
+const WIDTH_M: RangeInclusive<f64> = 1.5..=3.0;
+const LENGTH_M: RangeInclusive<f64> = 3.0..=25.0;
+const WEIGHT_T: RangeInclusive<f64> = 1.0..=60.0;
+/// Up to this weight most countries license and sign a vehicle as a car.
+const LIGHT_UP_TO_T: f64 = 3.5;
+
+impl VehicleSize {
+    /// `None` when any of the four is outside what a road vehicle can be. Metres and metric
+    /// tons.
+    #[must_use]
+    pub fn new(height_m: f64, width_m: f64, length_m: f64, weight_t: f64) -> Option<Self> {
+        let valid = HEIGHT_M.contains(&height_m)
+            && WIDTH_M.contains(&width_m)
+            && LENGTH_M.contains(&length_m)
+            && WEIGHT_T.contains(&weight_t);
+        valid.then_some(Self {
+            height_m,
+            width_m,
+            length_m,
+            weight_t,
+        })
+    }
+
+    /// The costing model and its members. A van or a motorhome up to [`LIGHT_UP_TO_T`] is a
+    /// car that is tall and wide: as a truck it would be kept off every road closed to goods
+    /// vehicles, which it may use.
+    fn costing(self) -> (&'static str, Vec<String>) {
+        let mut members = vec![
+            format!(r#""height":{:.2}"#, self.height_m),
+            format!(r#""width":{:.2}"#, self.width_m),
+        ];
+        if self.weight_t <= LIGHT_UP_TO_T {
+            return ("auto", members);
+        }
+        members.push(format!(r#""length":{:.2}"#, self.length_m));
+        members.push(format!(r#""weight":{:.2}"#, self.weight_t));
+        ("truck", members)
+    }
+}
+
+/// The choices of the driver for a road route.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RouteOptions {
+    pub style: RouteStyle,
+    pub avoid_highways: bool,
+    pub avoid_tolls: bool,
+    /// Set for a large vehicle, which is then kept off roads it does not fit.
+    pub vehicle: Option<VehicleSize>,
+}
+
+impl RouteOptions {
+    /// The members of the costing options, none when the service is left to its own.
+    fn costing(self) -> Vec<String> {
+        let mut costing = Vec::new();
+        match self.style {
+            RouteStyle::Shortest => return vec![r#""shortest":true"#.to_owned()],
+            RouteStyle::FewerTurns => {
+                costing.push(format!(r#""maneuver_penalty":{FEWER_TURNS_PENALTY_S}"#));
+            }
+            RouteStyle::Comfortable | RouteStyle::Fastest => {}
+        }
+        if self.avoid_highways {
+            costing.push(r#""use_highways":0.0"#.to_owned());
+        } else if self.style == RouteStyle::Fastest {
+            costing.push(r#""use_highways":1.0"#.to_owned());
+        }
+        if self.avoid_tolls {
+            costing.push(r#""use_tolls":0.0"#.to_owned());
+        }
+        costing
+    }
+}
+
+/// The body of a route request: a vehicle from one point to another through `stops` in order,
+/// nothing spoken. With no stops other routes are asked for too, which the service does not
+/// give for a route with stops. No more than [`MAX_STOPS`] stops are asked for. The road
+/// nearest each of the `avoided` points is left out, up to [`MAX_AVOIDED`] of them.
+#[must_use]
+pub fn road_route_request(
+    from: LatLng,
+    stops: &[LatLng],
+    to: LatLng,
+    options: RouteOptions,
+    avoided: &[LatLng],
+) -> String {
+    let kind = if stops.is_empty() {
+        ""
+    } else {
+        r#","type":"break""#
+    };
+    let locations: Vec<String> = std::iter::once(&from)
+        .chain(stops.iter().take(MAX_STOPS))
+        .chain(std::iter::once(&to))
+        .map(|point| {
+            format!(
+                r#"{{"lat":{:.6},"lon":{:.6}{kind}}}"#,
+                point.lat(),
+                point.lng()
+            )
+        })
+        .collect();
+    let alternates = if stops.is_empty() {
+        format!(r#","alternates":{}"#, MAX_ROAD_CHOICES - 1)
+    } else {
+        String::new()
+    };
+    let mut costing = options.costing();
+    let model = match options.vehicle {
+        Some(vehicle) => {
+            let (model, members) = vehicle.costing();
+            costing.extend(members);
+            model
+        }
+        None => "auto",
+    };
+    let costing_options = if costing.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#","costing_options":{{"{model}":{{{}}}}}"#,
+            costing.join(",")
+        )
+    };
+    let excluded: Vec<String> = avoided
+        .iter()
+        .take(MAX_AVOIDED)
+        .map(|point| format!(r#"{{"lat":{:.6},"lon":{:.6}}}"#, point.lat(), point.lng()))
+        .collect();
+    let exclude_locations = if excluded.is_empty() {
+        String::new()
+    } else {
+        format!(r#","exclude_locations":[{}]"#, excluded.join(","))
+    };
+    format!(
+        r#"{{"locations":[{}],"costing":"{model}","directions_type":"none","units":"kilometers"{alternates}{costing_options}{exclude_locations}}}"#,
+        locations.join(","),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"none","units":"kilometers","alternates":2}"#;
+
+    fn request(style: RouteStyle, avoid_highways: bool, avoid_tolls: bool) -> String {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(48.858_37, 2.294_481).unwrap();
+        let options = RouteOptions {
+            style,
+            avoid_highways,
+            avoid_tolls,
+            vehicle: None,
+        };
+        road_route_request(from, &[], to, options, &[])
+    }
+
+    fn large(style: RouteStyle, vehicle: Option<VehicleSize>) -> String {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(48.858_37, 2.294_481).unwrap();
+        let options = RouteOptions {
+            style,
+            vehicle,
+            ..RouteOptions::default()
+        };
+        road_route_request(from, &[], to, options, &[])
+    }
+
+    fn with_truck(members: &str) -> String {
+        let plain = PLAIN.replace(r#""costing":"auto""#, r#""costing":"truck""#);
+        let open = plain.strip_suffix('}').unwrap();
+        format!(r#"{open},"costing_options":{{"truck":{{{members}}}}}}}"#)
+    }
+
+    #[test]
+    fn a_large_vehicle_is_asked_for_as_a_truck_of_its_size() {
+        let size = VehicleSize::new(3.2, 2.3, 7.0, 7.5);
+        let sizes = r#""height":3.20,"width":2.30,"length":7.00,"weight":7.50"#;
+        assert_eq!(large(RouteStyle::Comfortable, size), with_truck(sizes));
+        assert_eq!(
+            large(RouteStyle::Shortest, size),
+            with_truck(&format!(r#""shortest":true,{sizes}"#))
+        );
+        assert_eq!(large(RouteStyle::Comfortable, None), PLAIN);
+    }
+
+    #[test]
+    fn a_light_van_is_a_tall_wide_car_and_not_a_truck() {
+        let van = VehicleSize::new(3.2, 2.3, 7.0, 3.5);
+        assert_eq!(
+            large(RouteStyle::Comfortable, van),
+            with_costing(r#""height":3.20,"width":2.30"#)
+        );
+    }
+
+    #[test]
+    fn a_size_no_vehicle_has_is_not_taken() {
+        assert!(VehicleSize::new(1.5, 1.5, 3.0, 1.0).is_some());
+        assert!(VehicleSize::new(5.0, 3.0, 25.0, 60.0).is_some());
+        for (height, width, length, weight) in [
+            (1.4, 2.0, 6.0, 3.0),
+            (3.0, 3.1, 6.0, 3.0),
+            (3.0, 2.0, 25.5, 3.0),
+            (3.0, 2.0, 6.0, 0.0),
+            (f64::NAN, 2.0, 6.0, 3.0),
+            (3.0, 2.0, 6.0, f64::INFINITY),
+        ] {
+            assert_eq!(VehicleSize::new(height, width, length, weight), None);
+        }
+    }
+
+    fn with_costing(members: &str) -> String {
+        let open = PLAIN.strip_suffix('}').unwrap();
+        format!(r#"{open},"costing_options":{{"auto":{{{members}}}}}}}"#)
+    }
+
+    #[test]
+    fn stops_are_asked_for_in_order_and_without_other_routes() {
+        let at = |lat| LatLng::new(lat, 2.0).unwrap();
+        let body = road_route_request(
+            at(1.0),
+            &[at(3.0), at(2.0)],
+            at(4.0),
+            RouteOptions::default(),
+            &[],
+        );
+        assert_eq!(
+            body,
+            r#"{"locations":[{"lat":1.000000,"lon":2.000000,"type":"break"},{"lat":3.000000,"lon":2.000000,"type":"break"},{"lat":2.000000,"lon":2.000000,"type":"break"},{"lat":4.000000,"lon":2.000000,"type":"break"}],"costing":"auto","directions_type":"none","units":"kilometers"}"#
+        );
+    }
+
+    #[test]
+    fn no_more_stops_are_asked_for_than_the_limit() {
+        let at = LatLng::new(1.0, 2.0).unwrap();
+        let body = road_route_request(at, &[at; 20], at, RouteOptions::default(), &[]);
+        assert_eq!(body.matches(r#""lat""#).count(), MAX_STOPS + 2);
+    }
+
+    #[test]
+    fn the_default_asks_for_nothing_more() {
+        assert_eq!(request(RouteStyle::default(), false, false), PLAIN);
+        assert_eq!(RouteOptions::default().style, RouteStyle::Comfortable);
+    }
+
+    #[test]
+    fn each_style_asks_in_its_own_way() {
+        assert_eq!(
+            request(RouteStyle::Fastest, false, false),
+            with_costing(r#""use_highways":1.0"#)
+        );
+        assert_eq!(
+            request(RouteStyle::Shortest, false, false),
+            with_costing(r#""shortest":true"#)
+        );
+        assert_eq!(
+            request(RouteStyle::FewerTurns, false, false),
+            with_costing(r#""maneuver_penalty":60"#)
+        );
+    }
+
+    #[test]
+    fn each_switch_keeps_the_route_off_what_it_names() {
+        assert_eq!(
+            request(RouteStyle::Comfortable, true, false),
+            with_costing(r#""use_highways":0.0"#)
+        );
+        assert_eq!(
+            request(RouteStyle::Comfortable, false, true),
+            with_costing(r#""use_tolls":0.0"#)
+        );
+        assert_eq!(
+            request(RouteStyle::FewerTurns, true, true),
+            with_costing(r#""maneuver_penalty":60,"use_highways":0.0,"use_tolls":0.0"#)
+        );
+    }
+
+    #[test]
+    fn avoiding_highways_wins_over_favouring_them() {
+        assert_eq!(
+            request(RouteStyle::Fastest, true, false),
+            with_costing(r#""use_highways":0.0"#)
+        );
+    }
+
+    #[test]
+    fn the_shortest_way_is_weighed_by_distance_alone() {
+        assert_eq!(
+            request(RouteStyle::Shortest, true, true),
+            with_costing(r#""shortest":true"#)
+        );
+    }
+
+    fn avoiding(avoided: &[LatLng]) -> String {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(48.858_37, 2.294_481).unwrap();
+        road_route_request(from, &[], to, RouteOptions::default(), avoided)
+    }
+
+    #[test]
+    fn each_place_to_avoid_is_left_out_of_the_route() {
+        let at = |lat, lng| LatLng::new(lat, lng).unwrap();
+        let open = PLAIN.strip_suffix('}').unwrap();
+        assert_eq!(avoiding(&[]), PLAIN);
+        assert_eq!(
+            avoiding(&[at(1.0, 2.0), at(-3.5, 4.25)]),
+            format!(
+                r#"{open},"exclude_locations":[{{"lat":1.000000,"lon":2.000000}},{{"lat":-3.500000,"lon":4.250000}}]}}"#
+            )
+        );
+    }
+
+    #[test]
+    fn no_more_places_are_avoided_than_the_limit() {
+        let at = LatLng::new(1.0, 2.0).unwrap();
+        let body = avoiding(&[at; 20]);
+        assert_eq!(body.matches(r#""lat""#).count(), MAX_AVOIDED + 2);
+    }
+}

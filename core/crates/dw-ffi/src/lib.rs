@@ -8,19 +8,34 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
 use dw_app::{
-    DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
-    Input, Model, Settings, step,
+    CameraRule, DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId,
+    EffectResult, Event, Input, Model, RoadLimitShown, Settings, shown_cameras, shown_red_lights,
+    step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
     parse_place,
 };
 use dw_nav::RouteKind;
-use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
+use dw_route::{
+    DrawnFile, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable, file_extension,
+    found_places as read_found_places, infer_maneuvers, road_points, road_points_in_tiles,
+    road_points_query, road_tiles, route_stops, waypoint_stops, with_stops, with_stops_at,
+};
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
 
 uniffi::setup_scaffolding!();
+
+mod check;
+mod coverage;
+mod junction;
+mod limits;
+mod nearby;
+mod restrictions;
+mod road;
+mod tracker;
+mod voice;
 
 /// Why a call failed. The message is for logs; the kind is for the screen to choose its text.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -116,6 +131,8 @@ pub struct RouteInfo {
     pub geometry_along_m: Vec<f64>,
     /// The named places stored in the file next to the line, for markers on the map.
     pub places: Vec<Place>,
+    /// The stops on the way, in the order they are driven, to number on the map.
+    pub stops: Vec<Point>,
 }
 
 /// A named place of a route file.
@@ -201,6 +218,122 @@ pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
     Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
 }
 
+/// Which road route to ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RouteStyle {
+    Comfortable,
+    Fastest,
+    Shortest,
+    FewerTurns,
+}
+
+/// The size of a large vehicle, in metres and metric tons.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct VehicleSize {
+    pub height_m: f64,
+    pub width_m: f64,
+    pub length_m: f64,
+    pub weight_t: f64,
+}
+
+/// The choices of the driver for a road route.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct RouteOptions {
+    pub style: RouteStyle,
+    pub avoid_highways: bool,
+    pub avoid_tolls: bool,
+    /// Set for a large vehicle. A size out of range is left out, as if there were none.
+    #[uniffi(default = None)]
+    pub vehicle: Option<VehicleSize>,
+}
+
+impl From<RouteOptions> for dw_route::RouteOptions {
+    fn from(options: RouteOptions) -> Self {
+        let style = match options.style {
+            RouteStyle::Comfortable => dw_route::RouteStyle::Comfortable,
+            RouteStyle::Fastest => dw_route::RouteStyle::Fastest,
+            RouteStyle::Shortest => dw_route::RouteStyle::Shortest,
+            RouteStyle::FewerTurns => dw_route::RouteStyle::FewerTurns,
+        };
+        Self {
+            style,
+            avoid_highways: options.avoid_highways,
+            avoid_tolls: options.avoid_tolls,
+            vehicle: options.vehicle.and_then(|size| {
+                dw_route::VehicleSize::new(
+                    size.height_m,
+                    size.width_m,
+                    size.length_m,
+                    size.weight_t,
+                )
+            }),
+        }
+    }
+}
+
+/// The body to send the route service for a road route between two points, through `stops`
+/// in order, staying off the road nearest each of the `avoided` points. With no stops the
+/// answer can offer other routes too.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a point is not on Earth.
+#[uniffi::export]
+pub fn road_route_request(
+    from: Point,
+    stops: Vec<Point>,
+    to: Point,
+    options: RouteOptions,
+    avoided: Vec<Point>,
+) -> Result<String, CoreError> {
+    let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
+    if stops.len() > MAX_STOPS {
+        return Err(CoreError::BadPlace);
+    }
+    let through = stops
+        .into_iter()
+        .map(place)
+        .collect::<Result<Vec<_>, _>>()?;
+    let away = avoided
+        .into_iter()
+        .map(place)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(dw_route::road_route_request(
+        place(from)?,
+        &through,
+        place(to)?,
+        options.into(),
+        &away,
+    ))
+}
+
+/// A place a search found, to pick from a list.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FoundPlace {
+    pub name: String,
+    /// Where it is, from the street outwards. Can be empty.
+    pub detail: String,
+    pub point: Point,
+}
+
+/// The places in the answer of the place search, in the order the service ranked them.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the answer is not a list of places.
+#[uniffi::export]
+pub fn found_places(answer: &[u8]) -> Result<Vec<FoundPlace>, CoreError> {
+    Ok(read_found_places(answer)?
+        .into_iter()
+        .map(|place| FoundPlace {
+            name: place.name,
+            detail: place.detail,
+            point: Point {
+                lat: place.position.lat(),
+                lng: place.position.lng(),
+            },
+        })
+        .collect())
+}
+
 /// Rounds a distance for the screen. It needs no core, so a list can call it for every row.
 #[uniffi::export]
 #[must_use]
@@ -246,6 +379,8 @@ pub enum Sign {
     Exit,
     Roundabout,
     Arrive,
+    /// A stop on the way: the trip goes on after it.
+    Stop,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -277,6 +412,81 @@ pub struct DriveState {
     /// 0 up to 360 degrees. On a trip straight to a place that is the place, `remaining_m`
     /// away in a straight line. Off a route it is the nearest point of the line.
     pub turn_toward_deg: Option<f64>,
+    /// The speed camera the driver was told of, until it is behind them.
+    pub camera: Option<CameraAhead>,
+    /// The average speed zone the driver is in.
+    pub zone: Option<ZoneAhead>,
+    /// Where the vehicle will be when the next position is due, for the map to glide to.
+    pub ahead: Option<AheadPoint>,
+    /// The stops on the way still ahead.
+    #[uniffi(default = 0)]
+    pub stops_left: u32,
+    /// The speed limit of the road here. None off the route and where nothing is known.
+    #[uniffi(default = None)]
+    pub road_limit: Option<RoadLimit>,
+}
+
+/// The speed limit of the road the vehicle is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RoadLimit {
+    pub kph: u16,
+    /// The default of the country for that kind of road, not a limit the map has.
+    pub estimated: bool,
+}
+
+/// A place on the route line a moment ahead of the vehicle.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct AheadPoint {
+    pub position: Point,
+    pub bearing_deg: f64,
+}
+
+/// What a camera watches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CameraKind {
+    Speed,
+    RedLight,
+}
+
+/// The average speed zone the driver is in.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct ZoneAhead {
+    /// The average speed allowed, when the map says it.
+    pub limit_kph: Option<u16>,
+    /// The speed averaged since the driver entered. None in the first moments.
+    pub average_kph: Option<f64>,
+    /// The average is above the limit.
+    pub over: bool,
+}
+
+/// A camera coming up on the route.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct CameraAhead {
+    pub kind: CameraKind,
+    /// How far it is, in meters. Absent where the law lets only a stretch be named.
+    pub distance_m: Option<f64>,
+    /// The speed it enforces, in km/h, when the map says it.
+    pub limit_kph: Option<u16>,
+}
+
+/// One file of the roadside data, by its column and row among the map tiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RoadTile {
+    pub x: u32,
+    pub y: u32,
+}
+
+/// What the map draws beside the loaded route.
+#[derive(Debug, Clone, PartialEq, Default, uniffi::Record)]
+pub struct RoadMarks {
+    /// Speed cameras. Empty where the law does not let their place be shown.
+    pub cameras: Vec<Point>,
+    /// Red light cameras, under the same law.
+    pub red_lights: Vec<Point>,
+    /// Where average speed zones start and end, under the same law.
+    pub zones: Vec<Point>,
+    /// Traffic lights.
+    pub signals: Vec<Point>,
 }
 
 /// Something that happened once.
@@ -296,6 +506,12 @@ pub enum CoreEvent {
     /// The driver went over the speed limit in force.
     Speeding,
     SpeedOk,
+    /// A speed camera, or a stretch where speed is checked, is coming up.
+    CameraAhead,
+    /// An average speed zone starts here.
+    ZoneEntered,
+    /// The average speed zone the driver was in is behind them.
+    ZoneLeft,
     /// The driver has been at the wheel for the time they chose.
     BreakSuggested,
     /// The vehicle stood long enough to be the break that was suggested.
@@ -327,6 +543,9 @@ pub enum CoreEffect {
         id: u64,
         text: String,
         language_tag: String,
+        /// The clips of a recorded voice that say the same, in order. Empty when the sentence
+        /// cannot be built from clips.
+        clips: Vec<String>,
     },
     /// Stop the utterance with this id, if it is still playing.
     StopSpeaking { id: u64 },
@@ -353,11 +572,16 @@ const DRAWN_TOLERANCE_M: f64 = 1.0;
 struct State {
     model: Model,
     route: Option<Arc<Route>>,
+    /// What the map knows beside the loaded route. It goes with the route.
+    beside: Option<Arc<RoadPoints>>,
+    /// The speed limits along the loaded route. They go with it.
+    limits: Option<Arc<RoadLimits>>,
 }
 
 /// Reads a route file into the route to follow and what the screen shows of it.
 fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreError> {
     let file = DrawnFile::from_bytes(bytes)?;
+    let named: Vec<LatLng> = file.waypoints.iter().map(|place| place.position).collect();
     let places = file
         .waypoints
         .into_iter()
@@ -374,10 +598,22 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
     } else {
         drawn.line
     };
-    let maneuvers = infer_maneuvers(&line);
-    let route = Route::new(line, maneuvers, SegmentTable::default())?;
+    let mut stops = route_stops(bytes);
+    if reversed {
+        stops.reverse();
+    }
+    let inferred = infer_maneuvers(&line);
     // The first and last maneuvers are the departure and the arrival.
-    let turns = route.maneuvers().len().saturating_sub(2);
+    let turns = inferred.len().saturating_sub(2);
+    // A file this app wrote marks its stops. In any other, the named points on the line are.
+    let maneuvers = if stops.is_empty() {
+        let on_line = waypoint_stops(&line, &named);
+        stops = on_line.iter().map(|stop| stop.1).collect();
+        with_stops_at(inferred, on_line.into_iter().map(|stop| stop.0))
+    } else {
+        with_stops(inferred, &line, &stops)
+    };
+    let route = Route::new(line, maneuvers, SegmentTable::default())?;
     let (geometry, geometry_along_m) = route
         .line()
         .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
@@ -391,6 +627,7 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
         geometry,
         geometry_along_m,
         places,
+        stops: stops.into_iter().map(Point::from).collect(),
     };
     Ok((route, info))
 }
@@ -572,12 +809,21 @@ impl Core {
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
             speed_limit_kph: None,
             break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
+            camera_alerts: true,
+            red_light_alerts: true,
+            zone_alerts: true,
+            road_limit: RoadLimitShown::default(),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
         })?;
         Ok(Arc::new(Self {
-            state: Mutex::new(State { model, route: None }),
+            state: Mutex::new(State {
+                model,
+                route: None,
+                beside: None,
+                limits: None,
+            }),
         }))
     }
 
@@ -593,7 +839,13 @@ impl Core {
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
         let (route, info) = read_route(bytes, reversed)?;
         // The previous route can be large: it is freed after the lock is released.
-        let previous = self.lock().route.replace(Arc::new(route));
+        let previous = {
+            let mut state = self.lock();
+            // What was beside the route before says nothing of this one.
+            state.beside = None;
+            state.limits = None;
+            state.route.replace(Arc::new(route))
+        };
         drop(previous);
         Ok(info)
     }
@@ -605,14 +857,97 @@ impl Core {
     pub fn start_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
         let mut state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
-        Ok(advance(
+        let started = advance(
             &mut state,
             Input::StartTrip {
                 route,
                 kind: RouteKind::Drawn,
             },
             now_ms,
-        ))
+        );
+        if let Some(beside) = state.beside.clone() {
+            // Nothing is said or shown from this alone: the answer of the start stands.
+            step(
+                &mut state.model,
+                Input::SetRoadPoints(beside),
+                Timestamp::new(now_ms),
+            );
+        }
+        state.follow_limits(now_ms);
+        Ok(started)
+    }
+
+    /// What to ask the map service for the speed cameras and traffic lights beside the
+    /// loaded route. Absent with no route loaded.
+    #[must_use]
+    pub fn road_points_query(&self) -> Option<String> {
+        // The line is walked with the core free: a position must not wait for it.
+        let route = self.lock().route.clone();
+        route.map(|route| road_points_query(route.line()))
+    }
+
+    /// Takes the answer to [`Self::road_points_query`] for the loaded route: from here on the
+    /// driver is told of its speed cameras, also on a trip under way. Answers with what the
+    /// map draws.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when the answer is not one of the map service.
+    pub fn set_road_points(&self, answer: &[u8], now_ms: u64) -> Result<RoadMarks, CoreError> {
+        Ok(self.take_road_points(road_points(answer)?, now_ms))
+    }
+
+    /// The files of the roadside data the loaded route runs through. Empty with no route.
+    #[must_use]
+    pub fn road_tiles(&self) -> Vec<RoadTile> {
+        let route = self.lock().route.clone();
+        route.map_or_else(Vec::new, |route| {
+            road_tiles(route.line())
+                .into_iter()
+                .map(|tile| RoadTile {
+                    x: tile.x,
+                    y: tile.y,
+                })
+                .collect()
+        })
+    }
+
+    /// Takes the files [`Self::road_tiles`] named, as many of them as could be had, and keeps
+    /// what stands beside the loaded route. Answers with what the map draws, which is
+    /// nothing with no route loaded.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when a file is not one of the roadside data.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the binding hands a list over by value"
+    )]
+    pub fn set_road_tiles(&self, files: Vec<Vec<u8>>, now_ms: u64) -> Result<RoadMarks, CoreError> {
+        let Some(route) = self.lock().route.clone() else {
+            return Ok(RoadMarks {
+                cameras: Vec::new(),
+                red_lights: Vec::new(),
+                zones: Vec::new(),
+                signals: Vec::new(),
+            });
+        };
+        let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+        let points = road_points_in_tiles(&files, route.line())?;
+        Ok(self.take_road_points(points, now_ms))
+    }
+
+    /// Whether the driver is told of speed cameras.
+    pub fn set_camera_alerts(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetCameraAlerts(on), now_ms)
+    }
+
+    /// Whether the driver is told of red light cameras.
+    pub fn set_red_light_alerts(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetRedLightAlerts(on), now_ms)
+    }
+
+    /// Whether the driver is told of average speed zones.
+    pub fn set_zone_alerts(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetZoneAlerts(on), now_ms)
     }
 
     /// Starts a trip straight to a place no road is known to reach. It begins where the
@@ -724,13 +1059,14 @@ impl Core {
     }
 
     pub fn set_language(&self, language: Language, now_ms: u64) -> Update {
-        let locale = match language {
-            Language::English => Locale::En,
-            Language::PortugueseBrazil => Locale::PtBr,
-            Language::Spanish => Locale::Es,
-            Language::ChineseSimplified => Locale::ZhCn,
-        };
-        advance(&mut self.lock(), Input::SetLocale(locale), now_ms)
+        advance(&mut self.lock(), Input::SetLocale(language.into()), now_ms)
+    }
+
+    /// The language of the recorded voice the driver chose, or none for the voice of the
+    /// device. Its clips are named in the word order of that language.
+    pub fn set_voice_pack_language(&self, language: Option<Language>, now_ms: u64) -> Update {
+        let input = Input::SetClipLocale(language.map(Locale::from));
+        advance(&mut self.lock(), input, now_ms)
     }
 
     /// The units the voice speaks distances in. The screen asks [`shown_distance`] itself.
@@ -798,6 +1134,28 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         speeding: view.speeding,
         confident: view.confident,
         turn_toward_deg: view.turn_toward,
+        zone: view.zone.map(|zone| ZoneAhead {
+            limit_kph: zone.limit_kph,
+            average_kph: zone.average.map(Kph::get),
+            over: zone.over,
+        }),
+        camera: view.camera.map(|camera| CameraAhead {
+            kind: match camera.kind {
+                dw_app::CameraKind::Speed => CameraKind::Speed,
+                dw_app::CameraKind::RedLight => CameraKind::RedLight,
+            },
+            distance_m: camera.distance.map(Meters::get),
+            limit_kph: camera.limit_kph,
+        }),
+        ahead: view.ahead.map(|ahead| AheadPoint {
+            position: ahead.position.into(),
+            bearing_deg: ahead.bearing.degrees(),
+        }),
+        stops_left: u32::try_from(view.stops_left).unwrap_or(u32::MAX),
+        road_limit: view.road_limit.map(|limit| RoadLimit {
+            kph: limit.kph,
+            estimated: limit.estimated,
+        }),
     });
     Update {
         events,
@@ -827,6 +1185,7 @@ impl From<CoreSign> for Sign {
             CoreSign::Exit => Self::Exit,
             CoreSign::Roundabout => Self::Roundabout,
             CoreSign::Arrive => Self::Arrive,
+            CoreSign::Stop => Self::Stop,
         }
     }
 }
@@ -857,6 +1216,9 @@ impl From<Event> for CoreEvent {
             Event::BreakSuggested => Self::BreakSuggested,
             Event::BreakTaken => Self::BreakTaken,
             Event::SpeedOk => Self::SpeedOk,
+            Event::CameraAhead => Self::CameraAhead,
+            Event::ZoneEntered => Self::ZoneEntered,
+            Event::ZoneLeft => Self::ZoneLeft,
         }
     }
 }
@@ -864,13 +1226,56 @@ impl From<Event> for CoreEvent {
 impl From<Effect> for CoreEffect {
     fn from(effect: Effect) -> Self {
         match effect {
-            Effect::Speak { id, text, locale } => Self::Speak {
+            Effect::Speak {
+                id,
+                text,
+                locale,
+                clips,
+            } => Self::Speak {
                 id: id.get(),
                 text,
                 language_tag: locale.tag().to_owned(),
+                clips,
             },
             Effect::Cancel(id) => Self::StopSpeaking { id: id.get() },
         }
+    }
+}
+
+impl Core {
+    /// Keeps what stands beside the loaded route and answers with what the map draws.
+    fn take_road_points(&self, points: RoadPoints, now_ms: u64) -> RoadMarks {
+        let points = Arc::new(points);
+        let point = |position: LatLng| Point {
+            lat: position.lat(),
+            lng: position.lng(),
+        };
+        let marks = RoadMarks {
+            cameras: shown_cameras(&points)
+                .iter()
+                .map(|camera| point(camera.position))
+                .collect(),
+            red_lights: shown_red_lights(&points)
+                .iter()
+                .copied()
+                .map(point)
+                .collect(),
+            zones: if CameraRule::of(&points.countries) == CameraRule::Exact {
+                let gates = points.zone_starts.iter().chain(&points.zone_ends);
+                gates.map(|gate| point(gate.position)).collect()
+            } else {
+                Vec::new()
+            },
+            signals: points.signals.iter().copied().map(point).collect(),
+        };
+        let mut state = self.lock();
+        state.beside = Some(Arc::clone(&points));
+        step(
+            &mut state.model,
+            Input::SetRoadPoints(points),
+            Timestamp::new(now_ms),
+        );
+        marks
     }
 }
 
@@ -879,6 +1284,41 @@ mod tests {
     use std::fmt::Write as _;
 
     use super::*;
+
+    #[test]
+    fn a_road_route_is_not_asked_for_from_a_point_off_the_earth() {
+        let here = Point { lat: 0.0, lng: 0.0 };
+        let off = Point {
+            lat: 91.0,
+            lng: 0.0,
+        };
+        let options = RouteOptions {
+            style: RouteStyle::Shortest,
+            avoid_highways: false,
+            avoid_tolls: false,
+            vehicle: None,
+        };
+
+        let body = road_route_request(here, Vec::new(), here, options, Vec::new()).unwrap();
+
+        assert!(body.contains(r#""costing_options":{"auto":{"shortest":true}}"#));
+        assert!(matches!(
+            road_route_request(here, vec![off], here, options, Vec::new()),
+            Err(CoreError::BadPlace)
+        ));
+        assert!(matches!(
+            road_route_request(here, vec![here; MAX_STOPS + 1], here, options, Vec::new()),
+            Err(CoreError::BadPlace)
+        ));
+        assert!(matches!(
+            road_route_request(here, Vec::new(), off, options, Vec::new()),
+            Err(CoreError::BadPlace)
+        ));
+        assert!(matches!(
+            road_route_request(here, Vec::new(), here, options, vec![off]),
+            Err(CoreError::BadPlace)
+        ));
+    }
 
     /// A straight kilometer east, then a left turn and 300 m north, one point every 10 m.
     fn gpx() -> Vec<u8> {
@@ -1189,6 +1629,7 @@ mod tests {
                         id,
                         text,
                         language_tag,
+                        ..
                     } = effect
                     {
                         assert_eq!(language_tag, "pt-BR");

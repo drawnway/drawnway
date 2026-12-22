@@ -28,6 +28,7 @@ action-roundabout = 在环岛从第{ $exit }个出口驶出
 action-arrive = 即将到达目的地
 
 status-arrived = 您已到达目的地
+status-arrived-stop = 您已到达途经点
 status-off-route = 您已偏离路线
 status-back-on-route = 您已回到路线
 status-wrong-way = 您正在逆向行驶
@@ -38,3 +39,9 @@ place-ahead = 地点在前方{ $distance }
 place-right = 地点在您右侧{ $distance }
 place-behind = 地点在您后方{ $distance }
 place-left = 地点在您左侧{ $distance }
+camera-ahead = 前方{ $distance }有测速摄像头
+status-danger-zone = 前方为测速路段
+status-red-light = 前方有闯红灯摄像头
+status-average-zone = 进入区间测速路段
+status-average-zone-end = 区间测速路段结束
+average-zone-limit = 进入区间测速路段，限速{ $limit }

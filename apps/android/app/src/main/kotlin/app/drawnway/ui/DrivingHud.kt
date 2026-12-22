@@ -2,11 +2,13 @@ package app.drawnway.ui
 
 import android.content.res.Resources
 import android.text.format.DateFormat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
@@ -28,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -52,6 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.time.ZoneId
 
 private val SPEED_SIZE = 64.dp
+internal val SPEED_RING = 4.dp
 private val SPEED_DIGITS = 24.dp
 private val SPEED_UNIT = 11.dp
 
@@ -122,11 +126,7 @@ internal fun DrivingPanel(
         Text(stringResource(R.string.demo_drive), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (current != null &&
-            preferences.speedometer
-        ) {
-            SpeedReadout(speedKnown(current, trip.signalLost || trip.paused), current.speeding, trip.signalLost)
-        }
+        SpeedGauges(current, preferences.speedometer, trip)
         Column(Modifier.weight(1f)) {
             when {
                 trip.paused -> {
@@ -164,6 +164,7 @@ internal fun DrivingPanel(
     // old one: nobody is sent an arrival time from it.
     val stale = trip.paused || trip.signalLost || current?.confident != true
     TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
+    SkipStop(current?.stopsLeft?.takeIf { trip.canSkipStop }, actions.skipStop)
     MediaRow(preferences.musicButtons)
 }
 
@@ -177,6 +178,8 @@ internal data class TripView(
     val signalLost: Boolean = false,
     /** The route drives itself. Said on the panel, so a demo is never taken for the road. */
     val demo: Boolean = false,
+    /** A stop can be left out: only on a road route, never on a line the driver brought. */
+    val canSkipStop: Boolean = false,
 )
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */
@@ -212,7 +215,7 @@ private fun TripProgress(current: DriveState) {
  * setting: it is a gauge with a fixed size, already larger than body text at its largest.
  */
 @Composable
-private fun SpeedReadout(
+internal fun SpeedReadout(
     speedKph: Double?,
     speeding: Boolean,
     signalLost: Boolean,
@@ -230,6 +233,8 @@ private fun SpeedReadout(
         shape = CircleShape,
         color = if (speeding) colors.error else colors.surfaceVariant,
         contentColor = if (speeding) colors.onError else colors.onSurfaceVariant,
+        // A ring as well as the color: over the limit must show to an eye that sees no red.
+        border = BorderStroke(SPEED_RING, colors.onError).takeIf { speeding },
         modifier = Modifier.size(SPEED_SIZE).clearAndSetSemantics { contentDescription = spoken },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

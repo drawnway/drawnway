@@ -25,6 +25,7 @@ import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.RouteChoice
 import app.drawnway.SPEED_MARGINS_KPH
 import app.drawnway.ThemeChoice
 import app.drawnway.UnitSystem
@@ -40,6 +41,16 @@ internal fun SpeedChoices(
 ) {
     GroupTitle(stringResource(R.string.speed))
     SwitchRow(stringResource(R.string.speedometer), preferences.speedometer) { on -> change { it.copy(speedometer = on) } }
+    SwitchRow(stringResource(R.string.road_limits), preferences.roadLimits) { on -> change { it.copy(roadLimits = on) } }
+    if (preferences.roadLimits) {
+        SwitchRow(stringResource(R.string.road_limit_estimates), preferences.roadLimitEstimates) { on ->
+            change { it.copy(roadLimitEstimates = on) }
+        }
+    }
+    SwitchRow(stringResource(R.string.camera_alerts), preferences.cameraAlerts) { on -> change { it.copy(cameraAlerts = on) } }
+    SwitchRow(stringResource(R.string.red_light_alerts), preferences.redLightAlerts) { on -> change { it.copy(redLightAlerts = on) } }
+    SwitchRow(stringResource(R.string.zone_alerts), preferences.zoneAlerts) { on -> change { it.copy(zoneAlerts = on) } }
+    SwitchRow(stringResource(R.string.road_marks), preferences.roadMarks) { on -> change { it.copy(roadMarks = on) } }
     val alert = preferences.speedAlertKph
     SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->
         change { it.copy(speedAlertKph = if (on) FIRST_ALERT_KPH else null) }
@@ -88,6 +99,27 @@ internal fun BreakChoices(
 
 private const val MINUTES_IN_HOUR = 60
 
+/** Which road route is asked for when the driver asks for one to a place. */
+@Composable
+internal fun RoadRouteChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.route_style))
+    Column(Modifier.selectableGroup()) {
+        for (choice in RouteChoice.entries) {
+            Choice(stringResource(choice.label), preferences.routeChoice == choice) { change { it.copy(routeChoice = choice) } }
+        }
+    }
+    // The shortest way is weighed by distance alone, so there is nothing to avoid with it.
+    if (preferences.routeChoice != RouteChoice.Shortest) {
+        SwitchRow(stringResource(R.string.route_avoid_highways), preferences.avoidHighways) { on ->
+            change { it.copy(avoidHighways = on) }
+        }
+        SwitchRow(stringResource(R.string.route_avoid_tolls), preferences.avoidTolls) { on -> change { it.copy(avoidTolls = on) } }
+    }
+}
+
 /** The warning speed with a button on each side to lower and raise it. */
 @Composable
 private fun AlertSpeed(
@@ -116,7 +148,7 @@ private fun AlertSpeed(
 
 /** Light or dark, and the switch that trades a smooth map for battery. */
 @Composable
-internal fun AppearanceChoices(
+internal fun MapChoices(
     preferences: Preferences,
     change: ((Preferences) -> Preferences) -> Unit,
 ) {
@@ -126,6 +158,12 @@ internal fun AppearanceChoices(
             Choice(stringResource(theme.label), preferences.theme == theme) { change { it.copy(theme = theme) } }
         }
     }
+    SwitchRow(stringResource(R.string.clear_colors), preferences.clearColors) { on -> change { it.copy(clearColors = on) } }
+    GroupTitle(stringResource(R.string.map_view))
+    Column(Modifier.selectableGroup()) {
+        Choice(stringResource(R.string.map_view_3d), !preferences.flatMap) { change { it.copy(flatMap = false) } }
+        Choice(stringResource(R.string.map_view_2d), preferences.flatMap) { change { it.copy(flatMap = true) } }
+    }
     GroupTitle(stringResource(R.string.map_distance))
     Column(Modifier.selectableGroup()) {
         for (zoom in MapZoom.entries) {
@@ -133,7 +171,20 @@ internal fun AppearanceChoices(
         }
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
-    SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
+    SwitchRow(stringResource(R.string.junction_view), preferences.junctionView) { on -> change { it.copy(junctionView = on) } }
+    SwitchRow(stringResource(R.string.offer_parking), preferences.offerParking) { on -> change { it.copy(offerParking = on) } }
+    if (!preferences.flatMap) {
+        SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
+    }
+}
+
+/** How the app behaves around the trip: the screen, the battery, what it shows besides the map. */
+@Composable
+internal fun ScreenChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.settings_screen))
     SwitchRow(stringResource(R.string.battery_saver), preferences.saveBattery) { on -> change { it.copy(saveBattery = on) } }
     SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
     SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }

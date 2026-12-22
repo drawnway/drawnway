@@ -17,13 +17,18 @@ import app.drawnway.R
 internal fun MenuFooter(
     actions: MenuActions,
     hasTrips: Boolean,
+    /** Gets the menu out of the way, so that what the tour opens is seen. */
+    onLearn: () -> Unit,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     HorizontalDivider(Modifier.padding(top = 16.dp))
     MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
     MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
-    MenuRow(stringResource(R.string.learn), onClick = actions.learn)
+    MenuRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
+        onLearn()
+        actions.learn()
+    }
     MenuRow(stringResource(R.string.privacy), onClick = { showPrivacy = true })
     MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })

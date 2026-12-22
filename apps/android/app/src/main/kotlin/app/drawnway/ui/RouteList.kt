@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.R
+import app.drawnway.RouteMap
 import app.drawnway.RouteOrder
 import app.drawnway.SavedRoute
 import app.drawnway.inOrder
@@ -98,6 +99,7 @@ private fun RouteSearch(
 internal fun SavedRoutes(
     routes: List<SavedRoute>,
     actions: LibraryActions,
+    offline: Map<String, RouteMap>,
     order: RouteOrder,
     onOrder: (RouteOrder) -> Unit,
     modifier: Modifier = Modifier,
@@ -130,10 +132,12 @@ internal fun SavedRoutes(
             items(shown, key = SavedRoute::id) { route ->
                 SavedRouteRow(
                     route = route,
+                    map = offline[route.id],
                     onOpen = { actions.open(route.id) },
                     menu =
                         RowMenu(
                             reverse = { actions.openReversed(route.id) },
+                            keepOffline = { actions.keepOffline(route.id) },
                             share = { actions.share(route.id) },
                             shareGpx = { actions.shareGpx(route.id) },
                             rename = { ask(route.id, Pending.Rename) },
@@ -167,6 +171,7 @@ internal fun SavedRoutes(
 /** What the menu of one row can do. */
 private class RowMenu(
     val reverse: () -> Unit,
+    val keepOffline: () -> Unit,
     val share: () -> Unit,
     val shareGpx: () -> Unit,
     val rename: () -> Unit,
@@ -176,6 +181,7 @@ private class RowMenu(
 @Composable
 private fun SavedRouteRow(
     route: SavedRoute,
+    map: RouteMap?,
     onOpen: () -> Unit,
     menu: RowMenu,
 ) {
@@ -192,7 +198,8 @@ private fun SavedRouteRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${rememberDistanceText(route.lengthMeters)} · ${pluralStringResource(R.plurals.turns, route.turns, route.turns)}",
+                "${rememberDistanceText(route.lengthMeters)} · ${pluralStringResource(R.plurals.turns, route.turns, route.turns)}" +
+                    routeMapMark(map),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -223,6 +230,7 @@ private fun RouteMenu(
             val items =
                 listOf(
                     R.string.drive_reversed to menu.reverse,
+                    R.string.offline_keep_route to menu.keepOffline,
                     R.string.share to menu.share,
                     R.string.share_gpx to menu.shareGpx,
                     R.string.rename to menu.rename,

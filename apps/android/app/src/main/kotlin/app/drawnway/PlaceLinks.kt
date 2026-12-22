@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.core.net.toUri
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
+import app.drawnway.ui.NearbyActions
 import app.drawnway.ui.PlaceActions
 
 private const val TAG = "Places"
@@ -144,6 +145,8 @@ internal fun HandedOverPlace(
     }
 }
 
+internal fun nearbyActions(nearby: Nearby): NearbyActions = NearbyActions(nearby::show, nearby::pick, nearby::focus, nearby::close)
+
 /** What the screen can do with a place, with the parts only an activity can do. */
 internal fun placeActions(
     activity: Activity,
@@ -154,7 +157,11 @@ internal fun placeActions(
     val places = session.places
     return PlaceActions(
         show = places::show,
-        pin = places::pin,
+        pin = { point -> places.pin(point) },
+        find = session.roads::find,
+        showFound = { found -> places.pin(found.point, found.name) },
+        routeTo = session.roadTrips::routeTo,
+        roads = session.roadTrips.actions,
         open = places::open,
         headFor = places::headFor,
         close = places::close,

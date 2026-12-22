@@ -1,0 +1,78 @@
+package app.drawnway
+
+import app.drawnway.core.Point
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+
+/** The most spots a plan avoids. The core asks the route service for no more. */
+internal const val MAX_AVOIDED = 10
+
+/** How near the route line a long press has to land to mean the road under it. */
+internal const val AVOID_REACH_M = 40.0
+
+private const val METERS_PER_DEGREE = 111_195.0
+private const val TURN_DEG = 360.0
+private const val HALF_TURN_DEG = 180.0
+
+/** The spots with one more, or null when there is no room for it or it is there already. */
+internal fun withAvoided(
+    avoided: List<Point>,
+    spot: Point,
+): List<Point>? = if (avoided.size < MAX_AVOIDED && spot !in avoided) avoided + spot else null
+
+internal fun withoutAvoided(
+    avoided: List<Point>,
+    index: Int,
+): List<Point>? = if (index in avoided.indices) avoided.filterIndexed { at, _ -> at != index } else null
+
+/** Whether a road can be avoided now: on a calculated route looked at before the start. */
+internal fun UiState.canAvoid(): Boolean {
+    val plan = planNow() ?: return false
+    val previewed = plan.choosing && phase == Phase.Idle
+    val opened = phase == Phase.Ready && route?.calculated == true
+    return (previewed || opened) && !findingRoad && plan.avoided.size < MAX_AVOIDED
+}
+
+/** The spots to mark on the map. */
+internal fun UiState.avoidedOnMap(): List<Point> = planNow()?.avoided.orEmpty()
+
+/**
+ * The point of [line] nearest to [spot], or null when the line is further than [withinM] from
+ * it. The point on the line is what gets avoided, so that a press beside the route does not
+ * close the street next to it.
+ */
+internal fun nearestOnLine(
+    line: List<Point>,
+    spot: Point,
+    withinM: Double = AVOID_REACH_M,
+): Point? {
+    // Flat around the spot, which holds over the few meters that matter here.
+    val eastScale = METERS_PER_DEGREE * cos(spot.lat * PI / HALF_TURN_DEG)
+    var best: Point? = null
+    var bestM = withinM
+    for (i in 1 until line.size) {
+        val from = line[i - 1]
+        val to = line[i]
+        val ax = turn(from.lng - spot.lng) * eastScale
+        val ay = (from.lat - spot.lat) * METERS_PER_DEGREE
+        val dx = turn(to.lng - from.lng) * eastScale
+        val dy = (to.lat - from.lat) * METERS_PER_DEGREE
+        val square = dx * dx + dy * dy
+        val part = if (square > 0.0) (-(ax * dx + ay * dy) / square).coerceIn(0.0, 1.0) else 0.0
+        val awayM = hypot(ax + part * dx, ay + part * dy)
+        if (awayM <= bestM) {
+            bestM = awayM
+            best = Point(from.lat + part * (to.lat - from.lat), turn(from.lng + part * turn(to.lng - from.lng)))
+        }
+    }
+    return best
+}
+
+/** A difference of longitudes, or a longitude, taken the short way round the globe. */
+private fun turn(degrees: Double): Double =
+    when {
+        degrees > HALF_TURN_DEG -> degrees - TURN_DEG
+        degrees < -HALF_TURN_DEG -> degrees + TURN_DEG
+        else -> degrees
+    }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import app.drawnway.core.DriveState
 
 private const val SLOW_KPH = 30.0
 private const val FAST_KPH = 100.0
@@ -44,6 +45,25 @@ internal fun followView(
     val tilt = if (flat) 0.0 else SLOW_TILT + pace * (FAST_TILT - SLOW_TILT)
     return FollowView(zoom = SLOW_ZOOM + pace * (FAST_ZOOM - SLOW_ZOOM) + closer, tilt = tilt)
 }
+
+/** Where the camera and the vehicle picture go for a position, and which way they face. */
+internal data class CameraAim(
+    val lat: Double,
+    val lng: Double,
+    val bearingDeg: Double,
+)
+
+/**
+ * A moment ahead of the position when the core says where that is: the camera glides there, so
+ * it arrives when the vehicle does and not a position later.
+ */
+internal fun cameraAim(state: DriveState): CameraAim {
+    val ahead = state.ahead ?: return CameraAim(state.position.lat, state.position.lng, state.bearingDeg)
+    return CameraAim(ahead.position.lat, ahead.position.lng, ahead.bearingDeg)
+}
+
+/** The way the vehicle picture faces, with north at the top. North until there is a position. */
+internal fun headingOf(state: DriveState?): Float = state?.let { cameraAim(it).bearingDeg.toFloat() } ?: 0f
 
 /**
  * How long the camera takes to reach a new position: the time since the one before, so the

@@ -1,33 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Drawnway mark, scaled into the middle two thirds of the adaptive icon. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="512"
-    android:viewportHeight="512">
-    <group
-        android:pivotX="256"
-        android:pivotY="256"
-        android:scaleX="0.62"
-        android:scaleY="0.62">
-        <path
-            android:pathData="M110,404 C170,340 250,360 240,290 C232,230 168,214 200,170 C228,132 300,160 340,126"
-            android:strokeColor="#22C55E"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="34" />
-        <path
-            android:fillColor="#0F1B2D"
-            android:pathData="M110,404 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0"
-            android:strokeColor="#22C55E"
-            android:strokeWidth="14" />
-        <group
-            android:rotation="48"
-            android:translateX="366"
-            android:translateY="100">
-            <path
-                android:fillColor="#FFFFFF"
-                android:pathData="M0,-58 L42,46 L0,24 L-42,46 Z" />
+<!-- 108dp adaptive foreground. Content stays inside the 66dp safe circle (radius 33dp, uses 31dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="23.18" android:translateY="24.28" android:scaleX="0.1228" android:scaleY="0.1228">
+        <path android:pathData="M110 404 C 170 340, 250 360, 240 290 C 232 230, 168 214, 200 170 C 228 132, 300 160, 340 126" android:strokeWidth="48" android:strokeLineCap="round" android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="110" android:startY="404" android:endX="414" android:endY="56"><item android:color="#22C55E" android:offset="0"/><item android:color="#5EEAD4" android:offset="1"/></gradient></aapt:attr>
+        </path>
+        <path android:pathData="M80 404 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0" android:fillColor="#0F1B2D" android:strokeColor="#22C55E" android:strokeWidth="16"/>
+        <group android:translateX="362" android:translateY="104" android:rotation="48" android:scaleX="1.25" android:scaleY="1.25">
+            <path android:pathData="M0 -58 L42 46 L0 24 L-42 46 Z" android:fillColor="#FFFFFF" android:strokeColor="#0F1B2D" android:strokeWidth="9" android:strokeLineJoin="round"/>
         </group>
     </group>
 </vector>

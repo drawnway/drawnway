@@ -51,7 +51,7 @@ internal fun addNearLayer(
 ) {
     style.addSource(GeoJsonSource(NEAR_SOURCE))
     style.addLayer(
-        LineLayer("dw-route-near-line", NEAR_SOURCE).withProperties(
+        LineLayer(NEAR_LAYER, NEAR_SOURCE).withProperties(
             PropertyFactory.lineColor(
                 Expression.match(
                     Expression.get(PART),
@@ -63,6 +63,26 @@ internal fun addNearLayer(
             // Flat ends: a round one would reach past the cut and over the other color.
             PropertyFactory.lineCap(Property.LINE_CAP_BUTT),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ),
+    )
+}
+
+private const val NEAR_LAYER = "dw-route-near-line"
+
+/** Colors every line that shows the way with [route], the color the driver's choices give it. */
+private fun paintRoute(
+    style: Style,
+    route: Int,
+) {
+    style.getLayerAs<LineLayer>(ROUTE_LINE_LAYER)?.setProperties(PropertyFactory.lineColor(route))
+    style.getLayerAs<LineLayer>(TO_PLACE_LAYER)?.setProperties(PropertyFactory.lineColor(route))
+    style.getLayerAs<LineLayer>(NEAR_LAYER)?.setProperties(
+        PropertyFactory.lineColor(
+            Expression.match(
+                Expression.get(PART),
+                Expression.color(route),
+                Expression.stop(BEHIND, Expression.color(TraveledGray.toArgb())),
+            ),
         ),
     )
 }
@@ -79,7 +99,9 @@ internal fun TraveledPart(
     val measured by produceState<MeasuredLine?>(null, line, along, computeDispatcher) {
         value = withContext(computeDispatcher) { MeasuredLine(line, along) }
     }
-    LaunchedEffect(style, drive, measured) {
+    val ahead = LocalRouteColor.current.toArgb()
+    LaunchedEffect(style, ahead) { style?.let { paintRoute(it, ahead) } }
+    LaunchedEffect(style, drive, measured, ahead) {
         val loaded = style ?: return@LaunchedEffect
         val route = measured ?: return@LaunchedEffect
         val layer = loaded.getLayerAs<LineLayer>(ROUTE_LINE_LAYER) ?: return@LaunchedEffect
@@ -91,7 +113,7 @@ internal fun TraveledPart(
                     Expression.step(
                         Expression.lineProgress(),
                         Expression.color(TraveledGray.toArgb()),
-                        Expression.stop(share, Expression.color(RouteGreen.toArgb())),
+                        Expression.stop(share, Expression.color(ahead)),
                     ),
                 ),
             )

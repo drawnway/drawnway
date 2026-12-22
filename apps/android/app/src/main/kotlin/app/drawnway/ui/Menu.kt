@@ -1,6 +1,7 @@
 package app.drawnway.ui
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,6 +63,8 @@ import app.drawnway.OfflineArea
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.TalkLevel
+import app.drawnway.TrackerActions
+import app.drawnway.TrackerState
 import app.drawnway.TripEntry
 import app.drawnway.UnitSystem
 import app.drawnway.VehicleColor
@@ -94,6 +98,8 @@ class MenuActions(
     val offline: OfflineActions,
     /** The map reports the part it shows, so that part can be downloaded. */
     val mapMoved: (MapArea) -> Unit,
+    val tracker: TrackerActions,
+    val voicePacks: VoicePackActions,
 )
 
 /** What the menu lists besides the choices. */
@@ -101,6 +107,7 @@ class MenuLists(
     val trips: List<TripEntry>,
     val maps: List<OfflineArea>,
     val hasRoute: Boolean,
+    val tracker: TrackerState,
 )
 
 /**
@@ -115,37 +122,27 @@ fun Menu(
     actions: MenuActions,
     lists: MenuLists,
     modifier: Modifier = Modifier,
-    /** Called when a map download was asked for, so the menu can get out of its way. */
+    /** Called when a map download or the tour was asked for, so the menu can get out of its way. */
     onDownload: () -> Unit = {},
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     val change = actions.change
+    val page = open
+    BackHandler(enabled = page != null) { open = null }
     ModalDrawerSheet(modifier) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            ProfileHeader(preferences, units, onRename = { renaming = true })
-            VoiceChoices(preferences, change)
-            VoicePicker(preferences, actions)
-            SpeedChoices(preferences, units, change)
-            BreakChoices(preferences, change)
-            GroupTitle(stringResource(R.string.units))
-            Column(Modifier.selectableGroup()) {
-                Choice(stringResource(R.string.language_system), preferences.units == null) { change { it.copy(units = null) } }
-                for (system in UnitSystem.entries) {
-                    Choice(stringResource(system.label), preferences.units == system) { change { it.copy(units = system) } }
+        // Each page starts at its top: where the list was scrolled to says nothing about it.
+        key(page) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+                if (page == null) {
+                    ProfileHeader(preferences, units, onRename = { renaming = true })
+                    SettingsList(preferences, units, lists, onOpen = { open = it })
+                    MenuFooter(actions, lists.trips.isNotEmpty(), onLearn = onDownload)
+                } else {
+                    SettingsTitle(page, onBack = { open = null })
+                    SettingsContent(page, preferences, units, actions, lists, onDownload)
                 }
             }
-            GroupTitle(stringResource(R.string.language))
-            Column(Modifier.selectableGroup()) {
-                Choice(stringResource(R.string.language_system), preferences.language == null) { actions.chooseLanguage(null) }
-                for (language in AppLanguage.entries) {
-                    Choice(language.nativeName, preferences.language == language) { actions.chooseLanguage(language) }
-                }
-            }
-            VehicleChoices(preferences, change)
-            AppearanceChoices(preferences, change)
-            OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline, onDownload)
-            TripsSection(lists.trips, actions.exportTrips, actions.clearTrips)
-            MenuFooter(actions, lists.trips.isNotEmpty())
         }
     }
     if (renaming) {
@@ -218,7 +215,7 @@ private fun ProfileHeader(
 }
 
 @Composable
-private fun VoiceChoices(
+internal fun VoiceChoices(
     preferences: Preferences,
     change: ((Preferences) -> Preferences) -> Unit,
 ) {

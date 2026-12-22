@@ -1,8 +1,12 @@
 package app.drawnway
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
 import app.drawnway.core.ShownDistance
+import app.drawnway.core.Sign
+import app.drawnway.ui.arrivalMinute
 import app.drawnway.ui.shownDistance
 import app.drawnway.ui.signLabel
 import kotlinx.coroutines.flow.Flow
@@ -10,14 +14,36 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.transformWhile
 
-/** Only what the notification displays. No route names, coordinates or street addresses. */
+/**
+ * Everything the notification displays, already rounded: two that are equal look the same, so
+ * it is drawn again only when one changes. No route names, coordinates or street addresses.
+ */
 internal data class GuidanceNotice(
     @StringRes val title: Int,
+    @DrawableRes val icon: Int = R.drawable.ic_navigation,
+    /** To the next turn or, off the route, back to it. Written with the title. */
     val distance: ShownDistance? = null,
-    /** What is left of the trip, shown beside a turn: the distance above is then the turn's. */
+    /** What is left of the trip. */
     val left: ShownDistance? = null,
+    /** The minute of the day the trip ends, counted from 1970. */
+    val arrival: Long? = null,
+    val camera: CameraNotice? = null,
+    /** A fixed line under the title, for a state that has no distances to show. */
+    @StringRes val note: Int? = null,
     /** How much of the route is behind, out of [PROGRESS_STEPS]. Null when the trip has no length to measure by. */
     val progress: Int? = null,
+    val paused: Boolean = false,
+    val muted: Boolean = false,
+    /** Whether the driver lets the trip be used over the lock screen. */
+    val overLock: Boolean = true,
+    /** The driver asked for colors told apart with color blindness. */
+    val clearColors: Boolean = false,
+)
+
+/** A camera coming up. No distance where the law lets only a stretch be named. */
+internal data class CameraNotice(
+    val distance: ShownDistance?,
+    val redLight: Boolean = false,
 )
 
 /** The bar of the notification moves in this many steps, so it is not drawn again at every position. */
@@ -49,33 +75,98 @@ internal fun notificationLocaleTags(
     deviceLocales: Flow<String>,
 ): Flow<String> = combine(state, deviceLocales) { ui, device -> ui.preferences.language?.tag ?: device }.distinctUntilChanged()
 
+/** The notification before the first position. */
+internal fun waitingNotice(preferences: Preferences): GuidanceNotice =
+    GuidanceNotice(
+        R.string.waiting_for_gps,
+        note = R.string.notice_waiting,
+        muted = preferences.muted,
+        overLock = preferences.overLockScreen,
+    )
+
 internal fun guidanceNotice(
     state: UiState,
     fix: DriveState?,
     round: Rounder = ::shownFor,
+    nowMillis: Long = System.currentTimeMillis(),
 ): GuidanceNotice? {
-    val turn = fix?.next
-    val units = state.preferences
-    val progress = fix?.let { tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, it.remainingM) }
-    return when {
-        state.phase == Phase.Arrived -> GuidanceNotice(R.string.arrived)
+    val notice =
+        when {
+            state.phase == Phase.Arrived -> {
+                GuidanceNotice(R.string.arrived, R.drawable.ic_sign_arrive, note = R.string.notice_arrived)
+            }
 
-        state.phase != Phase.Driving -> null
+            state.phase != Phase.Driving -> {
+                return null
+            }
 
-        state.paused -> GuidanceNotice(R.string.paused)
+            state.paused -> {
+                GuidanceNotice(R.string.paused, R.drawable.ic_pause, note = R.string.notice_paused, paused = true)
+            }
 
-        // The last position is old, so the turn and the distance it gives are too.
-        state.signalLost -> GuidanceNotice(R.string.signal_lost_title)
+            // The last position is old, so the turn and the distance it gives are too.
+            state.signalLost -> {
+                GuidanceNotice(R.string.signal_lost_title, note = R.string.signal_lost)
+            }
 
-        fix == null -> GuidanceNotice(R.string.waiting_for_gps)
+            fix == null -> {
+                waitingNotice(state.preferences)
+            }
 
-        fix.offRoute -> GuidanceNotice(R.string.off_route)
+            fix.offRoute -> {
+                GuidanceNotice(
+                    R.string.off_route,
+                    R.drawable.ic_warning,
+                    distance = fix.offRouteByM?.let { round(it, state.preferences) },
+                    note = R.string.notice_off_route,
+                )
+            }
 
-        turn == null -> GuidanceNotice(R.string.navigation_active, round(fix.remainingM, units), progress = progress)
-
-        else -> GuidanceNotice(signLabel(turn.sign), round(turn.distanceM, units), round(fix.remainingM, units), progress)
-    }
+            else -> {
+                onRouteNotice(state, fix, round, nowMillis)
+            }
+        }
+    return notice.copy(muted = state.preferences.muted, overLock = state.preferences.overLockScreen)
 }
+
+private fun onRouteNotice(
+    state: UiState,
+    fix: DriveState,
+    round: Rounder,
+    nowMillis: Long,
+): GuidanceNotice {
+    val preferences = state.preferences
+    val turn = fix.next
+    return GuidanceNotice(
+        title = turn?.let { signLabel(it.sign) } ?: R.string.navigation_active,
+        icon = turn?.let { signDrawable(it.sign) } ?: R.drawable.ic_navigation,
+        distance = turn?.let { round(it.distanceM, preferences) },
+        left = round(fix.remainingM, preferences),
+        arrival = fix.timeLeftS?.let { arrivalMinute(nowMillis, it) },
+        camera =
+            fix.camera?.let { camera ->
+                CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT)
+            },
+        progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, fix.remainingM),
+        clearColors = preferences.clearColors,
+    )
+}
+
+/** The sign as a picture the system can draw: the shapes of the banner on the screen. */
+@DrawableRes
+internal fun signDrawable(sign: Sign): Int =
+    when (sign) {
+        Sign.DEPART, Sign.STRAIGHT, Sign.MERGE -> R.drawable.ic_sign_straight
+        Sign.U_TURN -> R.drawable.ic_sign_u_turn
+        Sign.SHARP_LEFT -> R.drawable.ic_sign_sharp_left
+        Sign.LEFT -> R.drawable.ic_sign_left
+        Sign.SLIGHT_LEFT, Sign.KEEP_LEFT -> R.drawable.ic_sign_slight_left
+        Sign.SLIGHT_RIGHT, Sign.KEEP_RIGHT, Sign.RAMP, Sign.EXIT -> R.drawable.ic_sign_slight_right
+        Sign.RIGHT -> R.drawable.ic_sign_right
+        Sign.SHARP_RIGHT -> R.drawable.ic_sign_sharp_right
+        Sign.ROUNDABOUT -> R.drawable.ic_sign_roundabout
+        Sign.ARRIVE, Sign.STOP -> R.drawable.ic_sign_arrive
+    }
 
 /**
  * A single trip. It ends when the trip does: after the arrival notice, or with no notice when
@@ -85,8 +176,9 @@ internal fun guidanceNotices(
     state: Flow<UiState>,
     drive: Flow<DriveState?>,
     round: Rounder = ::shownFor,
+    now: () -> Long = System::currentTimeMillis,
 ): Flow<GuidanceNotice> =
-    combine(state, drive) { ui, fix -> ui.phase to guidanceNotice(ui, fix, round) }
+    combine(state, drive) { ui, fix -> ui.phase to guidanceNotice(ui, fix, round, now()) }
         .transformWhile { (phase, notice) ->
             notice?.let { emit(it) }
             phase == Phase.Driving

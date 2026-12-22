@@ -40,6 +40,9 @@ pub enum Effect {
         id: EffectId,
         text: String,
         locale: Locale,
+        /// The clips of a recorded voice that say the same, in order. Empty when the sentence
+        /// cannot be built from clips. The platform uses them only when it has all of them.
+        clips: Vec<String>,
     },
     /// Stop the request with this id. Answer with [`EffectResult::Cancelled`], or not at all
     /// if it had already finished.

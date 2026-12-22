@@ -34,6 +34,34 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun theRoadLimitSignIsOnByDefaultAndAnOlderBackupLeavesItAlone() {
+        assertTrue(Preferences().roadLimits && Preferences().roadLimitEstimates)
+        val off = Preferences(roadLimits = false, roadLimitEstimates = false)
+        assertEquals(off, preferencesOf(off.toValues()))
+        assertFalse(preferencesOf(emptyMap(), kept = off).roadLimits)
+        assertFalse(preferencesOf(emptyMap(), kept = off).roadLimitEstimates)
+    }
+
+    @Test
+    fun everyChoiceWrittenIsOneTheStoreKeeps() {
+        // A key left out of the list is written nowhere: the choice is gone with the app closed.
+        val written = Preferences(profileName = "A", voiceName = "v", plate = "ABC1D23", speedAlertKph = 50).toValues().keys
+        assertEquals(emptySet<String>(), written - PREFERENCE_KEYS.toSet())
+    }
+
+    @Test
+    fun theFlatMapIsKeptAndABackupFromBeforeItLeavesTheChoiceAlone() {
+        assertFalse(Preferences().flatMap)
+        val flat = Preferences(flatMap = true)
+        assertTrue(preferencesOf(flat.toValues()).flatMap)
+        assertTrue(preferencesOf(emptyMap(), kept = flat).flatMap)
+        assertFalse(preferencesOf(mapOf("flat_map" to "false"), kept = flat).flatMap)
+        val clear = Preferences(clearColors = true)
+        assertTrue(preferencesOf(clear.toValues()).clearColors)
+        assertTrue(preferencesOf(emptyMap(), kept = clear).clearColors)
+    }
+
+    @Test
     fun aBackupFromBeforeVoicesAndDecorationsLeavesThemAndANewerOneDecidesThem() {
         val chosen = Preferences(voiceName = "pt-br-x-afs-local", decoration = VehicleTheme.Holidays)
         val older = preferencesOf(emptyMap(), kept = chosen)

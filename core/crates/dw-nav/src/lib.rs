@@ -8,6 +8,7 @@ mod config;
 mod engine;
 mod event;
 mod fix;
+mod junction;
 mod matcher;
 #[cfg(test)]
 mod tests;
@@ -17,4 +18,7 @@ pub use config::{NavConfig, RouteKind};
 pub use engine::NavEngine;
 pub use event::{NavEvent, Side, Stage};
 pub use fix::Fix;
+pub use junction::{
+    JunctionBranch, JunctionView, classify_junction, junction_show_from, junction_view,
+};
 pub use trip::{Confidence, Cursor, Deviation, Estimate, Trip};

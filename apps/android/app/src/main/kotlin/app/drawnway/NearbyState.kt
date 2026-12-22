@@ -1,0 +1,73 @@
+package app.drawnway
+
+import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
+import app.drawnway.core.ParkingKind
+import app.drawnway.core.Point
+
+/** What a list of places is of. */
+enum class NearbyTarget(
+    val kind: NearbyKind,
+) {
+    Fuel(NearbyKind.FUEL),
+    Charging(NearbyKind.CHARGING),
+    Parking(NearbyKind.PARKING),
+    Food(NearbyKind.FOOD),
+
+    /** The car parks at the end of the route, not those along it. */
+    Destination(NearbyKind.PARKING),
+}
+
+/** The lists of places beside the route: what is open, what it holds and what was picked. */
+data class NearbyState(
+    /** The route all of this is about. A list of another route is never shown. */
+    val route: LoadedRoute? = null,
+    val open: Boolean = false,
+    /** Null while the categories are offered. */
+    val target: NearbyTarget? = null,
+    val places: List<NearbyPlace> = emptyList(),
+    val asking: Boolean = false,
+    val failed: Boolean = false,
+    /** The place picked from the list, shown on the map. */
+    val focus: NearbyPlace? = null,
+) {
+    /** This, when it is about [shown], and nothing otherwise. */
+    fun of(shown: LoadedRoute?): NearbyState = if (route != null && route === shown) this else NearbyState()
+}
+
+/**
+ * Where a route leads: the place a trip heads straight for, or the end of a calculated road
+ * route. A line the driver drew leads nowhere in particular, nor does a road route turned round.
+ */
+internal fun LoadedRoute.destination(): Point? = toPlace ?: line.lastOrNull().takeIf { calculated }
+
+/** What a row says of a place under its name. */
+internal sealed interface NearbyDetail {
+    data class Off(
+        val meters: Double,
+    ) : NearbyDetail
+
+    data class Fee(
+        val paid: Boolean,
+    ) : NearbyDetail
+
+    data class Built(
+        val kind: ParkingKind,
+    ) : NearbyDetail
+
+    data class Capacity(
+        val cars: Int,
+    ) : NearbyDetail
+}
+
+/** Along the route a row says how far off it the place is; at the destination, what parking there is like. */
+internal fun NearbyPlace.details(target: NearbyTarget): List<NearbyDetail> =
+    if (target != NearbyTarget.Destination) {
+        listOf(NearbyDetail.Off(offM))
+    } else {
+        listOfNotNull(
+            fee?.let(NearbyDetail::Fee),
+            parking?.let(NearbyDetail::Built),
+            capacity?.let { NearbyDetail.Capacity(it.toInt()) },
+        )
+    }

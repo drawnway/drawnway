@@ -143,6 +143,7 @@ private fun bannerText(
             off?.by != null -> stringResource(R.string.off_route_by, off.by)
             off != null -> stringResource(R.string.off_route)
             sign == Sign.ARRIVE -> stringResource(R.string.then_arrive)
+            sign == Sign.STOP -> stringResource(R.string.sign_stop)
             else -> street
         }
     return BannerText(
@@ -172,6 +173,7 @@ internal fun signLabel(sign: Sign): Int =
         Sign.EXIT -> R.string.sign_exit
         Sign.ROUNDABOUT -> R.string.sign_roundabout
         Sign.ARRIVE -> R.string.sign_arrive
+        Sign.STOP -> R.string.sign_stop
     }
 
 /** An arrow turned the way the driver turns. Roundabouts and the arrival get their own shape. */
@@ -185,7 +187,7 @@ internal fun SignIcon(
         val stroke = Stroke(width = size.minDimension * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val center = Offset(size.width / 2, size.height / 2)
         when (sign) {
-            Sign.ARRIVE -> {
+            Sign.ARRIVE, Sign.STOP -> {
                 drawCircle(color, radius = size.minDimension * 0.34f, center = center, style = stroke)
                 drawCircle(color, radius = size.minDimension * 0.14f, center = center)
             }
@@ -224,5 +226,5 @@ internal fun arrowAngle(sign: Sign): Float =
         Sign.SLIGHT_RIGHT, Sign.KEEP_RIGHT, Sign.RAMP, Sign.EXIT -> 40f
         Sign.RIGHT -> 90f
         Sign.SHARP_RIGHT -> 135f
-        Sign.DEPART, Sign.STRAIGHT, Sign.MERGE, Sign.ROUNDABOUT, Sign.ARRIVE -> 0f
+        Sign.DEPART, Sign.STRAIGHT, Sign.MERGE, Sign.ROUNDABOUT, Sign.ARRIVE, Sign.STOP -> 0f
     }

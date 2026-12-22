@@ -1320,3 +1320,159 @@ fn a_vehicle_going_back_along_the_line_is_not_estimated_forward() {
     assert!(!engine.coast(&mut trip, 3_000));
     assert_eq!(trip.estimate(), None);
 }
+
+/// One fix a second at `speed` along `path`, from `from` for `count` fixes.
+fn drive_at(trip: &mut Trip, path: &Polyline, from: f64, speed: f64, count: u32) {
+    let fixes: Vec<Fix> = (0..count)
+        .map(|second| Fix {
+            speed: Some(Kph::from_meters_per_second(speed)),
+            ..fix_at(
+                path,
+                from + speed * f64::from(second),
+                u64::from(second) * 1_000,
+            )
+        })
+        .collect();
+    run(trip, &fixes);
+}
+
+/// How far past the position of the vehicle it is expected to be a second later.
+fn ahead_by(trip: &Trip) -> Option<f64> {
+    let ahead = NavEngine::default().ahead(trip)?;
+    Some(ahead.along.get() - trip.cursor()?.along.get())
+}
+
+fn straight_trip() -> (Arc<Route>, Trip) {
+    let route = route(line(&[(2_000.0, 0.0)]), &[(2_000.0, ManeuverKind::Arrive)]);
+    let trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    (route, trip)
+}
+
+#[test]
+fn a_moving_vehicle_is_expected_a_second_further_along() {
+    let (route, mut trip) = straight_trip();
+    // One position says nothing of how long until the next.
+    drive_at(&mut trip, route.line(), 0.0, 12.0, 1);
+    assert_eq!(ahead_by(&trip), None);
+
+    run(
+        &mut trip,
+        &[Fix {
+            speed: Some(Kph::from_meters_per_second(12.0)),
+            ..fix_at(route.line(), 12.0, 1_000)
+        }],
+    );
+    assert!((ahead_by(&trip).unwrap() - 12.0).abs() < 1e-6);
+    // What is left and where the vehicle is are those of the position seen.
+    assert!((trip.cursor().unwrap().along.get() - 12.0).abs() < 0.1);
+    assert!((trip.remaining().get() - 1_988.0).abs() < 0.1);
+}
+
+#[test]
+fn the_expected_place_stays_on_the_line_around_a_corner() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    drive_at(&mut trip, route.line(), 471.0, 12.0, 3);
+    let ahead = NavEngine::default().ahead(&trip).unwrap();
+    assert!((ahead.along.get() - 507.0).abs() < 0.1, "{ahead:?}");
+    assert_eq!(ahead.position, route.line().point_at(ahead.along));
+    // Seven meters up the second leg, not twelve meters on past the corner.
+    let corner = route.line().point_at(Meters::new(500.0));
+    assert!((ahead.position.distance_to(corner).get() - 7.0).abs() < 0.2);
+}
+
+#[test]
+fn the_expected_place_never_passes_the_end_nor_a_gap_of_more_than_a_second() {
+    let (route, mut trip) = straight_trip();
+    drive_at(&mut trip, route.line(), 1_949.0, 12.0, 2);
+    let ahead = NavEngine::default().ahead(&trip).unwrap();
+    assert!((ahead.along.get() - 1_973.0).abs() < 0.1, "{ahead:?}");
+
+    let (route, mut trip) = straight_trip();
+    let near = |along, time_ms| fix_at(route.line(), along, time_ms);
+    run(&mut trip, &[near(100.0, 0), near(150.0, 5_000)]);
+    assert!((ahead_by(&trip).unwrap() - SPEED_MPS).abs() < 1e-6);
+
+    // Within reach of the end without the drive behind it to have arrived.
+    let (route, mut trip) = straight_trip();
+    drive_at(&mut trip, route.line(), 1_983.0, 12.0, 2);
+    let ahead = NavEngine::default().ahead(&trip).unwrap();
+    assert!((ahead.along.get() - 2_000.0).abs() < 0.1, "{ahead:?}");
+}
+
+#[test]
+fn a_wild_speed_reading_is_not_followed_far() {
+    let (route, mut trip) = straight_trip();
+    let wild = |along, time_ms| Fix {
+        speed: Some(Kph::from_meters_per_second(500.0)),
+        ..fix_at(route.line(), along, time_ms)
+    };
+    run(&mut trip, &[wild(0.0, 0), wild(10.0, 1_000)]);
+    assert!((ahead_by(&trip).unwrap() - 60.0).abs() < 1e-6);
+}
+
+#[test]
+fn nothing_is_expected_of_a_slow_an_untrusted_or_a_waiting_vehicle() {
+    let (route, mut trip) = straight_trip();
+    drive_at(&mut trip, route.line(), 0.0, 1.0, 5);
+    assert_eq!(ahead_by(&trip), None, "slow");
+
+    let (route_2, mut trip) = straight_trip();
+    drive_at(&mut trip, route_2.line(), 0.0, 12.0, 5);
+    assert!(ahead_by(&trip).is_some());
+    let vague = Fix {
+        accuracy: Meters::new(500.0),
+        ..fix_at(route.line(), 60.0, 5_000)
+    };
+    run(&mut trip, &[vague]);
+    assert_eq!(ahead_by(&trip), None, "not confident");
+
+    let (route, mut trip) = straight_trip();
+    drive_at(&mut trip, route.line(), 0.0, 12.0, 5);
+    trip.end_estimate();
+    assert_eq!(ahead_by(&trip), None, "paused");
+
+    let (_, mut trip) = straight_trip();
+    let beside = line(&[(0.0, 100.0), (2_000.0, 0.0)]);
+    drive_at(&mut trip, &beside, 100.0, 12.0, 8);
+    assert_eq!(trip.deviation(), Deviation::OffRoute);
+    assert_eq!(ahead_by(&trip), None, "off the route");
+}
+
+#[test]
+fn a_stop_is_reported_once_and_the_drive_goes_on_to_the_end() {
+    let route = route(
+        line(&[(1_000.0, 0.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (400.0, ManeuverKind::Stop),
+            (1_000.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    assert_eq!(trip.stops_left(), 1);
+
+    let mut events = run(&mut trip, &fixes(route.line(), 0.0, 1_000.0, 0));
+
+    events.retain(|event| !matches!(event, NavEvent::ManeuverPassed { .. }));
+    assert_eq!(events, vec![NavEvent::StopReached, NavEvent::Arrived]);
+    assert_eq!(trip.stops_left(), 0);
+}
+
+#[test]
+fn a_stop_far_behind_where_the_route_is_joined_is_passed_over_in_silence() {
+    let route = route(
+        line(&[(1_000.0, 0.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (100.0, ManeuverKind::Stop),
+            (1_000.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+
+    let events = run(&mut trip, &fixes(route.line(), 600.0, 700.0, 0));
+
+    assert!(!events.contains(&NavEvent::StopReached));
+    assert_eq!(trip.stops_left(), 0);
+}

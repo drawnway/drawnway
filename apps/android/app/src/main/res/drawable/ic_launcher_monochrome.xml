@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+). Only the alpha channel is used; the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="23.18" android:translateY="24.28" android:scaleX="0.1228" android:scaleY="0.1228">
+        <path android:pathData="M145 366 C 170 340, 250 360, 240 290 C 232 230, 168 214, 200 170 C 222 140, 266 152, 302 144" android:strokeColor="#000000" android:strokeWidth="48" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M74 404 a36 36 0 1 0 72 0 a36 36 0 1 0 -72 0" android:strokeColor="#000000" android:strokeWidth="14"/>
+        <group android:translateX="362" android:translateY="104" android:rotation="48" android:scaleX="1.25" android:scaleY="1.25">
+            <path android:pathData="M0 -58 L42 46 L0 24 L-42 46 Z" android:fillColor="#000000" android:strokeColor="#000000" android:strokeWidth="6" android:strokeLineJoin="round"/>
+        </group>
+    </group>
+</vector>

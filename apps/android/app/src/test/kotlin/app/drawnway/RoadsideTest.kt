@@ -1,0 +1,189 @@
+package app.drawnway
+
+import app.drawnway.core.Point
+import app.drawnway.core.RoadMarks
+import app.drawnway.core.RoadTile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RoadsideTest {
+    @get:Rule
+    val disk = TemporaryFolder()
+
+    private val scope = TestScope(StandardTestDispatcher())
+    private val now = 400 * DAY_MS
+    private val asked = mutableListOf<String>()
+    private var answer: ByteArray? = "one camera".toByteArray()
+    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
+
+    private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id)
+
+    private fun saved(id: String) = SavedRoute(id, name = null, lengthMeters = 900.0, turns = 2, addedAtMillis = 0)
+
+    private fun kept(id: String) = File(disk.root, "$id.json")
+
+    private val fetched = mutableListOf<RoadTile>()
+
+    /** What the published files hold for the one tile of the route. Null when they cannot be had. */
+    private var file: ByteArray? = null
+
+    /** A core that reads an answer, or a file, as one camera for each of its bytes. */
+    private val roadside by lazy {
+        Roadside(
+            state,
+            scope,
+            StandardTestDispatcher(scope.testScheduler),
+            RoadsideSources(
+                file = { tile ->
+                    fetched += tile
+                    file
+                },
+                ask = { query ->
+                    asked += query
+                    answer
+                },
+            ),
+            RoadsideCore(
+                tiles = { listOf(RoadTile(47u, 72u)) },
+                takeTiles = { files -> marks(files.sumOf { it.size }) },
+                query = { "query" },
+                take = { bytes -> marks(bytes.size) },
+            ),
+            folder = disk.root,
+            wallClock = { now },
+        )
+    }
+
+    private fun marks(cameras: Int) =
+        RoadMarks(
+            cameras = List(cameras) { Point(0.0, 0.0) },
+            redLights = emptyList(),
+            zones = emptyList(),
+            signals = emptyList(),
+        )
+
+    private fun refreshed(): RoadMarks? {
+        roadside.refresh()
+        scope.advanceUntilIdle()
+        return state.value.roadMarks
+    }
+
+    @Test
+    fun aRouteIsAskedAboutOnceAndTheAnswerIsKeptWithIt() =
+        scope.runTest {
+            assertEquals(10, refreshed()?.cameras?.size)
+            assertEquals("one camera", kept("a").readText())
+
+            answer = null
+            assertEquals(10, refreshed()?.cameras?.size)
+            assertEquals(listOf("query"), asked)
+        }
+
+    @Test
+    fun anOldAnswerIsAskedForAgainAndStaysInUseWhenTheServiceIsAway() =
+        scope.runTest {
+            kept("a").writeText("old")
+            kept("a").setLastModified(now - 31 * DAY_MS)
+
+            answer = null
+            assertEquals(3, refreshed()?.cameras?.size)
+            assertEquals("old", kept("a").readText())
+
+            answer = "newer".toByteArray()
+            assertEquals(5, refreshed()?.cameras?.size)
+            assertEquals("newer", kept("a").readText())
+            assertEquals(2, asked.size)
+        }
+
+    @Test
+    fun withTheMarksTurnedOffNothingIsAskedAndNothingIsDrawn() =
+        scope.runTest {
+            refreshed()
+            state.value = state.value.copy(preferences = state.value.preferences.copy(roadMarks = false))
+
+            assertNull(refreshed())
+            assertEquals(1, asked.size)
+        }
+
+    @Test
+    fun whatWasKeptForARouteGoneFromTheLibraryIsDropped() =
+        scope.runTest {
+            kept("gone").writeText("left behind")
+
+            refreshed()
+
+            assertFalse(kept("gone").exists())
+            assertTrue(kept("a").exists())
+        }
+
+    @Test
+    fun theMarksOfARouteClosedMeanwhileAreNotDrawnOnTheNextOne() =
+        scope.runTest {
+            roadside.refresh()
+            state.value = state.value.copy(route = route("b"))
+            scope.advanceUntilIdle()
+
+            assertNull(state.value.roadMarks)
+        }
+
+    @Test
+    fun thePublishedFilesAreReadFirstAndNoMapServiceIsToldOfTheRoute() =
+        scope.runTest {
+            file = "four".toByteArray()
+            assertEquals(4, refreshed()?.cameras?.size)
+            assertTrue(asked.isEmpty())
+
+            // Kept on the device: the next route through there fetches nothing.
+            file = null
+            assertEquals(4, refreshed()?.cameras?.size)
+            assertEquals(1, fetched.size)
+        }
+
+    @Test
+    fun anOldFileIsFetchedAgainAndStaysInUseWhenItCannotBe() =
+        scope.runTest {
+            val kept = File(File(disk.root, "tiles"), "47-72.csv")
+            kept.parentFile?.mkdirs()
+            kept.writeText("old")
+            kept.setLastModified(now - 8 * DAY_MS)
+
+            assertEquals(3, refreshed()?.cameras?.size)
+            assertEquals(1, fetched.size)
+            assertTrue(asked.isEmpty())
+
+            file = "newer".toByteArray()
+            assertEquals(5, refreshed()?.cameras?.size)
+            assertEquals("newer", kept.readText())
+        }
+
+    @Test
+    fun aFileTheOpenRouteReadsIsNotDroppedHoweverOldAndAnotherOneIs() =
+        scope.runTest {
+            val tiles = File(disk.root, "tiles").apply { mkdirs() }
+            val read = File(tiles, "47-72.csv").apply { writeText("old") }
+            val other = File(tiles, "1-1.csv").apply { writeText("x") }
+            read.setLastModified(now - 100 * DAY_MS)
+            other.setLastModified(now - 100 * DAY_MS)
+
+            // No network for a long time: the old file is all there is.
+            assertEquals(3, refreshed()?.cameras?.size)
+
+            assertTrue(read.exists())
+            assertFalse(other.exists())
+        }
+}

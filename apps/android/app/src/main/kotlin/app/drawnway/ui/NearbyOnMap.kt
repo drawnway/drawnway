@@ -1,0 +1,113 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ElevatedButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.NearbyState
+import app.drawnway.NearbyTarget
+import app.drawnway.Phase
+import app.drawnway.R
+import app.drawnway.UiState
+import app.drawnway.core.DriveState
+import app.drawnway.core.FoundPlace
+import app.drawnway.core.NearbyPlace
+import app.drawnway.core.nearDestination
+import app.drawnway.destination
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+private val CHIP_HEIGHT = 56.dp
+
+/**
+ * What the lists of places put over the map: the button that opens them, the offer of parking
+ * near the destination, the place picked, and the sheet itself.
+ */
+@Composable
+internal fun NearbyOnMap(
+    state: UiState,
+    drive: StateFlow<DriveState?>,
+    actions: NearbyActions,
+    open: PlaceActions,
+    closeRoute: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val route = state.route ?: return
+    if (state.phase != Phase.Ready && state.phase != Phase.Driving) return
+    val nearby = state.nearby.of(route)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End, modifier = modifier) {
+        // A trip straight to a place has no line to look along.
+        if (route.toPlace == null) Chip(R.string.nearby_along, actions.show)
+        if (state.phase == Phase.Driving && state.preferences.offerParking && route.destination() != null) {
+            ParkingOffer(drive) { actions.pick(NearbyTarget.Destination) }
+        }
+        nearby.focus?.let { place ->
+            val found = FoundPlace(name = nearbyName(place), detail = "", point = place.position)
+            val replace =
+                {
+                    actions.close()
+                    closeRoute()
+                    open.showFound(found)
+                }
+            PickedCard(place, nearby, actions.close, replace.takeIf { state.phase == Phase.Ready })
+        }
+    }
+    if (nearby.open) NearbySheet(nearby, actions)
+}
+
+@Composable
+private fun ParkingOffer(
+    drive: StateFlow<DriveState?>,
+    onClick: () -> Unit,
+) {
+    val closeBy = remember(drive) { drive.map { it != null && nearDestination(it.remainingM) }.distinctUntilChanged() }
+    val near by closeBy.collectAsStateWithLifecycle(false)
+    if (near) Chip(R.string.nearby_destination, onClick)
+}
+
+@Composable
+private fun Chip(
+    label: Int,
+    onClick: () -> Unit,
+) {
+    ElevatedButton(onClick = onClick, modifier = Modifier.heightIn(min = CHIP_HEIGHT)) { Text(stringResource(label)) }
+}
+
+/** The place picked from a list. [onOpen] leaves the route for the panel of the place; absent during a trip. */
+@Composable
+private fun PickedCard(
+    place: NearbyPlace,
+    nearby: NearbyState,
+    onClose: () -> Unit,
+    onOpen: (() -> Unit)?,
+) {
+    Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
+        Column(Modifier.padding(12.dp)) {
+            Text(nearbyName(place), style = MaterialTheme.typography.titleMedium)
+            Text(nearbyLine(place, nearby.target ?: NearbyTarget.Parking), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onClose, modifier = Modifier.heightIn(min = CHIP_HEIGHT)) { Text(stringResource(R.string.close)) }
+                if (onOpen != null) {
+                    TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = CHIP_HEIGHT)) {
+                        Text(stringResource(R.string.nearby_open))
+                    }
+                }
+            }
+        }
+    }
+}

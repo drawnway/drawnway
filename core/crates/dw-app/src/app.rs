@@ -1,17 +1,22 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
-use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip};
-use dw_route::{ManeuverKind, Route};
+use dw_nav::{
+    Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
+};
+use dw_route::{ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
 use dw_voice::{
-    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
-    maneuver_prompt, place_prompt, status_prompt,
+    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts, alert_prompt,
+    camera_prompt, maneuver_prompt, place_prompt, status_prompt, zone_prompt,
 };
 
+use crate::alerts::RoadAlerts;
+use crate::alerts::{CameraAhead, CameraKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
-use crate::speech::SpeechQueue;
+use crate::speech::{SpeechQueue, Utterance};
 use crate::track::DrivenTrack;
-use crate::view::{DriveView, TripSummary};
+use crate::view::{DriveView, RoadLimit, TripSummary};
+use crate::zones::{ZoneAhead, Zones};
 
 /// Closer than this, a repeated instruction names no distance: it is "now".
 const REPEAT_NOW_M: f64 = 40.0;
@@ -55,6 +60,11 @@ pub enum Input {
         route: Arc<Route>,
         kind: RouteKind,
     },
+    /// Goes on with the trip under way along another route, as when a stop is left out.
+    /// What was driven so far is kept. With no trip nothing happens.
+    ChangeRoute {
+        route: Arc<Route>,
+    },
     /// Start a trip straight to a place no road is known to reach. A trip in progress is
     /// replaced. The trip begins where the first position finds the driver.
     StartTripTo {
@@ -74,6 +84,9 @@ pub enum Input {
     SayWhatFollows,
     Location(Fix),
     SetLocale(Locale),
+    /// The language of the recorded voice the driver chose, whose clips are then named in its
+    /// word order. `None` names them for the language spoken.
+    SetClipLocale(Option<Locale>),
     SetVerbosity(Verbosity),
     SetUnits(Units),
     /// The speed the driver wants to be warned above, in whole km/h. `None` turns it off.
@@ -82,6 +95,20 @@ pub enum Input {
     SetSpeedTolerance(u8),
     /// The time at the wheel after which a break is suggested, in minutes. None turns it off.
     SetBreakReminder(Option<u16>),
+    /// What the map knows beside the route of the trip under way: its speed cameras. It
+    /// lasts until the trip ends. Without a trip on a route it is dropped.
+    SetRoadPoints(Arc<RoadPoints>),
+    /// Whether the driver is told of speed cameras.
+    SetCameraAlerts(bool),
+    /// Whether the driver is told of red light cameras.
+    SetRedLightAlerts(bool),
+    /// Whether the driver is told of average speed zones.
+    SetZoneAlerts(bool),
+    /// The speed limits along the route of the trip under way. They last until the trip
+    /// ends or takes another route. Without a trip on a route they are dropped.
+    SetRoadLimits(Arc<RoadLimits>),
+    /// What of the limit of the road is shown.
+    SetRoadLimitShown(RoadLimitShown),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -113,6 +140,12 @@ pub enum Event {
     BreakTaken,
     /// The driver went over the speed limit in force.
     Speeding,
+    /// A speed camera, or a stretch where speed is checked, is coming up.
+    CameraAhead,
+    /// An average speed zone starts here.
+    ZoneEntered,
+    /// The average speed zone the driver was in is behind them.
+    ZoneLeft,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
     /// chose, less a little so the warning does not flicker.
     SpeedOk,
@@ -144,6 +177,25 @@ pub struct Settings {
     /// The time runs across trips, and a stop of ten minutes starts it over. The suggestion
     /// is spoken and reported as an event, so a muted voice still leaves it on the screen.
     pub break_after_min: Option<u16>,
+    /// Whether the driver is told of speed cameras, where the law allows it.
+    pub camera_alerts: bool,
+    /// The same for red light cameras.
+    pub red_light_alerts: bool,
+    /// The same for average speed zones.
+    pub zone_alerts: bool,
+    /// What of the limit of the road is shown.
+    pub road_limit: RoadLimitShown,
+}
+
+/// What of the limit of the road the driver wants to see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RoadLimitShown {
+    Nothing,
+    /// Only limits the map has.
+    Signed,
+    /// Also the default of the country where the map has no limit.
+    #[default]
+    SignedAndEstimated,
 }
 
 impl Default for Settings {
@@ -155,11 +207,22 @@ impl Default for Settings {
             speed_limit_kph: None,
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
             break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
+            camera_alerts: true,
+            red_light_alerts: true,
+            zone_alerts: true,
+            road_limit: RoadLimitShown::default(),
         }
     }
 }
 
 impl Settings {
+    fn wants(self, kind: CameraKind) -> bool {
+        match kind {
+            CameraKind::Speed => self.camera_alerts,
+            CameraKind::RedLight => self.red_light_alerts,
+        }
+    }
+
     fn spoken_locale(self) -> Locale {
         self.locale.unwrap_or(Locale::En)
     }
@@ -172,6 +235,12 @@ pub struct Model {
     engine: NavEngine,
     settings: Settings,
     trip: Option<Trip>,
+    /// The speed cameras along the route of the trip, once the map has told of them.
+    alerts: Option<RoadAlerts>,
+    /// The average speed zones along the same route.
+    zones: Zones,
+    /// The speed limits along the same route.
+    road_limits: Option<Arc<RoadLimits>>,
     /// The place of a trip straight to it that waits for its first position.
     heading_to: Option<LatLng>,
     /// When the last position of the trip arrived, or when the trip started.
@@ -205,6 +274,7 @@ pub struct Model {
     effect_ids: EffectIds,
     stale_results: u64,
     unrendered_prompts: u64,
+    clip_locale: Option<Locale>,
     /// Reused between steps, so a position update that says nothing allocates nothing.
     nav_events: Vec<NavEvent>,
 }
@@ -221,6 +291,9 @@ impl Model {
             }),
             settings,
             trip: None,
+            alerts: None,
+            zones: Zones::default(),
+            road_limits: None,
             heading_to: None,
             last_position_ms: 0,
             driving_since_ms: 0,
@@ -238,6 +311,7 @@ impl Model {
             effect_ids: EffectIds::default(),
             stale_results: 0,
             unrendered_prompts: 0,
+            clip_locale: None,
             nav_events: Vec::new(),
             driven: DrivenTrack::default(),
         })
@@ -270,7 +344,37 @@ impl Model {
         let mut view = self.trip.as_ref().and_then(DriveView::of)?;
         view.confident &= !self.signal_lost;
         view.speeding = self.speeding;
+        view.camera = self.camera_ahead();
+        view.zone = self.zone_ahead().filter(|_| !view.off_route);
+        view.road_limit = self.road_limit().filter(|_| !view.off_route);
+        view.ahead = self.trip.as_ref().and_then(|trip| self.engine.ahead(trip));
         Some(view)
+    }
+
+    fn camera_ahead(&self) -> Option<CameraAhead> {
+        let along = self.trip.as_ref()?.cursor()?.along;
+        let settings = self.settings;
+        self.alerts
+            .as_ref()?
+            .ahead(along, |kind| settings.wants(kind))
+    }
+
+    fn zone_ahead(&self) -> Option<ZoneAhead> {
+        self.zones.current().filter(|_| self.settings.zone_alerts)
+    }
+
+    fn road_limit(&self) -> Option<RoadLimit> {
+        let estimates = match self.settings.road_limit {
+            RoadLimitShown::Nothing => return None,
+            RoadLimitShown::Signed => false,
+            RoadLimitShown::SignedAndEstimated => true,
+        };
+        let along = self.trip.as_ref()?.cursor()?.along;
+        let stretch = self.road_limits.as_ref()?.at(along, estimates)?;
+        Some(RoadLimit {
+            kph: stretch.kph,
+            estimated: stretch.source == SpeedLimitSource::Default,
+        })
     }
 
     /// Whether the trip is paused by the driver.
@@ -344,6 +448,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StartTrip { route, kind } => {
             begin(model, Some(Trip::new(route, kind)), None, now, &mut output);
         }
+        Input::ChangeRoute { route } => change_route(model, route, &mut output),
         Input::StartTripTo { place, taken_up } => {
             begin(model, None, Some(place), now, &mut output);
             if taken_up {
@@ -376,6 +481,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SayWhatFollows => say_maneuver(model, 1, now, &mut output),
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
+        Input::SetClipLocale(locale) => model.clip_locale = locale,
         Input::SetUnits(units) => {
             if model.settings.units != units {
                 model.settings.units = units;
@@ -392,6 +498,12 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let (least, most) = BREAK_AFTER_RANGE_MIN;
             model.settings.break_after_min = minutes.map(|minutes| minutes.clamp(least, most));
         }
+        Input::SetRoadPoints(points) => take_road_points(model, &points),
+        Input::SetCameraAlerts(on) => model.settings.camera_alerts = on,
+        Input::SetRedLightAlerts(on) => model.settings.red_light_alerts = on,
+        Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
+        Input::SetRoadLimits(limits) => take_road_limits(model, limits),
+        Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
@@ -438,6 +550,27 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     }
     output.wake_at_ms = model.wake_at_ms();
     output
+}
+
+/// Places what the map knows along the route of the trip. A trip straight to a place has
+/// no route to place it on.
+fn take_road_points(model: &mut Model, points: &RoadPoints) {
+    let route = model
+        .trip
+        .as_ref()
+        .filter(|trip| trip.kind() != RouteKind::Direct)
+        .map(Trip::route);
+    model.alerts = route.map(|route| RoadAlerts::on_route(route, points));
+    model.zones = route.map_or_else(Zones::default, |route| Zones::on_route(route, points));
+}
+
+/// Keeps the limits for a trip along a route. A trip straight to a place has none.
+fn take_road_limits(model: &mut Model, limits: Arc<RoadLimits>) {
+    let on_route = model
+        .trip
+        .as_ref()
+        .is_some_and(|trip| trip.kind() != RouteKind::Direct);
+    model.road_limits = on_route.then_some(limits);
 }
 
 /// Guidance goes quiet until the driver takes the trip up again.
@@ -503,6 +636,9 @@ fn begin(
 ) {
     model.speech.clear(&mut output.effects);
     model.trip = trip;
+    model.alerts = None;
+    model.zones = Zones::default();
+    model.road_limits = None;
     model.heading_to = heading_to;
     model.summary = None;
     model.driven.clear();
@@ -515,6 +651,21 @@ fn begin(
     model.speed_counted_ms = now.mono_ms;
     model.last_position_ms = now.mono_ms;
     output.events.push(Event::TripStarted);
+}
+
+fn change_route(model: &mut Model, route: Arc<Route>, output: &mut Output) {
+    let Some(before) = model.trip.as_ref() else {
+        return;
+    };
+    let mut trip = Trip::new(route, RouteKind::Drawn);
+    trip.carry_from(before);
+    // What was being said, and what was beside the road, belong to the route left behind.
+    model.speech.clear(&mut output.effects);
+    model.alerts = None;
+    model.zones = Zones::default();
+    model.road_limits = None;
+    model.coast_at_ms = None;
+    model.trip = Some(trip);
 }
 
 /// The trip straight to a place, from where the driver was found. A driver found on the
@@ -601,7 +752,57 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     }
     model.nav_events = nav_events;
     judge_speed(model, now, output);
+    watch_road(model, now, output);
     suggest_break(model, now, output);
+}
+
+/// Tells the driver of the next camera of each kind once, when it is near enough to matter,
+/// and of the average speed zones entered and left. Off the route nothing is said: the road
+/// these are on is not the one the driver is on.
+fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let Some(cursor) = model
+        .trip
+        .as_ref()
+        .filter(|trip| trip.deviation() != Deviation::OffRoute)
+        .and_then(Trip::cursor)
+        .copied()
+    else {
+        return;
+    };
+    let cameras = model
+        .alerts
+        .as_mut()
+        .map(|alerts| alerts.advance(cursor.along, cursor.speed));
+    let settings = model.settings;
+    for camera in cameras.into_iter().flatten().flatten() {
+        if !settings.wants(camera.kind) {
+            continue;
+        }
+        output.events.push(Event::CameraAhead);
+        let prompt = match camera.kind {
+            CameraKind::Speed => camera_prompt(camera.distance, settings.verbosity, settings.units),
+            CameraKind::RedLight => alert_prompt(Status::RedLight, settings.verbosity),
+        };
+        if let Some(prompt) = prompt {
+            say(model, &prompt, now, output);
+        }
+    }
+    let step = model.zones.advance(cursor.along, now.mono_ms);
+    if !settings.zone_alerts {
+        return;
+    }
+    if step.left {
+        output.events.push(Event::ZoneLeft);
+        if let Some(prompt) = alert_prompt(Status::AverageZoneEnd, settings.verbosity) {
+            say(model, &prompt, now, output);
+        }
+    }
+    if let Some(entered) = step.entered {
+        output.events.push(Event::ZoneEntered);
+        if let Some(prompt) = zone_prompt(entered.limit_kph, settings.verbosity, settings.units) {
+            say(model, &prompt, now, output);
+        }
+    }
 }
 
 /// Suggests a break once the driver has been at the wheel for the time they chose, and again
@@ -716,6 +917,11 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
         .filter(|cursor| trip.off_route_by().is_none() && cursor.confidence == Confidence::High)
         .and_then(|cursor| {
             let maneuvers = trip.route().maneuvers();
+            // A stop is only said once reached: asked before it, what follows it is said.
+            let next_is_stop = maneuvers
+                .get(cursor.next_maneuver)
+                .is_some_and(|maneuver| maneuver.kind == ManeuverKind::Stop);
+            let ahead = if next_is_stop { ahead.max(1) } else { ahead };
             let asked = cursor
                 .next_maneuver
                 .checked_add(ahead)
@@ -753,8 +959,14 @@ fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) 
     let locale = model.settings.spoken_locale();
     match model.catalog.render(prompt, locale) {
         Ok(text) => model.speech.say(
-            text,
-            locale,
+            Utterance {
+                text,
+                locale,
+                clips: model
+                    .catalog
+                    .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
+                    .unwrap_or_default(),
+            },
             prompt.priority(),
             now.mono_ms,
             &mut model.effect_ids,
@@ -791,6 +1003,7 @@ fn react(trip: &Trip, event: NavEvent, settings: Settings) -> (Option<Prompt>, O
         NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
         NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),
         NavEvent::Arrived => status(Status::Arrived, Event::Arrived),
+        NavEvent::StopReached => (status_prompt(Status::StopReached, verbosity), None),
         NavEvent::PlaceAt { distance, side } => {
             let whereabouts = match side {
                 Side::Ahead => Whereabouts::Ahead,

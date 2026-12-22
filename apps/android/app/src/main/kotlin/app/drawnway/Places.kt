@@ -191,7 +191,10 @@ internal class Places(
     /** Whether a place can be shown now: only when no route is open or being opened. */
     fun free(): Boolean = state.value.phase == Phase.Idle
 
-    fun pin(point: Point) = put(PlacePin(point))
+    fun pin(
+        point: Point,
+        name: String? = null,
+    ) = put(PlacePin(point, name))
 
     /**
      * Makes the place the destination, ready to start for. No road is known to it, so it is a
@@ -220,7 +223,13 @@ internal class Places(
     fun wentTo(route: LoadedRoute) {
         val point = route.toPlace ?: return
         // The way back to the vehicle is no place the driver went to: it has its own row.
-        if (point == state.value.parked) return
+        // Nor is the way to where the tracker saw it: that position is not kept on the device.
+        if (point == state.value.parked || point ==
+            state.value.tracker.car
+                ?.point
+        ) {
+            return
+        }
         val place = savedAt(state.value.places, point) ?: PlacePin(point, route.name.takeIf { it != placeText(point) })
         val recent = recentWith(state.value.recent, place)
         store.edit { putString(KEY_RECENT, encodeRecent(recent)) }

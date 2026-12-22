@@ -93,6 +93,17 @@ impl Area {
         }
     }
 
+    /// Whether a point lies in the box, its edges included.
+    #[must_use]
+    pub fn contains(&self, point: LatLng) -> bool {
+        let across = if self.west <= self.east {
+            (self.west..=self.east).contains(&point.lng())
+        } else {
+            point.lng() >= self.west || point.lng() <= self.east
+        };
+        across && (self.south..=self.north).contains(&point.lat())
+    }
+
     /// How wide the box is, in degrees of longitude.
     fn width(&self) -> f64 {
         if self.west <= self.east {
@@ -243,6 +254,29 @@ impl Corridor {
         self.areas.push(first);
         self.areas.extend(second);
     }
+}
+
+/// How much of a line runs through the areas, wherever along it. A map kept in parts is
+/// reported with it, so the driver is told how far it goes and not only that some is missing.
+///
+/// Counted over the same steps the corridor is cut with: a step counts when both its ends are
+/// in an area, so the answer is good to about one step at each edge of what is covered.
+#[must_use]
+pub fn covered_length(line: &[LatLng], areas: &[Area]) -> Meters {
+    let inside = |point: LatLng| areas.iter().any(|area| area.contains(point));
+    let mut previous: Option<(LatLng, bool)> = None;
+    let mut covered = 0.0;
+    for point in steps(line).take(MAX_STEPS) {
+        let here = inside(point);
+        if let Some((last, was)) = previous
+            && was
+            && here
+        {
+            covered += last.distance_to(point).get();
+        }
+        previous = Some((point, here));
+    }
+    Meters::new(covered)
 }
 
 /// The points of a line with points added between them, so no two are far apart.
@@ -481,5 +515,50 @@ mod tests {
             corridor.areas.last().unwrap(),
         );
         assert!(first.west <= 1e-9 && last.east >= 0.01 - 1e-9);
+    }
+
+    #[test]
+    fn the_covered_length_is_the_part_of_the_line_inside_the_areas() {
+        // About 111 km along the equator.
+        let line = [at(0.0, 0.0), at(0.0, 1.0)];
+        let west_half = Area::new(-0.1, -0.1, 0.1, 0.5).unwrap();
+        let east_half = Area::new(-0.1, 0.5, 0.1, 1.1).unwrap();
+        let all = line[0].distance_to(line[1]).get();
+        assert_eq!(covered_length(&line, &[]), Meters::ZERO);
+        assert_eq!(covered_length(&[], &[west_half]), Meters::ZERO);
+        let half = covered_length(&line, &[west_half]).get();
+        assert!((half - all / 2.0).abs() < STEP_M * 1.5, "{half}");
+        let both = covered_length(&line, &[west_half, east_half]).get();
+        assert!((both - all).abs() < STEP_M * 1.5, "{both}");
+        // Overlapping areas are not counted twice.
+        let twice = covered_length(&line, &[west_half, west_half]).get();
+        assert!((twice - half).abs() < 1e-6, "{twice}");
+    }
+
+    #[test]
+    fn the_boxes_of_a_long_route_cover_all_of_it_and_fewer_boxes_less() {
+        let line = [at(0.0, 0.0), at(4.5, 4.5)];
+        let boxes = corridor_areas(&line, Meters::new(500.0), 0, 14, 100).areas;
+        let whole = covered_length(&line, &boxes).get();
+        let all = line[0].distance_to(line[1]).get();
+        assert!((whole - all).abs() < all / 100.0, "{whole} of {all}");
+        let some = covered_length(&line, &boxes[..boxes.len() / 2]).get();
+        assert!(some > all / 4.0 && some < all * 0.75, "{some} of {all}");
+    }
+
+    #[test]
+    fn covered_length_holds_across_the_180th_meridian_and_beside_a_pole() {
+        for line in [
+            [at(-17.0, 179.8), at(-17.0, -179.8)],
+            [at(89.9, 0.0), at(89.9, 90.0)],
+        ] {
+            let boxes = corridor_areas(&line, Meters::new(500.0), 0, 14, 100).areas;
+            let covered = covered_length(&line, &boxes).get();
+            assert!(covered.is_finite() && covered > 0.0, "{covered}");
+            assert!(boxes.iter().all(|area| area.tile_count(0, 14) < u64::MAX));
+        }
+        let crossed = Area::new(-1.0, 179.0, 1.0, -179.0).unwrap();
+        assert!(crossed.contains(at(0.0, 179.5)) && crossed.contains(at(0.0, -179.5)));
+        assert!(!crossed.contains(at(0.0, 0.0)));
     }
 }

@@ -1,0 +1,246 @@
+package app.drawnway.nav
+
+import app.drawnway.core.Point
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.Call
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** The services ask for no more than a request a second. */
+private const val BETWEEN_REQUESTS_MS = 1_100L
+
+/** After a service refuses the app, it is left alone for this long. */
+private const val REFUSED_FOR_MS = 60_000L
+private const val TIMEOUT_S = 12L
+
+/** What stands beside a whole route takes the map service longer, and nobody waits on it. */
+private const val BESIDE_TIMEOUT_S = 40L
+
+/** A map service that failed is rested this long, and twice as long after each failure in a row. */
+private const val REST_MS = 5 * 60_000L
+private const val LONGEST_REST_DOUBLINGS = 6
+
+/** An answer larger than this is not a list of places or a route. */
+private const val MAX_ANSWER_BYTES = 4L * 1024 * 1024
+private const val PLACES_ASKED = 8
+private const val HTTP_FORBIDDEN = 403
+private const val HTTP_TOO_MANY = 429
+
+/** The languages the place search answers in. Any other gets the names as they are written locally. */
+private val SEARCH_LANGUAGES = setOf("en", "de", "fr")
+
+/** Why a service gave nothing. */
+enum class RoadProblem {
+    /** No network, or the service did not answer. */
+    Unreachable,
+
+    /** The service refused the app, or was asked too often. It is left alone for a while. */
+    Refused,
+
+    /** It answered, with nothing that can be used: no route between the two places. */
+    Nothing,
+}
+
+internal class RoadAnswer(
+    val bytes: ByteArray? = null,
+    val problem: RoadProblem? = null,
+)
+
+/** The language to ask the place search for, from the tag of the app's language. */
+internal fun searchLanguage(languageTag: String): String =
+    Locale.forLanguageTag(languageTag).language.takeIf { it in SEARCH_LANGUAGES } ?: "default"
+
+/**
+ * Asks the free public services for places and for a road route. They are shared by everyone
+ * and promise nothing, so this asks one thing at a time, never more than once a second, only
+ * when the driver asked, and stays away for a while after a refusal.
+ */
+internal class RoadService(
+    private val searchUrl: String,
+    private val routeUrl: String,
+    /** The map services that tell what stands beside a route, the preferred one first. */
+    pointsUrls: List<String>,
+    /** Says which app is asking, as the services require. */
+    private val agent: String,
+    private val io: CoroutineDispatcher,
+    private val clock: () -> Long,
+    private val client: Call.Factory =
+        OkHttpClient
+            .Builder()
+            .callTimeout(TIMEOUT_S, TimeUnit.SECONDS)
+            .build(),
+) {
+    private val search = Lane()
+    private val routing = Lane()
+    private val points = pointsUrls.map { Lane(BESIDE_TIMEOUT_S, it) }
+    private val files = Lane()
+
+    suspend fun places(
+        text: String,
+        near: Point?,
+        languageTag: String,
+    ): RoadAnswer {
+        val url =
+            searchUrl
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("q", text)
+                .addQueryParameter("limit", PLACES_ASKED.toString())
+                .addQueryParameter("lang", searchLanguage(languageTag))
+        if (near != null) {
+            // Rounded: the service needs the region to rank by, not where the driver stands.
+            url.addQueryParameter("lat", String.format(Locale.ROOT, "%.2f", near.lat))
+            url.addQueryParameter("lon", String.format(Locale.ROOT, "%.2f", near.lng))
+        }
+        return ask(search, Request.Builder().url(url.build()))
+    }
+
+    /**
+     * Sends a route request as the core wrote it. With [bestOrder] the same server also puts
+     * the stops in the order that makes the shortest trip.
+     */
+    suspend fun route(
+        request: String,
+        bestOrder: Boolean = false,
+    ): RoadAnswer {
+        val body = request.toRequestBody("application/json".toMediaType())
+        return ask(
+            routing,
+            Request
+                .Builder()
+                .url(if (bestOrder) routeUrl.removeSuffix("/route") + "/optimized_route" else routeUrl)
+                .post(body)
+                .header("X-Client-Id", agent),
+        )
+    }
+
+    /**
+     * Matches a line to the roads, as the core wrote the request. It is the router's server,
+     * so it waits in the same lane, and longer: a long line takes a while.
+     */
+    suspend fun match(request: String): RoadAnswer {
+        val body = request.toRequestBody("application/json".toMediaType())
+        val url = routeUrl.removeSuffix("/route") + "/trace_attributes"
+        return ask(
+            routing,
+            Request
+                .Builder()
+                .url(url)
+                .post(body)
+                .header("X-Client-Id", agent),
+            timeoutS = BESIDE_TIMEOUT_S,
+        )
+    }
+
+    /**
+     * Asks a map service what stands beside a route: one request for the whole of it. A
+     * service that fails is rested and the next one is asked, so one that is down neither
+     * takes the marks away nor is knocked on at every route opened.
+     */
+    suspend fun beside(query: String): RoadAnswer {
+        val body = FormBody.Builder().add("data", query).build()
+        for (lane in points) {
+            if (clock() < lane.restedUntil) continue
+            val answer = ask(lane, Request.Builder().url(lane.url).post(body))
+            // A service that is down may say so in a page sent as a good answer.
+            if (answer.bytes?.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {
+                lane.failures = 0
+                return answer
+            }
+            lane.restedUntil = clock() + (REST_MS shl lane.failures.coerceAtMost(LONGEST_REST_DOUBLINGS))
+            lane.failures++
+        }
+        return RoadAnswer(problem = RoadProblem.Unreachable)
+    }
+
+    /**
+     * Fetches a file of data published for the app. One that does not exist gives nothing:
+     * the data may have no points there, or not cover that part of the world at all, and
+     * only a map service can tell the two apart.
+     */
+    suspend fun file(url: String): RoadAnswer = ask(files, Request.Builder().url(url), between = 0)
+
+    private suspend fun ask(
+        lane: Lane,
+        request: Request.Builder,
+        between: Long = BETWEEN_REQUESTS_MS,
+        timeoutS: Long = lane.timeoutS,
+    ): RoadAnswer =
+        lane.gate.withLock {
+            if (clock() < lane.refusedUntil) return@withLock RoadAnswer(problem = RoadProblem.Refused)
+            val wait = lane.lastAt + between - clock()
+            if (wait > 0) delay(wait)
+            lane.lastAt = clock()
+            val call = client.newCall(request.header("User-Agent", agent).build())
+            call.timeout().timeout(timeoutS, TimeUnit.SECONDS)
+            // A read from the network is not stopped by an interrupt: without this a request nobody
+            // waits for any more would hold the service's turn until it times out.
+            val stop = currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+            try {
+                runInterruptible(io) { send(lane, call) }
+            } catch (_: IOException) {
+                currentCoroutineContext().ensureActive()
+                RoadAnswer(problem = RoadProblem.Unreachable)
+            } finally {
+                stop.dispose()
+            }
+        }
+
+    private fun send(
+        lane: Lane,
+        call: Call,
+    ): RoadAnswer =
+        call.execute().use { response ->
+            when {
+                response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
+                    lane.refusedUntil = clock() + REFUSED_FOR_MS
+                    RoadAnswer(problem = RoadProblem.Refused)
+                }
+
+                !response.isSuccessful -> {
+                    RoadAnswer(problem = RoadProblem.Nothing)
+                }
+
+                else -> {
+                    val source = response.body?.source()
+                    // One byte more than allowed is asked for, to tell a large answer from a full one.
+                    val small = source != null && !source.request(MAX_ANSWER_BYTES + 1)
+                    if (source != null && small) RoadAnswer(source.readByteArray()) else RoadAnswer(problem = RoadProblem.Nothing)
+                }
+            }
+        }
+}
+
+/**
+ * The requests to one service. Each service has its own limit, so a slow answer from one
+ * does not hold the others back, and one that refuses the app is the only one left alone.
+ */
+private class Lane(
+    val timeoutS: Long = TIMEOUT_S,
+    val url: String = "",
+) {
+    val gate = Mutex()
+    var lastAt = 0L
+    var refusedUntil = 0L
+
+    /** How many times in a row it failed, and until when it is left to recover. */
+    @Volatile
+    var failures = 0
+
+    @Volatile
+    var restedUntil = 0L
+}

@@ -58,7 +58,7 @@ impl DrawnFile {
     }
 }
 
-fn write_name(out: &mut String, name: Option<&str>) {
+pub(crate) fn write_name(out: &mut String, name: Option<&str>) {
     let Some(name) = name else {
         return;
     };

@@ -32,6 +32,21 @@ android {
         // Build types can also point either style at an HTTPS endpoint.
         buildConfigField("String", "MAP_STYLE_DAY", "\"asset://styles/driving-day.json\"")
         buildConfigField("String", "MAP_STYLE_NIGHT", "\"asset://styles/driving-night.json\"")
+        // Free public services, each used within its terms: one request at a time, at most one
+        // a second, only when the driver asks. A fork with many users should run its own.
+        buildConfigField("String", "PLACE_SEARCH_URL", "\"https://photon.komoot.io/api/\"")
+        buildConfigField("String", "ROAD_ROUTE_URL", "\"https://valhalla1.openstreetmap.de/route\"")
+        // Cameras and traffic lights of the world, written every week by drawnway/roadside-data.
+        buildConfigField("String", "ROADSIDE_DATA_URL", "\"https://drawnway.github.io/roadside-data/v1/7/\"")
+        // Plate driving restrictions of the world, published by drawnway/restrictions-data. Asked
+        // for only when the driver typed a plate.
+        buildConfigField("String", "RESTRICTIONS_URL", "\"https://drawnway.github.io/restrictions-data/v1/rules.json\"")
+        // Free public map services, the preferred one first. One that is down is rested and the next is asked.
+        buildConfigField(
+            "String",
+            "ROAD_POINTS_URLS",
+            "\"https://overpass.private.coffee/api/interpreter,https://overpass.openstreetmap.fr/api/interpreter\"",
+        )
     }
 
     buildTypes {

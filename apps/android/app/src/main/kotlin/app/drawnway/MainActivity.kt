@@ -41,6 +41,7 @@ import androidx.lifecycle.lifecycleScope
 import app.drawnway.core.CoreException
 import app.drawnway.core.routeAsGpx
 import app.drawnway.core.routeFileExtension
+import app.drawnway.ui.CheckActions
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
@@ -51,8 +52,10 @@ import app.drawnway.ui.TripActions
 import app.drawnway.ui.TripWindowOr
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.WelcomeStep
+import app.drawnway.ui.during
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
+import app.drawnway.ui.rememberVoicePackActions
 import app.drawnway.ui.rememberWelcome
 import kotlinx.coroutines.launch
 import java.io.File
@@ -165,9 +168,13 @@ class MainActivity : ComponentActivity() {
         },
         forgetTrip = session::forgetTrip,
         rename = session.shelf::rename,
-        delete = session.shelf::delete,
+        delete = session.deleteRoute,
+        keepOffline = session.keepOffline,
+        dropOffline = session.dropOffline,
         close = session::closeRoute,
         keepDriven = session::keepDriven,
+        check =
+            session.routeCheck.let { CheckActions(it::check, it::keep, it::fix, it::fixAll, it::focus) },
     )
 
     /**
@@ -238,7 +245,7 @@ class MainActivity : ComponentActivity() {
             val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
-        DrawnwayTheme(dark = dark) {
+        DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
             TripWindowOr(this, state, session.drive) { Main(service, state) }
@@ -275,16 +282,19 @@ class MainActivity : ComponentActivity() {
         val resume = resumeAction(session, state, startTrip)
         val menu = menuActions(session, welcome::learn)
         val library = remember(session, resume) { libraryActions(session, resume) }
+        // Route files have no registered type on most devices, so any file can be picked and
+        // the core decides whether it is a route.
+        val openRoute = { picker.launch(arrayOf("*/*")) }
+        val tour = welcome.step.during(state.phase)
         val trip =
             remember(service, session) {
-                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText)
+                val skip = session.roadTrips::skipStop
+                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText, skip)
             }
         DriveScreen(
             state = state,
             drive = session.drive,
-            // Route files have no registered type on most devices, so any file can be picked
-            // and the core decides whether it is a route.
-            onOpenRoute = { picker.launch(arrayOf("*/*")) },
+            onOpenRoute = openRoute,
             library = library,
             menu = menu,
             places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
@@ -294,11 +304,12 @@ class MainActivity : ComponentActivity() {
                 startNavigation()
             },
             trip = trip,
+            nearby = remember(session) { nearbyActions(session.nearby) },
             // Under the tour the app stays as it was, map and menu, but out of reach of a
             // screen reader too.
-            modifier = if (welcome.step == null) Modifier else Modifier.clearAndSetSemantics { },
+            modifier = if (tour == null) Modifier else Modifier.clearAndSetSemantics { },
         )
-        welcome.step?.let { step -> Welcome(step, welcome, state.preferences.language, session::chooseLanguage) }
+        tour?.let { Welcome(it, welcome, state.preferences.language, session::chooseLanguage, openRoute) }
     }
 
     /** A name for the part of the map on screen that tells it from one kept another day. */
@@ -380,7 +391,8 @@ class MainActivity : ComponentActivity() {
             rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) session.backups.restore(uri)
             }
-        return remember(session, save, restore, learn) {
+        val voicePacks = rememberVoicePackActions(session.voicePacks, session.voiceStudio)
+        return remember(session, save, restore, voicePacks, learn) {
             MenuActions(
                 // The screen is rebuilt in the new language once the choice is stored.
                 chooseLanguage = session::chooseLanguage,
@@ -399,11 +411,14 @@ class MainActivity : ComponentActivity() {
                         downloadArea = { session.maps.downloadVisible(areaName()) },
                         downloadRoute = {
                             session.state.value.route
-                                ?.let { route -> session.maps.downloadRoutePart(route.line, route.name.orEmpty()) }
+                                ?.id
+                                ?.let(session.keepOffline)
                         },
-                        delete = session.maps::delete,
+                        delete = { ids -> session.maps.kept.delete { id, _ -> id in ids } },
                     ),
                 mapMoved = { session.maps.visible = it },
+                tracker = session.tracker.actions,
+                voicePacks = voicePacks,
             )
         }
     }

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ splash icon. 240dp canvas (used with an icon background, masked to a 160dp circle).
+  Content radius is 70dp, inside the 80dp mask. Total animation: 880 ms.
+  Initial values are the HIDDEN state, so nothing flashes before an animator with a start offset begins.
+  Set windowSplashScreenAnimationDuration to 900 (the platform limit is 1000 ms).
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="240dp" android:height="240dp" android:viewportWidth="240" android:viewportHeight="240">
+            <group android:translateX="50.47" android:translateY="52.97" android:scaleX="0.277" android:scaleY="0.277">
+                <path android:name="route" android:pathData="M110 404 C 170 340, 250 360, 240 290 C 232 230, 168 214, 200 170 C 228 132, 300 160, 340 126" android:strokeWidth="48" android:strokeLineCap="round" android:strokeLineJoin="round" android:trimPathEnd="0">
+                    <aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="110" android:startY="404" android:endX="414" android:endY="56"><item android:color="#22C55E" android:offset="0"/><item android:color="#5EEAD4" android:offset="1"/></gradient></aapt:attr>
+                </path>
+                <group android:name="ring" android:pivotX="110" android:pivotY="404" android:scaleX="0" android:scaleY="0">
+                    <path android:pathData="M80 404 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0" android:fillColor="#0F1B2D" android:strokeColor="#22C55E" android:strokeWidth="16"/>
+                </group>
+                <group android:translateX="362" android:translateY="104" android:rotation="48" android:scaleX="1.25" android:scaleY="1.25">
+                    <group android:name="arrow" android:scaleX="0" android:scaleY="0">
+                        <path android:pathData="M0 -58 L42 46 L0 24 L-42 46 Z" android:fillColor="#FFFFFF" android:strokeColor="#0F1B2D" android:strokeWidth="9" android:strokeLineJoin="round"/>
+                    </group>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="ring">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:duration="160" android:interpolator="@android:interpolator/overshoot" android:valueType="floatType"/>
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1" android:duration="160" android:interpolator="@android:interpolator/overshoot" android:valueType="floatType"/>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="route">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1" android:startOffset="80" android:duration="560" android:interpolator="@android:interpolator/fast_out_slow_in" android:valueType="floatType"/>
+        </aapt:attr>
+    </target>
+    <target android:name="arrow">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="600" android:duration="280" android:interpolator="@android:interpolator/overshoot" android:valueType="floatType"/>
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1" android:startOffset="600" android:duration="280" android:interpolator="@android:interpolator/overshoot" android:valueType="floatType"/>
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -18,12 +18,22 @@ import app.drawnway.core.Point
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
+import app.drawnway.core.voiceClips
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
+import app.drawnway.nav.RoadService
 import app.drawnway.nav.Speaker
 import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
+import app.drawnway.nav.herePoint
+import app.drawnway.voice.Recorder
+import app.drawnway.voice.StudioPlan
+import app.drawnway.voice.VoiceOut
+import app.drawnway.voice.VoicePackStore
+import app.drawnway.voice.VoicePacks
+import app.drawnway.voice.VoiceStudio
+import app.drawnway.voice.knownClipIds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +46,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -139,8 +150,9 @@ internal class DriveSession(
     private val alerts = TripAlerts(application)
 
     /** The parts of the map kept on the device. Used from the main thread. */
-    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
+    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main)
     val parked = ParkedCar(application, _state)
+    val tracker = trackerFor(application, _state, scope, dispatchers.io)
 
     /** One lane for what the places publish, so that the last change is the one that stays. */
     private val placeWork = dispatchers.io.limitedParallelism(1)
@@ -152,6 +164,163 @@ internal class DriveSession(
             near = { maps.visible?.middleWhenClose() },
             background = { work -> lasting.launch(placeWork) { work() } },
         )
+
+    private val roadService =
+        RoadService(
+            BuildConfig.PLACE_SEARCH_URL,
+            BuildConfig.ROAD_ROUTE_URL,
+            BuildConfig.ROAD_POINTS_URLS.split(','),
+            agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
+            io = dispatchers.io,
+            clock = { clock().toLong() },
+        )
+
+    /** Places by name, from free public services. */
+    val roads =
+        Roads(
+            _state,
+            roadService,
+            near = { maps.visible?.middleWhenClose() },
+        )
+
+    /** The speed cameras and traffic lights beside the open route. */
+    private val roadside =
+        Roadside(
+            _state,
+            scope,
+            dispatchers.io,
+            RoadsideSources(
+                file = { tile -> roadService.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
+                ask = { query -> roadService.beside(query).bytes },
+            ),
+            core =
+                RoadsideCore(
+                    tiles = { withContext(dispatchers.core) { core?.roadTiles().orEmpty() } },
+                    takeTiles = { files ->
+                        withContext(dispatchers.core) {
+                            try {
+                                core?.setRoadTiles(files, clock())
+                            } catch (_: CoreException) {
+                                null
+                            }
+                        }
+                    },
+                    query = { withContext(dispatchers.core) { core?.roadPointsQuery() } },
+                    take = { answer ->
+                        withContext(dispatchers.core) {
+                            try {
+                                core?.setRoadPoints(answer.direct(), clock())
+                            } catch (_: CoreException) {
+                                null
+                            }
+                        }
+                    },
+                ),
+            File(application.filesDir, "roadside"),
+            wallClock,
+        )
+
+    /** The speed limits along the open route, for the sign shown while driving. */
+    private val roadLimits =
+        RoadLimitsKeeper(
+            _state,
+            scope,
+            dispatchers.io,
+            online = application::isOnline,
+            ask = { request -> roadService.match(request).bytes },
+            core = nativeRoadLimitsCore({ core }, dispatchers.core, clock),
+            folder = File(application.filesDir, "limits"),
+        )
+
+    private val followRoute: (LoadedRoute) -> Unit = { route ->
+        preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
+        val now = clock()
+        onCore { followLoadedRoute(now) }
+        roadside.refresh()
+        roadLimits.refresh()
+    }
+
+    private val swapRoute: suspend (ByteArray) -> Boolean = { gpx ->
+        val load = withContext(dispatchers.io) { loader.load(RouteSource.Fetched(gpx)) }
+        _state.takeRouteUnderTrip(load)?.let { followRoute(it) }
+        load is RouteLoad.Loaded
+    }
+
+    /** The way to a place along the roads, through the driver's stops. */
+    val roadTrips =
+        RoadTrips(
+            _state,
+            scope,
+            roadService,
+            here = { herePoint(application) },
+            open = ::open,
+            replace = swapRoute,
+            drop = { id -> deleteRoute(id) },
+        )
+
+    /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
+    val nearby =
+        Nearby(
+            _state,
+            scope,
+            dispatchers.io,
+            outside =
+                NearbyOutside(
+                    ask = { query -> roadService.beside(query).bytes },
+                    remaining = { drive.value?.remainingM },
+                ),
+            core = nearbyCore({ core }, dispatchers.core),
+            folder = File(application.filesDir, "nearby"),
+            wallClock = wallClock,
+        )
+
+    /** The check of an imported or drawn route against the map, only when the driver asks. */
+    internal val routeCheck =
+        RouteChecker(
+            _state,
+            scope,
+            dispatchers.main,
+            NativeCheckCore(dispatchers.compute),
+            CheckServices(
+                online = application::isOnline,
+                file = { id -> shelf.bytes(id) },
+                match = roadService::match,
+                way = roadService::route,
+            ),
+            open = { gpx -> open(RouteSource.Fetched(gpx)) },
+        )
+
+    /** The maps kept along whole routes. */
+    private val routeKeeper =
+        RouteKeeper(state, maps, scope, dispatchers.main, dispatchers.compute, online = application::isOnline)
+
+    /**
+     * Keeps the map of a saved route, at the driver's tap. The route is opened for it, which
+     * also has the cameras and traffic lights beside it fetched and kept.
+     */
+    val keepOffline: (String) -> Unit = { id ->
+        if (state.value.route?.id != id) {
+            open(RouteSource.Saved(id))
+        } else if (state.value.roadMarks == null) {
+            roadside.refresh()
+        }
+        scope.launch(dispatchers.main) {
+            state
+                .first { it.phase != Phase.Loading }
+                .route
+                ?.takeIf { it.id == id }
+                ?.let(routeKeeper::keep)
+        }
+    }
+
+    /** Deletes the map kept for a route. The route stays, and its map can be kept again. */
+    val dropOffline: (String) -> Unit = { id -> routeKeeper.forget(id) }
+
+    /** Removes a route from the library, its map with it. */
+    val deleteRoute: (String) -> Unit = { id ->
+        shelf.delete(id)
+        routeKeeper.forget(id)
+    }
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -195,10 +364,30 @@ internal class DriveSession(
     /** Says a line in the voice picked, so the driver hears it. */
     val sampleVoice: (String) -> Unit = { text -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag()) }
 
+    /** The recorded voices, and the one in use in place of the speech engine. */
+    val voicePacks =
+        VoicePacks(
+            VoicePackStore(File(application.filesDir, "voices"), ::knownClipIds),
+            preferenceStore,
+            scope,
+            dispatchers.io,
+            VoiceOut(
+                clipLanguage = { tag -> clock().let { now -> onCore { setVoicePackLanguage(tag?.let(::coreLanguage), now) } } },
+                play = { text, files -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag(), files) },
+            ),
+        )
+
+    /** Records the driver's own voice, in the language spoken now. */
+    val voiceStudio =
+        VoiceStudio(Recorder(application), File(application.filesDir, "voice-drafts"), voicePacks, scope, dispatchers.io) {
+            val language = coreLanguage(voice.spoken)
+            StudioPlan(language.spokenTag(), voiceClips(language, state.value.preferences.coreUnits()))
+        }
+
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
     init {
-        maps.load()
+        maps.kept.load()
         places.load()
         parked.load()
         val tag = voice.spoken
@@ -214,14 +403,21 @@ internal class DriveSession(
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
             core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
             core?.setBreakReminder(chosen.breakAfterMin?.toUShort(), clock())
+            core?.setRoadAlerts(chosen, clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
         speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
         speaker.volume = initialPreferences.volume.gain
         speaker.voiceName = initialPreferences.voiceName
+        voicePacks.use(initialPreferences.voicePackId)
+        voicePacks.load()
         shelf.load()
         history.load()
+        // Warns where the plate may not drive on the open route. It watches the state by itself.
+        val plateSources =
+            PlateSources(fetch = { roadService.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = { core }, wallClock = wallClock)
+        watchPlate(application, _state, scope, dispatchers, plateSources)
     }
 
     val locationEnabled: Boolean get() = location.isEnabled()
@@ -241,6 +437,11 @@ internal class DriveSession(
             val load = loader.load(source)
             // A route that opens takes the screen from a place that was being looked at.
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
+            if (load is RouteLoad.Loaded) {
+                roadside.refresh()
+                // Its state is the main thread's, as every other caller is there.
+                withContext(dispatchers.main) { roadLimits.refresh() }
+            }
         }
         return true
     }
@@ -260,12 +461,10 @@ internal class DriveSession(
             _state.update { it.copy(problem = Problem.Other) }
             return
         }
-        val toPlace = _state.value.route?.toPlace
+        val route = _state.value.route
+        val toPlace = route?.toPlace
         // A place with no road known to it has no line a demo could drive.
-        val demoLine =
-            _state.value.route
-                ?.line
-                ?.takeIf { demoNext && toPlace == null }
+        val demoLine = route?.line?.takeIf { demoNext && toPlace == null }
         demoNext = false
         val listening =
             if (demoLine != null) {
@@ -311,13 +510,11 @@ internal class DriveSession(
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
         // A demo is not a trip to take up again.
-        preferenceStore.tripMarker =
-            _state.value.route
-                ?.takeIf { demoLine == null }
-                ?.let { route -> tripMarkerOf(route, wallClock()) }
-        _state.value.route?.let(places::wentTo)
+        preferenceStore.tripMarker = route?.takeIf { demoLine == null }?.let { tripMarkerOf(it, wallClock()) }
+        route?.let(places::wentTo)
         val now = clock()
         onCore { if (toPlace != null) startTripTo(toPlace, takenUpNext.getAndSet(false), now) else startTrip(now) }
+        roadLimits.retry()
     }
 
     fun stop() {
@@ -430,6 +627,12 @@ internal class DriveSession(
         syncLanguage()
     }
 
+    /** The voice and the pack picked in the menu, handed on only when they changed. */
+    private val voiceFollows: (Preferences, Preferences) -> Unit = { before, after ->
+        if (after.voiceName != before.voiceName) speaker.voiceName = after.voiceName
+        if (after.voicePackId != before.voicePackId) voicePacks.use(after.voicePackId)
+    }
+
     /** Applies a change to what the menu holds. The voice follows it at once, mid trip too. */
     fun choose(change: (Preferences) -> Preferences) {
         val before = _state.value.preferences
@@ -437,10 +640,13 @@ internal class DriveSession(
         val after = _state.value.preferences
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         speaker.volume = after.volume.gain
-        if (after.voiceName != before.voiceName) speaker.voiceName = after.voiceName
+        voiceFollows(before, after)
         if (after.speedMarginKph != before.speedMarginKph) {
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }
+        if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
+        if (after.roadMarks != before.roadMarks) roadside.refresh()
+        if (after.roadLimits != before.roadLimits) roadLimits.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {
@@ -511,7 +717,7 @@ internal class DriveSession(
             when (effect) {
                 is CoreEffect.Speak -> {
                     speech.started(effect.id)
-                    speaker.speak(effect.id, effect.text, effect.languageTag)
+                    speaker.speak(effect.id, effect.text, effect.languageTag, voicePacks.filesFor(effect.clips))
                 }
 
                 is CoreEffect.StopSpeaking -> {

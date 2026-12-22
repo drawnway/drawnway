@@ -31,6 +31,8 @@ private const val KEY_OVER_LOCK = "over_lock_screen"
 private const val KEY_SPEED_MARGIN = "speed_margin_kph"
 private const val KEY_VIBRATE = "vibrate"
 private const val KEY_VOLUME = "voice_volume"
+private const val KEY_NORTH_UP = "north_up"
+private const val KEY_ZOOM = "map_zoom"
 
 /** Every key a profile is stored under. A key with no value is removed from the store. */
 internal val PREFERENCE_KEYS =
@@ -54,6 +56,8 @@ internal val PREFERENCE_KEYS =
         KEY_SPEED_MARGIN,
         KEY_VIBRATE,
         KEY_VOLUME,
+        KEY_NORTH_UP,
+        KEY_ZOOM,
     )
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
@@ -81,6 +85,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_SPEED_MARGIN, speedMarginKph.toString())
         put(KEY_VIBRATE, vibrate.toString())
         put(KEY_VOLUME, volume.name)
+        put(KEY_NORTH_UP, northUp.toString())
+        put(KEY_ZOOM, zoom.name)
     }
 
 /**
@@ -108,6 +114,8 @@ internal fun preferencesOf(values: Map<String, String>): Preferences {
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
         vibrate = values[KEY_VIBRATE] != "false",
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
+        northUp = values[KEY_NORTH_UP] == "true",
+        zoom = values.choice<MapZoom>(KEY_ZOOM) ?: defaults.zoom,
     )
 }
 

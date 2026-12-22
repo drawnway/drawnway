@@ -62,6 +62,17 @@ enum class UnitSystem(
     Imperial(R.string.units_imperial),
 }
 
+/** How much road the map shows around the vehicle while driving. */
+enum class MapZoom(
+    @StringRes val label: Int,
+    /** Zoom levels added to what the speed asks for. */
+    val levels: Double,
+) {
+    Near(R.string.zoom_near, 1.0),
+    Normal(R.string.zoom_normal, 0.0),
+    Far(R.string.zoom_far, -1.0),
+}
+
 /** How loud the voice is, as a share of the volume the phone is set to. */
 enum class VoiceVolume(
     @StringRes val label: Int,
@@ -146,6 +157,9 @@ data class Preferences(
     /** A short vibration on leaving the route and on arriving. */
     val vibrate: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
+    /** North stays at the top of the map while driving, instead of the way ahead. */
+    val northUp: Boolean = false,
+    val zoom: MapZoom = MapZoom.Normal,
 ) {
     /** The units in use: the chosen ones, or those of the device's region. */
     fun unitsIn(country: String): UnitSystem = units ?: unitsOf(country)

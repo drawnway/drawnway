@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -19,7 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -130,9 +135,41 @@ internal fun DrivingPanel(
                 Text(stringResource(R.string.pause), fontSize = 18.sp, maxLines = 1)
             }
         }
-        OutlinedButton(onClick = actions.stop, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+        // Ending a trip takes a second tap: the button sits where a thumb lands by accident.
+        var ending by rememberSaveable { mutableStateOf(false) }
+        OutlinedButton(onClick = { ending = true }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
             Text(stringResource(R.string.stop), fontSize = 18.sp, maxLines = 1)
         }
+        if (ending) EndTripDialog(onEnd = actions.stop, onDismiss = { ending = false })
+        val timeLeft = current?.timeLeftS
+        if (timeLeft != null) ShareArrival(timeLeft, actions.share)
+    }
+}
+
+@Composable
+private fun EndTripDialog(
+    onEnd: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.end_trip_title)) },
+        confirmButton = { TextButton(onClick = onEnd, modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.stop)) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.keep_driving)) }
+        },
+    )
+}
+
+/** Sends the time the trip should end to whoever is waiting. */
+@Composable
+private fun ShareArrival(
+    timeLeftSeconds: Double,
+    share: (String) -> Unit,
+) {
+    val message = stringResource(R.string.arrival_message, rememberArrivalText(timeLeftSeconds))
+    FilledTonalIconButton(onClick = { share(message) }, modifier = Modifier.size(56.dp)) {
+        Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.share_arrival))
     }
 }
 
@@ -205,7 +242,10 @@ private fun SpeedReadout(
 
 /** The end of a trip: that the driver arrived, and how far and how long the drive was. */
 @Composable
-internal fun ArrivedSummary(totals: TripTotals?) {
+internal fun ArrivedSummary(
+    totals: TripTotals?,
+    share: (String) -> Unit,
+) {
     Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
     if (totals != null) {
         Text(
@@ -222,6 +262,10 @@ internal fun ArrivedSummary(totals: TripTotals?) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val message = stringResource(R.string.trip_message, rememberDistanceText(totals.distanceM), rememberDurationText(totals.durationS))
+        OutlinedButton(onClick = { share(message) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text(stringResource(R.string.share_trip), fontSize = 18.sp)
+        }
     }
 }
 

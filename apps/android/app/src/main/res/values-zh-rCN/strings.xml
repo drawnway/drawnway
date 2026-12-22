@@ -155,4 +155,15 @@
     <string name="received_route_text">它会替换屏幕上的路线。</string>
     <string name="open_received">打开</string>
     <string name="speaker_refused">无法使用手机扬声器。语音将从手机选择的设备播放。</string>
+    <string name="end_trip_title">结束本次行程？</string>
+    <string name="keep_driving">继续行驶</string>
+    <string name="share_arrival">分享到达时间</string>
+    <string name="arrival_message">我大约 %1$s 到达。</string>
+    <string name="share_trip">分享行程</string>
+    <string name="trip_message">我行驶了 %1$s，用时 %2$s。</string>
+    <string name="map_distance">地图远近</string>
+    <string name="zoom_near">近</string>
+    <string name="zoom_normal">标准</string>
+    <string name="zoom_far">远</string>
+    <string name="north_up">上北下南</string>
 </resources>

@@ -35,7 +35,18 @@ class BackupTest {
 
     @Test
     fun aBackupGivesBackTheChoicesAndEachRouteUnderItsName() {
-        val profile = Preferences(profileName = "Ana", theme = ThemeChoice.Dark, speedAlertKph = 90, muted = true)
+        val profile =
+            Preferences(
+                profileName = "Ana",
+                theme = ThemeChoice.Dark,
+                speedAlertKph = 90,
+                muted = true,
+                speedMarginKph = 10,
+                vibrate = false,
+                volume = VoiceVolume.Quiet,
+                northUp = true,
+                zoom = MapZoom.Far,
+            )
         val bytes =
             backup {
                 settings(profile.toValues())

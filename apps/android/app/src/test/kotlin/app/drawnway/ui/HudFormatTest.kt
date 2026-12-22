@@ -53,6 +53,9 @@ class HudFormatTest {
         assertEquals(FollowView(zoom = 15.0, tilt = 60.0), followView(180.0, flat = false))
         assertEquals(FollowView(zoom = 15.0, tilt = 0.0), followView(120.0, flat = true))
         assertEquals(FollowView(zoom = 17.0, tilt = 45.0), followView(Double.NaN, flat = false))
+        // The driver's choice moves the camera in or out, at every speed.
+        assertEquals(FollowView(zoom = 18.0, tilt = 45.0), followView(0.0, flat = false, closer = 1.0))
+        assertEquals(FollowView(zoom = 14.0, tilt = 60.0), followView(180.0, flat = false, closer = -1.0))
     }
 
     @Test

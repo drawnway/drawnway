@@ -159,4 +159,15 @@
     <string name="received_route_text">It takes the place of the route on screen.</string>
     <string name="open_received">Open</string>
     <string name="speaker_refused">The phone speaker could not be used. The voice plays where the phone sends it.</string>
+    <string name="end_trip_title">End this trip?</string>
+    <string name="keep_driving">Keep driving</string>
+    <string name="share_arrival">Share the arrival time</string>
+    <string name="arrival_message">I should arrive around %1$s.</string>
+    <string name="share_trip">Share the trip</string>
+    <string name="trip_message">I drove %1$s in %2$s.</string>
+    <string name="map_distance">Map distance</string>
+    <string name="zoom_near">Close</string>
+    <string name="zoom_normal">Normal</string>
+    <string name="zoom_far">Far</string>
+    <string name="north_up">North at the top</string>
 </resources>

@@ -99,6 +99,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, getString(R.string.share)))
+    }
+
     /** Opens the screen of the speech engine where a voice is downloaded. */
     private fun installVoice() {
         try {
@@ -204,7 +209,9 @@ class MainActivity : ComponentActivity() {
             val library = remember(session, resume) { libraryActions(session, resume) }
             DrivingWindow(state.phase == Phase.Driving, state.preferences.overLockScreen)
             val trip =
-                remember(service, session) { TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt) }
+                remember(service, session) {
+                    TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText)
+                }
             DriveScreen(
                 state = state,
                 drive = session.drive,

@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -99,6 +100,7 @@ fun MapPane(
     places: List<Point> = emptyList(),
     /** Draw less to use less battery: fewer frames and a flat map. */
     saving: Boolean = false,
+    follow: FollowChoice = FollowChoice(),
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val context = LocalContext.current
@@ -153,7 +155,7 @@ fun MapPane(
         map?.uiSettings?.setAllGesturesEnabled(!following)
     }
 
-    FollowCamera(map, drive, focusPadding, saving)
+    FollowCamera(map, drive, focusPadding, saving, follow)
 
     Box(modifier.onSizeChanged { heightPx = it.height }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -236,6 +238,13 @@ private fun FitRoute(
     }
 }
 
+/** How the driver wants the map to follow: which way is up and how close. */
+@Immutable
+data class FollowChoice(
+    val northUp: Boolean = false,
+    val closer: Double = 0.0,
+)
+
 /** Moves the camera with each position, without recomposing anything. */
 @Composable
 private fun FollowCamera(
@@ -243,8 +252,9 @@ private fun FollowCamera(
     drive: StateFlow<DriveState?>,
     focusPadding: Int,
     flat: Boolean,
+    choice: FollowChoice,
 ) {
-    LaunchedEffect(map, drive, focusPadding, flat) {
+    LaunchedEffect(map, drive, focusPadding, flat, choice) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
         var shown: Point? = null
@@ -253,7 +263,7 @@ private fun FollowCamera(
             // not a fix: it moves nothing and must not shorten the glide to the next one.
             if (state.position == shown) return@collect
             shown = state.position
-            val view = followView(state.speedKph, flat)
+            val view = followView(state.speedKph, flat, choice.closer)
             val nowMs = SystemClock.elapsedRealtime()
             val glide = glideMillis(nowMs - lastFixMs)
             lastFixMs = nowMs
@@ -263,7 +273,7 @@ private fun FollowCamera(
                     .target(LatLng(state.position.lat, state.position.lng))
                     .zoom(view.zoom)
                     .tilt(view.tilt)
-                    .bearing(state.bearingDeg)
+                    .bearing(if (choice.northUp) 0.0 else state.bearingDeg)
                     .padding(0.0, focusPadding.toDouble(), 0.0, 0.0)
                     .build()
             // Constant speed over the time between two positions: the map glides instead of

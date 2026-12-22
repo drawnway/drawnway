@@ -157,4 +157,15 @@
     <string name="received_route_text">Ela substitui a rota que está na tela.</string>
     <string name="open_received">Abrir</string>
     <string name="speaker_refused">Não foi possível usar o alto-falante do celular. A voz sai por onde o celular enviar.</string>
+    <string name="end_trip_title">Encerrar esta viagem?</string>
+    <string name="keep_driving">Continuar dirigindo</string>
+    <string name="share_arrival">Compartilhar a hora de chegada</string>
+    <string name="arrival_message">Devo chegar por volta de %1$s.</string>
+    <string name="share_trip">Compartilhar a viagem</string>
+    <string name="trip_message">Dirigi %1$s em %2$s.</string>
+    <string name="map_distance">Distância do mapa</string>
+    <string name="zoom_near">Perto</string>
+    <string name="zoom_normal">Normal</string>
+    <string name="zoom_far">Longe</string>
+    <string name="north_up">Norte para cima</string>
 </resources>

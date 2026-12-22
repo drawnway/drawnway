@@ -131,6 +131,7 @@ private fun Content(
                 color = state.preferences.color,
                 modifier = Modifier.fillMaxSize(),
                 saving = saving,
+                follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels),
             )
             if (state.phase == Phase.Driving) {
                 if (!state.paused) {
@@ -181,6 +182,8 @@ class TripActions(
     val resume: () -> Unit,
     /** Says the next maneuver again. */
     val repeat: () -> Unit,
+    /** Hands a line of text to the app the driver picks: the arrival time, or how the trip went. */
+    val share: (String) -> Unit,
 )
 
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
@@ -255,7 +258,7 @@ private fun Panel(
                 }
 
                 Phase.Arrived -> {
-                    ArrivedSummary(state.totals)
+                    ArrivedSummary(state.totals, actions.trip.share)
                     PrimaryButton(stringResource(R.string.choose_another), library.close)
                 }
             }

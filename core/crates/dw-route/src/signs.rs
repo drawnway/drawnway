@@ -44,6 +44,7 @@ struct Circle {
     at: Meters,
     /// Where the line leaves it.
     end: Meters,
+    /// Zero when the exits cannot be counted for sure.
     exit: u8,
 }
 
@@ -182,9 +183,12 @@ pub(crate) fn road_signs(edges: &[Value], points: &[(f64, &Value)], length: f64)
         if to.roundabout {
             continue;
         }
-        if let Some((entry, Some(passed))) = circle.take().filter(|_| from.roundabout) {
-            let exit = passed.saturating_add(1);
-            if exit <= MAX_EXIT && signs.circles.len() < MAX_CIRCLES {
+        if let Some((entry, passed)) = circle.take().filter(|_| from.roundabout) {
+            let exit = passed
+                .map(|passed| passed.saturating_add(1))
+                .filter(|&exit| exit <= MAX_EXIT)
+                .unwrap_or(0);
+            if signs.circles.len() < MAX_CIRCLES {
                 signs.circles.push(Circle {
                     at: Meters::new(entry.round()),
                     end: whole,
@@ -299,15 +303,29 @@ impl RoadSigns {
         });
     }
 
+    /// What the junction at a place leads onto. Where several are as good as there, the one
+    /// at which the street changes: the others are only passed.
     fn way_near(&self, at: Meters) -> Option<&Way> {
         let from = self
             .ways
             .partition_point(|way| way.at.get() < at.get() - SAME_PLACE_M);
+        let mut before = from.checked_sub(1).and_then(|index| self.ways.get(index));
         self.ways
             .get(from..)?
             .iter()
             .take_while(|way| way.at.get() <= at.get() + SAME_PLACE_M)
-            .min_by(|a, b| apart(a.at, at).total_cmp(&apart(b.at, at)))
+            .map(|way| {
+                let same = before
+                    .replace(way)
+                    .is_some_and(|last| last.street == way.street);
+                (same, way)
+            })
+            .min_by(|(a_same, a), (b_same, b)| {
+                a_same
+                    .cmp(b_same)
+                    .then_with(|| apart(a.at, at).total_cmp(&apart(b.at, at)))
+            })
+            .map(|(_, way)| way)
     }
 
     /// Writes the rows of the kept form. Names hold no tab and no line end.
@@ -396,7 +414,7 @@ impl RoadSigns {
                 .circles
                 .last()
                 .is_none_or(|last| last.end.get() <= at.get());
-        (ordered && (1..=MAX_EXIT).contains(&exit) && self.circles.len() < MAX_CIRCLES)
+        (ordered && exit <= MAX_EXIT && self.circles.len() < MAX_CIRCLES)
             .then(|| self.circles.push(Circle { at, end, exit }))
     }
 }
@@ -564,15 +582,50 @@ mod tests {
     }
 
     #[test]
-    fn a_roundabout_whose_exits_cannot_be_counted_is_left_as_it_was() {
+    fn a_roundabout_whose_exits_cannot_be_counted_is_told_by_its_street_alone() {
         for unsure in [
             json!([{"begin_heading": 180, "driveability": "forward", "use": "road",
                 "road_class": "service_other"}]),
             json!([{"driveability": "forward", "use": "road"}]),
         ] {
-            let found = told(&roundabout(&unsure), vec![turn(105.0)]);
-            assert_eq!(found[0].kind, ManeuverKind::Turn);
+            let limits = roundabout(&unsure);
+            let kept = RoadLimits::from_bytes(&limits.to_bytes(), &line()).unwrap();
+            for limits in [&limits, &kept] {
+                let found = told(limits, vec![turn(105.0), turn(295.0)]);
+                assert_eq!(found.len(), 1);
+                assert_eq!(found[0].kind, ManeuverKind::Roundabout { exit: 0 });
+                assert_eq!(found[0].street, Some(street(Some("Out"), None)));
+            }
         }
+    }
+
+    #[test]
+    fn a_turn_is_not_told_the_street_the_driver_is_on() {
+        // A side road is passed at 100 m, and the street changes at 200 m.
+        let mut passed = road_named(&["First"]);
+        passed["end_node"] = json!({"intersecting_edges": [
+            {"begin_heading": 180, "driveability": "both", "use": "road"}]});
+        let limits = facts(vec![
+            passed,
+            road_named(&["First"]),
+            road_named(&["Second"]),
+        ]);
+
+        let found = told(&limits, vec![turn(165.0)]);
+        assert_eq!(found[0].street, Some(street(Some("Second"), None)));
+
+        let both = RoadSigns {
+            ways: [(90.0, "First"), (120.0, "Second"), (130.0, "Second")]
+                .map(|(at, name)| Way {
+                    at: Meters::new(at),
+                    leaves: None,
+                    street: street(Some(name), None),
+                })
+                .to_vec(),
+            circles: Vec::new(),
+        };
+        let near = both.way_near(Meters::new(128.0)).unwrap();
+        assert!((near.at.get() - 120.0).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -588,7 +641,7 @@ mod tests {
             "w\t100\tz\t\t\t\t",
             "w\t100\t-\ta",
             "o\t100\t50\t2",
-            "o\t100\t200\t0",
+            "o\t100\t200\t16",
         ] {
             let kept = format!("dwlimits5,400\n{damaged}\n");
             assert!(

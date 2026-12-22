@@ -38,6 +38,7 @@ action-merge = merge
 action-take-ramp = take the ramp
 action-take-exit = take the exit
 action-enter-roundabout = enter the roundabout
+action-leave-roundabout = at the roundabout, leave
 action-roundabout = { $exit ->
     [1] at the roundabout, take the first exit
     [2] at the roundabout, take the second exit

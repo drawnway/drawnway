@@ -28,6 +28,7 @@ action-merge = 并入道路
 action-take-ramp = 进入匝道
 action-take-exit = 从出口驶出
 action-enter-roundabout = 进入环岛
+action-leave-roundabout = 在环岛驶出
 action-roundabout = 在环岛从第{ $exit }个出口驶出
 action-arrive = 即将到达目的地
 

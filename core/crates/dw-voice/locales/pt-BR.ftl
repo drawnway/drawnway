@@ -37,6 +37,7 @@ action-merge = entre na via
 action-take-ramp = pegue o acesso
 action-take-exit = pegue a saída
 action-enter-roundabout = entre na rotatória
+action-leave-roundabout = na rotatória, saia
 action-roundabout = { $exit ->
     [1] na rotatória, pegue a primeira saída
     [2] na rotatória, pegue a segunda saída

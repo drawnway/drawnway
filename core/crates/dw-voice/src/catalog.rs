@@ -92,7 +92,6 @@ impl Catalog {
                 then,
             } => {
                 let mut args = FluentArgs::new();
-                args.set("action", self.action(locale, *action)?);
                 if let Some(distance) = distance {
                     args.set("distance", self.distance(locale, *distance)?);
                 }
@@ -109,6 +108,16 @@ impl Catalog {
                 if let Some(street) = &street {
                     args.set("street", street.as_str());
                 }
+                // Which exit is not known, but the street it leads onto is.
+                let by_name = *action == Action::EnterRoundabout && street.is_some();
+                args.set(
+                    "action",
+                    if by_name {
+                        self.message(locale, "action-leave-roundabout", None)?
+                    } else {
+                        self.action(locale, *action)?
+                    },
+                );
                 let key = match (distance.is_some(), street.is_some()) {
                     (true, true) => "announce-ahead-onto",
                     (true, false) => "announce-ahead",
@@ -480,6 +489,20 @@ mod tests {
             "En 300 metros, gire a la izquierda hacia Main Street"
         );
         assert_eq!(catalog.render(&left, Locale::ZhCn).unwrap(), "300米后左转");
+
+        let round = ahead(
+            Action::EnterRoundabout,
+            SpokenDistance::Meters(300),
+            Some("Rua Augusta"),
+        );
+        assert_eq!(
+            catalog.render(&round, Locale::En).unwrap(),
+            "In 300 meters, at the roundabout, leave onto Rua Augusta"
+        );
+        assert_eq!(
+            catalog.render(&round, Locale::PtBr).unwrap(),
+            "Em 300 metros, na rotatória, saia em Rua Augusta"
+        );
 
         let now = Prompt::Maneuver {
             action: Action::Roundabout { exit: 2 },

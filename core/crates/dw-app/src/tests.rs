@@ -684,3 +684,22 @@ fn off_the_route_the_view_says_how_far_the_line_is_and_the_trip_sums_up_its_spee
     assert!(summary.top_speed.get() >= summary.average_speed.get());
     assert!(summary.average_speed.get() > 0.0);
 }
+
+#[test]
+fn a_speed_from_before_the_signal_was_lost_warns_nobody() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 200.0, 0);
+    drive.send(Input::Tick, now_ms + 60_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+
+    // 36 km/h is still the speed held. A limit set now must not turn it into a warning.
+    drive.send(Input::SetSpeedLimit(Some(20)), now_ms + 61_000);
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert!(!drive.model.drive_view().unwrap().speeding);
+}

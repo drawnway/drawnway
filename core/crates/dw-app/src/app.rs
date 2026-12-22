@@ -348,9 +348,11 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
 /// Compares the speed shown with the limit in force and reports when the answer changes.
 /// Going over needs a margin, coming back does not, so the warning cannot flicker.
 fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // Without a signal the speed held is an old one: nobody is warned from it.
     let speed = model
         .trip
         .as_ref()
+        .filter(|_| !model.signal_lost)
         .and_then(Trip::cursor)
         .map(|cursor| cursor.speed.get());
     let speeding = match (speed, model.settings.speed_limit_kph) {

@@ -11,6 +11,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import app.drawnway.core.shownDistance as coreShownDistance
 
@@ -109,7 +110,11 @@ internal fun speedUnit(units: UnitSystem): String = if (units == UnitSystem.Impe
 internal fun arrivalMinute(
     nowMillis: Long,
     timeLeftSeconds: Double,
-): Long = (nowMillis / MILLIS_PER_SECOND + timeLeftSeconds.toLong()) / SECONDS_PER_MINUTE
+): Long {
+    // Added before anything is cut: two parts of a second can make a minute.
+    val left = if (timeLeftSeconds.isFinite()) timeLeftSeconds.coerceAtLeast(0.0) else 0.0
+    return floor((nowMillis.toDouble() / MILLIS_PER_SECOND + left) / SECONDS_PER_MINUTE).toLong()
+}
 
 private const val MILLIS_PER_SECOND = 1_000L
 

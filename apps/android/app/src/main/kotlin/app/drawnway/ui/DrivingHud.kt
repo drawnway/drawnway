@@ -85,7 +85,7 @@ internal fun DrivingPanel(
 ) {
     val current = drive.collectAsStateWithLifecycle().value
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (current != null && preferences.speedometer) SpeedReadout(current.speedKph, current.speeding)
+        if (current != null && preferences.speedometer) SpeedReadout(current.speedKph.takeUnless { trip.signalLost }, current.speeding)
         Column(Modifier.weight(1f)) {
             when {
                 trip.paused -> {
@@ -142,6 +142,8 @@ internal data class TripView(
     val paused: Boolean,
     /** The length of the route, in meters, for the bar that fills as it is driven. */
     val lengthM: Double?,
+    /** No position for a while: the speed held is an old one. */
+    val signalLost: Boolean = false,
 )
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */
@@ -178,22 +180,24 @@ private fun TripProgress(current: DriveState) {
  */
 @Composable
 private fun SpeedReadout(
-    speedKph: Double,
+    speedKph: Double?,
     speeding: Boolean,
 ) {
     val units = LocalUnits.current
-    val speed = shownSpeed(speedKph, units)
+    // A dash for a speed nobody knows: the last one read is not the speed now.
+    val speed = speedKph?.let { shownSpeed(it, units).toString() } ?: "\u2013"
     val unit = speedUnit(units)
+    val spoken = if (speedKph == null) stringResource(R.string.signal_lost_title) else "$speed $unit"
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     Surface(
         shape = CircleShape,
         color = if (speeding) colors.error else colors.surfaceVariant,
         contentColor = if (speeding) colors.onError else colors.onSurfaceVariant,
-        modifier = Modifier.size(SPEED_SIZE).clearAndSetSemantics { contentDescription = "$speed $unit" },
+        modifier = Modifier.size(SPEED_SIZE).clearAndSetSemantics { contentDescription = spoken },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(speed.toString(), fontSize = with(density) { SPEED_DIGITS.toSp() }, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(speed, fontSize = with(density) { SPEED_DIGITS.toSp() }, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(unit, fontSize = with(density) { SPEED_UNIT.toSp() }, maxLines = 1)
         }
     }

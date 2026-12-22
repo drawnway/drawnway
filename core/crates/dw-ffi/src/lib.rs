@@ -333,6 +333,56 @@ struct State {
     route: Option<Arc<Route>>,
 }
 
+/// Reads a route file into the route to follow and what the screen shows of it.
+fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreError> {
+    let file = DrawnFile::from_bytes(bytes)?;
+    let places = file
+        .waypoints
+        .into_iter()
+        .take(MAX_PLACES)
+        .map(|place| Place {
+            name: place.name,
+            position: place.position.into(),
+        })
+        .collect();
+    let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
+    let line = if reversed {
+        let backwards = drawn.line.points().iter().rev().copied().collect();
+        Polyline::new(backwards).map_err(RouteError::Geometry)?
+    } else {
+        drawn.line
+    };
+    let maneuvers = infer_maneuvers(&line);
+    let route = Route::new(line, maneuvers, SegmentTable::default())?;
+    // The first and last maneuvers are the departure and the arrival.
+    let turns = route.maneuvers().len().saturating_sub(2);
+    let (geometry, geometry_along_m) = route
+        .line()
+        .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
+        .into_iter()
+        .map(|(point, along)| (Point::from(point), along.get()))
+        .unzip();
+    let info = RouteInfo {
+        name: drawn.name,
+        length_m: route.line().length().get(),
+        turns: u32::try_from(turns).unwrap_or(u32::MAX),
+        geometry,
+        geometry_along_m,
+        places,
+    };
+    Ok((route, info))
+}
+
+/// What a route file holds, without making it the route to follow. A file from a backup is
+/// checked with this, so the route the driver has open stays the one a trip starts on.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
+#[uniffi::export]
+pub fn route_info(bytes: &[u8]) -> Result<RouteInfo, CoreError> {
+    read_route(bytes, false).map(|(_, info)| info)
+}
+
 /// The app core. One per process; every method is safe to call from any thread.
 #[derive(uniffi::Object)]
 pub struct Core {
@@ -378,41 +428,7 @@ impl Core {
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
-        let file = DrawnFile::from_bytes(bytes)?;
-        let places = file
-            .waypoints
-            .into_iter()
-            .take(MAX_PLACES)
-            .map(|place| Place {
-                name: place.name,
-                position: place.position.into(),
-            })
-            .collect();
-        let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
-        let line = if reversed {
-            let backwards = drawn.line.points().iter().rev().copied().collect();
-            Polyline::new(backwards).map_err(RouteError::Geometry)?
-        } else {
-            drawn.line
-        };
-        let maneuvers = infer_maneuvers(&line);
-        let route = Route::new(line, maneuvers, SegmentTable::default())?;
-        // The first and last maneuvers are the departure and the arrival.
-        let turns = route.maneuvers().len().saturating_sub(2);
-        let (geometry, geometry_along_m) = route
-            .line()
-            .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
-            .into_iter()
-            .map(|(point, along)| (Point::from(point), along.get()))
-            .unzip();
-        let info = RouteInfo {
-            name: drawn.name,
-            length_m: route.line().length().get(),
-            turns: u32::try_from(turns).unwrap_or(u32::MAX),
-            geometry,
-            geometry_along_m,
-            places,
-        };
+        let (route, info) = read_route(bytes, reversed)?;
         // The previous route can be large: it is freed after the lock is released.
         let previous = self.lock().route.replace(Arc::new(route));
         drop(previous);
@@ -907,5 +923,28 @@ mod tests {
         assert_eq!(resumed.events, vec![CoreEvent::TripResumed]);
         assert!(!resumed.paused);
         assert_eq!(core.repeat_prompt(2_000).effects, vec![]);
+    }
+
+    #[test]
+    fn looking_at_a_file_leaves_the_loaded_route_alone() {
+        let first = br#"<gpx><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/></trkseg></trk></gpx>"#;
+        let other = br#"<gpx><trk><name>Other</name><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1" lon="1.05"/></trkseg></trk></gpx>"#;
+        let core = Core::new("en").unwrap();
+        core.load_route(first, false).unwrap();
+        assert_eq!(route_info(other).unwrap().name.as_deref(), Some("Other"));
+        assert!(route_info(b"not a route").is_err());
+
+        core.start_trip(0).unwrap();
+        let on_first = LocationFix {
+            lat: 0.0,
+            lng: 0.002,
+            accuracy_m: 5.0,
+            speed_mps: Some(8.0),
+            bearing_deg: Some(90.0),
+            time_ms: 1_000,
+        };
+        let drive = core.location(on_first, 1_000).drive.unwrap();
+        assert!(!drive.off_route);
+        assert!(drive.remaining_m < 1_000.0);
     }
 }

@@ -72,4 +72,12 @@ class HudFormatTest {
         assertEquals(0f, tripShare(0.0, 0.0), 0f)
         assertEquals(0f, tripShare(1_000.0, Double.NaN), 0f)
     }
+
+    @Test
+    fun partsOfASecondOnBothSidesCanMakeTheNextMinute() {
+        // 17:05:59.900 with 60.9 s left ends at 17:07:00.800.
+        val now = (17 * 3_600 + 5 * 60 + 59) * 1_000L + 900
+        assertEquals(17 * 60 + 7L, arrivalMinute(now, 60.9))
+        assertEquals(17 * 60 + 5L, arrivalMinute(now, Double.NaN))
+    }
 }

@@ -208,7 +208,16 @@ internal class DriveSession(
         }
         synchronized(tripLock) {
             _state.update {
-                it.copy(phase = Phase.Driving, problem = null, signalLost = false, paused = false, totals = null, resumable = null)
+                it
+                    .copy(
+                        phase = Phase.Driving,
+                        problem = null,
+                        note = null,
+                        signalLost = false,
+                        paused = false,
+                        totals = null,
+                        resumable = null,
+                    )
             }
             _drive.value = null
         }

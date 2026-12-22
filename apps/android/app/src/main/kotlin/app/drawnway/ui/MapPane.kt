@@ -84,7 +84,7 @@ internal const val ROUTE_LINE_LAYER = "dw-route-line"
 /** How far down the map the vehicle sits while driving: more road ahead than behind. */
 private const val VEHICLE_HEIGHT_FRACTION = 0.68f
 private const val FIT_ANIMATION_MS = 600
-private val VEHICLE_SIZE = 100.dp
+private val VEHICLE_SIZE = 64.dp
 private val FIT_PADDING = 64.dp
 private const val CASING_WIDTH = 10f
 private const val LINE_WIDTH = 6f

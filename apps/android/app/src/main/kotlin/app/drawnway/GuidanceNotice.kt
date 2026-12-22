@@ -38,10 +38,18 @@ internal fun guidanceNotice(
     val units = state.preferences
     return when {
         state.phase == Phase.Arrived -> GuidanceNotice(R.string.arrived)
+
         state.phase != Phase.Driving -> null
+
+        // The last position is old, so the turn and the distance it gives are too.
+        state.signalLost -> GuidanceNotice(R.string.signal_lost_title)
+
         fix == null -> GuidanceNotice(R.string.waiting_for_gps)
+
         fix.offRoute -> GuidanceNotice(R.string.off_route)
+
         turn == null -> GuidanceNotice(R.string.navigation_active, round(fix.remainingM, units))
+
         else -> GuidanceNotice(signLabel(turn.sign), round(turn.distanceM, units))
     }
 }

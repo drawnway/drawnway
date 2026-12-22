@@ -1,0 +1,74 @@
+package app.drawnway.ui
+
+import app.drawnway.UnitSystem
+import app.drawnway.steppedAlertKph
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.ZoneId
+import java.util.Locale
+
+class HudFormatTest {
+    @Test
+    fun timeLeftIsRoundedUpToTheMinute() {
+        assertEquals(ShownDuration(0, 0), shownDuration(0.0))
+        assertEquals(ShownDuration(0, 1), shownDuration(1.0))
+        assertEquals(ShownDuration(0, 25), shownDuration(24 * 60 + 1.0))
+        assertEquals(ShownDuration(1, 5), shownDuration(65 * 60.0))
+        assertEquals(ShownDuration(0, 0), shownDuration(Double.NaN))
+        assertEquals(ShownDuration(0, 0), shownDuration(-30.0))
+    }
+
+    @Test
+    fun theArrivalTimeFollowsTheClockOfTheDevice() {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        // 2026-12-21 17:05 UTC, which is 14:05 in São Paulo, with 25 minutes left.
+        val now = 1_797_872_700_000L
+        val minute = arrivalMinute(now, 25 * 60.0)
+        assertEquals("14:30", formatClock(minute, zone, Locale.forLanguageTag("pt-BR"), "HH:mm"))
+        assertEquals("2:30 PM", formatClock(minute, zone, Locale.US, "h:mm a").replace('\u202f', ' '))
+    }
+
+    @Test
+    fun speedIsShownInTheUnitsOfTheDriver() {
+        assertEquals(100, shownSpeed(100.4, UnitSystem.Metric))
+        assertEquals(62, shownSpeed(100.0, UnitSystem.Imperial))
+        assertEquals(0, shownSpeed(-3.0, UnitSystem.Metric))
+        assertEquals("mph", speedUnit(UnitSystem.Imperial))
+    }
+
+    @Test
+    fun theWarningSpeedMovesInRoundStepsOfTheDriversUnits() {
+        assertEquals(90, steppedAlertKph(80, UnitSystem.Metric, up = true))
+        assertEquals(80, steppedAlertKph(84, UnitSystem.Metric, up = false).let { steppedAlertKph(it, UnitSystem.Metric, up = true) })
+        // 80 km/h is 50 mph: one step up is 55 mph.
+        assertEquals(89, steppedAlertKph(80, UnitSystem.Imperial, up = true))
+        assertEquals(20, steppedAlertKph(20, UnitSystem.Metric, up = false))
+        assertEquals(200, steppedAlertKph(200, UnitSystem.Metric, up = true))
+    }
+
+    @Test
+    fun theCameraSitsCloseInTownAndHigherOnAFastRoad() {
+        assertEquals(FollowView(zoom = 17.0, tilt = 45.0), followView(0.0, flat = false))
+        assertEquals(FollowView(zoom = 16.0, tilt = 52.5), followView(65.0, flat = false))
+        assertEquals(FollowView(zoom = 15.0, tilt = 60.0), followView(180.0, flat = false))
+        assertEquals(FollowView(zoom = 15.0, tilt = 0.0), followView(120.0, flat = true))
+        assertEquals(FollowView(zoom = 17.0, tilt = 45.0), followView(Double.NaN, flat = false))
+    }
+
+    @Test
+    fun theMapGlidesForAsLongAsTheFixesAreApartButNotAcrossAGap() {
+        assertEquals(1_000, glideMillis(1_000))
+        assertEquals(300, glideMillis(40))
+        assertEquals(2_000, glideMillis(90_000))
+        assertEquals(20, frameCap(saving = true))
+        assertEquals(60, frameCap(saving = false))
+    }
+
+    @Test
+    fun partsOfASecondOnBothSidesCanMakeTheNextMinute() {
+        // 17:05:59.900 with 60.9 s left ends at 17:07:00.800.
+        val now = (17 * 3_600 + 5 * 60 + 59) * 1_000L + 900
+        assertEquals(17 * 60 + 7L, arrivalMinute(now, 60.9))
+        assertEquals(17 * 60 + 5L, arrivalMinute(now, Double.NaN))
+    }
+}

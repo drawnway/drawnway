@@ -1,4 +1,6 @@
-//! GPX 1.0 and 1.1 reader.
+//! GPX 1.0 and 1.1 reader, and a GPX 1.1 writer.
+
+use std::fmt::Write as _;
 
 use dw_geo::LatLng;
 use roxmltree::Node;
@@ -18,6 +20,60 @@ impl DrawnFile {
     pub fn from_gpx(bytes: &[u8]) -> Result<Self, RouteError> {
         xml::with_document(bytes, |document| read(document.root_element()))
     }
+
+    /// Writes the lines as tracks and the named places as waypoints of a GPX 1.1 file, the
+    /// format every other navigation app reads. Positions keep seven decimals, about a
+    /// centimeter.
+    #[must_use]
+    pub fn to_gpx(&self) -> String {
+        let mut out = String::from(concat!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+            "\n",
+            r#"<gpx version="1.1" creator="Drawnway" xmlns="http://www.topografix.com/GPX/1/1">"#,
+            "\n"
+        ));
+        // Writing to a `String` cannot fail, so the results carry nothing.
+        for place in &self.waypoints {
+            let (lat, lng) = (place.position.lat(), place.position.lng());
+            let _ = write!(out, r#"<wpt lat="{lat:.7}" lon="{lng:.7}">"#);
+            write_name(&mut out, place.name.as_deref());
+            out.push_str("</wpt>\n");
+        }
+        for line in &self.lines {
+            out.push_str("<trk>");
+            write_name(&mut out, line.name.as_deref());
+            out.push_str("<trkseg>\n");
+            for point in line.line.points() {
+                let _ = writeln!(
+                    out,
+                    r#"<trkpt lat="{:.7}" lon="{:.7}"/>"#,
+                    point.lat(),
+                    point.lng()
+                );
+            }
+            out.push_str("</trkseg></trk>\n");
+        }
+        out.push_str("</gpx>\n");
+        out
+    }
+}
+
+fn write_name(out: &mut String, name: Option<&str>) {
+    let Some(name) = name else {
+        return;
+    };
+    out.push_str("<name>");
+    for character in name.chars() {
+        match character {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            // XML 1.0 has no way to write these two, not even escaped.
+            '\u{FFFE}' | '\u{FFFF}' => {}
+            other => out.push(other),
+        }
+    }
+    out.push_str("</name>");
 }
 
 pub(crate) fn read(root: Node<'_, '_>) -> Result<DrawnFile, RouteError> {
@@ -102,6 +158,13 @@ mod tests {
   <rte><rtept lat="1" lon="1"/><rtept lat="1" lon="1.01"/></rte>
   <trk><name>Single point</name><trkseg><trkpt lat="3" lon="3"/></trkseg></trk>
 </gpx>"#;
+
+    #[test]
+    fn a_name_is_written_without_what_xml_cannot_hold() {
+        let mut out = String::new();
+        write_name(&mut out, Some("A<b> & c\u{FFFE}\u{FFFF}]]>"));
+        assert_eq!(out, "<name>A&lt;b&gt; &amp; c]]&gt;</name>");
+    }
 
     #[test]
     fn reads_tracks_routes_and_waypoints() {
@@ -255,6 +318,26 @@ mod tests {
         fn never_panics_on_arbitrary_attributes(lat in ".{0,12}", lon in ".{0,12}") {
             let gpx = format!(r#"<gpx><rte><rtept lat="{lat}" lon="{lon}"/><rtept lat="1" lon="1"/></rte></gpx>"#);
             let _ = DrawnFile::from_gpx(gpx.as_bytes());
+        }
+    }
+    #[test]
+    fn a_written_file_reads_back_as_the_same_route() {
+        let kml = "<kml><Placemark><name>Lunch &amp; <fuel></name><Point><coordinates>-46.65,-23.56</coordinates></Point></Placemark>\
+            <Placemark><name>A &lt;b&gt; road</name><LineString><coordinates>-46.6559123,-23.5614456 -46.66,-23.57 -46.67,-23.58</coordinates></LineString></Placemark></kml>"
+            .replace("<fuel>", "&lt;fuel&gt;");
+        let original = DrawnFile::from_kml(kml.as_bytes()).unwrap();
+        let written = original.to_gpx();
+        let back = DrawnFile::from_gpx(written.as_bytes()).unwrap();
+        assert_eq!(back.lines.len(), 1);
+        assert_eq!(back.lines[0].name.as_deref(), Some("A <b> road"));
+        assert_eq!(back.waypoints[0].name.as_deref(), Some("Lunch & <fuel>"));
+        for (a, b) in original.lines[0]
+            .line
+            .points()
+            .iter()
+            .zip(back.lines[0].line.points())
+        {
+            assert!(a.distance_to(*b).get() < 0.05, "{a:?} {b:?}");
         }
     }
 }

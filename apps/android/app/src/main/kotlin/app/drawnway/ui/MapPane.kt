@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -67,9 +68,6 @@ internal const val ROUTE_LINE_LAYER = "dw-route-line"
 
 /** How far down the map the vehicle sits while driving: more road ahead than behind. */
 private const val VEHICLE_HEIGHT_FRACTION = 0.68f
-private const val FIX_INTERVAL_MS = 1_000
-private const val FOLLOW_ZOOM = 16.5
-private const val FOLLOW_TILT = 50.0
 private const val FIT_ANIMATION_MS = 600
 private val VEHICLE_SIZE = 84.dp
 private val FIT_PADDING = 64.dp
@@ -96,6 +94,8 @@ fun MapPane(
     shape: VehicleShape,
     color: VehicleColor,
     modifier: Modifier = Modifier,
+    /** Draw less to use less battery: fewer frames and a flat map. */
+    saving: Boolean = false,
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val context = LocalContext.current
@@ -105,6 +105,7 @@ fun MapPane(
             MapView(context).apply { onCreate(null) }
         }
     MapLifecycle(mapView)
+    LaunchedEffect(mapView, saving) { mapView.setMaximumFps(frameCap(saving)) }
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -148,7 +149,7 @@ fun MapPane(
         map?.uiSettings?.setAllGesturesEnabled(!following)
     }
 
-    FollowCamera(map, drive, focusPadding)
+    FollowCamera(map, drive, focusPadding, saving)
 
     Box(modifier.onSizeChanged { heightPx = it.height }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -237,22 +238,33 @@ private fun FollowCamera(
     map: MapLibreMap?,
     drive: StateFlow<DriveState?>,
     focusPadding: Int,
+    flat: Boolean,
 ) {
-    LaunchedEffect(map, drive, focusPadding) {
+    LaunchedEffect(map, drive, focusPadding, flat) {
         val ready = map ?: return@LaunchedEffect
+        var lastFixMs = 0L
+        var shown: Point? = null
         drive.filterNotNull().collect { state ->
+            // The state also changes with no new position, when the signal is lost. That is
+            // not a fix: it moves nothing and must not shorten the glide to the next one.
+            if (state.position == shown) return@collect
+            shown = state.position
+            val view = followView(state.speedKph, flat)
+            val nowMs = SystemClock.elapsedRealtime()
+            val glide = glideMillis(nowMs - lastFixMs)
+            lastFixMs = nowMs
             val camera =
                 CameraPosition
                     .Builder()
                     .target(LatLng(state.position.lat, state.position.lng))
-                    .zoom(FOLLOW_ZOOM)
-                    .tilt(FOLLOW_TILT)
+                    .zoom(view.zoom)
+                    .tilt(view.tilt)
                     .bearing(state.bearingDeg)
                     .padding(0.0, focusPadding.toDouble(), 0.0, 0.0)
                     .build()
             // Constant speed over the time between two positions: the map glides instead of
-            // surging and stopping once per second.
-            ready.easeCamera(CameraUpdateFactory.newCameraPosition(camera), FIX_INTERVAL_MS, false)
+            // surging and stopping once per fix.
+            ready.easeCamera(CameraUpdateFactory.newCameraPosition(camera), glide, false)
         }
     }
 }

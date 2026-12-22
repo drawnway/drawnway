@@ -83,6 +83,9 @@ private val NightHud = DayHud.copy(surface = Color(0xFF16324A), onSurface = Colo
 
 val LocalHudColors = staticCompositionLocalOf { DayHud }
 
+/** Whether the app wears its dark colors, which the user can choose apart from the device. */
+val LocalDarkTheme = staticCompositionLocalOf { false }
+
 /** The vehicle pictures drawn so far, shared by the map and the settings sheet. */
 internal val LocalVehicleBitmaps =
     staticCompositionLocalOf<RenderCache<VehicleKey, ImageBitmap>> {
@@ -109,6 +112,7 @@ fun DrawnwayTheme(
         }
     CompositionLocalProvider(
         LocalHudColors provides if (dark) NightHud else DayHud,
+        LocalDarkTheme provides dark,
         LocalVehicleBitmaps provides vehicleBitmaps,
     ) {
         MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, content = content)

@@ -1,0 +1,175 @@
+package app.drawnway
+
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+private const val SETTINGS_ENTRY = "settings.tsv"
+private const val NAMES_ENTRY = "routes.tsv"
+private const val ROUTE_PREFIX = "routes/"
+
+/** A backup holds at most this many routes, and a reader looks at no more entries than this. */
+internal const val BACKUP_MAX_ROUTES = 500
+private const val MAX_ENTRIES = BACKUP_MAX_ROUTES + 16
+private const val TABLE_MAX_BYTES = 256 * 1024
+private const val TABLE_MAX_LINES = 2 * BACKUP_MAX_ROUTES
+private const val CHUNK_BYTES = 64 * 1024
+
+/** All a backup may unpack to, whatever its entries are called. A zip of a few bytes can claim far more. */
+private const val BACKUP_MAX_BYTES = 512L * 1024 * 1024
+
+/** What the routes of one backup may add up to, so that the reader's own limit lets all of them back in. */
+internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - 2 * TABLE_MAX_BYTES
+
+/** One thing read from a backup. */
+internal sealed interface BackupItem {
+    class Settings(
+        val values: Map<String, String>,
+    ) : BackupItem
+
+    class Route(
+        val name: String?,
+        val bytes: ByteArray,
+    ) : BackupItem
+}
+
+/**
+ * Writes a backup: a zip with the choices, the names of the routes, then the route files as
+ * they were imported. The names go first so a reader has them before the routes.
+ */
+internal class BackupWriter(
+    output: OutputStream,
+) : Closeable {
+    private val zip = ZipOutputStream(output)
+
+    @Throws(IOException::class)
+    fun settings(values: Map<String, String>) = table(SETTINGS_ENTRY, values)
+
+    /** The names by the number each route is written under. A route with no name has no line. */
+    @Throws(IOException::class)
+    fun names(names: Map<Int, String>) = table(NAMES_ENTRY, names.mapKeys { it.key.toString() })
+
+    @Throws(IOException::class)
+    fun route(
+        number: Int,
+        bytes: ByteArray,
+    ) = entry("$ROUTE_PREFIX$number", bytes)
+
+    private fun table(
+        name: String,
+        values: Map<String, String>,
+    ) = entry(name, values.entries.joinToString("\n") { "${it.key}\t${it.value}" }.toByteArray())
+
+    private fun entry(
+        name: String,
+        bytes: ByteArray,
+    ) {
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(bytes)
+        zip.closeEntry()
+    }
+
+    override fun close() = zip.close()
+}
+
+/**
+ * Reads a backup one item at a time, so a large one is never held in memory whole. The file
+ * comes from outside the app: every size and count is bounded, entries it does not know are
+ * skipped, and each route still has to pass the core before it is kept.
+ */
+internal class BackupReader(
+    input: InputStream,
+) : Closeable {
+    private val zip = ZipInputStream(input)
+    private var names = emptyMap<Int, String>()
+    private var seen = 0
+    private var unpacked = 0L
+
+    /** The next item, or null at the end. Throws when the file is not a backup this app reads. */
+    @Throws(IOException::class)
+    fun next(): BackupItem? {
+        var item: BackupItem? = null
+        var entry = zip.nextEntry
+        while (entry != null && item == null) {
+            item = read(entry.name)
+            if (item == null) entry = zip.nextEntry
+        }
+        return item
+    }
+
+    /** Reads the entry the zip is at, inside the size left for the whole backup. */
+    private fun take(limit: Int): ByteArray {
+        val room = minOf(limit.toLong(), BACKUP_MAX_BYTES - unpacked).toInt()
+        return zip.readCapped(room).also { unpacked += it.size }
+    }
+
+    private fun read(name: String): BackupItem? {
+        seen += 1
+        if (seen > MAX_ENTRIES) throw IOException("too many entries")
+        val number = routeNumber(name)
+        return when {
+            name == SETTINGS_ENTRY -> {
+                val values = settingsOf(take(TABLE_MAX_BYTES))
+                BackupItem.Settings(values.filterKeys { it in PREFERENCE_KEYS })
+            }
+
+            name == NAMES_ENTRY -> {
+                names = table(take(TABLE_MAX_BYTES)).mapNotNull { (key, value) -> key.toIntOrNull()?.let { it to value } }.toMap()
+                null
+            }
+
+            number != null -> {
+                BackupItem.Route(names[number]?.let(::cleanName), take(MAX_ROUTE_BYTES))
+            }
+
+            else -> {
+                // Read to its end here, inside the limit: moving on would unpack it without one.
+                take(MAX_ROUTE_BYTES)
+                null
+            }
+        }
+    }
+
+    override fun close() = zip.close()
+}
+
+/** The choices of a backup, refused when this version of the app cannot tell what they mean. */
+private fun settingsOf(bytes: ByteArray): Map<String, String> {
+    val values = table(bytes)
+    // No version means the entry is damaged: restoring it would reset every choice.
+    val version = values[KEY_VERSION]?.toIntOrNull() ?: throw IOException("settings without a version")
+    if (version > SETTINGS_VERSION) throw IOException("backup from a newer version")
+    return values
+}
+
+private fun routeNumber(entry: String): Int? =
+    entry
+        .takeIf { it.startsWith(ROUTE_PREFIX) }
+        ?.removePrefix(ROUTE_PREFIX)
+        ?.toIntOrNull()
+        ?.takeIf { it in 0 until BACKUP_MAX_ROUTES }
+
+private fun table(bytes: ByteArray): Map<String, String> =
+    String(bytes, Charsets.UTF_8)
+        .lineSequence()
+        .take(TABLE_MAX_LINES)
+        .mapNotNull { line -> line.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+        .toMap()
+
+/** Reads the current entry, and gives up when it unpacks to more than [limit] bytes. */
+private fun InputStream.readCapped(limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val chunk = ByteArray(CHUNK_BYTES)
+    while (true) {
+        val read = read(chunk)
+        if (read < 0) break
+        out.write(chunk, 0, read)
+        if (out.size() > limit) throw IOException("entry too large")
+    }
+    return out.toByteArray()
+}

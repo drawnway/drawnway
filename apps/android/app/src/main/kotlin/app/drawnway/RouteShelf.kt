@@ -38,6 +38,12 @@ internal class RouteShelf(
 
     fun delete(id: String) = change { delete(id).also { forgetShared { it.name.startsWith(id) } } }
 
+    /** Gives a route kept by an older version its drawing. */
+    fun sketch(
+        id: String,
+        shape: List<Float>,
+    ) = change { sketch(id, shape) }
+
     /** Removes the shared copies that [gone] picks. Each copy sits in a folder of its own. */
     private fun forgetShared(gone: (File) -> Boolean) {
         shared.listFiles()?.filter(gone)?.forEach(File::deleteRecursively)
@@ -47,6 +53,9 @@ internal class RouteShelf(
     fun forgetOldShared(nowMillis: Long = System.currentTimeMillis()) {
         scope.launch(files) { forgetShared { nowMillis - it.lastModified() > SHARED_KEPT_MS } }
     }
+
+    /** The file of a saved route alone, which reads nothing else of the library. */
+    suspend fun bytes(id: String): ByteArray? = withContext(files) { library.bytes(id) }
 
     /** The file of a saved route with the entry that names it, or null when it is gone. */
     suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =
@@ -76,15 +85,16 @@ internal class RouteShelf(
         }
 
     /**
-     * Writes a copy of a saved route under a name another app recognizes, and returns it. Null
-     * when the route is gone or the copy cannot be written.
+     * Writes a copy of a saved route under a name another app recognizes, and returns it.
+     * [convert] gives the extension and the bytes to write, which lets the copy be in another
+     * format than the file kept. Null when the route is gone or cannot be written.
      *
      * Each copy gets a folder of its own, so two routes with the same name never share a file
      * and a copy still waiting to be read is not replaced by the next one.
      */
     suspend fun export(
         id: String,
-        extensionOf: (ByteArray) -> String,
+        convert: (ByteArray) -> Pair<String, ByteArray>,
     ): File? =
         withContext(files) {
             val (entry, bytes) = open(id) ?: return@withContext null
@@ -92,7 +102,8 @@ internal class RouteShelf(
                 forgetShared { System.currentTimeMillis() - it.lastModified() > SHARED_KEPT_MS }
                 val folder = File(shared, "$id-${UUID.randomUUID()}")
                 if (!folder.mkdirs()) throw IOException("could not make the folder of the shared copy")
-                File(folder, "${shareName(entry.name)}.${extensionOf(bytes)}").apply { writeBytes(bytes) }
+                val (extension, content) = convert(bytes)
+                File(folder, "${shareName(entry.name)}.$extension").apply { writeBytes(content) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route could not be copied for sharing (${e.javaClass.simpleName})")
                 null

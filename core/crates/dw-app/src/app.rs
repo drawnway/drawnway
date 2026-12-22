@@ -10,7 +10,17 @@ use dw_voice::{
 
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
-use crate::view::DriveView;
+use crate::view::{DriveView, TripSummary};
+
+/// With no position for this long during a trip, the driver is told the signal is gone.
+const SIGNAL_LIMIT_MS: u64 = 10_000;
+
+/// How far over the limit the speed shown must be before the driver is warned. A speed that
+/// sits on the limit would warn and stop warning every few seconds without it.
+const SPEED_TOLERANCE_KPH: f64 = 3.0;
+
+/// A driver who stays over the limit is told again this often.
+const SPEED_REPEAT_MS: u64 = 120_000;
 
 /// Everything that can happen to the app.
 #[derive(Debug, Clone)]
@@ -25,6 +35,10 @@ pub enum Input {
     SetLocale(Locale),
     SetVerbosity(Verbosity),
     SetUnits(Units),
+    /// The speed the driver wants to be warned above, in whole km/h. `None` turns it off.
+    SetSpeedLimit(Option<u16>),
+    /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
+    Tick,
     /// The platform's answer to an effect.
     EffectResult {
         id: EffectId,
@@ -43,6 +57,13 @@ pub enum Event {
     LeftRoute,
     BackOnRoute,
     WrongWay,
+    /// No position has arrived for a while. The trip goes on, blind.
+    SignalLost,
+    SignalBack,
+    /// The driver went over the speed limit in force.
+    Speeding,
+    /// The speed is back at the limit or under it.
+    SpeedOk,
 }
 
 /// The result of one step.
@@ -51,6 +72,9 @@ pub struct Output {
     pub events: Vec<Event>,
     /// Work for the platform, in the order it must be started.
     pub effects: Vec<Effect>,
+    /// When to send [`Input::Tick`] if nothing else is sent before, on the clock of `now`.
+    /// One moment at most: a later answer replaces it.
+    pub wake_at_ms: Option<u64>,
 }
 
 /// What the user chose.
@@ -59,6 +83,9 @@ pub struct Settings {
     pub locale: Option<Locale>,
     pub verbosity: Verbosity,
     pub units: Units,
+    /// The speed the driver chose to be warned above, in km/h. The limit of the road takes
+    /// its place once the map supplies one.
+    pub speed_limit_kph: Option<u16>,
 }
 
 impl Settings {
@@ -74,6 +101,14 @@ pub struct Model {
     engine: NavEngine,
     settings: Settings,
     trip: Option<Trip>,
+    /// When the last position of the trip arrived, or when the trip started.
+    last_position_ms: u64,
+    signal_lost: bool,
+    speeding: bool,
+    /// When the driver was last told they are over the limit.
+    speed_warned_ms: u64,
+    /// What the last trip came to, until the next one starts.
+    summary: Option<TripSummary>,
     speech: SpeechQueue,
     effect_ids: EffectIds,
     stale_results: u64,
@@ -91,6 +126,11 @@ impl Model {
             engine: NavEngine::new(NavConfig::default()),
             settings,
             trip: None,
+            last_position_ms: 0,
+            signal_lost: false,
+            speeding: false,
+            speed_warned_ms: 0,
+            summary: None,
             speech: SpeechQueue::default(),
             effect_ids: EffectIds::default(),
             stale_results: 0,
@@ -113,7 +153,23 @@ impl Model {
     /// What the driving screen shows, while a trip has a position.
     #[must_use]
     pub fn drive_view(&self) -> Option<DriveView> {
-        self.trip.as_ref().and_then(DriveView::of)
+        let mut view = self.trip.as_ref().and_then(DriveView::of)?;
+        view.confident &= !self.signal_lost;
+        view.speeding = self.speeding;
+        Some(view)
+    }
+
+    /// What the last trip came to. Absent before the first trip ends and while one runs.
+    #[must_use]
+    pub fn summary(&self) -> Option<TripSummary> {
+        self.summary
+    }
+
+    /// When [`Input::Tick`] is next due, if nothing else is sent before.
+    #[must_use]
+    pub fn wake_at_ms(&self) -> Option<u64> {
+        (self.trip.is_some() && !self.signal_lost)
+            .then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS))
     }
 
     /// How many answers arrived for effects that were no longer waiting for one. They are
@@ -138,12 +194,17 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StartTrip { route, kind } => {
             model.speech.clear(&mut output.effects);
             model.trip = Some(Trip::new(route, kind));
+            model.summary = None;
+            model.signal_lost = false;
+            model.speeding = false;
+            model.last_position_ms = now.mono_ms;
             output.events.push(Event::TripStarted);
         }
         Input::StopTrip => {
             // Arrival ends the trip before its final prompt has necessarily finished.
             model.speech.clear(&mut output.effects);
-            if model.trip.take().is_some() {
+            if let Some(trip) = model.trip.take() {
+                model.summary = Some(TripSummary::of(&trip, false));
                 output.events.push(Event::TripStopped);
             }
         }
@@ -154,6 +215,19 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 model.settings.units = units;
                 // What is being said or waiting names distances in the units before.
                 model.speech.clear(&mut output.effects);
+            }
+        }
+        Input::SetSpeedLimit(limit) => {
+            model.settings.speed_limit_kph = limit;
+            judge_speed(model, now, &mut output);
+        }
+        Input::Tick => {
+            let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
+            if model.trip.is_some() && !model.signal_lost && silent_ms >= SIGNAL_LIMIT_MS {
+                model.signal_lost = true;
+                // The speed shown is no longer the speed driven.
+                model.speeding = false;
+                output.events.push(Event::SignalLost);
             }
         }
         Input::SetVerbosity(verbosity) => {
@@ -178,6 +252,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             }
         }
     }
+    output.wake_at_ms = model.wake_at_ms();
     output
 }
 
@@ -187,7 +262,17 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     };
     let mut nav_events = std::mem::take(&mut model.nav_events);
     nav_events.clear();
-    model.engine.update(trip, fix, &mut nav_events);
+    if !model.engine.update(trip, fix, &mut nav_events) {
+        // A position the engine refused says nothing about where the driver is: the wait
+        // for a usable one goes on, and the speed is not judged again from the old one.
+        model.nav_events = nav_events;
+        return;
+    }
+    model.last_position_ms = now.mono_ms;
+    if model.signal_lost {
+        model.signal_lost = false;
+        output.events.push(Event::SignalBack);
+    }
 
     for &event in &nav_events {
         let (prompt, app_event) = react(trip, event, model.settings);
@@ -211,9 +296,40 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         }
     }
     if nav_events.contains(&NavEvent::Arrived) {
-        model.trip = None;
+        model.summary = model.trip.take().map(|trip| TripSummary::of(&trip, true));
     }
     model.nav_events = nav_events;
+    judge_speed(model, now, output);
+}
+
+/// Compares the speed shown with the limit in force and reports when the answer changes.
+/// Going over needs a margin, coming back does not, so the warning cannot flicker.
+fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // Without a signal the speed held is an old one: nobody is warned from it.
+    let speed = model
+        .trip
+        .as_ref()
+        .filter(|_| !model.signal_lost)
+        .and_then(Trip::cursor)
+        .map(|cursor| cursor.speed.get());
+    let speeding = match (speed, model.settings.speed_limit_kph) {
+        (Some(speed), Some(limit)) => {
+            let limit = f64::from(limit);
+            speed > limit + SPEED_TOLERANCE_KPH || (model.speeding && speed > limit)
+        }
+        _ => false,
+    };
+    let again = speeding
+        && model.speeding
+        && now.mono_ms.saturating_sub(model.speed_warned_ms) >= SPEED_REPEAT_MS;
+    if speeding && (!model.speeding || again) {
+        model.speed_warned_ms = now.mono_ms;
+        output.events.push(Event::Speeding);
+    } else if !speeding && model.speeding && model.trip.is_some() {
+        // A trip that ended has nobody to tell that the speed is fine again.
+        output.events.push(Event::SpeedOk);
+    }
+    model.speeding = speeding;
 }
 
 /// What to say and what to tell the screen about one thing the engine reported.

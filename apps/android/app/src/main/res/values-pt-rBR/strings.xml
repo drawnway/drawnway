@@ -111,4 +111,33 @@
         <item quantity="many">%d de curvas</item>
         <item quantity="other">%d curvas</item>
     </plurals>
+    <string name="signal_lost">Sem sinal de GPS. A navegação volta quando o sinal voltar.</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h %2$02d min</string>
+    <string name="arrival_at">Chegada às %1$s</string>
+    <string name="share_gpx">Compartilhar como GPX</string>
+    <string name="order_newest">Mais recentes</string>
+    <string name="order_name">Por nome</string>
+    <string name="order_length">Mais curtas</string>
+    <string name="theme">Aparência</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Escuro</string>
+    <string name="battery_saver">Economizar bateria ao dirigir</string>
+    <string name="speed">Velocidade</string>
+    <string name="speedometer">Mostrar minha velocidade</string>
+    <string name="speed_warning">Avisar acima de uma velocidade</string>
+    <string name="speed_warn_above">Avisar acima de %1$s</string>
+    <string name="speed_sound">Tocar um som</string>
+    <string name="speed_lower">Diminuir a velocidade</string>
+    <string name="speed_raise">Aumentar a velocidade</string>
+    <string name="backup_save">Salvar um backup</string>
+    <string name="backup_restore">Restaurar um backup</string>
+    <string name="backup_saved">Backup salvo.</string>
+    <string name="backup_restored">Backup restaurado.</string>
+    <string name="backup_saved_partly">Backup salvo só com as rotas mais recentes. São rotas demais para um arquivo.</string>
+    <string name="backup_restored_partly">Backup restaurado. Algumas rotas não puderam ser lidas e ficaram de fora.</string>
+    <string name="error_backup">Não foi possível salvar ou ler o backup. Tente com outro arquivo.</string>
+    <string name="resume_trip">Continuar a viagem?</string>
+    <string name="resume_continue">Continuar</string>
+    <string name="signal_lost_title">Sem sinal de GPS</string>
 </resources>

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby, Seconds};
 use dw_route::Route;
 
 use crate::{Fix, RouteKind, Stage};
@@ -45,6 +45,14 @@ pub(crate) struct PendingJump {
     pub confirmations: u32,
 }
 
+/// The time left as it was last worked out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct TimeLeft {
+    pub seconds: f64,
+    /// The time of the fix it was worked out at.
+    pub at_ms: u64,
+}
+
 /// The state of one drive along one route. Small on purpose: the geometry lives in the route.
 #[derive(Debug, Clone)]
 pub struct Trip {
@@ -61,6 +69,19 @@ pub struct Trip {
     pub(crate) arrived: bool,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
+    /// The speed shown, in meters per second, smoothed over the last readings.
+    pub(crate) shown_speed_mps: Option<f64>,
+    /// The driver's usual speed while moving, in meters per second.
+    pub(crate) pace_mps: Option<f64>,
+    pub(crate) time_left: Option<TimeLeft>,
+    /// The time of the first fix the trip accepted.
+    pub(crate) started_ms: Option<u64>,
+    /// The time of the last fix the trip accepted. Unlike `last_fix` it is never dropped.
+    pub(crate) latest_ms: Option<u64>,
+    /// The distance driven forward along the route: only what went past `furthest_along`.
+    pub(crate) driven_m: f64,
+    /// The farthest place along the route reached since the last jump.
+    pub(crate) furthest_along: Option<f64>,
     /// Buffers for the search around each fix, kept so that a fix allocates nothing.
     pub(crate) nearby: Nearby,
 }
@@ -81,6 +102,13 @@ impl Trip {
             progress_m: 0.0,
             arrived: false,
             announced: None,
+            shown_speed_mps: None,
+            pace_mps: None,
+            time_left: None,
+            started_ms: None,
+            latest_ms: None,
+            driven_m: 0.0,
+            furthest_along: None,
             nearby: Nearby::default(),
         }
     }
@@ -119,4 +147,39 @@ impl Trip {
             Meters::new((length.get() - cursor.along.get()).max(0.0))
         })
     }
+
+    /// The driving time left to the end of the route, once a position is known. It is an
+    /// estimate from the driver's own pace, and it only counts down between two estimates.
+    #[must_use]
+    pub fn time_left(&self) -> Option<Seconds> {
+        let left = self.time_left?;
+        let now_ms = self.latest_ms.unwrap_or(left.at_ms);
+        let passed = millis_as_seconds(now_ms.saturating_sub(left.at_ms));
+        Some(Seconds::new((left.seconds - passed).max(0.0)))
+    }
+
+    /// The distance driven along the route so far. A position that wanders back and forth
+    /// while the vehicle stands still adds nothing, and neither does a jump.
+    #[must_use]
+    pub fn driven(&self) -> Meters {
+        Meters::new(self.driven_m)
+    }
+
+    /// The time since the first position of the trip.
+    #[must_use]
+    pub fn elapsed(&self) -> Seconds {
+        let (Some(started), Some(latest)) = (self.started_ms, self.latest_ms) else {
+            return Seconds::ZERO;
+        };
+        Seconds::new(millis_as_seconds(latest.saturating_sub(started)))
+    }
+}
+
+pub(crate) fn millis_as_seconds(millis: u64) -> f64 {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "durations stay far below 2^53 ms"
+    )]
+    let seconds = millis as f64 / 1000.0;
+    seconds
 }

@@ -60,10 +60,16 @@ The Android app in [`apps/android`](apps/android) is a first, minimal shell arou
 it shows the map, opens a route file, draws the route, follows it with the device GPS and speaks
 the prompts with the system voice. Guidance continues with the screen off. If you allow
 notifications, the next turn appears there with a button to stop navigation.
-A side menu holds every choice: how much the voice says and, on Android 9 or later, where it plays (the car
-over Bluetooth or the phone speaker), kilometers or miles, the language, and the vehicle shown on
-the map (car, SUV, motorcycle or arrow, in six colors). Saved routes can be renamed, driven in
-reverse, shared as a file and opened from another app.
+While driving, the panel shows your speed, the arrival time and the time and distance left. A
+speed you choose turns the speed red and sounds a warning. The app says when the GPS signal is
+gone, and shows the distance and time driven on arrival. A trip the app was closed under is
+offered again.
+A side menu holds every choice: how much the voice says and, on Android 9 or later, where it
+plays (the car over Bluetooth or the phone speaker), the speed warning, kilometers or miles, the
+language, light or dark, a battery saver, and the vehicle shown on the map (car, SUV, motorcycle
+or arrow, in six colors). Saved routes show a small drawing of their line and can be sorted,
+renamed, driven in reverse, shared as the file kept or as GPX, and opened from another app. The
+choices and the routes can be saved to one backup file and restored.
 
 Not there yet: search, calculated routes and offline maps.
 

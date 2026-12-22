@@ -74,6 +74,10 @@ class MenuActions(
     val chooseLanguage: (AppLanguage?) -> Unit,
     val change: ((Preferences) -> Preferences) -> Unit,
     val installVoice: () -> Unit,
+    /** Asks where to save a backup of the choices and the routes. */
+    val saveBackup: () -> Unit,
+    /** Asks for a backup to bring back. */
+    val restoreBackup: () -> Unit,
 )
 
 /**
@@ -95,6 +99,7 @@ fun Menu(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             ProfileHeader(preferences, units, onRename = { renaming = true })
             VoiceChoices(preferences, change)
+            SpeedChoices(preferences, units, change)
             GroupTitle(stringResource(R.string.units))
             Column(Modifier.selectableGroup()) {
                 Choice(stringResource(R.string.language_system), preferences.units == null) { change { it.copy(units = null) } }
@@ -110,7 +115,10 @@ fun Menu(
                 }
             }
             VehicleChoices(preferences, change)
+            AppearanceChoices(preferences, change)
             HorizontalDivider(Modifier.padding(top = 16.dp))
+            MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
+            MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
             MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
         }
     }
@@ -303,7 +311,7 @@ private fun ColorDot(
 }
 
 @Composable
-private fun GroupTitle(text: String) {
+internal fun GroupTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
@@ -314,7 +322,7 @@ private fun GroupTitle(text: String) {
 
 /** One row of a single-choice group. The whole row is the target, not only the radio. */
 @Composable
-private fun Choice(
+internal fun Choice(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -336,7 +344,7 @@ private fun Choice(
 
 /** A setting that is on or off. The whole row is the target, not only the switch. */
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     label: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,

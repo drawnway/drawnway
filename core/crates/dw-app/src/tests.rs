@@ -58,6 +58,7 @@ fn model(locale: Locale) -> Model {
         locale: Some(locale),
         verbosity: Verbosity::Full,
         units: Units::Metric,
+        speed_limit_kph: None,
     })
     .unwrap()
 }
@@ -386,6 +387,126 @@ fn the_language_can_change_mid_drive() {
 }
 
 #[test]
+fn a_trip_with_no_position_for_a_while_says_the_signal_is_gone_once() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    let wake = step(&mut drive.model, start, Timestamp::new(1_000)).wake_at_ms;
+    assert_eq!(wake, Some(11_000));
+    let now_ms = drive.along(route.line(), 0.0, 100.0, 2_000);
+    assert!(drive.model.drive_view().unwrap().confident);
+
+    // A tick that comes early changes nothing and asks to be woken at the same moment.
+    let early = step(&mut drive.model, Input::Tick, Timestamp::new(now_ms));
+    assert_eq!(
+        (early.events.len(), early.wake_at_ms),
+        (0, Some(now_ms + 9_000))
+    );
+
+    drive.send(Input::Tick, now_ms + 9_000);
+    drive.send(Input::Tick, now_ms + 20_000);
+    assert_eq!(drive.events, vec![Event::SignalLost]);
+    assert!(!drive.model.drive_view().unwrap().confident);
+    // Nothing to wait for while the signal is gone.
+    assert_eq!(
+        step(
+            &mut drive.model,
+            Input::Tick,
+            Timestamp::new(now_ms + 21_000)
+        )
+        .wake_at_ms,
+        None
+    );
+
+    drive.along(route.line(), 400.0, 410.0, now_ms + 30_000);
+    assert_eq!(drive.events, vec![Event::SignalLost, Event::SignalBack]);
+}
+
+#[test]
+fn a_trip_leaves_a_summary_when_it_ends() {
+    let arrived = drive(Locale::En, Verbosity::Full);
+    let summary = arrived.model.summary().unwrap();
+    assert!(summary.arrived);
+    // Arrival is called within 30 m of the end, at 10 m/s.
+    assert!(
+        (summary.distance.get() - 2_480.0).abs() < 1.0,
+        "{summary:?}"
+    );
+    assert!((summary.duration.get() - 248.0).abs() < 1e-9, "{summary:?}");
+
+    let route = route();
+    let mut stopped = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    stopped.send(start.clone(), 0);
+    assert_eq!(stopped.model.summary(), None);
+    stopped.along(route.line(), 0.0, 500.0, 0);
+    stopped.send(Input::StopTrip, 60_000);
+    let summary = stopped.model.summary().unwrap();
+    assert!(!summary.arrived);
+    assert!((summary.distance.get() - 500.0).abs() < 1.0);
+    // The next trip starts with no summary of the last one.
+    stopped.send(start, 61_000);
+    assert_eq!(stopped.model.summary(), None);
+}
+
+#[test]
+fn the_drive_view_carries_the_time_left() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    drive.along(route.line(), 0.0, 0.0, 0);
+    let left = drive.model.drive_view().unwrap().time_left.unwrap().get();
+    assert!((left - 2_500.0 / 10.98).abs() < 1.0, "{left}");
+}
+
+#[test]
+fn going_over_the_chosen_speed_is_reported_once_until_the_speed_is_back() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // The helper drives at 36 km/h. A limit of 35 is inside the margin, so nothing is said.
+    drive.send(Input::SetSpeedLimit(Some(35)), 0);
+    let now_ms = drive.along(route.line(), 0.0, 100.0, 0);
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert!(!drive.model.drive_view().unwrap().speeding);
+
+    drive.send(Input::SetSpeedLimit(Some(30)), now_ms);
+    let now_ms = drive.along(route.line(), 110.0, 200.0, now_ms);
+    let speeding = |events: &[Event]| events.iter().filter(|&&e| e == Event::Speeding).count();
+    assert_eq!(speeding(&drive.events), 1);
+    assert!(drive.model.drive_view().unwrap().speeding);
+
+    // Still over two minutes later: said once more, and not before.
+    let now_ms = drive.along(route.line(), 210.0, 1_300.0, now_ms);
+    assert_eq!(speeding(&drive.events), 1);
+    let now_ms = drive.along(route.line(), 1_310.0, 1_500.0, now_ms);
+    assert_eq!(speeding(&drive.events), 2);
+
+    // Back inside the margin is still over the limit: the warning stays.
+    drive.send(Input::SetSpeedLimit(Some(34)), now_ms);
+    assert!(drive.model.drive_view().unwrap().speeding);
+    drive.send(Input::SetSpeedLimit(None), now_ms);
+    assert_eq!(drive.events.last(), Some(&Event::SpeedOk));
+    assert!(!drive.model.drive_view().unwrap().speeding);
+}
+
+#[test]
 fn changing_the_units_stops_a_prompt_that_names_the_old_ones() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));
@@ -410,4 +531,58 @@ fn changing_the_units_stops_a_prompt_that_names_the_old_ones() {
     // The same units again change nothing, so nothing is stopped.
     drive.send(Input::SetUnits(Units::Imperial), now + 1);
     assert_eq!(drive.cancelled.len(), 1);
+}
+
+#[test]
+fn positions_too_vague_to_use_do_not_count_as_a_signal() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    drive.send(Input::SetSpeedLimit(Some(30)), 0);
+    let now_ms = drive.along(route.line(), 0.0, 100.0, 0);
+    assert!(drive.model.drive_view().unwrap().speeding);
+    let said = drive.events.len();
+
+    // Twelve seconds of fixes with an 80 m circle of doubt, then the tick that was asked for.
+    for second in 0..12 {
+        let at = now_ms + second * 1_000;
+        let fix = Fix {
+            position: route.line().point_at(Meters::new(100.0)),
+            accuracy: Meters::new(80.0),
+            speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+            bearing: None,
+            time_ms: at,
+        };
+        drive.send(Input::Location(fix), at);
+    }
+    drive.send(Input::Tick, now_ms + 12_000);
+    assert_eq!(drive.events.get(said..), Some(&[Event::SignalLost][..]));
+    // The speed on the screen is old, so it is no longer called too fast.
+    assert!(!drive.model.drive_view().unwrap().speeding);
+
+    drive.along(route.line(), 110.0, 130.0, now_ms + 13_000);
+    assert_eq!(drive.events.get(said + 1), Some(&Event::SignalBack));
+}
+
+#[test]
+fn a_speed_from_before_the_signal_was_lost_warns_nobody() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 200.0, 0);
+    drive.send(Input::Tick, now_ms + 60_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+
+    // 36 km/h is still the speed held. A limit set now must not turn it into a warning.
+    drive.send(Input::SetSpeedLimit(Some(20)), now_ms + 61_000);
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert!(!drive.model.drive_view().unwrap().speeding);
 }

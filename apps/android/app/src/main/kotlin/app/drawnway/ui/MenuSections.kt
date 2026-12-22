@@ -1,0 +1,86 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.drawnway.FIRST_ALERT_KPH
+import app.drawnway.Preferences
+import app.drawnway.R
+import app.drawnway.ThemeChoice
+import app.drawnway.UnitSystem
+import app.drawnway.steppedAlertKph
+
+/** The speed shown while driving, and the warning above a speed the driver chooses. */
+@Composable
+internal fun SpeedChoices(
+    preferences: Preferences,
+    units: UnitSystem,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.speed))
+    SwitchRow(stringResource(R.string.speedometer), preferences.speedometer) { on -> change { it.copy(speedometer = on) } }
+    val alert = preferences.speedAlertKph
+    SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->
+        change { it.copy(speedAlertKph = if (on) FIRST_ALERT_KPH else null) }
+    }
+    if (alert != null) {
+        AlertSpeed(alert, units) { kph -> change { it.copy(speedAlertKph = kph) } }
+        SwitchRow(stringResource(R.string.speed_sound), preferences.speedSound) { on -> change { it.copy(speedSound = on) } }
+    }
+}
+
+/** The warning speed with a button on each side to lower and raise it. */
+@Composable
+private fun AlertSpeed(
+    kph: Int,
+    units: UnitSystem,
+    onChange: (Int) -> Unit,
+) {
+    val shown = "${shownSpeed(kph.toDouble(), units)} ${speedUnit(units)}"
+    val lower = stringResource(R.string.speed_lower)
+    val raise = stringResource(R.string.speed_raise)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 24.dp),
+    ) {
+        Text(stringResource(R.string.speed_warn_above, shown), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        FilledTonalIconButton(
+            onClick = { onChange(steppedAlertKph(kph, units, up = false)) },
+            modifier = Modifier.size(48.dp).semantics { contentDescription = lower },
+        ) { Text("\u2212", fontSize = 22.sp) }
+        FilledTonalIconButton(
+            onClick = { onChange(steppedAlertKph(kph, units, up = true)) },
+            modifier = Modifier.padding(start = 8.dp).size(48.dp).semantics { contentDescription = raise },
+        ) { Text("+", fontSize = 22.sp) }
+    }
+}
+
+/** Light or dark, and the switch that trades a smooth map for battery. */
+@Composable
+internal fun AppearanceChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.theme))
+    Column(Modifier.selectableGroup()) {
+        for (theme in ThemeChoice.entries) {
+            Choice(stringResource(theme.label), preferences.theme == theme) { change { it.copy(theme = theme) } }
+        }
+    }
+    SwitchRow(stringResource(R.string.battery_saver), preferences.saveBattery) { on -> change { it.copy(saveBattery = on) } }
+}

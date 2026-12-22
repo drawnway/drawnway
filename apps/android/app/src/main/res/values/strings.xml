@@ -113,4 +113,33 @@
         <item quantity="one">%d turn</item>
         <item quantity="other">%d turns</item>
     </plurals>
+    <string name="signal_lost">No GPS signal. Guidance resumes when it is back.</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h %2$02d min</string>
+    <string name="arrival_at">Arrival at %1$s</string>
+    <string name="share_gpx">Share as GPX</string>
+    <string name="order_newest">Newest</string>
+    <string name="order_name">By name</string>
+    <string name="order_length">Shortest</string>
+    <string name="theme">Appearance</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="battery_saver">Save battery while driving</string>
+    <string name="speed">Speed</string>
+    <string name="speedometer">Show my speed</string>
+    <string name="speed_warning">Warn me above a speed</string>
+    <string name="speed_warn_above">Warn above %1$s</string>
+    <string name="speed_sound">Play a sound</string>
+    <string name="speed_lower">Lower the speed</string>
+    <string name="speed_raise">Raise the speed</string>
+    <string name="backup_save">Save a backup</string>
+    <string name="backup_restore">Restore a backup</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_restored">Backup restored.</string>
+    <string name="backup_saved_partly">Backup saved with the newest routes only. There are too many for one file.</string>
+    <string name="backup_restored_partly">Backup restored. Some of its routes could not be read and were left out.</string>
+    <string name="error_backup">The backup could not be saved or read. Try again with another file.</string>
+    <string name="resume_trip">Continue your trip?</string>
+    <string name="resume_continue">Continue</string>
+    <string name="signal_lost_title">No GPS signal</string>
 </resources>

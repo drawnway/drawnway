@@ -2,7 +2,7 @@ use dw_geo::{Kph, Meters, Projection};
 use dw_route::ManeuverKind;
 
 use crate::matcher::{Expected, Match, match_fix};
-use crate::trip::PendingJump;
+use crate::trip::{PendingJump, TimeLeft};
 use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, Stage, Trip};
 
 /// Advances a trip one fix at a time.
@@ -27,9 +27,12 @@ impl NavEngine {
     ///
     /// The order is fixed: check the fix, find the position on the route, update progress, then
     /// judge whether the driver is on the route from that new position.
-    pub fn update(&self, trip: &mut Trip, fix: &Fix, events: &mut Vec<NavEvent>) {
+    ///
+    /// Returns whether the fix was used. One that is too inaccurate, out of order or after
+    /// the arrival changes nothing, and tells the caller nothing new about where the driver is.
+    pub fn update(&self, trip: &mut Trip, fix: &Fix, events: &mut Vec<NavEvent>) -> bool {
         if trip.arrived {
-            return;
+            return false;
         }
         if !self.passes_gate(trip, fix) {
             trip.rejected_in_a_row += 1;
@@ -41,7 +44,7 @@ impl NavEngine {
             if let Some(cursor) = trip.cursor.as_mut() {
                 cursor.confidence = Confidence::Low;
             }
-            return;
+            return false;
         }
         trip.rejected_in_a_row = 0;
 
@@ -74,17 +77,27 @@ impl NavEngine {
         self.judge_deviation(trip, fix, seen, speed_mps, events);
 
         let Some((projection, jumped)) = projection else {
+            // A good fix in a place not believed yet: the receiver works, the place waits.
+            // Its speed is a reading of now all the same, so the one shown follows it.
+            let shown_speed = self.show_speed(trip, speed_mps);
             if let Some(cursor) = trip.cursor.as_mut() {
                 cursor.confidence = Confidence::Low;
+                cursor.speed = Kph::from_meters_per_second(shown_speed);
             }
-            return;
+            return true;
         };
         self.advance(trip, fix, projection, jumped, speed_mps, events);
+        true
     }
 
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
         let accuracy = fix.accuracy.get();
         if !accuracy.is_finite() || accuracy > self.config.max_accuracy_m {
+            return false;
+        }
+        // A fix older than one already used is a late delivery, also after the reference
+        // fix was dropped: time never runs backwards in a trip.
+        if trip.latest_ms.is_some_and(|latest| fix.time_ms < latest) {
             return false;
         }
         let Some(last) = trip.last_fix else {
@@ -196,17 +209,71 @@ impl NavEngine {
             self.announce(trip, along, next_maneuver, speed_mps, events);
         }
 
+        let shown_speed = self.show_speed(trip, speed_mps);
+        trip.started_ms.get_or_insert(fix.time_ms);
+        trip.latest_ms = Some(fix.time_ms);
+        match trip.furthest_along {
+            Some(furthest) if !jumped => {
+                // A receiver standing still drifts forward as well as back. Only a moving
+                // vehicle adds distance, and what it crawled meanwhile is added then.
+                let moving = speed_mps >= self.config.min_heading_speed_mps;
+                if on_route && moving && along > furthest {
+                    trip.driven_m += along - furthest;
+                    trip.furthest_along = Some(along);
+                }
+            }
+            // The first position and the one after a jump are where the count starts from.
+            _ => trip.furthest_along = Some(along),
+        }
+        if jumped {
+            // The distance left changed at once, so the time held for it is wrong.
+            trip.time_left = None;
+        }
+        self.estimate_time_left(trip, fix, along, speed_mps);
+
         trip.cursor = Some(Cursor {
             along: projection.along,
             snapped: projection.point,
             bearing: trip.route.line().bearing_at(projection.along),
-            speed: Kph::from_meters_per_second(speed_mps),
+            speed: Kph::from_meters_per_second(shown_speed),
             next_maneuver,
             confidence: Confidence::High,
         });
         if on_route && self.has_arrived(trip, along) {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
+        }
+    }
+
+    /// Smooths the speed shown over the last readings and returns it.
+    fn show_speed(&self, trip: &mut Trip, speed_mps: f64) -> f64 {
+        let shown = trip.shown_speed_mps.map_or(speed_mps, |shown| {
+            shown + self.config.speed_smoothing * (speed_mps - shown)
+        });
+        trip.shown_speed_mps = Some(shown);
+        shown
+    }
+
+    /// Learns the driver's pace and, when the last estimate is old enough, works out the
+    /// time left again.
+    fn estimate_time_left(&self, trip: &mut Trip, fix: &Fix, along: f64, speed_mps: f64) {
+        if speed_mps >= self.config.pace_min_speed_mps {
+            let pace = trip.pace_mps.unwrap_or(self.config.pace_start_mps);
+            trip.pace_mps = Some(pace + self.config.pace_smoothing * (speed_mps - pace));
+        }
+        let due = trip.time_left.is_none_or(|left| {
+            fix.time_ms.saturating_sub(left.at_ms) >= self.config.time_left_hold_ms
+        });
+        if due {
+            let pace = trip
+                .pace_mps
+                .unwrap_or(self.config.pace_start_mps)
+                .max(self.config.pace_min_speed_mps);
+            let remaining = (trip.route.line().length().get() - along).max(0.0);
+            trip.time_left = Some(TimeLeft {
+                seconds: remaining / pace,
+                at_ms: fix.time_ms,
+            });
         }
     }
 

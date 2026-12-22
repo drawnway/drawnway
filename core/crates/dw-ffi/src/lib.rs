@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
 use dw_app::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
-use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Timestamp};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::RouteKind;
 use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
 use dw_voice::Units as CoreUnits;
@@ -172,6 +172,15 @@ pub fn route_file_extension(bytes: &[u8]) -> String {
     file_extension(bytes).to_owned()
 }
 
+/// The route file written again as GPX, the format every navigation app reads.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file cannot be read.
+#[uniffi::export]
+pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
+    Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
+}
+
 /// Rounds a distance for the screen. It needs no core, so a list can call it for every row.
 #[uniffi::export]
 #[must_use]
@@ -235,7 +244,11 @@ pub struct DriveState {
     pub bearing_deg: f64,
     pub speed_kph: f64,
     pub remaining_m: f64,
+    /// The driving time left, in seconds, estimated from the driver's own pace.
+    pub time_left_s: Option<f64>,
     pub next: Option<NextTurn>,
+    /// Over the speed limit in force.
+    pub speeding: bool,
     pub off_route: bool,
     pub confident: bool,
 }
@@ -249,6 +262,20 @@ pub enum CoreEvent {
     LeftRoute,
     BackOnRoute,
     WrongWay,
+    /// No position has arrived for a while.
+    SignalLost,
+    SignalBack,
+    /// The driver went over the speed limit in force.
+    Speeding,
+    SpeedOk,
+}
+
+/// What a trip came to, for the screen shown when it ends.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct TripTotals {
+    pub distance_m: f64,
+    pub duration_s: f64,
+    pub arrived: bool,
 }
 
 /// Work the platform must do.
@@ -272,6 +299,9 @@ pub struct Update {
     pub effects: Vec<CoreEffect>,
     /// Absent when no trip is running or its first position is not known yet.
     pub drive: Option<DriveState>,
+    /// When to call `tick` if no other call is made before, on the clock of `now_ms`. Each
+    /// answer replaces the one before it, and an absent one means there is nothing to wait for.
+    pub wake_at_ms: Option<u64>,
 }
 
 /// Points closer than this to the drawn line are left out of it: under a pixel on the map.
@@ -280,6 +310,46 @@ const DRAWN_TOLERANCE_M: f64 = 1.0;
 struct State {
     model: Model,
     route: Option<Arc<Route>>,
+}
+
+/// Reads a route file into the route to follow and what the screen shows of it.
+fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreError> {
+    let file = DrawnFile::from_bytes(bytes)?;
+    let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
+    let line = if reversed {
+        let backwards = drawn.line.points().iter().rev().copied().collect();
+        Polyline::new(backwards).map_err(RouteError::Geometry)?
+    } else {
+        drawn.line
+    };
+    let maneuvers = infer_maneuvers(&line);
+    let route = Route::new(line, maneuvers, SegmentTable::default())?;
+    // The first and last maneuvers are the departure and the arrival.
+    let turns = route.maneuvers().len().saturating_sub(2);
+    let (geometry, geometry_along_m) = route
+        .line()
+        .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
+        .into_iter()
+        .map(|(point, along)| (Point::from(point), along.get()))
+        .unzip();
+    let info = RouteInfo {
+        name: drawn.name,
+        length_m: route.line().length().get(),
+        turns: u32::try_from(turns).unwrap_or(u32::MAX),
+        geometry,
+        geometry_along_m,
+    };
+    Ok((route, info))
+}
+
+/// What a route file holds, without making it the route to follow. A file from a backup is
+/// checked with this, so the route the driver has open stays the one a trip starts on.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
+#[uniffi::export]
+pub fn route_info(bytes: &[u8]) -> Result<RouteInfo, CoreError> {
+    read_route(bytes, false).map(|(_, info)| info)
 }
 
 /// The app core. One per process; every method is safe to call from any thread.
@@ -307,6 +377,7 @@ impl Core {
             locale: Some(Locale::negotiate(language_tag)),
             verbosity: Verbosity::Full,
             units: CoreUnits::Metric,
+            speed_limit_kph: None,
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -326,31 +397,7 @@ impl Core {
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
-        let file = DrawnFile::from_bytes(bytes)?;
-        let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
-        let line = if reversed {
-            let backwards = drawn.line.points().iter().rev().copied().collect();
-            Polyline::new(backwards).map_err(RouteError::Geometry)?
-        } else {
-            drawn.line
-        };
-        let maneuvers = infer_maneuvers(&line);
-        let route = Route::new(line, maneuvers, SegmentTable::default())?;
-        // The first and last maneuvers are the departure and the arrival.
-        let turns = route.maneuvers().len().saturating_sub(2);
-        let (geometry, geometry_along_m) = route
-            .line()
-            .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
-            .into_iter()
-            .map(|(point, along)| (Point::from(point), along.get()))
-            .unzip();
-        let info = RouteInfo {
-            name: drawn.name,
-            length_m: route.line().length().get(),
-            turns: u32::try_from(turns).unwrap_or(u32::MAX),
-            geometry,
-            geometry_along_m,
-        };
+        let (route, info) = read_route(bytes, reversed)?;
         // The previous route can be large: it is freed after the lock is released.
         let previous = self.lock().route.replace(Arc::new(route));
         drop(previous);
@@ -376,6 +423,20 @@ impl Core {
 
     pub fn stop_trip(&self, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::StopTrip, now_ms)
+    }
+
+    /// Tells the core that the moment it asked to be woken at has come.
+    pub fn tick(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::Tick, now_ms)
+    }
+
+    /// What the last trip came to. Absent before a trip ends and while one runs.
+    pub fn trip_totals(&self) -> Option<TripTotals> {
+        self.lock().model.summary().map(|summary| TripTotals {
+            distance_m: summary.distance.get(),
+            duration_s: summary.duration.get(),
+            arrived: summary.arrived,
+        })
     }
 
     /// Feeds one position. A reading with impossible coordinates is ignored.
@@ -428,6 +489,11 @@ impl Core {
         advance(&mut self.lock(), Input::SetUnits(units.into()), now_ms)
     }
 
+    /// The speed to warn above, in whole km/h. Absent turns the warning off.
+    pub fn set_speed_limit(&self, kph: Option<u16>, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetSpeedLimit(kph), now_ms)
+    }
+
     pub fn set_talk(&self, talk: Talk, now_ms: u64) -> Update {
         let verbosity = match talk {
             Talk::Full => Verbosity::Full,
@@ -460,6 +526,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         bearing_deg: view.bearing.degrees(),
         speed_kph: view.speed.get(),
         remaining_m: view.remaining.get(),
+        time_left_s: view.time_left.map(Seconds::get),
         next: view.next.map(|next| NextTurn {
             sign: next.sign.into(),
             roundabout_exit: next.roundabout_exit,
@@ -467,12 +534,14 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: next.distance.get(),
         }),
         off_route: view.off_route,
+        speeding: view.speeding,
         confident: view.confident,
     });
     Update {
         events,
         effects,
         drive,
+        wake_at_ms: model.wake_at_ms(),
     }
 }
 
@@ -517,6 +586,10 @@ impl From<Event> for CoreEvent {
             Event::LeftRoute => Self::LeftRoute,
             Event::BackOnRoute => Self::BackOnRoute,
             Event::WrongWay => Self::WrongWay,
+            Event::SignalLost => Self::SignalLost,
+            Event::SignalBack => Self::SignalBack,
+            Event::Speeding => Self::Speeding,
+            Event::SpeedOk => Self::SpeedOk,
         }
     }
 }
@@ -772,10 +845,34 @@ mod tests {
             Update {
                 events: vec![],
                 effects: vec![],
-                drive: None
+                drive: None,
+                wake_at_ms: None,
             }
         );
         assert_eq!(core.speech_finished(42, true, 0).effects, vec![]);
         assert_eq!(core.stop_trip(0).events, vec![]);
+    }
+
+    #[test]
+    fn looking_at_a_file_leaves_the_loaded_route_alone() {
+        let first = br#"<gpx><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/></trkseg></trk></gpx>"#;
+        let other = br#"<gpx><trk><name>Other</name><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1" lon="1.05"/></trkseg></trk></gpx>"#;
+        let core = Core::new("en").unwrap();
+        core.load_route(first, false).unwrap();
+        assert_eq!(route_info(other).unwrap().name.as_deref(), Some("Other"));
+        assert!(route_info(b"not a route").is_err());
+
+        core.start_trip(0).unwrap();
+        let on_first = LocationFix {
+            lat: 0.0,
+            lng: 0.002,
+            accuracy_m: 5.0,
+            speed_mps: Some(8.0),
+            bearing_deg: Some(90.0),
+            time_ms: 1_000,
+        };
+        let drive = core.location(on_first, 1_000).drive.unwrap();
+        assert!(!drive.off_route);
+        assert!(drive.remaining_m < 1_000.0);
     }
 }

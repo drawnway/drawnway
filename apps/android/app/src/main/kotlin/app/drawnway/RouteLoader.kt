@@ -1,0 +1,188 @@
+package app.drawnway
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.util.Log
+import app.drawnway.core.Core
+import app.drawnway.core.CoreException
+import app.drawnway.core.RouteInfo
+import app.drawnway.core.routeInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+
+private const val TAG = "RouteLoader"
+
+/** The core refuses larger files too; this avoids reading them into memory first. */
+internal const val MAX_ROUTE_BYTES = 16 * 1024 * 1024
+private const val READ_CHUNK_BYTES = 64 * 1024
+
+/** How long another app may take to hand over a file. */
+private const val PROVIDER_LIMIT_MS = 30_000L
+
+/**
+ * Turns a file into a route: reads it, has the core check it and keeps it in the library.
+ * [core] is read on the core thread only.
+ */
+internal class RouteLoader(
+    private val resolver: ContentResolver,
+    private val scope: CoroutineScope,
+    private val dispatchers: DriveDispatchers,
+    private val shelf: RouteShelf,
+    private val core: () -> Core?,
+) {
+    suspend fun load(source: RouteSource): RouteLoad =
+        try {
+            val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
+            val reversed = (source as? RouteSource.Saved)?.reversed == true
+            val bytes = saved?.second ?: readFromProvider((source as RouteSource.Picked).uri)
+            val route = parse(bytes, reversed)
+            if (route == null) {
+                RouteLoad.Unavailable
+            } else {
+                // The name the user gave it in the library wins over the one inside the file.
+                val entry = saved?.first ?: shelf.keep(bytes, route)
+                if (saved != null && saved.first.shape.isEmpty()) shelf.sketch(saved.first.id, sketchOf(route.line))
+                RouteLoad.Loaded(route.named(entry).copy(id = entry?.id), kept = entry != null)
+            }
+        } catch (e: CoreException) {
+            rejected(e)
+        } catch (e: IOException) {
+            rejected(e)
+        } catch (e: SecurityException) {
+            rejected(e)
+        }
+
+    /**
+     * Reads a file another app serves. That app is not trusted: it may fail in any way, or
+     * never answer, and neither may crash this app or leave the screen waiting forever.
+     */
+    private suspend fun readFromProvider(uri: Uri): ByteArray {
+        val reading = scope.async(dispatchers.io) { resolver.readGuarded(uri) }
+        // The wait ends on time even when the read itself is stuck inside the other app.
+        val read = withTimeoutOrNull(PROVIDER_LIMIT_MS) { reading.await() }
+        reading.cancel()
+        return when (read) {
+            is ProviderRead.Done -> read.bytes
+            is ProviderRead.Failed -> throw read.error
+            null -> throw IOException("the provider did not answer")
+        }
+    }
+
+    /**
+     * Keeps a route that comes from a backup, under the name the backup gives it. The file is
+     * checked by the core like any other, and false says it was not a route or was not kept.
+     */
+    suspend fun restore(
+        bytes: ByteArray,
+        name: String?,
+    ): Boolean =
+        try {
+            // Looked at, not loaded: the route the driver has open stays the one a trip starts on.
+            // The name is the backup's also when it has none, which is a name the user removed.
+            val route = if (core() == null) null else withContext(dispatchers.core) { routeInfo(bytes.direct()).toLoaded(false) }
+            route != null && shelf.keep(bytes, route.copy(name = name)) != null
+        } catch (e: CoreException) {
+            Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")
+            false
+        }
+
+    private suspend fun parse(
+        bytes: ByteArray,
+        reversed: Boolean,
+    ): LoadedRoute? {
+        val buffer = bytes.direct()
+        return withContext(dispatchers.core) { core()?.loadRoute(buffer, reversed)?.toLoaded(reversed) }
+    }
+}
+
+/** The bindings pass the file to Rust without copying it, which needs a direct buffer. */
+private fun ByteArray.direct(): ByteBuffer =
+    ByteBuffer.allocateDirect(size).apply {
+        put(this@direct)
+        flip()
+    }
+
+private fun RouteInfo.toLoaded(reversed: Boolean) =
+    LoadedRoute(
+        name = name,
+        lengthMeters = lengthM,
+        turns = turns.toInt(),
+        line = geometry,
+        along = geometryAlongM,
+        reversed = reversed,
+    )
+
+/** Where a route comes from when it is opened. */
+internal sealed interface RouteSource {
+    data class Picked(
+        val uri: Uri,
+    ) : RouteSource
+
+    data class Saved(
+        val id: String,
+        /** Driven from the end of the file to its start. */
+        val reversed: Boolean = false,
+    ) : RouteSource
+}
+
+private class FileTooLargeException : IOException("file too large")
+
+private sealed interface ProviderRead {
+    class Done(
+        val bytes: ByteArray,
+    ) : ProviderRead
+
+    class Failed(
+        val error: Exception,
+    ) : ProviderRead
+}
+
+/**
+ * Only the class and the core's kind of problem are logged: the message of these can hold
+ * the file name or its content.
+ */
+private fun rejected(cause: Exception): RouteLoad {
+    val problem = (cause as? CoreException.BadRouteFile)?.problem
+    Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
+    return RouteLoad.BadFile(if (cause is FileTooLargeException) Problem.FileTooLarge else fileProblem(problem))
+}
+
+// Any exception of the other app's provider reaches this call, whatever its type.
+@Suppress("TooGenericExceptionCaught")
+private suspend fun ContentResolver.readGuarded(uri: Uri): ProviderRead =
+    try {
+        ProviderRead.Done(readCapped(uri))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        ProviderRead.Failed(e)
+    } catch (e: SecurityException) {
+        ProviderRead.Failed(e)
+    } catch (e: RuntimeException) {
+        ProviderRead.Failed(IOException("the provider failed (${e.javaClass.simpleName})"))
+    }
+
+private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
+    val stream = openInputStream(uri) ?: throw IOException("no stream")
+    return stream.use { input ->
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(READ_CHUNK_BYTES)
+        while (true) {
+            // Closing the session cancels the read at the next chunk.
+            currentCoroutineContext().ensureActive()
+            val read = input.read(chunk)
+            if (read < 0) break
+            out.write(chunk, 0, read)
+            if (out.size() > MAX_ROUTE_BYTES) throw FileTooLargeException()
+        }
+        out.toByteArray()
+    }
+}

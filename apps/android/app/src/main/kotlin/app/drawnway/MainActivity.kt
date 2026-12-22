@@ -1,31 +1,41 @@
 package app.drawnway
 
+import android.app.LocaleManager
 import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.drawnway.core.CoreException
+import app.drawnway.core.routeAsGpx
 import app.drawnway.core.routeFileExtension
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
@@ -33,17 +43,22 @@ import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.MenuActions
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 
 /** The single screen: it hosts [DriveScreen] and owns what only an activity can do. */
 class MainActivity : ComponentActivity() {
     private val binding: DriveViewModel by viewModels()
 
+    /** The language this activity was built with. A different choice rebuilds it. */
+    private var shownLanguage: AppLanguage? = null
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
+        shownLanguage = PreferenceStore(newBase).read().language
         // An override and not a fixed context: the system merges it into every later
         // configuration, so night mode still reaches the screen and the language stays.
-        languageOverride(PreferenceStore(newBase).read().language)?.let(::applyOverrideConfiguration)
+        languageOverride(shownLanguage)?.let(::applyOverrideConfiguration)
     }
 
     /** A route file another app handed over, waiting for the session to open it. */
@@ -60,20 +75,21 @@ class MainActivity : ComponentActivity() {
         outState.putString(KEY_HANDED_OVER, handedOver?.toString())
     }
 
-    /** Hands a copy of a saved route to the app the user picks. */
+    /** Hands a copy of a saved route to the app the user picks, as it was imported or as GPX. */
     private fun share(
         session: DriveSession,
         id: String,
+        asGpx: Boolean,
     ) {
         lifecycleScope.launch {
-            val copy = session.shelf.export(id) { extensionOf(it) }
+            val copy = session.shelf.export(id) { if (asGpx) gpxOf(it) else extensionOf(it) to it }
             if (copy == null) {
                 session.startFailed(Problem.Other)
                 return@launch
             }
             val send =
                 Intent(Intent.ACTION_SEND)
-                    .setType("application/octet-stream")
+                    .setType(if (asGpx) "application/gpx+xml" else "application/octet-stream")
                     .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", copy))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(Intent.createChooser(send, getString(R.string.share)))
@@ -89,28 +105,60 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun libraryActions(session: DriveSession) =
-        LibraryActions(
-            open = { session.open(RouteSource.Saved(it)) },
-            openReversed = { session.open(RouteSource.Saved(it, reversed = true)) },
-            share = { share(session, it) },
-            rename = session.shelf::rename,
-            delete = session.shelf::delete,
-            close = session::closeRoute,
-        )
+    private fun libraryActions(
+        session: DriveSession,
+        onResume: (TripMarker) -> Unit,
+    ) = LibraryActions(
+        open = { session.open(RouteSource.Saved(it)) },
+        openReversed = { session.open(RouteSource.Saved(it, reversed = true)) },
+        share = { share(session, it, asGpx = false) },
+        shareGpx = { share(session, it, asGpx = true) },
+        resume = {
+            session.state.value.resumable
+                ?.let(onResume)
+        },
+        forgetTrip = session::forgetTrip,
+        rename = session.shelf::rename,
+        delete = session.shelf::delete,
+        close = session::closeRoute,
+    )
 
-    private fun menuActions(session: DriveSession) =
-        MenuActions(
-            chooseLanguage = { language ->
-                if (language != session.state.value.preferences.language) {
-                    session.chooseLanguage(language)
-                    // The screen text is read through the activity's resources.
-                    recreate()
-                }
-            },
-            change = session::choose,
-            installVoice = ::installVoice,
-        )
+    /**
+     * Makes the screen speak [language]. From Android 13 the system keeps a language for each
+     * app and rebuilds the activity when it changes. Before that, the activity rebuilds itself.
+     */
+    private fun show(language: AppLanguage?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            recreate()
+            return
+        }
+        val manager = getSystemService(LocaleManager::class.java)
+        val wanted = language?.let { LocaleList.forLanguageTags(it.tag) } ?: LocaleList.getEmptyLocaleList()
+        // Setting what the system already has changes nothing, so nothing would rebuild the screen.
+        if (manager.applicationLocales == wanted) recreate() else manager.applicationLocales = wanted
+    }
+
+    /**
+     * Takes the language set for this app in the system settings, where Android 13 and later
+     * offer it. The first time, the choice already made in the app is given to the system.
+     */
+    private fun followSystemLanguage(session: DriveSession) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val store = PreferenceStore(this)
+        if (store.languageHandedOver) {
+            val chosen = appLanguageOf(getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags())
+            if (chosen != session.state.value.preferences.language) session.chooseLanguage(chosen)
+        } else {
+            store.languageHandedOver = true
+            val inSystem = appLanguageOf(getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags())
+            when {
+                shownLanguage != null -> show(shownLanguage)
+
+                // Set in the system before the app ever chose: the voice follows it from now, not from the next start.
+                inSystem != null -> session.chooseLanguage(inSystem)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,60 +167,134 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
-            val service = connected ?: return@setContent
-            val session = service.session
-            LaunchedEffect(session) {
-                session.syncLanguage()
-            }
-            DrawnwayTheme {
-                val state by session.state.collectAsStateWithLifecycle()
+            connected?.let { Screen(it) }
+        }
+    }
 
-                // A file that arrives during a trip or another load waits for it to end.
-                val free = state.phase != Phase.Loading && state.phase != Phase.Driving
-                LaunchedEffect(session, handedOver, free) {
-                    val uri = handedOver
-                    if (uri != null && free) {
-                        handedOver = null
-                        session.open(RouteSource.Picked(uri))
-                    }
+    @Composable
+    private fun Screen(service: NavigationService) {
+        val session = service.session
+        LaunchedEffect(session) {
+            followSystemLanguage(session)
+            session.syncLanguage()
+        }
+        val state by session.state.collectAsStateWithLifecycle()
+        // The screen text is read through the activity's resources, built for one language.
+        LaunchedEffect(state.preferences.language) {
+            if (state.preferences.language != shownLanguage) show(state.preferences.language)
+        }
+        val dark = state.preferences.theme.isDark(isSystemInDarkTheme())
+        LaunchedEffect(dark) {
+            // The icons of the system bars must stay readable over the theme the user chose.
+            val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+            enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        }
+        DrawnwayTheme(dark = dark) {
+            HandedOverFile(session, state.phase)
+            val picker =
+                rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) session.open(RouteSource.Picked(uri))
                 }
+            val startNavigation = navigationStartAction(service)
+            val resume = resumeAction(session, state, startNavigation)
+            val menu = menuActions(session)
+            val library = remember(session, resume) { libraryActions(session, resume) }
+            DrivingWindow(state.phase == Phase.Driving)
+            DriveScreen(
+                state = state,
+                drive = session.drive,
+                // Route files have no registered type on most devices, so any file can be picked
+                // and the core decides whether it is a route.
+                onOpenRoute = { picker.launch(arrayOf("*/*")) },
+                library = library,
+                menu = menu,
+                onStart = startNavigation,
+                onStop = service::stopNavigation,
+            )
+        }
+    }
 
-                val picker =
-                    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                        if (uri != null) session.open(RouteSource.Picked(uri))
-                    }
-                val startNavigation = navigationStartAction(service)
-                val menu = remember(session) { menuActions(session) }
-                val library = remember(session) { libraryActions(session) }
-
-                // The screen stays on while driving, and only then.
-                DisposableEffect(state.phase == Phase.Driving) {
-                    if (state.phase == Phase.Driving) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    }
-                    onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-                }
-
-                // Back while driving leaves the app running the trip instead of ending it.
-                BackHandler(enabled = state.phase == Phase.Driving) { moveTaskToBack(true) }
-
-                DriveScreen(
-                    state = state,
-                    drive = session.drive,
-                    // Route files have no registered type on most devices, so any file can be picked
-                    // and the core decides whether it is a route.
-                    onOpenRoute = { picker.launch(arrayOf("*/*")) },
-                    library = library,
-                    menu = menu,
-                    onStart = startNavigation,
-                    onStop = service::stopNavigation,
-                )
+    /** Opens a file another app handed over. One that arrives during a trip or a load waits. */
+    @Composable
+    private fun HandedOverFile(
+        session: DriveSession,
+        phase: Phase,
+    ) {
+        val free = phase != Phase.Loading && phase != Phase.Driving
+        LaunchedEffect(session, handedOver, free) {
+            val uri = handedOver
+            if (uri != null && free) {
+                handedOver = null
+                session.open(RouteSource.Picked(uri))
             }
         }
+    }
+
+    /**
+     * Takes a trip up again: opens its route and starts as soon as it is read. A route that
+     * can no longer be read ends the offer, so a later route is not started by itself.
+     */
+    @Composable
+    private fun resumeAction(
+        session: DriveSession,
+        state: UiState,
+        start: () -> Unit,
+    ): (TripMarker) -> Unit {
+        var resuming by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(resuming, state.phase) {
+            if (!resuming || state.phase == Phase.Loading) return@LaunchedEffect
+            resuming = false
+            if (state.phase == Phase.Ready) start() else session.forgetTrip()
+        }
+        return remember(session) {
+            { marker ->
+                // The offer may have sat on the screen until the trip got too old to take up.
+                if (marker.freshAt(System.currentTimeMillis())) {
+                    resuming = true
+                    session.open(RouteSource.Saved(marker.routeId, marker.reversed))
+                } else {
+                    session.forgetTrip()
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun menuActions(session: DriveSession): MenuActions {
+        val save =
+            rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+                if (uri != null) session.backups.save(uri)
+            }
+        val restore =
+            rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) session.backups.restore(uri)
+            }
+        return remember(session, save, restore) {
+            MenuActions(
+                // The screen is rebuilt in the new language once the choice is stored.
+                chooseLanguage = session::chooseLanguage,
+                change = session::choose,
+                installVoice = ::installVoice,
+                saveBackup = { save.launch(BACKUP_NAME) },
+                // Some file apps give a zip no type, so a plain file can be picked too.
+                restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
+            )
+        }
+    }
+
+    /** While driving: the screen stays on, and back leaves the trip running instead of ending it. */
+    @Composable
+    private fun DrivingWindow(driving: Boolean) {
+        DisposableEffect(driving) {
+            if (driving) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
+        BackHandler(enabled = driving) { moveTaskToBack(true) }
     }
 }
 
 private const val TAG = "MainActivity"
+private const val BACKUP_NAME = "drawnway-backup.zip"
 private const val KEY_HANDED_OVER = "handed_over"
 
 /**
@@ -193,8 +315,25 @@ private fun routeFileOf(intent: Intent?): Uri? {
 }
 
 /** The core reads a file without copying it, which needs a direct buffer. */
-private fun extensionOf(bytes: ByteArray): String {
+private fun direct(bytes: ByteArray): ByteBuffer {
     val buffer = ByteBuffer.allocateDirect(bytes.size).put(bytes)
     buffer.flip()
-    return routeFileExtension(buffer)
+    return buffer
 }
+
+private fun extensionOf(bytes: ByteArray): String = routeFileExtension(direct(bytes))
+
+/** The route written again as GPX. A file the core cannot read is one that cannot be shared. */
+private fun gpxOf(bytes: ByteArray): Pair<String, ByteArray> =
+    try {
+        "gpx" to routeAsGpx(direct(bytes))
+    } catch (e: CoreException) {
+        throw IOException("the route could not be written as GPX", e)
+    }
+
+private fun ThemeChoice.isDark(deviceDark: Boolean): Boolean =
+    when (this) {
+        ThemeChoice.System -> deviceDark
+        ThemeChoice.Light -> false
+        ThemeChoice.Dark -> true
+    }

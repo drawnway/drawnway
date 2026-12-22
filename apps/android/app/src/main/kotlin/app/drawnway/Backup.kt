@@ -12,6 +12,7 @@ import java.util.zip.ZipOutputStream
 private const val SETTINGS_ENTRY = "settings.tsv"
 private const val NAMES_ENTRY = "routes.tsv"
 private const val PLACES_ENTRY = "places.tsv"
+private const val MARKS_ENTRY = "marks.tsv"
 private const val ROUTE_PREFIX = "routes/"
 
 /** A backup holds at most this many routes, and a reader looks at no more entries than this. */
@@ -25,7 +26,7 @@ private const val CHUNK_BYTES = 64 * 1024
 internal const val BACKUP_MAX_BYTES = 512L * 1024 * 1024
 
 /** What the routes of one backup may add up to, so that the reader's own limit lets all of them back in. */
-internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - 3 * TABLE_MAX_BYTES
+internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - 4 * TABLE_MAX_BYTES
 
 /** One thing read from a backup. */
 internal sealed interface BackupItem {
@@ -40,6 +41,8 @@ internal sealed interface BackupItem {
 
     class Places(
         val places: List<PlacePin>,
+        /** Which of them were home and work, by their id. */
+        val marks: Map<PlaceMark, String> = emptyMap(),
     ) : BackupItem
 }
 
@@ -55,9 +58,19 @@ internal class BackupWriter(
     @Throws(IOException::class)
     fun settings(values: Map<String, String>) = table(SETTINGS_ENTRY, values)
 
-    /** The saved places, as [encodePlaces] writes them. */
+    /**
+     * The saved places, as [encodePlaces] writes them, after which of them are home and work.
+     * The marks go first so a reader has them before the places, and in an entry of their own,
+     * which a version from before the marks passes over.
+     */
     @Throws(IOException::class)
-    fun places(places: List<PlacePin>) = entry(PLACES_ENTRY, encodePlaces(places).toByteArray())
+    fun places(
+        places: List<PlacePin>,
+        marks: Map<PlaceMark, String> = emptyMap(),
+    ) {
+        if (marks.isNotEmpty()) table(MARKS_ENTRY, marks.mapKeys { it.key.key })
+        entry(PLACES_ENTRY, encodePlaces(places).toByteArray())
+    }
 
     /** The names by the number each route is written under. A route with no name has no line. */
     @Throws(IOException::class)
@@ -96,6 +109,7 @@ internal class BackupReader(
 ) : Closeable {
     private val zip = ZipInputStream(input)
     private var names = emptyMap<Int, String>()
+    private var marks = emptyMap<PlaceMark, String>()
     private var seen = 0
     private var unpacked = 0L
 
@@ -132,8 +146,13 @@ internal class BackupReader(
                 null
             }
 
+            name == MARKS_ENTRY -> {
+                marks = marksOf(table(take(TABLE_MAX_BYTES)))
+                null
+            }
+
             name == PLACES_ENTRY -> {
-                decodePlaces(String(take(TABLE_MAX_BYTES), Charsets.UTF_8)).takeIf { it.isNotEmpty() }?.let(BackupItem::Places)
+                decodePlaces(String(take(TABLE_MAX_BYTES), Charsets.UTF_8)).takeIf { it.isNotEmpty() }?.let { BackupItem.Places(it, marks) }
             }
 
             number != null -> {
@@ -159,6 +178,10 @@ private fun settingsOf(bytes: ByteArray): Map<String, String> {
     if (version > SETTINGS_VERSION) throw IOException("backup from a newer version")
     return values
 }
+
+/** The marks of a backup: only the ones this app knows, each on an id of a possible length. */
+private fun marksOf(values: Map<String, String>): Map<PlaceMark, String> =
+    PlaceMark.entries.mapNotNull { mark -> values[mark.key]?.takeIf { it.isNotBlank() && it.length <= MAX_ID }?.let { mark to it } }.toMap()
 
 private fun routeNumber(entry: String): Int? =
     entry

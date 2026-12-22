@@ -12,6 +12,9 @@ import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+private const val TAB = '\t'
+private const val LINES = "\n"
+
 class BackupTest {
     private fun backup(write: BackupWriter.() -> Unit): ByteArray {
         val out = ByteArrayOutputStream()
@@ -71,6 +74,40 @@ class BackupTest {
         assertEquals(listOf(well), read.single().places)
         // Places that are not places are no item at all, so they do not count as restored.
         assertEquals(0, items(zip("places.tsv" to "not a place".toByteArray())).size)
+    }
+
+    @Test
+    fun aBackupGivesBackWhichPlacesWereHomeAndWork() {
+        val well = PlacePin(Point(-17.7134, 178.065), "Well", "a1")
+        val farm = PlacePin(Point(-17.8, 178.1), "Farm", "b2")
+        val read = items(backup { places(listOf(well, farm), mapOf(PlaceMark.Home to "a1", PlaceMark.Work to "b2")) })
+        val item = read.filterIsInstance<BackupItem.Places>().single()
+        assertEquals(mapOf(PlaceMark.Home to "a1", PlaceMark.Work to "b2"), item.marks)
+        // A mark this app does not know, or on no id, is left out.
+        val marks = listOf("home" to " ", "school" to "a1", "work" to "b2")
+        val odd =
+            items(
+                zip(
+                    "marks.tsv" to marks.joinToString(LINES) { (mark, id) -> mark + TAB + id }.toByteArray(),
+                    "places.tsv" to encodePlaces(listOf(well, farm)).toByteArray(),
+                ),
+            )
+        assertEquals(mapOf(PlaceMark.Work to "b2"), (odd.single() as BackupItem.Places).marks)
+
+        // Restored into a device with nothing marked, both come back.
+        assertEquals(item.marks, restoredMarks(emptyMap(), listOf(well, farm), item))
+        // A mark chosen since stays, and a place keeps the mark it carries.
+        val other = PlacePin(Point(1.0, 2.0), "Flat", "c3")
+        assertEquals(
+            mapOf(PlaceMark.Home to "c3", PlaceMark.Work to "b2"),
+            restoredMarks(mapOf(PlaceMark.Home to "c3"), listOf(other, well, farm), item),
+        )
+        assertEquals(mapOf(PlaceMark.Work to "a1"), restoredMarks(mapOf(PlaceMark.Work to "a1"), listOf(well, farm), item))
+        // The same place saved before under another id is found by where it is and its name.
+        val same = well.copy(id = "z9")
+        assertEquals(mapOf(PlaceMark.Home to "z9", PlaceMark.Work to "b2"), restoredMarks(emptyMap(), listOf(same, farm), item))
+        // A marked place that did not fit is no mark.
+        assertEquals(mapOf(PlaceMark.Work to "b2"), restoredMarks(emptyMap(), listOf(farm), item))
     }
 
     @Test

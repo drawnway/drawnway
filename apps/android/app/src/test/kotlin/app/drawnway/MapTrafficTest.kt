@@ -100,6 +100,26 @@ class MapTrafficTest {
         assertEquals(10, drain(budget, 100))
     }
 
+    @Test
+    fun anAnswerStillArrivingAfterItsDownloadStoppedKeepsToThatDownloadsLimit() {
+        val budget = DownloadBudget()
+        budget.open(LIMIT)
+        val late = CountedSource(answer(MEGABYTE), budget)
+        val sink = Buffer()
+        assertEquals(CHUNK, late.read(sink, CHUNK))
+        budget.close()
+        // Closed, and still counted: it reads on to the limit it began under, and stops there.
+        var read = CHUNK
+        assertThrows(IOException::class.java) {
+            while (true) read += late.read(sink, CHUNK)
+        }
+        assertEquals(LIMIT, read)
+        // The next download has all of its own, and the late answer takes none of it.
+        budget.open(10)
+        assertThrows(IOException::class.java) { late.read(sink, 1) }
+        assertEquals(10, drain(budget, 100))
+    }
+
     private companion object {
         const val CHUNK = 8_192L
         const val MEGABYTE = 1_048_576L

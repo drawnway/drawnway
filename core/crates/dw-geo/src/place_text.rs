@@ -11,6 +11,8 @@ use crate::plus_code;
 /// Longer texts are not read. A shared message with a name and a map link is under this.
 const MAX_CHARS: usize = 512;
 const GEO_SCHEME: &str = "geo:";
+/// What another app sends to ask for guidance to a place: `google.navigation:q=lat,lng`.
+const NAVIGATION_SCHEME: &str = "google.navigation:";
 const MINUTES_PER_DEGREE: f64 = 60.0;
 const SECONDS_PER_DEGREE: f64 = 3_600.0;
 
@@ -57,6 +59,13 @@ pub fn parse_place(text: &str, near: Option<LatLng>, west_o: bool) -> Result<Lat
         && scheme.eq_ignore_ascii_case(GEO_SCHEME)
     {
         return geo_address(text.get(GEO_SCHEME.len()..).unwrap_or_default());
+    }
+    if let Some(scheme) = text.get(..NAVIGATION_SCHEME.len())
+        && scheme.eq_ignore_ascii_case(NAVIGATION_SCHEME)
+    {
+        // An address in words is not coordinates, and nothing here can look one up.
+        let asked = asked_place(text.get(NAVIGATION_SCHEME.len()..).unwrap_or_default());
+        return written(&unescaped(asked.ok_or(PlaceError::NotCoordinates)?), false);
     }
     if let Some(at) = text.find("https://").or_else(|| text.find("http://")) {
         let link = text.get(at..).unwrap_or_default();
@@ -149,6 +158,15 @@ fn unescaped(value: &str) -> String {
         .replace('+', " ")
 }
 
+/// The place a query asks for in `q=`, without the name some apps add in brackets.
+fn asked_place(query: &str) -> Option<&str> {
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("q="))
+        .map(|value| value.split('(').next().unwrap_or_default())
+        .filter(|value| !value.is_empty())
+}
+
 /// `geo:lat,lng`, with an optional height, parameters and query. Map apps also write
 /// `geo:0,0?q=lat,lng(name)` for a place they want shown with a name: the query is then the
 /// place, and the numbers before it only where the map should look.
@@ -170,11 +188,7 @@ fn geo_address(rest: &str) -> Result<LatLng, PlaceError> {
     let nowhere = [lat, lng]
         .iter()
         .all(|degrees| degrees.abs() < f64::MIN_POSITIVE);
-    let asked = query
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("q="))
-        .map(|value| value.split('(').next().unwrap_or_default())
-        .filter(|value| !value.is_empty());
+    let asked = asked_place(query);
     match asked.map(|value| written(&unescaped(value), false)) {
         Some(Ok(place)) => Ok(place),
         // A name in the query leaves the numbers before it, unless they are the zeros that
@@ -664,6 +678,35 @@ mod tests {
         }
         close("17°42.804'S 178°3.9'E", -(17.0 + 42.804 / 60.0), 178.065);
         close("-0°30' 0°30'", -0.5, 0.5);
+    }
+
+    #[test]
+    fn a_request_for_guidance_from_another_app_names_its_place() {
+        let tower = LatLng::new(48.85837, 2.29448).unwrap();
+        for text in [
+            "google.navigation:q=48.85837,2.29448",
+            "google.navigation:q=48.85837,2.29448&mode=d",
+            "GOOGLE.NAVIGATION:q=48.85837%2C2.29448(Tower)",
+            "google.navigation:mode=w&q=48.85837,+2.29448",
+        ] {
+            assert_eq!(parse_place(text, None, false), Ok(tower), "{text}");
+        }
+        // An address in words would need a search, which there is none of here.
+        for text in [
+            "google.navigation:q=Champ+de+Mars,+Paris",
+            "google.navigation:",
+            "google.navigation:mode=d",
+        ] {
+            assert_eq!(
+                parse_place(text, None, false),
+                Err(PlaceError::NotCoordinates),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_place("google.navigation:q=98.0,2.0", None, false),
+            Err(PlaceError::OutOfRange)
+        );
     }
 
     #[test]

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -26,10 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -174,10 +177,17 @@ private fun PlaceDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                SavedPlaces(saved) { id ->
-                    actions.open(id)
-                    onDone()
-                }
+                SavedPlaces(
+                    saved = saved,
+                    onOpen = { id ->
+                        actions.open(id)
+                        onDone()
+                    },
+                    onGo = { place ->
+                        actions.headFor(place)
+                        onDone()
+                    },
+                )
             }
         },
         confirmButton = {
@@ -196,6 +206,7 @@ private fun PlaceDialog(
 private fun SavedPlaces(
     saved: List<PlacePin>,
     onOpen: (String) -> Unit,
+    onGo: (PlacePin) -> Unit,
 ) {
     if (saved.isEmpty()) return
     Text(
@@ -206,18 +217,26 @@ private fun SavedPlaces(
     )
     for (place in saved) {
         val id = place.id ?: continue
-        Text(
-            text = place.name ?: placeText(place.point),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onOpen(id) }
-                    .heightIn(min = 48.dp)
-                    .padding(vertical = 12.dp),
-        )
+        val name = place.name ?: placeText(place.point)
+        val goTo = stringResource(R.string.place_go_to, name)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clickable(role = Role.Button) { onOpen(id) }
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 12.dp),
+            )
+            // One tap from the list to a trip, with no card in between.
+            TextButton(onClick = { onGo(place) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = goTo }) {
+                Text(stringResource(R.string.place_go))
+            }
+        }
     }
 }
 

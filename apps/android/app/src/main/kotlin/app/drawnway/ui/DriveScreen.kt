@@ -178,9 +178,9 @@ private fun DriveBanner(
     modifier: Modifier = Modifier,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
-    val toward = current?.towardDeg
-    if (toward != null) {
-        PlaceBanner(turnTo(toward, current.bearingDeg), rememberDistanceText(current.remainingM), modifier)
+    val turn = current?.turnTowardDeg?.toFloat()
+    if (turn != null && !current.offRoute) {
+        PlaceBanner(turn, rememberDistanceText(current.remainingM), modifier)
         return
     }
     val next = current?.next ?: return
@@ -194,6 +194,7 @@ private fun DriveBanner(
         onRepeat = onRepeat,
         modifier = modifier,
         offRouteBy = away,
+        backToRoute = turn,
     )
 }
 

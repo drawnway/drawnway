@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -115,6 +116,14 @@ class PlacesTest {
         // One more than fits: the caller sees it, and cuts from the end, where the new ones are.
         assertEquals(MAX_PLACES + 1, merged.size)
         assertEquals(saved + lookout, merged.take(MAX_PLACES))
+    }
+
+    @Test
+    fun onlyARequestForGuidanceMakesThePlaceTheDestinationAtOnce() {
+        assertTrue(asksForGuidance("google.navigation:q=48.85837,2.29448"))
+        assertTrue(asksForGuidance("Google.Navigation:q=48.85837,2.29448&mode=d"))
+        assertFalse(asksForGuidance("geo:48.85837,2.29448"))
+        assertFalse(asksForGuidance("48.85837, 2.29448 google.navigation:"))
     }
 
     @Test

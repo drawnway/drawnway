@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -47,12 +48,6 @@ internal enum class Side(
     Left(R.string.place_left),
 }
 
-/** How far the place is to the right of where the vehicle points, from 0 up to 360 degrees. */
-internal fun turnTo(
-    towardDeg: Double,
-    headingDeg: Double,
-): Float = ((towardDeg - headingDeg) % FULL_TURN).toFloat().let { if (it < 0) it + FULL_TURN else it }
-
 internal fun sideOf(turnDeg: Float): Side = Side.entries[((turnDeg + HALF_QUARTER) / QUARTER_TURN).toInt() % Side.entries.size]
 
 /** The turn as the arrow shows it: the nearest step. */
@@ -83,29 +78,38 @@ internal fun PlaceBanner(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            val color = hud.onSurface
-            val turn = arrowStep(turnDeg)
-            Canvas(Modifier.size(64.dp)) {
-                val stroke = Stroke(width = size.minDimension * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val center = Offset(size.width / 2, size.height / 2)
-                rotate(turn, center) {
-                    val top = size.height * 0.14f
-                    val head = size.minDimension * 0.24f
-                    val arrow =
-                        Path().apply {
-                            moveTo(center.x, size.height * 0.88f)
-                            lineTo(center.x, top)
-                            moveTo(center.x - head, top + head)
-                            lineTo(center.x, top)
-                            lineTo(center.x + head, top + head)
-                        }
-                    drawPath(arrow, color, style = stroke)
-                }
-            }
+            TowardArrow(turnDeg, hud.onSurface, Modifier.size(64.dp))
             Column {
                 Text(distanceText, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(straight, fontSize = 20.sp, color = hud.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+/** An arrow turned to where the thing to head for is, from the way the vehicle moves. */
+@Composable
+internal fun TowardArrow(
+    turnDeg: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val turn = arrowStep(turnDeg)
+    Canvas(modifier) {
+        val stroke = Stroke(width = size.minDimension * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val center = Offset(size.width / 2, size.height / 2)
+        rotate(turn, center) {
+            val top = size.height * 0.14f
+            val head = size.minDimension * 0.24f
+            val arrow =
+                Path().apply {
+                    moveTo(center.x, size.height * 0.88f)
+                    lineTo(center.x, top)
+                    moveTo(center.x - head, top + head)
+                    lineTo(center.x, top)
+                    lineTo(center.x + head, top + head)
+                }
+            drawPath(arrow, color, style = stroke)
         }
     }
 }

@@ -136,9 +136,15 @@ internal class Places(
      * Shows the place a text names. Answers why not, or null when it was read. More than the
      * core reads is passed on, so that a text too long is refused and not read up to a cut.
      */
-    fun show(text: String): PlaceReadException? =
+    fun show(
+        text: String,
+        /** Make it the destination at once, as an app that asks for guidance means. */
+        go: Boolean = false,
+    ): PlaceReadException? =
         try {
-            pin(readPlace(wholeText(text, MAX_PLACE_TEXT), near(), coreLanguage(state.value.languageTag())))
+            val place = PlacePin(readPlace(wholeText(text, MAX_PLACE_TEXT), near(), coreLanguage(state.value.languageTag())))
+            put(place)
+            if (go) headFor(place)
             null
         } catch (refused: PlaceReadException) {
             refused

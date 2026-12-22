@@ -229,12 +229,15 @@
     <string name="place_error_short_code">Este plus code é curto. Use o completo, com oito caracteres antes do sinal de mais.</string>
     <string name="place_open_elsewhere">Abrir em outro app</string>
     <string name="place_go">Ir até lá</string>
+    <string name="place_go_to">Ir até %1$s</string>
     <string name="straight_line">em linha reta</string>
     <string name="no_road_known">Não há caminho conhecido até este lugar. A viagem mostra a direção e a distância.</string>
     <string name="place_ahead">À frente</string>
     <string name="place_right">À direita</string>
     <string name="place_behind">Atrás</string>
     <string name="place_left">À esquerda</string>
+    <string name="route_side">A rota está: %1$s</string>
+    <string name="back_to_route">de volta à rota</string>
     <string name="place_copy">Copiar</string>
     <string name="place_forget">Tirar dos lugares salvos</string>
     <string name="place_name">Nome do lugar</string>

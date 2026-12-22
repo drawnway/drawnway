@@ -1061,8 +1061,13 @@ fn the_way_driven_to_a_place_can_be_kept_as_a_route() {
     assert_eq!(drive.model.driven_gpx(), None);
     // Driven along a road that bends, not the straight line the trip shows.
     let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
-    drive.along(&road, 0.0, 1_100.0, 0);
+    drive.along(&road, 0.0, 600.0, 0);
+    // Under way the trip has no way to give yet: half a one would be kept as if it were all.
+    assert!(!drive.model.has_driven_way());
+    assert_eq!(drive.model.driven_gpx(), None);
+    drive.along(&road, 610.0, 1_100.0, 60_000);
     assert!(drive.events.contains(&Event::Arrived), "{:?}", drive.events);
+    assert!(drive.model.has_driven_way());
 
     let gpx = drive.model.driven_gpx().unwrap();
     let file = dw_route::DrawnFile::from_gpx(gpx.as_bytes()).unwrap();
@@ -1077,9 +1082,30 @@ fn the_way_driven_to_a_place_can_be_kept_as_a_route() {
 }
 
 #[test]
+fn a_way_driven_in_part_while_paused_is_not_kept() {
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::StartTripTo { place: place() }, 0);
+    let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    let now_ms = drive.along(&road, 0.0, 300.0, 0);
+    // The driver pauses, takes the next 200 m unseen and goes on.
+    drive.send(Input::PauseTrip, now_ms);
+    drive.send(Input::ResumeTrip, now_ms + 60_000);
+    drive.along(&road, 500.0, 1_100.0, now_ms + 61_000);
+    assert!(drive.events.contains(&Event::Arrived), "{:?}", drive.events);
+    assert!(!drive.model.has_driven_way());
+    assert_eq!(drive.model.driven_gpx(), None);
+}
+
+#[test]
 fn a_trip_on_a_route_leaves_no_way_to_keep() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));
+    // Not even the way of a trip to a place driven just before it.
+    drive.send(Input::StartTripTo { place: place() }, 0);
+    let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    drive.along(&road, 0.0, 1_100.0, 0);
+    assert!(drive.model.has_driven_way());
+    drive.send(Input::StopTrip, 200_000);
     let start = Input::StartTrip {
         route: Arc::clone(&route),
         kind: RouteKind::Drawn,
@@ -1458,4 +1484,22 @@ fn past_the_last_turn_what_follows_is_the_arrival_itself() {
     assert_eq!(drive.spoken.len(), before + 1, "{:?}", drive.spoken);
     let said = drive.spoken.last().unwrap();
     assert!(said.contains("arrive") && said.contains("meters"), "{said}");
+
+    // A few steps short of the place the answer still comes, in both ways of asking.
+    let now_ms = drive.along(route.line(), 2_210.0, 2_464.0, now_ms + 20_000);
+    assert!(
+        !drive.events.contains(&Event::Arrived),
+        "{:?}",
+        drive.events
+    );
+    for ask in [Input::SayWhatFollows, Input::RepeatPrompt] {
+        if let Some((id, _)) = drive.playing.take() {
+            let result = EffectResult::SpeechDone;
+            drive.send(Input::EffectResult { id, result }, now_ms);
+        }
+        let before = drive.spoken.len();
+        drive.send(ask, now_ms);
+        assert_eq!(drive.spoken.len(), before + 1, "{:?}", drive.spoken);
+        assert!(drive.spoken.last().unwrap().contains("arrive"));
+    }
 }

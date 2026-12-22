@@ -83,7 +83,7 @@ internal class DriveSession(
 ) : AutoCloseable {
     private val preferenceStore = PreferenceStore(application)
     private val wallClock: () -> Long = System::currentTimeMillis
-    private val _state = MutableStateFlow(UiState(preferences = initialPreferences))
+    private val _state = MutableStateFlow(UiState(preferences = initialPreferences, smallWindows = application.hasSmallWindows()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val _drive = MutableStateFlow<DriveState?>(null)
@@ -365,11 +365,21 @@ internal class DriveSession(
     }
 
     /** Keeps the way just driven to a place as a route of the library, under the name of the place. */
+    @Suppress("TooGenericExceptionCaught") // Native code may throw anything. See [onCore].
     fun keepDriven() {
         val before = _state.getAndUpdate { if (it.driven == DrivenWay.Offered) it.copy(driven = DrivenWay.Keeping) else it }
         if (before.driven != DrivenWay.Offered) return
         scope.launch(dispatchers.core) {
-            val kept = core?.drivenRouteGpx()?.let { loader.restore(it, before.route?.name) } == true
+            val kept =
+                try {
+                    core?.drivenRouteGpx()?.let { loader.restore(it, before.route?.name) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    // As for any call into the core: it ends in a line on screen, never in a crash.
+                    Log.w(TAG, "The way driven could not be read (${e.javaClass.simpleName})")
+                    false
+                }
             _state.update { it.keptDriven(kept) }
         }
     }

@@ -132,9 +132,10 @@ private fun Content(
 ) {
     val styleUrl = if (LocalDarkTheme.current) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
     val saving = state.preferences.saveBattery || rememberPowerSaving()
-    val topInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     MapAndPanel(
         map = { room ->
+            // Beside the map, the far edge of the window is the panel's to keep clear of.
+            val topInsets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
             Box(room) {
                 MapPane(
                     styleUrl = styleUrl,
@@ -258,6 +259,7 @@ private fun Panel(
             modifier =
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(LocalPanelBeside.current)))
+                    .panelScroll(state.phase)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             val route = state.route

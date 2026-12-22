@@ -22,7 +22,7 @@ enum class Hint(
             // A place with no road known to it has no turns to say again.
             BannerTouch -> state.phase == Phase.Ready && state.route?.toPlace == null
 
-            SmallWindow -> state.phase == Phase.Ready && state.preferences.floatingWindow
+            SmallWindow -> state.phase == Phase.Ready && state.preferences.floatingWindow && state.smallWindows
         }
 }
 

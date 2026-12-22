@@ -10,19 +10,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.drawnway.Hint
+import app.drawnway.Phase
 import app.drawnway.R
 
 /** A window lower than this has no room for a panel under the map: a phone on its side. */
@@ -54,8 +61,28 @@ internal fun panelBeside(
 internal fun panelInsets(beside: Boolean): WindowInsetsSides =
     if (beside) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
 
+/** The edges the banner and buttons over the map keep clear of. */
+internal fun mapInsets(beside: Boolean): WindowInsetsSides =
+    if (beside) WindowInsetsSides.Top + WindowInsetsSides.Start else WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+
+/**
+ * Lets the panel scroll where it may not fit: a low window, or large text. The list of routes
+ * scrolls by itself and shares the height with the buttons under it, so it is left alone.
+ */
+@Composable
+internal fun Modifier.panelScroll(phase: Phase): Modifier = if (phase == Phase.Idle) this else verticalScroll(rememberScrollState())
+
 /** How wide the panel beside the map is: a share of the window, within what its buttons need. */
 internal fun panelWidthDp(widthDp: Float): Float = (widthDp * PANEL_SHARE).coerceIn(PANEL_MIN_DP, PANEL_MAX_DP)
+
+/** Tells what is drawn inside which way the map and the panel are arranged. */
+@Composable
+private fun Placed(
+    beside: Boolean,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalPanelBeside provides beside, content = content)
+}
 
 /** A tip, with the one button that puts it away for good. */
 @Composable
@@ -87,22 +114,26 @@ internal fun MapAndPanel(
     map: @Composable (Modifier) -> Unit,
     panel: @Composable (Modifier) -> Unit,
 ) {
+    // Turning the phone moves the two from one arrangement to the other. They move as they
+    // are: the map is not built again, and a dialog open in the panel stays open.
+    val currentMap by rememberUpdatedState(map)
+    val currentPanel by rememberUpdatedState(panel)
+    val movingMap = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside) { currentMap(room) } } }
+    val movingPanel = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside) { currentPanel(room) } } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val beside = panelBeside(maxWidth.value, maxHeight.value)
         val panelWidth = panelWidthDp(maxWidth.value).dp
-        CompositionLocalProvider(LocalPanelBeside provides beside) {
-            if (beside) {
-                Row(Modifier.fillMaxSize()) {
-                    map(Modifier.weight(1f).fillMaxHeight())
-                    panel(Modifier.width(panelWidth).fillMaxHeight())
-                }
-            } else {
-                // The panel sits under the map, not over it, so the map credits stay readable
-                // and a route fitted to the map is never hidden behind the panel.
-                Column(Modifier.fillMaxSize()) {
-                    map(Modifier.weight(1f).fillMaxWidth())
-                    panel(Modifier.fillMaxWidth())
-                }
+        if (beside) {
+            Row(Modifier.fillMaxSize()) {
+                movingMap(Modifier.weight(1f).fillMaxHeight(), true)
+                movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true)
+            }
+        } else {
+            // The panel sits under the map, not over it, so the map credits stay readable
+            // and a route fitted to the map is never hidden behind the panel.
+            Column(Modifier.fillMaxSize()) {
+                movingMap(Modifier.weight(1f).fillMaxWidth(), false)
+                movingPanel(Modifier.fillMaxWidth(), false)
             }
         }
     }

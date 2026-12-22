@@ -24,12 +24,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,13 +46,16 @@ import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
+import app.drawnway.core.Sign
 import app.drawnway.deviceCountry
+import app.drawnway.hasSmallWindows
 import app.drawnway.tripCommand
 import kotlinx.coroutines.flow.StateFlow
 
 /** The shape of the small window: wide and low, as the banner it shows. */
 private val WINDOW_SHAPE = Rational(2, 1)
 private val WINDOW_SIGN = 44.dp
+private val WINDOW_DIGITS = 30.dp
 
 /** What the small window shows, by what the trip is doing. */
 internal enum class Floating {
@@ -83,16 +89,17 @@ internal fun floatingOf(
  * the back as any other app when not, or when the system refuses the window.
  */
 internal fun ComponentActivity.leaveTrip(floating: Boolean) {
-    val inWindow =
-        floating &&
-            try {
-                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(WINDOW_SHAPE).build())
-            } catch (_: IllegalStateException) {
-                // The device has no such window, or the app is not on screen to be moved into one.
-                false
-            }
+    val inWindow = floating && enterWindow(PictureInPictureParams.Builder().setAspectRatio(WINDOW_SHAPE).build())
     if (!inWindow) moveTaskToBack(true)
 }
+
+private fun ComponentActivity.enterWindow(params: PictureInPictureParams): Boolean =
+    try {
+        enterPictureInPictureMode(params)
+    } catch (_: IllegalStateException) {
+        // The device has no such window, or the app is not on screen to be moved into one.
+        false
+    }
 
 private fun ComponentActivity.windowAction(
     @DrawableRes icon: Int,
@@ -138,18 +145,24 @@ private fun rememberFloating(
         activity.addOnPictureInPictureModeChangedListener(changed)
         onDispose { activity.removeOnPictureInPictureModeChangedListener(changed) }
     }
-    DisposableEffect(activity, wanted, showing) {
+    // Asked of a device with no such window, the system throws: nothing is asked of it.
+    val able = remember(activity) { activity.hasSmallWindows() }
+    DisposableEffect(activity, wanted, showing, able) {
         val params = PictureInPictureParams.Builder().setAspectRatio(WINDOW_SHAPE).setActions(activity.windowActions(showing))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (!able) {
+            onDispose { }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // The system moves the app into the window by itself, on the gesture that leaves it,
-            // and shrinks the whole screen into it.
+            // and shrinks the whole screen into it. What is drawn there is not the screen made
+            // small, so it is not stretched from one into the other.
             val screen = Rect().also(activity.window.decorView::getGlobalVisibleRect)
-            activity.setPictureInPictureParams(params.setSourceRectHint(screen).setAutoEnterEnabled(wanted).build())
+            params.setSourceRectHint(screen).setSeamlessResizeEnabled(false)
+            activity.setPictureInPictureParams(params.setAutoEnterEnabled(wanted).build())
             onDispose { activity.setPictureInPictureParams(params.setAutoEnterEnabled(false).build()) }
         } else {
             // Older versions are asked each time the driver leaves.
             activity.setPictureInPictureParams(params.build())
-            val leaving = Runnable { if (wanted) activity.enterPictureInPictureMode(params.build()) }
+            val leaving = Runnable { if (wanted) activity.enterWindow(params.build()) }
             activity.addOnUserLeaveHintListener(leaving)
             onDispose { activity.removeOnUserLeaveHintListener(leaving) }
         }
@@ -158,30 +171,68 @@ private fun rememberFloating(
 }
 
 /**
- * Draws the trip in the small window while the app is in it, and says whether it did. There
- * is room for the next turn and nothing else: the map is not drawn there, which also spares
- * the battery. A trip stopped from the window leaves nothing to show, so the window closes.
+ * Draws the trip in the small window while the app is in it, and [screen] when it is not.
+ * There is room for the next turn and nothing else: the map is not drawn there, which also
+ * spares the battery. A trip stopped from the window leaves nothing to show, so the window
+ * closes. What the screen remembers, as a dialog left open, is kept for when it comes back.
  */
 @Composable
-internal fun floatingTrip(
+internal fun TripWindowOr(
     activity: ComponentActivity,
     state: UiState,
     drive: StateFlow<DriveState?>,
-): Boolean {
+    screen: @Composable () -> Unit,
+) {
     val showing = floatingOf(state.phase, state.paused)
     val floating = rememberFloating(activity, showing == Floating.Trip && state.preferences.floatingWindow, showing)
-    if (!floating) return false
+    val kept = rememberSaveableStateHolder()
+    if (!floating) {
+        kept.SaveableStateProvider(SCREEN_KEY, screen)
+        return
+    }
     LaunchedEffect(showing) { if (showing == Floating.Nothing) activity.moveTaskToBack(true) }
     val units = state.preferences.unitsIn(deviceCountry())
     CompositionLocalProvider(LocalUnits provides units) {
         when (showing) {
-            Floating.Trip -> FloatingSign(drive, toPlace = state.route?.toPlace != null)
+            Floating.Trip -> FloatingSign(drive, toPlace = state.route?.toPlace != null, signalLost = state.signalLost)
             Floating.Paused -> FloatingText(stringResource(R.string.paused))
             Floating.Arrived -> FloatingText(stringResource(R.string.arrived))
             Floating.Nothing -> FloatingText("")
         }
     }
-    return true
+}
+
+private const val SCREEN_KEY = "screen"
+
+/** What the window shows of a trip, worked out from the position: one sign and one distance. */
+private class WindowView(
+    val sign: Sign?,
+    val toward: Toward?,
+    val meters: Double,
+    val warn: Boolean,
+)
+
+/**
+ * Off the route it is the way back, on a trip straight to a place the way to it, and past the
+ * last turn of a route what is left of it.
+ */
+private fun windowView(
+    current: DriveState,
+    toPlace: Boolean,
+): WindowView {
+    val away = current.offRouteByM?.takeIf { current.offRoute && !toPlace }
+    val pointed = toPlace || away != null
+    val next = current.next?.takeUnless { pointed }
+    return WindowView(
+        sign = next?.sign,
+        toward =
+            current.turnTowardDeg
+                ?.toFloat()
+                ?.let(::toward)
+                ?.takeIf { pointed },
+        meters = if (toPlace) current.remainingM else away ?: next?.distanceM ?: current.remainingM,
+        warn = away != null,
+    )
 }
 
 /**
@@ -192,16 +243,24 @@ internal fun floatingTrip(
 private fun FloatingSign(
     drive: StateFlow<DriveState?>,
     toPlace: Boolean,
+    signalLost: Boolean,
 ) {
     val hud = LocalHudColors.current
     val current = drive.collectAsStateWithLifecycle().value
-    val toward = current?.turnTowardDeg?.toFloat()?.let(::toward)
-    val away = current?.offRouteByM?.takeIf { current.offRoute }
-    val next = current?.next
-    val meters = if (toPlace) current?.remainingM else away ?: next?.distanceM
-    val warn = away != null && !toPlace
+    if (current == null || signalLost) {
+        // An old turn and distance are not shown as if the vehicle were still seen.
+        FloatingText(stringResource(if (signalLost) R.string.signal_lost_title else R.string.waiting_for_gps))
+        return
+    }
+    val view = windowView(current, toPlace)
+    val warn = view.warn
     val color = if (warn) hud.onWarning else hud.onSurface
-    val distance = meters?.let { rememberDistanceText(it) }.orEmpty()
+    val distance = rememberDistanceText(view.meters)
+    // Heard, the distance alone says nothing of which way: the sign is named before it.
+    val named = if (warn) R.string.back_to_route else view.sign?.let(::signLabel)
+    val spoken = named?.let { "${stringResource(it)}, $distance" } ?: distance
+    // The window is small and its number already large: it does not grow with the text size.
+    val digits = with(LocalDensity.current) { WINDOW_DIGITS.toSp() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -210,14 +269,12 @@ private fun FloatingSign(
                 .fillMaxSize()
                 .background(if (warn) hud.warning else hud.surface)
                 .padding(horizontal = 12.dp)
-                .clearAndSetSemantics { contentDescription = distance },
+                .clearAndSetSemantics { contentDescription = spoken },
     ) {
         val icon = Modifier.size(WINDOW_SIGN)
-        when {
-            toward != null && (toPlace || warn) -> TowardArrow(toward.arrowDeg, color, icon)
-            next != null && !toPlace && !warn -> SignIcon(next.sign, color, icon)
-        }
-        Text(distance, color = color, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        view.toward?.let { TowardArrow(it.arrowDeg, color, icon) }
+        view.sign?.let { SignIcon(it, color, icon) }
+        Text(distance, color = color, fontSize = digits, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

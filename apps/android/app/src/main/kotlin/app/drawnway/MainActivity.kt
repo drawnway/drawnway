@@ -48,9 +48,9 @@ import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
+import app.drawnway.ui.TripWindowOr
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.WelcomeStep
-import app.drawnway.ui.floatingTrip
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberWelcome
@@ -137,7 +137,9 @@ class MainActivity : ComponentActivity() {
         // This app takes shared text too, and it is the one sharing.
         val chooser =
             Intent.createChooser(send, getString(R.string.share)).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
-        startActivity(chooser)
+        // Offered during a trip too. The list of apps opening is not the driver leaving this
+        // one, which on older versions would fold it into the small window behind the list.
+        startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION))
     }
 
     /** Opens the screen of the speech engine where a voice is downloaded. */
@@ -237,56 +239,66 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         DrawnwayTheme(dark = dark) {
-            if (floatingTrip(this, state, session.drive)) return@DrawnwayTheme
-            val welcome = rememberWelcome()
-            // Nothing of the app is reachable before the terms are agreed to, a file handed
-            // over by another app included: it waits.
-            if (welcome.step == WelcomeStep.Terms) {
-                Welcome(WelcomeStep.Terms, welcome, state.preferences.language, session::chooseLanguage)
-                return@DrawnwayTheme
-            }
-            HandedOverFile(session, state.phase, state.route != null)
-            HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
-            val picker =
-                rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) session.open(RouteSource.Picked(uri))
-                }
-            val startNavigation = navigationStartAction(service)
-            // A demo asked for and then given up (a permission refused, a dialog closed) must not
-            // turn the next real start into one.
-            val startTrip = {
-                session.demoNext = false
-                startNavigation()
-            }
-            val resume = resumeAction(session, state, startTrip)
-            val menu = menuActions(session, welcome::learn)
-            val library = remember(session, resume) { libraryActions(session, resume) }
+            // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
-            val trip =
-                remember(service, session) {
-                    TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText)
-                }
-            DriveScreen(
-                state = state,
-                drive = session.drive,
-                // Route files have no registered type on most devices, so any file can be picked
-                // and the core decides whether it is a route.
-                onOpenRoute = { picker.launch(arrayOf("*/*")) },
-                library = library,
-                menu = menu,
-                places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
-                onStart = startTrip,
-                onDemo = {
-                    session.demoNext = true
-                    startNavigation()
-                },
-                trip = trip,
-                // Under the tour the app stays as it was, map and menu, but out of reach of a
-                // screen reader too.
-                modifier = if (welcome.step == null) Modifier else Modifier.clearAndSetSemantics { },
-            )
-            welcome.step?.let { step -> Welcome(step, welcome, state.preferences.language, session::chooseLanguage) }
+            TripWindowOr(this, state, session.drive) { Main(service, state) }
         }
+    }
+
+    /** The app itself: the terms before anything else, then the map with its panel and the tour over it. */
+    @Composable
+    private fun Main(
+        service: NavigationService,
+        state: UiState,
+    ) {
+        val session = service.session
+        val welcome = rememberWelcome()
+        // Nothing of the app is reachable before the terms are agreed to, a file handed
+        // over by another app included: it waits.
+        if (welcome.step == WelcomeStep.Terms) {
+            Welcome(WelcomeStep.Terms, welcome, state.preferences.language, session::chooseLanguage)
+            return
+        }
+        HandedOverFile(session, state.phase, state.route != null)
+        HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
+        val picker =
+            rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) session.open(RouteSource.Picked(uri))
+            }
+        val startNavigation = navigationStartAction(service)
+        // A demo asked for and then given up (a permission refused, a dialog closed) must not
+        // turn the next real start into one.
+        val startTrip = {
+            session.demoNext = false
+            startNavigation()
+        }
+        val resume = resumeAction(session, state, startTrip)
+        val menu = menuActions(session, welcome::learn)
+        val library = remember(session, resume) { libraryActions(session, resume) }
+        val trip =
+            remember(service, session) {
+                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText)
+            }
+        DriveScreen(
+            state = state,
+            drive = session.drive,
+            // Route files have no registered type on most devices, so any file can be picked
+            // and the core decides whether it is a route.
+            onOpenRoute = { picker.launch(arrayOf("*/*")) },
+            library = library,
+            menu = menu,
+            places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
+            onStart = startTrip,
+            onDemo = {
+                session.demoNext = true
+                startNavigation()
+            },
+            trip = trip,
+            // Under the tour the app stays as it was, map and menu, but out of reach of a
+            // screen reader too.
+            modifier = if (welcome.step == null) Modifier else Modifier.clearAndSetSemantics { },
+        )
+        welcome.step?.let { step -> Welcome(step, welcome, state.preferences.language, session::chooseLanguage) }
     }
 
     /** A name for the part of the map on screen that tells it from one kept another day. */

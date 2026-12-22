@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +57,8 @@ private fun AudioManager.press(key: Int) {
 /** Follows whether another app plays music, for as long as the trip screen is shown. */
 @Composable
 private fun rememberMusic(audio: AudioManager): Music {
-    var music by remember { mutableStateOf(Music.Absent) }
+    // Kept while the trip is in its small window, so music paused there can be taken up after.
+    var music by rememberSaveable { mutableStateOf(Music.Absent) }
     DisposableEffect(audio) {
         val callback =
             object : AudioManager.AudioPlaybackCallback() {

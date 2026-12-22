@@ -79,7 +79,9 @@ internal fun TripsSection(
     }
     val total = rememberDistanceText(totalMeters(trips))
     TripLine(pluralStringResource(R.plurals.trips_total, trips.size, trips.size, total), null)
-    for ((days, sum) in remember(trips) { sumsToShow(trips, now()) }) {
+    // Worked out again each day: the menu may stay in memory for longer than the week it sums.
+    val today = now() / DAY_MS
+    for ((days, sum) in remember(trips, today) { sumsToShow(trips, now()) }) {
         val driven = "${rememberDistanceText(sum.meters)} · ${rememberElapsedText(sum.seconds)}"
         TripLine(pluralStringResource(R.plurals.trips_in_days, sum.trips, days, sum.trips, driven), null)
     }

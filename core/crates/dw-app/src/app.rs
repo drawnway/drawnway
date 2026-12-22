@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip};
-use dw_route::Route;
+use dw_route::{ManeuverKind, Route};
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
     maneuver_prompt, place_prompt, status_prompt,
@@ -280,10 +280,21 @@ impl Model {
     }
 
     /// The way driven on the last trip straight to a place, as a route file to follow again.
-    /// Absent after a trip on a route, and when the vehicle did not move.
+    /// Absent while a trip runs, after a trip on a route, when the vehicle hardly moved and
+    /// when a stretch of the way was not seen: a pause that moved the vehicle, or a long time
+    /// with no signal.
     #[must_use]
     pub fn driven_gpx(&self) -> Option<String> {
+        if self.active() {
+            return None;
+        }
         self.driven.to_gpx()
+    }
+
+    /// Whether [`Self::driven_gpx`] has a way to give.
+    #[must_use]
+    pub fn has_driven_way(&self) -> bool {
+        !self.active() && self.driven.is_whole()
     }
 
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
@@ -409,6 +420,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
     if model.active() && !model.paused {
         model.paused = true;
+        model.driven.pause();
         // Counted before it is forgotten: the time since the last position was driven too.
         count_over_limit(model, now);
         model.speeding = false;
@@ -508,7 +520,13 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     model.last_position_ms = now.mono_ms;
     let direct = trip.kind() == RouteKind::Direct;
     if direct {
-        model.driven.record(fix.position);
+        // Unknown, the speed is taken for that of a moving vehicle: the step and the accuracy
+        // still keep a short drift out.
+        let slowest = model.engine.config().min_heading_speed_mps;
+        let moving = fix
+            .speed
+            .is_none_or(|speed| speed.meters_per_second() >= slowest);
+        model.driven.record(fix.position, fix.accuracy, moving);
     }
     if model.signal_lost {
         model.signal_lost = false;
@@ -669,7 +687,10 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
                 Meters::new((maneuver.at.get() - cursor.along.get()).max(0.0))
             };
             // What follows is never "now": the next maneuver is still to be made before it.
-            let cue = if ahead == 0 && left.get() <= REPEAT_NOW_M {
+            // Nor is the arrival, which is only said as done once the trip ends: asked for a
+            // few steps short of the place, it is said with the distance left.
+            let now = ahead == 0 && maneuver.kind != ManeuverKind::Arrive;
+            let cue = if now && left.get() <= REPEAT_NOW_M {
                 Cue::Now
             } else {
                 Cue::Prepare(left)

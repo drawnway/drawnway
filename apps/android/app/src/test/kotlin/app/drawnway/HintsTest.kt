@@ -41,6 +41,8 @@ class HintsTest {
         val toPlace = UiState(phase = Phase.Ready, route = route.copy(toPlace = Point(48.0, 2.0)))
         assertEquals(Hint.SmallWindow, toPlace.hint())
         assertNull(toPlace.copy(preferences = Preferences(floatingWindow = false)).hint())
+        // Nor is a window promised on a device that has none.
+        assertNull(toPlace.copy(smallWindows = false).hint())
     }
 
     @Test

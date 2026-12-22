@@ -315,6 +315,8 @@ pub struct TripTotals {
     pub arrived: bool,
     /// Where the vehicle was when the trip arrived. Absent for a trip that was stopped.
     pub arrived_at: Option<Point>,
+    /// Whether [`Core::driven_route_gpx`] has a way to give for this trip.
+    pub way_driven: bool,
 }
 
 /// Work the platform must do.
@@ -657,14 +659,17 @@ impl Core {
     }
 
     /// The way driven on the last trip straight to a place, as a GPX file that can be kept as
-    /// a route. Absent after a trip on a route, and when the vehicle did not move.
+    /// a route. Absent while a trip runs, after a trip on a route, when the vehicle hardly
+    /// moved and when a stretch of the way was not seen.
     pub fn driven_route_gpx(&self) -> Option<Vec<u8>> {
         self.lock().model.driven_gpx().map(String::into_bytes)
     }
 
     /// What the last trip came to. Absent before a trip ends and while one runs.
     pub fn trip_totals(&self) -> Option<TripTotals> {
-        self.lock().model.summary().map(|summary| TripTotals {
+        let state = self.lock();
+        let way_driven = state.model.has_driven_way();
+        state.model.summary().map(|summary| TripTotals {
             distance_m: summary.distance.get(),
             duration_s: summary.duration.get(),
             average_kph: summary.average_speed.get(),
@@ -672,6 +677,7 @@ impl Core {
             over_limit_s: summary.over_limit.get(),
             arrived: summary.arrived,
             arrived_at: summary.arrived_at.map(Point::from),
+            way_driven,
         })
     }
 

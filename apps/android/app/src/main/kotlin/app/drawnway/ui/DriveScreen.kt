@@ -54,6 +54,7 @@ import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
+import app.drawnway.hint
 import app.drawnway.markedPlaces
 import app.drawnway.placeText
 import app.drawnway.pointsOnMap
@@ -260,6 +261,7 @@ private fun Panel(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             val route = state.route
+            state.hint()?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
             when (state.phase) {
                 Phase.Idle -> {
                     IdlePanel(state, actions)

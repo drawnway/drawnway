@@ -278,4 +278,9 @@
     <string name="place_waits">El lugar recibido se abre cuando se cierre esta ruta.</string>
     <string name="keep_driven">Guardar esta ruta</string>
     <string name="driven_kept">Guardada en tus rutas</string>
+    <string name="hint_route_options">Toca los puntos junto a una ruta para conducirla al revés, cambiarle el nombre o compartirla.</string>
+    <string name="hint_banner_touch">En el viaje, toca el aviso para oír el giro otra vez. Mantenlo pulsado para oír el siguiente.</string>
+    <string name="hint_small_window">Sal de la app durante el viaje y el próximo giro queda en una ventana pequeña.</string>
+    <string name="hints">Mostrar consejos</string>
+    <string name="hint_seen">Entendido</string>
 </resources>

@@ -7,12 +7,23 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.drawnway.Hint
+import app.drawnway.R
 
 /** A window lower than this has no room for a panel under the map: a phone on its side. */
 private const val LOW_WINDOW_DP = 480f
@@ -45,6 +56,27 @@ internal fun panelInsets(beside: Boolean): WindowInsetsSides =
 
 /** How wide the panel beside the map is: a share of the window, within what its buttons need. */
 internal fun panelWidthDp(widthDp: Float): Float = (widthDp * PANEL_SHARE).coerceIn(PANEL_MIN_DP, PANEL_MAX_DP)
+
+/** A tip, with the one button that puts it away for good. */
+@Composable
+internal fun HintNote(
+    hint: Hint,
+    onSeen: (Hint) -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(
+                text = stringResource(hint.text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            )
+            TextButton(onClick = { onSeen(hint) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.hint_seen))
+            }
+        }
+    }
+}
 
 /**
  * The map with its panel: under it on an upright phone, beside it where the window is low or

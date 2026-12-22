@@ -270,4 +270,9 @@
     <string name="place_waits">关闭这条路线后会打开收到的地点。</string>
     <string name="keep_driven">保存这条路线</string>
     <string name="driven_kept">已保存到我的路线</string>
+    <string name="hint_route_options">点按路线旁的圆点，可反向行驶、重命名或分享该路线。</string>
+    <string name="hint_banner_touch">行程中点按提示栏可再听一次转弯提示，长按可听下一个。</string>
+    <string name="hint_small_window">行程中离开应用，下一个转弯会显示在小窗口中。</string>
+    <string name="hints">显示提示</string>
+    <string name="hint_seen">知道了</string>
 </resources>

@@ -170,6 +170,7 @@
     <string name="north_up">Norte para cima</string>
     <string name="trips">Viagens</string>
     <string name="trips_none">Nenhuma viagem ainda.</string>
+    <string name="trips_export">Exportar o histórico de viagens</string>
     <string name="trips_clear">Limpar o histórico de viagens</string>
     <string name="trips_clear_title">Limpar o histórico de viagens?</string>
     <plurals name="trips_total">

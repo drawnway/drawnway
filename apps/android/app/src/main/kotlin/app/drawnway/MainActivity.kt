@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.ZoneId
 
 /** The single screen: it hosts [DriveScreen] and owns what only an activity can do. */
 class MainActivity : ComponentActivity() {
@@ -352,6 +353,7 @@ class MainActivity : ComponentActivity() {
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
                 clearTrips = session.history::clear,
+                exportTrips = { shareText(tripsCsv(session.state.value.trips, ZoneId.systemDefault())) },
                 learn = learn,
                 offline =
                     OfflineActions(

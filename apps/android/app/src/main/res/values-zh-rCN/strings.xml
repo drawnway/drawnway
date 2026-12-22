@@ -168,6 +168,7 @@
     <string name="north_up">上北下南</string>
     <string name="trips">行程</string>
     <string name="trips_none">还没有行程。</string>
+    <string name="trips_export">导出行程记录</string>
     <string name="trips_clear">清除行程记录</string>
     <string name="trips_clear_title">清除行程记录？</string>
     <plurals name="trips_total">

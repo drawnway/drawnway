@@ -32,6 +32,7 @@ private const val SHOWN_TRIPS = 5
 @Composable
 internal fun TripsSection(
     trips: List<TripEntry>,
+    onExport: () -> Unit,
     onClear: () -> Unit,
 ) {
     var clearing by rememberSaveable { mutableStateOf(false) }
@@ -48,6 +49,7 @@ internal fun TripsSection(
         val drive = "${rememberDistanceText(trip.distanceM)} · ${rememberDurationText(trip.durationS)}"
         TripLine(trip.name ?: day, if (trip.name == null) drive else "$day · $drive")
     }
+    MenuRow(stringResource(R.string.trips_export), onClick = onExport)
     MenuRow(stringResource(R.string.trips_clear), onClick = { clearing = true })
     if (clearing) {
         AlertDialog(

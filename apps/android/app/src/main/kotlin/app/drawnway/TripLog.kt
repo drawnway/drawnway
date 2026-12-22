@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val TAG = "TripLog"
 private const val MAX_TRIPS = 200
@@ -96,6 +100,42 @@ private fun entryOf(line: String): TripEntry? {
     val duration = fields[2].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
     if (ended == null || distance == null || duration == null) return null
     return TripEntry(ended, distance, duration, fields[ARRIVED_FIELD] == "true", fields[NAME_FIELD].take(MAX_NAME).ifBlank { null })
+}
+
+private const val METERS_PER_KM = 1000.0
+private const val SECONDS_PER_MINUTE = 60.0
+
+/** Characters a spreadsheet reads as the start of a formula. A name never is one. */
+private const val FORMULA_STARTS = "=+-@\t\r"
+
+/**
+ * The trips as a table a spreadsheet opens: one line each, newest first, in units and number
+ * forms that do not depend on the language. The driver hands it to the app they pick.
+ */
+internal fun tripsCsv(
+    trips: List<TripEntry>,
+    zone: ZoneId,
+): String =
+    buildString {
+        append("ended,distance_km,duration_min,arrived,route\n")
+        for (trip in trips) {
+            val ended = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(trip.endedAtMillis).atZone(zone).withNano(0))
+            val km = String.format(Locale.ROOT, "%.2f", trip.distanceM / METERS_PER_KM)
+            val minutes = String.format(Locale.ROOT, "%.1f", trip.durationS / SECONDS_PER_MINUTE)
+            append(ended)
+                .append(',')
+                .append(km)
+                .append(',')
+                .append(minutes)
+                .append(',')
+            append(if (trip.arrived) "yes" else "no").append(',').append(csvText(trip.name.orEmpty())).append('\n')
+        }
+    }
+
+/** A text as one field of the table: quoted, and never read as a formula by a spreadsheet. */
+private fun csvText(text: String): String {
+    val plain = if (text.isNotEmpty() && text[0] in FORMULA_STARTS) "'$text" else text
+    return '"' + plain.replace("\"", "\"\"") + '"'
 }
 
 /** Keeps the history current on screen. The file is touched on the file dispatcher only. */

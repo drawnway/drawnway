@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.time.ZoneOffset
 
 class TripLogTest {
     @get:Rule
@@ -88,5 +89,29 @@ class TripLogTest {
         assertThrows(IOException::class.java) { log.add(trip(1)) }
         assertTrue(file.isDirectory)
         assertFalse(File(folder.root, "trips.tsv.new").exists())
+    }
+
+    @Test
+    fun theHistoryIsExportedAsATableThatNoSpreadsheetReadsAsAFormula() {
+        val q = '"'
+        val trips =
+            listOf(
+                TripEntry(
+                    endedAtMillis = 1_800_000_000_000,
+                    distanceM = 12_345.0,
+                    durationS = 930.0,
+                    arrived = true,
+                    name = "Coast ${q}old$q road",
+                ),
+                TripEntry(endedAtMillis = 1_799_000_000_000, distanceM = 800.0, durationS = 90.0, arrived = false, name = "=SUM(A1)"),
+                TripEntry(endedAtMillis = 1_798_000_000_000, distanceM = 800.0, durationS = 90.0, arrived = false, name = null),
+            )
+        val lines = tripsCsv(trips, ZoneOffset.UTC).trim().lines()
+        assertEquals("ended,distance_km,duration_min,arrived,route", lines[0])
+        assertEquals("2027-01-15T08:00:00Z,12.35,15.5,yes,${q}Coast $q${q}old$q$q road$q", lines[1])
+        // A name that starts like a formula is made plain text, and a trip with no name has none.
+        assertTrue(lines[2], lines[2].endsWith(",no,$q'=SUM(A1)$q"))
+        assertTrue(lines[3], lines[3].endsWith(",no,$q$q"))
+        assertEquals(1, tripsCsv(emptyList(), ZoneOffset.UTC).trim().lines().size)
     }
 }

@@ -119,6 +119,8 @@ data class UiState(
     val preferences: Preferences = Preferences(),
     /** No position has arrived for a while during the trip. */
     val signalLost: Boolean = false,
+    /** A break was suggested on this trip and the driver has not stopped since. */
+    val breakDue: Boolean = false,
     /** The driver paused guidance. The trip goes on when they continue. */
     val paused: Boolean = false,
     /** The route drives itself, to try the app with no trip to make. */
@@ -195,13 +197,15 @@ internal fun UiState.afterUpdate(
     if (phase != Phase.Driving) return this
     val next =
         when {
-            CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived, signalLost = false, totals = totals)
+            CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived, signalLost = false, breakDue = false, totals = totals)
             CoreEvent.SIGNAL_LOST in update.events -> copy(signalLost = true)
             CoreEvent.SIGNAL_BACK in update.events -> copy(signalLost = false)
+            CoreEvent.BREAK_SUGGESTED in update.events -> copy(breakDue = true)
             else -> this
         }
     val paused = update.paused && next.phase == Phase.Driving
-    return if (next.paused == paused) next else next.copy(paused = paused)
+    // A pause is the stop that was suggested, however short: the note has done its work.
+    return if (next.paused == paused) next else next.copy(paused = paused, breakDue = next.breakDue && !paused)
 }
 
 /** The trip to offer again: one whose route is still in the library. */

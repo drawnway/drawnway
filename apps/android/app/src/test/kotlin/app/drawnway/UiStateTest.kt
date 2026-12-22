@@ -166,4 +166,15 @@ class UiStateTest {
         assertFalse(marker.resumeKey() == route.copy(id = "b2", reversed = true).resumeKey())
         assertNull(route.copy(id = null).resumeKey())
     }
+
+    @Test
+    fun aSuggestedBreakStaysOnScreenUntilTheDriverPausesOrArrives() {
+        val driving = UiState(phase = Phase.Driving, route = route)
+        val due = driving.afterUpdate(update(CoreEvent.BREAK_SUGGESTED))
+        assertTrue(due.breakDue)
+        // It outlasts the positions that follow.
+        assertTrue(due.afterUpdate(update()).breakDue)
+        assertFalse(due.afterUpdate(update().copy(paused = true)).breakDue)
+        assertFalse(due.afterUpdate(update(CoreEvent.ARRIVED)).breakDue)
+    }
 }

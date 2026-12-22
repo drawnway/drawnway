@@ -1152,6 +1152,28 @@ impl Clock {
 }
 
 #[test]
+fn with_the_voice_off_the_break_is_still_reported_for_the_screen() {
+    let (mut drive, road) = long_drive(Some(60));
+    drive.send(Input::SetVerbosity(Verbosity::Mute), 0);
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_590);
+    assert!(!drive.events.contains(&Event::BreakSuggested));
+    at.drive(&mut drive, &road, 20);
+    let suggested = |drive: &Drive| {
+        drive
+            .events
+            .iter()
+            .filter(|&&event| event == Event::BreakSuggested)
+            .count()
+    };
+    assert_eq!(suggested(&drive), 1);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    // Once, and not at every position after it.
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(suggested(&drive), 1);
+}
+
+#[test]
 fn a_stop_with_the_trip_left_on_is_a_break_too() {
     let (mut drive, road) = long_drive(Some(60));
     let mut at = Clock::default();

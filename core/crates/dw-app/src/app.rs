@@ -98,6 +98,8 @@ pub enum Event {
     /// No position has arrived for a while. The trip goes on, blind.
     SignalLost,
     SignalBack,
+    /// The driver has been at the wheel for the time they chose: a break is suggested.
+    BreakSuggested,
     /// The driver went over the speed limit in force.
     Speeding,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
@@ -129,7 +131,7 @@ pub struct Settings {
     pub speed_tolerance_kph: u8,
     /// After this many minutes at the wheel with no stop, a break is suggested. None for never.
     /// The time runs across trips, and a stop of ten minutes starts it over. The suggestion
-    /// is spoken, so a muted voice says none.
+    /// is spoken and reported as an event, so a muted voice still leaves it on the screen.
     pub break_after_min: Option<u16>,
 }
 
@@ -539,11 +541,14 @@ fn suggest_break(model: &mut Model, now: Timestamp, output: &mut Output) {
     let due = model
         .driving_since_ms
         .saturating_add(u64::from(minutes) * MINUTE_MS);
-    if now.mono_ms < due || !model.speech.is_idle() {
+    // With the voice off there is nothing to wait for: the screen says it.
+    let prompt = status_prompt(Status::TakeBreak, model.settings.verbosity);
+    if now.mono_ms < due || (prompt.is_some() && !model.speech.is_idle()) {
         return;
     }
     model.driving_since_ms = now.mono_ms;
-    if let Some(prompt) = status_prompt(Status::TakeBreak, model.settings.verbosity) {
+    output.events.push(Event::BreakSuggested);
+    if let Some(prompt) = prompt {
         say(model, &prompt, now, output);
     }
 }

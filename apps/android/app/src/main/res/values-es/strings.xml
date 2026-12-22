@@ -252,6 +252,7 @@
     <string name="parked_go">Volver al coche aparcado</string>
     <string name="parked_forget">Olvidar</string>
     <string name="breaks">Pausas</string>
+    <string name="break_due">Llevas mucho tiempo conduciendo. Haz una pausa cuando puedas.</string>
     <string name="break_suggest">Sugerir una pausa en viajes largos</string>
     <plurals name="break_after_hours">
         <item quantity="one">Después de %d hora</item>

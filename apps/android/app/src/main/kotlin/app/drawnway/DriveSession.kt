@@ -317,7 +317,7 @@ internal class DriveSession(
             if (onTrip) {
                 cut = _state.value.route?.name
                 goingTo = _state.value.route?.toPlace
-                _state.update { it.copy(phase = Phase.Ready, paused = false) }
+                _state.update { it.copy(phase = Phase.Ready, paused = false, breakDue = false) }
                 _drive.value = null
             }
         }

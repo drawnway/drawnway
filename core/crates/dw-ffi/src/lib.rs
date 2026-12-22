@@ -296,6 +296,8 @@ pub enum CoreEvent {
     /// The driver went over the speed limit in force.
     Speeding,
     SpeedOk,
+    /// The driver has been at the wheel for the time they chose.
+    BreakSuggested,
 }
 
 /// What a trip came to, for the screen shown when it ends.
@@ -828,6 +830,7 @@ impl From<Event> for CoreEvent {
             Event::SignalLost => Self::SignalLost,
             Event::SignalBack => Self::SignalBack,
             Event::Speeding => Self::Speeding,
+            Event::BreakSuggested => Self::BreakSuggested,
             Event::SpeedOk => Self::SpeedOk,
         }
     }

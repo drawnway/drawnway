@@ -253,6 +253,7 @@
     <string name="parked_go">Back to the parked car</string>
     <string name="parked_forget">Forget</string>
     <string name="breaks">Breaks</string>
+    <string name="break_due">You have been driving for a long time. Take a break when you can.</string>
     <string name="break_suggest">Suggest a break on long drives</string>
     <plurals name="break_after_hours">
         <item quantity="one">After %d hour</item>

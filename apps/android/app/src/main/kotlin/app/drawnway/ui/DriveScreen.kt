@@ -373,6 +373,7 @@ private fun statusText(state: UiState): String? {
 private fun quietText(state: UiState): Int? =
     when {
         state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
+        state.phase == Phase.Driving && state.breakDue -> R.string.break_due
         state.voiceMissing -> R.string.speech_unavailable
         else -> state.note?.let(::noteText)
     }

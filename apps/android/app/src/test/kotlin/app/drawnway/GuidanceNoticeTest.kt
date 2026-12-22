@@ -4,6 +4,8 @@ import app.drawnway.core.CameraAhead
 import app.drawnway.core.CameraKind
 import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
+import app.drawnway.core.HazardAhead
+import app.drawnway.core.HazardKind
 import app.drawnway.core.NextTurn
 import app.drawnway.core.Point
 import app.drawnway.core.ShownDistance
@@ -84,6 +86,47 @@ class GuidanceNoticeTest {
         assertEquals(CameraNotice(null), notice(driving, zone)?.camera)
         val redLight = fix(40.0).copy(camera = CameraAhead(CameraKind.RED_LIGHT, distanceM = 301.0, limitKph = null))
         assertEquals(CameraNotice(shown(300.0), redLight = true), notice(driving, redLight)?.camera)
+    }
+
+    @Test
+    fun aBumpOrCrossingIsShownOnlyWhileNoCameraIsAhead() {
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0)
+        val camera = CameraAhead(CameraKind.SPEED, distanceM = 301.0, limitKph = null)
+        assertEquals(bump, hazardShown(null, bump))
+        assertNull(hazardShown(camera, bump))
+        assertEquals(HazardNotice(HazardKind.SPEED_BUMP, shown(120.0)), notice(driving, fix(40.0).copy(hazard = bump))?.hazard)
+        assertNull(notice(driving, fix(40.0).copy(camera = camera, hazard = bump))?.hazard)
+    }
+
+    @Test
+    fun aStretchWhereSpeedIsCheckedHidesNothingOnTheRoad() {
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0)
+        val zone = CameraAhead(CameraKind.SPEED, distanceM = null, limitKph = null)
+        assertEquals(bump, hazardShown(zone, bump))
+        val both =
+            GuidanceNotice(
+                R.string.navigation_active,
+                camera = CameraNotice(null),
+                hazard = HazardNotice(HazardKind.SPEED_BUMP, shown(120.0)),
+            )
+        assertEquals(AlertLine(R.string.notice_bump, shown(120.0)), alertLine(both))
+    }
+
+    @Test
+    fun theNotificationLineNamesTheCameraOrElseWhatIsOnTheRoad() {
+        val plain = GuidanceNotice(R.string.navigation_active)
+        assertNull(alertLine(plain))
+        val crossing = plain.copy(hazard = HazardNotice(HazardKind.LEVEL_CROSSING, shown(200.0)))
+        assertEquals(AlertLine(R.string.notice_crossing, shown(200.0)), alertLine(crossing))
+        val bump = plain.copy(hazard = HazardNotice(HazardKind.SPEED_BUMP, shown(100.0)))
+        assertEquals(AlertLine(R.string.notice_bump, shown(100.0)), alertLine(bump))
+        val unpaved = plain.copy(hazard = HazardNotice(HazardKind.UNPAVED, shown(150.0)))
+        assertEquals(AlertLine(R.string.notice_unpaved, shown(150.0)), alertLine(unpaved))
+        val setts = plain.copy(hazard = HazardNotice(HazardKind.ROUGH_PAVING, shown(150.0)))
+        assertEquals(AlertLine(R.string.notice_rough_paving, shown(150.0)), alertLine(setts))
+        val camera = crossing.copy(camera = CameraNotice(shown(300.0)))
+        assertEquals(AlertLine(R.string.notice_camera, shown(300.0)), alertLine(camera))
+        assertEquals(AlertLine(R.string.camera_zone, null), alertLine(plain.copy(camera = CameraNotice(null))))
     }
 
     @Test

@@ -25,6 +25,7 @@ import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.RiddenVehicle
 import app.drawnway.RouteChoice
 import app.drawnway.SPEED_MARGINS_KPH
 import app.drawnway.ThemeChoice
@@ -50,6 +51,9 @@ internal fun SpeedChoices(
     SwitchRow(stringResource(R.string.camera_alerts), preferences.cameraAlerts) { on -> change { it.copy(cameraAlerts = on) } }
     SwitchRow(stringResource(R.string.red_light_alerts), preferences.redLightAlerts) { on -> change { it.copy(redLightAlerts = on) } }
     SwitchRow(stringResource(R.string.zone_alerts), preferences.zoneAlerts) { on -> change { it.copy(zoneAlerts = on) } }
+    SwitchRow(stringResource(R.string.bump_alerts), preferences.bumpAlerts) { on -> change { it.copy(bumpAlerts = on) } }
+    SwitchRow(stringResource(R.string.crossing_alerts), preferences.crossingAlerts) { on -> change { it.copy(crossingAlerts = on) } }
+    SwitchRow(stringResource(R.string.rough_alerts), preferences.roughAlerts) { on -> change { it.copy(roughAlerts = on) } }
     SwitchRow(stringResource(R.string.road_marks), preferences.roadMarks) { on -> change { it.copy(roadMarks = on) } }
     val alert = preferences.speedAlertKph
     SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->
@@ -111,8 +115,9 @@ internal fun RoadRouteChoices(
             Choice(stringResource(choice.label), preferences.routeChoice == choice) { change { it.copy(routeChoice = choice) } }
         }
     }
-    // The shortest way is weighed by distance alone, so there is nothing to avoid with it.
-    if (preferences.routeChoice != RouteChoice.Shortest) {
+    // The shortest way is weighed by distance alone, and the route service has no say on
+    // highways or tolls for a scooter, so there is nothing to avoid with either.
+    if (preferences.routeChoice != RouteChoice.Shortest && preferences.ridden != RiddenVehicle.Scooter) {
         SwitchRow(stringResource(R.string.route_avoid_highways), preferences.avoidHighways) { on ->
             change { it.copy(avoidHighways = on) }
         }

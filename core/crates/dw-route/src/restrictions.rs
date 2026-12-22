@@ -12,6 +12,7 @@ use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::request::{VehicleKind, VehicleSize};
 use crate::xml::clean_name;
 
 /// The format this reader knows. A file of another one is refused as a whole.
@@ -24,6 +25,8 @@ const MAX_POLYGON_POINTS: usize = 500;
 const MAX_WINDOWS: usize = 32;
 const MAX_SUSPENSIONS: usize = 64;
 const MAX_HOLIDAYS: usize = 400;
+/// Room for kinds that a newer file may name and this reader does not know.
+const MAX_VEHICLES: usize = 16;
 const MAX_ID_CHARS: usize = 80;
 
 /// A shorter stretch inside a zone is a road touching its edge, not a drive into it.
@@ -56,6 +59,39 @@ pub enum RestrictionsError {
     TooManyZones { got: usize, limit: usize },
 }
 
+/// The kinds of vehicle a rule can name. It is not [`VehicleKind`]: that one is what a road route
+/// is asked for, where a truck is a car with a size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestrictedVehicle {
+    Car,
+    Motorcycle,
+    Scooter,
+    Truck,
+}
+
+impl RestrictedVehicle {
+    /// What the rules take the driver to have. Only a car with a size can be a truck.
+    #[must_use]
+    pub fn of(kind: VehicleKind, size: Option<VehicleSize>) -> Self {
+        match kind {
+            VehicleKind::Car if size.is_some_and(VehicleSize::is_truck) => Self::Truck,
+            VehicleKind::Car => Self::Car,
+            VehicleKind::Motorcycle => Self::Motorcycle,
+            VehicleKind::Scooter => Self::Scooter,
+        }
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "car" => Some(Self::Car),
+            "motorcycle" => Some(Self::Motorcycle),
+            "scooter" => Some(Self::Scooter),
+            "truck" => Some(Self::Truck),
+            _ => None,
+        }
+    }
+}
+
 /// The zones of a rules file, ready to be asked about.
 #[derive(Debug, Clone)]
 pub struct RestrictionRules {
@@ -79,6 +115,9 @@ struct Zone {
     digits: [u16; 7],
     /// Days on which the rule does not apply: suspensions and holidays.
     off: Vec<RangeInclusive<i64>>,
+    /// The kinds of vehicle the rule holds for. `None` for a rule that names none, which holds
+    /// for every kind.
+    vehicles: Option<Vec<RestrictedVehicle>>,
 }
 
 /// Hours of one weekday. `end_min` may be past midnight, on the day after.
@@ -212,11 +251,13 @@ impl RestrictionRules {
 
     /// Which zones a drive of `line` enters while restricted, leaving at `start_unix_ms` and
     /// taking `duration_ms` at an even pace. Without a digit nothing is restricted, and the
-    /// zones with rules out of date are still told of.
+    /// zones with rules out of date are still told of. A rule that does not hold for `vehicle`
+    /// is not told of at all.
     #[must_use]
     pub fn check(
         &self,
         digit: Option<u8>,
+        vehicle: RestrictedVehicle,
         line: &Polyline,
         start_unix_ms: i64,
         duration_ms: u64,
@@ -228,7 +269,7 @@ impl RestrictionRules {
         let near: Vec<&Zone> = self
             .zones
             .iter()
-            .filter(|zone| zone.bounds.overlaps(route_bounds))
+            .filter(|zone| zone.holds_for(vehicle) && zone.bounds.overlaps(route_bounds))
             .collect();
         if near.is_empty() {
             return found;
@@ -334,6 +375,12 @@ fn distances(points: &[LatLng]) -> Vec<f64> {
 }
 
 impl Zone {
+    fn holds_for(&self, vehicle: RestrictedVehicle) -> bool {
+        self.vehicles
+            .as_ref()
+            .is_none_or(|kinds| kinds.contains(&vehicle))
+    }
+
     fn local_day(&self, unix_ms: i64) -> i64 {
         unix_ms
             .saturating_add(self.utc_offset_ms)
@@ -550,6 +597,10 @@ fn read_zone(zone: &Value) -> Option<Zone> {
         let day = read_day(holiday)?;
         off.push(day..=day);
     }
+    let vehicles = match zone.get("vehicles") {
+        None => None,
+        Some(_) => Some(read_vehicles(zone)?),
+    };
 
     Some(Zone {
         id: id.to_owned(),
@@ -562,7 +613,18 @@ fn read_zone(zone: &Value) -> Option<Zone> {
         windows,
         digits,
         off,
+        vehicles,
     })
+}
+
+/// The kinds a rule names. A name this reader does not know is passed over, so a list of only
+/// such names holds for nobody: the rule was written for vehicles this app does not know.
+fn read_vehicles(zone: &Value) -> Option<Vec<RestrictedVehicle>> {
+    let mut kinds = Vec::new();
+    for name in list(zone, "vehicles", MAX_VEHICLES)? {
+        kinds.extend(RestrictedVehicle::named(name.as_str()?));
+    }
+    Some(kinds)
 }
 
 fn list<'a>(zone: &'a Value, key: &str, limit: usize) -> Option<&'a [Value]> {

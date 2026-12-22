@@ -67,7 +67,8 @@ impl SpeechQueue {
             .is_some_and(|current| now_ms.saturating_sub(current.started_ms) <= SPEAKING_LIMIT_MS)
     }
 
-    /// Says the text now, after the current utterance, or never.
+    /// Says the text now, after the current utterance, or never. True when it is said now:
+    /// one left waiting may still lose its turn or grow too old to say.
     pub(crate) fn say(
         &mut self,
         utterance: Utterance,
@@ -75,7 +76,7 @@ impl SpeechQueue {
         now_ms: u64,
         ids: &mut EffectIds,
         effects: &mut Vec<Effect>,
-    ) {
+    ) -> bool {
         match self.speaking {
             None => self.start(utterance, priority, now_ms, ids, effects),
             // Urgent speech cuts off anything less urgent. Nothing cuts off urgent speech.
@@ -99,9 +100,9 @@ impl SpeechQueue {
                         priority,
                         expires_ms: now_ms.saturating_add(WAITING_EXPIRES_MS),
                     });
-                } else {
-                    self.start(utterance, priority, now_ms, ids, effects);
+                    return false;
                 }
+                self.start(utterance, priority, now_ms, ids, effects);
             }
             Some(_) => {
                 let replaces = self
@@ -116,8 +117,10 @@ impl SpeechQueue {
                         expires_ms,
                     });
                 }
+                return false;
             }
         }
+        true
     }
 
     /// Handles the end of an utterance. Returns false when `id` is neither the one being
@@ -203,6 +206,26 @@ mod tests {
         };
         queue.say(utterance, priority, now_ms, ids, &mut effects);
         effects
+    }
+
+    #[test]
+    fn only_a_sentence_said_now_is_reported_as_said() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        let mut effects = Vec::new();
+        let mut take = |text: &str, priority| {
+            let utterance = Utterance {
+                text: text.to_owned(),
+                locale: Locale::En,
+                clips: Vec::new(),
+            };
+            queue.say(utterance, priority, 0, &mut ids, &mut effects)
+        };
+
+        assert!(take("speaking", Priority::Normal));
+        // One waits and may lose its turn, the other is dropped at once.
+        assert!(!take("turn", Priority::Normal));
+        assert!(!take("bump", Priority::Low));
     }
 
     #[test]

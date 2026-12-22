@@ -3,6 +3,8 @@ package app.drawnway
 import app.drawnway.core.Point
 import app.drawnway.core.RestrictedZone
 import app.drawnway.core.Restrictions
+import app.drawnway.core.VehicleKind
+import app.drawnway.core.VehicleSize
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -23,6 +25,7 @@ class PlateWarningsTest {
     private val state = MutableStateFlow(UiState(route = route, phase = Phase.Ready))
     private var fetched = 0
     private val checked = mutableListOf<Pair<String, Long>>()
+    private val vehicles = mutableListOf<PlateVehicle>()
     private var file: ByteArray? = byteArrayOf(1)
     private var now = 1_000L
 
@@ -33,8 +36,9 @@ class PlateWarningsTest {
                 fetched++
                 file
             },
-            check = { _, plate, at ->
+            check = { _, plate, vehicle, at ->
                 checked += plate to at
+                vehicles += vehicle
                 Restrictions(listOf(RestrictedZone("xx", "Test zone", 0.0, 420u, 600u, 0L, false)), emptyList(), null)
             },
             wallClock = { now },
@@ -89,6 +93,35 @@ class PlateWarningsTest {
             runCurrent()
 
             assertEquals(listOf("ABC1D23" to 1_000L, "ABC1D23" to 5_000L), checked)
+        }
+
+    @Test
+    fun anotherKindOfVehicleAsksAgain() =
+        watched {
+            type("ABC1D23")
+            state.update { it.copy(preferences = it.preferences.copy(ridden = RiddenVehicle.Motorcycle)) }
+            runCurrent()
+
+            assertEquals(listOf(PlateVehicle(VehicleKind.CAR, null), PlateVehicle(VehicleKind.MOTORCYCLE, null)), vehicles)
+        }
+
+    @Test
+    fun theSizeOfALargeVehicleGoesWithTheQuestion() =
+        watched {
+            type("ABC1D23")
+            val measures =
+                mapOf(
+                    VehicleMeasure.Height to 3.0,
+                    VehicleMeasure.Width to 2.0,
+                    VehicleMeasure.Length to 7.0,
+                    VehicleMeasure.Weight to 7.5,
+                )
+            val large = LargeVehicle(on = true, measures = measures)
+            state.update { it.copy(preferences = it.preferences.copy(largeVehicle = large)) }
+            runCurrent()
+
+            assertEquals(PlateVehicle(VehicleKind.CAR, VehicleSize(3.0, 2.0, 7.0, 7.5)), vehicles.last())
+            assertEquals(2, vehicles.size)
         }
 
     @Test

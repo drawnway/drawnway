@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
+import app.drawnway.core.HazardKind
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
 import app.drawnway.ui.arrivalMinute
@@ -28,6 +29,8 @@ internal data class GuidanceNotice(
     /** The minute of the day the trip ends, counted from 1970. */
     val arrival: Long? = null,
     val camera: CameraNotice? = null,
+    /** A bump, crossing or rough stretch coming up, while no camera is. */
+    val hazard: HazardNotice? = null,
     /** A fixed line under the title, for a state that has no distances to show. */
     @StringRes val note: Int? = null,
     /** How much of the route is behind, out of [PROGRESS_STEPS]. Null when the trip has no length to measure by. */
@@ -45,6 +48,32 @@ internal data class CameraNotice(
     val distance: ShownDistance?,
     val redLight: Boolean = false,
 )
+
+internal data class HazardNotice(
+    val kind: HazardKind,
+    val distance: ShownDistance,
+)
+
+/** What the notification says of the road ahead: a text, and the distance written into it if any. */
+internal data class AlertLine(
+    @StringRes val text: Int,
+    val distance: ShownDistance?,
+)
+
+internal fun alertLine(notice: GuidanceNotice): AlertLine? {
+    val camera = notice.camera
+    val hazard = notice.hazard
+    return when {
+        camera?.distance != null -> AlertLine(if (camera.redLight) R.string.notice_red_light else R.string.notice_camera, camera.distance)
+
+        // A stretch where speed is checked may last long, so what is on the road comes before it.
+        hazard != null -> AlertLine(hazard.kind.noticeLine, hazard.distance)
+
+        camera != null -> AlertLine(R.string.camera_zone, null)
+
+        else -> null
+    }
+}
 
 /** The bar of the notification moves in this many steps, so it is not drawn again at every position. */
 internal const val PROGRESS_STEPS = 20
@@ -147,6 +176,7 @@ private fun onRouteNotice(
             fix.camera?.let { camera ->
                 CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT)
             },
+        hazard = hazardShown(fix.camera, fix.hazard)?.let { HazardNotice(it.kind, round(it.distanceM, preferences)) },
         progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, fix.remainingM),
         clearColors = preferences.clearColors,
     )

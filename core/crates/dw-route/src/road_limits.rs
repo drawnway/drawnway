@@ -1,5 +1,6 @@
 //! The speed limits along a route, as stretches of its line: the limit the map has for each
-//! road, or an estimate from the default of the country where it has none.
+//! road, or an estimate from the default of the country where it has none. With them, the
+//! stretches where the surface is rough.
 //!
 //! The service matches points taken along the line to its roads, in one request:
 //! <https://valhalla.github.io/valhalla/api/map-matching/api-reference/>
@@ -10,6 +11,9 @@ use dw_geo::{Meters, Polyline};
 use serde_json::Value;
 
 use crate::check::{ACCURACY_M, MAX_CHECK_M, MAX_EDGES, OFF_M, SPACING_M, request_shape, samples};
+use crate::road_surface::{
+    MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_stretches, surface_of,
+};
 use crate::xml::check_size;
 use crate::{RoadContext, RouteError, SpeedLimitSource, default_limit};
 
@@ -26,7 +30,9 @@ const MAX_STRETCHES: usize = 5_000;
 /// A number outside this is not a limit of a road.
 const MAX_LIMIT_KPH: f64 = 300.0;
 /// The first field of the kept form. It changes when the form does.
-const KEPT_FORM: &str = "dwlimits1";
+const KEPT_FORM: &str = "dwlimits2";
+/// The form from before surfaces were kept. It is still read, as limits alone.
+const LIMITS_ONLY_FORM: &str = "dwlimits1";
 /// How far the length of the line may be from the one the limits were kept for.
 const SAME_LENGTH_M: f64 = 1.0;
 
@@ -43,6 +49,10 @@ pub struct LimitStretch {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoadLimits {
     stretches: Vec<LimitStretch>,
+    /// In route order and not overlapping.
+    rough: Vec<RoughStretch>,
+    /// False for what was kept before surfaces were asked about.
+    surfaces_known: bool,
     /// The length of the line they are of.
     length: Meters,
 }
@@ -60,7 +70,7 @@ pub fn road_limits_request(line: &Polyline) -> String {
             r#""shape_match":"map_snap","units":"kilometers","#,
             r#""trace_options":{{"search_radius":{radius},"gps_accuracy":{accuracy}}},"#,
             r#""filters":{{"action":"include","attributes":["edge.speed_limit","edge.road_class","#,
-            r#""edge.density","edge.use","node.admin_index","admin.country_code","matched.type","#,
+            r#""edge.density","edge.use","edge.surface","node.admin_index","admin.country_code","matched.type","#,
             r#""matched.edge_index","matched.distance_from_trace_point"]}}}}"#,
         ),
         radius = OFF_M,
@@ -123,8 +133,15 @@ fn limit_of(edge: &Value, admins: &[Value]) -> Option<Limit> {
     }
 }
 
-/// The limit at one point of the line.
-fn limit_at(point: &Value, edges: &[Option<Limit>]) -> Option<Limit> {
+/// What is wanted of one road of the answer.
+#[derive(Debug, Clone, Copy)]
+struct Edge {
+    limit: Option<Limit>,
+    surface: Option<SurfaceKind>,
+}
+
+/// The road one point of the line lies on.
+fn edge_at(point: &Value, edges: &[Edge]) -> Option<Edge> {
     let far = point
         .get("distance_from_trace_point")
         .and_then(Value::as_f64)
@@ -133,61 +150,78 @@ fn limit_at(point: &Value, edges: &[Option<Limit>]) -> Option<Limit> {
         return None;
     }
     let index = point.get("edge_index").and_then(Value::as_u64)?;
-    *edges.get(usize::try_from(index).ok()?)?
+    edges.get(usize::try_from(index).ok()?).copied()
 }
 
-/// Joins a stretch to the one before it when they say the same and are close.
-fn push_joined(stretches: &mut Vec<LimitStretch>, next: LimitStretch) {
-    match stretches.last_mut() {
-        Some(last)
-            if (last.kph, last.source) == (next.kph, next.source)
-                && next.from.get() - last.to.get() <= MERGE_GAP_M =>
-        {
+/// A run of the line where one thing holds.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Span<T> {
+    pub(crate) from: Meters,
+    pub(crate) to: Meters,
+    pub(crate) of: T,
+}
+
+/// Joins a span to the one before it when they say the same and are within `gap`.
+fn push_joined<T: Copy + PartialEq>(spans: &mut Vec<Span<T>>, next: Span<T>, gap: f64) {
+    match spans.last_mut() {
+        Some(last) if last.of == next.of && next.from.get() - last.to.get() <= gap => {
             last.to = next.to;
         }
-        _ => stretches.push(next),
+        _ => spans.push(next),
     }
 }
 
-/// The stretches of the limits found at the points `along` the line.
-fn stretches_of(points: impl Iterator<Item = (f64, Option<Limit>)>, end: f64) -> Vec<LimitStretch> {
-    let mut runs: Vec<LimitStretch> = Vec::new();
-    for (along, limit) in points {
-        let Some((kph, source)) = limit else {
+/// The spans of what was found at the points `along` the line. Those closer than `rejoin`
+/// meters are one, those under `shortest` meters are then dropped, and what is left is joined
+/// again.
+pub(crate) fn spans_of<T: Copy + PartialEq>(
+    points: impl Iterator<Item = (f64, Option<T>)>,
+    end: f64,
+    shortest: f64,
+    rejoin: f64,
+) -> Vec<Span<T>> {
+    let mut runs: Vec<Span<T>> = Vec::new();
+    for (along, found) in points {
+        let Some(of) = found else {
             continue;
         };
         // Each point stands for the line half a step to either side of it.
         let from = Meters::new((along - SPACING_M / 2.0).max(0.0));
         let to = Meters::new((along + SPACING_M / 2.0).min(end));
         match runs.last_mut() {
-            Some(run)
-                if (run.kph, run.source) == (kph, source)
-                    && from.get() - run.to.get() < SPACING_M / 2.0 =>
-            {
+            Some(run) if run.of == of && from.get() - run.to.get() < SPACING_M / 2.0 => {
                 run.to = to;
             }
-            _ => runs.push(LimitStretch {
-                from,
-                to,
-                kph,
-                source,
-            }),
+            _ => runs.push(Span { from, to, of }),
         }
     }
     // Joined before the short ones go: a road matched at every other point is many short runs
-    // of one limit, and is one long stretch.
+    // of one thing, and is one long stretch.
     let mut joined = Vec::new();
     for run in runs {
-        push_joined(&mut joined, run);
+        push_joined(&mut joined, run, rejoin);
     }
-    let mut stretches = Vec::new();
+    let mut spans = Vec::new();
     for run in joined {
-        if run.to.get() - run.from.get() >= MIN_STRETCH_M {
-            push_joined(&mut stretches, run);
+        if run.to.get() - run.from.get() >= shortest {
+            push_joined(&mut spans, run, rejoin);
         }
     }
-    stretches.truncate(MAX_STRETCHES);
-    stretches
+    spans
+}
+
+/// The stretches of the limits found at the points `along` the line.
+fn stretches_of(points: impl Iterator<Item = (f64, Option<Limit>)>, end: f64) -> Vec<LimitStretch> {
+    spans_of(points, end, MIN_STRETCH_M, MERGE_GAP_M)
+        .into_iter()
+        .take(MAX_STRETCHES)
+        .map(|span| LimitStretch {
+            from: span.from,
+            to: span.to,
+            kph: span.of.0,
+            source: span.of.1,
+        })
+        .collect()
 }
 
 /// Reads the answer to [`road_limits_request`] for the same line.
@@ -206,18 +240,38 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         return Err(RouteError::TooComplex { limit: MAX_EDGES });
     }
     let admins = list("admins").map_or(&[][..], Vec::as_slice);
-    let edges: Vec<Option<Limit>> = edges.iter().map(|edge| limit_of(edge, admins)).collect();
+    // A service that tells no surface at all was not heard on them: no rough stretch found
+    // there is not a road known to be smooth, and the route is asked about again.
+    let told_surface = |edge: &Value| edge.get("surface").is_some_and(Value::is_string);
+    let surfaces_known = edges.is_empty() || edges.iter().any(told_surface);
+    let edges: Vec<Edge> = edges
+        .iter()
+        .map(|edge| Edge {
+            limit: limit_of(edge, admins),
+            surface: surface_of(edge),
+        })
+        .collect();
     let matched = list("matched_points").ok_or(RouteError::UnknownFormat)?;
     let along = samples(line);
     if matched.len() != along.len() {
         return Err(RouteError::UnknownFormat);
     }
-    let points = along
+    let points: Vec<(f64, Option<Edge>)> = along
         .into_iter()
         .zip(matched)
-        .map(|(along, point)| (along, limit_at(point, &edges)));
+        .map(|(along, point)| (along, edge_at(point, &edges)))
+        .collect();
+    let end = line.length().get().min(MAX_CHECK_M);
+    let limits = points
+        .iter()
+        .map(|&(along, edge)| (along, edge.and_then(|edge| edge.limit)));
+    let surfaces = points
+        .iter()
+        .map(|&(along, edge)| (along, edge.and_then(|edge| edge.surface)));
     Ok(RoadLimits {
-        stretches: stretches_of(points, line.length().get().min(MAX_CHECK_M)),
+        stretches: stretches_of(limits, end),
+        rough: rough_stretches(surfaces, end),
+        surfaces_known,
         length: line.length(),
     })
 }
@@ -240,11 +294,39 @@ fn kept_stretch(row: &str) -> Option<LimitStretch> {
     })
 }
 
+/// Whether a kept stretch comes after the one before and ends on the line.
+fn in_order(from: Meters, to: Meters, previous_end: Option<Meters>, length: f64) -> bool {
+    from.get() >= previous_end.map_or(0.0, Meters::get)
+        && to.get() > from.get()
+        && to.get() <= length + SAME_LENGTH_M
+}
+
 impl RoadLimits {
     /// In route order.
     #[must_use]
     pub fn stretches(&self) -> &[LimitStretch] {
         &self.stretches
+    }
+
+    /// The rough stretches, in route order.
+    #[must_use]
+    pub fn rough(&self) -> &[RoughStretch] {
+        &self.rough
+    }
+
+    /// The first rough stretch that starts past a distance along the line.
+    #[must_use]
+    pub fn next_rough(&self, along: Meters) -> Option<RoughStretch> {
+        let after = self
+            .rough
+            .partition_point(|stretch| stretch.from.get() <= along.get());
+        self.rough.get(after).copied()
+    }
+
+    /// False for limits kept by a version that did not ask about surfaces.
+    #[must_use]
+    pub const fn surfaces_known(&self) -> bool {
+        self.surfaces_known
     }
 
     /// The stretch at a distance along the line. Estimates are left out unless asked for.
@@ -263,7 +345,12 @@ impl RoadLimits {
     /// A short text to keep with the route, read again by [`Self::from_bytes`].
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut text = format!("{KEPT_FORM},{:.0}\n", self.length.get());
+        let form = if self.surfaces_known {
+            KEPT_FORM
+        } else {
+            LIMITS_ONLY_FORM
+        };
+        let mut text = format!("{form},{:.0}\n", self.length.get());
         for stretch in &self.stretches {
             let source = match stretch.source {
                 SpeedLimitSource::Signed => 's',
@@ -278,6 +365,15 @@ impl RoadLimits {
                 stretch.kph
             );
         }
+        for stretch in &self.rough {
+            let _ = writeln!(
+                text,
+                "{:.0},{:.0},{}",
+                stretch.from.get(),
+                stretch.to.get(),
+                kept_letter(stretch.kind)
+            );
+        }
         text.into_bytes()
     }
 
@@ -290,27 +386,42 @@ impl RoadLimits {
         check_size(bytes)?;
         let text = std::str::from_utf8(bytes).map_err(|_| RouteError::UnknownFormat)?;
         let mut rows = text.lines();
-        let length = rows
+        let (form, length) = rows
             .next()
-            .and_then(|header| header.strip_prefix(KEPT_FORM)?.strip_prefix(','))
-            .and_then(|length| length.parse::<f64>().ok())
+            .and_then(|header| header.split_once(','))
+            .ok_or(RouteError::UnknownFormat)?;
+        let surfaces_known = match form {
+            KEPT_FORM => true,
+            LIMITS_ONLY_FORM => false,
+            _ => return Err(RouteError::UnknownFormat),
+        };
+        let length = length
+            .parse::<f64>()
+            .ok()
             .filter(|length| (length - line.length().get()).abs() <= SAME_LENGTH_M)
             .ok_or(RouteError::UnknownFormat)?;
         let mut stretches: Vec<LimitStretch> = Vec::new();
+        let mut rough: Vec<RoughStretch> = Vec::new();
         for row in rows {
-            let previous_end = stretches.last().map_or(0.0, |last| last.to.get());
+            if let Some(next) = kept_rough(row).filter(|_| surfaces_known) {
+                let previous = rough.last().map(|last| last.to);
+                if rough.len() >= MAX_ROUGH || !in_order(next.from, next.to, previous, length) {
+                    return Err(RouteError::UnknownFormat);
+                }
+                rough.push(next);
+                continue;
+            }
+            let previous = stretches.last().map(|last| last.to);
             let stretch = kept_stretch(row)
                 .filter(|_| stretches.len() < MAX_STRETCHES)
-                .filter(|stretch| {
-                    stretch.from.get() >= previous_end
-                        && stretch.to.get() > stretch.from.get()
-                        && stretch.to.get() <= length + SAME_LENGTH_M
-                })
+                .filter(|next| in_order(next.from, next.to, previous, length))
                 .ok_or(RouteError::UnknownFormat)?;
             stretches.push(stretch);
         }
         Ok(Self {
             stretches,
+            rough,
+            surfaces_known,
             length: line.length(),
         })
     }
@@ -319,6 +430,7 @@ impl RoadLimits {
 #[cfg(test)]
 mod tests {
     use dw_geo::LatLng;
+    use serde_json::json;
 
     use super::*;
 
@@ -486,6 +598,125 @@ mod tests {
         }
     }
 
+    const DIRT: &str = r#"{"surface":"dirt","use":"road"}"#;
+    const COBBLES: &str = r#"{"surface":"paved_rough","use":"road"}"#;
+    const SMOOTH: &str = r#"{"surface":"paved_smooth","use":"road"}"#;
+
+    fn rough(limits: &RoadLimits) -> Vec<(f64, f64, SurfaceKind)> {
+        limits
+            .rough()
+            .iter()
+            .map(|s| (s.from.get(), s.to.get(), s.kind))
+            .collect()
+    }
+
+    #[test]
+    fn each_rough_surface_is_of_its_kind_and_the_others_are_none() {
+        let line = east(0.005);
+        let of = |surface: &str| {
+            let edge = format!(r#"{{"surface":"{surface}"}}"#);
+            rough(&read(&line, &[&edge], |_| Some(0)))
+        };
+        let end = line.length().get();
+
+        for surface in ["compacted", "dirt", "gravel", "path"] {
+            assert_eq!(of(surface), [(0.0, end, SurfaceKind::Unpaved)], "{surface}");
+        }
+        assert_eq!(of("paved_rough"), [(0.0, end, SurfaceKind::RoughPaving)]);
+        for surface in ["paved_smooth", "paved", "impassable", "new"] {
+            assert_eq!(of(surface), [], "{surface}");
+        }
+        assert_eq!(rough(&read(&line, &[SIGNED], |_| Some(0))), []);
+    }
+
+    #[test]
+    fn rough_stretches_of_a_kind_are_joined_over_a_short_gap_and_short_ones_dropped() {
+        let line = east(0.01);
+        // A point every 20 m: 80 m of paved road in the dirt, then cobbles for 60 m.
+        let limits = read(&line, &[DIRT, SMOOTH, COBBLES], |index| {
+            Some(match index {
+                0..=14 | 19..=29 => 0,
+                40..=42 => 2,
+                _ => 1,
+            })
+        });
+
+        assert_eq!(rough(&limits), [(0.0, 590.0, SurfaceKind::Unpaved)]);
+    }
+
+    #[test]
+    fn short_runs_of_dirt_either_side_of_a_bridge_are_one_stretch() {
+        let line = east(0.01);
+        // A point every 20 m: 90 m of dirt, 60 m of paved bridge, 90 m of dirt.
+        let limits = read(&line, &[DIRT, SMOOTH], |index| {
+            Some(match index {
+                0..=4 | 8..=12 => 0,
+                _ => 1,
+            })
+        });
+
+        assert_eq!(rough(&limits), [(0.0, 250.0, SurfaceKind::Unpaved)]);
+    }
+
+    #[test]
+    fn an_answer_that_tells_no_surface_at_all_leaves_them_unknown() {
+        let line = east(0.01);
+
+        assert!(!read(&line, &[SIGNED], |_| Some(0)).surfaces_known());
+        assert!(read(&line, &[SIGNED, SMOOTH], |_| Some(0)).surfaces_known());
+    }
+
+    #[test]
+    fn the_next_rough_stretch_is_the_one_not_yet_entered() {
+        let line = east(0.005);
+        let limits = read(&line, &[SMOOTH, COBBLES], |index| {
+            Some(usize::from(index >= 10))
+        });
+
+        let next = limits.next_rough(Meters::new(100.0)).unwrap();
+
+        assert_eq!(next.kind, SurfaceKind::RoughPaving);
+        assert_eq!(limits.next_rough(next.from), None);
+    }
+
+    #[test]
+    fn rough_stretches_are_kept_and_the_older_form_still_reads() {
+        let line = east(0.005);
+        let limits = read(&line, &[SIGNED, DIRT], |index| {
+            Some(usize::from(index >= 10))
+        });
+        let kept = limits.to_bytes();
+
+        let back = RoadLimits::from_bytes(&kept, &line).unwrap();
+        let old = RoadLimits::from_bytes(b"dwlimits1,556\n0,100,60,s\n", &line).unwrap();
+
+        assert!(back.surfaces_known());
+        // The kept form holds whole meters.
+        let whole: Vec<_> = rough(&limits)
+            .into_iter()
+            .map(|(from, to, kind)| (from.round(), to.round(), kind))
+            .collect();
+        assert_eq!(rough(&back), whole);
+        assert_eq!(back.to_bytes(), kept);
+        assert!(!old.surfaces_known());
+        assert_eq!(old.at(Meters::new(50.0), true).map(|s| s.kph), Some(60));
+        assert_eq!(old.rough(), []);
+        assert_eq!(old.to_bytes(), b"dwlimits1,556\n0,100,60,s\n");
+        for damaged in [
+            "dwlimits3,556\n",
+            "dwlimits1,556\n0,100,u",
+            "dwlimits2,556\n0,100,z",
+            "dwlimits2,556\n0,100,u,1",
+            "dwlimits2,556\n0,200,u\n100,300,r",
+            "dwlimits2,556\n0,9000,u",
+        ] {
+            assert!(
+                RoadLimits::from_bytes(damaged.as_bytes(), &line).is_err(),
+                "{damaged}"
+            );
+        }
+    }
+
     #[test]
     fn what_is_not_an_answer_for_the_line_is_refused() {
         let line = east(0.002);
@@ -514,5 +745,26 @@ mod tests {
         let asked = body["filters"]["attributes"].as_array().unwrap();
         assert!(asked.iter().any(|name| name == "admin.country_code"));
         assert!(asked.iter().any(|name| name == "node.admin_index"));
+    }
+
+    #[test]
+    fn the_surface_is_asked_for_in_the_same_request() {
+        let body: Value = serde_json::from_str(&road_limits_request(&east(0.001))).unwrap();
+
+        assert_eq!(
+            body["filters"]["attributes"],
+            json!([
+                "edge.speed_limit",
+                "edge.road_class",
+                "edge.density",
+                "edge.use",
+                "edge.surface",
+                "node.admin_index",
+                "admin.country_code",
+                "matched.type",
+                "matched.edge_index",
+                "matched.distance_from_trace_point"
+            ])
+        );
     }
 }

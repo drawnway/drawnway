@@ -67,6 +67,9 @@ fn model(locale: Locale) -> Model {
         camera_alerts: true,
         red_light_alerts: true,
         zone_alerts: true,
+        bump_alerts: true,
+        crossing_alerts: true,
+        rough_alerts: true,
         road_limit: RoadLimitShown::default(),
     })
     .unwrap()
@@ -2069,6 +2072,273 @@ fn a_zone_of_the_route_left_behind_is_not_told_on_the_new_one() {
 
     assert!(drive.model.drive_view().unwrap().zone.is_none());
     assert!(!drive.events.contains(&Event::ZoneEntered));
+}
+
+/// Speed bumps and level crossings on the first leg, this many meters along it.
+fn hazards(bumps: &[f64], crossings: &[f64]) -> Arc<dw_route::RoadPoints> {
+    Arc::new(dw_route::RoadPoints {
+        bumps: bumps.iter().map(|&at| east(at)).collect(),
+        crossings: crossings.iter().map(|&at| east(at)).collect(),
+        ..dw_route::RoadPoints::default()
+    })
+}
+
+fn hazards_told(drive: &Drive) -> usize {
+    let told = drive.events.iter();
+    told.filter(|&&event| event == Event::HazardAhead).count()
+}
+
+#[test]
+fn a_bump_and_a_crossing_are_each_told_once_before_them() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 400.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    let at = drive.along(&path, 400.0, 450.0, at);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, crate::HazardKind::SpeedBump);
+    assert!((ahead.distance.get() - 50.0).abs() < 15.0);
+    let at = drive.along(&path, 450.0, 1_100.0, at);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, crate::HazardKind::LevelCrossing);
+    assert!((ahead.distance.get() - 100.0).abs() < 15.0);
+    drive.along(&path, 1_100.0, 1_500.0, at);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&drive), 2);
+    assert_eq!(drive.spoken, ["Speed bump ahead", "Level crossing ahead"]);
+}
+
+#[test]
+fn a_run_of_bumps_is_spoken_once_and_each_is_still_shown() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    let points = hazards(&[500.0, 560.0, 700.0, 1_100.0], &[]);
+    drive.send(Input::SetRoadPoints(points), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 540.0, 1_000);
+    let next = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert!((next.distance.get() - 20.0).abs() < 15.0);
+    drive.along(&path, 540.0, 1_500.0, at);
+    assert_eq!(hazards_told(&drive), 4);
+    // The fourth is far enough after the third to be a run of its own.
+    assert_eq!(drive.spoken, ["Speed bump ahead", "Speed bump ahead"]);
+}
+
+#[test]
+fn each_hazard_has_a_switch_of_its_own() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    let off = Input::SetHazardAlerts(crate::HazardKind::SpeedBump, false);
+    drive.send(off, 0);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), 0);
+    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 1_500.0, 1_000);
+    assert_eq!(hazards_told(&drive), 1);
+    assert_eq!(drive.spoken, ["Level crossing ahead"]);
+
+    let mut none = started(Verbosity::AlertsOnly);
+    let off = Input::SetHazardAlerts(crate::HazardKind::LevelCrossing, false);
+    none.send(off, 0);
+    none.send(Input::SetRoadPoints(hazards(&[], &[500.0])), 0);
+    none.along(&line(&[(2_000.0, 0.0)]), 0.0, 450.0, 1_000);
+    assert!(none.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&none), 0);
+    assert_eq!(none.spoken, Vec::<String>::new());
+}
+
+#[test]
+fn a_bump_of_the_route_left_behind_is_not_told_on_the_new_one() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 300.0, 1_000);
+
+    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.along(&path, 300.0, 480.0, now + 1_000);
+
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&drive), 0);
+}
+
+fn bump_alerts(path: Polyline, bumps: &[f64]) -> crate::alerts::RoadAlerts {
+    crate::alerts::RoadAlerts::on_route(&Route::bare(path), &hazards(bumps, &[]))
+}
+
+fn bump_at(alerts: &mut crate::alerts::RoadAlerts, along: f64) -> Option<bool> {
+    let speed = Kph::from_meters_per_second(SPEED_MPS);
+    let [_, bump] = alerts.advance_hazards(Meters::new(along), speed, |_| true);
+    bump.map(|bump| bump.spoken)
+}
+
+#[test]
+fn a_bump_passed_twice_on_the_way_out_and_back_is_told_twice() {
+    // 1 km east, around a block 200 m north, and back west along the same street.
+    let path = line(&[
+        (1_000.0, 0.0),
+        (0.0, 200.0),
+        (200.0, 0.0),
+        (0.0, -200.0),
+        (-1_200.0, 0.0),
+    ]);
+    let mut alerts = bump_alerts(path, &[500.0]);
+
+    assert_eq!(bump_at(&mut alerts, 450.0), Some(true));
+    assert_eq!(bump_at(&mut alerts, 1_000.0), None);
+    // The second pass is 700 m after the corner at 1.6 km.
+    assert_eq!(bump_at(&mut alerts, 2_250.0), Some(true));
+}
+
+#[test]
+fn a_bump_just_crossed_when_the_trip_starts_is_not_told_as_ahead() {
+    let mut alerts = bump_alerts(line(&[(2_000.0, 0.0)]), &[500.0, 900.0]);
+
+    assert_eq!(bump_at(&mut alerts, 512.0), None);
+    assert_eq!(bump_at(&mut alerts, 850.0), Some(true));
+}
+
+#[test]
+fn a_bump_whose_sentence_lost_its_turn_leaves_the_run_to_the_next_one() {
+    let mut alerts = bump_alerts(line(&[(2_000.0, 0.0)]), &[500.0, 560.0, 620.0]);
+    assert_eq!(bump_at(&mut alerts, 450.0), Some(true));
+    assert_eq!(bump_at(&mut alerts, 530.0), Some(false));
+
+    alerts.bump_unsaid();
+
+    assert_eq!(bump_at(&mut alerts, 590.0), Some(true));
+}
+
+#[test]
+fn the_same_points_handed_over_again_are_not_told_twice() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 450.0, 1_000);
+    assert_eq!(hazards_told(&drive), 1);
+
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), now);
+    drive.along(&path, 460.0, 1_500.0, now + 1_000);
+
+    assert_eq!(hazards_told(&drive), 2);
+    assert_eq!(drive.spoken, ["Speed bump ahead", "Level crossing ahead"]);
+}
+
+#[test]
+fn bumps_a_few_meters_apart_are_each_told() {
+    let mut alerts = bump_alerts(line(&[(2_000.0, 0.0)]), &[500.0, 515.0]);
+
+    assert_eq!(bump_at(&mut alerts, 450.0), Some(true));
+    assert_eq!(bump_at(&mut alerts, 500.0), None);
+    assert_eq!(bump_at(&mut alerts, 510.0), Some(false));
+}
+
+#[test]
+fn a_camera_beyond_the_side_of_the_road_is_not_of_the_route() {
+    let route = Route::bare(line(&[(2_000.0, 0.0)]));
+    let degree = 111_195.0;
+    let points = dw_route::RoadPoints {
+        cameras: vec![dw_route::Camera {
+            position: LatLng::new(34.0 / degree, 1_000.0 / degree).unwrap(),
+            limit_kph: None,
+        }],
+        countries: vec!["BR".to_owned()],
+        ..dw_route::RoadPoints::default()
+    };
+    let mut alerts = crate::alerts::RoadAlerts::on_route(&route, &points);
+
+    let speed = Kph::from_meters_per_second(SPEED_MPS);
+    assert_eq!(alerts.advance(Meters::new(900.0), speed), [None, None]);
+}
+
+#[test]
+fn a_point_new_to_the_list_before_the_one_told_of_is_still_told_and_that_one_is_not_again() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 1_060.0, 1_000);
+    assert_eq!(hazards_told(&drive), 1);
+
+    drive.send(Input::SetRoadPoints(hazards(&[], &[1_100.0, 1_200.0])), now);
+    drive.along(&path, 1_070.0, 1_500.0, now + 1_000);
+
+    assert_eq!(hazards_told(&drive), 2);
+}
+
+#[test]
+fn a_hazard_ahead_is_told_when_its_switch_is_turned_on_before_it() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(
+        Input::SetHazardAlerts(crate::HazardKind::LevelCrossing, false),
+        0,
+    );
+    drive.send(Input::SetRoadPoints(hazards(&[], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 1_100.0, 1_000);
+    assert_eq!(hazards_told(&drive), 0);
+
+    drive.send(
+        Input::SetHazardAlerts(crate::HazardKind::LevelCrossing, true),
+        now,
+    );
+    drive.along(&path, 1_110.0, 1_150.0, now + 1_000);
+
+    assert_eq!(hazards_told(&drive), 1);
+    assert_eq!(drive.spoken, ["Level crossing ahead"]);
+}
+
+/// Cobbles from 600 m to 900 m and dirt from 1.2 km to 1.6 km.
+fn rough_on(route: &Route) -> Arc<dw_route::RoadLimits> {
+    let kept = format!(
+        "dwlimits2,{:.0}\n600,900,r\n1200,1600,u\n",
+        route.line().length().get()
+    );
+    Arc::new(dw_route::RoadLimits::from_bytes(kept.as_bytes(), route.line()).unwrap())
+}
+
+#[test]
+fn a_rough_stretch_is_told_once_before_it_starts() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadLimits(rough_on(&route)), 0);
+    let at = drive.along(route.line(), 0.0, 400.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    let at = drive.along(route.line(), 400.0, 500.0, at);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, crate::HazardKind::RoughPaving);
+    assert!((ahead.distance.get() - 100.0).abs() < 15.0);
+    // The same limits handed over again, as when a trip starts, say nothing anew.
+    drive.send(Input::SetRoadLimits(rough_on(&route)), at);
+    let at = drive.along(route.line(), 500.0, 700.0, at);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    drive.along(route.line(), 700.0, 1_500.0, at);
+
+    assert_eq!(hazards_told(&drive), 2);
+    assert_eq!(drive.spoken, ["Rough paving ahead", "Unpaved road ahead"]);
+}
+
+#[test]
+fn rough_surface_warnings_have_one_switch() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    let off = Input::SetHazardAlerts(crate::HazardKind::Unpaved, false);
+    drive.send(off, 0);
+    drive.send(Input::SetRoadLimits(rough_on(&route)), 0);
+
+    drive.along(route.line(), 0.0, 1_500.0, 1_000);
+
+    assert_eq!(hazards_told(&drive), 0);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+}
+
+#[test]
+fn a_rough_stretch_of_the_route_left_behind_is_not_told_on_the_new_one() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadLimits(rough_on(&route())), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 300.0, 1_000);
+
+    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.along(&path, 300.0, 580.0, now + 1_000);
+
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&drive), 0);
 }
 
 #[test]

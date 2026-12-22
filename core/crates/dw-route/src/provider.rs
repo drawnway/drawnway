@@ -32,6 +32,9 @@ const MAX_QUERY_POINTS: usize = 300;
 const QUERY_REACH_M: f64 = 35.0;
 /// The first try at how far the line asked with may stray from the route.
 const QUERY_TOLERANCE_M: f64 = 10.0;
+/// A bump or a crossing is a point of the road itself, not a post beside it: one farther than
+/// this from the line is likely on a side street, and is neither drawn nor told of.
+pub const HAZARD_REACH_M: f64 = 15.0;
 /// More cameras or signals than this along one route is not an answer to keep whole.
 const MAX_ROAD_POINTS: usize = 5_000;
 /// A speed limit above this is not one of a road.
@@ -66,6 +69,10 @@ pub struct RoadPoints {
     pub zone_ends: Vec<ZoneGate>,
     /// Traffic lights.
     pub signals: Vec<LatLng>,
+    /// Speed bumps, and any other raised traffic calming.
+    pub bumps: Vec<LatLng>,
+    /// Level crossings of a railway or a tram line.
+    pub crossings: Vec<LatLng>,
     /// The countries the route starts and ends in, as two-letter codes in capitals. What may
     /// be said about a camera depends on the law there.
     pub countries: Vec<String>,
@@ -356,9 +363,16 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
             let Ok(position) = LatLng::new(lat, lng) else {
                 continue;
             };
-            if !near.contains(&cell(lat, lng))
-                || line.project(position).lateral.get() > QUERY_REACH_M
-            {
+            // The cheap questions first: the search of the line is the cost of a row.
+            if !found.has_room(kind) || !near.contains(&cell(lat, lng)) {
+                continue;
+            }
+            let reach = if matches!(kind, Some("b" | "x")) {
+                HAZARD_REACH_M
+            } else {
+                QUERY_REACH_M
+            };
+            if line.project(position).lateral.get() > reach {
                 continue;
             }
             let limit = fields.next().and_then(limit_kph);
@@ -435,6 +449,21 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
 impl RoadPoints {
     /// Keeps a row of a roadside file. False for one that names no camera, whose country
     /// then says nothing.
+    /// Whether a row of this kind would be kept. False for a kind not known.
+    fn has_room(&self, kind: Option<&str>) -> bool {
+        let held = match kind {
+            Some("c") => self.cameras.len(),
+            Some("s") => self.signals.len(),
+            Some("r") => self.red_lights.len(),
+            Some("b") => self.bumps.len(),
+            Some("x") => self.crossings.len(),
+            Some("a") => self.zone_starts.len(),
+            Some("z") => self.zone_ends.len(),
+            _ => return false,
+        };
+        held < MAX_ROAD_POINTS
+    }
+
     fn keep_row(
         &mut self,
         kind: Option<&str>,
@@ -457,6 +486,15 @@ impl RoadPoints {
             Some("r") if self.red_lights.len() < MAX_ROAD_POINTS => {
                 self.red_lights.push(position);
                 true
+            }
+            // Neither says anything of the law on cameras, so their country is not kept.
+            Some("b") if self.bumps.len() < MAX_ROAD_POINTS => {
+                self.bumps.push(position);
+                false
+            }
+            Some("x") if self.crossings.len() < MAX_ROAD_POINTS => {
+                self.crossings.push(position);
+                false
             }
             Some(end @ ("a" | "z")) => {
                 let gates = if end == "a" {
@@ -719,12 +757,25 @@ mod tests {
     }
 
     #[test]
+    fn bumps_and_crossings_are_read_from_a_tile() {
+        let tile = b"b,-23.56000,-46.65778,,br\n\
+            x,-23.55903,-46.65909,30,DE\n\
+            b,-23.50000,-46.65909,,br\n";
+        let found = road_points_in_tiles(&[tile.as_slice()], &avenue()).unwrap();
+        assert_eq!(found.bumps.len(), 1);
+        assert_eq!(found.crossings.len(), 1);
+        assert_eq!(found.cameras, []);
+        // Only a camera makes the law of a country matter.
+        assert_eq!(found.countries, Vec::<String>::new());
+    }
+
+    #[test]
     fn only_what_stands_beside_the_route_is_kept_from_a_tile() {
         let tile = b"c,-23.56000,-46.65778,50,br\n\
             c,-23.56000,-46.60000,60,DE\n\
             s,-23.55903,-46.65909,,\n\
             s,-23.50000,-46.65909,,\n\
-            x,-23.56000,-46.65778,,\n\
+            q,-23.56000,-46.65778,,\n\
             not a point\n\
             c,91,0,50,BR\n";
         let found = road_points_in_tiles(&[tile.as_slice()], &avenue()).unwrap();

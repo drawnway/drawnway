@@ -236,15 +236,42 @@ pub struct VehicleSize {
     pub weight_t: f64,
 }
 
+/// What the driver rides, which decides the roads a road route may take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum VehicleKind {
+    Car,
+    Motorcycle,
+    Scooter,
+}
+
 /// The choices of the driver for a road route.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct RouteOptions {
     pub style: RouteStyle,
     pub avoid_highways: bool,
     pub avoid_tolls: bool,
+    /// A motorcycle or a scooter is asked for as such, and `vehicle` is then not used.
+    pub vehicle_kind: VehicleKind,
     /// Set for a large vehicle. A size out of range is left out, as if there were none.
     #[uniffi(default = None)]
     pub vehicle: Option<VehicleSize>,
+}
+
+impl From<VehicleKind> for dw_route::VehicleKind {
+    fn from(kind: VehicleKind) -> Self {
+        match kind {
+            VehicleKind::Car => Self::Car,
+            VehicleKind::Motorcycle => Self::Motorcycle,
+            VehicleKind::Scooter => Self::Scooter,
+        }
+    }
+}
+
+impl VehicleSize {
+    /// `None` for a size out of range.
+    fn checked(self) -> Option<dw_route::VehicleSize> {
+        dw_route::VehicleSize::new(self.height_m, self.width_m, self.length_m, self.weight_t)
+    }
 }
 
 impl From<RouteOptions> for dw_route::RouteOptions {
@@ -259,14 +286,8 @@ impl From<RouteOptions> for dw_route::RouteOptions {
             style,
             avoid_highways: options.avoid_highways,
             avoid_tolls: options.avoid_tolls,
-            vehicle: options.vehicle.and_then(|size| {
-                dw_route::VehicleSize::new(
-                    size.height_m,
-                    size.width_m,
-                    size.length_m,
-                    size.weight_t,
-                )
-            }),
+            vehicle_kind: options.vehicle_kind.into(),
+            vehicle: options.vehicle.and_then(VehicleSize::checked),
         }
     }
 }
@@ -424,6 +445,10 @@ pub struct DriveState {
     /// The speed limit of the road here. None off the route and where nothing is known.
     #[uniffi(default = None)]
     pub road_limit: Option<RoadLimit>,
+    /// The speed bump or level crossing the driver was told of, until it is behind them, or
+    /// the rough stretch, until it starts.
+    #[uniffi(default = None)]
+    pub hazard: Option<HazardAhead>,
 }
 
 /// The speed limit of the road the vehicle is on.
@@ -469,6 +494,23 @@ pub struct CameraAhead {
     pub limit_kph: Option<u16>,
 }
 
+/// A thing on the road itself to slow down for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HazardKind {
+    SpeedBump,
+    LevelCrossing,
+    Unpaved,
+    RoughPaving,
+}
+
+/// A bump, crossing or rough stretch coming up on the route.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct HazardAhead {
+    pub kind: HazardKind,
+    /// How far it is, in meters.
+    pub distance_m: f64,
+}
+
 /// One file of the roadside data, by its column and row among the map tiles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct RoadTile {
@@ -487,6 +529,12 @@ pub struct RoadMarks {
     pub zones: Vec<Point>,
     /// Traffic lights.
     pub signals: Vec<Point>,
+    /// Speed bumps.
+    #[uniffi(default = [])]
+    pub bumps: Vec<Point>,
+    /// Level crossings of a railway or a tram line.
+    #[uniffi(default = [])]
+    pub crossings: Vec<Point>,
 }
 
 /// Something that happened once.
@@ -508,6 +556,8 @@ pub enum CoreEvent {
     SpeedOk,
     /// A speed camera, or a stretch where speed is checked, is coming up.
     CameraAhead,
+    /// A speed bump, a level crossing or a rough surface is coming up.
+    HazardAhead,
     /// An average speed zone starts here.
     ZoneEntered,
     /// The average speed zone the driver was in is behind them.
@@ -812,6 +862,9 @@ impl Core {
             camera_alerts: true,
             red_light_alerts: true,
             zone_alerts: true,
+            bump_alerts: true,
+            crossing_alerts: true,
+            rough_alerts: true,
             road_limit: RoadLimitShown::default(),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
@@ -928,6 +981,8 @@ impl Core {
                 red_lights: Vec::new(),
                 zones: Vec::new(),
                 signals: Vec::new(),
+                bumps: Vec::new(),
+                crossings: Vec::new(),
             });
         };
         let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
@@ -948,6 +1003,25 @@ impl Core {
     /// Whether the driver is told of average speed zones.
     pub fn set_zone_alerts(&self, on: bool, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::SetZoneAlerts(on), now_ms)
+    }
+
+    /// Whether the driver is told of speed bumps.
+    pub fn set_bump_alerts(&self, on: bool, now_ms: u64) -> Update {
+        let input = Input::SetHazardAlerts(dw_app::HazardKind::SpeedBump, on);
+        advance(&mut self.lock(), input, now_ms)
+    }
+
+    /// Whether the driver is told of level crossings.
+    pub fn set_crossing_alerts(&self, on: bool, now_ms: u64) -> Update {
+        let input = Input::SetHazardAlerts(dw_app::HazardKind::LevelCrossing, on);
+        advance(&mut self.lock(), input, now_ms)
+    }
+
+    /// Whether the driver is told of rough surfaces: unpaved roads and cobbles.
+    pub fn set_rough_alerts(&self, on: bool, now_ms: u64) -> Update {
+        // Either kind turns the one switch.
+        let input = Input::SetHazardAlerts(dw_app::HazardKind::Unpaved, on);
+        advance(&mut self.lock(), input, now_ms)
     }
 
     /// Starts a trip straight to a place no road is known to reach. It begins where the
@@ -1147,6 +1221,15 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: camera.distance.map(Meters::get),
             limit_kph: camera.limit_kph,
         }),
+        hazard: view.hazard.map(|hazard| HazardAhead {
+            kind: match hazard.kind {
+                dw_app::HazardKind::SpeedBump => HazardKind::SpeedBump,
+                dw_app::HazardKind::LevelCrossing => HazardKind::LevelCrossing,
+                dw_app::HazardKind::Unpaved => HazardKind::Unpaved,
+                dw_app::HazardKind::RoughPaving => HazardKind::RoughPaving,
+            },
+            distance_m: hazard.distance.get(),
+        }),
         ahead: view.ahead.map(|ahead| AheadPoint {
             position: ahead.position.into(),
             bearing_deg: ahead.bearing.degrees(),
@@ -1217,6 +1300,7 @@ impl From<Event> for CoreEvent {
             Event::BreakTaken => Self::BreakTaken,
             Event::SpeedOk => Self::SpeedOk,
             Event::CameraAhead => Self::CameraAhead,
+            Event::HazardAhead => Self::HazardAhead,
             Event::ZoneEntered => Self::ZoneEntered,
             Event::ZoneLeft => Self::ZoneLeft,
         }
@@ -1267,6 +1351,8 @@ impl Core {
                 Vec::new()
             },
             signals: points.signals.iter().copied().map(point).collect(),
+            bumps: points.bumps.iter().copied().map(point).collect(),
+            crossings: points.crossings.iter().copied().map(point).collect(),
         };
         let mut state = self.lock();
         state.beside = Some(Arc::clone(&points));
@@ -1296,6 +1382,7 @@ mod tests {
             style: RouteStyle::Shortest,
             avoid_highways: false,
             avoid_tolls: false,
+            vehicle_kind: VehicleKind::Car,
             vehicle: None,
         };
 

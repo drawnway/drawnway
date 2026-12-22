@@ -371,17 +371,24 @@
     <string name="error_no_road">No road leads from here to this place</string>
     <string name="error_road_service">The search and route service did not answer. Try again in a minute</string>
     <string name="camera_alerts">Warn of speed cameras</string>
-    <string name="road_marks">Show cameras and traffic lights on the map</string>
+    <string name="road_marks">Show cameras, traffic lights, bumps and crossings on the map</string>
     <string name="camera_ahead">Speed camera</string>
     <string name="camera_zone">Speed check zone</string>
     <string name="red_light_alerts">Warn of red light cameras</string>
     <string name="zone_alerts">Warn of average speed zones</string>
+    <string name="bump_alerts">Warn of speed bumps</string>
+    <string name="crossing_alerts">Warn of level crossings</string>
+    <string name="rough_alerts">Warn of rough surface</string>
     <string name="red_light_ahead">Red light camera</string>
+    <string name="bump_ahead">Speed bump</string>
+    <string name="crossing_ahead">Level crossing</string>
+    <string name="unpaved_ahead">Unpaved road</string>
+    <string name="rough_paving_ahead">Rough paving</string>
     <string name="zone_title">Average speed zone</string>
     <string name="zone_average">Average %1$s</string>
     <string name="zone_over">over the limit</string>
-    <string name="privacy_roadside">With cameras and traffic lights on, opening a route sends its line once to the Private.coffee Overpass service, which runs on OpenStreetMap data. The answer is kept on this device with the route. Speed cameras are not announced where the law forbids it.</string>
-    <string name="privacy_limits">With the speed limit of the road on, opening a route sends its line once to the routing service to read the limits. They are kept on this device with the route.</string>
+    <string name="privacy_roadside">With cameras and traffic lights on, opening a route sends its line once to the Private.coffee Overpass service, which runs on OpenStreetMap data. The answer is kept on this device with the route. Speed bumps and level crossings come only from the map files published for the app, in the countries they cover. Speed cameras are not announced where the law forbids it.</string>
+    <string name="privacy_limits">With the speed limit of the road or the rough surface warning on, opening a route sends its line once to the routing service to read the limits and the surface of the roads. They are kept on this device with the route.</string>
     <string name="tracker_title">Locate my vehicle</string>
     <string name="tracker_address_hint" translatable="false">https://</string>
     <string name="tracker_address">Traccar server address</string>
@@ -418,6 +425,8 @@
     <string name="plate_label">Licence plate</string>
     <string name="plate_warnings">Warn of plate restrictions</string>
     <string name="plate_forget">Forget plate</string>
+    <string name="ridden_vehicle">Routes for</string>
+    <string name="ridden_car">Car</string>
     <string name="large_vehicle">Large vehicle</string>
     <string name="large_vehicle_on">Route for a large vehicle</string>
     <string name="large_vehicle_height">Height (%1$s)</string>
@@ -435,6 +444,10 @@
     <string name="notice_arrival">Arrival %1$s · %2$s</string>
     <string name="notice_camera">Speed camera in %1$s</string>
     <string name="notice_red_light">Red light camera in %1$s</string>
+    <string name="notice_bump">Speed bump in %1$s</string>
+    <string name="notice_crossing">Level crossing in %1$s</string>
+    <string name="notice_unpaved">Unpaved road in %1$s</string>
+    <string name="notice_rough_paving">Rough paving in %1$s</string>
     <string name="notice_waiting">Guidance starts with the first position</string>
     <string name="notice_paused">Tap Continue to resume</string>
     <string name="notice_off_route">Go back to the route</string>

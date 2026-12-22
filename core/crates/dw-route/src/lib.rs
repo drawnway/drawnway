@@ -21,6 +21,7 @@ mod request;
 mod restrictions;
 mod road;
 mod road_limits;
+mod road_surface;
 mod tcx;
 mod tracker;
 mod xml;
@@ -44,17 +45,20 @@ pub use nearby::{
     near_destination, parking_near, parking_query, places_along, road_route_gpx,
 };
 pub use provider::{
-    Camera, FoundPlace, RoadPoints, RoadTile, found_places, road_points, road_points_in_tiles,
-    road_points_query, road_tiles,
+    Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_places, road_points,
+    road_points_in_tiles, road_points_query, road_tiles,
 };
-pub use request::{MAX_AVOIDED, RouteOptions, RouteStyle, VehicleSize, road_route_request};
+pub use request::{
+    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_route_request,
+};
 pub use restrictions::{
-    OutOfDateZone, RestrictionHit, RestrictionRules, RestrictionsError, RouteRestrictions,
-    expected_duration_ms, plate_last_digit,
+    OutOfDateZone, RestrictedVehicle, RestrictionHit, RestrictionRules, RestrictionsError,
+    RouteRestrictions, expected_duration_ms, plate_last_digit,
 };
 pub use road::{
     MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, route_stops, stop_order,
     waypoint_stops, with_stops, with_stops_at,
 };
 pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_request};
+pub use road_surface::{RoughStretch, SurfaceKind};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};

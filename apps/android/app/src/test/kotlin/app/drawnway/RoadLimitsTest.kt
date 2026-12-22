@@ -48,7 +48,7 @@ class RoadLimitsTest {
                     take = { it },
                     restore = { bytes ->
                         restored += bytes.decodeToString()
-                        bytes.decodeToString() != "damaged"
+                        bytes.decodeToString() !in listOf("damaged", "older")
                     },
                 ),
             folder = disk.root,
@@ -94,6 +94,23 @@ class RoadLimitsTest {
         }
 
     @Test
+    fun aFileOfTheOlderFormIsAskedForOnceMoreAndNeverOffline() =
+        scope.runTest {
+            kept("a").writeText("older")
+            online = false
+            refresh()
+            assertEquals(0, asked)
+            assertEquals("older", kept("a").readText())
+
+            online = true
+            refresh()
+            refresh()
+
+            assertEquals(1, asked)
+            assertEquals("answer", kept("a").readText())
+        }
+
+    @Test
     fun aDamagedFileIsAskedForAgain() =
         scope.runTest {
             kept("a").writeText("damaged")
@@ -105,14 +122,24 @@ class RoadLimitsTest {
         }
 
     @Test
-    fun withTheSignTurnedOffNothingIsAsked() =
+    fun withTheSignAndTheRoughWarningOffNothingIsAsked() =
         scope.runTest {
-            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false))
+            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false, roughAlerts = false))
 
             refresh()
             retry()
 
             assertEquals(0, asked)
+        }
+
+    @Test
+    fun theRoughWarningAloneStillAsksAboutTheRoads() =
+        scope.runTest {
+            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false))
+
+            refresh()
+
+            assertEquals(1, asked)
         }
 
     @Test

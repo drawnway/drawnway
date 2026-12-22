@@ -1,6 +1,6 @@
 # Roadside data files
 
-Version 2, 2026-12-22.
+Version 3, 2026-12-22.
 
 One file per Web Mercator tile at zoom 7. UTF-8 text, one point per line:
 
@@ -23,8 +23,10 @@ kind,lat,lon,limit,country[,zone]
 | `r` | Red light camera | 2 |
 | `a` | Start of an average speed zone. `limit` is the average allowed | 2 |
 | `z` | End of an average speed zone | 2 |
+| `b` | Speed bump: any raised traffic calming on the road. `limit` is ignored | 3 |
+| `x` | Level crossing of a railway or tram line. `limit` is ignored | 3 |
 
-Version 2 only adds kinds. Apps that read version 1 skip the new lines.
+Versions 2 and 3 only add kinds. An app that reads an older version skips the new lines.
 
 ## Zones
 
@@ -42,6 +44,8 @@ The relations are described on
 ```sh
 osmium tags-filter planet.osm.pbf \
   n/highway=speed_camera n/highway=traffic_signals \
+  n/traffic_calming=bump,hump,table,cushion,mini_bumps \
+  n/railway=level_crossing,tram_level_crossing \
   r/enforcement=traffic_signals r/enforcement=average_speed \
   -o roadside.osm.pbf
 ```
@@ -54,6 +58,8 @@ osmium tags-filter planet.osm.pbf \
 | `c` | Any other `highway=speed_camera` node. A red light camera with its own `maxspeed` is written twice, as `c` and as `r` |
 | `a` | The `from` node of a relation with `enforcement=average_speed`. `limit` is the `maxspeed` of the relation |
 | `z` | The `to` node of the same relation |
+| `b` | A node tagged `traffic_calming` with `bump`, `hump`, `table`, `cushion` or `mini_bumps` |
+| `x` | A node tagged `railway=level_crossing` or `railway=tram_level_crossing` |
 
 The wiki documents red light cameras through the relation. The three node tags are accepted
 because some mappers use them.
@@ -64,4 +70,5 @@ A relation with no `from` or no `to` node is left out. The app does not read `se
 ## Without the files
 
 When a file is missing the app asks an Overpass service about the route. That answer covers
-speed cameras, traffic signals and red light cameras. It has no average speed zones.
+speed cameras, traffic signals and red light cameras. It has no average speed zones, speed
+bumps or level crossings.

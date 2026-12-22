@@ -90,7 +90,7 @@ internal class NavigationNotification(
     private fun shown(visibility: Int): NotificationCompat.Builder {
         val distance = notice.distance?.let(::written)
         val trip = tripLine()
-        val camera = cameraLine()
+        val alert = roadLine()
         val builder =
             NotificationCompat
                 .Builder(localized, CHANNEL_ID)
@@ -104,9 +104,9 @@ internal class NavigationNotification(
                 .setShowWhen(false)
                 .setColor(Navy.toArgb())
                 .setContentTitle(headline(distance))
-                .setContentText(notice.note?.let { localized.getString(it) } ?: camera ?: trip)
-                // A camera takes the second line, and the arrival moves to the header.
-                .setSubText(trip.takeIf { camera != null })
+                .setContentText(notice.note?.let { localized.getString(it) } ?: alert ?: trip)
+                // A warning of the road takes the second line, and the arrival moves to the header.
+                .setSubText(trip.takeIf { alert != null })
                 .setContentIntent(open)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             // A Live Update: a chip in the status bar and a place at the top of the lock
@@ -128,11 +128,10 @@ internal class NavigationNotification(
             else -> localized.getString(R.string.notice_turn, distance, localized.getString(notice.title))
         }
 
-    private fun cameraLine(): String? {
-        val camera = notice.camera ?: return null
-        val distance = camera.distance ?: return localized.getString(R.string.camera_zone)
-        val line = if (camera.redLight) R.string.notice_red_light else R.string.notice_camera
-        return localized.getString(line, written(distance))
+    private fun roadLine(): String? {
+        val line = alertLine(notice) ?: return null
+        val distance = line.distance ?: return localized.getString(line.text)
+        return localized.getString(line.text, written(distance))
     }
 
     private fun progressStyle(progress: Int): NotificationCompat.ProgressStyle =

@@ -14,6 +14,8 @@ private data class PlateQuestion(
     val line: List<Point>,
     /** Null with no plate typed, or with the warning off. */
     val plate: String?,
+    /** A rule may hold for some kinds of vehicle only. */
+    val vehicle: PlateVehicle,
     /** The driver tapped Start, or the trip ended: the time is a new one. */
     val driving: Boolean,
 )
@@ -26,19 +28,20 @@ private fun questionOf(state: UiState) =
                 ?.line
                 .orEmpty(),
         plate = state.preferences.watchedPlate,
+        vehicle = state.preferences.plateVehicle,
         driving = state.phase == Phase.Driving,
     )
 
 /**
- * Keeps [UiState.plateNotice] in step with the open route and the plate. It watches the state,
- * so a route opened, a plate typed and a trip started are all seen from one place.
+ * Keeps [UiState.plateNotice] in step with the open route, the plate and the vehicle. It watches
+ * the state, so a change to any of them, and a trip started, are all seen from one place.
  */
 internal class PlateWarnings(
     private val state: MutableStateFlow<UiState>,
     /** The rules file. Null when there is none. Never asked without a plate. */
     private val rules: suspend () -> ByteArray?,
-    /** What the rules say of the loaded route for this plate at this time. Null when they cannot say. */
-    private val check: suspend (ByteArray, String, Long) -> Restrictions?,
+    /** What the rules say of the loaded route for this plate, vehicle and time. Null when they cannot say. */
+    private val check: suspend (ByteArray, String, PlateVehicle, Long) -> Restrictions?,
     private val wallClock: () -> Long,
 ) {
     /** Runs until it is cancelled. */
@@ -48,7 +51,7 @@ internal class PlateWarnings(
 
     private suspend fun answer(question: PlateQuestion) {
         state.update { it.copy(plateNotice = null) }
-        val notice = question.plate?.let { noticeFor(question.line, it) }
+        val notice = question.plate?.let { noticeFor(question.line, it, question.vehicle) }
         state.update { it.copy(plateNotice = notice) }
     }
 
@@ -56,9 +59,10 @@ internal class PlateWarnings(
     private suspend fun noticeFor(
         line: List<Point>,
         plate: String,
+        vehicle: PlateVehicle,
     ): PlateNotice? {
         val bytes = rules()
         if (bytes == null || line.isEmpty()) return null
-        return check(bytes, plate, wallClock())?.let { plateNotice(line, it) }
+        return check(bytes, plate, vehicle, wallClock())?.let { plateNotice(line, it) }
     }
 }

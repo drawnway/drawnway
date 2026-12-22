@@ -1,4 +1,4 @@
-//! The speed limits along the loaded route: asked of the map service once, and kept by the app
+//! The speed limits and rough surfaces along the loaded route: asked of the map service once, and kept by the app
 //! as bytes only the core reads.
 
 use std::sync::Arc;
@@ -75,16 +75,18 @@ impl Core {
         Ok(kept)
     }
 
-    /// Takes limits kept from before for the loaded route.
+    /// Takes limits kept from before for the loaded route. False when they were kept without
+    /// the surfaces of the road: they are in use, and the map service is still to be asked.
     ///
     /// # Errors
     /// [`CoreError::NoRoute`] with no route loaded, and [`CoreError::BadRouteFile`] when what
     /// was kept is damaged or belongs to another line.
-    pub fn restore_road_limits(&self, kept: &[u8], now_ms: u64) -> Result<(), CoreError> {
+    pub fn restore_road_limits(&self, kept: &[u8], now_ms: u64) -> Result<bool, CoreError> {
         let route = self.loaded_route()?;
         let limits = RoadLimits::from_bytes(kept, route.line())?;
+        let whole = limits.surfaces_known();
         self.keep_limits(&route, limits, now_ms);
-        Ok(())
+        Ok(whole)
     }
 
     /// Whether the limit of the road is shown and, with `estimates`, also the default of the
@@ -115,7 +117,7 @@ mod tests {
             .count();
         let matched = vec![r#"{"type":"matched","edge_index":0}"#; points];
         format!(
-            r#"{{"edges":[{{"speed_limit":50,"use":"road"}}],"matched_points":[{}]}}"#,
+            r#"{{"edges":[{{"speed_limit":50,"surface":"paved_smooth","use":"road"}}],"matched_points":[{}]}}"#,
             matched.join(",")
         )
         .into_bytes()
@@ -150,8 +152,20 @@ mod tests {
         core.load_route(ROUTE, false).unwrap();
         core.follow_loaded_route(2_000).unwrap();
         assert_eq!(drive_on(&core, 3_000), None);
-        core.restore_road_limits(&kept, 3_500).unwrap();
+        assert!(core.restore_road_limits(&kept, 3_500).unwrap());
         assert_eq!(drive_on(&core, 4_000), limit);
+    }
+
+    #[test]
+    fn limits_kept_without_surfaces_are_used_and_told_apart() {
+        let core = Core::new("en").unwrap();
+        core.load_route(ROUTE, false).unwrap();
+
+        let whole = core.restore_road_limits(b"dwlimits1,556\n0,500,50,s\n", 0);
+
+        assert!(!whole.unwrap());
+        core.start_trip(0).unwrap();
+        assert_eq!(drive_on(&core, 1_000).map(|limit| limit.kph), Some(50));
     }
 
     #[test]

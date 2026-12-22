@@ -43,6 +43,33 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun bumpAndCrossingWarningsAreOnByDefaultKeptAndLeftAloneByAnOlderBackup() {
+        assertTrue(Preferences().bumpAlerts && Preferences().crossingAlerts)
+        val off = Preferences(bumpAlerts = false, crossingAlerts = false)
+        assertEquals(off, preferencesOf(off.toValues()))
+        assertFalse(preferencesOf(emptyMap(), kept = off).bumpAlerts)
+        assertFalse(preferencesOf(emptyMap(), kept = off).crossingAlerts)
+        assertTrue(preferencesOf(mapOf("bump_alerts" to "true"), kept = off).bumpAlerts)
+        assertTrue(preferencesOf(mapOf("crossing_alerts" to "true"), kept = off).crossingAlerts)
+    }
+
+    @Test
+    fun theRoughSurfaceWarningIsOnByDefaultKeptAndLeftAloneByAnOlderBackup() {
+        assertTrue(Preferences().roughAlerts)
+        val off = Preferences(roughAlerts = false)
+        assertEquals(off, preferencesOf(off.toValues()))
+        assertFalse(preferencesOf(emptyMap(), kept = off).roughAlerts)
+        assertTrue(preferencesOf(mapOf("rough_alerts" to "true"), kept = off).roughAlerts)
+    }
+
+    @Test
+    fun whoTurnedTheLimitSignOffBeforeTheRoughWarningExistedIsNotAskedAboutTheRoadsAgain() {
+        assertFalse(preferencesOf(mapOf("road_limits" to "false")).roughAlerts)
+        assertTrue(preferencesOf(mapOf("road_limits" to "true")).roughAlerts)
+        assertTrue(preferencesOf(mapOf("road_limits" to "false", "rough_alerts" to "true")).roughAlerts)
+    }
+
+    @Test
     fun everyChoiceWrittenIsOneTheStoreKeeps() {
         // A key left out of the list is written nowhere: the choice is gone with the app closed.
         val written = Preferences(profileName = "A", voiceName = "v", plate = "ABC1D23", speedAlertKph = 50).toValues().keys

@@ -36,10 +36,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
+import app.drawnway.aheadName
 import app.drawnway.core.CameraAhead
 import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
+import app.drawnway.core.HazardAhead
 import app.drawnway.core.ZoneAhead
+import app.drawnway.hazardShown
+import app.drawnway.mapIcon
 import kotlinx.coroutines.flow.StateFlow
 
 private val ALERT_ICON = 44.dp
@@ -64,10 +68,11 @@ internal fun RoadAlertCard(
     modifier: Modifier = Modifier,
 ) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
-    if (state.camera == null && state.zone == null) return
+    if (state.camera == null && state.hazard == null && state.zone == null) return
     // A camera inside a zone does not hide the average: each has a card of its own.
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.camera?.let { CameraCard(it) }
+        hazardShown(state.camera, state.hazard)?.let { HazardCard(it) }
         state.zone?.let { ZoneCard(it) }
     }
 }
@@ -88,11 +93,29 @@ private fun CameraCard(camera: CameraAhead) {
     val spoken = listOfNotNull(title, distance, limit?.let { "$it ${speedUnit(units)}" }).joinToString(", ")
     val icon = if (redLight) R.drawable.ic_map_red_light else R.drawable.ic_map_camera
     NoticeCard(icon, spoken) {
-        Column {
-            Text(distance ?: title, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (distance != null) Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 1)
-        }
+        DistanceAndName(distance, title)
         if (limit != null) LimitSign(limit.toString())
+    }
+}
+
+/** A speed bump, a level crossing or a rough stretch coming up: something to slow down for. */
+@Composable
+private fun HazardCard(hazard: HazardAhead) {
+    val distance = rememberDistanceText(hazard.distanceM)
+    val title = stringResource(hazard.kind.aheadName)
+    NoticeCard(hazard.kind.mapIcon, "$title, $distance") { DistanceAndName(distance, title) }
+}
+
+/** The distance large, the name under it. With no distance to give, the name takes its place. */
+@Composable
+private fun DistanceAndName(
+    distance: String?,
+    title: String,
+) {
+    Column {
+        Text(distance ?: title, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        // Two lines: the name is what tells one warning from another, and it is long at a large font.
+        if (distance != null) Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 2)
     }
 }
 

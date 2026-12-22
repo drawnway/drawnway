@@ -1,9 +1,11 @@
 //! Plate driving restrictions across the interface. The rules file is fetched by the shell and
 //! handed in with every question, so the core keeps no copy that could grow old.
 
-use dw_route::{RestrictionRules, RestrictionsError, expected_duration_ms, plate_last_digit};
+use dw_route::{
+    RestrictedVehicle, RestrictionRules, RestrictionsError, expected_duration_ms, plate_last_digit,
+};
 
-use crate::{Core, chain};
+use crate::{Core, VehicleKind, VehicleSize, chain};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum RestrictionError {
@@ -71,7 +73,8 @@ impl Core {
     /// What the plate restricts on a drive of the loaded route that starts at `unix_ms`,
     /// milliseconds since 1970 UTC and not the monotonic clock of the trip calls. The drive is
     /// taken to go at city pace over the whole line, so ask before the trip starts. Call it
-    /// from a background thread.
+    /// from a background thread. `vehicle_kind` and `vehicle` are what a road route is asked
+    /// with, and decide which rules hold.
     ///
     /// # Errors
     /// [`RestrictionError::NoRoute`] with no route loaded, and
@@ -80,6 +83,8 @@ impl Core {
         &self,
         rules: &[u8],
         plate: &str,
+        vehicle_kind: VehicleKind,
+        vehicle: Option<VehicleSize>,
         unix_ms: i64,
     ) -> Result<Restrictions, RestrictionError> {
         let rules = RestrictionRules::from_bytes(rules)?;
@@ -88,6 +93,7 @@ impl Core {
         let line = route.line();
         let found = rules.check(
             plate_last_digit(plate),
+            RestrictedVehicle::of(vehicle_kind.into(), vehicle.and_then(VehicleSize::checked)),
             line,
             unix_ms,
             expected_duration_ms(line.length()),
@@ -140,13 +146,15 @@ mod tests {
     fn a_loaded_route_is_checked_against_the_plate() {
         let core = Core::new("en").unwrap();
         assert!(matches!(
-            core.restrictions(RULES, "ABC1D23", 0),
+            core.restrictions(RULES, "ABC1D23", VehicleKind::Car, None, 0),
             Err(RestrictionError::NoRoute)
         ));
         core.load_route(GPX, false).unwrap();
         // Noon of Thursday, 2026-12-17.
         let thursday = 1_797_508_800_000;
-        let found = core.restrictions(RULES, "ABC1D23", thursday).unwrap();
+        let found = core
+            .restrictions(RULES, "ABC1D23", VehicleKind::Car, None, thursday)
+            .unwrap();
         assert_eq!(found.zones[0].zone_id, "xx-test");
         assert!(found.zones[0].approximate);
         assert_eq!(
@@ -154,11 +162,13 @@ mod tests {
             restriction_rules_expire_at(RULES).unwrap()
         );
         assert_eq!(
-            core.restrictions(RULES, "ABC1D24", thursday).unwrap().zones,
+            core.restrictions(RULES, "ABC1D24", VehicleKind::Car, None, thursday)
+                .unwrap()
+                .zones,
             []
         );
         assert!(matches!(
-            core.restrictions(b"nothing", "ABC1D23", 0),
+            core.restrictions(b"nothing", "ABC1D23", VehicleKind::Car, None, 0),
             Err(RestrictionError::BadRules { .. })
         ));
     }

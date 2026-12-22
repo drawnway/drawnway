@@ -69,6 +69,14 @@ pub enum Status {
     AverageZone,
     /// The average speed zone is behind.
     AverageZoneEnd,
+    /// A speed bump is coming up.
+    SpeedBump,
+    /// A level crossing of a railway or a tram line is coming up.
+    LevelCrossing,
+    /// A stretch of dirt or gravel is coming up.
+    Unpaved,
+    /// A stretch of cobbles or setts is coming up.
+    RoughPaving,
 }
 
 /// Where a place is from the moving vehicle. One sentence each in the language files.
@@ -121,6 +129,10 @@ impl Prompt {
             | Self::Status(Status::OffRoute | Status::WrongWay | Status::MovingAway) => {
                 Priority::High
             }
+            // They wait their turn and never take the place of an instruction that is waiting.
+            Self::Status(Status::SpeedBump | Status::Unpaved | Status::RoughPaving) => {
+                Priority::Low
+            }
             Self::Maneuver { .. }
             | Self::Place { .. }
             | Self::Camera { .. }
@@ -134,7 +146,8 @@ impl Prompt {
                 | Status::DangerZone
                 | Status::RedLight
                 | Status::AverageZone
-                | Status::AverageZoneEnd,
+                | Status::AverageZoneEnd
+                | Status::LevelCrossing,
             ) => Priority::Normal,
         }
     }

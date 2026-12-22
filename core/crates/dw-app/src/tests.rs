@@ -567,3 +567,120 @@ fn positions_too_vague_to_use_do_not_count_as_a_signal() {
     drive.along(route.line(), 110.0, 130.0, now_ms + 13_000);
     assert_eq!(drive.events.get(said + 1), Some(&Event::SignalBack));
 }
+
+#[test]
+fn a_paused_trip_is_silent_and_picks_up_where_the_driver_resumes() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.speech_ms = 60_000;
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 1_650.0, 1_760.0, 0);
+    assert_eq!(drive.spoken.len(), 1);
+
+    // Pausing stops the prompt being said, once.
+    drive.send(Input::PauseTrip, now_ms);
+    drive.send(Input::PauseTrip, now_ms);
+    assert_eq!(drive.cancelled.len(), 1);
+    assert!(drive.model.is_paused());
+    let at_pause = drive.model.drive_view().unwrap();
+
+    // The turn is driven while paused: nothing is said, nothing moves, no signal is missed.
+    let now_ms = drive.along(route.line(), 1_770.0, 2_100.0, now_ms);
+    let quiet = step(
+        &mut drive.model,
+        Input::Tick,
+        Timestamp::new(now_ms + 60_000),
+    );
+    assert_eq!((quiet.events.len(), quiet.wake_at_ms), (0, None));
+    assert_eq!(drive.spoken.len(), 1);
+    assert_eq!(
+        drive.model.drive_view().unwrap().remaining,
+        at_pause.remaining
+    );
+
+    drive.send(Input::ResumeTrip, now_ms + 60_000);
+    drive.send(Input::ResumeTrip, now_ms + 60_000);
+    assert!(!drive.model.is_paused());
+    drive.along(route.line(), 2_110.0, 2_300.0, now_ms + 61_000);
+    assert!(drive.model.drive_view().unwrap().remaining < at_pause.remaining);
+    let paused = drive
+        .events
+        .iter()
+        .filter(|&&e| e == Event::TripPaused)
+        .count();
+    let resumed = drive
+        .events
+        .iter()
+        .filter(|&&e| e == Event::TripResumed)
+        .count();
+    assert_eq!((paused, resumed), (1, 1));
+    assert!(!drive.events.contains(&Event::SignalLost));
+}
+
+#[test]
+fn the_next_turn_is_said_again_with_the_distance_left_now() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 1_000.0, 1_100.0, 0);
+    let before = drive.spoken.len();
+    drive.send(Input::RepeatPrompt, now_ms);
+    assert_eq!(drive.spoken.len(), before + 1);
+    let said = drive.spoken.last().unwrap();
+    assert!(said.contains("turn"), "{said}");
+
+    // Paused, there is nothing to repeat.
+    drive.send(Input::PauseTrip, now_ms);
+    drive.send(Input::RepeatPrompt, now_ms);
+    assert_eq!(drive.spoken.len(), before + 1);
+}
+
+#[test]
+fn off_the_route_the_view_says_how_far_the_line_is_and_the_trip_sums_up_its_speeds() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
+    assert_eq!(drive.model.drive_view().unwrap().off_route_by, None);
+
+    // Two hundred meters north of a line that runs east.
+    for second in 1..=8_u32 {
+        let on_line = route
+            .line()
+            .point_at(Meters::new(300.0 + 10.0 * f64::from(second)));
+        let now = now_ms + u64::from(second) * 1_000;
+        let beside = Fix {
+            position: LatLng::new(on_line.lat() + 200.0 / 111_195.0, on_line.lng()).unwrap(),
+            accuracy: Meters::new(5.0),
+            speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+            bearing: None,
+            time_ms: now,
+        };
+        drive.send(Input::Location(beside), now);
+    }
+    let away = drive
+        .model
+        .drive_view()
+        .unwrap()
+        .off_route_by
+        .unwrap()
+        .get();
+    assert!((190.0..210.0).contains(&away), "{away}");
+
+    drive.send(Input::StopTrip, now_ms + 9_000);
+    let summary = drive.model.summary().unwrap();
+    assert!(summary.top_speed.get() >= summary.average_speed.get());
+    assert!(summary.average_speed.get() > 0.0);
+}

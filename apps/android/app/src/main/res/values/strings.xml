@@ -142,4 +142,10 @@
     <string name="resume_trip">Continue your trip?</string>
     <string name="resume_continue">Continue</string>
     <string name="signal_lost_title">No GPS signal</string>
+    <string name="pause">Pause</string>
+    <string name="paused">Guidance paused</string>
+    <string name="off_route_by">Off the route · %1$s away</string>
+    <string name="repeat_instruction">Say it again</string>
+    <string name="trip_speeds">Average %1$s · top %2$s</string>
+    <string name="over_lock_screen">Show over the lock screen</string>
 </resources>

@@ -78,6 +78,8 @@ pub struct DriveView {
     pub time_left: Option<Seconds>,
     pub next: Option<NextManeuver>,
     pub off_route: bool,
+    /// How far the route line is from the driver, while off it.
+    pub off_route_by: Option<Meters>,
     /// Over the speed limit in force.
     pub speeding: bool,
     /// False while the position is uncertain. The screen should then avoid precise claims.
@@ -114,6 +116,7 @@ impl DriveView {
             next,
             speeding: false,
             off_route: trip.deviation() == Deviation::OffRoute,
+            off_route_by: trip.off_route_by(),
             confident: cursor.confidence == Confidence::High,
         })
     }
@@ -126,14 +129,25 @@ pub struct TripSummary {
     pub distance: Meters,
     /// From the first position to the last.
     pub duration: Seconds,
+    /// The distance over the whole time, stops included.
+    pub average_speed: Kph,
+    pub top_speed: Kph,
     pub arrived: bool,
 }
 
 impl TripSummary {
     pub(crate) fn of(trip: &Trip, arrived: bool) -> Self {
+        let (distance, duration) = (trip.driven(), trip.elapsed());
+        let average_mps = if duration.get() > 0.0 {
+            distance.get() / duration.get()
+        } else {
+            0.0
+        };
         Self {
-            distance: trip.driven(),
-            duration: trip.elapsed(),
+            distance,
+            duration,
+            average_speed: Kph::from_meters_per_second(average_mps),
+            top_speed: trip.top_speed(),
             arrived,
         }
     }

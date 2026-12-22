@@ -91,6 +91,12 @@ internal fun shownDuration(seconds: Double): ShownDuration {
     return ShownDuration(minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
 }
 
+/** How much of a route of [lengthM] is behind the driver, from 0 to 1. */
+internal fun tripShare(
+    lengthM: Double,
+    remainingM: Double,
+): Float = if (lengthM > 0.0 && remainingM.isFinite()) (1.0 - remainingM / lengthM).coerceIn(0.0, 1.0).toFloat() else 0f
+
 /** The speed as a whole number in the driver's units. */
 internal fun shownSpeed(
     kph: Double,

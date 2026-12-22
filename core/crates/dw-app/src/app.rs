@@ -13,6 +13,9 @@ use crate::speech::SpeechQueue;
 use crate::view::{DriveView, TripSummary};
 
 /// With no position for this long during a trip, the driver is told the signal is gone.
+/// Closer than this, a repeated instruction names no distance: it is "now".
+const REPEAT_NOW_M: f64 = 40.0;
+
 const SIGNAL_LIMIT_MS: u64 = 10_000;
 
 /// How far over the limit the speed shown must be before the driver is warned. A speed that
@@ -31,6 +34,12 @@ pub enum Input {
         kind: RouteKind,
     },
     StopTrip,
+    /// Stop guiding for a while without ending the trip: a stop for fuel or a detour the
+    /// driver chose. Nothing is said and nothing is judged until [`Input::ResumeTrip`].
+    PauseTrip,
+    ResumeTrip,
+    /// Say the next maneuver again, with the distance to it now.
+    RepeatPrompt,
     Location(Fix),
     SetLocale(Locale),
     SetVerbosity(Verbosity),
@@ -51,6 +60,8 @@ pub enum Input {
 pub enum Event {
     TripStarted,
     TripStopped,
+    TripPaused,
+    TripResumed,
     /// The end of the route was reached. This ends the trip: no `TripStopped` follows and
     /// there is no drive view after it.
     Arrived,
@@ -104,6 +115,8 @@ pub struct Model {
     /// When the last position of the trip arrived, or when the trip started.
     last_position_ms: u64,
     signal_lost: bool,
+    /// The driver asked for silence until they resume. Positions are not followed meanwhile.
+    paused: bool,
     speeding: bool,
     /// When the driver was last told they are over the limit.
     speed_warned_ms: u64,
@@ -127,6 +140,7 @@ impl Model {
             settings,
             trip: None,
             last_position_ms: 0,
+            paused: false,
             signal_lost: false,
             speeding: false,
             speed_warned_ms: 0,
@@ -159,6 +173,12 @@ impl Model {
         Some(view)
     }
 
+    /// Whether the trip is paused by the driver.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.trip.is_some() && self.paused
+    }
+
     /// What the last trip came to. Absent before the first trip ends and while one runs.
     #[must_use]
     pub fn summary(&self) -> Option<TripSummary> {
@@ -168,7 +188,7 @@ impl Model {
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
     #[must_use]
     pub fn wake_at_ms(&self) -> Option<u64> {
-        (self.trip.is_some() && !self.signal_lost)
+        (self.trip.is_some() && !self.paused && !self.signal_lost)
             .then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS))
     }
 
@@ -196,6 +216,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.trip = Some(Trip::new(route, kind));
             model.summary = None;
             model.signal_lost = false;
+            model.paused = false;
             model.speeding = false;
             model.last_position_ms = now.mono_ms;
             output.events.push(Event::TripStarted);
@@ -203,11 +224,32 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StopTrip => {
             // Arrival ends the trip before its final prompt has necessarily finished.
             model.speech.clear(&mut output.effects);
+            model.paused = false;
             if let Some(trip) = model.trip.take() {
                 model.summary = Some(TripSummary::of(&trip, false));
                 output.events.push(Event::TripStopped);
             }
         }
+        Input::PauseTrip => {
+            if model.trip.is_some() && !model.paused {
+                model.paused = true;
+                model.speeding = false;
+                model.speech.clear(&mut output.effects);
+                output.events.push(Event::TripPaused);
+            }
+        }
+        Input::ResumeTrip => {
+            if let Some(trip) = model.trip.as_mut().filter(|_| model.paused) {
+                model.paused = false;
+                // The vehicle may be anywhere by now: the next position is judged on its own,
+                // and the wait for it starts here.
+                trip.forget_last_fix();
+                model.signal_lost = false;
+                model.last_position_ms = now.mono_ms;
+                output.events.push(Event::TripResumed);
+            }
+        }
+        Input::RepeatPrompt => repeat_prompt(model, now, &mut output),
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetUnits(units) => {
@@ -223,7 +265,8 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::Tick => {
             let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
-            if model.trip.is_some() && !model.signal_lost && silent_ms >= SIGNAL_LIMIT_MS {
+            let watching = model.trip.is_some() && !model.paused && !model.signal_lost;
+            if watching && silent_ms >= SIGNAL_LIMIT_MS {
                 model.signal_lost = true;
                 // The speed shown is no longer the speed driven.
                 model.speeding = false;
@@ -257,7 +300,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 }
 
 fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
-    let Some(trip) = model.trip.as_mut() else {
+    let Some(trip) = model.trip.as_mut().filter(|_| !model.paused) else {
         return;
     };
     let mut nav_events = std::mem::take(&mut model.nav_events);
@@ -331,6 +374,43 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
 }
 
 /// What to say and what to tell the screen about one thing the engine reported.
+/// Says the next maneuver again. Nothing is said while paused, off the route or muted: the
+/// sentence would be wrong, or unwanted.
+fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let settings = model.settings;
+    let Some(trip) = model.trip.as_ref().filter(|_| !model.paused) else {
+        return;
+    };
+    let prompt = trip
+        .cursor()
+        .filter(|_| trip.off_route_by().is_none())
+        .and_then(|cursor| trip.route().maneuvers().get(cursor.next_maneuver))
+        .zip(trip.distance_to_next_maneuver())
+        .and_then(|(maneuver, left)| {
+            let cue = if left.get() <= REPEAT_NOW_M {
+                Cue::Now
+            } else {
+                Cue::Prepare(left)
+            };
+            maneuver_prompt(maneuver, cue, settings.verbosity, settings.units)
+        });
+    let Some(prompt) = prompt else {
+        return;
+    };
+    let locale = settings.spoken_locale();
+    match model.catalog.render(&prompt, locale) {
+        Ok(text) => model.speech.say(
+            text,
+            locale,
+            prompt.priority(),
+            now.mono_ms,
+            &mut model.effect_ids,
+            &mut output.effects,
+        ),
+        Err(_) => model.unrendered_prompts += 1,
+    }
+}
+
 fn react(trip: &Trip, event: NavEvent, settings: Settings) -> (Option<Prompt>, Option<Event>) {
     let verbosity = settings.verbosity;
     let status = |status, event| (status_prompt(status, verbosity), Some(event));

@@ -29,6 +29,7 @@ class GuidanceNoticeTest {
         next = NextTurn(Sign.LEFT, null, null, distance),
         speeding = false,
         offRoute = offRoute,
+        offRouteByM = null,
         confident = true,
     )
 

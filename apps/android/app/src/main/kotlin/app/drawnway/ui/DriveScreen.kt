@@ -73,7 +73,7 @@ fun DriveScreen(
     library: LibraryActions,
     menu: MenuActions,
     onStart: () -> Unit,
-    onStop: () -> Unit,
+    trip: TripActions,
     modifier: Modifier = Modifier,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -92,7 +92,7 @@ fun DriveScreen(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
-                panel = PanelActions(onOpenRoute, library, menu, onStart, onStop),
+                panel = PanelActions(onOpenRoute, library, menu, onStart, trip),
             )
         }
     }
@@ -104,7 +104,7 @@ private class PanelActions(
     val library: LibraryActions,
     val menu: MenuActions,
     val start: () -> Unit,
-    val stop: () -> Unit,
+    val trip: TripActions,
 )
 
 @Composable
@@ -125,6 +125,7 @@ private fun Content(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
                 along = state.route?.along.orEmpty(),
+                places = state.route?.places.orEmpty(),
                 drive = drive,
                 shape = state.preferences.shape,
                 color = state.preferences.color,
@@ -132,7 +133,13 @@ private fun Content(
                 saving = saving,
             )
             if (state.phase == Phase.Driving) {
-                DriveBanner(drive, Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp))
+                if (!state.paused) {
+                    DriveBanner(
+                        drive,
+                        panel.trip.repeat,
+                        Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
+                    )
+                }
             } else {
                 // While driving the banner owns the top edge, and the menu is not for a moving car.
                 MenuButton(onOpenMenu, Modifier.align(Alignment.TopStart).windowInsetsPadding(topInsets).padding(12.dp))
@@ -149,19 +156,32 @@ private fun Content(
 @Composable
 private fun DriveBanner(
     drive: StateFlow<DriveState?>,
+    onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
     val next = current?.next ?: return
     val distanceText = rememberDistanceText(next.distanceM)
+    val away = current.offRouteByM?.let { rememberDistanceText(it) }
     TurnBanner(
         sign = next.sign,
         distanceText = distanceText,
         street = next.street,
         offRoute = current.offRoute,
+        onRepeat = onRepeat,
         modifier = modifier,
+        offRouteBy = away,
     )
 }
+
+/** What the driver can ask of a trip under way. */
+class TripActions(
+    val stop: () -> Unit,
+    val pause: () -> Unit,
+    val resume: () -> Unit,
+    /** Says the next maneuver again. */
+    val repeat: () -> Unit,
+)
 
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
 class LibraryActions(
@@ -228,8 +248,9 @@ private fun Panel(
                     DrivingPanel(
                         drive = drive,
                         preferences = state.preferences,
+                        trip = TripView(state.paused, route?.lengthMeters),
                         onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
-                        onStop = actions.stop,
+                        actions = actions.trip,
                     )
                 }
 

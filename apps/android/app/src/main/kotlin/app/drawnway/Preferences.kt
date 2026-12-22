@@ -123,6 +123,8 @@ data class Preferences(
     val speedSound: Boolean = true,
     /** Whether the speed is shown while driving. */
     val speedometer: Boolean = true,
+    /** Whether the trip stays on screen over the lock screen. */
+    val overLockScreen: Boolean = true,
 ) {
     /** The units in use: the chosen ones, or those of the device's region. */
     fun unitsIn(country: String): UnitSystem = units ?: unitsOf(country)

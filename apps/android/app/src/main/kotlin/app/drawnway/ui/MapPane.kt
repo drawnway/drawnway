@@ -53,6 +53,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -94,6 +95,8 @@ fun MapPane(
     shape: VehicleShape,
     color: VehicleColor,
     modifier: Modifier = Modifier,
+    /** The named places of the route file, drawn as dots. */
+    places: List<Point> = emptyList(),
     /** Draw less to use less battery: fewer frames and a flat map. */
     saving: Boolean = false,
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -129,6 +132,7 @@ fun MapPane(
     }
 
     RouteLine(style, line, computeDispatcher)
+    Places(style, places)
     TraveledPart(style, drive, line, along, computeDispatcher)
 
     // Following starts with the first position, so the route stays framed until then. Reading
@@ -264,6 +268,19 @@ private fun FollowCamera(
     }
 }
 
+/** The named places of the file. There are few of them, so they are written where they are read. */
+@Composable
+private fun Places(
+    style: Style?,
+    places: List<Point>,
+) {
+    LaunchedEffect(style, places) {
+        val loaded = style ?: return@LaunchedEffect
+        val features = places.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
+        loaded.getSourceAs<GeoJsonSource>(PLACES_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+}
+
 /** The line as one GeoJSON feature, or an empty collection while there is no line to draw. */
 private fun routeGeoJson(line: List<Point>): FeatureCollection {
     if (line.size < 2) return FeatureCollection.fromFeatures(emptyList())
@@ -300,7 +317,20 @@ private fun addRouteLayers(style: Style) {
         ),
     )
     addNearLayer(style, LINE_WIDTH)
+    style.addSource(GeoJsonSource(PLACES_SOURCE))
+    style.addLayer(
+        CircleLayer("dw-places", PLACES_SOURCE).withProperties(
+            PropertyFactory.circleRadius(PLACE_RADIUS),
+            PropertyFactory.circleColor(Color.White.toArgb()),
+            PropertyFactory.circleStrokeColor(Navy.toArgb()),
+            PropertyFactory.circleStrokeWidth(PLACE_STROKE),
+        ),
+    )
 }
+
+private const val PLACES_SOURCE = "dw-places"
+private const val PLACE_RADIUS = 6f
+private const val PLACE_STROKE = 3f
 
 @Composable
 private fun MapLifecycle(mapView: MapView) {

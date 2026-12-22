@@ -140,4 +140,10 @@
     <string name="resume_trip">Continuar a viagem?</string>
     <string name="resume_continue">Continuar</string>
     <string name="signal_lost_title">Sem sinal de GPS</string>
+    <string name="pause">Pausar</string>
+    <string name="paused">Orientação pausada</string>
+    <string name="off_route_by">Fora da rota · a %1$s</string>
+    <string name="repeat_instruction">Repetir</string>
+    <string name="trip_speeds">Média %1$s · máxima %2$s</string>
+    <string name="over_lock_screen">Mostrar sobre a tela de bloqueio</string>
 </resources>

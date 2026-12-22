@@ -73,6 +73,10 @@ pub struct Trip {
     pub(crate) shown_speed_mps: Option<f64>,
     /// The driver's usual speed while moving, in meters per second.
     pub(crate) pace_mps: Option<f64>,
+    /// How far beside the route line the last position was, in meters.
+    pub(crate) lateral_m: f64,
+    /// The highest speed shown during the trip, in meters per second.
+    pub(crate) top_speed_mps: f64,
     pub(crate) time_left: Option<TimeLeft>,
     /// The time of the first fix the trip accepted.
     pub(crate) started_ms: Option<u64>,
@@ -104,6 +108,8 @@ impl Trip {
             announced: None,
             shown_speed_mps: None,
             pace_mps: None,
+            lateral_m: 0.0,
+            top_speed_mps: 0.0,
             time_left: None,
             started_ms: None,
             latest_ms: None,
@@ -158,11 +164,31 @@ impl Trip {
         Some(Seconds::new((left.seconds - passed).max(0.0)))
     }
 
+    /// How far from the route line the driver is, while off it.
+    #[must_use]
+    pub fn off_route_by(&self) -> Option<Meters> {
+        (self.deviation == Deviation::OffRoute).then(|| Meters::new(self.lateral_m))
+    }
+
+    /// The highest speed of the trip, smoothed the way the shown speed is.
+    #[must_use]
+    pub fn top_speed(&self) -> Kph {
+        Kph::from_meters_per_second(self.top_speed_mps)
+    }
+
     /// The distance driven along the route so far. A position that wanders back and forth
     /// while the vehicle stands still adds nothing, and neither does a jump.
     #[must_use]
     pub fn driven(&self) -> Meters {
         Meters::new(self.driven_m)
+    }
+
+    /// Drops the fix the next one is compared with, after a break in which the vehicle may
+    /// have gone anywhere. The position on the route stays, so a far one is still confirmed
+    /// as a jump before it is believed.
+    pub fn forget_last_fix(&mut self) {
+        self.last_fix = None;
+        self.rejected_in_a_row = 0;
     }
 
     /// The time since the first position of the trip.

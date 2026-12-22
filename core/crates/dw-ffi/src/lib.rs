@@ -106,7 +106,19 @@ pub struct RouteInfo {
     /// How far along the full line each point of `geometry` is, in meters. A remaining
     /// distance is placed on the drawn line with it.
     pub geometry_along_m: Vec<f64>,
+    /// The named places stored in the file next to the line, for markers on the map.
+    pub places: Vec<Place>,
 }
+
+/// A named place of a route file.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Place {
+    pub name: Option<String>,
+    pub position: Point,
+}
+
+/// The most places of a file shown on the map. A recorded track can carry thousands.
+const MAX_PLACES: usize = 200;
 
 /// One reading from the device's location provider.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
@@ -250,6 +262,8 @@ pub struct DriveState {
     /// Over the speed limit in force.
     pub speeding: bool,
     pub off_route: bool,
+    /// How far away the route line is, in meters, while off it.
+    pub off_route_by_m: Option<f64>,
     pub confident: bool,
 }
 
@@ -258,6 +272,8 @@ pub struct DriveState {
 pub enum CoreEvent {
     TripStarted,
     TripStopped,
+    TripPaused,
+    TripResumed,
     Arrived,
     LeftRoute,
     BackOnRoute,
@@ -275,6 +291,9 @@ pub enum CoreEvent {
 pub struct TripTotals {
     pub distance_m: f64,
     pub duration_s: f64,
+    /// The distance over the whole time, stops included, in km/h.
+    pub average_kph: f64,
+    pub top_kph: f64,
     pub arrived: bool,
 }
 
@@ -302,6 +321,8 @@ pub struct Update {
     /// When to call `tick` if no other call is made before, on the clock of `now_ms`. Each
     /// answer replaces the one before it, and an absent one means there is nothing to wait for.
     pub wake_at_ms: Option<u64>,
+    /// Guidance is paused by the driver: `drive` is the view of the moment they paused.
+    pub paused: bool,
 }
 
 /// Points closer than this to the drawn line are left out of it: under a pixel on the map.
@@ -358,6 +379,15 @@ impl Core {
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
         let file = DrawnFile::from_bytes(bytes)?;
+        let places = file
+            .waypoints
+            .into_iter()
+            .take(MAX_PLACES)
+            .map(|place| Place {
+                name: place.name,
+                position: place.position.into(),
+            })
+            .collect();
         let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
         let line = if reversed {
             let backwards = drawn.line.points().iter().rev().copied().collect();
@@ -381,6 +411,7 @@ impl Core {
             turns: u32::try_from(turns).unwrap_or(u32::MAX),
             geometry,
             geometry_along_m,
+            places,
         };
         // The previous route can be large: it is freed after the lock is released.
         let previous = self.lock().route.replace(Arc::new(route));
@@ -409,6 +440,20 @@ impl Core {
         advance(&mut self.lock(), Input::StopTrip, now_ms)
     }
 
+    /// Stops guiding without ending the trip, until [`Core::resume_trip`].
+    pub fn pause_trip(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::PauseTrip, now_ms)
+    }
+
+    pub fn resume_trip(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::ResumeTrip, now_ms)
+    }
+
+    /// Says the next maneuver again, with the distance to it now.
+    pub fn repeat_prompt(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::RepeatPrompt, now_ms)
+    }
+
     /// Tells the core that the moment it asked to be woken at has come.
     pub fn tick(&self, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::Tick, now_ms)
@@ -419,6 +464,8 @@ impl Core {
         self.lock().model.summary().map(|summary| TripTotals {
             distance_m: summary.distance.get(),
             duration_s: summary.duration.get(),
+            average_kph: summary.average_speed.get(),
+            top_kph: summary.top_speed.get(),
             arrived: summary.arrived,
         })
     }
@@ -518,6 +565,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: next.distance.get(),
         }),
         off_route: view.off_route,
+        off_route_by_m: view.off_route_by.map(Meters::get),
         speeding: view.speeding,
         confident: view.confident,
     });
@@ -525,6 +573,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         events,
         effects,
         drive,
+        paused: model.is_paused(),
         wake_at_ms: model.wake_at_ms(),
     }
 }
@@ -566,6 +615,8 @@ impl From<Event> for CoreEvent {
         match event {
             Event::TripStarted => Self::TripStarted,
             Event::TripStopped => Self::TripStopped,
+            Event::TripPaused => Self::TripPaused,
+            Event::TripResumed => Self::TripResumed,
             Event::Arrived => Self::Arrived,
             Event::LeftRoute => Self::LeftRoute,
             Event::BackOnRoute => Self::BackOnRoute,
@@ -831,9 +882,30 @@ mod tests {
                 effects: vec![],
                 drive: None,
                 wake_at_ms: None,
+                paused: false,
             }
         );
         assert_eq!(core.speech_finished(42, true, 0).effects, vec![]);
         assert_eq!(core.stop_trip(0).events, vec![]);
+    }
+
+    #[test]
+    fn a_paused_trip_says_so_and_the_places_of_a_file_come_with_its_route() {
+        let gpx = br#"<gpx><wpt lat="0.001" lon="0.002"><name>Fuel</name></wpt><trk><trkseg>
+            <trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/></trkseg></trk></gpx>"#;
+        let core = Core::new("en").unwrap();
+        let info = core.load_route(gpx, false).unwrap();
+        assert_eq!(info.places.len(), 1);
+        assert_eq!(info.places[0].name.as_deref(), Some("Fuel"));
+
+        core.start_trip(0).unwrap();
+        let paused = core.pause_trip(1_000);
+        assert_eq!(paused.events, vec![CoreEvent::TripPaused]);
+        assert!(paused.paused);
+        assert_eq!(paused.wake_at_ms, None);
+        let resumed = core.resume_trip(2_000);
+        assert_eq!(resumed.events, vec![CoreEvent::TripResumed]);
+        assert!(!resumed.paused);
+        assert_eq!(core.repeat_prompt(2_000).effects, vec![]);
     }
 }

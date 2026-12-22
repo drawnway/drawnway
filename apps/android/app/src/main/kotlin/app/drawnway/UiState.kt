@@ -58,6 +58,8 @@ data class LoadedRoute(
     val along: List<Double> = emptyList(),
     /** Driven from the end of the file to its start. */
     val reversed: Boolean = false,
+    /** The named places stored in the file next to the line. */
+    val places: List<Point> = emptyList(),
     /** Its entry in the library. Null for a route that could not be kept. */
     val id: String? = null,
 )
@@ -76,6 +78,8 @@ data class UiState(
     val preferences: Preferences = Preferences(),
     /** No position has arrived for a while during the trip. */
     val signalLost: Boolean = false,
+    /** The driver paused guidance. The trip goes on when they continue. */
+    val paused: Boolean = false,
     /** What the trip that just ended came to. */
     val totals: TripTotals? = null,
     /** A trip the app was closed under, offered again. */
@@ -128,14 +132,18 @@ private fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle el
 internal fun UiState.afterUpdate(
     update: Update,
     totals: TripTotals? = null,
-): UiState =
-    when {
-        phase != Phase.Driving -> this
-        CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived, signalLost = false, totals = totals)
-        CoreEvent.SIGNAL_LOST in update.events -> copy(signalLost = true)
-        CoreEvent.SIGNAL_BACK in update.events -> copy(signalLost = false)
-        else -> this
-    }
+): UiState {
+    if (phase != Phase.Driving) return this
+    val next =
+        when {
+            CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived, signalLost = false, totals = totals)
+            CoreEvent.SIGNAL_LOST in update.events -> copy(signalLost = true)
+            CoreEvent.SIGNAL_BACK in update.events -> copy(signalLost = false)
+            else -> this
+        }
+    val paused = update.paused && next.phase == Phase.Driving
+    return if (next.paused == paused) next else next.copy(paused = paused)
+}
 
 /** The trip to offer again: one whose route is still in the library. */
 internal fun UiState.resumableRoute(): SavedRoute? = resumable?.let { marker -> saved.firstOrNull { it.id == marker.routeId } }

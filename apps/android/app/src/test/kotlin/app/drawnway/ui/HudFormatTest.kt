@@ -63,4 +63,13 @@ class HudFormatTest {
         assertEquals(20, frameCap(saving = true))
         assertEquals(60, frameCap(saving = false))
     }
+
+    @Test
+    fun theBarFillsWithTheRouteDrivenAndNeverLeavesItsEnds() {
+        assertEquals(0.25f, tripShare(1_000.0, 750.0), 0.001f)
+        assertEquals(0f, tripShare(1_000.0, 1_200.0), 0f)
+        assertEquals(1f, tripShare(1_000.0, -5.0), 0f)
+        assertEquals(0f, tripShare(0.0, 0.0), 0f)
+        assertEquals(0f, tripShare(1_000.0, Double.NaN), 0f)
+    }
 }

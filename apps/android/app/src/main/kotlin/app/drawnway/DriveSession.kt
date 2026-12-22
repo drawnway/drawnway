@@ -207,7 +207,9 @@ internal class DriveSession(
             return
         }
         synchronized(tripLock) {
-            _state.update { it.copy(phase = Phase.Driving, problem = null, signalLost = false, totals = null, resumable = null) }
+            _state.update {
+                it.copy(phase = Phase.Driving, problem = null, signalLost = false, paused = false, totals = null, resumable = null)
+            }
             _drive.value = null
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
@@ -221,7 +223,7 @@ internal class DriveSession(
         // opened while the last prompt of the previous trip is still playing.
         synchronized(tripLock) {
             if (_state.value.phase == Phase.Driving) {
-                _state.update { it.copy(phase = Phase.Ready) }
+                _state.update { it.copy(phase = Phase.Ready, paused = false) }
                 _drive.value = null
             }
         }
@@ -230,6 +232,23 @@ internal class DriveSession(
         forgetTrip()
         val now = clock()
         onCore { stopTrip(now) }
+    }
+
+    /** Guidance goes quiet and the trip stays, for a stop or a detour the driver chose. */
+    fun pause() {
+        val now = clock()
+        onCore { pauseTrip(now) }
+    }
+
+    fun resume() {
+        val now = clock()
+        onCore { resumeTrip(now) }
+    }
+
+    /** Says the next maneuver again. */
+    fun repeatPrompt() {
+        val now = clock()
+        onCore { repeatPrompt(now) }
     }
 
     /** Drops the trip that was offered again, or the record of the one that just ended. */

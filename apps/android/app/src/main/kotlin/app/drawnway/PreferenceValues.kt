@@ -24,6 +24,7 @@ private const val KEY_SAVE_BATTERY = "save_battery"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
 private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
+private const val KEY_OVER_LOCK = "over_lock_screen"
 
 /** Every key a profile is stored under. A key with no value is removed from the store. */
 internal val PREFERENCE_KEYS =
@@ -43,6 +44,7 @@ internal val PREFERENCE_KEYS =
         KEY_SPEED_ALERT,
         KEY_SPEED_SOUND,
         KEY_SPEEDOMETER,
+        KEY_OVER_LOCK,
     )
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
@@ -66,6 +68,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
         put(KEY_SPEED_SOUND, speedSound.toString())
         put(KEY_SPEEDOMETER, speedometer.toString())
+        put(KEY_OVER_LOCK, overLockScreen.toString())
     }
 
 /**
@@ -89,6 +92,7 @@ internal fun preferencesOf(values: Map<String, String>): Preferences {
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
+        overLockScreen = values[KEY_OVER_LOCK] != "false",
     )
 }
 

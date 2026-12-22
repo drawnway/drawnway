@@ -108,6 +108,7 @@ internal class RouteLoader(
                     turns = loaded.turns.toInt(),
                     line = loaded.geometry,
                     along = loaded.geometryAlongM,
+                    places = loaded.places.map { it.position },
                     reversed = reversed,
                 )
             }

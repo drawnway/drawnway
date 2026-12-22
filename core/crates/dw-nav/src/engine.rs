@@ -189,6 +189,7 @@ impl NavEngine {
         events: &mut Vec<NavEvent>,
     ) {
         let along = projection.along.get();
+        trip.lateral_m = projection.lateral.get();
         let moved = trip.cursor.map_or(0.0, |cursor| along - cursor.along.get());
         let on_route = trip.deviation != Deviation::OffRoute;
 
@@ -205,6 +206,7 @@ impl NavEngine {
             shown + self.config.speed_smoothing * (speed_mps - shown)
         });
         trip.shown_speed_mps = Some(shown_speed);
+        trip.top_speed_mps = trip.top_speed_mps.max(shown_speed);
         trip.started_ms.get_or_insert(fix.time_ms);
         trip.latest_ms = Some(fix.time_ms);
         match trip.furthest_along {

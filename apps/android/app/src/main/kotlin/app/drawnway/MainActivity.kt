@@ -1,5 +1,6 @@
 package app.drawnway
 
+import android.app.Activity
 import android.app.LocaleManager
 import android.content.ActivityNotFoundException
 import android.content.ContentResolver
@@ -41,6 +42,7 @@ import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.MenuActions
+import app.drawnway.ui.TripActions
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -193,7 +195,9 @@ class MainActivity : ComponentActivity() {
             val resume = resumeAction(session, state, startNavigation)
             val menu = menuActions(session)
             val library = remember(session, resume) { libraryActions(session, resume) }
-            DrivingWindow(state.phase == Phase.Driving)
+            DrivingWindow(state.phase == Phase.Driving, state.preferences.overLockScreen)
+            val trip =
+                remember(service, session) { TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt) }
             DriveScreen(
                 state = state,
                 drive = session.drive,
@@ -203,7 +207,7 @@ class MainActivity : ComponentActivity() {
                 library = library,
                 menu = menu,
                 onStart = startNavigation,
-                onStop = service::stopNavigation,
+                trip = trip,
             )
         }
     }
@@ -273,13 +277,25 @@ class MainActivity : ComponentActivity() {
 
     /** While driving: the screen stays on, and back leaves the trip running instead of ending it. */
     @Composable
-    private fun DrivingWindow(driving: Boolean) {
+    private fun DrivingWindow(
+        driving: Boolean,
+        overLockScreen: Boolean,
+    ) {
         DisposableEffect(driving) {
             if (driving) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
+        // The lock is not removed: the trip is drawn over it, and leaving the app asks for it.
+        DisposableEffect(driving, overLockScreen) {
+            showOverLock(driving && overLockScreen)
+            onDispose { showOverLock(false) }
+        }
         BackHandler(enabled = driving) { moveTaskToBack(true) }
     }
+}
+
+private fun Activity.showOverLock(show: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(show)
 }
 
 private const val TAG = "MainActivity"

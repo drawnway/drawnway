@@ -138,4 +138,10 @@
     <string name="resume_trip">继续行程？</string>
     <string name="resume_continue">继续</string>
     <string name="signal_lost_title">没有 GPS 信号</string>
+    <string name="pause">暂停</string>
+    <string name="paused">导航已暂停</string>
+    <string name="off_route_by">已偏离路线 · 相距 %1$s</string>
+    <string name="repeat_instruction">再说一遍</string>
+    <string name="trip_speeds">平均 %1$s · 最高 %2$s</string>
+    <string name="over_lock_screen">在锁屏上显示</string>
 </resources>

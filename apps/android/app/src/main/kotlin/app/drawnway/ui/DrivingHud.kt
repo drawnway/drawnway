@@ -11,12 +11,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,17 +79,30 @@ private fun rememberArrivalText(timeLeftSeconds: Double): String {
 internal fun DrivingPanel(
     drive: StateFlow<DriveState?>,
     preferences: Preferences,
+    trip: TripView,
     onMute: () -> Unit,
-    onStop: () -> Unit,
+    actions: TripActions,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (current != null && preferences.speedometer) SpeedReadout(current.speedKph, current.speeding)
         Column(Modifier.weight(1f)) {
-            if (current == null) {
-                Text(stringResource(R.string.waiting_for_gps), fontSize = 22.sp, style = MaterialTheme.typography.titleLarge)
-            } else {
-                TripProgress(current)
+            when {
+                trip.paused -> {
+                    Text(stringResource(R.string.paused), fontSize = 22.sp, style = MaterialTheme.typography.titleLarge)
+                }
+
+                current == null -> {
+                    Text(
+                        stringResource(R.string.waiting_for_gps),
+                        fontSize = 22.sp,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+
+                else -> {
+                    TripProgress(current)
+                }
             }
         }
         // One tap silences the voice and one brings it back, with no menu to open while moving.
@@ -98,10 +113,36 @@ internal fun DrivingPanel(
             )
         }
     }
-    OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Text(stringResource(R.string.stop), fontSize = 18.sp)
+    if (current != null && trip.lengthM != null) {
+        LinearProgressIndicator(
+            progress = { tripShare(trip.lengthM, current.remainingM) },
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Paused, the first button is the way back, so it is the filled one.
+        if (trip.paused) {
+            Button(onClick = actions.resume, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.resume_continue), fontSize = 18.sp, maxLines = 1)
+            }
+        } else {
+            OutlinedButton(onClick = actions.pause, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.pause), fontSize = 18.sp, maxLines = 1)
+            }
+        }
+        OutlinedButton(onClick = actions.stop, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+            Text(stringResource(R.string.stop), fontSize = 18.sp, maxLines = 1)
+        }
     }
 }
+
+/** What the panel needs to know of the trip besides the position. */
+@Immutable
+internal data class TripView(
+    val paused: Boolean,
+    /** The length of the route, in meters, for the bar that fills as it is driven. */
+    val lengthM: Double?,
+)
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */
 @Composable
@@ -165,6 +206,15 @@ internal fun ArrivedSummary(totals: TripTotals?) {
     if (totals != null) {
         Text(
             text = "${rememberDistanceText(totals.distanceM)} · ${rememberDurationText(totals.durationS)}",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val units = LocalUnits.current
+        val unit = speedUnit(units)
+        val average = "${shownSpeed(totals.averageKph, units)} $unit"
+        val top = "${shownSpeed(totals.topKph, units)} $unit"
+        Text(
+            text = stringResource(R.string.trip_speeds, average, top),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

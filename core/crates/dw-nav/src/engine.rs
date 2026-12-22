@@ -396,15 +396,21 @@ impl NavEngine {
         };
         let next_maneuver =
             Self::next_maneuver(trip, projection, jumped, on_route, passed_m, events);
-        // A slow vehicle makes progress only past the furthest place it reached: a receiver
-        // thrown forward and back at the kerb near the end of the route has not driven to
-        // it, and a vehicle crawling the whole way there has.
+        // A slow vehicle makes progress only past the furthest place it reached, and at a
+        // time no more than what it is held still within plus what its speed allows: a
+        // receiver thrown forward and back at the kerb near the end of the route has not
+        // driven to it, and a vehicle crawling the whole way there has.
         let reached = trip.reached_along.filter(|_| !jumped);
         if !jumped && on_route && moved > 0.0 {
             trip.progress_m += if moving {
                 moved
             } else {
-                reached.map_or(0.0, |reached| (along - reached).max(0.0))
+                let since_s = trip.latest_ms.map_or(0.0, |before| {
+                    millis_as_seconds(fix.time_ms.saturating_sub(before))
+                });
+                let hold = self.config.standstill_hold_m.max(fix.accuracy.get());
+                let within_reach = hold + self.config.min_heading_speed_mps * since_s;
+                reached.map_or(0.0, |reached| (along - reached).clamp(0.0, within_reach))
             };
         }
         trip.reached_along = Some(reached.map_or(along, |reached| reached.max(along)));

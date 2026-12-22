@@ -1228,6 +1228,15 @@ fn a_receiver_drifting_near_the_end_of_the_route_does_not_arrive() {
         engine.update(&mut trip, &fix, &mut events);
     }
     assert!(!events.contains(&NavEvent::Arrived), "{events:?}");
+
+    // Stopped at 150 m, thrown to either side of it by more than the progress an arrival needs.
+    let mut stopped = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let mut events = Vec::new();
+    for (step, along) in [120.0, 180.0, 120.0, 180.0].into_iter().enumerate() {
+        let fix = fix_beside(&path, along, 2.0, 0.3, step as u64 * 1_000);
+        engine.update(&mut stopped, &fix, &mut events);
+    }
+    assert!(!events.contains(&NavEvent::Arrived), "{events:?}");
 }
 
 #[test]

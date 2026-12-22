@@ -271,16 +271,25 @@ class Speaker(
         text: String,
         languageTag: String,
     ) {
+        // Under the lock a sample is let in under, so none slips in between its check and here.
+        if (!synchronized(lock) { begin(utterance, text, languageTag) }) report(utterance, false)
+    }
+
+    /** Starts [utterance]. False when it could not be, with nothing left to end. Called with [lock] held. */
+    private fun begin(
+        utterance: String,
+        text: String,
+        languageTag: String,
+    ): Boolean {
         if (!useLanguage(languageTag)) {
             // A dead engine refuses every language too, and has no list of voices to give.
             if (engine.voices == null) {
-                synchronized(lock) { failed = true }
+                failed = true
             } else {
                 // A voice of another language would read this text as nonsense. Stay silent.
                 onVoiceMissing(languageTag)
             }
-            report(utterance, false)
-            return
+            return false
         }
         spoken = utterance to languageTag
         // Each timeout carries its utterance as the token, so the end of one prompt never
@@ -309,10 +318,10 @@ class Speaker(
             }
         if (asked != TextToSpeech.SUCCESS) {
             // The engine is gone. The next prompt starts a new one.
-            synchronized(lock) { failed = true }
+            failed = true
             release(utterance)
-            report(utterance, false)
         }
+        return asked == TextToSpeech.SUCCESS
     }
 
     /** The speaker of the phone, where this Android version lets a player be sent to it. */
@@ -423,8 +432,9 @@ class Speaker(
         text: String,
         languageTag: String,
     ) {
-        if (!synchronized(lock) { ready } || playing.get() != null) return
-        play(SAMPLE_ID, text, languageTag)
+        // Checked and started in one step: a prompt that starts meanwhile waits for the lock
+        // and then takes the place of the sample, never the other way around.
+        synchronized(lock) { if (ready && playing.get() == null) begin(SAMPLE_ID, text, languageTag) }
     }
 
     /** Stops the current utterance, if any. Only one utterance plays at a time, so it takes no id. */

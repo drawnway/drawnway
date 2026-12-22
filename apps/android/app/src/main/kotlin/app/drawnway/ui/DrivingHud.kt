@@ -85,7 +85,7 @@ internal fun DrivingPanel(
 ) {
     val current = drive.collectAsStateWithLifecycle().value
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (current != null && preferences.speedometer) SpeedReadout(current.speedKph.takeUnless { trip.signalLost }, current.speeding)
+        if (current != null && preferences.speedometer) SpeedReadout(speedKnown(current, trip.signalLost), current.speeding)
         Column(Modifier.weight(1f)) {
             when {
                 trip.paused -> {
@@ -249,3 +249,12 @@ internal fun ResumeOffer(
         }
     }
 }
+
+/**
+ * The speed to show, or null when it is not known now: with no signal, and while positions are
+ * refused or not believed yet, the last speed read is an old one.
+ */
+internal fun speedKnown(
+    drive: DriveState,
+    signalLost: Boolean,
+): Double? = drive.speedKph.takeUnless { signalLost || !drive.confident }

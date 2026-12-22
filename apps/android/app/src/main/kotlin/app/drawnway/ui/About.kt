@@ -75,3 +75,18 @@ private fun Section(title: String) {
         modifier = Modifier.semantics { heading() },
     )
 }
+
+/** Asks before a file sent by another app takes the place of the route on screen. */
+@Composable
+internal fun ReplaceRouteDialog(
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.received_route_title)) },
+        text = { Text(stringResource(R.string.received_route_text)) },
+        confirmButton = { TextButton(onClick = onOpen) { Text(stringResource(R.string.open_received)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}

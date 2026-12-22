@@ -706,6 +706,40 @@ fn a_speed_from_before_the_signal_was_lost_warns_nobody() {
 }
 
 #[test]
+fn a_speed_from_before_the_signal_was_lost_is_not_mixed_into_the_one_after() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    drive.send(Input::SetSpeedLimit(Some(20)), 0);
+    // 36 km/h, over the 20 chosen.
+    let now_ms = drive.along(route.line(), 0.0, 200.0, 0);
+    assert!(drive.events.contains(&Event::Speeding));
+    drive.send(Input::Tick, now_ms + 60_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+    drive.events.clear();
+
+    // The signal comes back with the vehicle standing still.
+    let back = now_ms + 61_000;
+    let fix = Fix {
+        position: route.line().point_at(Meters::new(200.0)),
+        accuracy: Meters::new(5.0),
+        speed: Some(Kph::new(0.0)),
+        bearing: None,
+        time_ms: back,
+    };
+    drive.send(Input::Location(fix), back);
+    assert!(drive.events.contains(&Event::SignalBack));
+    assert!(!drive.events.contains(&Event::Speeding));
+    let view = drive.model.drive_view().unwrap();
+    assert!(!view.speeding);
+    assert!(view.speed.get() < 1.0, "{:?}", view.speed);
+}
+
+#[test]
 fn the_driver_chooses_how_far_over_the_limit_the_warning_starts() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));

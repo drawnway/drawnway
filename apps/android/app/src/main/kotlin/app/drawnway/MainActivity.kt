@@ -42,6 +42,7 @@ import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.MenuActions
+import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import kotlinx.coroutines.launch
 import java.io.File
@@ -225,12 +226,15 @@ class MainActivity : ComponentActivity() {
         phase: Phase,
     ) {
         val free = phase != Phase.Loading && phase != Phase.Driving
-        LaunchedEffect(session, handedOver, free) {
-            val uri = handedOver
-            if (uri != null && free) {
-                handedOver = null
-                session.open(RouteSource.Picked(uri))
-            }
+        // Another app can send a file at any time. It never takes the place of a route the
+        // driver has open without being asked.
+        val asks = phase == Phase.Ready
+        val uri = handedOver
+        // The file waits until the session takes it: a load that started meanwhile refuses it.
+        val take = { if (uri != null && session.open(RouteSource.Picked(uri))) handedOver = null }
+        if (uri != null && asks) ReplaceRouteDialog(onOpen = take, onDismiss = { handedOver = null })
+        LaunchedEffect(session, uri, free, asks) {
+            if (free && !asks) take()
         }
     }
 
@@ -244,18 +248,20 @@ class MainActivity : ComponentActivity() {
         state: UiState,
         start: () -> Unit,
     ): (TripMarker) -> Unit {
-        var resuming by rememberSaveable { mutableStateOf(false) }
+        // The route the driver agreed to take up, as its id and direction.
+        var resuming by rememberSaveable { mutableStateOf<String?>(null) }
         LaunchedEffect(resuming, state.phase) {
-            if (!resuming || state.phase == Phase.Loading) return@LaunchedEffect
-            resuming = false
-            if (state.phase == Phase.Ready) start() else session.forgetTrip()
+            val accepted = resuming
+            if (accepted == null || state.phase == Phase.Loading) return@LaunchedEffect
+            resuming = null
+            // Only that route starts by itself. Another one that got ready meanwhile waits for Start.
+            if (state.phase == Phase.Ready && state.route?.resumeKey() == accepted) start() else session.forgetTrip()
         }
         return remember(session) {
             { marker ->
                 // The offer may have sat on the screen until the trip got too old to take up.
                 if (marker.freshAt(System.currentTimeMillis())) {
-                    resuming = true
-                    session.open(RouteSource.Saved(marker.routeId, marker.reversed))
+                    if (session.open(RouteSource.Saved(marker.routeId, marker.reversed))) resuming = marker.resumeKey()
                 } else {
                     session.forgetTrip()
                 }

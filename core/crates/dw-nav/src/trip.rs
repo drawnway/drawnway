@@ -188,6 +188,8 @@ impl Trip {
     /// as a jump before it is believed.
     pub fn forget_last_fix(&mut self) {
         self.last_fix = None;
+        // The speed after the break is read anew, not smoothed with the one before it.
+        self.shown_speed_mps = None;
         self.rejected_in_a_row = 0;
     }
 

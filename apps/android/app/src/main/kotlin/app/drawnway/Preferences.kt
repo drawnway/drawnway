@@ -159,7 +159,18 @@ data class TripMarker(
 ) {
     /** A trip started long ago is over, whatever happened to the app. */
     fun freshAt(nowMillis: Long): Boolean = nowMillis - startedAtMillis in 0..RESUME_WINDOW_MS
+
+    /** Names the route and the direction of the trip, to tell it from any other route that opens. */
+    fun resumeKey(): String = resumeKey(routeId, reversed)
 }
+
+internal fun resumeKey(
+    routeId: String,
+    reversed: Boolean,
+): String = "$routeId/$reversed"
+
+/** Null for a route that is not in the library, which no trip can be taken up on. */
+internal fun LoadedRoute.resumeKey(): String? = id?.let { resumeKey(it, reversed) }
 
 private const val RESUME_WINDOW_MS = 12 * 60 * 60 * 1000L
 
@@ -214,7 +225,14 @@ class PreferenceStore(
         store.edit {
             for (key in PREFERENCE_KEYS) {
                 val value = values[key]
-                if (value == null) remove(key) else putString(key, value)
+                when {
+                    value == null -> remove(key)
+
+                    // Stored as older versions read it, so going back to one does not crash on it.
+                    key in BOOLEAN_KEYS -> putBoolean(key, value == "true")
+
+                    else -> putString(key, value)
+                }
             }
         }
     }

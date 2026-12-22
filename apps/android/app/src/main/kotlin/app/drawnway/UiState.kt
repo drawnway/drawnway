@@ -35,7 +35,7 @@ enum class Problem {
 }
 
 /** Something that went well and is worth one line. */
-enum class Note { BackupSaved, BackupSavedPartly, BackupRestored, BackupRestoredPartly }
+enum class Note { BackupSaved, BackupSavedPartly, BackupRestored, BackupRestoredPartly, SpeakerRefused }
 
 /** What the core found wrong with a file, as the problem the panel names. */
 internal fun fileProblem(problem: RouteFileProblem?): Problem =

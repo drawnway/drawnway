@@ -83,40 +83,30 @@ internal class Backups(
 
     private suspend fun read(uri: Uri): Note {
         val stream = resolver.openInputStream(uri) ?: throw IOException("no stream")
-        val count = Restored()
-        try {
-            BackupReader(stream).use { backup -> restoreEach(backup, count) }
-        } catch (e: IOException) {
-            // What was restored before the file went bad is kept, so the note must not say
-            // nothing happened.
-            failed(e)
-            count.refused += 1
-        }
-        return when {
-            count.kept == 0 -> throw IOException("nothing was restored")
-            count.refused == 0 -> Note.BackupRestored
+        // Read to its end before anything changes: a file that turns out damaged, too large or
+        // from a newer version restores nothing, instead of half of what it holds.
+        val items =
+            BackupReader(stream).use { backup ->
+                buildList {
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        add(backup.next() ?: break)
+                    }
+                }
+            }
+        val kept = items.count { restore(it) }
+        return when (kept) {
+            0 -> throw IOException("nothing was restored")
+            items.size -> Note.BackupRestored
             else -> Note.BackupRestoredPartly
         }
     }
 
-    private suspend fun restoreEach(
-        backup: BackupReader,
-        count: Restored,
-    ) {
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val restored =
-                when (val item = backup.next() ?: break) {
-                    is BackupItem.Settings -> withContext(dispatchers.main) { apply(preferencesOf(item.values)) }.let { true }
-                    is BackupItem.Route -> loader.restore(item.bytes, item.name)
-                }
-            if (restored) count.kept += 1 else count.refused += 1
+    private suspend fun restore(item: BackupItem): Boolean {
+        currentCoroutineContext().ensureActive()
+        return when (item) {
+            is BackupItem.Settings -> withContext(dispatchers.main) { apply(preferencesOf(item.values)) }.let { true }
+            is BackupItem.Route -> loader.restore(item.bytes, item.name)
         }
-    }
-
-    /** How a restore went so far, counted where a failure half way can still read it. */
-    private class Restored {
-        var kept = 0
-        var refused = 0
     }
 }

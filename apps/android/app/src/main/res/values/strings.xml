@@ -155,4 +155,8 @@
     <string name="speed_margin_none">As soon as I pass it</string>
     <string name="speed_margin_over">From %1$s over it</string>
     <string name="vibrate">Vibrate off the route and on arrival</string>
+    <string name="received_route_title">Open the route you received?</string>
+    <string name="received_route_text">It takes the place of the route on screen.</string>
+    <string name="open_received">Open</string>
+    <string name="speaker_refused">The phone speaker could not be used. The voice plays where the phone sends it.</string>
 </resources>

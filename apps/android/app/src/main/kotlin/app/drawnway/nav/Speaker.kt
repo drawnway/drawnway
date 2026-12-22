@@ -49,7 +49,10 @@ private enum class Decision { Reject, Wait, Play }
 class Speaker(
     context: Context,
     private val onFinished: (id: ULong, succeeded: Boolean) -> Unit,
-    private val onVoiceMissing: () -> Unit,
+    /** No voice reads this language. */
+    private val onVoiceMissing: (languageTag: String) -> Unit,
+    /** The phone speaker was chosen and the prompt could not be sent to it. */
+    private val onSpeakerRefused: () -> Unit,
     /** A prompt was heard in this language, which proves the language has a voice. */
     private val onVoiceHeard: (languageTag: String) -> Unit,
 ) {
@@ -250,7 +253,7 @@ class Speaker(
                 synchronized(lock) { failed = true }
             } else {
                 // A voice of another language would read this text as nonsense. Stay silent.
-                onVoiceMissing()
+                onVoiceMissing(languageTag)
             }
             onFinished(id, false)
             return
@@ -268,6 +271,8 @@ class Speaker(
             Log.i(TAG, "Audio focus was not granted, speaking without it")
         }
         val speaker = if (onPhoneSpeaker) phoneSpeaker() else null
+        // The prompt is still spoken, where the system sends it: silence would be worse. The driver is told.
+        if (onPhoneSpeaker && speaker == null) onSpeakerRefused()
         val asked =
             if (speaker == null) {
                 synchronized(clipLock) { rendering = null }
@@ -346,8 +351,8 @@ class Speaker(
             volume.let { clipPlayer.setVolume(it, it) }
             clipPlayer.setDataSource(clip.path)
             if (!clipPlayer.setPreferredDevice(speaker)) {
-                Log
-                    .w(TAG, "The phone speaker was refused, the prompt plays where the system sends it")
+                Log.w(TAG, "The phone speaker was refused, the prompt plays where the system sends it")
+                onSpeakerRefused()
             }
             clipPlayer.setOnCompletionListener { end(true) }
             clipPlayer.setOnErrorListener { _, _, _ ->

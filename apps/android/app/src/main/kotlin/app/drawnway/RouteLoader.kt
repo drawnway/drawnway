@@ -38,6 +38,9 @@ internal class RouteLoader(
     private val shelf: RouteShelf,
     private val core: () -> Core?,
 ) {
+    /** Files served by other apps are read here: one that never answers holds a place of these, not of the app's own file work. */
+    private val providers = dispatchers.io.limitedParallelism(PROVIDER_READS)
+
     suspend fun load(source: RouteSource): RouteLoad =
         try {
             val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
@@ -65,7 +68,7 @@ internal class RouteLoader(
      * never answer, and neither may crash this app or leave the screen waiting forever.
      */
     private suspend fun readFromProvider(uri: Uri): ByteArray {
-        val reading = scope.async(dispatchers.io) { resolver.readGuarded(uri) }
+        val reading = scope.async(providers) { resolver.readGuarded(uri) }
         // The wait ends on time even when the read itself is stuck inside the other app.
         val read = withTimeoutOrNull(PROVIDER_LIMIT_MS) { reading.await() }
         reading.cancel()
@@ -187,3 +190,6 @@ private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
         out.toByteArray()
     }
 }
+
+/** How many files of other apps are read at once. A stuck one keeps its place until the other app lets go. */
+private const val PROVIDER_READS = 2

@@ -16,6 +16,9 @@ private const val KEY_COLOR = "vehicle_color"
 private const val KEY_UNITS = "units"
 private const val KEY_TALK = "talk"
 private const val KEY_MUTED = "muted"
+
+/** The keys older versions of the app read as a boolean. */
+internal val BOOLEAN_KEYS = setOf(KEY_MUTED)
 private const val KEY_OUTPUT = "voice_output"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_THEME = "theme"

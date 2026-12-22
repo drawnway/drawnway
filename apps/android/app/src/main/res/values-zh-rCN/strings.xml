@@ -151,4 +151,8 @@
     <string name="speed_margin_none">一超过就提醒</string>
     <string name="speed_margin_over">超过 %1$s 后提醒</string>
     <string name="vibrate">偏离路线和到达时振动</string>
+    <string name="received_route_title">打开收到的路线？</string>
+    <string name="received_route_text">它会替换屏幕上的路线。</string>
+    <string name="open_received">打开</string>
+    <string name="speaker_refused">无法使用手机扬声器。语音将从手机选择的设备播放。</string>
 </resources>

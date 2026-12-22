@@ -284,6 +284,9 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 model.signal_lost = true;
                 // The speed shown is no longer the speed driven.
                 model.speeding = false;
+                if let Some(trip) = model.trip.as_mut() {
+                    trip.forget_last_fix();
+                }
                 output.events.push(Event::SignalLost);
             }
         }

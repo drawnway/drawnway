@@ -153,4 +153,8 @@
     <string name="speed_margin_none">En cuanto la supere</string>
     <string name="speed_margin_over">A partir de %1$s por encima</string>
     <string name="vibrate">Vibrar al salir de la ruta y al llegar</string>
+    <string name="received_route_title">¿Abrir la ruta recibida?</string>
+    <string name="received_route_text">Sustituye a la ruta que está en pantalla.</string>
+    <string name="open_received">Abrir</string>
+    <string name="speaker_refused">No se pudo usar el altavoz del teléfono. La voz suena por donde el teléfono la envíe.</string>
 </resources>

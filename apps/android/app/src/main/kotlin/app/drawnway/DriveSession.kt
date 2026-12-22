@@ -42,6 +42,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
 
 private const val TAG = "DriveSession"
@@ -87,9 +88,10 @@ internal class DriveSession(
     /** Keeps the phase and the position in step when the screen reads both. */
     private val tripLock = Any()
 
-    /** The language the core was last told to speak. Written on the main thread, read by the speech engine's. */
-    @Volatile
-    private var spokenTag = Locale.getDefault().toLanguageTag()
+    private val voice = VoiceWatch(_state, Locale.getDefault().toLanguageTag())
+
+    /** Counts the trips, so what the core answers for one that ended is not taken for the next. */
+    private val tripNumber = AtomicInteger()
 
     private val location = LocationSource(application)
 
@@ -123,10 +125,11 @@ internal class DriveSession(
                 val now = clock()
                 onCore(completedSpeech = id) { speechFinished(id, succeeded, now) }
             },
-            onVoiceMissing = { _state.update { it.copy(voiceMissing = true) } },
+            onVoiceMissing = { tag -> voice.report(tag, missing = true) },
+            onSpeakerRefused = { _state.update { if (it.note == null) it.copy(note = Note.SpeakerRefused) else it } },
             // A prompt in the language chosen now proves it has a voice. One that was still
             // playing in the language before it proves nothing.
-            onVoiceHeard = { tag -> if (tag == spokenTag) _state.update { if (it.voiceMissing) it.copy(voiceMissing = false) else it } },
+            onVoiceHeard = { tag -> voice.report(tag, missing = false) },
         )
 
     /** Touched on the core thread only, which is why it needs no lock. */
@@ -137,7 +140,7 @@ internal class DriveSession(
     private var coreReady = false
 
     init {
-        val tag = spokenTag
+        val tag = voice.spoken
         scope.launch(dispatchers.core) {
             core = createCore(tag) { _state.update { it.copy(problem = Problem.Other) } }
             coreReady = core != null
@@ -164,14 +167,15 @@ internal class DriveSession(
     }
 
     /** Opens a picked file or a route of the library. A picked file that holds a route is kept. */
-    fun open(source: RouteSource) {
+    fun open(source: RouteSource): Boolean {
         // One load at a time, and none over a trip: two quick taps must not race to be the route.
         val before = _state.getAndUpdate { it.loading() ?: it }
-        if (before.loading() == null) return
+        if (before.loading() == null) return false
         scope.launch(dispatchers.io) {
             val load = loader.load(source)
             _state.update { it.afterRouteLoad(load) }
         }
+        return true
     }
 
     /** Back to the list of routes. Only a route that is not being driven can be put away. */
@@ -208,6 +212,7 @@ internal class DriveSession(
             return
         }
         synchronized(tripLock) {
+            tripNumber.incrementAndGet()
             _state.update {
                 it
                     .copy(
@@ -317,9 +322,7 @@ internal class DriveSession(
             val at = clock()
             onCore { setUnits(units, at) }
         }
-        if (tag == spokenTag) return
-        spokenTag = tag
-        _state.update { it.copy(voiceMissing = false) }
+        if (!voice.speak(tag)) return
         val now = clock()
         onCore { setLanguage(coreLanguage(tag), now) }
     }
@@ -336,6 +339,7 @@ internal class DriveSession(
         completedSpeech: ULong? = null,
         call: Core.() -> Update?,
     ) {
+        val trip = tripNumber.get()
         scope.launch(dispatchers.core) {
             val update =
                 try {
@@ -348,12 +352,15 @@ internal class DriveSession(
                     _state.update { it.copy(problem = Problem.Other) }
                     null
                 }
-            update?.let { perform(it) }
+            update?.let { perform(it, trip) }
             completedSpeech?.let(speech::finished)
         }
     }
 
-    private suspend fun perform(update: Update) {
+    private suspend fun perform(
+        update: Update,
+        trip: Int,
+    ) {
         for (effect in update.effects) {
             when (effect) {
                 is CoreEffect.Speak -> {
@@ -367,8 +374,9 @@ internal class DriveSession(
                 }
             }
         }
-        // An update that was queued before the driver stopped belongs to a trip that is over.
-        if (_state.value.phase != Phase.Driving) return
+        // An update that was queued before the driver stopped belongs to a trip that is over,
+        // also when the next trip has started since: its arrival must not end that one.
+        if (_state.value.phase != Phase.Driving || trip != tripNumber.get()) return
         wake.arm(update.wakeAtMs)
         alerts.play(update.events, _state.value.preferences)
         val arrived = CoreEvent.ARRIVED in update.events

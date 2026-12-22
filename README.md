@@ -49,7 +49,7 @@ in it runs and is tested without a phone:
 
 | Crate | What it does today |
 |---|---|
-| [`dw-geo`](core/crates/dw-geo) | Validated coordinates, units, lines with projection and slicing, a spatial index |
+| [`dw-geo`](core/crates/dw-geo) | Validated coordinates, units, lines with projection and slicing, a spatial index, map tile counts for an area, day or night from the sun |
 | [`dw-route`](core/crates/dw-route) | Route model, readers for untrusted route files (GPX, KML, KMZ, TCX, GeoJSON, ITN), turns inferred from the shape of a line |
 | [`dw-nav`](core/crates/dw-nav) | Finds the position on the route, announces maneuvers in stages, detects off route, wrong way and arrival |
 | [`dw-voice`](core/crates/dw-voice) | Turns a maneuver into a spoken sentence in four languages, from [Fluent](https://projectfluent.org) files |
@@ -70,14 +70,20 @@ the phone vibrates. Ending a trip asks once, and the expected arrival time can b
 another app. A demo drive lets a route drive itself, to try the app with no trip to make.
 A side menu holds every choice: how much the voice says, how loud, and, on Android 9 or later,
 where it plays (the car over Bluetooth or the phone speaker), the speed warning and how far over
-the speed it starts, kilometers or miles, the language, light or dark, north at the top, how
+the speed it starts, kilometers or miles, the language, light or dark (by the sun where you
+are, by default), north at the top, how
 close the map sits, a battery saver, and the vehicle shown on the map (car, SUV, motorcycle or
 arrow, in six colors). It also lists the trips driven, kept on the device only.
 Saved routes show a small drawing of their line and can be searched by name, sorted, renamed,
 driven in reverse, shared as the file kept or as GPX, and opened from another app. The choices
 and the routes can be saved to one backup file and restored.
+The map can be kept on the device: the area on screen, or the surroundings of the route that is
+open, one part per tap. A kept area draws with no network. Downloads follow the limits of the
+public map server (see [Map](#map)).
+The first start asks you to agree to short safety terms, then shows a tour of two screens that
+the menu can show again. A privacy page in the menu says where each kind of data goes.
 
-Not there yet: address search, calculated routes and offline maps.
+Not there yet: address search, calculated routes, and offline search and routing.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
@@ -123,6 +129,21 @@ MapLibre draws the map using Drawnway's day and night driving styles, bundled un
 label glyphs from [OpenFreeMap](https://openfreemap.org). To use a different tile server,
 change the source and glyph URLs in both styles. To use a hosted style, set
 `MAP_STYLE_DAY` or `MAP_STYLE_NIGHT` in `apps/android/app/build.gradle.kts` to its HTTPS URL.
+
+If you change the server, two things follow. An offline map is downloaded for the day style and
+shown in either, so the day and night styles must read the same tile and glyph URLs: a unit
+test checks this for the bundled styles. And the privacy page names OpenFreeMap as the server
+that sees map requests: change the `privacy_map` text in each language to name yours, and
+follow its terms for offline downloads in place of the limits below.
+
+Offline areas are downloaded from the same server, under the
+[OpenFreeMap terms](https://openfreemap.org/tos/): each download is started by the person using
+the app, is refused above 3,000 tiles, and runs alone, with a pause before the next one. The
+50 MB limit is counted where the bytes are read: MapLibre makes its requests through a client
+of the app that refuses the next request, and stops reading an answer, once a download has read
+50 MB. What the system took off the wire before the app read it, a few kilobytes per
+connection, is outside that count. If you point the app at another server, check its terms and adjust the limits in
+`OfflineMaps.kt`.
 
 ## Contributing
 

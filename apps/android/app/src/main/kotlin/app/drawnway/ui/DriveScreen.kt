@@ -80,13 +80,18 @@ fun DriveScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val units = state.preferences.unitsIn(deviceCountry())
+    val hasRoute = state.route != null
+    val lists = remember(state.trips, state.maps, hasRoute) { MenuLists(state.trips, state.maps, hasRoute) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     CompositionLocalProvider(LocalUnits provides units) {
         ModalNavigationDrawer(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
             gesturesEnabled = drawer.isOpen,
-            drawerContent = { Menu(state.preferences, units, menu, state.trips) },
+            drawerContent = {
+                // A download shows its progress and its end on the map screen, behind the menu.
+                Menu(state.preferences, units, menu, lists, onDownload = { scope.launch { drawer.close() } })
+            },
             modifier = modifier,
         ) {
             Content(
@@ -130,6 +135,7 @@ private fun Content(
                 along = state.route?.along.orEmpty(),
                 places = state.route?.places.orEmpty(),
                 drive = drive,
+                onArea = panel.menu.mapMoved,
                 shape = state.preferences.shape,
                 color = state.preferences.color,
                 modifier = Modifier.fillMaxSize(),
@@ -144,7 +150,9 @@ private fun Content(
             ) {
                 if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat)
                 // Beside the menu button outside a trip, under the banner during one.
-                if (state.voiceDownloading) VoiceDownloadNote(Modifier.padding(horizontal = if (driving) 0.dp else 60.dp))
+                val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
+                if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, beside)
+                state.mapDownload?.let { DownloadNote(stringResource(R.string.map_downloading), it, beside) }
             }
             if (!driving) {
                 // While driving the banner owns the top edge, and the menu is not for a moving car.
@@ -325,6 +333,9 @@ private fun statusText(state: UiState): String? {
             Problem.Library -> R.string.error_library
             Problem.RouteNotKept -> R.string.error_route_not_kept
             Problem.Backup -> R.string.error_backup
+            Problem.MapTooLarge -> R.string.error_map_too_large
+            Problem.MapDownload -> R.string.error_map_download
+            Problem.MapWait -> R.string.error_map_wait
             Problem.Other -> R.string.error_generic
             null -> quietText(state)
         }
@@ -336,12 +347,7 @@ private fun quietText(state: UiState): Int? =
     when {
         state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
         state.voiceMissing -> R.string.speech_unavailable
-        state.note == Note.BackupSaved -> R.string.backup_saved
-        state.note == Note.BackupSavedPartly -> R.string.backup_saved_partly
-        state.note == Note.SpeakerRefused -> R.string.speaker_refused
-        state.note == Note.BackupRestored -> R.string.backup_restored
-        state.note == Note.BackupRestoredPartly -> R.string.backup_restored_partly
-        else -> null
+        else -> state.note?.let(::noteText)
     }
 
 @Composable

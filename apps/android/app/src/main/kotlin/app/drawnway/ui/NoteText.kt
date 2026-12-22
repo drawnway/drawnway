@@ -1,0 +1,19 @@
+package app.drawnway.ui
+
+import androidx.annotation.StringRes
+import app.drawnway.Note
+import app.drawnway.R
+
+/** The sentence the panel shows for something that just went well. */
+@StringRes
+internal fun noteText(note: Note): Int =
+    when (note) {
+        Note.MapSaved -> R.string.map_saved
+        Note.MapKept -> R.string.map_kept
+        Note.MapKeptPartly -> R.string.map_kept_partly
+        Note.BackupSaved -> R.string.backup_saved
+        Note.BackupSavedPartly -> R.string.backup_saved_partly
+        Note.SpeakerRefused -> R.string.speaker_refused
+        Note.BackupRestored -> R.string.backup_restored
+        Note.BackupRestoredPartly -> R.string.backup_restored_partly
+    }

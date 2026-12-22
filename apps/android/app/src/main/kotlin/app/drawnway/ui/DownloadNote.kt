@@ -13,28 +13,38 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.drawnway.R
 
-/** Says the voice is on its way. The engine gives no progress, so the bar only shows work going on. */
+/**
+ * Says something is on its way to the device. With no [share] the bar only shows work going
+ * on: the speech engine, for one, gives no progress.
+ */
 @Composable
-internal fun VoiceDownloadNote(modifier: Modifier = Modifier) {
+internal fun DownloadNote(
+    text: String,
+    share: Float?,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
+        // Said once, when it appears: reading every step of the bar aloud would talk over the prompts.
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.width(IntrinsicSize.Max).padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            Text(stringResource(R.string.voice_downloading), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+            if (share == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }

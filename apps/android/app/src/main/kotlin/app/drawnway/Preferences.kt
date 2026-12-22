@@ -113,6 +113,8 @@ enum class VoiceOutput(
 enum class ThemeChoice(
     @StringRes val label: Int,
 ) {
+    /** Light by day and dark by night, by the sun where the driver is. */
+    Daylight(R.string.theme_daylight),
     System(R.string.language_system),
     Light(R.string.theme_light),
     Dark(R.string.theme_dark),
@@ -140,7 +142,7 @@ data class Preferences(
     val output: VoiceOutput = VoiceOutput.FollowPhone,
     /** What the driver wants to be called. It never leaves the device. */
     val profileName: String? = null,
-    val theme: ThemeChoice = ThemeChoice.System,
+    val theme: ThemeChoice = ThemeChoice.Daylight,
     val order: RouteOrder = RouteOrder.Newest,
     /** Fewer frames and a flat map while driving. The device's own battery saver does the same. */
     val saveBattery: Boolean = false,
@@ -234,6 +236,28 @@ class PreferenceStore(
             }
         }
 
+    /**
+     * The version of the terms the driver agreed to, zero before any. Kept apart from the
+     * profile: a backup restored on another device does not agree for the person holding it.
+     */
+    val termsAccepted: Int
+        get() = store.getInt(KEY_TERMS_VERSION, 0)
+
+    /** Records which terms were agreed to, and when. */
+    fun acceptTerms(
+        version: Int,
+        atMs: Long,
+    ) {
+        store.edit {
+            putInt(KEY_TERMS_VERSION, version)
+            putLong(KEY_TERMS_AT, atMs)
+        }
+    }
+
+    var tourSeen: Boolean
+        get() = store.getBoolean(KEY_TOUR_SEEN, false)
+        set(value) = store.edit { putBoolean(KEY_TOUR_SEEN, value) }
+
     fun write(preferences: Preferences) {
         val values = preferences.toValues()
         store.edit {
@@ -277,6 +301,9 @@ class PreferenceStore(
     private companion object {
         const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
+        const val KEY_TERMS_VERSION = "terms_version"
+        const val KEY_TERMS_AT = "terms_accepted_at"
+        const val KEY_TOUR_SEEN = "tour_seen"
         const val KEY_TRIP_ROUTE = "trip_route"
         const val KEY_TRIP_REVERSED = "trip_reversed"
         const val KEY_TRIP_STARTED = "trip_started"

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
 import android.speech.tts.TextToSpeech
+import android.text.format.DateUtils
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -31,6 +32,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,8 +45,13 @@ import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.MenuActions
+import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
+import app.drawnway.ui.Welcome
+import app.drawnway.ui.WelcomeStep
+import app.drawnway.ui.rememberNight
+import app.drawnway.ui.rememberWelcome
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -191,13 +199,22 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(state.preferences.language) {
             if (state.preferences.language != shownLanguage) show(state.preferences.language)
         }
-        val dark = state.preferences.theme.isDark(isSystemInDarkTheme())
+        val byDaylight = state.preferences.theme == ThemeChoice.Daylight
+        val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), byDaylight)
+        val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
         LaunchedEffect(dark) {
             // The icons of the system bars must stay readable over the theme the user chose.
             val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         DrawnwayTheme(dark = dark) {
+            val welcome = rememberWelcome()
+            // Nothing of the app is reachable before the terms are agreed to, a file handed
+            // over by another app included: it waits.
+            if (welcome.step == WelcomeStep.Terms) {
+                Welcome(WelcomeStep.Terms, welcome, state.preferences.language, session::chooseLanguage)
+                return@DrawnwayTheme
+            }
             HandedOverFile(session, state.phase, state.route != null)
             val picker =
                 rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -211,7 +228,7 @@ class MainActivity : ComponentActivity() {
                 startNavigation()
             }
             val resume = resumeAction(session, state, startTrip)
-            val menu = menuActions(session)
+            val menu = menuActions(session, welcome::learn)
             val library = remember(session, resume) { libraryActions(session, resume) }
             DrivingWindow(state.phase == Phase.Driving, state.preferences.overLockScreen)
             val trip =
@@ -232,8 +249,18 @@ class MainActivity : ComponentActivity() {
                     startNavigation()
                 },
                 trip = trip,
+                // Under the tour the app stays as it was, map and menu, but out of reach of a
+                // screen reader too.
+                modifier = if (welcome.step == null) Modifier else Modifier.clearAndSetSemantics { },
             )
+            welcome.step?.let { step -> Welcome(step, welcome, state.preferences.language, session::chooseLanguage) }
         }
+    }
+
+    /** A name for the part of the map on screen that tells it from one kept another day. */
+    private fun areaName(): String {
+        val day = DateUtils.formatDateTime(this, System.currentTimeMillis(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+        return "${getString(R.string.offline_area)}, $day"
     }
 
     /** Opens a file another app handed over. One that arrives during a trip or a load waits. */
@@ -289,7 +316,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun menuActions(session: DriveSession): MenuActions {
+    private fun menuActions(
+        session: DriveSession,
+        learn: () -> Unit,
+    ): MenuActions {
         val save =
             rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
                 if (uri != null) session.backups.save(uri)
@@ -298,7 +328,7 @@ class MainActivity : ComponentActivity() {
             rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) session.backups.restore(uri)
             }
-        return remember(session, save, restore) {
+        return remember(session, save, restore, learn) {
             MenuActions(
                 // The screen is rebuilt in the new language once the choice is stored.
                 chooseLanguage = session::chooseLanguage,
@@ -308,6 +338,17 @@ class MainActivity : ComponentActivity() {
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
                 clearTrips = session.history::clear,
+                learn = learn,
+                offline =
+                    OfflineActions(
+                        downloadArea = { session.maps.downloadVisible(areaName()) },
+                        downloadRoute = {
+                            session.state.value.route
+                                ?.let { route -> session.maps.downloadRoutePart(route.line, route.name.orEmpty()) }
+                        },
+                        delete = session.maps::delete,
+                    ),
+                mapMoved = { session.maps.visible = it },
             )
         }
     }
@@ -382,9 +423,17 @@ private fun gpxOf(bytes: ByteArray): Pair<String, ByteArray> =
         throw IOException("the route could not be written as GPX", e)
     }
 
-private fun ThemeChoice.isDark(deviceDark: Boolean): Boolean =
+private fun ThemeChoice.isDark(
+    deviceDark: Boolean,
+    night: Boolean?,
+): Boolean =
     when (this) {
+        // Until a place is known, the device decides.
+        ThemeChoice.Daylight -> night ?: deviceDark
+
         ThemeChoice.System -> deviceDark
+
         ThemeChoice.Light -> false
+
         ThemeChoice.Dark -> true
     }

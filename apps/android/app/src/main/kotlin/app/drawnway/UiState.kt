@@ -31,11 +31,38 @@ enum class Problem {
 
     /** A backup could not be written, or the file picked is not one. */
     Backup,
+
+    /** The area asked for is more than the map server lets one download take. */
+    MapTooLarge,
+
+    /** A map download failed or stopped bringing anything. */
+    MapDownload,
+
+    /** A map download was asked for while one runs, or right after one. */
+    MapWait,
     Other,
+    ;
+
+    /** Whether this is about keeping maps on the device, and not about the route or the trip. */
+    val isOfMaps: Boolean
+        get() = this == MapTooLarge || this == MapDownload || this == MapWait
 }
 
 /** Something that went well and is worth one line. */
-enum class Note { BackupSaved, BackupSavedPartly, BackupRestored, BackupRestoredPartly, SpeakerRefused }
+enum class Note {
+    BackupSaved,
+    BackupSavedPartly,
+    BackupRestored,
+    BackupRestoredPartly,
+    SpeakerRefused,
+    MapSaved,
+
+    /** Every part of the map along the route was already on the device. */
+    MapKept,
+
+    /** The same, for a route too long to keep whole: its map ends before it does. */
+    MapKeptPartly,
+}
 
 /** What the core found wrong with a file, as the problem the panel names. */
 internal fun fileProblem(problem: RouteFileProblem?): Problem =
@@ -88,6 +115,10 @@ data class UiState(
     val totals: TripTotals? = null,
     /** The trips driven, newest first. */
     val trips: List<TripEntry> = emptyList(),
+    /** The parts of the map kept on the device, newest first. */
+    val maps: List<OfflineArea> = emptyList(),
+    /** How much of a map download is done, from 0 to 1. Null when none is running. */
+    val mapDownload: Float? = null,
     /** A trip the app was closed under, offered again. */
     val resumable: TripMarker? = null,
     val note: Note? = null,

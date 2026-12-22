@@ -128,6 +128,9 @@ internal class DriveSession(
     val history = TripHistory(TripLog(File(application.filesDir, "trips.tsv")), lasting, dispatchers.io, _state, wallClock)
     private val alerts = TripAlerts(application)
 
+    /** The parts of the map kept on the device. Used from the main thread. */
+    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
+
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
         WakeTimer(scope, dispatchers.core, clock) {
@@ -163,6 +166,7 @@ internal class DriveSession(
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
     init {
+        maps.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -470,6 +474,7 @@ internal class DriveSession(
     }
 
     override fun close() {
+        maps.close()
         location.stop()
         demo.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then

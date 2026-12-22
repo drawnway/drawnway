@@ -1,0 +1,31 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.drawnway.R
+
+/** The end of the menu: the backup, the tour, and what the app is and does with data. */
+@Composable
+internal fun MenuFooter(
+    actions: MenuActions,
+    hasTrips: Boolean,
+) {
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
+    HorizontalDivider(Modifier.padding(top = 16.dp))
+    MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
+    MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
+    MenuRow(stringResource(R.string.learn), onClick = actions.learn)
+    MenuRow(stringResource(R.string.privacy), onClick = { showPrivacy = true })
+    MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
+    if (showAbout) AboutDialog(onDismiss = { showAbout = false })
+    if (showPrivacy) PrivacyDialog(hasTrips, actions.clearTrips, onDismiss = { showPrivacy = false })
+}

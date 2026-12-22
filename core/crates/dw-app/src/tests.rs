@@ -718,8 +718,14 @@ fn off_the_route_the_view_says_how_far_the_line_is_and_the_trip_sums_up_its_spee
     // With the signal gone the driver is no nearer the line: the vehicle stays where it was seen.
     drive.send(Input::Tick, now_ms + 70_000);
     assert!(drive.events.contains(&Event::SignalLost));
-    let kept = drive.model.drive_view().unwrap().position;
-    assert!(kept.distance_to(view.position).get() < 1.0);
+    let kept = drive.model.drive_view().unwrap();
+    assert!(kept.position.distance_to(view.position).get() < 1.0);
+    // Nor does it turn to the way the line runs: with no new position nothing moved.
+    assert!(
+        (kept.bearing.degrees() - heading).abs() < 0.01,
+        "{}",
+        kept.bearing.degrees()
+    );
 
     drive.send(Input::StopTrip, now_ms + 71_000);
     let summary = drive.model.summary().unwrap();

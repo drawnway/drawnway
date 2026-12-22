@@ -133,4 +133,22 @@ class TripLogTest {
         assertThrows(IOException::class.java) { writeNew(first, "three") }
         assertEquals("one", first.readText())
     }
+
+    @Test
+    fun clearingTheHistoryLeavesNoCopyOfItToBeServed() {
+        val cache = folder.newFolder("cache")
+        val first = sharedTripsFile(cache)
+        val second = sharedTripsFile(cache)
+        writeNew(first, "one")
+        writeNew(second, "two")
+        // A route shared from the library sits beside them and is not a copy of the history.
+        val route = File(cache, "shared/abc.gpx").apply { writeText("route") }
+
+        forgetSharedTrips(cache)
+        assertFalse(first.exists() || second.exists())
+        assertFalse(first.parentFile?.exists() == true)
+        assertEquals("route", route.readText())
+        // With nothing ever exported there is nothing to remove, and nothing fails.
+        forgetSharedTrips(folder.newFolder("empty"))
+    }
 }

@@ -99,6 +99,9 @@ internal class DriveSession(
     /** Counts the trips, so what the core answers for one that ended is not taken for the next. */
     private val tripNumber = AtomicInteger()
 
+    /** The trip whose arrival was written to the history and the parked place. Core thread only. */
+    private var arrivalKept = 0
+
     private val location = LocationSource(application)
     private val demo = DemoDrive(scope, dispatchers.main, clock)
 
@@ -310,6 +313,8 @@ internal class DriveSession(
         var cut: String? = null
         var goingTo: Point? = null
         var driving = false
+        var lastSeen: Point? = null
+        val trip = tripNumber.get()
         synchronized(tripLock) {
             val onTrip = _state.value.phase == Phase.Driving
             // A demo is not a trip driven, so it stays out of the history.
@@ -317,6 +322,7 @@ internal class DriveSession(
             if (onTrip) {
                 cut = _state.value.route?.name
                 goingTo = _state.value.route?.toPlace
+                lastSeen = _drive.value?.position
                 _state.update { it.copy(phase = Phase.Ready, paused = false, breakDue = false) }
                 _drive.value = null
             }
@@ -330,10 +336,16 @@ internal class DriveSession(
             stopTrip(now).also { update ->
                 // The core sums the trip up when it ends, so the totals are read after the stop,
                 // and only when this stop ended it: one that arrived is in the history already.
-                val totals = tripTotals()?.takeIf { driving && CoreEvent.TRIP_STOPPED in update.events }
-                if (totals != null) {
+                val totals = tripTotals()?.takeIf { driving }
+                if (totals != null && CoreEvent.TRIP_STOPPED in update.events) {
                     history.record(totals, cut)
                     parked.stopped(demo = false, goingTo, totals.distanceM)
+                } else if (totals?.arrived == true && arrivalKept != trip) {
+                    // The trip arrived in the core as the driver stopped it here, and its
+                    // arrival was dropped as news of a trip that was over: it is kept now.
+                    arrivalKept = trip
+                    history.record(totals, cut)
+                    parked.arrived(demo = false, totals.arrivedAt, lastSeen)
                 }
             }
         }
@@ -483,6 +495,7 @@ internal class DriveSession(
         val totals = if (arrived) core?.tripTotals() else null
         totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
+            arrivalKept = trip
             parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position)
             preferenceStore.tripMarker = null
             withContext(dispatchers.main) {

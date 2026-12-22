@@ -7,8 +7,13 @@ import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.core.areaTiles
 import app.drawnway.core.routeAreas
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineManager
@@ -36,6 +41,18 @@ private const val MAX_ZOOM = 14
 /** How far to each side of a route its map is kept. */
 private const val ROUTE_MARGIN_M = 2_000.0
 private const val MAX_NAME = 80
+
+/**
+ * The name the app's own map style goes by in the map library's store. A download reads its
+ * style from an address, and the style ships inside the app, so it is put in the store under
+ * this one first. The address is of a kind that never leads anywhere: nothing is asked of it.
+ */
+private const val STYLE_URL = "https://style.drawnway.invalid/driving.json"
+private const val STYLE_KEPT_S = 10L * 365 * 24 * 3600
+private const val MS_PER_S = 1_000L
+
+/** A download that brought nothing for this long is given up, with a message. */
+private const val STALL_MS = 45_000L
 
 /** A part of the map kept on the device. */
 data class OfflineArea(
@@ -84,11 +101,15 @@ internal fun downloadShare(
 internal class OfflineMaps(
     context: Context,
     private val state: MutableStateFlow<UiState>,
-    private val styleUrl: String,
+    /** Where the map style is in the app's assets. */
+    private val styleAsset: String,
+    private val scope: CoroutineScope,
+    private val main: CoroutineDispatcher,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val appContext = context.applicationContext
     private val pixelRatio = appContext.resources.displayMetrics.density
+    private val style by lazy { appContext.assets.open(styleAsset).use { it.readBytes() } }
     private val manager by lazy {
         MapLibre.getInstance(appContext)
         // The map server asks every app to say who it is. The map library already does: its
@@ -99,6 +120,10 @@ internal class OfflineMaps(
 
     /** Set as soon as a download is asked for, before the map library has made its region. */
     private var asked = false
+
+    /** How many resources the download under way has brought, for the watch on a stuck one. */
+    private var brought = 0L
+    private var watch: Job? = null
     private var lastEndedMs: Long? = null
 
     /** The part of the map on screen, as the map last reported it. */
@@ -123,17 +148,24 @@ internal class OfflineMaps(
         for (region in kept) {
             region.getStatus(
                 object : OfflineRegion.OfflineRegionStatusCallback {
-                    override fun onStatus(status: OfflineRegionStatus?) = answered(region.id, status?.completedResourceSize ?: 0)
+                    override fun onStatus(status: OfflineRegionStatus?) {
+                        // One cut short, by the app closing under it, is half a map: it goes.
+                        if (status?.isComplete == false) remove(region, thenLoad = false)
+                        answered(region.id, status?.completedResourceSize?.takeIf { status.isComplete })
+                    }
 
                     override fun onError(error: String?) = answered(region.id, 0)
 
                     private fun answered(
                         id: Long,
-                        bytes: Long,
+                        bytes: Long?,
                     ) {
-                        sizes[id] = bytes
+                        sizes[id] = bytes ?: CUT_SHORT
                         if (sizes.size < kept.size) return
-                        val areas = kept.map { OfflineArea(it.id, it.metadata.decodeToString(), sizes[it.id] ?: 0) }
+                        val areas =
+                            kept
+                                .filter { sizes[it.id] != CUT_SHORT }
+                                .map { OfflineArea(it.id, it.metadata.decodeToString(), sizes[it.id] ?: 0) }
                         state.update { it.copy(maps = areas.sortedByDescending(OfflineArea::id)) }
                     }
                 },
@@ -178,7 +210,9 @@ internal class OfflineMaps(
         // A box across the 180th meridian is not one the map library takes.
         if (tiles > MAX_TILES_PER_DOWNLOAD || area.west > area.east) return fail(Problem.MapTooLarge)
         val bounds = LatLngBounds.from(area.north, area.east, area.south, area.west)
-        val definition = OfflineTilePyramidRegionDefinition(styleUrl, bounds, MIN_ZOOM.toDouble(), MAX_ZOOM.toDouble(), pixelRatio)
+        val definition = OfflineTilePyramidRegionDefinition(STYLE_URL, bounds, MIN_ZOOM.toDouble(), MAX_ZOOM.toDouble(), pixelRatio)
+        // Before the region is made: the store takes both in the order they are given.
+        manager.putResourceWithUrl(STYLE_URL, style, 0, wallClockS() + STYLE_KEPT_S, null, false)
         asked = true
         state.update { it.copy(mapDownload = 0f, problem = null, note = null) }
         manager.createOfflineRegion(
@@ -194,6 +228,8 @@ internal class OfflineMaps(
 
     private fun start(region: OfflineRegion) {
         downloading = region
+        brought = 0
+        watch(region)
         region.setObserver(
             object : OfflineRegion.OfflineRegionObserver {
                 override fun onStatusChanged(status: OfflineRegionStatus) = progressed(region, status)
@@ -224,11 +260,13 @@ internal class OfflineMaps(
                 region.setDownloadState(OfflineRegion.STATE_INACTIVE)
                 region.setObserver(null)
                 ended()
-                state.update { it.copy(mapDownload = null, note = Note.MapSaved) }
+                // A refusal shown for a tap made meanwhile is over with the download it was about.
+                state.update { it.copy(mapDownload = null, note = Note.MapSaved, problem = it.problem.takeUnless(Problem::isOfMaps)) }
                 load()
             }
 
             else -> {
+                brought = status.completedResourceCount
                 val share = downloadShare(status.completedResourceCount, status.requiredResourceCount) ?: 0f
                 state.update { if (it.mapDownload == share) it else it.copy(mapDownload = share) }
             }
@@ -260,14 +298,19 @@ internal class OfflineMaps(
         )
     }
 
-    private fun remove(region: OfflineRegion) {
+    private fun remove(
+        region: OfflineRegion,
+        thenLoad: Boolean = true,
+    ) {
         region.delete(
             object : OfflineRegion.OfflineRegionDeleteCallback {
-                override fun onDelete() = load()
+                override fun onDelete() {
+                    if (thenLoad) load()
+                }
 
                 override fun onError(error: String) {
                     Log.w(TAG, "A kept map could not be deleted")
-                    load()
+                    if (thenLoad) load()
                 }
             },
         )
@@ -280,9 +323,28 @@ internal class OfflineMaps(
     }
 
     private fun ended() {
+        watch?.cancel()
+        watch = null
         downloading = null
         asked = false
         lastEndedMs = clock()
+    }
+
+    /**
+     * Gives up a download that stopped bringing anything. The map library tries again by
+     * itself for as long as it is let, with nothing on screen but a bar that does not move.
+     */
+    private fun watch(region: OfflineRegion) {
+        watch?.cancel()
+        watch =
+            scope.launch(main) {
+                var seen = -1L
+                while (brought != seen) {
+                    seen = brought
+                    delay(STALL_MS)
+                }
+                abandon(region, Problem.MapDownload)
+            }
     }
 
     /** Says why nothing started. The download that is running, if any, goes on. */
@@ -290,6 +352,11 @@ internal class OfflineMaps(
         state.update { it.copy(problem = Problem.MapWait) }
     }
 }
+
+/** Marks an area whose download never finished, among the sizes of the kept ones. */
+private const val CUT_SHORT = -1L
+
+private fun wallClockS(): Long = System.currentTimeMillis() / MS_PER_S
 
 /** What the map along a route still needs: the part to download next, of how many. */
 internal data class RouteMap(

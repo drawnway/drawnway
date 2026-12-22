@@ -31,10 +31,21 @@ enum class Problem {
 
     /** A backup could not be written, or the file picked is not one. */
     Backup,
+
+    /** The area asked for is more than the map server lets one download take. */
     MapTooLarge,
+
+    /** A map download failed or stopped bringing anything. */
     MapDownload,
+
+    /** A map download was asked for while one runs, or right after one. */
     MapWait,
     Other,
+    ;
+
+    /** Whether this is about keeping maps on the device, and not about the route or the trip. */
+    val isOfMaps: Boolean
+        get() = this == MapTooLarge || this == MapDownload || this == MapWait
 }
 
 /** Something that went well and is worth one line. */

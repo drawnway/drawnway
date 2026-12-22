@@ -189,4 +189,25 @@
     <string name="error_map_download">无法下载地图。</string>
     <string name="map_saved">这部分地图已保存到此设备。</string>
     <string name="error_map_wait">一次只能下载一张地图。请稍候再试。</string>
+    <string name="theme_daylight">随日出日落</string>
+    <string name="terms_title">开车之前</string>
+    <string name="terms_attention">请注视前方道路。请在停车时设置路线，或让乘客代为操作。</string>
+    <string name="terms_signs">道路标志、交通法规和您亲眼所见优先。地图和路线可能有误或已过时。</string>
+    <string name="terms_warranty">Drawnway 免费且开源，按原样提供，不作任何保证。驾驶风险由您自行承担。</string>
+    <string name="terms_privacy">无需账号，没有广告。您的路线、行程和位置都保存在此设备上。地图从公共地图服务器获取。</string>
+    <string name="terms_accept">我同意</string>
+    <string name="tour_route_title">带上您自己的路线</string>
+    <string name="tour_route_text">打开路线文件或选择已保存的路线。Drawnway 会严格沿这条线行驶，绝不换成别的路线。</string>
+    <string name="tour_drive_title">语音导航</string>
+    <string name="tour_drive_text">转弯会语音播报。如果您偏离路线，Drawnway 会提醒并引导您回到路线上。可以先在手机静止时试一次演示行程。</string>
+    <string name="tour_next">下一步</string>
+    <string name="tour_done">完成</string>
+    <string name="tour_skip">跳过</string>
+    <string name="learn">了解如何使用 Drawnway</string>
+    <string name="privacy">隐私</string>
+    <string name="privacy_none">无需账号，没有广告，没有统计分析。</string>
+    <string name="privacy_position">您的位置仅在此设备上用于导航，不会发送到任何地方。</string>
+    <string name="privacy_map">地图来自 OpenFreeMap 服务器。和任何网站一样，它能看到您的网络地址和您查看的区域。已下载的地图无需任何请求。</string>
+    <string name="privacy_voice">提示由此设备的语音引擎播报。</string>
+    <string name="privacy_files">路线、行程和设置都保存在此设备上。备份只会保存到您选择的文件。</string>
 </resources>

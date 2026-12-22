@@ -1,0 +1,32 @@
+package app.drawnway.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import app.drawnway.core.DriveState
+import app.drawnway.core.Point
+import app.drawnway.core.isNight
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+
+/** The sun moves a quarter of a degree a minute: asking more often changes nothing on screen. */
+private const val SUN_CHECK_MS = 60_000L
+
+/**
+ * Whether it is night where the driver is: at the vehicle on a trip, else at the [start] of the
+ * route that is open. Null when [wanted] is off or no place is known, and the device decides.
+ * The core works it out from the place and the time. The position never leaves the device.
+ */
+@Composable
+internal fun rememberNight(
+    drive: StateFlow<DriveState?>,
+    start: Point?,
+    wanted: Boolean,
+): Boolean? =
+    produceState<Boolean?>(null, drive, start, wanted) {
+        value = null
+        while (wanted) {
+            val place = drive.value?.position ?: start
+            value = place?.let { isNight(it.lat, it.lng, System.currentTimeMillis()) }
+            delay(SUN_CHECK_MS)
+        }
+    }.value

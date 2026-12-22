@@ -83,6 +83,8 @@ class MenuActions(
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
     val clearTrips: () -> Unit,
+    /** Shows the tour of the app again. */
+    val learn: () -> Unit,
     val offline: OfflineActions,
     /** The map reports the part it shows, so that part can be downloaded. */
     val mapMoved: (MapArea) -> Unit,
@@ -109,7 +111,6 @@ fun Menu(
     modifier: Modifier = Modifier,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
-    var showAbout by rememberSaveable { mutableStateOf(false) }
     val change = actions.change
     ModalDrawerSheet(modifier) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -134,10 +135,7 @@ fun Menu(
             AppearanceChoices(preferences, change)
             OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline)
             TripsSection(lists.trips, actions.clearTrips)
-            HorizontalDivider(Modifier.padding(top = 16.dp))
-            MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
-            MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
-            MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
+            MenuFooter(actions, lists.trips.isNotEmpty())
         }
     }
     if (renaming) {
@@ -150,7 +148,6 @@ fun Menu(
             change { it.copy(profileName = shortName(name)) }
         }
     }
-    if (showAbout) AboutDialog(onDismiss = { showAbout = false })
 }
 
 /** The driver's picture, name and choices at a glance. A tap changes the name. */

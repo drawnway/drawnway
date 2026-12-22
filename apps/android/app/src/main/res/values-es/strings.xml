@@ -193,4 +193,25 @@
     <string name="error_map_download">No se pudo descargar el mapa.</string>
     <string name="map_saved">Esta parte del mapa ya está en este dispositivo.</string>
     <string name="error_map_wait">Una descarga de mapa a la vez. Espera un momento e inténtalo de nuevo.</string>
+    <string name="theme_daylight">Según la luz del día</string>
+    <string name="terms_title">Antes de conducir</string>
+    <string name="terms_attention">Mantén la vista en la carretera. Ajusta la ruta con el vehículo detenido, o deja que lo haga un pasajero.</string>
+    <string name="terms_signs">Las señales, las normas de tráfico y lo que ves van primero. Los mapas y las rutas pueden estar equivocados o desactualizados.</string>
+    <string name="terms_warranty">Drawnway es gratuito y de código abierto, ofrecido tal cual, sin garantía. Conduces bajo tu propio riesgo.</string>
+    <string name="terms_privacy">Sin cuenta y sin anuncios. Tus rutas, viajes y posición se quedan en este dispositivo. El mapa se descarga de un servidor público de mapas.</string>
+    <string name="terms_accept">Acepto</string>
+    <string name="tour_route_title">Trae tu propia ruta</string>
+    <string name="tour_route_text">Abre un archivo de ruta o elige una ruta guardada. Drawnway sigue esa línea exactamente y nunca la cambia por otra.</string>
+    <string name="tour_drive_title">Conduce con voz</string>
+    <string name="tour_drive_text">Los giros se dicen en voz alta. Si te sales de la línea, Drawnway te avisa y te guía de vuelta a ella. Prueba antes un viaje de demostración, con el teléfono quieto.</string>
+    <string name="tour_next">Siguiente</string>
+    <string name="tour_done">Listo</string>
+    <string name="tour_skip">Omitir</string>
+    <string name="learn">Aprende a usar Drawnway</string>
+    <string name="privacy">Privacidad</string>
+    <string name="privacy_none">Sin cuenta, sin anuncios, sin analíticas.</string>
+    <string name="privacy_position">Tu posición se usa en este dispositivo para guiarte. No se envía a ningún lugar.</string>
+    <string name="privacy_map">El mapa viene del servidor OpenFreeMap. Como cualquier sitio web, ve tu dirección de red y el área que miras. Un mapa descargado no necesita ninguna petición.</string>
+    <string name="privacy_voice">Los avisos los dice el motor de voz de este dispositivo.</string>
+    <string name="privacy_files">Las rutas, los viajes y los ajustes se guardan en este dispositivo. Una copia de seguridad va solo al archivo que elijas.</string>
 </resources>

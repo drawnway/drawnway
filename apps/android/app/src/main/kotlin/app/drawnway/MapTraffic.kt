@@ -8,6 +8,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okio.Buffer
 import okio.ForwardingSource
+import okio.Source
 import okio.buffer
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
@@ -16,36 +17,88 @@ import java.util.concurrent.atomic.AtomicLong
 private const val REQUESTS_PER_HOST = 20
 
 /**
- * How many bytes the map server may still be asked for by the download under way. The map
- * library says what it brought only after it arrived, so the count is kept where the bytes
- * come in. Everything the map asks for while a download runs is counted, the tiles on screen
- * too: the server sees one app either way.
+ * What one download may still read from the network. Bytes are set aside before they are read
+ * and the unused ones handed back, so however many answers arrive at once, the app never reads
+ * a byte past the limit.
+ */
+internal class Allowance(
+    bytes: Long,
+) {
+    private val left = AtomicLong(bytes)
+
+    fun spent(): Boolean = left.get() <= 0
+
+    /** Sets aside up to [wanted] bytes and says how many may be read now. None when all are taken. */
+    fun reserve(wanted: Long): Long {
+        while (true) {
+            val now = left.get()
+            val granted = minOf(wanted, now)
+            if (granted <= 0) return 0
+            if (left.compareAndSet(now, now - granted)) return granted
+        }
+    }
+
+    fun giveBack(bytes: Long) {
+        if (bytes > 0) left.addAndGet(bytes)
+    }
+}
+
+/**
+ * The allowance of the download under way, if there is one. The map library says what it
+ * brought only after it arrived, so the count is kept where the bytes are read. Everything the
+ * map asks for while a download runs is counted, the tiles on screen too: the server sees one
+ * app either way.
  *
- * Read on the threads of the network and set on the main thread.
+ * Read on the threads of the network and set on the main thread. Each download has its own
+ * allowance, so an answer of the last one that is still arriving takes nothing from the next.
  */
 internal class DownloadBudget {
-    private val left = AtomicLong(0)
-
     @Volatile
-    private var counting = false
+    var current: Allowance? = null
+        private set
 
     fun open(bytes: Long) {
-        left.set(bytes)
-        counting = true
+        current = Allowance(bytes)
     }
 
     fun close() {
-        counting = false
+        current = null
     }
 
-    /** Whether a download is under way and has used all it may. */
-    fun spent(): Boolean = counting && left.get() <= 0
-
-    /** Counts bytes that arrived. False when they pass what the download may take. */
-    fun take(bytes: Long): Boolean = !counting || left.addAndGet(-bytes) >= 0
+    /** Whether a download is under way and has read all it may. */
+    fun spent(): Boolean = current?.spent() == true
 }
 
-/** Refuses a request once the budget is spent, and cuts an answer short the moment it passes it. */
+/**
+ * An answer from the network, read only as far as the download may. What the system took off
+ * the wire before the app read it, a few kilobytes per connection, is beyond any app's reach.
+ */
+internal class CountedSource(
+    source: Source,
+    private val budget: DownloadBudget,
+) : ForwardingSource(source) {
+    override fun read(
+        sink: Buffer,
+        byteCount: Long,
+    ): Long {
+        val allowance = budget.current ?: return super.read(sink, byteCount)
+        val granted = allowance.reserve(byteCount)
+        if (granted <= 0) throw IOException(SPENT)
+        val read =
+            try {
+                super.read(sink, granted)
+            } catch (e: IOException) {
+                allowance.giveBack(granted)
+                throw e
+            }
+        allowance.giveBack(granted - read.coerceAtLeast(0))
+        return read
+    }
+}
+
+private const val SPENT = "The map download reached its limit"
+
+/** Refuses a request once the allowance is spent, and stops reading an answer at the limit. */
 internal class BudgetInterceptor(
     private val budget: DownloadBudget,
 ) : Interceptor {
@@ -53,22 +106,8 @@ internal class BudgetInterceptor(
         if (budget.spent()) throw IOException(SPENT)
         val response = chain.proceed(chain.request())
         val body = response.body ?: return response
-        val counted =
-            object : ForwardingSource(body.source()) {
-                override fun read(
-                    sink: Buffer,
-                    byteCount: Long,
-                ): Long {
-                    val read = super.read(sink, byteCount)
-                    if (read > 0 && !budget.take(read)) throw IOException(SPENT)
-                    return read
-                }
-            }
-        return response.newBuilder().body(counted.buffer().asResponseBody(body.contentType(), body.contentLength())).build()
-    }
-
-    private companion object {
-        const val SPENT = "The map download reached its limit"
+        val counted = CountedSource(body.source(), budget).buffer()
+        return response.newBuilder().body(counted.asResponseBody(body.contentType(), body.contentLength())).build()
     }
 }
 

@@ -20,10 +20,14 @@ private const val CAMERAS_SOURCE = "dw-cameras"
 private const val SIGNALS_SOURCE = "dw-signals"
 private const val RED_LIGHTS_SOURCE = "dw-red-lights"
 private const val ZONES_SOURCE = "dw-zones"
+private const val BUMPS_SOURCE = "dw-bumps"
+private const val CROSSINGS_SOURCE = "dw-crossings"
 private const val CAMERA_IMAGE = "dw-camera"
 private const val SIGNAL_IMAGE = "dw-signal"
 private const val RED_LIGHT_IMAGE = "dw-red-light"
 private const val ZONE_IMAGE = "dw-zone"
+private const val BUMP_IMAGE = "dw-bump"
+private const val CROSSING_IMAGE = "dw-crossing"
 
 /** Traffic lights are many: they show only once single streets can be told apart. */
 private const val SIGNALS_FROM_ZOOM = 14.5f
@@ -34,7 +38,10 @@ private const val CAMERA_SCALE = 1.35f
 /** A camera matters from farther out, but not on a map of the whole city. */
 private const val CAMERAS_FROM_ZOOM = 11f
 
-/** Draws the cameras, the ends of average speed zones and the traffic lights beside the route, and clears them with none. */
+/** Bumps are many, often one after another: like traffic lights, they need single streets told apart. */
+private const val BUMPS_FROM_ZOOM = 14.5f
+
+/** Draws the cameras, zone ends, traffic lights, bumps and level crossings of the route, and clears them with none. */
 @Composable
 internal fun RoadMarksLayer(
     style: Style?,
@@ -49,10 +56,14 @@ internal fun RoadMarksLayer(
             image(R.drawable.ic_map_signal)?.let { loaded.addImage(SIGNAL_IMAGE, it) }
             image(R.drawable.ic_map_red_light)?.let { loaded.addImage(RED_LIGHT_IMAGE, it) }
             image(R.drawable.ic_map_zone)?.let { loaded.addImage(ZONE_IMAGE, it) }
-            listOf(SIGNALS_SOURCE, ZONES_SOURCE, RED_LIGHTS_SOURCE, CAMERAS_SOURCE).forEach {
+            image(R.drawable.ic_map_bump)?.let { loaded.addImage(BUMP_IMAGE, it) }
+            image(R.drawable.ic_map_crossing)?.let { loaded.addImage(CROSSING_IMAGE, it) }
+            listOf(SIGNALS_SOURCE, BUMPS_SOURCE, CROSSINGS_SOURCE, ZONES_SOURCE, RED_LIGHTS_SOURCE, CAMERAS_SOURCE).forEach {
                 loaded.addSource(GeoJsonSource(it))
             }
             loaded.addLayer(symbols("dw-signals-layer", SIGNALS_SOURCE, SIGNAL_IMAGE, SIGNALS_FROM_ZOOM))
+            loaded.addLayer(symbols("dw-bumps-layer", BUMPS_SOURCE, BUMP_IMAGE, BUMPS_FROM_ZOOM))
+            loaded.addLayer(symbols("dw-crossings-layer", CROSSINGS_SOURCE, CROSSING_IMAGE, CAMERAS_FROM_ZOOM))
             loaded.addLayer(symbols("dw-zones-layer", ZONES_SOURCE, ZONE_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
             loaded.addLayer(symbols("dw-red-lights-layer", RED_LIGHTS_SOURCE, RED_LIGHT_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
             loaded.addLayer(symbols("dw-cameras-layer", CAMERAS_SOURCE, CAMERA_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
@@ -61,6 +72,8 @@ internal fun RoadMarksLayer(
             loaded.getSourceAs<GeoJsonSource>(source)?.setGeoJson(features(points.orEmpty()))
         }
         show(SIGNALS_SOURCE, marks?.signals)
+        show(BUMPS_SOURCE, marks?.bumps)
+        show(CROSSINGS_SOURCE, marks?.crossings)
         show(ZONES_SOURCE, marks?.zones)
         show(RED_LIGHTS_SOURCE, marks?.redLights)
         show(CAMERAS_SOURCE, marks?.cameras)

@@ -250,6 +250,10 @@ data class Preferences(
     val redLightAlerts: Boolean = true,
     /** The same for stretches where the average speed is checked. */
     val zoneAlerts: Boolean = true,
+    /** The driver is told of a speed bump ahead. */
+    val bumpAlerts: Boolean = true,
+    /** The same for level crossings of a railway or a tram line. */
+    val crossingAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
     /** Near the end of a road route, car parks there are offered. */

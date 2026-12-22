@@ -367,11 +367,15 @@
     <string name="camera_zone">测速路段</string>
     <string name="red_light_alerts">闯红灯摄像头提醒</string>
     <string name="zone_alerts">区间测速提醒</string>
+    <string name="bump_alerts">减速带提醒</string>
+    <string name="crossing_alerts">铁路道口提醒</string>
     <string name="red_light_ahead">闯红灯摄像头</string>
+    <string name="bump_ahead">减速带</string>
+    <string name="crossing_ahead">铁路道口</string>
     <string name="zone_title">区间测速</string>
     <string name="zone_average">平均 %1$s</string>
     <string name="zone_over">超过限速</string>
-    <string name="privacy_roadside">开启测速摄像头和红绿灯后，打开路线时会将路线线条发送一次给 Private.coffee 的 Overpass 服务（使用 OpenStreetMap 数据）。结果会与路线一起保存在此设备上。在法律禁止的地区不会提醒测速摄像头。</string>
+    <string name="privacy_roadside">开启测速摄像头和红绿灯后，打开路线时会将路线线条发送一次给 Private.coffee 的 Overpass 服务（使用 OpenStreetMap 数据）。结果还包含沿途的减速带和铁路道口，会与路线一起保存在此设备上。在法律禁止的地区不会提醒测速摄像头。</string>
     <string name="privacy_limits">开启道路限速后，打开路线时会将路线线条发送一次给路线服务以读取限速。结果会与路线一起保存在此设备上。</string>
     <string name="tracker_title">定位我的车辆</string>
     <string name="tracker_address">Traccar 服务器地址</string>
@@ -423,6 +427,8 @@
     <string name="notice_arrival">%1$s 到达 · %2$s</string>
     <string name="notice_camera">%1$s后有测速摄像头</string>
     <string name="notice_red_light">%1$s后有闯红灯摄像头</string>
+    <string name="notice_bump">%1$s后有减速带</string>
+    <string name="notice_crossing">%1$s后有铁路道口</string>
     <string name="notice_waiting">获得首个定位后开始导航</string>
     <string name="notice_paused">点按“继续”恢复导航</string>
     <string name="notice_off_route">请返回路线</string>

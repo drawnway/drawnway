@@ -10,10 +10,12 @@ internal fun Core.setRoadAlerts(
 ): Update {
     setCameraAlerts(chosen.cameraAlerts, nowMs)
     setRedLightAlerts(chosen.redLightAlerts, nowMs)
+    setBumpAlerts(chosen.bumpAlerts, nowMs)
+    setCrossingAlerts(chosen.crossingAlerts, nowMs)
     setRoadLimitShown(chosen.roadLimits, chosen.roadLimitEstimates, nowMs)
     // The last one carries the state with every switch in force.
     return setZoneAlerts(chosen.zoneAlerts, nowMs)
 }
 
 internal fun Preferences.roadAlertSwitches(): List<Boolean> =
-    listOf(cameraAlerts, redLightAlerts, zoneAlerts, roadLimits, roadLimitEstimates)
+    listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roadLimits, roadLimitEstimates)

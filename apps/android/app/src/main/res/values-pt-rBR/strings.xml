@@ -375,11 +375,15 @@
     <string name="camera_zone">Zona de fiscalização</string>
     <string name="red_light_alerts">Avisar de câmeras de semáforo</string>
     <string name="zone_alerts">Avisar de trechos de velocidade média</string>
+    <string name="bump_alerts">Avisar de lombadas</string>
+    <string name="crossing_alerts">Avisar de passagens de nível</string>
     <string name="red_light_ahead">Câmera de semáforo</string>
+    <string name="bump_ahead">Lombada</string>
+    <string name="crossing_ahead">Passagem de nível</string>
     <string name="zone_title">Velocidade média</string>
     <string name="zone_average">Média %1$s</string>
     <string name="zone_over">acima do limite</string>
-    <string name="privacy_roadside">Com radares e semáforos ligados, abrir uma rota envia a linha dela uma vez ao serviço Overpass da Private.coffee, que usa dados do OpenStreetMap. A resposta fica neste aparelho junto com a rota. Radares não são avisados onde a lei proíbe.</string>
+    <string name="privacy_roadside">Com radares e semáforos ligados, abrir uma rota envia a linha dela uma vez ao serviço Overpass da Private.coffee, que usa dados do OpenStreetMap. A resposta, que também traz as lombadas e passagens de nível do caminho, fica neste aparelho junto com a rota. Radares não são avisados onde a lei proíbe.</string>
     <string name="privacy_limits">Com o limite de velocidade da via ligado, abrir uma rota envia a linha dela uma vez ao serviço de rotas para ler os limites. Eles ficam neste aparelho junto com a rota.</string>
     <string name="tracker_title">Localizar meu veículo</string>
     <string name="tracker_address">Endereço do servidor Traccar</string>
@@ -437,6 +441,8 @@
     <string name="notice_arrival">Chegada %1$s · %2$s</string>
     <string name="notice_camera">Radar de velocidade em %1$s</string>
     <string name="notice_red_light">Câmera de semáforo em %1$s</string>
+    <string name="notice_bump">Lombada em %1$s</string>
+    <string name="notice_crossing">Passagem de nível em %1$s</string>
     <string name="notice_waiting">A orientação começa com a primeira posição</string>
     <string name="notice_paused">Toque em Continuar para retomar</string>
     <string name="notice_off_route">Volte para a rota</string>

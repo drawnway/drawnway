@@ -147,6 +147,7 @@
     <string name="repeat_instruction">Repetir</string>
     <string name="trip_speeds">Média %1$s · máxima %2$s</string>
     <string name="over_lock_screen">Mostrar sobre a tela de bloqueio</string>
+    <string name="floating_window">Manter a próxima manobra em uma janela pequena ao sair do app</string>
     <string name="volume">Volume</string>
     <string name="volume_quiet">Baixo</string>
     <string name="volume_medium">Médio</string>

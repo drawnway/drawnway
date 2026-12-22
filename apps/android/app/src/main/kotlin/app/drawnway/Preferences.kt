@@ -160,6 +160,8 @@ data class Preferences(
     val speedometer: Boolean = true,
     /** Whether the trip stays on screen over the lock screen. */
     val overLockScreen: Boolean = true,
+    /** The next turn stays in a small window over other apps when the driver leaves this one. */
+    val floatingWindow: Boolean = true,
     /** How far over the chosen speed the warning starts, in km/h. */
     val speedMarginKph: Int = SPEED_MARGINS_KPH[1],
     /** After this long at the wheel with no stop a break is suggested. Null for never. */

@@ -50,6 +50,7 @@ import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.WelcomeStep
+import app.drawnway.ui.floatingTrip
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberWelcome
 import kotlinx.coroutines.launch
@@ -226,8 +227,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(state.preferences.language) {
             if (state.preferences.language != shownLanguage) show(state.preferences.language)
         }
-        val byDaylight = state.preferences.theme == ThemeChoice.Daylight
-        val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), byDaylight)
+        val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), state.preferences.theme == ThemeChoice.Daylight)
         val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
         LaunchedEffect(dark) {
             // The icons of the system bars must stay readable over the theme the user chose.
@@ -235,6 +235,7 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         DrawnwayTheme(dark = dark) {
+            if (floatingTrip(this, state, session.drive)) return@DrawnwayTheme
             val welcome = rememberWelcome()
             // Nothing of the app is reachable before the terms are agreed to, a file handed
             // over by another app included: it waits.

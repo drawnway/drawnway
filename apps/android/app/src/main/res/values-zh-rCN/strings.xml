@@ -145,6 +145,7 @@
     <string name="repeat_instruction">再说一遍</string>
     <string name="trip_speeds">平均 %1$s · 最高 %2$s</string>
     <string name="over_lock_screen">在锁屏上显示</string>
+    <string name="floating_window">离开应用时在小窗口中显示下一个转弯</string>
     <string name="volume">音量</string>
     <string name="volume_quiet">小</string>
     <string name="volume_medium">中</string>

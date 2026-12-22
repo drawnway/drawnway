@@ -51,6 +51,12 @@ impl Core {
         }
     }
 
+    /// What is already known of the road of the route of a `load`.
+    fn limits_of(&self, load: u64) -> Option<Arc<RoadLimits>> {
+        let state = self.lock();
+        state.limits.clone().filter(|_| state.load == load)
+    }
+
     /// Keeps limits read for the route of a `load`, unless another was loaded while they were
     /// read, and adds the junctions they tell of to its maneuvers.
     fn keep_limits(
@@ -103,7 +109,12 @@ impl Core {
         now_ms: u64,
     ) -> Result<Vec<u8>, CoreError> {
         let route = self.route_of(load)?;
-        let limits = read_road_limits(answer, route.line())?;
+        let read = read_road_limits(answer, route.line())?;
+        let before = self.limits_of(load);
+        let limits = match before {
+            Some(before) => read.or_known_from(&before),
+            None => read,
+        };
         let kept = limits.to_bytes();
         self.keep_limits(load, &route, limits, now_ms)?;
         Ok(kept)
@@ -176,6 +187,26 @@ mod tests {
         core.location(fix, now_ms)
             .drive
             .and_then(|drive| drive.road_limit)
+    }
+
+    #[test]
+    fn an_answer_with_no_surfaces_keeps_those_known_from_before() {
+        let core = Core::new("en").unwrap();
+        let load = core.load_route(ROUTE, false).unwrap().load;
+        let whole = answer(&core, load);
+        let bare = String::from_utf8(whole.clone())
+            .unwrap()
+            .replace(r#""surface":"paved_smooth","#, "")
+            .into_bytes();
+        let kept = core.take_road_limits(load, &whole, 0).unwrap();
+
+        let again = core.take_road_limits(load, &bare, 0).unwrap();
+        assert_eq!(again, kept);
+
+        // Nothing is carried over to another route.
+        let load = core.load_route(ROUTE, false).unwrap().load;
+        let alone = core.take_road_limits(load, &bare, 0).unwrap();
+        assert!(!core.restore_road_limits(load, &alone, 0).unwrap());
     }
 
     #[test]

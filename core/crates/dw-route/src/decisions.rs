@@ -100,10 +100,12 @@ impl Road<'_> {
         }
     }
 
-    /// Whether the answer tells which way each road at its end leaves.
+    /// Whether the answer tells which way each road at its end leaves. One that cars may not
+    /// take needs no direction.
     fn tells_others(&self) -> bool {
         self.others.iter().all(|road| {
-            heading(road, "begin_heading").is_some() && road.get("driveability").is_some()
+            road.get("driveability").is_some()
+                && (!may_be_taken(road) || heading(road, "begin_heading").is_some())
         })
     }
 }
@@ -191,9 +193,9 @@ fn road(edge: &Value) -> Road<'_> {
     }
 }
 
-/// A road that leaves the junction and that cars may take that way. One that only comes in
+/// Whether a road leaves the junction and cars may take it that way. One that only comes in
 /// cannot be taken by mistake, and neither is a yard or a bicycle path a way on.
-fn other(road: &Value, arrive: f64) -> Option<Other<'_>> {
+fn may_be_taken(road: &Value) -> bool {
     let open = matches!(
         road.get("driveability").and_then(Value::as_str),
         Some("forward" | "both")
@@ -203,8 +205,16 @@ fn other(road: &Value, arrive: f64) -> Option<Other<'_>> {
         && kind
             .used_as
             .is_none_or(|used| !NOT_FOR_CARS.contains(&used));
+    open && for_cars
+}
+
+/// A road that may be taken by mistake, and how far it turns from the way in.
+fn other(road: &Value, arrive: f64) -> Option<Other<'_>> {
     let turn = turn_between(arrive, heading(road, "begin_heading")?);
-    (open && for_cars).then_some(Other { turn, kind })
+    may_be_taken(road).then(|| Other {
+        turn,
+        kind: Kind::of(road),
+    })
 }
 
 /// Whether the answer tells the directions of the roads. One that does not says nothing about
@@ -260,8 +270,10 @@ fn nodes<'a>(
         if from.roundabout || to.roundabout || !(END_M..=length - END_M).contains(&at) {
             continue;
         }
+        // The roads told alone could give the wrong side.
         if !from.tells_others() {
             unknown.push(at);
+            continue;
         }
         let (Some(arrive), Some(leave)) = (from.end, to.begin) else {
             unknown.push(at);
@@ -615,6 +627,29 @@ mod tests {
             at_junction(340, 222, &[(237, "forward")]),
             Some(Choice::TurnThenKeep(Keep::Left))
         );
+    }
+
+    #[test]
+    fn a_junction_with_a_road_of_unknown_direction_is_not_judged_by_the_others() {
+        let mut first = edge(
+            0,
+            0,
+            "road",
+            "secondary",
+            &[(20, "forward"), (40, "forward")],
+        );
+        let after = edge(30, 30, "road", "secondary", &[]);
+        let whole = found(&[first.clone(), after.clone()]);
+        assert_eq!(whole[0].choice, Choice::Fork(Keep::Middle));
+
+        let others = &mut first["end_node"]["intersecting_edges"];
+        others[0].as_object_mut().unwrap().remove("begin_heading");
+        assert_eq!(found(&[first.clone(), after.clone()]), []);
+
+        // One closed to cars does not matter, whichever way it goes.
+        first["end_node"]["intersecting_edges"][0]["driveability"] = json!("none");
+        let left = found(&[first, after]);
+        assert_eq!(left[0].choice, Choice::Fork(Keep::Left));
     }
 
     #[test]

@@ -53,7 +53,10 @@ impl Sign {
             },
             ManeuverKind::Merge => Self::Merge,
             ManeuverKind::OnRamp => Self::Ramp,
-            ManeuverKind::OffRamp => Self::Exit,
+            ManeuverKind::OffRamp => match modifier {
+                Some(Modifier::SharpLeft | Modifier::Left | Modifier::SlightLeft) => Self::KeepLeft,
+                _ => Self::Exit,
+            },
             ManeuverKind::Roundabout { .. } => Self::Roundabout,
             ManeuverKind::Arrive => Self::Arrive,
             ManeuverKind::Stop => Self::Stop,

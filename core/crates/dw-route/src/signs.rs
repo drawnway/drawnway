@@ -12,7 +12,7 @@ use crate::decisions::{
     END_M, Keep, Road, SAME_PLACE_M, fork, keep_among, other, road, road_ends, turn_between,
 };
 use crate::xml::clean_name;
-use crate::{ExitSign, Maneuver, ManeuverKind, RouteError, StreetName};
+use crate::{ExitSign, Maneuver, ManeuverKind, Modifier, RouteError, StreetName};
 
 /// More junctions than this are not those of a route that can be asked about.
 const MAX_WAYS: usize = 10_000;
@@ -23,6 +23,9 @@ const SHORT_LINK_M: f64 = 40.0;
 const CIRCLE_BEND_M: f64 = 30.0;
 /// Past this many, an exit is not counted by anyone.
 const MAX_EXIT: u8 = 15;
+/// Going round for longer than this, the driver is told again when the exit comes. On a shorter
+/// one the first instruction is still being heard there.
+const LONG_CIRCLE_M: f64 = 100.0;
 const MAX_LISTED: usize = 8;
 /// What of a sign fits a banner and a sentence.
 const MAX_SIGN_PARTS: usize = 2;
@@ -46,6 +49,8 @@ struct Circle {
     end: Meters,
     /// Zero when the exits cannot be counted for sure.
     exit: u8,
+    /// It is left to the left, as where traffic keeps to the left.
+    to_left: bool,
 }
 
 /// The streets, exit signs and roundabout exits of a line, each list in route order.
@@ -193,6 +198,10 @@ pub(crate) fn road_signs(edges: &[Value], points: &[(f64, &Value)], length: f64)
                     at: Meters::new(entry.round()),
                     end: whole,
                     exit,
+                    to_left: from
+                        .end
+                        .zip(to.begin)
+                        .is_some_and(|(round, out)| turn_between(round, out) < 0.0),
                 });
             }
         }
@@ -275,9 +284,28 @@ impl RoadSigns {
         maneuvers
     }
 
-    /// Tells the exit of a roundabout: on the maneuver the route has for it, or on one that
-    /// takes the place of the bends guessed from the line going round.
+    /// Tells a roundabout, and where a long one is left: on the maneuvers the route has for it,
+    /// or on some that take the place of the bends guessed from the line going round.
     fn go_round(maneuvers: &mut Vec<Maneuver>, circle: Circle) {
+        Self::enter(maneuvers, circle);
+        let told = maneuvers.iter().any(|maneuver| {
+            takes_a_road(maneuver.kind) && apart(maneuver.at, circle.end) <= CIRCLE_BEND_M
+        });
+        if !told && apart(circle.at, circle.end) > LONG_CIRCLE_M {
+            maneuvers.push(Maneuver {
+                at: circle.end,
+                kind: ManeuverKind::OffRamp,
+                modifier: Some(if circle.to_left {
+                    Modifier::SlightLeft
+                } else {
+                    Modifier::SlightRight
+                }),
+                street: None,
+            });
+        }
+    }
+
+    fn enter(maneuvers: &mut Vec<Maneuver>, circle: Circle) {
         let had = maneuvers.iter_mut().find(|maneuver| {
             matches!(maneuver.kind, ManeuverKind::Roundabout { .. })
                 && apart(maneuver.at, circle.at) <= SAME_PLACE_M
@@ -354,10 +382,11 @@ impl RoadSigns {
         for circle in &self.circles {
             let _ = writeln!(
                 text,
-                "o\t{:.0}\t{:.0}\t{}",
+                "o\t{:.0}\t{:.0}\t{}\t{}",
                 circle.at.get(),
                 circle.end.get(),
-                circle.exit
+                circle.exit,
+                if circle.to_left { "l" } else { "r" }
             );
         }
     }
@@ -409,13 +438,24 @@ impl RoadSigns {
         let at = kept_meters(fields.next()?, length)?;
         let end = kept_meters(fields.next()?, length)?;
         let exit = fields.next()?.parse::<u8>().ok()?;
+        let to_left = match fields.next()? {
+            "l" => true,
+            "r" => false,
+            _ => return None,
+        };
         let ordered = at.get() <= end.get()
             && self
                 .circles
                 .last()
                 .is_none_or(|last| last.end.get() <= at.get());
-        (ordered && exit <= MAX_EXIT && self.circles.len() < MAX_CIRCLES)
-            .then(|| self.circles.push(Circle { at, end, exit }))
+        (ordered && exit <= MAX_EXIT && self.circles.len() < MAX_CIRCLES).then(|| {
+            self.circles.push(Circle {
+                at,
+                end,
+                exit,
+                to_left,
+            });
+        })
     }
 }
 
@@ -430,7 +470,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{Modifier, RoadLimits, Route, SegmentTable, check, read_road_limits};
+    use crate::{RoadLimits, Route, SegmentTable, check, read_road_limits};
 
     /// Eastwards on the equator, about 400 m.
     fn line() -> Polyline {
@@ -574,10 +614,41 @@ mod tests {
                 kinds,
                 [
                     (100.0, ManeuverKind::Roundabout { exit: 2 }),
+                    (300.0, ManeuverKind::OffRamp),
                     (360.0, ManeuverKind::Turn)
                 ]
             );
-            assert_eq!(found[0].street, Some(street(Some("Out"), None)));
+            for told in &found[..2] {
+                assert_eq!(told.street, Some(street(Some("Out"), None)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_short_roundabout_is_told_once_and_one_left_to_the_left_says_so() {
+        let left = |name: &str, end: i32| {
+            let mut road = ring(&json!([]));
+            road["end_heading"] = json!(end);
+            road["names"] = json!([name]);
+            road
+        };
+        let short = facts(vec![
+            road_named(&["In"]),
+            left("Ring", 90),
+            road_named(&["Out"]),
+        ]);
+        assert_eq!(told(&short, Vec::new()).len(), 1);
+
+        let long = facts(vec![
+            road_named(&["In"]),
+            left("Ring", 90),
+            left("Ring", 150),
+            road_named(&["Out"]),
+        ]);
+        let kept = RoadLimits::from_bytes(&long.to_bytes(), &line()).unwrap();
+        for limits in [&long, &kept] {
+            let found = told(limits, Vec::new());
+            assert_eq!(found[1].modifier, Some(Modifier::SlightLeft));
         }
     }
 
@@ -592,7 +663,7 @@ mod tests {
             let kept = RoadLimits::from_bytes(&limits.to_bytes(), &line()).unwrap();
             for limits in [&limits, &kept] {
                 let found = told(limits, vec![turn(105.0), turn(295.0)]);
-                assert_eq!(found.len(), 1);
+                assert_eq!(found.len(), 2);
                 assert_eq!(found[0].kind, ManeuverKind::Roundabout { exit: 0 });
                 assert_eq!(found[0].street, Some(street(Some("Out"), None)));
             }
@@ -640,8 +711,9 @@ mod tests {
             "w\t900\t-\t\t\t\t",
             "w\t100\tz\t\t\t\t",
             "w\t100\t-\ta",
-            "o\t100\t50\t2",
-            "o\t100\t200\t16",
+            "o\t100\t50\t2\tr",
+            "o\t100\t200\t16\tr",
+            "o\t100\t200\t2",
         ] {
             let kept = format!("dwlimits5,400\n{damaged}\n");
             assert!(

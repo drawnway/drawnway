@@ -45,6 +45,22 @@ class GuidanceNoticeTest {
     }
 
     @Test
+    fun aRouteWithALengthShowsHowMuchOfItIsBehind() {
+        val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
+        // 900 m of 1200 m to go: a quarter is behind, five steps of twenty.
+        assertEquals(5, guidanceNotice(driving.copy(route = route), fix(40.0), ::tens)?.progress)
+        assertEquals(5, guidanceNotice(driving.copy(route = route), fix(40.0).copy(next = null), ::tens)?.progress)
+        // Straight to a place there is no length to measure by, and off the route no bar is shown.
+        val toPlace = route.copy(toPlace = Point(1.0, 1.0))
+        assertNull(guidanceNotice(driving.copy(route = toPlace), fix(0.0, turnTowardDeg = 90.0), ::tens)?.progress)
+        assertNull(guidanceNotice(driving.copy(route = route), fix(40.0, offRoute = true), ::tens)?.progress)
+        assertEquals(0, tripProgress(1_200.0, 5_000.0))
+        assertEquals(PROGRESS_STEPS, tripProgress(1_200.0, -3.0))
+        assertNull(tripProgress(0.0, 10.0))
+        assertNull(tripProgress(1_200.0, Double.NaN))
+    }
+
+    @Test
     fun waitingForGpsUntilTheFirstFix() {
         assertEquals(GuidanceNotice(R.string.waiting_for_gps), guidanceNotice(driving, null, ::tens))
     }

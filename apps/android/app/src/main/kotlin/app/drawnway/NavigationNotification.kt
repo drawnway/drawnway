@@ -64,6 +64,7 @@ internal class NavigationNotification(
             .setContentTitle(localized.getString(notice.title))
             .setContentText(detail)
             .setContentIntent(open)
+            .apply { notice.progress?.let { setProgress(PROGRESS_STEPS, it, false) } }
             .addAction(0, localized.getString(if (paused) R.string.resume_continue else R.string.pause), if (paused) resume else pause)
             .addAction(0, localized.getString(R.string.stop), stop)
             .build()

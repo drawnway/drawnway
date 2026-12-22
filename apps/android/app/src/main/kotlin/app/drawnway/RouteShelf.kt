@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 private const val TAG = "RouteShelf"
 private val LIBRARY_PROBLEMS = setOf(Problem.Library, Problem.NameTaken)
@@ -23,6 +24,8 @@ internal class RouteShelf(
     private val scope: CoroutineScope,
     io: CoroutineDispatcher,
     private val state: MutableStateFlow<UiState>,
+    /** Where the copies handed to other apps are kept. The file provider serves this folder. */
+    private val shared: File,
 ) {
     private val files = io.limitedParallelism(1)
 
@@ -33,20 +36,16 @@ internal class RouteShelf(
         name: String,
     ) = change { rename(id, name) }
 
-    fun delete(id: String) = change { delete(id).also { shared?.clear() } }
+    fun delete(id: String) = change { delete(id).also { forgetShared { it.name.startsWith(id) } } }
 
-    /** Where the copy handed to another app is kept. It does not outlive its route or the session. */
-    @Volatile
-    private var shared: File? = null
-
-    private fun File.clear() {
-        listFiles()?.forEach(File::delete)
+    /** Removes the shared copies that [gone] picks. Each copy sits in a folder of its own. */
+    private fun forgetShared(gone: (File) -> Boolean) {
+        shared.listFiles()?.filter(gone)?.forEach(File::deleteRecursively)
     }
 
-    /** Removes a copy left by an earlier run. */
-    fun forgetShared(folder: File) {
-        shared = folder
-        scope.launch(files) { folder.clear() }
+    /** Removes the copies old enough that the app they were handed to has read them. */
+    fun forgetOldShared(nowMillis: Long = System.currentTimeMillis()) {
+        scope.launch(files) { forgetShared { nowMillis - it.lastModified() > SHARED_KEPT_MS } }
     }
 
     /** The file of a saved route with the entry that names it, or null when it is gone. */
@@ -77,21 +76,22 @@ internal class RouteShelf(
         }
 
     /**
-     * Writes a copy of a saved route into [folder] under a name another app recognizes, and
-     * returns it. Null when the route is gone or the copy cannot be written.
+     * Writes a copy of a saved route under a name another app recognizes, and returns it. Null
+     * when the route is gone or the copy cannot be written.
+     *
+     * Each copy gets a folder of its own, so two routes with the same name never share a file
+     * and a copy still waiting to be read is not replaced by the next one.
      */
     suspend fun export(
         id: String,
-        folder: File,
         extensionOf: (ByteArray) -> String,
     ): File? =
         withContext(files) {
             val (entry, bytes) = open(id) ?: return@withContext null
             try {
-                shared = folder
-                folder.mkdirs()
-                // One shared file at a time: the folder never grows.
-                folder.clear()
+                forgetShared { System.currentTimeMillis() - it.lastModified() > SHARED_KEPT_MS }
+                val folder = File(shared, "$id-${UUID.randomUUID()}")
+                if (!folder.mkdirs()) throw IOException("could not make the folder of the shared copy")
                 File(folder, "${shareName(entry.name)}.${extensionOf(bytes)}").apply { writeBytes(bytes) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route could not be copied for sharing (${e.javaClass.simpleName})")
@@ -116,6 +116,9 @@ internal class RouteShelf(
 }
 
 private const val SHARE_NAME_MAX = 60
+
+/** How long a shared copy stays: long enough for a chat app to send it, also when it waits for a network. */
+private const val SHARED_KEPT_MS = 24 * 60 * 60 * 1000L
 private val SPACES = Regex(" +")
 
 /** Accents and vowel signs written as their own character, as Thai, Hindi and decomposed Latin do. */

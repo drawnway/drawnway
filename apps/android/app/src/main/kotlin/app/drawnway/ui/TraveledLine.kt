@@ -73,11 +73,11 @@ internal fun TraveledPart(
     style: Style?,
     drive: StateFlow<DriveState?>,
     line: List<Point>,
-    lengthMeters: Double,
+    along: List<Double>,
     computeDispatcher: CoroutineDispatcher,
 ) {
-    val measured by produceState<MeasuredLine?>(null, line, lengthMeters, computeDispatcher) {
-        value = withContext(computeDispatcher) { MeasuredLine(line, lengthMeters) }
+    val measured by produceState<MeasuredLine?>(null, line, along, computeDispatcher) {
+        value = withContext(computeDispatcher) { MeasuredLine(line, along) }
     }
     LaunchedEffect(style, drive, measured) {
         val loaded = style ?: return@LaunchedEffect
@@ -85,7 +85,7 @@ internal fun TraveledPart(
         val layer = loaded.getLayerAs<LineLayer>(ROUTE_LINE_LAYER) ?: return@LaunchedEffect
         val near = loaded.getSourceAs<GeoJsonSource>(NEAR_SOURCE) ?: return@LaunchedEffect
         drive.map { it?.remainingM }.distinctUntilChanged().collect { remaining ->
-            val share = traveledShare(remaining, lengthMeters)
+            val share = traveledShare(remaining, route.lengthMeters)
             layer.setProperties(
                 PropertyFactory.lineGradient(
                     Expression.step(
@@ -129,23 +129,26 @@ internal fun traveledShare(
 
 /**
  * A line with the distance from its start to each of its points, to cut pieces out of it.
- * The distances are scaled to [lengthMeters], the length the core measured, so a distance the
- * core reports lands on the same place here.
+ *
+ * The line drawn has fewer points than the route the core follows, and the points taken out
+ * shorten some stretches more than others. So the distances come from the core, measured along
+ * the full route: a distance the core reports lands on the same place here.
  */
 internal class MeasuredLine(
     private val line: List<Point>,
-    val lengthMeters: Double,
+    distances: List<Double>,
 ) {
-    private val along = DoubleArray(line.size)
-
-    init {
-        for (index in 1 until line.size) along[index] = along[index - 1] + meters(line[index - 1], line[index])
-        val measured = along.lastOrNull() ?: 0.0
-        if (measured > 0.0 && lengthMeters > 0.0) {
-            val scale = lengthMeters / measured
-            for (index in along.indices) along[index] *= scale
+    private val along: DoubleArray =
+        if (distances.size == line.size && isRising(distances)) {
+            distances.toDoubleArray()
+        } else {
+            // No usable distances: the line is measured as it is drawn.
+            DoubleArray(line.size).also {
+                for (index in 1 until line.size) it[index] = it[index - 1] + meters(line[index - 1], line[index])
+            }
         }
-    }
+
+    val lengthMeters: Double = along.lastOrNull() ?: 0.0
 
     /** How far along the line the vehicle is, or null outside a trip or on a line with no length. */
     fun traveled(remainingMeters: Double?): Double? {
@@ -187,9 +190,30 @@ internal class MeasuredLine(
         val after = line[next]
         val span = along[next] - along[next - 1]
         val share = if (span > 0.0) ((meters - along[next - 1]) / span).coerceIn(0.0, 1.0) else 0.0
-        return Point(before.lat + (after.lat - before.lat) * share, before.lng + (after.lng - before.lng) * share)
+        // The short way round, as the core goes: a stretch may cross the 180th meridian.
+        val turn = wrapDegrees(after.lng - before.lng)
+        return Point(before.lat + (after.lat - before.lat) * share, wrapDegrees(before.lng + turn * share))
     }
 }
+
+/** An angle in degrees brought into -180 to 180. */
+private fun wrapDegrees(degrees: Double): Double {
+    val wrapped = (degrees + HALF_TURN).mod(FULL_TURN) - HALF_TURN
+    // 180 stays 180 and does not become -180.
+    return if (wrapped == -HALF_TURN && degrees > 0.0) HALF_TURN else wrapped
+}
+
+private fun isRising(distances: List<Double>): Boolean {
+    var last = 0.0
+    for (distance in distances) {
+        if (!distance.isFinite() || distance < last) return false
+        last = distance
+    }
+    return true
+}
+
+private const val HALF_TURN = 180.0
+private const val FULL_TURN = 360.0
 
 private fun meters(
     from: Point,

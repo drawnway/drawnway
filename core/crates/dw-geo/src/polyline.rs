@@ -162,6 +162,19 @@ impl Polyline {
     /// never late.
     #[must_use]
     pub fn simplified(&self, tolerance: Meters) -> Vec<LatLng> {
+        self.simplified_measured(tolerance)
+            .into_iter()
+            .map(|(point, _)| point)
+            .collect()
+    }
+
+    /// [`Self::simplified`] with the distance from the start of this line to each point kept,
+    /// measured along every point of the line and not along the points kept.
+    ///
+    /// A drawing of the simplified line needs it to place a distance along this line: taking
+    /// points out shortens some stretches more than others.
+    #[must_use]
+    pub fn simplified_measured(&self, tolerance: Meters) -> Vec<(LatLng, Meters)> {
         let points = self.points();
         let mut keep = vec![false; points.len()];
         if let Some(first) = keep.first_mut() {
@@ -202,8 +215,9 @@ impl Polyline {
         }
         points
             .iter()
+            .zip(&self.cumulative)
             .zip(keep)
-            .filter_map(|(&point, kept)| kept.then_some(point))
+            .filter_map(|((&point, &along), kept)| kept.then_some((point, Meters::new(along))))
             .collect()
     }
 
@@ -402,6 +416,28 @@ fn mercator_lat(point: LatLng) -> f64 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_point_kept_knows_how_far_along_the_full_line_it_is() {
+        // Half a kilometer of small zigzags going east, then a straight stretch going north.
+        let mut points: Vec<LatLng> = (0..=500)
+            .map(|step| {
+                let side = if step % 2 == 0 { 0.0 } else { 0.000_004 };
+                p(side, f64::from(step) * 0.000_009)
+            })
+            .collect();
+        points.push(p(0.009, 0.0045));
+        let line = Polyline::new(points).unwrap();
+        let drawn = line.simplified_measured(Meters::new(1.0));
+        assert_eq!(drawn.len(), 3);
+        let (corner, along) = drawn[1];
+        assert_eq!(corner, p(0.0, 500.0 * 0.000_009));
+        // The zigzags are gone from the drawing and still count in the distance.
+        let straight = p(0.0, 0.0).distance_to(corner).get();
+        assert!(along.get() > straight * 1.05, "{} {straight}", along.get());
+        assert_eq!(drawn[2].1, line.length());
+        assert_eq!(drawn[0].1, Meters::new(0.0));
+    }
 
     #[test]
     fn the_nearest_segment_is_judged_on_one_plane() {

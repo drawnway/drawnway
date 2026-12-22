@@ -149,7 +149,13 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
-        Input::SetUnits(units) => model.settings.units = units,
+        Input::SetUnits(units) => {
+            if model.settings.units != units {
+                model.settings.units = units;
+                // What is being said or waiting names distances in the units before.
+                model.speech.clear(&mut output.effects);
+            }
+        }
         Input::SetVerbosity(verbosity) => {
             model.settings.verbosity = verbosity;
             if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {

@@ -120,7 +120,7 @@ private fun Content(
             MapPane(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
-                lengthMeters = state.route?.lengthMeters ?: 0.0,
+                along = state.route?.along.orEmpty(),
                 drive = drive,
                 shape = state.preferences.shape,
                 color = state.preferences.color,

@@ -103,6 +103,9 @@ pub struct RouteInfo {
     /// The line to draw on the map, without the points a screen cannot show. It crosses the
     /// interface once per route. Guidance follows the full line, which stays in the core.
     pub geometry: Vec<Point>,
+    /// How far along the full line each point of `geometry` is, in meters. A remaining
+    /// distance is placed on the drawn line with it.
+    pub geometry_along_m: Vec<f64>,
 }
 
 /// One reading from the device's location provider.
@@ -335,16 +338,18 @@ impl Core {
         let route = Route::new(line, maneuvers, SegmentTable::default())?;
         // The first and last maneuvers are the departure and the arrival.
         let turns = route.maneuvers().len().saturating_sub(2);
+        let (geometry, geometry_along_m) = route
+            .line()
+            .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
+            .into_iter()
+            .map(|(point, along)| (Point::from(point), along.get()))
+            .unzip();
         let info = RouteInfo {
             name: drawn.name,
             length_m: route.line().length().get(),
             turns: u32::try_from(turns).unwrap_or(u32::MAX),
-            geometry: route
-                .line()
-                .simplified(Meters::new(DRAWN_TOLERANCE_M))
-                .into_iter()
-                .map(Point::from)
-                .collect(),
+            geometry,
+            geometry_along_m,
         };
         // The previous route can be large: it is freed after the lock is released.
         let previous = self.lock().route.replace(Arc::new(route));
@@ -674,6 +679,10 @@ mod tests {
         assert_eq!(info.turns, 1);
         // Two straight stretches: the map needs their three ends, guidance keeps all 131.
         assert_eq!(info.geometry.len(), 3);
+        // Each point drawn says how far along the full line it is.
+        assert_eq!(info.geometry_along_m.len(), 3);
+        assert_eq!(info.geometry_along_m.first(), Some(&0.0));
+        assert_eq!(info.geometry_along_m.last(), Some(&info.length_m));
 
         let started = core.start_trip(0).unwrap();
         assert_eq!(started.events, vec![CoreEvent::TripStarted]);

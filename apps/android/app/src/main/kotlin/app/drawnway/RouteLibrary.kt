@@ -160,9 +160,14 @@ internal fun uniqueName(
     taken: Collection<String>,
 ): String? {
     if (name == null) return null
-    val used = taken.mapTo(HashSet()) { it.lowercase() }
-    if (name.lowercase() !in used) return name
-    return generateSequence(2) { it + 1 }.map { "$name ($it)" }.first { it.lowercase() !in used }
+    // The rule rename uses: lowercasing both sides would tell apart names it calls equal.
+    val free = { candidate: String -> taken.none { it.equals(candidate, ignoreCase = true) } }
+    if (free(name)) return name
+    // The number fits inside the limit, or renaming to the same name would cut it off.
+    return generateSequence(2) { it + 1 }
+        .map { " ($it)" }
+        .map { number -> name.take(MAX_NAME_CHARS - number.length).trimEnd() + number }
+        .first(free)
 }
 
 /** A name fit for one line of the index and of the list: no control characters, bounded. */

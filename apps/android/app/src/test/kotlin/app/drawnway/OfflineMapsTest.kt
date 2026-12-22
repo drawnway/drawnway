@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class OfflineMapsTest {
     private val first = MapArea(0.0, 0.0, 1.0, 1.0)
@@ -23,6 +24,15 @@ class OfflineMapsTest {
         // A part that was deleted is the next one again.
         assertEquals(2, nextRoutePart(setOf(first, third), parts))
         assertNull(nextRoutePart(setOf(first, second, third), parts))
+    }
+
+    @Test
+    fun theDayAndNightStylesReadFromTheSameAddresses() {
+        // A map is downloaded for the day style and shown in either. That holds only while
+        // both read the same tiles and letters: a style changed alone must fail here.
+        val styles = File("src/main/assets/styles")
+        val day = styleSources(File(styles, "driving-day.json").readBytes())
+        assertEquals(day, styleSources(File(styles, "driving-night.json").readBytes()))
     }
 
     @Test

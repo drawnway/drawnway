@@ -16,7 +16,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -31,6 +30,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -138,8 +138,8 @@ fun MapPane(
         style = loaded
     }
 
-    var heightPx by remember { mutableIntStateOf(0) }
-    ReportArea(map, heightPx, onArea)
+    var sizePx by remember { mutableStateOf(IntSize.Zero) }
+    ReportArea(map, sizePx, onArea)
     RouteLine(style, line, computeDispatcher)
     Places(style, places)
     TraveledPart(style, drive, line, along, computeDispatcher)
@@ -152,9 +152,9 @@ fun MapPane(
 
     val vehiclePx = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
     // Where the middle of the vehicle image lands, placed by the same rule as the image.
-    val vehicleCenterPx = (heightPx - vehiclePx) * VEHICLE_HEIGHT_FRACTION + vehiclePx / 2f
+    val vehicleCenterPx = (sizePx.height - vehiclePx) * VEHICLE_HEIGHT_FRACTION + vehiclePx / 2f
     // Padding at the top moves the camera's focus down to that point.
-    val focusPadding = (2 * vehicleCenterPx - heightPx).toInt().coerceAtLeast(0)
+    val focusPadding = (2 * vehicleCenterPx - sizePx.height).toInt().coerceAtLeast(0)
 
     // While following, a pan or turn by hand would slide the map from under the vehicle.
     LaunchedEffect(map, following) {
@@ -165,7 +165,7 @@ fun MapPane(
     // than its heading, and a vehicle turned to the heading would point off the road.
     FollowCamera(map, drive, focusPadding, saving || follow.northUp, follow)
 
-    Box(modifier.onSizeChanged { heightPx = it.height }) {
+    Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (credited) MapCredit(Modifier.align(Alignment.BottomEnd))
 

@@ -209,6 +209,10 @@ data class Preferences(
     val speedSound: Boolean = true,
     /** Whether the speed is shown while driving. */
     val speedometer: Boolean = true,
+    /** Whether the speed limit of the road is shown while driving. */
+    val roadLimits: Boolean = true,
+    /** Whether an estimate, by country and kind of road, is shown where the map has no limit. */
+    val roadLimitEstimates: Boolean = true,
     /** Whether the trip stays on screen over the lock screen. */
     val overLockScreen: Boolean = true,
     /** The next turn stays in a small window over other apps when the driver leaves this one. */

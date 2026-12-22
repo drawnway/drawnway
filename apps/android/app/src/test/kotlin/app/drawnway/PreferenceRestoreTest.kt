@@ -34,6 +34,15 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun theRoadLimitSignIsOnByDefaultAndAnOlderBackupLeavesItAlone() {
+        assertTrue(Preferences().roadLimits && Preferences().roadLimitEstimates)
+        val off = Preferences(roadLimits = false, roadLimitEstimates = false)
+        assertEquals(off, preferencesOf(off.toValues()))
+        assertFalse(preferencesOf(emptyMap(), kept = off).roadLimits)
+        assertFalse(preferencesOf(emptyMap(), kept = off).roadLimitEstimates)
+    }
+
+    @Test
     fun everyChoiceWrittenIsOneTheStoreKeeps() {
         // A key left out of the list is written nowhere: the choice is gone with the app closed.
         val written = Preferences(profileName = "A", voiceName = "v", plate = "ABC1D23", speedAlertKph = 50).toValues().keys

@@ -41,6 +41,12 @@ internal fun SpeedChoices(
 ) {
     GroupTitle(stringResource(R.string.speed))
     SwitchRow(stringResource(R.string.speedometer), preferences.speedometer) { on -> change { it.copy(speedometer = on) } }
+    SwitchRow(stringResource(R.string.road_limits), preferences.roadLimits) { on -> change { it.copy(roadLimits = on) } }
+    if (preferences.roadLimits) {
+        SwitchRow(stringResource(R.string.road_limit_estimates), preferences.roadLimitEstimates) { on ->
+            change { it.copy(roadLimitEstimates = on) }
+        }
+    }
     SwitchRow(stringResource(R.string.camera_alerts), preferences.cameraAlerts) { on -> change { it.copy(cameraAlerts = on) } }
     SwitchRow(stringResource(R.string.red_light_alerts), preferences.redLightAlerts) { on -> change { it.copy(redLightAlerts = on) } }
     SwitchRow(stringResource(R.string.zone_alerts), preferences.zoneAlerts) { on -> change { it.copy(zoneAlerts = on) } }

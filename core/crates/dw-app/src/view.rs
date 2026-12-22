@@ -70,6 +70,15 @@ pub struct NextManeuver {
     pub distance: Meters,
 }
 
+/// The speed limit of the road the vehicle is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RoadLimit {
+    pub kph: u16,
+    /// The default of the country for that kind of road, not a limit the map has. It is
+    /// shown apart and nobody is warned from it.
+    pub estimated: bool,
+}
+
 /// Everything the driving screen shows. It is state, rebuilt after each step, never an event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DriveView {
@@ -100,6 +109,8 @@ pub struct DriveView {
     pub camera: Option<CameraAhead>,
     /// The average speed zone the driver is in.
     pub zone: Option<ZoneAhead>,
+    /// None off the route, with no data for this stretch or with the sign turned off.
+    pub road_limit: Option<RoadLimit>,
     /// Where the vehicle will be when the next position is due, for the map to glide to. None
     /// when that would be a guess. Everything else here is about `position`.
     pub ahead: Option<Estimate>,
@@ -151,6 +162,7 @@ impl DriveView {
             turn_toward: trip.turn_toward(),
             camera: None,
             zone: None,
+            road_limit: None,
             ahead: None,
         })
     }

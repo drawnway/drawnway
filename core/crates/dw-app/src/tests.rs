@@ -5,7 +5,10 @@ use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
 
-use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, Sign, step};
+use crate::{
+    Effect, EffectId, EffectResult, Event, Input, Model, RoadLimit, RoadLimitShown, Settings, Sign,
+    step,
+};
 
 const SPEED_MPS: f64 = 10.0;
 
@@ -64,6 +67,7 @@ fn model(locale: Locale) -> Model {
         camera_alerts: true,
         red_light_alerts: true,
         zone_alerts: true,
+        road_limit: RoadLimitShown::default(),
     })
     .unwrap()
 }
@@ -2060,4 +2064,69 @@ fn with_no_trip_a_change_of_route_starts_none() {
     drive.send(Input::ChangeRoute { route: route() }, 0);
 
     assert!(drive.model.drive_view().is_none());
+}
+
+/// A limit of `kph` from the start to 1 km, then an estimate of 40 km/h to 2 km.
+fn limits_on(route: &Route, kph: u16) -> Arc<dw_route::RoadLimits> {
+    let kept = format!(
+        "dwlimits1,{:.0}\n0,1000,{kph},s\n1000,2000,40,e\n",
+        route.line().length().get()
+    );
+    Arc::new(dw_route::RoadLimits::from_bytes(kept.as_bytes(), route.line()).unwrap())
+}
+
+#[test]
+fn the_limit_of_the_road_follows_progress_and_its_switches() {
+    let route = route();
+    let mut drive = started(Verbosity::Full);
+    drive.send(Input::SetRoadLimits(limits_on(&route, 60)), 0);
+    let shown = |drive: &Drive| drive.model.drive_view().unwrap().road_limit;
+
+    let now_ms = drive.along(route.line(), 0.0, 900.0, 1_000);
+    assert_eq!(
+        shown(&drive),
+        Some(RoadLimit {
+            kph: 60,
+            estimated: false
+        })
+    );
+    let now_ms = drive.along(route.line(), 900.0, 1_500.0, now_ms);
+    let estimate = Some(RoadLimit {
+        kph: 40,
+        estimated: true,
+    });
+    assert_eq!(shown(&drive), estimate);
+
+    drive.send(Input::SetRoadLimitShown(RoadLimitShown::Signed), now_ms);
+    assert_eq!(shown(&drive), None);
+    drive.send(Input::SetRoadLimitShown(RoadLimitShown::Nothing), now_ms);
+    assert_eq!(shown(&drive), None);
+    drive.send(
+        Input::SetRoadLimitShown(RoadLimitShown::SignedAndEstimated),
+        now_ms,
+    );
+    assert_eq!(shown(&drive), estimate);
+}
+
+#[test]
+fn the_limit_of_the_road_neither_warns_nor_is_spoken() {
+    let route = route();
+    let mut plain = started(Verbosity::Full);
+    plain.along(route.line(), 0.0, 1_900.0, 1_000);
+    let mut drive = started(Verbosity::Full);
+    drive.send(Input::SetRoadLimits(limits_on(&route, 5)), 0);
+
+    drive.along(route.line(), 0.0, 1_900.0, 1_000);
+
+    assert!(
+        drive
+            .model
+            .drive_view()
+            .unwrap()
+            .road_limit
+            .unwrap()
+            .estimated
+    );
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert_eq!(drive.spoken, plain.spoken);
 }

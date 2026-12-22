@@ -126,11 +126,7 @@ internal fun DrivingPanel(
         Text(stringResource(R.string.demo_drive), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (current != null &&
-            preferences.speedometer
-        ) {
-            SpeedReadout(speedKnown(current, trip.signalLost || trip.paused), current.speeding, trip.signalLost)
-        }
+        SpeedGauges(current, preferences.speedometer, trip)
         Column(Modifier.weight(1f)) {
             when {
                 trip.paused -> {
@@ -217,7 +213,7 @@ private fun TripProgress(current: DriveState) {
  * setting: it is a gauge with a fixed size, already larger than body text at its largest.
  */
 @Composable
-private fun SpeedReadout(
+internal fun SpeedReadout(
     speedKph: Double?,
     speeding: Boolean,
     signalLost: Boolean,

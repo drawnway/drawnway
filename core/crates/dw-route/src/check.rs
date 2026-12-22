@@ -14,20 +14,20 @@ use crate::RouteError;
 use crate::xml::{check_size, clean_name};
 
 /// The service takes 200 km and 16 000 points. The margin covers its own way of measuring.
-const MAX_CHECK_M: f64 = 190_000.0;
+pub(crate) const MAX_CHECK_M: f64 = 190_000.0;
 /// The distance between the points sent. At the longest route this stays under the point limit.
-const SPACING_M: f64 = 20.0;
+pub(crate) const SPACING_M: f64 = 20.0;
 /// How far from a point a road is looked for, and how far a road may be from the drawn line.
-const OFF_M: f64 = 30.0;
+pub(crate) const OFF_M: f64 = 30.0;
 /// How far off a hand drawn point is expected to be.
-const ACCURACY_M: f64 = 10.0;
+pub(crate) const ACCURACY_M: f64 = 10.0;
 /// Shorter stretches are noise: a gap at a junction, a point snapped to a side street.
 const MIN_NO_ROAD_M: f64 = 50.0;
 const MIN_ON_ROAD_M: f64 = 40.0;
 /// Stretches of one kind closer than this are one problem.
 const MERGE_GAP_M: f64 = 50.0;
 const MAX_PROBLEMS: usize = 50;
-const MAX_EDGES: usize = 20_000;
+pub(crate) const MAX_EDGES: usize = 20_000;
 /// A fix leaves and rejoins the line this far before and after the stretch, on good road.
 const FIX_MARGIN_M: f64 = 30.0;
 
@@ -77,7 +77,7 @@ pub struct RouteCheck {
 }
 
 /// The distances along the line of the points sent.
-fn samples(line: &Polyline) -> Vec<f64> {
+pub(crate) fn samples(line: &Polyline) -> Vec<f64> {
     let checked = line.length().get().min(MAX_CHECK_M);
     // Bounded by more steps than the longest line checked has.
     (0..10_000_u32)
@@ -87,10 +87,9 @@ fn samples(line: &Polyline) -> Vec<f64> {
         .collect()
 }
 
-/// The body of the one request that matches the line to the roads. One-way roads are matched
-/// both ways, so that driving one against its direction shows instead of being routed around.
-#[must_use]
-pub fn route_check_request(line: &Polyline) -> String {
+/// The start of a matching request: the points taken along the line, the same ones for every
+/// question asked about it.
+pub(crate) fn request_shape(line: &Polyline) -> String {
     let mut body = String::from(r#"{"shape":["#);
     for (index, along) in samples(line).into_iter().enumerate() {
         let point = line.point_at(Meters::new(along));
@@ -103,10 +102,19 @@ pub fn route_check_request(line: &Polyline) -> String {
             point.lng()
         );
     }
+    body.push(']');
+    body
+}
+
+/// The body of the one request that matches the line to the roads. One-way roads are matched
+/// both ways, so that driving one against its direction shows instead of being routed around.
+#[must_use]
+pub fn route_check_request(line: &Polyline) -> String {
+    let mut body = request_shape(line);
     let _ = write!(
         body,
         concat!(
-            r#"],"costing":"auto","costing_options":{{"auto":{{"ignore_oneways":true}}}},"#,
+            r#","costing":"auto","costing_options":{{"auto":{{"ignore_oneways":true}}}},"#,
             r#""shape_match":"map_snap","units":"kilometers","#,
             r#""trace_options":{{"search_radius":{radius},"gps_accuracy":{accuracy}}},"#,
             r#""filters":{{"action":"include","attributes":["edge.traversability","edge.forward","#,

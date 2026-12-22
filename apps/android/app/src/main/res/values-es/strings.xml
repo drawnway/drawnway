@@ -164,6 +164,10 @@
     <string name="battery_saver">Ahorrar batería al conducir</string>
     <string name="speed">Velocidad</string>
     <string name="speedometer">Mostrar mi velocidad</string>
+    <string name="road_limits">Mostrar el límite de velocidad de la vía</string>
+    <string name="road_limit_estimates">Estimar donde el mapa no tiene límite</string>
+    <string name="road_limit_spoken">Límite de velocidad %1$s</string>
+    <string name="road_limit_estimated_spoken">Límite de velocidad estimado %1$s</string>
     <string name="speed_warning">Avisar por encima de una velocidad</string>
     <string name="speed_warn_above">Avisar por encima de %1$s</string>
     <string name="speed_sound">Reproducir un sonido</string>
@@ -376,6 +380,7 @@
     <string name="zone_average">Media %1$s</string>
     <string name="zone_over">por encima del límite</string>
     <string name="privacy_roadside">Con radares y semáforos activados, abrir una ruta envía su línea una vez al servicio Overpass de Private.coffee, que usa datos de OpenStreetMap. La respuesta se guarda en este dispositivo junto con la ruta. Los radares no se avisan donde la ley lo prohíbe.</string>
+    <string name="privacy_limits">Con el límite de velocidad de la vía activado, abrir una ruta envía su línea una vez al servicio de rutas para leer los límites. Se guardan en este dispositivo junto con la ruta.</string>
     <string name="tracker_title">Localizar mi vehículo</string>
     <string name="tracker_address">Dirección del servidor Traccar</string>
     <string name="tracker_token">Token de acceso</string>

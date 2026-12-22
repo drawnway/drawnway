@@ -20,7 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,6 +45,10 @@ import kotlinx.coroutines.flow.StateFlow
 private val ALERT_ICON = 44.dp
 private val LIMIT_SIGN = 52.dp
 private val LIMIT_RING = 5.dp
+private val LIMIT_DIGITS = 20.dp
+private val ESTIMATE_DIGITS = 16.dp
+private val RING_DASH = 7.dp
+private val RING_GAP = 4.dp
 
 /** The red of a speed limit sign, the same on a light map and a dark one. */
 private val SIGN_RED = Color(0xFFC62828)
@@ -159,13 +167,33 @@ private fun NoticeCard(
     }
 }
 
-/** A speed limit as the road shows it: the number in a red ring. */
+/**
+ * A speed limit as the road shows it: the number in a red ring, dashed for an estimate. Like
+ * the speed readout it is a gauge of a fixed size, so its digits do not grow with the font
+ * setting.
+ */
 @Composable
-private fun LimitSign(number: String) {
+internal fun LimitSign(
+    number: String,
+    estimated: Boolean = false,
+    spoken: String? = null,
+) {
+    val digits = with(LocalDensity.current) { (if (estimated) ESTIMATE_DIGITS else LIMIT_DIGITS).toSp() }
+    val ring =
+        if (estimated) {
+            Modifier.drawBehind {
+                val width = LIMIT_RING.toPx()
+                val dashes = PathEffect.dashPathEffect(floatArrayOf(RING_DASH.toPx(), RING_GAP.toPx()))
+                drawCircle(SIGN_RED, radius = (size.minDimension - width) / 2, style = Stroke(width, pathEffect = dashes))
+            }
+        } else {
+            Modifier.border(LIMIT_RING, SIGN_RED, CircleShape)
+        }
+    val said = if (spoken == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = spoken }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(LIMIT_SIGN).background(Color.White, CircleShape).border(LIMIT_RING, SIGN_RED, CircleShape),
+        modifier = said.size(LIMIT_SIGN).background(Color.White, CircleShape).then(ring),
     ) {
-        Text(number, color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(number, color = Color.Black, fontSize = digits, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }

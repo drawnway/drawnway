@@ -81,6 +81,8 @@ impl Core {
     pub fn follow_loaded_route(&self, now_ms: u64) -> Result<Update, CoreError> {
         let mut state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
-        Ok(advance(&mut state, Input::ChangeRoute { route }, now_ms))
+        let changed = advance(&mut state, Input::ChangeRoute { route }, now_ms);
+        state.follow_limits(now_ms);
+        Ok(changed)
     }
 }

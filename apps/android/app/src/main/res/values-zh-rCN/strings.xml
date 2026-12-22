@@ -162,6 +162,10 @@
     <string name="battery_saver">驾驶时省电</string>
     <string name="speed">速度</string>
     <string name="speedometer">显示我的速度</string>
+    <string name="road_limits">显示道路限速</string>
+    <string name="road_limit_estimates">地图没有限速时进行估算</string>
+    <string name="road_limit_spoken">限速 %1$s</string>
+    <string name="road_limit_estimated_spoken">估算限速 %1$s</string>
     <string name="speed_warning">超过设定速度时提醒</string>
     <string name="speed_warn_above">超过 %1$s 时提醒</string>
     <string name="speed_sound">播放提示音</string>
@@ -368,6 +372,7 @@
     <string name="zone_average">平均 %1$s</string>
     <string name="zone_over">超过限速</string>
     <string name="privacy_roadside">开启测速摄像头和红绿灯后，打开路线时会将路线线条发送一次给 Private.coffee 的 Overpass 服务（使用 OpenStreetMap 数据）。结果会与路线一起保存在此设备上。在法律禁止的地区不会提醒测速摄像头。</string>
+    <string name="privacy_limits">开启道路限速后，打开路线时会将路线线条发送一次给路线服务以读取限速。结果会与路线一起保存在此设备上。</string>
     <string name="tracker_title">定位我的车辆</string>
     <string name="tracker_address">Traccar 服务器地址</string>
     <string name="tracker_token">访问令牌</string>

@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use dw_app::Sign as CoreSign;
 use dw_app::{
     CameraRule, DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId,
-    EffectResult, Event, Input, Model, Settings, shown_cameras, shown_red_lights, step,
+    EffectResult, Event, Input, Model, RoadLimitShown, Settings, shown_cameras, shown_red_lights,
+    step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
@@ -17,7 +18,7 @@ use dw_geo::{
 };
 use dw_nav::RouteKind;
 use dw_route::{
-    DrawnFile, MAX_STOPS, RoadPoints, Route, RouteError, SegmentTable, file_extension,
+    DrawnFile, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable, file_extension,
     found_places as read_found_places, infer_maneuvers, road_points, road_points_in_tiles,
     road_points_query, road_tiles, route_stops, waypoint_stops, with_stops, with_stops_at,
 };
@@ -29,6 +30,7 @@ uniffi::setup_scaffolding!();
 mod check;
 mod coverage;
 mod junction;
+mod limits;
 mod nearby;
 mod restrictions;
 mod road;
@@ -419,6 +421,17 @@ pub struct DriveState {
     /// The stops on the way still ahead.
     #[uniffi(default = 0)]
     pub stops_left: u32,
+    /// The speed limit of the road here. None off the route and where nothing is known.
+    #[uniffi(default = None)]
+    pub road_limit: Option<RoadLimit>,
+}
+
+/// The speed limit of the road the vehicle is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RoadLimit {
+    pub kph: u16,
+    /// The default of the country for that kind of road, not a limit the map has.
+    pub estimated: bool,
 }
 
 /// A place on the route line a moment ahead of the vehicle.
@@ -561,6 +574,8 @@ struct State {
     route: Option<Arc<Route>>,
     /// What the map knows beside the loaded route. It goes with the route.
     beside: Option<Arc<RoadPoints>>,
+    /// The speed limits along the loaded route. They go with it.
+    limits: Option<Arc<RoadLimits>>,
 }
 
 /// Reads a route file into the route to follow and what the screen shows of it.
@@ -797,6 +812,7 @@ impl Core {
             camera_alerts: true,
             red_light_alerts: true,
             zone_alerts: true,
+            road_limit: RoadLimitShown::default(),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -806,6 +822,7 @@ impl Core {
                 model,
                 route: None,
                 beside: None,
+                limits: None,
             }),
         }))
     }
@@ -826,6 +843,7 @@ impl Core {
             let mut state = self.lock();
             // What was beside the route before says nothing of this one.
             state.beside = None;
+            state.limits = None;
             state.route.replace(Arc::new(route))
         };
         drop(previous);
@@ -855,6 +873,7 @@ impl Core {
                 Timestamp::new(now_ms),
             );
         }
+        state.follow_limits(now_ms);
         Ok(started)
     }
 
@@ -1135,6 +1154,10 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             bearing_deg: ahead.bearing.degrees(),
         }),
         stops_left: u32::try_from(view.stops_left).unwrap_or(u32::MAX),
+        road_limit: view.road_limit.map(|limit| RoadLimit {
+            kph: limit.kph,
+            estimated: limit.estimated,
+        }),
     });
     Update {
         events,

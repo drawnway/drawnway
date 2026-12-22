@@ -34,6 +34,8 @@ private const val KEY_CLEAR_COLORS = "clear_colors"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
 private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
+private const val KEY_ROAD_LIMITS = "road_limits"
+private const val KEY_ROAD_LIMIT_ESTIMATES = "road_limit_estimates"
 private const val KEY_OVER_LOCK = "over_lock_screen"
 private const val KEY_FLOATING = "floating_window"
 private const val KEY_HINTS = "hints"
@@ -84,6 +86,8 @@ internal val PREFERENCE_KEYS =
         KEY_SPEED_ALERT,
         KEY_SPEED_SOUND,
         KEY_SPEEDOMETER,
+        KEY_ROAD_LIMITS,
+        KEY_ROAD_LIMIT_ESTIMATES,
         KEY_OVER_LOCK,
         KEY_FLOATING,
         KEY_HINTS,
@@ -137,6 +141,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
         put(KEY_SPEED_SOUND, speedSound.toString())
         put(KEY_SPEEDOMETER, speedometer.toString())
+        put(KEY_ROAD_LIMITS, roadLimits.toString())
+        put(KEY_ROAD_LIMIT_ESTIMATES, roadLimitEstimates.toString())
         put(KEY_OVER_LOCK, overLockScreen.toString())
         put(KEY_FLOATING, floatingWindow.toString())
         put(KEY_HINTS, hints.toString())
@@ -195,6 +201,8 @@ internal fun preferencesOf(
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
+        roadLimits = values.switch(KEY_ROAD_LIMITS, kept.roadLimits),
+        roadLimitEstimates = values.switch(KEY_ROAD_LIMIT_ESTIMATES, kept.roadLimitEstimates),
         overLockScreen = values.switch(KEY_OVER_LOCK, kept.overLockScreen),
         floatingWindow = values.switch(KEY_FLOATING, kept.floatingWindow),
         hints = values.switch(KEY_HINTS, kept.hints),

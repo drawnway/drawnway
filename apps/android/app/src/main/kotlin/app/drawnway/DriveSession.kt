@@ -220,11 +220,24 @@ internal class DriveSession(
             wallClock,
         )
 
+    /** The speed limits along the open route, for the sign shown while driving. */
+    private val roadLimits =
+        RoadLimitsKeeper(
+            _state,
+            scope,
+            dispatchers.io,
+            online = application::isOnline,
+            ask = { request -> roadService.match(request).bytes },
+            core = nativeRoadLimitsCore({ core }, dispatchers.core, clock),
+            folder = File(application.filesDir, "limits"),
+        )
+
     private val followRoute: (LoadedRoute) -> Unit = { route ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
         val now = clock()
         onCore { followLoadedRoute(now) }
         roadside.refresh()
+        roadLimits.refresh()
     }
 
     private val swapRoute: suspend (ByteArray) -> Boolean = { gpx ->
@@ -424,7 +437,10 @@ internal class DriveSession(
             val load = loader.load(source)
             // A route that opens takes the screen from a place that was being looked at.
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
-            if (load is RouteLoad.Loaded) roadside.refresh()
+            if (load is RouteLoad.Loaded) {
+                roadside.refresh()
+                roadLimits.refresh()
+            }
         }
         return true
     }
@@ -444,12 +460,10 @@ internal class DriveSession(
             _state.update { it.copy(problem = Problem.Other) }
             return
         }
-        val toPlace = _state.value.route?.toPlace
+        val route = _state.value.route
+        val toPlace = route?.toPlace
         // A place with no road known to it has no line a demo could drive.
-        val demoLine =
-            _state.value.route
-                ?.line
-                ?.takeIf { demoNext && toPlace == null }
+        val demoLine = route?.line?.takeIf { demoNext && toPlace == null }
         demoNext = false
         val listening =
             if (demoLine != null) {
@@ -495,13 +509,11 @@ internal class DriveSession(
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
         // A demo is not a trip to take up again.
-        preferenceStore.tripMarker =
-            _state.value.route
-                ?.takeIf { demoLine == null }
-                ?.let { route -> tripMarkerOf(route, wallClock()) }
-        _state.value.route?.let(places::wentTo)
+        preferenceStore.tripMarker = route?.takeIf { demoLine == null }?.let { tripMarkerOf(it, wallClock()) }
+        route?.let(places::wentTo)
         val now = clock()
         onCore { if (toPlace != null) startTripTo(toPlace, takenUpNext.getAndSet(false), now) else startTrip(now) }
+        roadLimits.retry()
     }
 
     fun stop() {
@@ -633,6 +645,7 @@ internal class DriveSession(
         }
         if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
         if (after.roadMarks != before.roadMarks) roadside.refresh()
+        if (after.roadLimits != before.roadLimits) roadLimits.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {

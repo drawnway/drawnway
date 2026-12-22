@@ -4,7 +4,7 @@ use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{
     Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
 };
-use dw_route::{ManeuverKind, RoadPoints, Route};
+use dw_route::{ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts, alert_prompt,
     camera_prompt, maneuver_prompt, place_prompt, status_prompt, zone_prompt,
@@ -15,7 +15,7 @@ use crate::alerts::{CameraAhead, CameraKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::{SpeechQueue, Utterance};
 use crate::track::DrivenTrack;
-use crate::view::{DriveView, TripSummary};
+use crate::view::{DriveView, RoadLimit, TripSummary};
 use crate::zones::{ZoneAhead, Zones};
 
 /// Closer than this, a repeated instruction names no distance: it is "now".
@@ -104,6 +104,11 @@ pub enum Input {
     SetRedLightAlerts(bool),
     /// Whether the driver is told of average speed zones.
     SetZoneAlerts(bool),
+    /// The speed limits along the route of the trip under way. They last until the trip
+    /// ends or takes another route. Without a trip on a route they are dropped.
+    SetRoadLimits(Arc<RoadLimits>),
+    /// What of the limit of the road is shown.
+    SetRoadLimitShown(RoadLimitShown),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -178,6 +183,19 @@ pub struct Settings {
     pub red_light_alerts: bool,
     /// The same for average speed zones.
     pub zone_alerts: bool,
+    /// What of the limit of the road is shown.
+    pub road_limit: RoadLimitShown,
+}
+
+/// What of the limit of the road the driver wants to see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RoadLimitShown {
+    Nothing,
+    /// Only limits the map has.
+    Signed,
+    /// Also the default of the country where the map has no limit.
+    #[default]
+    SignedAndEstimated,
 }
 
 impl Default for Settings {
@@ -192,6 +210,7 @@ impl Default for Settings {
             camera_alerts: true,
             red_light_alerts: true,
             zone_alerts: true,
+            road_limit: RoadLimitShown::default(),
         }
     }
 }
@@ -220,6 +239,8 @@ pub struct Model {
     alerts: Option<RoadAlerts>,
     /// The average speed zones along the same route.
     zones: Zones,
+    /// The speed limits along the same route.
+    road_limits: Option<Arc<RoadLimits>>,
     /// The place of a trip straight to it that waits for its first position.
     heading_to: Option<LatLng>,
     /// When the last position of the trip arrived, or when the trip started.
@@ -272,6 +293,7 @@ impl Model {
             trip: None,
             alerts: None,
             zones: Zones::default(),
+            road_limits: None,
             heading_to: None,
             last_position_ms: 0,
             driving_since_ms: 0,
@@ -324,6 +346,7 @@ impl Model {
         view.speeding = self.speeding;
         view.camera = self.camera_ahead();
         view.zone = self.zone_ahead().filter(|_| !view.off_route);
+        view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.ahead = self.trip.as_ref().and_then(|trip| self.engine.ahead(trip));
         Some(view)
     }
@@ -338,6 +361,20 @@ impl Model {
 
     fn zone_ahead(&self) -> Option<ZoneAhead> {
         self.zones.current().filter(|_| self.settings.zone_alerts)
+    }
+
+    fn road_limit(&self) -> Option<RoadLimit> {
+        let estimates = match self.settings.road_limit {
+            RoadLimitShown::Nothing => return None,
+            RoadLimitShown::Signed => false,
+            RoadLimitShown::SignedAndEstimated => true,
+        };
+        let along = self.trip.as_ref()?.cursor()?.along;
+        let stretch = self.road_limits.as_ref()?.at(along, estimates)?;
+        Some(RoadLimit {
+            kph: stretch.kph,
+            estimated: stretch.source == SpeedLimitSource::Default,
+        })
     }
 
     /// Whether the trip is paused by the driver.
@@ -465,6 +502,8 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetCameraAlerts(on) => model.settings.camera_alerts = on,
         Input::SetRedLightAlerts(on) => model.settings.red_light_alerts = on,
         Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
+        Input::SetRoadLimits(limits) => take_road_limits(model, limits),
+        Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
@@ -523,6 +562,15 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         .map(Trip::route);
     model.alerts = route.map(|route| RoadAlerts::on_route(route, points));
     model.zones = route.map_or_else(Zones::default, |route| Zones::on_route(route, points));
+}
+
+/// Keeps the limits for a trip along a route. A trip straight to a place has none.
+fn take_road_limits(model: &mut Model, limits: Arc<RoadLimits>) {
+    let on_route = model
+        .trip
+        .as_ref()
+        .is_some_and(|trip| trip.kind() != RouteKind::Direct);
+    model.road_limits = on_route.then_some(limits);
 }
 
 /// Guidance goes quiet until the driver takes the trip up again.
@@ -590,6 +638,7 @@ fn begin(
     model.trip = trip;
     model.alerts = None;
     model.zones = Zones::default();
+    model.road_limits = None;
     model.heading_to = heading_to;
     model.summary = None;
     model.driven.clear();
@@ -613,6 +662,7 @@ fn change_route(model: &mut Model, route: Arc<Route>, output: &mut Output) {
     // What was being said, and what was beside the road, belong to the route left behind.
     model.speech.clear(&mut output.effects);
     model.alerts = None;
+    model.road_limits = None;
     model.coast_at_ms = None;
     model.trip = Some(trip);
 }

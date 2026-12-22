@@ -1,0 +1,128 @@
+package app.drawnway
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RoadLimitsTest {
+    @get:Rule
+    val disk = TemporaryFolder()
+
+    private val scope = TestScope(StandardTestDispatcher())
+    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
+    private var online = true
+    private var asked = 0
+    private val restored = mutableListOf<String>()
+
+    private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id)
+
+    private fun saved(id: String) = SavedRoute(id, name = null, lengthMeters = 900.0, turns = 2, addedAtMillis = 0)
+
+    private fun kept(id: String) = File(disk.root, "$id.limits")
+
+    /** A core that keeps the answer as it came, and refuses a kept file that says it is damaged. */
+    private val limits by lazy {
+        RoadLimitsKeeper(
+            state,
+            scope,
+            StandardTestDispatcher(scope.testScheduler),
+            online = { online },
+            ask = {
+                asked++
+                "answer".toByteArray()
+            },
+            core =
+                RoadLimitsCore(
+                    request = { "request" },
+                    take = { it },
+                    restore = { bytes ->
+                        restored += bytes.decodeToString()
+                        bytes.decodeToString() != "damaged"
+                    },
+                ),
+            folder = disk.root,
+        )
+    }
+
+    private fun refresh() {
+        limits.refresh()
+        scope.advanceUntilIdle()
+    }
+
+    private fun retry() {
+        limits.retry()
+        scope.advanceUntilIdle()
+    }
+
+    @Test
+    fun aRouteIsAskedAboutOnceAndReadFromTheDeviceAfterwards() =
+        scope.runTest {
+            refresh()
+            assertEquals("answer", kept("a").readText())
+
+            online = false
+            refresh()
+            retry()
+
+            assertEquals(1, asked)
+            assertEquals(listOf("answer"), restored)
+        }
+
+    @Test
+    fun aRouteOpenedOfflineIsAskedAboutWhenTheTripStarts() =
+        scope.runTest {
+            online = false
+            refresh()
+            assertEquals(0, asked)
+
+            online = true
+            retry()
+            retry()
+
+            assertEquals(1, asked)
+        }
+
+    @Test
+    fun aDamagedFileIsAskedForAgain() =
+        scope.runTest {
+            kept("a").writeText("damaged")
+
+            refresh()
+
+            assertEquals(1, asked)
+            assertEquals("answer", kept("a").readText())
+        }
+
+    @Test
+    fun withTheSignTurnedOffNothingIsAsked() =
+        scope.runTest {
+            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false))
+
+            refresh()
+            retry()
+
+            assertEquals(0, asked)
+        }
+
+    @Test
+    fun whatWasKeptForARouteGoneFromTheLibraryIsDropped() =
+        scope.runTest {
+            kept("gone").writeText("left behind")
+
+            refresh()
+
+            assertFalse(kept("gone").exists())
+            assertTrue(kept("a").exists())
+        }
+}

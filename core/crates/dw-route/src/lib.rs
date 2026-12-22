@@ -20,6 +20,7 @@ mod provider;
 mod request;
 mod restrictions;
 mod road;
+mod road_limits;
 mod tcx;
 mod tracker;
 mod xml;
@@ -55,4 +56,5 @@ pub use road::{
     MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, route_stops, stop_order,
     waypoint_stops, with_stops, with_stops_at,
 };
+pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_request};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.drawnway.Phase
@@ -11,6 +12,7 @@ import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.core.RouteProblem
+import app.drawnway.nav.herePoint
 import app.drawnway.otherLines
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -34,6 +36,8 @@ internal const val PLACE_MOVE_MS = 600
 /** A place the map goes to, and what a long press on the map does. */
 data class PlaceTarget(
     val focus: Point? = null,
+    /** Nothing is open: the map may go to where the driver is, as long as it was not moved. */
+    val atRest: Boolean = false,
     /**
      * Takes the place pressed and how many meters a finger covers on the map as it is zoomed.
      * Null while a long press should do nothing, as during a trip.
@@ -49,6 +53,8 @@ data class PlaceTarget(
 
 /** Half the width of a fingertip on the glass. */
 private val FINGER = 24.dp
+private const val WORLD_ZOOM = 4.0
+private const val HERE_ZOOM = 13.0
 private const val TO_PLACE_SOURCE = "dw-to-place"
 internal const val TO_PLACE_LAYER = "dw-to-place-line"
 private const val TO_PLACE_WIDTH = 4f
@@ -115,6 +121,16 @@ internal fun PlaceOnMap(
     target: PlaceTarget,
 ) {
     RouteProblemsLayer(style, target.problems)
+    val context = LocalContext.current
+    LaunchedEffect(map, style, target.atRest) {
+        // Only from the view of the whole world a map starts with: never away from where the driver looked.
+        val resting = map?.takeIf { style != null && target.atRest && it.cameraPosition.zoom <= WORLD_ZOOM }
+        val here = resting?.let { herePoint(context) } ?: return@LaunchedEffect
+        // The position can take seconds to come: the driver may have moved the map by then.
+        if (resting.cameraPosition.zoom <= WORLD_ZOOM) {
+            resting.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.lat, here.lng), HERE_ZOOM))
+        }
+    }
     val focus = target.focus
     LaunchedEffect(map, style, focus) {
         if (map == null || style == null || focus == null) return@LaunchedEffect
@@ -155,6 +171,7 @@ internal fun placeTarget(
             picked ?: state.place?.point ?: toward.takeUnless { driving } ?: state.tracker.car
                 ?.point
                 ?.takeIf { state.phase == Phase.Idle },
+        atRest = state.phase == Phase.Idle && state.route == null && state.place == null,
         onLongPress = pin.takeIf { state.phase == Phase.Idle }?.let { place -> { at, _ -> place(at) } },
         toward = toward.takeIf { driving },
         others = state.plan.otherLines(),

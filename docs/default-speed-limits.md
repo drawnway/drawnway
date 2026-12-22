@@ -14,5 +14,10 @@ The wiki has more road types than three. Where it lists several urban values, th
 one in the middle, such as the collector street in Brazil. A country with no national value
 has no row.
 
-The app does not show these values yet. A road route does not say which of its roads are urban,
-rural or motorway. An estimated limit is never spoken and never starts the speeding warning.
+The app shows the limit of the road while a route is driven. A limit tagged in the map comes
+first. Where the map has none, the value of this table is shown as an estimate, with a "~" and a
+dashed ring. The route service says the country and the kind of each road: a motorway is
+`motorway`, and any other road is urban above a road density of 8 (on a scale of 0 to 15, the
+split the service itself uses) and rural otherwise. Ramps, service roads and ferries get no
+estimate. An estimated limit is never spoken and never starts the speeding warning. The warning
+still uses only the speed the driver chose.

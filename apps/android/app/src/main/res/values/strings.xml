@@ -166,6 +166,10 @@
     <string name="battery_saver">Save battery while driving</string>
     <string name="speed">Speed</string>
     <string name="speedometer">Show my speed</string>
+    <string name="road_limits">Show the speed limit of the road</string>
+    <string name="road_limit_estimates">Estimate where the map has no limit</string>
+    <string name="road_limit_spoken">Speed limit %1$s</string>
+    <string name="road_limit_estimated_spoken">Estimated speed limit %1$s</string>
     <string name="speed_warning">Warn me above a speed</string>
     <string name="speed_warn_above">Warn above %1$s</string>
     <string name="speed_sound">Play a sound</string>
@@ -377,6 +381,7 @@
     <string name="zone_average">Average %1$s</string>
     <string name="zone_over">over the limit</string>
     <string name="privacy_roadside">With cameras and traffic lights on, opening a route sends its line once to the Private.coffee Overpass service, which runs on OpenStreetMap data. The answer is kept on this device with the route. Speed cameras are not announced where the law forbids it.</string>
+    <string name="privacy_limits">With the speed limit of the road on, opening a route sends its line once to the routing service to read the limits. They are kept on this device with the route.</string>
     <string name="tracker_title">Locate my vehicle</string>
     <string name="tracker_address_hint" translatable="false">https://</string>
     <string name="tracker_address">Traccar server address</string>

@@ -141,6 +141,7 @@
     <string name="pause">暂停</string>
     <string name="paused">导航已暂停</string>
     <string name="off_route_by">已偏离路线 · 相距 %1$s</string>
+    <string name="what_follows">播报后续指令</string>
     <string name="repeat_instruction">再说一遍</string>
     <string name="trip_speeds">平均 %1$s · 最高 %2$s</string>
     <string name="over_lock_screen">在锁屏上显示</string>

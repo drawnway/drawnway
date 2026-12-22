@@ -143,6 +143,7 @@
     <string name="pause">Pausar</string>
     <string name="paused">Orientação pausada</string>
     <string name="off_route_by">Fora da rota · a %1$s</string>
+    <string name="what_follows">Dizer o que vem depois</string>
     <string name="repeat_instruction">Repetir</string>
     <string name="trip_speeds">Média %1$s · máxima %2$s</string>
     <string name="over_lock_screen">Mostrar sobre a tela de bloqueio</string>

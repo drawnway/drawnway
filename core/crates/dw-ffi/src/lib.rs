@@ -640,6 +640,11 @@ impl Core {
         advance(&mut self.lock(), Input::RepeatPrompt, now_ms)
     }
 
+    /// Says the maneuver after the next one, with the distance to it now.
+    pub fn say_what_follows(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SayWhatFollows, now_ms)
+    }
+
     /// Tells the core that the moment it asked to be woken at has come.
     pub fn tick(&self, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::Tick, now_ms)

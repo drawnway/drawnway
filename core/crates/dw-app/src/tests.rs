@@ -641,10 +641,26 @@ fn the_next_turn_is_said_again_with_the_distance_left_now() {
     // Far from the turn, the sentence names the distance left now.
     assert!(said.chars().any(|c| c.is_ascii_digit()), "{said}");
 
+    // Asked what follows it, the driver hears the maneuver after, at its own distance.
+    // It waits its turn behind the sentence being said.
+    drive.send(Input::SayWhatFollows, now_ms);
+    let (id, _) = drive.playing.take().unwrap();
+    let done = Input::EffectResult {
+        id,
+        result: EffectResult::SpeechDone,
+    };
+    drive.send(done, now_ms + 2_500);
+    assert_eq!(drive.spoken.len(), before + 2);
+    let after = drive.spoken.last().unwrap().clone();
+    assert!(after.contains("arrive"), "{after}");
+    assert!(after.chars().any(|c| c.is_ascii_digit()), "{after}");
+    drive.spoken.pop();
+
     // With no signal the place is an old one, and so would the distance be.
     drive.send(Input::Tick, now_ms + 60_000);
     assert!(drive.events.contains(&Event::SignalLost));
     drive.send(Input::RepeatPrompt, now_ms + 60_000);
+    drive.send(Input::SayWhatFollows, now_ms + 60_000);
     assert_eq!(drive.spoken.len(), before + 1);
     let now_ms = drive.along(route.line(), 1_100.0, 1_150.0, now_ms + 61_000);
     let before = drive.spoken.len() - 1;
@@ -1101,4 +1117,20 @@ fn the_trip_sums_up_how_long_it_was_driven_over_the_chosen_speed() {
     let end_ms = drive.along(route.line(), 0.0, 300.0, later_ms + 1_000);
     drive.send(Input::StopTrip, end_ms);
     assert_eq!(drive.model.summary().unwrap().over_limit, Seconds::ZERO);
+}
+
+#[test]
+fn past_the_last_turn_nothing_follows_the_arrival() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // On the last stretch the next maneuver is the arrival, and there is none after it.
+    let now_ms = drive.along(route.line(), 2_100.0, 2_200.0, 0);
+    let before = drive.spoken.len();
+    drive.send(Input::SayWhatFollows, now_ms);
+    assert_eq!(drive.spoken.len(), before);
 }

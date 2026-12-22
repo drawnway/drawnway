@@ -345,10 +345,10 @@ internal class DriveSession(
         onCore { resumeTrip(now) }
     }
 
-    /** Says the next maneuver again. */
-    fun repeatPrompt() {
+    /** Says the next maneuver again or, with [following], the one after it. */
+    fun repeatPrompt(following: Boolean) {
         val now = clock()
-        onCore { repeatPrompt(now) }
+        onCore { if (following) sayWhatFollows(now) else repeatPrompt(now) }
     }
 
     /** Drops the trip that was offered again, or the record of the one that just ended. */

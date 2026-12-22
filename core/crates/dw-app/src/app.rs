@@ -59,6 +59,8 @@ pub enum Input {
     ResumeTrip,
     /// Say the next maneuver again, with the distance to it now.
     RepeatPrompt,
+    /// Say the maneuver after the next one, with the distance to it now.
+    SayWhatFollows,
     Location(Fix),
     SetLocale(Locale),
     SetVerbosity(Verbosity),
@@ -313,7 +315,8 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::PauseTrip => pause(model, now, &mut output),
         Input::ResumeTrip => resume(model, now, &mut output),
-        Input::RepeatPrompt => repeat_prompt(model, now, &mut output),
+        Input::RepeatPrompt => say_maneuver(model, 0, now, &mut output),
+        Input::SayWhatFollows => say_maneuver(model, 1, now, &mut output),
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetUnits(units) => {
@@ -576,7 +579,10 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
 /// Says the next maneuver again. Nothing is said while paused, off the route or muted, nor
 /// while the place is not known (no signal, or a position not believed yet): the sentence
 /// would be wrong, or unwanted.
-fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
+///
+/// `ahead` counts maneuvers past the next one: with 1 the driver hears what follows it, at
+/// its own distance from here. With none that far ahead nothing is said.
+fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Output) {
     let settings = model.settings;
     let known = !model.paused && !model.signal_lost;
     let Some(trip) = model.trip.as_ref().filter(|_| known) else {
@@ -585,9 +591,16 @@ fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
     let prompt = trip
         .cursor()
         .filter(|cursor| trip.off_route_by().is_none() && cursor.confidence == Confidence::High)
-        .and_then(|cursor| trip.route().maneuvers().get(cursor.next_maneuver))
-        .zip(trip.distance_to_next_maneuver())
-        .and_then(|(maneuver, left)| {
+        .and_then(|cursor| {
+            let maneuver = trip
+                .route()
+                .maneuvers()
+                .get(cursor.next_maneuver.checked_add(ahead)?)?;
+            let left = if ahead == 0 {
+                trip.distance_to_next_maneuver()?
+            } else {
+                Meters::new((maneuver.at.get() - cursor.along.get()).max(0.0))
+            };
             let cue = if left.get() <= REPEAT_NOW_M {
                 Cue::Now
             } else {

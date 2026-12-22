@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +48,8 @@ internal fun TurnBanner(
     distanceText: String,
     street: String?,
     offRoute: Boolean,
-    /** A tap on the banner says the instruction again. */
-    onRepeat: () -> Unit,
+    /** A tap on the banner says the instruction again, and a long press the one that follows it. */
+    onSay: (following: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     /** How far away the route is, already written, while off it. */
     offRouteBy: String? = null,
@@ -64,8 +66,8 @@ internal fun TurnBanner(
     val spoken = text.spoken
     val where = text.where
     val repeat = stringResource(R.string.repeat_instruction)
+    val follows = stringResource(R.string.what_follows)
     Surface(
-        onClick = onRepeat,
         color = background,
         contentColor = foreground,
         shape = RoundedCornerShape(20.dp),
@@ -75,7 +77,11 @@ internal fun TurnBanner(
                 contentDescription = spoken
                 role = Role.Button
                 onClick(label = repeat) {
-                    onRepeat()
+                    onSay(false)
+                    true
+                }
+                onLongClick(label = follows) {
+                    onSay(true)
                     true
                 }
             },
@@ -83,7 +89,10 @@ internal fun TurnBanner(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier =
+                Modifier
+                    .combinedClickable(onLongClick = { onSay(true) }, onClick = { onSay(false) })
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             val icon = Modifier.size(SIGN_SIZE)
             if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)

@@ -178,7 +178,7 @@ private fun Content(
 @Composable
 private fun DriveBanner(
     drive: StateFlow<DriveState?>,
-    onRepeat: () -> Unit,
+    onSay: (following: Boolean) -> Unit,
     toPlace: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -198,7 +198,7 @@ private fun DriveBanner(
         distanceText = distanceText,
         street = next.street,
         offRoute = current.offRoute,
-        onRepeat = onRepeat,
+        onSay = onSay,
         modifier = modifier,
         offRouteBy = away,
         backToRoute = turn,
@@ -211,7 +211,7 @@ class TripActions(
     val pause: () -> Unit,
     val resume: () -> Unit,
     /** Says the next maneuver again. */
-    val repeat: () -> Unit,
+    val repeat: (following: Boolean) -> Unit,
     /** Hands a line of text to the app the driver picks: the arrival time, or how the trip went. */
     val share: (String) -> Unit,
 )

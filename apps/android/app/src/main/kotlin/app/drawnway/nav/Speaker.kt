@@ -55,6 +55,18 @@ internal fun Spare?.insteadOf(
     playing: String?,
 ): Spare? = takeIf { it != null && it.utterance == failed && playing == failed }
 
+/**
+ * One try at saying an utterance. The clips said in place of the engine carry the same utterance,
+ * so a try is told from the next one by the object, never by its text.
+ */
+internal class Attempt(
+    val utterance: String,
+    val byEngine: Boolean,
+)
+
+/** Clips took the place of the engine for [utterance]: what the engine still says of it is late. */
+internal fun Attempt?.tookOver(utterance: String): Boolean = this != null && !byEngine && this.utterance == utterance
+
 /** What [Speaker.speak] does with a request, decided under the lock and carried out after it. */
 internal enum class Decision { Reject, Wait, Play }
 
@@ -153,8 +165,8 @@ class Speaker(
     /** Ends a prompt whose end the engine never reports, which is how a dead engine looks. */
     private val watchdog = Handler(Looper.getMainLooper())
 
-    /** The utterance that holds audio focus now. Set and cleared from several threads. */
-    private val playing = AtomicReference<String?>(null)
+    /** What holds audio focus now. Set and cleared from several threads. */
+    private val playing = AtomicReference<Attempt?>(null)
 
     /** The utterance last started and the language it is in. */
     @Volatile
@@ -212,17 +224,22 @@ class Speaker(
 
                     // A prompt written to a file is only half done: it still has to be played.
                     override fun onDone(utteranceId: String) {
+                        if (playing.get().tookOver(utteranceId)) return
                         if (!playClip(utteranceId)) finish(utteranceId, true)
                     }
 
                     @Deprecated("Replaced by the overload with an error code, which calls this one.")
-                    override fun onError(utteranceId: String) = fail(utteranceId)
+                    override fun onError(utteranceId: String) {
+                        if (!playing.get().tookOver(utteranceId)) fail(utteranceId)
+                    }
 
                     // The core asked for the stop, so it is not waiting for an answer.
                     override fun onStop(
                         utteranceId: String,
                         interrupted: Boolean,
-                    ) = release(utteranceId)
+                    ) {
+                        if (!playing.get().tookOver(utteranceId)) release(utteranceId)
+                    }
                 },
             )
         // Without the listener no utterance would ever be reported as finished.
@@ -235,11 +252,9 @@ class Speaker(
      * prompt arrives after the next one started.
      */
     private fun release(utteranceId: String) {
-        // The engine hands back an equal string, not the same object, and the swap compares
-        // objects: so the stored one is compared by value and then swapped out itself.
         val current = playing.get()
-        if (current == utteranceId && playing.compareAndSet(current, null)) {
-            // The stored string is the token its own timeout was posted with.
+        if (current?.utterance == utteranceId && playing.compareAndSet(current, null)) {
+            // The attempt is the token its own timeout was posted with.
             watchdog.removeCallbacksAndMessages(current)
             audio.abandonAudioFocusRequest(focus)
         }
@@ -258,7 +273,7 @@ class Speaker(
     private fun fail(utterance: String) {
         val said =
             synchronized(lock) {
-                val instead = spare.insteadOf(utterance, playing.get())
+                val instead = spare.insteadOf(utterance, playing.get()?.utterance)
                 if (instead != null) spare = null
                 instead != null && beginClips(utterance, instead.text, instead.files)
             }
@@ -371,22 +386,22 @@ class Speaker(
             player.getAndSet(null)?.release()
         }
         spoken = null
-        claim(utterance, text)
+        claim(Attempt(utterance, byEngine = false), text)
         val output = ClipOutput(volume.coerceIn(0f, 1f), chosenSpeaker(), onSpeakerRefused)
         val started = sequence.start(utterance, files, output) { finish(utterance, it) }
         if (!started) release(utterance)
         return started
     }
 
-    /** Takes the timeout and the audio focus for [utterance]. */
+    /** Takes the timeout and the audio focus for [attempt]. */
     private fun claim(
-        utterance: String,
+        attempt: Attempt,
         text: String,
     ) {
-        // Each timeout carries its utterance as the token, so the end of one prompt never
+        // Each timeout carries its attempt as the token, so the end of one prompt never
         // takes away the timeout of the next.
-        playing.getAndSet(utterance)?.let(watchdog::removeCallbacksAndMessages)
-        val timeout = Message.obtain(watchdog) { expire(utterance) }.apply { obj = utterance }
+        playing.getAndSet(attempt)?.let(watchdog::removeCallbacksAndMessages)
+        val timeout = Message.obtain(watchdog) { expire(attempt) }.apply { obj = attempt }
         watchdog.sendMessageDelayed(timeout, PROMPT_LIMIT_BASE_MS + PROMPT_LIMIT_PER_CHAR_MS * text.length)
         // Focus asks other apps to lower their sound. It is not a condition to speak: Android
         // refuses it to an app in the background, and a trip goes on with the screen off.
@@ -420,7 +435,7 @@ class Speaker(
             return false
         }
         spoken = utterance to languageTag
-        claim(utterance, text)
+        claim(Attempt(utterance, byEngine = true), text)
         val speaker = chosenSpeaker()
         val asked =
             if (speaker == null) {
@@ -441,23 +456,34 @@ class Speaker(
         return asked == TextToSpeech.SUCCESS
     }
 
-    /** The engine reported nothing for too long. The prompt fails and the next one starts a new engine. */
-    private fun expire(utterance: String) {
-        // Taken in one step: a prompt that started meanwhile keeps its focus and its player.
-        val current = playing.get()
-        if (current != utterance || !playing.compareAndSet(current, null)) return
-        Log.w(TAG, "The end of a prompt was not reported")
-        // Clips that run too long say nothing about the engine.
-        if (!sequence.stop(utterance)) synchronized(lock) { failed = true }
-        synchronized(clipLock) {
-            if (rendering == utterance) rendering = null
-            if (clipOwner == utterance) {
-                clipOwner = null
-                player.getAndSet(null)?.release()
+    /**
+     * Nothing was reported for too long. What there is of the prompt in clips is said instead of
+     * the engine. Without them the prompt fails, and the next one starts a new engine.
+     */
+    private fun expire(attempt: Attempt) {
+        val utterance = attempt.utterance
+        val said =
+            synchronized(lock) {
+                // Taken in one step: a prompt that started meanwhile keeps its focus and its player.
+                if (!playing.compareAndSet(attempt, null)) return
+                Log.w(TAG, "The end of a prompt was not reported")
+                // Clips that run too long say nothing about the engine.
+                if (!sequence.stop(utterance)) failed = true
+                synchronized(clipLock) {
+                    if (rendering == utterance) rendering = null
+                    if (clipOwner == utterance) {
+                        clipOwner = null
+                        player.getAndSet(null)?.release()
+                    }
+                }
+                val instead = spare.insteadOf(utterance, utterance)
+                spare = null
+                val begun = instead != null && beginClips(utterance, instead.text, instead.files)
+                if (!begun) audio.abandonAudioFocusRequest(focus)
+                begun
             }
-        }
-        audio.abandonAudioFocusRequest(focus)
-        report(utterance, false)
+        // Outside the lock: it reaches into the core and may come back here.
+        if (!said) report(utterance, false)
     }
 
     /**
@@ -473,7 +499,7 @@ class Speaker(
                 rendering = null
                 // A stop may have come while the engine was writing. Checked and published in
                 // one step, so a stop either prevents this player or finds it.
-                if (playing.get() != utterance || speaker == null) {
+                if (playing.get()?.utterance != utterance || speaker == null) {
                     null
                 } else {
                     clipOwner = utterance
@@ -567,7 +593,7 @@ class Speaker(
             clipOwner = null
             player.getAndSet(null)?.release()
         }
-        playing.get()?.let(::release)
+        playing.get()?.let { release(it.utterance) }
     }
 
     fun close() {

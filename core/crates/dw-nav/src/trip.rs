@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby, Seconds};
-use dw_route::{Maneuver, ManeuverKind, RoadLimits, Route};
+use dw_route::{Maneuver, ManeuverKind, Modifier, RoadLimits, Route};
 
 use crate::arrival::Outlook;
 use crate::way_back::WayBack;
@@ -9,6 +9,17 @@ use crate::{Fix, RouteKind, Stage};
 
 /// A fork this close to a turn that is gone has taken its place.
 const RETOLD_M: f64 = 20.0;
+
+/// Which way a maneuver goes: below zero to the left, above to the right.
+const fn side(maneuver: &Maneuver) -> Option<i8> {
+    match maneuver.modifier {
+        None => None,
+        Some(Modifier::SharpLeft | Modifier::Left | Modifier::SlightLeft) => Some(-1),
+        Some(Modifier::Straight) => Some(0),
+        Some(Modifier::SlightRight | Modifier::Right | Modifier::SharpRight) => Some(1),
+        Some(Modifier::UTurn) => Some(2),
+    }
+}
 
 /// How much the position along the route can be trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -268,12 +279,15 @@ impl Trip {
     }
 
     /// Goes on along `route`, the same line with other maneuvers, as when the junctions of the
-    /// map become known during the drive. What was already announced is not said again, and
-    /// what was already passed does not come back.
+    /// map become known during the drive. What was already announced is not said again unless
+    /// it now goes another way, and what was already passed does not come back.
     pub(crate) fn retell(&mut self, route: Arc<Route>) {
-        self.announced = self
-            .announced
-            .and_then(|(index, stage)| Some((self.retold(index, &route)?, stage)));
+        self.announced = self.announced.and_then(|(index, stage)| {
+            let now = self.retold(index, &route)?;
+            let said = self.route.maneuvers().get(index)?;
+            let same_way = side(said) == side(route.maneuvers().get(now)?);
+            same_way.then_some((now, stage))
+        });
         let still_ahead = self
             .cursor
             .and_then(|cursor| self.retold(cursor.next_maneuver, &route));

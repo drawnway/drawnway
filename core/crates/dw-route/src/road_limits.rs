@@ -16,7 +16,7 @@ use crate::decisions::{
     tells_junctions,
 };
 use crate::road_surface::{
-    MAX_ROUGH, RoughStretch, SurfaceKind, filled_from, kept_letter, kept_rough, rough_stretches,
+    MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_filled, rough_stretches,
     surface_of,
 };
 use crate::signs::{RoadSigns, road_signs};
@@ -71,6 +71,9 @@ pub struct RoadLimits {
     /// Where the answer told no surface, in route order. Not kept: it only says what of an
     /// earlier answer still holds.
     surface_gaps: Vec<(Meters, Meters)>,
+    /// Where the line was not found on a road, down to a single point, in route order. Not kept,
+    /// for the same reason.
+    limit_gaps: Vec<(Meters, Meters)>,
     /// In route order.
     decisions: Vec<Decision>,
     /// Where the line was not found on a road, so its junctions are not known, in route order.
@@ -243,17 +246,89 @@ pub(crate) fn spans_of<T: Copy + PartialEq>(
     spans
 }
 
+/// The spans `told` by an answer, with those known from `before` where the answer has a gap.
+/// Each list is in route order and does not overlap. What a gap cuts out of a span is kept when
+/// it is no shorter than a stretch with a limit: the whole of it was long enough to be told.
+pub(crate) fn filled_from<T: Copy + PartialEq>(
+    told: Vec<Span<T>>,
+    before: &[Span<T>],
+    gaps: &[(Meters, Meters)],
+    rejoin: f64,
+) -> Vec<Span<T>> {
+    let mut next_gap = 0;
+    let mut all = told;
+    for span in before {
+        // Those that end before this span are of no use to the ones after it either.
+        let passed = |gap: &(Meters, Meters)| gap.1.get() <= span.from.get();
+        next_gap += gaps
+            .iter()
+            .skip(next_gap)
+            .take_while(|gap| passed(gap))
+            .count();
+        let within = gaps
+            .iter()
+            .skip(next_gap)
+            .take_while(|gap| gap.0.get() < span.to.get());
+        all.extend(within.map(|&(from, to)| Span {
+            from: Meters::new(from.get().max(span.from.get())),
+            to: Meters::new(to.get().min(span.to.get())),
+            of: span.of,
+        }));
+    }
+    all.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
+    let mut filled: Vec<Span<T>> = Vec::with_capacity(all.len());
+    for mut span in all {
+        if let Some(last) = filled.last_mut() {
+            if last.of == span.of && span.from.get() - last.to.get() <= rejoin {
+                last.to = Meters::new(last.to.get().max(span.to.get()));
+                continue;
+            }
+            span.from = Meters::new(span.from.get().max(last.to.get()));
+        }
+        if span.from.get() < span.to.get() {
+            filled.push(span);
+        }
+    }
+    filled.retain(|span| span.to.get() - span.from.get() >= MIN_STRETCH_M);
+    filled
+}
+
+/// The limits `told` by an answer, with those known from `before` where the answer has a gap.
+fn limits_filled(
+    told: &[LimitStretch],
+    before: &[LimitStretch],
+    gaps: &[(Meters, Meters)],
+) -> Vec<LimitStretch> {
+    let spans = |stretches: &[LimitStretch]| -> Vec<Span<Limit>> {
+        let span = |stretch: &LimitStretch| Span {
+            from: stretch.from,
+            to: stretch.to,
+            of: (stretch.kph, stretch.source),
+        };
+        stretches.iter().map(span).collect()
+    };
+    filled_from(spans(told), &spans(before), gaps, MERGE_GAP_M)
+        .into_iter()
+        .take(MAX_STRETCHES)
+        .map(stretch_of)
+        .collect()
+}
+
+const fn stretch_of(span: Span<Limit>) -> LimitStretch {
+    LimitStretch {
+        from: span.from,
+        to: span.to,
+        kph: span.of.0,
+        source: span.of.1,
+    }
+}
+
 /// The stretches of the limits found at the points `along` the line.
 fn stretches_of(points: impl Iterator<Item = (f64, Option<Limit>)>, end: f64) -> Vec<LimitStretch> {
     spans_of(points, end, MIN_STRETCH_M, MERGE_GAP_M)
         .into_iter()
         .take(MAX_STRETCHES)
-        .map(|span| LimitStretch {
-            from: span.from,
-            to: span.to,
-            kph: span.of.0,
-            source: span.of.1,
-        })
+        .map(stretch_of)
         .collect()
 }
 
@@ -349,6 +424,10 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
     let off_road = points
         .iter()
         .map(|&(along, edge)| (along, edge.is_none().then_some(())));
+    let limit_gaps = spans_of(off_road.clone(), end, 0.0, 0.0)
+        .into_iter()
+        .map(|gap| (gap.from, gap.to))
+        .collect();
     let off_road = spans_of(off_road, end, MIN_GAP_M, SPACING_M);
     let gaps = if junctions_known {
         joined_gaps(off_road, unknown)
@@ -360,6 +439,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         rough: rough_stretches(surfaces, end),
         surfaces_known,
         surface_gaps,
+        limit_gaps,
         decisions,
         gaps,
         junctions_known,
@@ -459,16 +539,17 @@ impl RoadLimits {
         }
     }
 
-    /// These, with the surfaces, the junctions and the signs known from `before` where these tell nothing
-    /// of them. An answer can leave out a part, and that is no reason to lose it. Both must be
-    /// of the same line.
+    /// These, with the limits, the surfaces, the junctions and the signs known from `before` where
+    /// these tell nothing of them. An answer can leave out a part, and that is no reason to lose
+    /// it. Both must be of the same line.
     #[must_use]
     pub fn or_known_from(mut self, before: &Self) -> Self {
         if self.length != before.length {
             return self;
         }
+        self.stretches = limits_filled(&self.stretches, &before.stretches, &self.limit_gaps);
         if before.surfaces_known {
-            self.rough = filled_from(&self.rough, &before.rough, &self.surface_gaps);
+            self.rough = rough_filled(&self.rough, &before.rough, &self.surface_gaps);
             self.surfaces_known = true;
         }
         if self.junctions_known && before.junctions_known {
@@ -482,6 +563,8 @@ impl RoadLimits {
             self.decisions.extend(missed);
             self.decisions
                 .sort_by(|a, b| a.at.get().total_cmp(&b.at.get()));
+            // More than this would not be read again.
+            self.decisions.truncate(MAX_DECISIONS);
         } else if !self.junctions_known && before.junctions_known {
             self.decisions.clone_from(&before.decisions);
             self.gaps.clone_from(&before.gaps);
@@ -650,6 +733,7 @@ impl RoadLimits {
             rough,
             surfaces_known,
             surface_gaps: Vec::new(),
+            limit_gaps: Vec::new(),
             decisions,
             gaps,
             junctions_known,
@@ -920,6 +1004,69 @@ mod tests {
         // Told again, the same stretches come out once.
         let again = read(&line, &[DIRT, SIGNED, SMOOTH], |index| Some(place(index)));
         assert_eq!(rough(&again.or_known_from(&before)), rough(&before));
+    }
+
+    #[test]
+    fn a_part_of_a_rough_stretch_left_out_of_a_new_answer_stays_rough() {
+        let line = east(0.01);
+        // Dirt for 300 m. Then the last 60 m of it are not told, and the rest is paved.
+        let before = read(&line, &[DIRT, SMOOTH], |index| {
+            Some(usize::from(index >= 15))
+        });
+        let after = read(&line, &[SIGNED, SMOOTH], |index| {
+            Some(usize::from(!(12..15).contains(&index)))
+        });
+
+        assert_eq!(
+            rough(&after.or_known_from(&before)),
+            [(230.0, 290.0, SurfaceKind::Unpaved)]
+        );
+    }
+
+    #[test]
+    fn a_limit_is_the_one_known_before_where_a_new_answer_finds_no_road() {
+        let line = east(0.01);
+        let before = read(&line, &[SIGNED], |_| Some(0));
+        let gap = |index: usize| (10..30).contains(&index);
+
+        let same = read(&line, &[SIGNED], |index| (!gap(index)).then_some(0));
+        assert_eq!(found(&same).len(), 2);
+        assert_eq!(found(&same.or_known_from(&before)), found(&before));
+
+        // A new limit holds where it is told, and a road told with none has none.
+        let other = read(&line, &[TOWN, SMOOTH], |index| {
+            (!gap(index)).then_some(usize::from(index >= 30))
+        });
+        assert_eq!(
+            found(&other.or_known_from(&before)),
+            [
+                (0.0, 190.0, 40, SpeedLimitSource::Default),
+                (190.0, 590.0, 60, SpeedLimitSource::Signed),
+            ]
+        );
+    }
+
+    #[test]
+    fn junctions_joined_from_two_answers_can_still_be_read_again() {
+        let line = east(0.1);
+        let all = |at: f64| -> Vec<Decision> {
+            let one = Decision {
+                at: Meters::new(at),
+                choice: Choice::Turn,
+                turn_deg: 0.0,
+            };
+            vec![one; MAX_DECISIONS]
+        };
+        let mut before = read(&line, &[SMOOTH], |_| Some(0));
+        before.junctions_known = true;
+        before.decisions = all(100.0);
+        let mut after = before.clone();
+        after.decisions = all(5_000.0);
+        after.gaps = vec![(Meters::new(0.0), Meters::new(200.0))];
+
+        let joined = after.or_known_from(&before);
+
+        assert!(RoadLimits::from_bytes(&joined.to_bytes(), &line).is_ok());
     }
 
     #[test]

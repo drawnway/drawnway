@@ -188,54 +188,76 @@ private fun PlaceDialog(
     var search by remember { mutableStateOf<PlaceSearch?>(null) }
     var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val type: (String) -> Unit = { typed ->
+        // A text too long is not taken at all: cut, it could read as another place.
+        val fits = typed.length <= MAX_PLACE_TEXT
+        if (fits) text = typed
+        search = null
+        refused = if (fits) null else PlaceReadException.NotCoordinates()
+    }
+    val find: (String) -> Unit = { query ->
+        searching = true
+        scope.launch {
+            search = actions.find(query)
+            searching = false
+        }
+    }
+    // What was heard is looked for at once. The driver still picks the place from the list.
+    val voice =
+        rememberVoiceInput { heard ->
+            type(heard)
+            if (!searching) find(heard)
+        }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(stringResource(R.string.place_find)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                PlaceField(text, refused) { typed ->
-                    // A text too long is not taken at all: cut, it could read as another place.
-                    val fits = typed.length <= MAX_PLACE_TEXT
-                    if (fits) text = typed
-                    search = null
-                    refused = if (fits) null else PlaceReadException.NotCoordinates()
+                PlaceField(text, refused, voice) { typed ->
+                    voice?.stop()
+                    type(typed)
                 }
+                voice?.let { VoiceSearchStatus(it) }
                 FoundList(search, searching) { found ->
                     actions.showFound(found)
                     onDone()
                 }
-                val go: (PlacePin) -> Unit = { place ->
-                    actions.headFor(place)
-                    onDone()
-                }
-                PlaceList(R.string.saved_places, saved, onGo = go) { place ->
-                    place.id?.let(actions.open)
-                    onDone()
-                }
-                // A recent place has no card of its own: the tap shows its point on the map.
-                PlaceList(R.string.recent_places, recent, onGo = go) { place ->
-                    actions.pin(place.point)
-                    onDone()
-                }
-                if (recent.isNotEmpty()) PlaceButton(R.string.recent_clear, actions.clearRecent)
+                KeptPlaces(saved, recent, actions, onDone)
             }
         },
         confirmButton = {
             SearchButton(enabled = !searching && text.isNotBlank()) {
+                voice?.stop()
                 // Coordinates are read on the device. Anything else is a name to look for.
-                if (actions.show(text) == null) {
-                    onDone()
-                } else {
-                    searching = true
-                    scope.launch {
-                        search = actions.find(text)
-                        searching = false
-                    }
-                }
+                if (actions.show(text) == null) onDone() else find(text)
             }
         },
         dismissButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** The saved and the recent places, to go to without typing. */
+@Composable
+private fun KeptPlaces(
+    saved: List<PlacePin>,
+    recent: List<PlacePin>,
+    actions: PlaceActions,
+    onDone: () -> Unit,
+) {
+    val go: (PlacePin) -> Unit = { place ->
+        actions.headFor(place)
+        onDone()
+    }
+    PlaceList(R.string.saved_places, saved, onGo = go) { place ->
+        place.id?.let(actions.open)
+        onDone()
+    }
+    // A recent place has no card of its own: the tap shows its point on the map.
+    PlaceList(R.string.recent_places, recent, onGo = go) { place ->
+        actions.pin(place.point)
+        onDone()
+    }
+    if (recent.isNotEmpty()) PlaceButton(R.string.recent_clear, actions.clearRecent)
 }
 
 @Composable
@@ -341,6 +363,7 @@ private fun SearchButton(
 private fun PlaceField(
     text: String,
     refused: PlaceReadException?,
+    voice: VoiceInput?,
     onChange: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -355,6 +378,7 @@ private fun PlaceField(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         },
+        trailingIcon = voice?.let { { MicButton(it) } },
         maxLines = 3,
         modifier = Modifier.fillMaxWidth(),
     )

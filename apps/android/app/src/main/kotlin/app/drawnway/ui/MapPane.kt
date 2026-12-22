@@ -235,7 +235,7 @@ private fun RouteLine(
  * style with its link, in the library's own dialog, from a target large enough for a finger.
  */
 @Composable
-private fun MapCredit(
+internal fun MapCredit(
     map: MapLibreMap?,
     modifier: Modifier = Modifier,
 ) {
@@ -479,7 +479,7 @@ private const val PLACE_RADIUS = 6f
 private const val PLACE_STROKE = 3f
 
 @Composable
-private fun MapLifecycle(mapView: MapView) {
+internal fun MapLifecycle(mapView: MapView) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, mapView) {
         val observer =

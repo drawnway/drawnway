@@ -42,6 +42,7 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.routeAsGpx
 import app.drawnway.core.routeFileExtension
 import app.drawnway.ui.CheckActions
+import app.drawnway.ui.DrawingOr
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
@@ -178,6 +179,7 @@ class MainActivity : ComponentActivity() {
         dropOffline = session.dropOffline,
         close = session::closeRoute,
         keepDriven = session::keepDriven,
+        draw = session.drawing::start,
         check =
             session.routeCheck.let { CheckActions(it::check, it::keep, it::fix, it::fixAll, it::focus) },
     )
@@ -269,7 +271,7 @@ class MainActivity : ComponentActivity() {
         DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
-            TripWindowOr(this, state, session.drive) { Main(service, state) }
+            TripWindowOr(this, state, session.drive) { DrawingOr(session.drawing, state) { Main(service, state) } }
         }
     }
 

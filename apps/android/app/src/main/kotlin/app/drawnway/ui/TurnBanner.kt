@@ -35,11 +35,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.R
+import app.drawnway.core.NextTurn
 import app.drawnway.core.Sign
 
 private val SIGN_SIZE = 64.dp
 private const val LARGE_TEXT = 1.3f
 private val THEN_SIZE = 28.dp
+
+/** What the road signs say of the next maneuver: the exit to take, and where it leads. */
+internal data class Signpost(
+    val roundaboutExit: Int? = null,
+    val exitNumber: String? = null,
+    val toward: String? = null,
+)
+
+internal fun NextTurn.signpost(): Signpost = Signpost(roundaboutExit?.toInt(), exitNumber, toward)
 
 /**
  * The next maneuver: a sign, how far it is, and where it leads. It takes plain values, so it
@@ -60,6 +70,7 @@ internal fun TurnBanner(
     backToRoute: Toward? = null,
     /** What has to be done right after the turn, said and shown with it. */
     then: Sign? = null,
+    signpost: Signpost = Signpost(),
 ) {
     val hud = LocalHudColors.current
     val background = if (offRoute) hud.warning else hud.surface
@@ -67,7 +78,7 @@ internal fun TurnBanner(
     val secondary = if (offRoute) hud.onWarning else hud.secondary
     // Off the route the next turn is not the news: the way back to the line is.
     val back = backToRoute?.takeIf { offRoute && offRouteBy != null }
-    val text = bannerText(sign, distanceText, street, OffRoute(offRouteBy, back).takeIf { offRoute })
+    val text = bannerText(sign, distanceText, leadsTo(street, signpost), OffRoute(offRouteBy, back).takeIf { offRoute })
     val follow = then?.takeUnless { offRoute }
     // Beside a distance in large text there is no room for a second sign.
     val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
@@ -159,6 +170,19 @@ private class OffRoute(
     val back: Toward?,
 )
 
+/** The exit and where it leads, as the signs tell them, or else the street. */
+@Composable
+private fun leadsTo(
+    street: String?,
+    signpost: Signpost,
+): String? {
+    val exit =
+        signpost.roundaboutExit?.let { stringResource(R.string.banner_roundabout_exit, it) }
+            ?: signpost.exitNumber?.let { stringResource(R.string.banner_exit, it) }
+    val where = signpost.toward?.let { stringResource(R.string.banner_toward, it) } ?: street
+    return listOfNotNull(exit, where).joinToString(" · ").ifEmpty { null }
+}
+
 /**
  * The words of the banner. On the route: the distance to the turn and where it leads. Off it,
  * with the way back known: how far the line is, and on which side for a screen reader.
@@ -204,6 +228,7 @@ internal fun signLabel(sign: Sign): Int =
         Sign.RIGHT -> R.string.sign_right
         Sign.SHARP_RIGHT -> R.string.sign_sharp_right
         Sign.KEEP_LEFT -> R.string.sign_keep_left
+        Sign.KEEP_MIDDLE -> R.string.sign_keep_middle
         Sign.KEEP_RIGHT -> R.string.sign_keep_right
         Sign.MERGE -> R.string.sign_merge
         Sign.RAMP -> R.string.sign_ramp
@@ -232,6 +257,25 @@ internal fun SignIcon(
             Sign.ROUNDABOUT -> {
                 drawCircle(color, radius = size.minDimension * 0.24f, center = center, style = stroke)
                 drawLine(color, Offset(center.x, size.height * 0.26f), Offset(center.x, size.height * 0.04f), stroke.width, StrokeCap.Round)
+            }
+
+            Sign.KEEP_MIDDLE -> {
+                val top = size.height * 0.1f
+                val head = size.minDimension * 0.2f
+                val fork = Offset(center.x, size.height * 0.62f)
+                val ways =
+                    Path().apply {
+                        moveTo(center.x, size.height * 0.92f)
+                        lineTo(center.x, top)
+                        moveTo(center.x - head, top + head)
+                        lineTo(center.x, top)
+                        lineTo(center.x + head, top + head)
+                    }
+                drawPath(ways, color, style = stroke)
+                // The two ways not taken, thinner, one to each side.
+                for (side in listOf(0.14f, 0.86f)) {
+                    drawLine(color, fork, Offset(size.width * side, size.height * 0.36f), stroke.width / 2, StrokeCap.Round)
+                }
             }
 
             else -> {
@@ -263,5 +307,5 @@ internal fun arrowAngle(sign: Sign): Float =
         Sign.SLIGHT_RIGHT, Sign.KEEP_RIGHT, Sign.RAMP, Sign.EXIT -> 40f
         Sign.RIGHT -> 90f
         Sign.SHARP_RIGHT -> 135f
-        Sign.DEPART, Sign.STRAIGHT, Sign.MERGE, Sign.ROUNDABOUT, Sign.ARRIVE, Sign.STOP -> 0f
+        Sign.DEPART, Sign.STRAIGHT, Sign.KEEP_MIDDLE, Sign.MERGE, Sign.ROUNDABOUT, Sign.ARRIVE, Sign.STOP -> 0f
     }

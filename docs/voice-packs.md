@@ -4,8 +4,8 @@ A voice pack is a set of recorded clips. Drawnway joins them into the sentences 
 in place of the speech engine of the device. A pack holds data only, never code.
 
 A sentence is said with clips only when the pack has every clip of it. If one is missing, or
-the sentence names a street or a number with no clip, the speech engine says the whole
-sentence. One sentence never mixes two voices. Only `announce-then-between` may be missing: the
+the sentence needs a number with no clip, the speech engine says the whole sentence. No clip
+holds a name: the names of streets and of exit signs are left out of what a pack says. One sentence never mixes two voices. Only `announce-then-between` may be missing: the
 two instructions are then said one after the other.
 
 ## The archive
@@ -89,7 +89,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-93 clips in metric, 98 in imperial, 141 with both.
+94 clips in metric, 99 in imperial, 142 with both.
 
 #### Sentences
 
@@ -120,6 +120,7 @@ may hold different words in different languages, as word order differs.
 | `action-right` | Turn right |
 | `action-sharp-right` | Turn sharp right |
 | `action-keep-left` | Keep left |
+| `action-keep-middle` | Keep to the middle |
 | `action-keep-right` | Keep right |
 | `action-merge` | Merge |
 | `action-take-ramp` | Take the ramp |
@@ -249,7 +250,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-93 clips in metric, 98 in imperial, 141 with both.
+94 clips in metric, 99 in imperial, 142 with both.
 
 #### Sentences
 
@@ -280,6 +281,7 @@ may hold different words in different languages, as word order differs.
 | `action-right` | Vire à direita |
 | `action-sharp-right` | Vire acentuadamente à direita |
 | `action-keep-left` | Mantenha-se à esquerda |
+| `action-keep-middle` | Mantenha-se no meio |
 | `action-keep-right` | Mantenha-se à direita |
 | `action-merge` | Entre na via |
 | `action-take-ramp` | Pegue o acesso |
@@ -409,7 +411,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-93 clips in metric, 98 in imperial, 141 with both.
+94 clips in metric, 99 in imperial, 142 with both.
 
 #### Sentences
 
@@ -440,6 +442,7 @@ may hold different words in different languages, as word order differs.
 | `action-right` | Gire a la derecha |
 | `action-sharp-right` | Gire cerradamente a la derecha |
 | `action-keep-left` | Manténgase a la izquierda |
+| `action-keep-middle` | Manténgase en el centro |
 | `action-keep-right` | Manténgase a la derecha |
 | `action-merge` | Incorpórese a la vía |
 | `action-take-ramp` | Tome el acceso |
@@ -569,7 +572,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-90 clips in metric, 95 in imperial, 138 with both.
+91 clips in metric, 96 in imperial, 139 with both.
 
 #### Sentences
 
@@ -600,6 +603,7 @@ may hold different words in different languages, as word order differs.
 | `action-right` | 右转 |
 | `action-sharp-right` | 向右急转 |
 | `action-keep-left` | 靠左行驶 |
+| `action-keep-middle` | 走中间道路 |
 | `action-keep-right` | 靠右行驶 |
 | `action-merge` | 并入道路 |
 | `action-take-ramp` | 进入匝道 |

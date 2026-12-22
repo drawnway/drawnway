@@ -1,7 +1,7 @@
 use dw_geo::{Kph, LatLng, Meters, Nearby, Polyline, SegmentIndex};
 
-use crate::RouteError;
 use crate::decisions::{Decision, with_decisions};
+use crate::{RoadLimits, RouteError};
 
 /// What happens at a point of the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,6 +41,17 @@ pub struct StreetName {
     pub name: Option<String>,
     /// The road number on signs, such as "BR-116".
     pub reference: Option<String>,
+    /// What the sign of a motorway exit says, where the maneuver is one.
+    pub exit: Option<ExitSign>,
+}
+
+/// The sign of a motorway exit.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct ExitSign {
+    /// Such as "91B".
+    pub number: Option<String>,
+    /// The places or roads it leads to.
+    pub toward: Option<String>,
 }
 
 /// One instruction point, anchored at a distance along the route line.
@@ -186,6 +197,37 @@ impl Route {
             came_with: Some(came_with.clone()),
             attrs: self.attrs.clone(),
         }
+    }
+
+    /// The same route with everything the map tells of its junctions: what to decide at them,
+    /// the streets they lead onto, exit signs and roundabout exits. Those of an earlier call
+    /// are replaced.
+    #[must_use]
+    pub fn with_road_facts(&self, limits: &RoadLimits) -> Self {
+        let mut told = self.with_decisions(limits.decisions());
+        if let Some(signs) = limits.signs() {
+            told.maneuvers = signs.applied(told.maneuvers);
+        }
+        told
+    }
+
+    /// How many places along the route ask something of the driver: leaving, arriving and
+    /// stopping are not counted, and two maneuvers of one place are one.
+    #[must_use]
+    pub fn turn_count(&self) -> usize {
+        let mut places: Vec<f64> = self
+            .maneuvers
+            .iter()
+            .filter(|maneuver| {
+                !matches!(
+                    maneuver.kind,
+                    ManeuverKind::Depart | ManeuverKind::Arrive | ManeuverKind::Stop
+                )
+            })
+            .map(|maneuver| maneuver.at.get())
+            .collect();
+        places.dedup_by(|a, b| a.total_cmp(b).is_eq());
+        places.len()
     }
 
     /// A bare line with no turns, searched by scanning it: the straight way to a place, which

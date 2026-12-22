@@ -96,7 +96,8 @@ fun DriveScreen(
     val lists = remember(state.trips, state.maps, hasRoute, state.tracker) { MenuLists(state.trips, state.maps, hasRoute, state.tracker) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places)
-    CompositionLocalProvider(*shown, LocalStops provides state.stopsOnMap(), LocalAvoided provides state.avoidedOnMap()) {
+    val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, places.roads)
+    CompositionLocalProvider(*shown, always, LocalStops provides state.stopsOnMap(), LocalAvoided provides state.avoidedOnMap()) {
         ModalNavigationDrawer(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
@@ -227,6 +228,7 @@ private fun DriveBanner(
         offRouteBy = away,
         backToRoute = turn,
         then = next.then,
+        signpost = next.signpost(),
     )
 }
 
@@ -265,6 +267,8 @@ class LibraryActions(
     val keepDriven: () -> Unit,
     /** Holds an imported or drawn route against the map. */
     val check: CheckActions,
+    /** Opens the screen where a route is drawn on the map. */
+    val draw: () -> Unit = {},
 )
 
 /** The text of [meters], written again only when the rounded distance changes. */
@@ -380,6 +384,9 @@ private fun ColumnScope.IdlePanel(
         )
     }
     PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
+    OutlinedButton(onClick = actions.library.draw, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.draw_route))
+    }
     PlaceEntry(state.places, recentToOffer(state.recent, state.places), actions.places)
 }
 

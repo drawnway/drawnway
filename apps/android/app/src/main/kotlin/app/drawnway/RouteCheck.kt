@@ -39,7 +39,7 @@ data class RouteCheckState(
     val problems: List<RouteProblem> get() = check?.problems?.filterNot { it in kept }.orEmpty()
 
     /** This, when it is about [shown], and nothing otherwise. */
-    fun of(shown: LoadedRoute?): RouteCheckState = if (route != null && route === shown) this else RouteCheckState()
+    fun of(shown: LoadedRoute?): RouteCheckState = if (route != null && route.isStill(shown)) this else RouteCheckState()
 }
 
 /**
@@ -219,7 +219,7 @@ internal class RouteChecker(
                 reversed = false
             }
             // Only while the driver is still looking at the route the fix is of.
-            if (failure == null && state.value.route === route && state.value.phase == Phase.Ready) open(fixed)
+            if (failure == null && route.isStill(state.value.route) && state.value.phase == Phase.Ready) open(fixed)
             failure ?: { it }
         }
     }
@@ -275,6 +275,6 @@ internal class RouteChecker(
         route: LoadedRoute?,
         how: Change,
     ) {
-        state.update { if (route != null && it.routeCheck.route === route) it.copy(routeCheck = how(it.routeCheck)) else it }
+        state.update { if (route != null && route.isStill(it.routeCheck.route)) it.copy(routeCheck = how(it.routeCheck)) else it }
     }
 }

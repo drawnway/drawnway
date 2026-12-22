@@ -116,7 +116,10 @@ data class LoadedRoute(
     val calculated: Boolean = false,
     /** Which loading into the core this is. What is read for it is refused once another is loaded. */
     val load: ULong = 0uL,
-)
+) {
+    /** Whether [other] is this same loading, though what is known of the route may have grown since. */
+    internal fun isStill(other: LoadedRoute?): Boolean = this === other || (load != 0uL && load == other?.load)
+}
 
 /** Whether this device has small windows over other apps at all. Some with little memory do not. */
 internal fun Context.hasSmallWindows(): Boolean = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -220,6 +223,8 @@ data class UiState(
     val plan: RoadPlan = RoadPlan(),
     /** What a check of the open route against the map found. */
     val routeCheck: RouteCheckState = RouteCheckState(),
+    /** The roads every calculated route stays off. Kept on the device only. */
+    val keptAvoided: List<KeptSpot> = emptyList(),
 ) {
     /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */
     internal fun keepingDriven(): UiState =

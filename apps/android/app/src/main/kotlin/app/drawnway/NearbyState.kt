@@ -32,7 +32,7 @@ data class NearbyState(
     val focus: NearbyPlace? = null,
 ) {
     /** This, when it is about [shown], and nothing otherwise. */
-    fun of(shown: LoadedRoute?): NearbyState = if (route != null && route === shown) this else NearbyState()
+    fun of(shown: LoadedRoute?): NearbyState = if (route != null && route.isStill(shown)) this else NearbyState()
 }
 
 /**

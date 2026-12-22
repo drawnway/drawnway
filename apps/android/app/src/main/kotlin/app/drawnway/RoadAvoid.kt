@@ -11,6 +11,17 @@ internal const val MAX_AVOIDED = 10
 /** How near the route line a long press has to land to mean the road under it. */
 internal const val AVOID_REACH_M = 40.0
 
+/** A kept spot this near an end or a stop is left out: avoided, its own street could not be reached. */
+private const val END_CLEAR_M = 100.0
+
+/** How far from the straight line a kept spot still counts for a route: a share of its length, bounded. */
+private const val MIN_CORRIDOR_M = 5_000.0
+private const val MAX_CORRIDOR_M = 50_000.0
+private const val CORRIDOR_SHARE = 4
+
+/** How near a saved place, or a road on the map, has to be to lend a spot its name. */
+private const val NAME_REACH_M = 30.0
+
 private const val METERS_PER_DEGREE = 111_195.0
 private const val TURN_DEG = 360.0
 private const val HALF_TURN_DEG = 180.0
@@ -67,6 +78,50 @@ internal fun nearestOnLine(
         }
     }
     return best
+}
+
+/**
+ * The spots one route request avoids: the plan's [own] first, then the [kept] ones near the
+ * [way], which is the straight line from the start through the stops to the destination, the
+ * nearest first. A spot far from it is not sent at all.
+ */
+internal fun spotsToAvoid(
+    own: List<Point>,
+    kept: List<Point>,
+    way: List<Point>,
+): List<Point> {
+    val corridorM = (way.zipWithNext(::metersBetween).sum() / CORRIDOR_SHARE).coerceIn(MIN_CORRIDOR_M, MAX_CORRIDOR_M)
+    val near =
+        kept
+            .filter { spot -> own.none { metersBetween(it, spot) <= AVOID_REACH_M } && way.none { metersBetween(it, spot) <= END_CLEAR_M } }
+            .mapNotNull { spot -> nearestOnLine(way, spot, corridorM)?.let { spot to metersBetween(spot, it) } }
+            .sortedBy { it.second }
+            .map { it.first }
+    return (own + near).take(MAX_AVOIDED)
+}
+
+/** The name of a saved or recent place at [spot]. */
+internal fun placeNameAt(
+    places: List<PlacePin>,
+    spot: Point,
+): String? = places.firstOrNull { it.name != null && metersBetween(it.point, spot) <= NAME_REACH_M }?.name
+
+/** The name of the road nearest [spot], from the named lines of the map. */
+internal fun nearestRoadName(
+    roads: List<Pair<String, List<Point>>>,
+    spot: Point,
+): String? =
+    roads
+        .mapNotNull { (name, line) -> nearestOnLine(line, spot, NAME_REACH_M)?.let { name to metersBetween(spot, it) } }
+        .minByOrNull { it.second }
+        ?.first
+
+private fun metersBetween(
+    from: Point,
+    to: Point,
+): Double {
+    val east = turn(to.lng - from.lng) * cos(from.lat * PI / HALF_TURN_DEG)
+    return hypot(east, to.lat - from.lat) * METERS_PER_DEGREE
 }
 
 /** A difference of longitudes, or a longitude, taken the short way round the globe. */

@@ -23,6 +23,7 @@ mod restrictions;
 mod road;
 mod road_limits;
 mod road_surface;
+mod signs;
 mod tcx;
 mod tracker;
 mod xml;
@@ -39,8 +40,8 @@ pub use format::file_extension;
 pub use infer::infer_maneuvers;
 pub use limits::{RoadContext, default_limit};
 pub use model::{
-    Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable, SpeedLimit,
-    SpeedLimitSource, StreetName,
+    ExitSign, Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable,
+    SpeedLimit, SpeedLimitSource, StreetName,
 };
 pub use nearby::{
     NearbyKind, NearbyPlace, ParkingKind, along_query, along_still_covers, is_road_route,
@@ -51,7 +52,8 @@ pub use provider::{
     road_points_in_tiles, road_points_query, road_tiles,
 };
 pub use request::{
-    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_route_request,
+    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_leg_request,
+    road_route_request,
 };
 pub use restrictions::{
     OutOfDateZone, RestrictedVehicle, RestrictionHit, RestrictionRules, RestrictionsError,
@@ -63,4 +65,5 @@ pub use road::{
 };
 pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_request};
 pub use road_surface::{RoughStretch, SurfaceKind};
+pub use signs::RoadSigns;
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};

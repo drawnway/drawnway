@@ -119,7 +119,7 @@ internal class Nearby(
     fun pick(target: NearbyTarget) {
         val route = state.value.route ?: return
         val current = state.value.nearby
-        if (asking?.isActive == true && current.route === route && current.target == target) return
+        if (asking?.isActive == true && current.route?.isStill(route) == true && current.target == target) return
         asking?.cancel()
         state.update { it.copy(nearby = NearbyState(route, open = true, target = target, asking = true)) }
         asking =

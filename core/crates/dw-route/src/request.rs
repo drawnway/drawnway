@@ -146,6 +146,34 @@ pub fn road_route_request(
     options: RouteOptions,
     avoided: &[LatLng],
 ) -> String {
+    let others = if stops.is_empty() {
+        MAX_ROAD_CHOICES - 1
+    } else {
+        0
+    };
+    request(from, stops, to, options, avoided, others)
+}
+
+/// The body of a request for one leg of a line the driver draws. As [`road_route_request`]
+/// with no stops, but no other routes are asked for: the driver chooses with the next point.
+#[must_use]
+pub fn road_leg_request(
+    from: LatLng,
+    to: LatLng,
+    options: RouteOptions,
+    avoided: &[LatLng],
+) -> String {
+    request(from, &[], to, options, avoided, 0)
+}
+
+fn request(
+    from: LatLng,
+    stops: &[LatLng],
+    to: LatLng,
+    options: RouteOptions,
+    avoided: &[LatLng],
+    others: usize,
+) -> String {
     let kind = if stops.is_empty() {
         ""
     } else {
@@ -162,8 +190,8 @@ pub fn road_route_request(
             )
         })
         .collect();
-    let alternates = if stops.is_empty() {
-        format!(r#","alternates":{}"#, MAX_ROAD_CHOICES - 1)
+    let alternates = if others > 0 {
+        format!(r#","alternates":{others}"#)
     } else {
         String::new()
     };
@@ -208,7 +236,20 @@ mod tests {
 
     const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"none","units":"kilometers","alternates":2}"#;
 
-    fn request(style: RouteStyle, avoid_highways: bool, avoid_tolls: bool) -> String {
+    #[test]
+    fn a_drawn_leg_asks_for_no_other_routes() {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(48.858_37, 2.294_481).unwrap();
+        let options = RouteOptions::default();
+
+        let leg = road_leg_request(from, to, options, &[]);
+        let route = road_route_request(from, &[], to, options, &[]);
+
+        assert_eq!(leg, route.replace(r#","alternates":2"#, ""));
+        assert_ne!(leg, route);
+    }
+
+    fn asked(style: RouteStyle, avoid_highways: bool, avoid_tolls: bool) -> String {
         let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
         let to = LatLng::new(48.858_37, 2.294_481).unwrap();
         let options = RouteOptions {
@@ -360,22 +401,22 @@ mod tests {
 
     #[test]
     fn the_default_asks_for_nothing_more() {
-        assert_eq!(request(RouteStyle::default(), false, false), PLAIN);
+        assert_eq!(asked(RouteStyle::default(), false, false), PLAIN);
         assert_eq!(RouteOptions::default().style, RouteStyle::Comfortable);
     }
 
     #[test]
     fn each_style_asks_in_its_own_way() {
         assert_eq!(
-            request(RouteStyle::Fastest, false, false),
+            asked(RouteStyle::Fastest, false, false),
             with_costing(r#""use_highways":1.0"#)
         );
         assert_eq!(
-            request(RouteStyle::Shortest, false, false),
+            asked(RouteStyle::Shortest, false, false),
             with_costing(r#""shortest":true"#)
         );
         assert_eq!(
-            request(RouteStyle::FewerTurns, false, false),
+            asked(RouteStyle::FewerTurns, false, false),
             with_costing(r#""maneuver_penalty":60"#)
         );
     }
@@ -383,15 +424,15 @@ mod tests {
     #[test]
     fn each_switch_keeps_the_route_off_what_it_names() {
         assert_eq!(
-            request(RouteStyle::Comfortable, true, false),
+            asked(RouteStyle::Comfortable, true, false),
             with_costing(r#""use_highways":0.0"#)
         );
         assert_eq!(
-            request(RouteStyle::Comfortable, false, true),
+            asked(RouteStyle::Comfortable, false, true),
             with_costing(r#""use_tolls":0.0"#)
         );
         assert_eq!(
-            request(RouteStyle::FewerTurns, true, true),
+            asked(RouteStyle::FewerTurns, true, true),
             with_costing(r#""maneuver_penalty":60,"use_highways":0.0,"use_tolls":0.0"#)
         );
     }
@@ -399,7 +440,7 @@ mod tests {
     #[test]
     fn avoiding_highways_wins_over_favouring_them() {
         assert_eq!(
-            request(RouteStyle::Fastest, true, false),
+            asked(RouteStyle::Fastest, true, false),
             with_costing(r#""use_highways":0.0"#)
         );
     }
@@ -407,7 +448,7 @@ mod tests {
     #[test]
     fn the_shortest_way_is_weighed_by_distance_alone() {
         assert_eq!(
-            request(RouteStyle::Shortest, true, true),
+            asked(RouteStyle::Shortest, true, true),
             with_costing(r#""shortest":true"#)
         );
     }

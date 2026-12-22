@@ -26,12 +26,12 @@ const EARLY_ROAD_M: f64 = 40.0;
 /// How far off straight a road must be to count as one to the side.
 const SIDE_DEG: f64 = 30.0;
 /// The bend of the line that belongs to a junction is found within this distance of it.
-const SAME_PLACE_M: f64 = 40.0;
+pub(crate) const SAME_PLACE_M: f64 = 40.0;
 /// A fork takes the place of a bend of the line only this close to it. One farther off is a
 /// turn of its own.
 const OWN_BEND_M: f64 = 15.0;
 /// Two maneuvers this close to an end of the line are left to the departure and the arrival.
-const END_M: f64 = 5.0;
+pub(crate) const END_M: f64 = 5.0;
 /// More roads than this do not meet at one place.
 const MAX_ROADS: usize = 16;
 pub(crate) const MAX_DECISIONS: usize = 5_000;
@@ -74,18 +74,20 @@ pub(crate) struct Junctions {
 }
 
 /// A road of the answer, as far as its junctions need it.
-struct Road<'a> {
+pub(crate) struct Road<'a> {
+    /// As the answer has it.
+    pub(crate) raw: &'a Value,
     /// Of the part the line takes.
-    length_m: f64,
+    pub(crate) length_m: f64,
     /// Where on the whole road that part begins and ends, as a share of it. A line that starts
     /// in the middle of a road takes only the rest of it.
     part: (f64, f64),
-    begin: Option<f64>,
-    end: Option<f64>,
-    kind: Kind<'a>,
-    roundabout: bool,
+    pub(crate) begin: Option<f64>,
+    pub(crate) end: Option<f64>,
+    pub(crate) kind: Kind<'a>,
+    pub(crate) roundabout: bool,
     /// The other roads at its end.
-    others: &'a [Value],
+    pub(crate) others: &'a [Value],
 }
 
 impl Road<'_> {
@@ -101,7 +103,7 @@ impl Road<'_> {
     }
 
     /// Whether the answer tells which way each road at its end leaves.
-    fn tells_others(&self) -> bool {
+    pub(crate) fn tells_others(&self) -> bool {
         self.others.iter().all(|road| {
             heading(road, "begin_heading").is_some() && road.get("driveability").is_some()
         })
@@ -109,13 +111,13 @@ impl Road<'_> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-struct Kind<'a> {
-    class: Option<&'a str>,
-    used_as: Option<&'a str>,
+pub(crate) struct Kind<'a> {
+    pub(crate) class: Option<&'a str>,
+    pub(crate) used_as: Option<&'a str>,
 }
 
 impl<'a> Kind<'a> {
-    fn of(road: &'a Value) -> Self {
+    pub(crate) fn of(road: &'a Value) -> Self {
         let text = |key: &str| road.get(key).and_then(Value::as_str);
         Self {
             class: text("road_class"),
@@ -147,8 +149,8 @@ impl<'a> Kind<'a> {
 
 /// Another road a car can take at a junction, `turn` degrees from straight ahead.
 #[derive(Clone, Copy)]
-struct Other<'a> {
-    turn: f64,
+pub(crate) struct Other<'a> {
+    pub(crate) turn: f64,
     kind: Kind<'a>,
 }
 
@@ -162,7 +164,7 @@ struct Node<'a> {
 }
 
 /// How far round `to` is from `from`, in `-180.0..180.0`, positive to the right.
-fn turn_between(from: f64, to: f64) -> f64 {
+pub(crate) fn turn_between(from: f64, to: f64) -> f64 {
     (to - from + 180.0).rem_euclid(360.0) - 180.0
 }
 
@@ -170,7 +172,7 @@ fn heading(road: &Value, key: &str) -> Option<f64> {
     road.get(key).and_then(Value::as_f64)
 }
 
-fn road(edge: &Value) -> Road<'_> {
+pub(crate) fn road(edge: &Value) -> Road<'_> {
     let others = edge
         .get("end_node")
         .and_then(|node| node.get("intersecting_edges"))
@@ -178,6 +180,7 @@ fn road(edge: &Value) -> Road<'_> {
         .map_or(&[][..], Vec::as_slice);
     let share = |key: &str| edge.get(key).and_then(Value::as_f64);
     Road {
+        raw: edge,
         part: (
             share("source_percent_along").unwrap_or(0.0),
             share("target_percent_along").unwrap_or(1.0),
@@ -193,7 +196,7 @@ fn road(edge: &Value) -> Road<'_> {
 
 /// A road that leaves the junction and that cars may take that way. One that only comes in
 /// cannot be taken by mistake, and neither is a yard or a bicycle path a way on.
-fn other(road: &Value, arrive: f64) -> Option<Other<'_>> {
+pub(crate) fn other(road: &Value, arrive: f64) -> Option<Other<'_>> {
     let open = matches!(
         road.get("driveability").and_then(Value::as_str),
         Some("forward" | "both")
@@ -233,6 +236,29 @@ fn last_points(points: &[(f64, &Value)], roads: usize) -> Vec<Option<(f64, f64)>
     last
 }
 
+/// How far along the line each road but the last ends, in the order of the roads. None before
+/// the first point seen.
+pub(crate) fn road_ends(roads: &[Road<'_>], points: &[(f64, &Value)]) -> Vec<Option<f64>> {
+    let last = last_points(points, roads.len());
+    let mut end: Option<f64> = None;
+    roads
+        .iter()
+        .take(roads.len().saturating_sub(1))
+        .enumerate()
+        .map(|(index, road)| {
+            // A road too short for a point of its own starts where the one before it ended.
+            end = last
+                .get(index)
+                .copied()
+                .flatten()
+                .map(|(along, share)| along + road.left_m(share))
+                .or_else(|| end.map(|end| end + road.length_m))
+                .map(|at| end.map_or(at, |before| at.max(before)));
+            end
+        })
+        .collect()
+}
+
 /// The junctions the line passes with another road to take, and where those are of which the
 /// directions were not told, both in route order.
 fn nodes<'a>(
@@ -241,18 +267,10 @@ fn nodes<'a>(
     length: f64,
 ) -> (Vec<Node<'a>>, Vec<f64>) {
     let roads: Vec<Road<'a>> = edges.iter().map(road).collect();
-    let last = last_points(points, roads.len());
     let mut found = Vec::new();
     let mut unknown = Vec::new();
-    let mut end: Option<f64> = None;
-    for (index, pair) in roads.windows(2).enumerate() {
+    for (pair, end) in roads.windows(2).zip(road_ends(&roads, points)) {
         let [from, to] = pair else { continue };
-        let seen = last.get(index).copied().flatten();
-        // A road too short for a point of its own starts where the one before it ended.
-        end = seen
-            .map(|(along, share)| along + from.left_m(share))
-            .or_else(|| end.map(|end| end + from.length_m))
-            .map(|at| end.map_or(at, |before| at.max(before)));
         let Some(at) = end.filter(|_| !from.others.is_empty()) else {
             continue;
         };
@@ -296,7 +314,10 @@ fn is_plain(node: &Node<'_>, other: &Other<'_>) -> bool {
 }
 
 /// Where the road taken lies among its rivals. None without any.
-fn keep_among<'a>(turn: f64, rivals: impl Iterator<Item = &'a Other<'a>>) -> Option<Keep> {
+pub(crate) fn keep_among<'a>(
+    turn: f64,
+    rivals: impl Iterator<Item = &'a Other<'a>>,
+) -> Option<Keep> {
     let (mut left, mut right) = (false, false);
     for rival in rivals {
         if turn_between(turn, rival.turn) < 0.0 {
@@ -411,13 +432,13 @@ pub(crate) fn kept_decision(row: &str) -> Option<Decision> {
     })
 }
 
-fn fork(at: Meters, keep: Keep) -> Maneuver {
+pub(crate) fn fork(at: Meters, keep: Keep) -> Maneuver {
     Maneuver {
         at,
         kind: ManeuverKind::Fork,
         modifier: Some(match keep {
             Keep::Left => Modifier::SlightLeft,
-            // Between two others: said as going straight on, the side is left to the picture.
+            // A fork straight on is one between two others.
             Keep::Middle => Modifier::Straight,
             Keep::Right => Modifier::SlightRight,
         }),

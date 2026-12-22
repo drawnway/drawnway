@@ -223,6 +223,48 @@ pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
     Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
 }
 
+/// The line of the preferred route in an answer of the route service, every point of it, to
+/// be one leg of a line the driver draws. What comes out is a drawn line, not a road route.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the answer holds no line.
+#[uniffi::export]
+pub fn road_leg(answer: &[u8]) -> Result<Vec<Point>, CoreError> {
+    let file = DrawnFile::from_road_route(answer, None)?;
+    Ok(file
+        .lines
+        .iter()
+        .flat_map(|drawn| drawn.line.points())
+        .copied()
+        .map(Point::from)
+        .collect())
+}
+
+/// The body to send the route service for one leg of a line the driver draws, staying off the
+/// road nearest each of the `avoided` points. [`road_leg`] reads the answer.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a point is not on Earth.
+#[uniffi::export]
+pub fn road_leg_request(
+    from: Point,
+    to: Point,
+    options: RouteOptions,
+    avoided: Vec<Point>,
+) -> Result<String, CoreError> {
+    let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
+    let away = avoided
+        .into_iter()
+        .map(place)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(dw_route::road_leg_request(
+        place(from)?,
+        place(to)?,
+        options.into(),
+        &away,
+    ))
+}
+
 /// Which road route to ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RouteStyle {
@@ -399,6 +441,7 @@ pub enum Sign {
     Right,
     SharpRight,
     KeepLeft,
+    KeepMiddle,
     KeepRight,
     Merge,
     Ramp,
@@ -421,6 +464,12 @@ pub struct NextTurn {
     /// Whether a wrong road is easily taken there, by the roads that meet. Absent when that
     /// is not known.
     pub tricky: Option<bool>,
+    /// The number of the motorway exit to take, when it has one.
+    #[uniffi(default = None)]
+    pub exit_number: Option<String>,
+    /// What the sign of that exit says it leads to.
+    #[uniffi(default = None)]
+    pub toward: Option<String>,
 }
 
 /// What the driving screen shows.
@@ -1220,6 +1269,8 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: next.distance.get(),
             then: next.then.map(Sign::from),
             tricky: next.tricky,
+            exit_number: next.exit_number,
+            toward: next.toward,
         }),
         off_route: view.off_route,
         off_route_by_m: view.off_route_by.map(Meters::get),
@@ -1280,6 +1331,7 @@ impl From<CoreSign> for Sign {
             CoreSign::Right => Self::Right,
             CoreSign::SharpRight => Self::SharpRight,
             CoreSign::KeepLeft => Self::KeepLeft,
+            CoreSign::KeepMiddle => Self::KeepMiddle,
             CoreSign::KeepRight => Self::KeepRight,
             CoreSign::Merge => Self::Merge,
             CoreSign::Ramp => Self::Ramp,
@@ -1388,6 +1440,19 @@ mod tests {
     use std::fmt::Write as _;
 
     use super::*;
+
+    #[test]
+    fn a_drawn_leg_keeps_every_point_of_the_answer() {
+        // The example of the polyline format, read with the six decimals of the service.
+        let answer = br#"{"trip":{"legs":[{"shape":"_p~iF~ps|U_ulLnnqC_mqNvxq`@"}]}}"#;
+
+        let leg = road_leg(answer).unwrap();
+
+        assert_eq!(leg.len(), 3);
+        assert!((leg[0].lat - 3.85).abs() < 1e-9);
+        assert!((leg[2].lng + 12.6453).abs() < 1e-9);
+        assert!(road_leg(b"{}").is_err());
+    }
 
     #[test]
     fn a_road_route_is_not_asked_for_from_a_point_off_the_earth() {

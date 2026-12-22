@@ -230,6 +230,11 @@ internal class DriveSession(
             ask = { request -> roadService.match(request).bytes },
             core = nativeRoadLimitsCore({ core }, dispatchers.core, clock),
             folder = File(application.filesDir, "limits"),
+            counted = { load, turns ->
+                _state.update { s ->
+                    s.route?.takeIf { it.load == load && it.turns != turns }?.let { s.copy(route = it.copy(turns = turns)) } ?: s
+                }
+            },
         )
 
     private val followRoute: (LoadedRoute) -> Unit = { route ->
@@ -246,6 +251,8 @@ internal class DriveSession(
         load is RouteLoad.Loaded
     }
 
+    private val avoidedRoads = KeptAvoided(application, _state)
+
     /** The way to a place along the roads, through the driver's stops. */
     val roadTrips =
         RoadTrips(
@@ -256,6 +263,22 @@ internal class DriveSession(
             open = ::open,
             replace = swapRoute,
             drop = { id -> deleteRoute(id) },
+            kept = avoidedRoads,
+        )
+
+    /** The route the driver draws by tapping the map. */
+    val drawing =
+        RouteDrawing(
+            scope,
+            dispatchers.main,
+            roadLegs(
+                roadService,
+                options = { state.value.preferences.routeOptions },
+                kept = { state.value.keptAvoided.map { it.point } },
+                compute = dispatchers.compute,
+            ),
+            open = { gpx -> open(RouteSource.Fetched(gpx)) },
+            startArea = { maps.visible },
         )
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
@@ -389,6 +412,7 @@ internal class DriveSession(
     init {
         maps.kept.load()
         places.load()
+        avoidedRoads.load()
         parked.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.

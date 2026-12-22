@@ -27,6 +27,8 @@ internal class RoadLimitsCore(
      * use it, or it says nothing of surfaces or of junctions.
      */
     val restore: suspend (load: ULong, kept: ByteArray) -> Boolean,
+    /** How many turns the route has with what is known of its junctions. Null when it is not the one loaded. */
+    val turns: suspend (load: ULong) -> Int? = { null },
 )
 
 /**
@@ -42,6 +44,8 @@ internal class RoadLimitsKeeper(
     private val ask: suspend (String) -> ByteArray?,
     private val core: RoadLimitsCore,
     private val folder: File,
+    /** Told the turns of a route once its junctions are known: forks are not seen on the line alone. */
+    private val counted: (load: ULong, turns: Int) -> Unit = { _, _ -> },
 ) {
     private var loading: Job? = null
 
@@ -58,13 +62,14 @@ internal class RoadLimitsKeeper(
                 // A route driven backwards has its limits the other way round, and its own file.
                 val file = route.id?.let { File(folder, (if (route.reversed) it + BACK else it) + SUFFIX) }
                 if (fromFile(route.load, file) || fromService(route.load, file)) held = route
+                core.turns(route.load)?.let { counted(route.load, it) }
                 forget(route.id)
             }
     }
 
     /** Called when a trip starts: asks only if the route has no limits yet, as after opening it offline. */
     fun retry() {
-        if (loading?.isActive != true && held !== state.value.route) refresh()
+        if (loading?.isActive != true && held?.load != state.value.route?.load) refresh()
     }
 
     /** The open route, if its road data is wanted. A trip straight to a place has no road to read. */
@@ -125,6 +130,7 @@ internal fun nativeRoadLimitsCore(
 ): RoadLimitsCore =
     RoadLimitsCore(
         request = { load -> withContext(thread) { core()?.roadLimitsRequest(load) } },
+        turns = { load -> withContext(thread) { core()?.routeTurns(load)?.toInt() } },
         take = { load, answer ->
             withContext(thread) {
                 try {

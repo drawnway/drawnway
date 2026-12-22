@@ -11,7 +11,7 @@
     <!-- Lets the trip notification be a Live Update on Android 16. Granted with the install. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Asked only when the driver opens the screen that records their own voice. -->
+    <!-- Asked only when the driver records their own voice or first searches by voice. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -21,6 +21,10 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- Voice search, recognized on the device. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 

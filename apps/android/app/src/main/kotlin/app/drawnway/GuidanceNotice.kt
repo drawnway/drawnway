@@ -186,7 +186,7 @@ private fun onRouteNotice(
 @DrawableRes
 internal fun signDrawable(sign: Sign): Int =
     when (sign) {
-        Sign.DEPART, Sign.STRAIGHT, Sign.MERGE -> R.drawable.ic_sign_straight
+        Sign.DEPART, Sign.STRAIGHT, Sign.KEEP_MIDDLE, Sign.MERGE -> R.drawable.ic_sign_straight
         Sign.U_TURN -> R.drawable.ic_sign_u_turn
         Sign.SHARP_LEFT -> R.drawable.ic_sign_sharp_left
         Sign.LEFT -> R.drawable.ic_sign_left

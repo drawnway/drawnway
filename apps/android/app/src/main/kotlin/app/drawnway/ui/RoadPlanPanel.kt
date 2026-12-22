@@ -199,13 +199,18 @@ private fun AvoidedRows(
     busy: Boolean,
     actions: RoadActions,
 ) {
-    repeat(avoided.size) { index ->
+    val always = LocalAlwaysAvoided.current
+    avoided.forEachIndexed { index, spot ->
+        val kept = always.spots.firstOrNull { it.point == spot }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(R.string.avoid_road_row, index + 1),
+                text = kept?.name ?: stringResource(R.string.avoid_road_row, index + 1),
                 style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            AlwaysChip(spot, index + 1, busy)
             StopButton(R.drawable.ic_remove, stringResource(R.string.avoid_road_remove, index + 1), !busy) { actions.allow(index) }
         }
     }

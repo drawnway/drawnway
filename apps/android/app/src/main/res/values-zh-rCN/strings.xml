@@ -57,6 +57,10 @@
     <string name="sign_right">右转</string>
     <string name="sign_sharp_right">向右急转</string>
     <string name="sign_keep_left">靠左行驶</string>
+    <string name="sign_keep_middle">走中间道路</string>
+    <string name="banner_exit">%1$s号出口</string>
+    <string name="banner_roundabout_exit">第%1$d个出口</string>
+    <string name="banner_toward">开往%1$s</string>
     <string name="sign_keep_right">靠右行驶</string>
     <string name="sign_merge">并入车道</string>
     <string name="sign_ramp">进入匝道</string>
@@ -475,7 +479,7 @@
     <string name="voice_record_nothing">没有听到声音，请重试。</string>
     <string name="voice_record_refused">未获得麦克风权限。</string>
     <string name="voice_record_settings">打开应用设置</string>
-    <string name="privacy_recording">仅在您录制自己的声音时使用麦克风。录音保存在此设备上，除非您导出。</string>
+    <string name="privacy_recording">仅在您录制自己的语音或语音搜索时使用麦克风。语音在本设备上识别，只有文字会发送给地点搜索。除非您导出，录音只保存在本设备上。</string>
     <string name="nearby_along">沿途</string>
     <string name="nearby_fuel">加油</string>
     <string name="nearby_charging">充电</string>
@@ -539,5 +543,36 @@
     <string name="privacy_route_check">检查路线时，仅在您要求时将路线发送一次给路线服务。修正路段时发送该路段的两端。</string>
     <plurals name="route_check_problems">
         <item quantity="other">这条路线有 %d 个问题</item>
+    </plurals>
+    <string name="privacy_avoided">始终避开的道路只保存在本设备上，不包含在备份中。如果某条位于您请求的路线附近，它会随该请求发送给路线服务。</string>
+    <string name="avoid_always">始终避开</string>
+    <string name="avoid_always_row">始终避开道路 %1$d</string>
+    <string name="avoid_always_title">始终避开的道路</string>
+    <string name="avoid_always_remove">不再避开%1$s</string>
+    <string name="voice_search">语音搜索</string>
+    <string name="voice_search_stop">停止聆听</string>
+    <string name="voice_search_listening">正在聆听</string>
+    <string name="voice_search_no_match">没有听清，请重试</string>
+    <string name="voice_search_no_language">语音搜索不支持此语言</string>
+    <string name="voice_search_failed">语音搜索失败</string>
+    <string name="draw_route">绘制路线</string>
+    <string name="draw_add">添加点</string>
+    <string name="draw_undo">撤销</string>
+    <string name="draw_follow">沿道路走</string>
+    <string name="draw_move">移到此处</string>
+    <string name="draw_remove">删除点</string>
+    <string name="draw_previous">上一个点</string>
+    <string name="draw_next">下一个点</string>
+    <string name="draw_point">第 %1$d 个点，共 %2$d 个</string>
+    <string name="draw_finding">正在查找道路…</string>
+    <string name="draw_no_road">未找到道路，此段为直线。</string>
+    <string name="draw_name">路线名称</string>
+    <string name="draw_discard">放弃这次绘制？</string>
+    <string name="draw_discard_confirm">放弃</string>
+    <string name="draw_zoom_in">放大</string>
+    <string name="draw_zoom_out">缩小</string>
+    <string name="privacy_drawing">开启“沿道路走”绘制路线时，只有在您改动线路时，才会把每个新路段的两端发送到 FOSSGIS 的路线服务。</string>
+    <plurals name="draw_points">
+        <item quantity="other">%d 个点</item>
     </plurals>
 </resources>

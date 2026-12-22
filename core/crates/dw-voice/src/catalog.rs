@@ -88,6 +88,7 @@ impl Catalog {
                 action,
                 distance,
                 street,
+                exit,
                 then,
             } => {
                 let mut args = FluentArgs::new();
@@ -95,8 +96,18 @@ impl Catalog {
                 if let Some(distance) = distance {
                     args.set("distance", self.distance(locale, *distance)?);
                 }
-                if let Some(street) = street {
-                    args.set("street", spoken_name(street));
+                // A name the voice of this language cannot read is left to the screen.
+                let said_in = |text: &Option<String>| {
+                    text.as_deref()
+                        .filter(|text| readable(text, locale))
+                        .map(spoken_name)
+                };
+                let number = exit.as_ref().and_then(|exit| said_in(&exit.number));
+                let toward = exit.as_ref().and_then(|exit| said_in(&exit.toward));
+                // The sign of an exit says more than the name of its ramp.
+                let street = said_in(street).filter(|_| number.is_none() && toward.is_none());
+                if let Some(street) = &street {
+                    args.set("street", street.as_str());
                 }
                 let key = match (distance.is_some(), street.is_some()) {
                     (true, true) => "announce-ahead-onto",
@@ -104,7 +115,19 @@ impl Catalog {
                     (false, true) => "announce-now-onto",
                     (false, false) => "announce-now",
                 };
-                let said = self.message(locale, key, Some(&args))?;
+                let mut said = self.message(locale, key, Some(&args))?;
+                let signed = [
+                    ("announce-exit", "exit", number),
+                    ("announce-toward", "toward", toward),
+                ];
+                for (key, name, value) in signed {
+                    if let Some(value) = value {
+                        let mut args = FluentArgs::new();
+                        args.set("said", said);
+                        args.set(name, value);
+                        said = self.message(locale, key, Some(&args))?;
+                    }
+                }
                 let Some(then) = then else {
                     return Ok(said);
                 };
@@ -225,6 +248,7 @@ pub(crate) fn action_key(action: Action) -> &'static str {
         Action::Right => "action-right",
         Action::SharpRight => "action-sharp-right",
         Action::KeepLeft => "action-keep-left",
+        Action::KeepMiddle => "action-keep-middle",
         Action::KeepRight => "action-keep-right",
         Action::Merge => "action-merge",
         Action::TakeRamp => "action-take-ramp",
@@ -273,6 +297,22 @@ fn spoken_name(name: &str) -> String {
         .collect()
 }
 
+/// Whether the voice of a language reads a name: one written in its script. Numbers and signs
+/// are read by all, and so are the capitals of a road number by a Chinese voice.
+fn readable(text: &str, locale: Locale) -> bool {
+    text.chars()
+        .filter(|c| c.is_alphabetic())
+        .all(|c| match locale {
+            Locale::En | Locale::PtBr | Locale::Es => {
+                matches!(c, 'A'..='\u{24f}' | '\u{1e00}'..='\u{1eff}')
+            }
+            Locale::ZhCn => {
+                c.is_ascii_uppercase()
+                    || matches!(c, '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+            }
+        })
+}
+
 pub(crate) fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| {
@@ -284,6 +324,7 @@ pub(crate) fn capitalized(text: &str) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
+    use dw_route::ExitSign;
     use fluent_syntax::ast::Entry;
 
     use super::*;
@@ -311,6 +352,7 @@ mod tests {
             action,
             distance: Some(distance),
             street: street.map(str::to_owned),
+            exit: None,
             then: None,
         }
     }
@@ -337,6 +379,7 @@ mod tests {
             Action::Right,
             Action::SharpRight,
             Action::KeepLeft,
+            Action::KeepMiddle,
             Action::KeepRight,
             Action::Merge,
             Action::TakeRamp,
@@ -400,6 +443,7 @@ mod tests {
                         action,
                         distance,
                         street,
+                        exit: None,
                         then: None,
                     });
                 }
@@ -435,15 +479,13 @@ mod tests {
             catalog.render(&left, Locale::Es).unwrap(),
             "En 300 metros, gire a la izquierda hacia Main Street"
         );
-        assert_eq!(
-            catalog.render(&left, Locale::ZhCn).unwrap(),
-            "300米后左转，进入Main Street"
-        );
+        assert_eq!(catalog.render(&left, Locale::ZhCn).unwrap(), "300米后左转");
 
         let now = Prompt::Maneuver {
             action: Action::Roundabout { exit: 2 },
             distance: None,
             street: None,
+            exit: None,
             then: None,
         };
         assert_eq!(
@@ -464,6 +506,72 @@ mod tests {
             catalog.render(&arrived, Locale::Es).unwrap(),
             "Ha llegado a su destino"
         );
+    }
+
+    #[test]
+    fn a_name_is_said_only_by_a_voice_that_reads_its_script() {
+        let catalog = Catalog::new().unwrap();
+        let onto = |street| ahead(Action::Left, SpokenDistance::Meters(300), Some(street));
+        let say = |street, locale| catalog.render(&onto(street), locale).unwrap();
+        assert_eq!(say("长安街", Locale::ZhCn), "300米后左转，进入长安街");
+        assert_eq!(say("长安街", Locale::En), "In 300 meters, turn left");
+        assert_eq!(say("BR-116", Locale::ZhCn), "300米后左转，进入BR-116");
+        assert_eq!(
+            say("Rua São João", Locale::Es),
+            "En 300 metros, gire a la izquierda hacia Rua São João"
+        );
+        assert_eq!(
+            say("Тверская", Locale::PtBr),
+            "Em 300 metros, vire à esquerda"
+        );
+    }
+
+    #[test]
+    fn an_exit_is_said_with_its_number_and_where_it_leads() {
+        let catalog = Catalog::new().unwrap();
+        let prompt = |toward: &str| Prompt::Maneuver {
+            action: Action::KeepRight,
+            distance: None,
+            street: Some("Ramp".to_owned()),
+            exit: Some(ExitSign {
+                number: Some("12".to_owned()),
+                toward: Some(toward.to_owned()),
+            }),
+            then: None,
+        };
+        for (locale, toward, said) in [
+            (Locale::En, "Santos", "Keep right, exit 12 toward Santos"),
+            (
+                Locale::PtBr,
+                "Santos",
+                "Mantenha-se à direita, saída 12 sentido Santos",
+            ),
+            (
+                Locale::Es,
+                "Santos",
+                "Manténgase a la derecha, salida 12 en dirección a Santos",
+            ),
+            (Locale::ZhCn, "天津", "靠右行驶，12号出口，开往天津"),
+        ] {
+            assert_eq!(catalog.render(&prompt(toward), locale).unwrap(), said);
+        }
+        assert_eq!(
+            catalog.render(&prompt("天津"), Locale::En).unwrap(),
+            "Keep right, exit 12"
+        );
+    }
+
+    #[test]
+    fn the_middle_of_three_ways_is_said_in_every_language() {
+        let catalog = Catalog::new().unwrap();
+        for (locale, said) in [
+            (Locale::En, "keep to the middle"),
+            (Locale::PtBr, "mantenha-se no meio"),
+            (Locale::Es, "manténgase en el centro"),
+            (Locale::ZhCn, "走中间道路"),
+        ] {
+            assert_eq!(catalog.action(locale, Action::KeepMiddle).unwrap(), said);
+        }
     }
 
     #[test]
@@ -540,6 +648,7 @@ mod tests {
             action: Action::Left,
             distance: None,
             street: Some(name),
+            exit: None,
             then: None,
         };
         let text = catalog.render(&prompt, Locale::En).unwrap();

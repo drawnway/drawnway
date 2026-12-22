@@ -57,6 +57,10 @@
     <string name="sign_right">Vire à direita</string>
     <string name="sign_sharp_right">Curva fechada à direita</string>
     <string name="sign_keep_left">Mantenha-se à esquerda</string>
+    <string name="sign_keep_middle">Mantenha-se no meio</string>
+    <string name="banner_exit">Saída %1$s</string>
+    <string name="banner_roundabout_exit">%1$dª saída</string>
+    <string name="banner_toward">sentido %1$s</string>
     <string name="sign_keep_right">Mantenha-se à direita</string>
     <string name="sign_merge">Entre na via</string>
     <string name="sign_ramp">Pegue o acesso</string>
@@ -489,7 +493,7 @@
     <string name="voice_record_nothing">Nada foi ouvido. Tente de novo.</string>
     <string name="voice_record_refused">O microfone não está permitido.</string>
     <string name="voice_record_settings">Abrir configurações do app</string>
-    <string name="privacy_recording">O microfone é usado só enquanto você grava a sua voz. As gravações ficam neste aparelho, a menos que você as exporte.</string>
+    <string name="privacy_recording">O microfone só é usado enquanto você grava a sua voz ou busca por voz. A fala é reconhecida neste aparelho, e só o texto vai para a busca de lugares. Suas gravações ficam neste aparelho, a menos que você as exporte.</string>
     <string name="nearby_along">No caminho</string>
     <string name="nearby_fuel">Combustível</string>
     <string name="nearby_charging">Recarga</string>
@@ -557,5 +561,38 @@
         <item quantity="one">%d problema nesta rota</item>
         <item quantity="many">%d de problemas nesta rota</item>
         <item quantity="other">%d problemas nesta rota</item>
+    </plurals>
+    <string name="privacy_avoided">As vias que você sempre evita ficam neste aparelho e não entram nos backups. Uma que esteja perto de uma rota pedida vai ao serviço de rotas junto com o pedido.</string>
+    <string name="avoid_always">Sempre evitar</string>
+    <string name="avoid_always_row">Sempre evitar a via %1$d</string>
+    <string name="avoid_always_title">Vias sempre evitadas</string>
+    <string name="avoid_always_remove">Deixar de evitar %1$s</string>
+    <string name="voice_search">Buscar por voz</string>
+    <string name="voice_search_stop">Parar de ouvir</string>
+    <string name="voice_search_listening">Ouvindo</string>
+    <string name="voice_search_no_match">Não entendi. Tente de novo</string>
+    <string name="voice_search_no_language">Este idioma não está disponível para busca por voz</string>
+    <string name="voice_search_failed">A busca por voz falhou</string>
+    <string name="draw_route">Desenhar uma rota</string>
+    <string name="draw_add">Adicionar ponto</string>
+    <string name="draw_undo">Desfazer</string>
+    <string name="draw_follow">Seguir as ruas</string>
+    <string name="draw_move">Mover para cá</string>
+    <string name="draw_remove">Remover ponto</string>
+    <string name="draw_previous">Ponto anterior</string>
+    <string name="draw_next">Próximo ponto</string>
+    <string name="draw_point">Ponto %1$d de %2$d</string>
+    <string name="draw_finding">Procurando a rua…</string>
+    <string name="draw_no_road">Nenhuma rua encontrada. Este trecho é reto.</string>
+    <string name="draw_name">Nome da rota</string>
+    <string name="draw_discard">Descartar este desenho?</string>
+    <string name="draw_discard_confirm">Descartar</string>
+    <string name="draw_zoom_in">Aproximar</string>
+    <string name="draw_zoom_out">Afastar</string>
+    <string name="privacy_drawing">Desenhar uma rota com \'Seguir as ruas\' ligado envia as duas pontas de cada trecho novo ao serviço de rotas da FOSSGIS, somente quando você muda a linha.</string>
+    <plurals name="draw_points">
+        <item quantity="one">%d ponto</item>
+        <item quantity="many">%d de pontos</item>
+        <item quantity="other">%d pontos</item>
     </plurals>
 </resources>

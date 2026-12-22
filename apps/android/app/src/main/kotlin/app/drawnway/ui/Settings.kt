@@ -224,6 +224,7 @@ internal fun SettingsContent(
 
         SettingsPage.Driving -> {
             RoadRouteChoices(preferences, change)
+            AlwaysAvoidedSection()
             BreakChoices(preferences, change)
         }
 

@@ -57,7 +57,7 @@ const STATUSES: [Status; 16] = [
     Status::RoughPaving,
 ];
 
-const ACTIONS: [Action; 15] = [
+const ACTIONS: [Action; 16] = [
     Action::Continue,
     Action::UTurn,
     Action::SharpLeft,
@@ -67,6 +67,7 @@ const ACTIONS: [Action; 15] = [
     Action::Right,
     Action::SharpRight,
     Action::KeepLeft,
+    Action::KeepMiddle,
     Action::KeepRight,
     Action::Merge,
     Action::TakeRamp,
@@ -128,9 +129,9 @@ impl Catalog {
         clips
     }
 
-    /// The clips that say a prompt, in order. None when the sentence cannot be built from
-    /// clips: it names a street, or a number no pack records. It is then said by the speech
-    /// engine as a whole.
+    /// The clips that say a prompt, in order. No pack records names, so those of streets and
+    /// exit signs are left out. None when the sentence cannot be built from clips: it needs a
+    /// number no pack records. It is then said by the speech engine as a whole.
     #[must_use]
     pub fn clip_sequence(&self, prompt: &Prompt, locale: Locale) -> Option<Vec<String>> {
         let (key, distance, action, then) = match prompt {
@@ -143,8 +144,8 @@ impl Catalog {
             Prompt::Maneuver {
                 action,
                 distance,
-                street: None,
                 then,
+                ..
             } => {
                 let key = if distance.is_some() {
                     "announce-ahead"
@@ -153,11 +154,8 @@ impl Catalog {
                 };
                 (key, *distance, Some(*action), *then)
             }
-            // No pack records street names, nor the numbers of speed limits.
-            Prompt::Maneuver {
-                street: Some(_), ..
-            }
-            | Prompt::AverageZone { .. } => return None,
+            // No pack records the numbers of speed limits.
+            Prompt::AverageZone { .. } => return None,
         };
         let said = self.sequence(locale, key, distance, action, &[])?;
         match then {
@@ -308,6 +306,7 @@ mod tests {
             action,
             distance: Some(distance),
             street: street.map(str::to_owned),
+            exit: None,
             then: None,
         }
     }
@@ -365,14 +364,22 @@ mod tests {
     }
 
     #[test]
+    fn a_street_name_does_not_keep_the_clips_from_being_played() {
+        let named = ahead(
+            Action::Left,
+            SpokenDistance::Meters(300),
+            Some("Main Street"),
+        );
+        let bare = ahead(Action::Left, SpokenDistance::Meters(300), None);
+        for locale in Locale::ALL {
+            assert_eq!(sequence(&named, locale), sequence(&bare, locale));
+        }
+    }
+
+    #[test]
     fn what_has_no_clip_is_not_built() {
         let catalog = catalog();
         let cases = [
-            ahead(
-                Action::Left,
-                SpokenDistance::Meters(300),
-                Some("Main Street"),
-            ),
             ahead(Action::Left, SpokenDistance::KilometerTenths(23), None),
             ahead(Action::Left, SpokenDistance::Meters(315), None),
             ahead(
@@ -414,6 +421,7 @@ mod tests {
                         action,
                         distance: None,
                         street: None,
+                        exit: None,
                         then: None,
                     });
                     prompts.push(ahead(action, recorded_distances(units)[0], None));
@@ -437,11 +445,11 @@ mod tests {
     fn the_size_of_a_pack_is_known_for_each_language() {
         let catalog = catalog();
         let size = |locale, units| catalog.clips(locale, units).len();
-        assert_eq!(size(Locale::En, Units::Metric), 93);
-        assert_eq!(size(Locale::PtBr, Units::Metric), 93);
-        assert_eq!(size(Locale::Es, Units::Metric), 93);
-        assert_eq!(size(Locale::ZhCn, Units::Metric), 90);
-        assert_eq!(size(Locale::En, Units::Imperial), 98);
+        assert_eq!(size(Locale::En, Units::Metric), 94);
+        assert_eq!(size(Locale::PtBr, Units::Metric), 94);
+        assert_eq!(size(Locale::Es, Units::Metric), 94);
+        assert_eq!(size(Locale::ZhCn, Units::Metric), 91);
+        assert_eq!(size(Locale::En, Units::Imperial), 99);
     }
 
     #[test]
@@ -465,6 +473,7 @@ mod tests {
                 action: Action::Left,
                 distance: None,
                 street: None,
+                exit: None,
                 then: Some(Action::KeepRight),
             };
             let clips = catalog.clip_sequence(&prompt, locale).unwrap();

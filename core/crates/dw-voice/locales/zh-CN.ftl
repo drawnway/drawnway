@@ -10,6 +10,8 @@ announce-ahead-onto = { $distance }后{ $action }，进入{ $street }
 announce-now = { $action }
 announce-now-onto = { $action }，进入{ $street }
 announce-then = { $said }，然后{ $action }
+announce-exit = { $said }，{ $exit }号出口
+announce-toward = { $said }，开往{ $toward }
 
 action-continue = 继续直行
 action-u-turn = 掉头
@@ -20,6 +22,7 @@ action-slight-right = 稍向右转
 action-right = 右转
 action-sharp-right = 向右急转
 action-keep-left = 靠左行驶
+action-keep-middle = 走中间道路
 action-keep-right = 靠右行驶
 action-merge = 并入道路
 action-take-ramp = 进入匝道

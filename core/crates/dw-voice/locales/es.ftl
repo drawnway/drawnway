@@ -16,6 +16,8 @@ announce-ahead-onto = en { $distance }, { $action } hacia { $street }
 announce-now = { $action }
 announce-now-onto = { $action } hacia { $street }
 announce-then = { $said } y luego { $action }
+announce-exit = { $said }, salida { $exit }
+announce-toward = { $said } en dirección a { $toward }
 
 action-continue = continúe recto
 action-u-turn = haga un cambio de sentido
@@ -26,6 +28,7 @@ action-slight-right = gire ligeramente a la derecha
 action-right = gire a la derecha
 action-sharp-right = gire cerradamente a la derecha
 action-keep-left = manténgase a la izquierda
+action-keep-middle = manténgase en el centro
 action-keep-right = manténgase a la derecha
 action-merge = incorpórese a la vía
 action-take-ramp = tome el acceso

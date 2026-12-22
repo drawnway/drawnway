@@ -18,6 +18,7 @@ use crate::decisions::{
 use crate::road_surface::{
     MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_stretches, surface_of,
 };
+use crate::signs::{RoadSigns, road_signs};
 use crate::xml::check_size;
 use crate::{RoadContext, RouteError, SpeedLimitSource, default_limit};
 
@@ -36,9 +37,12 @@ const MAX_STRETCHES: usize = 5_000;
 /// A number outside this is not a limit of a road.
 const MAX_LIMIT_KPH: f64 = 300.0;
 /// The first field of the kept form. It changes when the form does.
-const KEPT_FORM: &str = "dwlimits3";
+const KEPT_FORM: &str = "dwlimits5";
 /// The same with the surfaces not told by the service, so that these are asked about again.
-const NO_SURFACES_FORM: &str = "dwlimits4";
+const NO_SURFACES_FORM: &str = "dwlimits6";
+/// The forms from before street names and signs were kept. They are still read, without them.
+const NO_SIGNS_FORM: &str = "dwlimits3";
+const NO_SIGNS_NO_SURFACES_FORM: &str = "dwlimits4";
 /// The form from before junctions were kept. It is still read, without them.
 const NO_JUNCTIONS_FORM: &str = "dwlimits2";
 /// The form from before surfaces were kept. It is still read, as limits alone.
@@ -69,6 +73,8 @@ pub struct RoadLimits {
     gaps: Vec<(Meters, Meters)>,
     /// False for what was kept before junctions were asked about.
     junctions_known: bool,
+    /// None for what was kept before they were asked about, and where junctions are not told.
+    signs: Option<RoadSigns>,
     /// The length of the line they are of.
     length: Meters,
 }
@@ -88,6 +94,8 @@ pub fn road_limits_request(line: &Polyline) -> String {
             r#""filters":{{"action":"include","attributes":["edge.speed_limit","edge.road_class","#,
             r#""edge.density","edge.use","edge.surface","node.admin_index","admin.country_code","matched.type","#,
             r#""matched.edge_index","matched.distance_from_trace_point","matched.distance_along_edge","#,
+            r#""edge.names","edge.sign.exit_number","edge.sign.exit_branch","#,
+            r#""edge.sign.exit_toward","edge.sign.exit_name","#,
             r#""edge.length","edge.source_percent_along","edge.target_percent_along","edge.begin_heading","edge.end_heading","edge.roundabout","#,
             r#""node.intersecting_edge.begin_heading","node.intersecting_edge.driveability","#,
             r#""node.intersecting_edge.use","node.intersecting_edge.road_class"]}}}}"#,
@@ -309,6 +317,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         .filter(|(_, point)| on_road(point).is_some())
         .collect();
     let Junctions { decisions, unknown } = decisions(roads, &seen, end);
+    let signs = junctions_known.then(|| road_signs(roads, &seen, end));
     let points: Vec<(f64, Option<Edge>)> = along
         .into_iter()
         .zip(matched)
@@ -336,6 +345,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         decisions,
         gaps,
         junctions_known,
+        signs,
         length: line.length(),
     })
 }
@@ -435,7 +445,13 @@ impl RoadLimits {
     /// before kept, which is still to be used until the service answers.
     #[must_use]
     pub const fn is_whole(&self) -> bool {
-        self.surfaces_known && self.junctions_known
+        self.surfaces_known && self.junctions_known && self.signs.is_some()
+    }
+
+    /// The streets and signs at the junctions, where they were asked about.
+    #[must_use]
+    pub const fn signs(&self) -> Option<&RoadSigns> {
+        self.signs.as_ref()
     }
 
     /// The stretch at a distance along the line. Estimates are left out unless asked for.
@@ -454,11 +470,17 @@ impl RoadLimits {
     /// A short text to keep with the route, read again by [`Self::from_bytes`].
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        let form = match (self.surfaces_known, self.junctions_known) {
-            (true, true) => KEPT_FORM,
-            (false, true) => NO_SURFACES_FORM,
-            (true, false) => NO_JUNCTIONS_FORM,
-            (false, false) => LIMITS_ONLY_FORM,
+        let form = match (
+            self.surfaces_known,
+            self.junctions_known,
+            self.signs.is_some(),
+        ) {
+            (true, true, true) => KEPT_FORM,
+            (false, true, true) => NO_SURFACES_FORM,
+            (true, true, false) => NO_SIGNS_FORM,
+            (false, true, false) => NO_SIGNS_NO_SURFACES_FORM,
+            (true, false, _) => NO_JUNCTIONS_FORM,
+            (false, false, _) => LIMITS_ONLY_FORM,
         };
         let mut text = format!("{form},{:.0}\n", self.length.get());
         for stretch in &self.stretches {
@@ -496,6 +518,9 @@ impl RoadLimits {
         for (from, to) in self.gaps.iter().filter(|_| self.junctions_known) {
             let _ = writeln!(text, "x,{:.0},{:.0}", from.get(), to.get());
         }
+        if let Some(signs) = &self.signs {
+            signs.keep(&mut text);
+        }
         text.into_bytes()
     }
 
@@ -512,13 +537,16 @@ impl RoadLimits {
             .next()
             .and_then(|header| header.split_once(','))
             .ok_or(RouteError::UnknownFormat)?;
-        let (surfaces_known, junctions_known) = match form {
-            KEPT_FORM => (true, true),
-            NO_SURFACES_FORM => (false, true),
-            NO_JUNCTIONS_FORM => (true, false),
-            LIMITS_ONLY_FORM => (false, false),
+        let (surfaces_known, junctions_known, signs_known) = match form {
+            KEPT_FORM => (true, true, true),
+            NO_SURFACES_FORM => (false, true, true),
+            NO_SIGNS_FORM => (true, true, false),
+            NO_SIGNS_NO_SURFACES_FORM => (false, true, false),
+            NO_JUNCTIONS_FORM => (true, false, false),
+            LIMITS_ONLY_FORM => (false, false, false),
             _ => return Err(RouteError::UnknownFormat),
         };
+        let mut signs = signs_known.then(RoadSigns::default);
         let length = length
             .parse::<f64>()
             .ok()
@@ -529,6 +557,10 @@ impl RoadLimits {
         let mut decisions: Vec<Decision> = Vec::new();
         let mut gaps: Vec<(Meters, Meters)> = Vec::new();
         for row in rows {
+            if let Some(kept) = signs.as_mut().and_then(|signs| signs.read(row, length)) {
+                kept?;
+                continue;
+            }
             if let Some((from, to)) = kept_gap(row).filter(|_| junctions_known) {
                 let previous = gaps.last().map(|&(_, to)| to);
                 if gaps.len() >= MAX_STRETCHES || !in_order(from, to, previous, length) {
@@ -568,6 +600,7 @@ impl RoadLimits {
             decisions,
             gaps,
             junctions_known,
+            signs,
             length: line.length(),
         })
     }
@@ -850,7 +883,7 @@ mod tests {
         assert_eq!(old.rough(), []);
         assert_eq!(old.to_bytes(), b"dwlimits1,556\n0,100,60,s\n");
         for damaged in [
-            "dwlimits5,556\n",
+            "dwlimits9,556\n",
             "dwlimits1,556\n0,100,u",
             "dwlimits2,556\n0,100,z",
             "dwlimits2,556\n0,100,u,1",
@@ -912,6 +945,11 @@ mod tests {
                 "matched.edge_index",
                 "matched.distance_from_trace_point",
                 "matched.distance_along_edge",
+                "edge.names",
+                "edge.sign.exit_number",
+                "edge.sign.exit_branch",
+                "edge.sign.exit_toward",
+                "edge.sign.exit_name",
                 "edge.length",
                 "edge.source_percent_along",
                 "edge.target_percent_along",

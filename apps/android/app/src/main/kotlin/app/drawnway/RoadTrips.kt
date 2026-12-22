@@ -34,6 +34,9 @@ class RoadActions(
     val avoid: (Point) -> Unit = {},
     /** Lets the route through the avoided spot at an index again. */
     val allow: (Int) -> Unit = {},
+    /** Keeps an avoided spot for every route, with the street under it when the map told it. */
+    val keep: (Point, String?) -> Unit = { _, _ -> },
+    val forget: (Point) -> Unit = {},
 )
 
 /** What the route service came back with. */
@@ -67,6 +70,8 @@ internal class RoadTrips(
     private val replace: suspend (ByteArray) -> Boolean,
     /** Takes a route out of the library. */
     private val drop: (String) -> Unit,
+    /** The roads always avoided. */
+    private val kept: KeptAvoided,
 ) {
     val actions =
         RoadActions(
@@ -87,7 +92,17 @@ internal class RoadTrips(
             removeStop = { index -> withoutStop(stopsNow(), index)?.let(::replan) },
             bestOrder = { stopsNow().takeIf { it.size >= STOPS_TO_ORDER }?.let { replan(it, best = true) } },
             avoid = { spot -> reroute { withAvoided(it, spot) } },
-            allow = { index -> reroute { withoutAvoided(it, index) } },
+            allow = { index ->
+                // Let through here is let through for good: kept, the next answer would avoid it still.
+                state.value
+                    .planNow()
+                    ?.avoided
+                    ?.getOrNull(index)
+                    ?.let(kept::forget)
+                reroute { withoutAvoided(it, index) }
+            },
+            keep = kept::keep,
+            forget = kept::forget,
         )
 
     /** Asks for the road routes from where the driver is to [place]. */
@@ -258,7 +273,9 @@ internal class RoadTrips(
         to: Point,
     ): String? =
         try {
-            roadRouteRequest(from, plan.stops.map { it.point }, to, state.value.preferences.routeOptions, plan.avoided)
+            val stops = plan.stops.map { it.point }
+            val avoided = spotsToAvoid(plan.avoided, state.value.keptAvoided.map { it.point }, listOf(from) + stops + to)
+            roadRouteRequest(from, stops, to, state.value.preferences.routeOptions, avoided)
         } catch (_: CoreException) {
             null
         }

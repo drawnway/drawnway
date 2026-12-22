@@ -164,7 +164,7 @@ internal fun DrivingPanel(
     // old one: nobody is sent an arrival time from it.
     val stale = trip.paused || trip.signalLost || current?.confident != true
     TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
-    SkipStop(current?.stopsLeft?.takeUnless { trip.demo }, actions.skipStop)
+    SkipStop(current?.stopsLeft?.takeIf { trip.canSkipStop }, actions.skipStop)
     MediaRow(preferences.musicButtons)
 }
 
@@ -178,6 +178,8 @@ internal data class TripView(
     val signalLost: Boolean = false,
     /** The route drives itself. Said on the panel, so a demo is never taken for the road. */
     val demo: Boolean = false,
+    /** A stop can be left out: only on a road route, never on a line the driver brought. */
+    val canSkipStop: Boolean = false,
 )
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */

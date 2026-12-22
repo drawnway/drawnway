@@ -74,7 +74,12 @@ internal class RoadTrips(
             go = { openChosen(state.value.plan) },
             cancel = { state.update { it.copy(plan = RoadPlan()) } },
             findStop = {
-                state.update { now -> now.withoutRoute().copy(plan = (now.planNow() ?: now.plan).copy(adding = true, choosing = false)) }
+                state.update { now ->
+                    val plan = (now.planNow() ?: now.plan).copy(adding = true, choosing = false)
+                    val aside = now.route?.takeIf { it.id != null }
+                    val put = if (aside == null) plan else plan.copy(asideId = aside.id, asideReversed = aside.reversed)
+                    now.withoutRoute().copy(plan = put)
+                }
             },
             backToRoute = ::backToRoute,
             addStop = { stop -> stopsWith(stopsNow(), stop)?.let(::replan) },
@@ -95,11 +100,14 @@ internal class RoadTrips(
     fun skipStop(left: Int) {
         val current = state.value
         val route = current.route ?: return
-        if (current.phase != Phase.Driving || current.demo || left < 1) return
+        if (!current.canSkipStop() || left < 1) return
         val plan = planUnderWay(current.plan, route) ?: return
+        val known = savedIds()
         ask(plan.copy(stops = stopsAfterSkip(plan.stops, left), choosing = false, adding = false)) { found ->
             val gpx = found.chosen?.gpx
-            if (gpx != null && replace(gpx)) state.update { it.copy(plan = found) }
+            // The route driven so far stays in the library. The one that took its place is the
+            // plan's from here on, so a later change of the stops replaces that one and no other.
+            if (gpx != null && replace(gpx)) state.update { it.copy(plan = found.copy(draft = it.route?.id?.takeUnless(known::contains))) }
         }
     }
 
@@ -127,11 +135,22 @@ internal class RoadTrips(
 
     private fun backToRoute() {
         val plan = state.value.plan
+        val aside = plan.asideId
         if (plan.choices.size > 1 && plan.stops.isEmpty()) {
             state.update { it.copy(plan = plan.copy(adding = false, choosing = true), place = null) }
+        } else if (plan.chosen == null && aside != null) {
+            // A route from the library has no answer of the service to open again: it is its file.
+            state.update { it.copy(plan = RoadPlan(), place = null) }
+            if (!open(RouteSource.Saved(aside, plan.asideReversed))) state.update { it.copy(problem = Problem.Other) }
         } else {
             openChosen(plan)
         }
+    }
+
+    private val savedIds: () -> Set<String> = {
+        state.value.saved
+            .map { it.id }
+            .toSet()
     }
 
     /** Several routes to a place are shown to choose from. One is opened at once. */
@@ -145,20 +164,25 @@ internal class RoadTrips(
 
     private fun openChosen(plan: RoadPlan) {
         val chosen = plan.chosen ?: return
+        val known = savedIds()
         if (open(RouteSource.Fetched(chosen.gpx))) {
             // Opening a route clears the plan of the one before, so this one is set after.
-            state.update { it.copy(plan = plan.copy(choosing = false, adding = false)) }
-            scope.launch { takeDraft(plan.draft) }
+            state.update { it.copy(plan = plan.copy(choosing = false, adding = false, asideId = null)) }
+            scope.launch { takeDraft(plan.draft, known) }
         } else {
             state.update { it.copy(problem = Problem.Other) }
         }
     }
 
-    /** Once the route is open, it is the plan's, and the one the plan opened before goes. */
-    private val takeDraft: suspend (String?) -> Unit = { before ->
+    /**
+     * Once the route is open, it is the plan's, and the one the plan opened before goes. A route
+     * that was in the library before the plan opened it is the driver's and is never the plan's
+     * to take out: the service can answer with the very file of a route they saved and named.
+     */
+    private val takeDraft: suspend (String?, Set<String>) -> Unit = { before, known ->
         val opened = state.first { it.phase != Phase.Loading }.route?.id
         if (opened != null && state.value.plan.destination != null) {
-            state.update { it.copy(plan = it.plan.copy(draft = opened)) }
+            state.update { it.copy(plan = it.plan.copy(draft = opened.takeUnless(known::contains))) }
             if (before != null && before != opened) drop(before)
         }
     }
@@ -184,7 +208,11 @@ internal class RoadTrips(
     }
 
     private fun UiState.stillAsking(before: UiState): Boolean =
-        phase == before.phase && route?.id == before.route?.id && planNow()?.destination == before.planNow()?.destination
+        phase == before.phase &&
+            route?.id == before.route?.id &&
+            // The card of the place asked about was closed, or another one opened.
+            place == before.place &&
+            planNow()?.destination == before.planNow()?.destination
 
     private suspend fun fetch(
         plan: RoadPlan,

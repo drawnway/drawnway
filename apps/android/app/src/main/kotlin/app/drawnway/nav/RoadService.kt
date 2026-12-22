@@ -2,7 +2,10 @@ package app.drawnway.nav
 
 import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -182,19 +185,26 @@ internal class RoadService(
             val wait = lane.lastAt + between - clock()
             if (wait > 0) delay(wait)
             lane.lastAt = clock()
+            val call = client.newCall(request.header("User-Agent", agent).build())
+            call.timeout().timeout(timeoutS, TimeUnit.SECONDS)
+            // A read from the network is not stopped by an interrupt: without this a request nobody
+            // waits for any more would hold the service's turn until it times out.
+            val stop = currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
             try {
-                runInterruptible(io) { send(lane, request.header("User-Agent", agent).build(), timeoutS) }
+                runInterruptible(io) { send(lane, call) }
             } catch (_: IOException) {
+                currentCoroutineContext().ensureActive()
                 RoadAnswer(problem = RoadProblem.Unreachable)
+            } finally {
+                stop.dispose()
             }
         }
 
     private fun send(
         lane: Lane,
-        request: Request,
-        timeoutS: Long,
+        call: Call,
     ): RoadAnswer =
-        client.newCall(request).also { it.timeout().timeout(timeoutS, TimeUnit.SECONDS) }.execute().use { response ->
+        call.execute().use { response ->
             when {
                 response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
                     lane.refusedUntil = clock() + REFUSED_FOR_MS

@@ -439,7 +439,8 @@ internal class DriveSession(
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
             if (load is RouteLoad.Loaded) {
                 roadside.refresh()
-                roadLimits.refresh()
+                // Its state is the main thread's, as every other caller is there.
+                withContext(dispatchers.main) { roadLimits.refresh() }
             }
         }
         return true

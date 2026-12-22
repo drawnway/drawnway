@@ -23,6 +23,9 @@ data class RoadPlan(
      * place there, so changing the stops five times does not leave five routes behind.
      */
     val draft: String? = null,
+    /** The library route put aside to look for a stop, opened again when the driver adds none. */
+    val asideId: String? = null,
+    val asideReversed: Boolean = false,
     /** Spots whose road the route stays off. They last as long as the plan. */
     val avoided: List<Point> = emptyList(),
 ) {
@@ -61,6 +64,12 @@ internal fun stopsAfterSkip(
     stops: List<PlacePin>,
     left: Int,
 ): List<PlacePin> = stops.takeLast(left.coerceIn(0, stops.size)).drop(1)
+
+/**
+ * Whether a stop of the trip can be left out. Only on a road route: the way is asked for again,
+ * and a line the driver drew or brought in is never replaced by one.
+ */
+internal fun UiState.canSkipStop(): Boolean = phase == Phase.Driving && !demo && (plan.destination != null || route?.calculated == true)
 
 /**
  * The plan of the trip on the road. A route opened again from the library comes with none: it

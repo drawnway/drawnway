@@ -125,9 +125,10 @@ internal fun PlaceOnMap(
     LaunchedEffect(map, style, target.atRest) {
         // Only from the view of the whole world a map starts with: never away from where the driver looked.
         val resting = map?.takeIf { style != null && target.atRest && it.cameraPosition.zoom <= WORLD_ZOOM }
+        val before = resting?.cameraPosition
         val here = resting?.let { herePoint(context) } ?: return@LaunchedEffect
         // The position can take seconds to come: the driver may have moved the map by then.
-        if (resting.cameraPosition.zoom <= WORLD_ZOOM) {
+        if (resting.cameraPosition == before) {
             resting.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.lat, here.lng), HERE_ZOOM))
         }
     }

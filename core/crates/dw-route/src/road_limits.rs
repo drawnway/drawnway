@@ -174,8 +174,14 @@ fn stretches_of(points: impl Iterator<Item = (f64, Option<Limit>)>, end: f64) ->
             }),
         }
     }
-    let mut stretches = Vec::new();
+    // Joined before the short ones go: a road matched at every other point is many short runs
+    // of one limit, and is one long stretch.
+    let mut joined = Vec::new();
     for run in runs {
+        push_joined(&mut joined, run);
+    }
+    let mut stretches = Vec::new();
+    for run in joined {
         if run.to.get() - run.from.get() >= MIN_STRETCH_M {
             push_joined(&mut stretches, run);
         }
@@ -417,6 +423,15 @@ mod tests {
         let whole = [(0.0, line.length().get(), 60, SpeedLimitSource::Signed)];
         assert_eq!(found(&limits), whole);
         assert_eq!(found(&gap), whole);
+    }
+
+    #[test]
+    fn a_road_matched_at_every_other_point_is_one_stretch() {
+        let line = east(0.005);
+
+        let limits = read(&line, &[SIGNED], |index| (index % 2 == 0).then_some(0));
+
+        assert_eq!(found(&limits).len(), 1);
     }
 
     #[test]

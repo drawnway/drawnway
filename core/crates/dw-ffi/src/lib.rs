@@ -881,11 +881,9 @@ impl Core {
     /// loaded route. Absent with no route loaded.
     #[must_use]
     pub fn road_points_query(&self) -> Option<String> {
-        let state = self.lock();
-        state
-            .route
-            .as_ref()
-            .map(|route| road_points_query(route.line()))
+        // The line is walked with the core free: a position must not wait for it.
+        let route = self.lock().route.clone();
+        route.map(|route| road_points_query(route.line()))
     }
 
     /// Takes the answer to [`Self::road_points_query`] for the loaded route: from here on the
@@ -901,8 +899,8 @@ impl Core {
     /// The files of the roadside data the loaded route runs through. Empty with no route.
     #[must_use]
     pub fn road_tiles(&self) -> Vec<RoadTile> {
-        let state = self.lock();
-        state.route.as_ref().map_or_else(Vec::new, |route| {
+        let route = self.lock().route.clone();
+        route.map_or_else(Vec::new, |route| {
             road_tiles(route.line())
                 .into_iter()
                 .map(|tile| RoadTile {

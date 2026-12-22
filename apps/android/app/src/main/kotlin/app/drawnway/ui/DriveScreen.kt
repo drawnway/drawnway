@@ -306,7 +306,7 @@ private fun Panel(
                     DrivingPanel(
                         drive = drive,
                         preferences = state.preferences,
-                        trip = TripView(state.paused, route?.lengthMeters?.takeIf { route.toPlace == null }, state.signalLost, state.demo),
+                        trip = state.tripView(),
                         onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
                         actions = actions.trip,
                     )

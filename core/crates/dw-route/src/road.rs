@@ -20,6 +20,8 @@ pub const MAX_STOPS: usize = 8;
 /// The most named points of a file taken for stops. A file with more of them on its line is
 /// one a planner wrote a note per turn into.
 pub const MAX_FILE_STOPS: usize = 20;
+/// The named points of a file looked at for stops.
+const MAX_WAYPOINTS_READ: usize = 500;
 
 /// Marks a waypoint of a route file as a stop to announce.
 const STOP_TYPE: &str = "dw-stop";
@@ -209,27 +211,37 @@ pub fn with_stops(
     line: &Polyline,
     stops: &[LatLng],
 ) -> Vec<Maneuver> {
-    let mut wanted = stops.iter().take(MAX_STOPS).peekable();
     let mut along = 0.0;
     let mut previous: Option<LatLng> = None;
+    // Neither end of the line is a stop on the way.
+    let inside = line.points().len().saturating_sub(2);
+    let mut rest = line
+        .points()
+        .iter()
+        .map(|&point| {
+            along += previous.map_or(0.0, |previous| previous.distance_to(point).get());
+            previous = Some(point);
+            (along, point)
+        })
+        .skip(1)
+        .take(inside)
+        .collect::<Vec<_>>()
+        .into_iter();
     let mut found = Vec::new();
-    let end = line.points().len().saturating_sub(1);
-    for (index, &point) in line.points().iter().enumerate() {
-        along += previous.map_or(0.0, |previous| previous.distance_to(point).get());
-        previous = Some(point);
-        // Neither end of the line is a stop on the way.
-        let inside = index > 0 && index < end;
-        if inside
-            && wanted
-                .next_if(|stop| stop.distance_to(point).get() <= STOP_ON_LINE_M)
-                .is_some()
+    for stop in stops.iter().take(MAX_STOPS) {
+        // Looked for on a copy: a stop that is not on the line must not use up the line the
+        // stops after it are on.
+        let mut ahead = rest.clone();
+        if let Some((at, _)) =
+            ahead.find(|(_, point)| stop.distance_to(*point).get() <= STOP_ON_LINE_M)
         {
             found.push(Maneuver {
-                at: Meters::new(along),
+                at: Meters::new(at),
                 kind: ManeuverKind::Stop,
                 modifier: None,
                 street: None,
             });
+            rest = ahead;
         }
     }
     for stop in found {
@@ -248,6 +260,9 @@ pub fn waypoint_stops(line: &Polyline, waypoints: &[LatLng]) -> Vec<(Meters, Lat
     let length = line.length().get();
     let mut stops: Vec<(Meters, LatLng)> = waypoints
         .iter()
+        // Each is measured against the whole line: a file with tens of thousands of notes
+        // must not take minutes to open.
+        .take(MAX_WAYPOINTS_READ)
         .filter_map(|&waypoint| {
             let on_line = line.project(waypoint);
             let along = on_line.along.get();
@@ -439,6 +454,18 @@ mod tests {
         let away = LatLng::new(LOUVRE.0, LOUVRE.1).unwrap();
         let maneuvers = with_stops(infer_maneuvers(&line), &line, &[away]);
         assert!(maneuvers.iter().all(|m| m.kind != ManeuverKind::Stop));
+    }
+
+    #[test]
+    fn a_stop_that_is_not_on_the_line_does_not_hide_the_ones_after_it() {
+        let at = |lng| LatLng::new(0.0, lng).unwrap();
+        let line = Polyline::new(vec![at(0.0), at(0.01), at(0.02), at(0.03)]).unwrap();
+        let away = LatLng::new(1.0, 1.0).unwrap();
+
+        let maneuvers = with_stops(Vec::new(), &line, &[away, at(0.01), at(0.02)]);
+
+        let stops = maneuvers.iter().filter(|m| m.kind == ManeuverKind::Stop);
+        assert_eq!(stops.count(), 2);
     }
 
     #[test]

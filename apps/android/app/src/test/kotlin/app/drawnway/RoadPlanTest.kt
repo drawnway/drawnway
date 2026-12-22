@@ -88,4 +88,16 @@ class RoadPlanTest {
         assertEquals(stops.map { it.point }, state.stopsOnMap())
         assertTrue(UiState().stopsOnMap().isEmpty())
     }
+
+    @Test
+    fun aStopIsLeftOutOnlyOnARoadRouteAndNeverOnALineTheDriverBrought() {
+        val drawn = LoadedRoute("drawn", 1_000.0, 0, emptyList(), stops = stops)
+        val driving = UiState(phase = Phase.Driving, route = drawn)
+
+        assertFalse(driving.canSkipStop())
+        assertTrue(driving.copy(route = drawn.copy(calculated = true)).canSkipStop())
+        assertTrue(driving.copy(plan = RoadPlan(destination = pin("end"))).canSkipStop())
+        assertFalse(driving.copy(route = drawn.copy(calculated = true), demo = true).canSkipStop())
+        assertFalse(driving.copy(route = drawn.copy(calculated = true), phase = Phase.Ready).canSkipStop())
+    }
 }

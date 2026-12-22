@@ -662,6 +662,7 @@ fn change_route(model: &mut Model, route: Arc<Route>, output: &mut Output) {
     // What was being said, and what was beside the road, belong to the route left behind.
     model.speech.clear(&mut output.effects);
     model.alerts = None;
+    model.zones = Zones::default();
     model.road_limits = None;
     model.coast_at_ms = None;
     model.trip = Some(trip);

@@ -14,6 +14,7 @@ import java.io.IOException
 
 private const val TAG = "RoadLimits"
 private const val SUFFIX = ".limits"
+private const val BACK = "-back"
 
 /** The core, as far as this needs it. All of it runs on the thread of the core. */
 internal class RoadLimitsCore(
@@ -51,7 +52,8 @@ internal class RoadLimitsKeeper(
         val route = wanted() ?: return
         loading =
             scope.launch {
-                val file = route.id?.let { File(folder, it + SUFFIX) }
+                // A route driven backwards has its limits the other way round, and its own file.
+                val file = route.id?.let { File(folder, (if (route.reversed) it + BACK else it) + SUFFIX) }
                 if (fromFile(file) || fromService(file)) held = route
                 forget(route.id)
             }
@@ -101,7 +103,7 @@ internal class RoadLimitsKeeper(
     private suspend fun forget(open: String?) {
         val saved = state.value.saved
         if (saved.isEmpty()) return
-        val keep = (saved.map { it.id } + listOfNotNull(open)).map { it + SUFFIX }.toSet()
+        val keep = (saved.map { it.id } + listOfNotNull(open)).flatMap { listOf(it + SUFFIX, it + BACK + SUFFIX) }.toSet()
         withContext(io) { folder.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
     }
 }

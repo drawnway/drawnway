@@ -2058,6 +2058,20 @@ fn a_trip_moved_to_another_route_goes_on_without_the_stop() {
 }
 
 #[test]
+fn a_zone_of_the_route_left_behind_is_not_told_on_the_new_one() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(zone(500.0, Some(1_500.0))), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 400.0, 1_000);
+
+    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.along(&path, 400.0, 900.0, now + 1_000);
+
+    assert!(drive.model.drive_view().unwrap().zone.is_none());
+    assert!(!drive.events.contains(&Event::ZoneEntered));
+}
+
+#[test]
 fn with_no_trip_a_change_of_route_starts_none() {
     let mut drive = Drive::new(model(Locale::En));
 

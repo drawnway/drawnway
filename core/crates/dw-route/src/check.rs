@@ -286,8 +286,10 @@ pub fn read_route_check(answer: &[u8], line: &Polyline) -> Result<RouteCheck, Ro
 /// Where a fix of the stretch leaves the line and where it rejoins it, as distances.
 fn fix_span(line: &Polyline, from: Meters, to: Meters) -> (f64, f64) {
     let length = line.length().get();
-    let start = (from.get() - FIX_MARGIN_M).clamp(0.0, length);
-    let end = (to.get() + FIX_MARGIN_M).clamp(start, length);
+    // `max` and `min` take the other side over a distance that is not a number, where `clamp`
+    // would panic on it.
+    let start = (from.get() - FIX_MARGIN_M).max(0.0).min(length);
+    let end = (to.get() + FIX_MARGIN_M).max(start).min(length);
     (start, end)
 }
 
@@ -336,6 +338,21 @@ mod tests {
     /// Eastwards on the equator, about 111 m for each thousandth of a degree.
     fn east(degrees: f64) -> Polyline {
         Polyline::new(vec![p(0.0, 0.0), p(0.0, degrees)]).unwrap()
+    }
+
+    #[test]
+    fn a_stretch_given_as_no_number_is_fixed_from_an_end_of_the_line_and_never_panics() {
+        let line = east(0.01);
+        let length = line.length().get();
+
+        assert_eq!(
+            fix_span(&line, Meters::new(f64::NAN), Meters::new(500.0)).0,
+            0.0
+        );
+        let (start, end) = fix_span(&line, Meters::new(200.0), Meters::new(f64::NAN));
+        assert!(start <= end && end <= length);
+        let (start, end) = fix_span(&line, Meters::new(f64::INFINITY), Meters::new(0.0));
+        assert_eq!((start, end), (length, length));
     }
 
     const ROAD: &str =

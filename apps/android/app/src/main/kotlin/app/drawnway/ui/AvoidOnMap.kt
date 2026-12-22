@@ -46,12 +46,11 @@ internal fun rememberAvoidingTarget(
     state: UiState,
     places: PlaceActions,
 ): PlaceTarget {
-    var asked by remember { mutableStateOf<Point?>(null) }
+    val line = state.shownLine()
+    // A question is about the line it was asked on: it goes with it.
+    var asked by remember(line) { mutableStateOf<Point?>(null) }
     val target = placeTarget(state, places.pin)
-    if (!state.canAvoid()) {
-        asked = null
-        return target
-    }
+    if (!state.canAvoid()) return target
     asked?.let { spot ->
         AvoidQuestion(
             onAvoid = {
@@ -61,7 +60,6 @@ internal fun rememberAvoidingTarget(
             onDismiss = { asked = null },
         )
     }
-    val line = state.shownLine()
     // Away from the route a long press does what it did before.
     val otherwise = target.onLongPress
     return target.copy(

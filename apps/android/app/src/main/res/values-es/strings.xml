@@ -146,4 +146,11 @@
     <string name="repeat_instruction">Repetir</string>
     <string name="trip_speeds">Media %1$s · máxima %2$s</string>
     <string name="over_lock_screen">Mostrar sobre la pantalla de bloqueo</string>
+    <string name="volume">Volumen</string>
+    <string name="volume_quiet">Bajo</string>
+    <string name="volume_medium">Medio</string>
+    <string name="volume_loud">Alto</string>
+    <string name="speed_margin_none">En cuanto la supere</string>
+    <string name="speed_margin_over">A partir de %1$s por encima</string>
+    <string name="vibrate">Vibrar al salir de la ruta y al llegar</string>
 </resources>

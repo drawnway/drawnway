@@ -7,7 +7,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
-use dw_app::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
+use dw_app::{
+    DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event, Input, Model, Settings,
+    step,
+};
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::RouteKind;
 use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
@@ -408,6 +411,7 @@ impl Core {
             locale: Some(Locale::negotiate(language_tag)),
             verbosity: Verbosity::Full,
             units: CoreUnits::Metric,
+            speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
             speed_limit_kph: None,
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
@@ -539,6 +543,11 @@ impl Core {
     /// The speed to warn above, in whole km/h. Absent turns the warning off.
     pub fn set_speed_limit(&self, kph: Option<u16>, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::SetSpeedLimit(kph), now_ms)
+    }
+
+    /// How far over that speed the driver may be before the warning, in whole km/h.
+    pub fn set_speed_tolerance(&self, kph: u8, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetSpeedTolerance(kph), now_ms)
     }
 
     pub fn set_talk(&self, talk: Talk, now_ms: u64) -> Update {

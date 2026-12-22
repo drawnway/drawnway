@@ -18,9 +18,15 @@ const REPEAT_NOW_M: f64 = 40.0;
 
 const SIGNAL_LIMIT_MS: u64 = 10_000;
 
-/// How far over the limit the speed shown must be before the driver is warned. A speed that
-/// sits on the limit would warn and stop warning every few seconds without it.
-const SPEED_TOLERANCE_KPH: f64 = 3.0;
+/// How far under the speed that starts a warning the speed must fall for it to stop. A speed
+/// that sits on the edge would warn and stop warning every few seconds without it.
+const SPEED_HYSTERESIS_KPH: f64 = 3.0;
+
+/// How far over the limit the driver may be before a warning, when they chose nothing.
+pub const DEFAULT_SPEED_TOLERANCE_KPH: u8 = 3;
+
+/// The most a driver can ask to be let over the limit, in km/h.
+const MAX_SPEED_TOLERANCE_KPH: u8 = 30;
 
 /// A driver who stays over the limit is told again this often.
 const SPEED_REPEAT_MS: u64 = 120_000;
@@ -46,6 +52,8 @@ pub enum Input {
     SetUnits(Units),
     /// The speed the driver wants to be warned above, in whole km/h. `None` turns it off.
     SetSpeedLimit(Option<u16>),
+    /// How far over the limit the driver may be before the warning, in whole km/h.
+    SetSpeedTolerance(u8),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -97,6 +105,8 @@ pub struct Settings {
     /// The speed the driver chose to be warned above, in km/h. The limit of the road takes
     /// its place once the map supplies one.
     pub speed_limit_kph: Option<u16>,
+    /// How far over that speed the driver may be before the warning, in km/h.
+    pub speed_tolerance_kph: u8,
 }
 
 impl Settings {
@@ -259,6 +269,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 model.speech.clear(&mut output.effects);
             }
         }
+        Input::SetSpeedTolerance(kph) => {
+            model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
+            judge_speed(model, now, &mut output);
+        }
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
@@ -358,7 +372,8 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
     let speeding = match (speed, model.settings.speed_limit_kph) {
         (Some(speed), Some(limit)) => {
             let limit = f64::from(limit);
-            speed > limit + SPEED_TOLERANCE_KPH || (model.speeding && speed > limit)
+            let start = limit + f64::from(model.settings.speed_tolerance_kph);
+            speed > start || (model.speeding && speed > start - SPEED_HYSTERESIS_KPH)
         }
         _ => false,
     };

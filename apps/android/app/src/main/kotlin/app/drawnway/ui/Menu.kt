@@ -64,6 +64,7 @@ import app.drawnway.UnitSystem
 import app.drawnway.VehicleColor
 import app.drawnway.VehicleShape
 import app.drawnway.VoiceOutput
+import app.drawnway.VoiceVolume
 
 private val TILE_PICTURE = 64.dp
 private val AVATAR = 64.dp
@@ -204,6 +205,12 @@ private fun VoiceChoices(
         }
     }
     SwitchRow(stringResource(R.string.mute), preferences.muted) { muted -> change { it.copy(muted = muted) } }
+    GroupTitle(stringResource(R.string.volume))
+    Column(Modifier.selectableGroup()) {
+        for (volume in VoiceVolume.entries) {
+            Choice(stringResource(volume.label), preferences.volume == volume) { change { it.copy(volume = volume) } }
+        }
+    }
     // Older Android versions cannot send one app's sound to a chosen output.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         GroupTitle(stringResource(R.string.voice_output))

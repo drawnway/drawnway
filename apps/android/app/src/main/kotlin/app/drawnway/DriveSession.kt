@@ -17,6 +17,7 @@ import app.drawnway.core.LocationFix
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
+import app.drawnway.nav.Buzz
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
 import app.drawnway.nav.SpeedTone
@@ -105,6 +106,7 @@ internal class DriveSession(
         ).apply { forgetOldShared() }
     private val speech = TripSpeech()
     private val speedTone = SpeedTone()
+    private val buzz = Buzz(application)
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -147,10 +149,12 @@ internal class DriveSession(
             core?.setUnits(chosen.coreUnits(), clock())
             core?.setTalk(chosen.coreTalk(), clock())
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
+            core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
         speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
+        speaker.volume = initialPreferences.volume.gain
         shelf.load()
     }
 
@@ -287,6 +291,10 @@ internal class DriveSession(
         save(change)
         val after = _state.value.preferences
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
+        speaker.volume = after.volume.gain
+        if (after.speedMarginKph != before.speedMarginKph) {
+            clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
+        }
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph) {
@@ -365,9 +373,7 @@ internal class DriveSession(
         // An update that was queued before the driver stopped belongs to a trip that is over.
         if (_state.value.phase != Phase.Driving) return
         wake.arm(update.wakeAtMs)
-        // Mute means no sound from the app at all. The speed still turns red.
-        val sounds = _state.value.preferences.let { it.speedSound && !it.muted }
-        if (CoreEvent.SPEEDING in update.events && sounds) speedTone.play()
+        alert(update.events)
         val arrived = CoreEvent.ARRIVED in update.events
         if (arrived) {
             preferenceStore.tripMarker = null
@@ -378,6 +384,15 @@ internal class DriveSession(
             val next = _state.updateAndGet { it.afterUpdate(update, totals) }
             _drive.value = if (next.phase == Phase.Driving) update.drive else null
         }
+    }
+
+    /** The sound and the vibration for what the driver should notice without looking. */
+    private fun alert(events: List<CoreEvent>) {
+        // Mute means no sound from the app at all. The speed still turns red.
+        val sounds = _state.value.preferences.let { it.speedSound && !it.muted }
+        if (CoreEvent.SPEEDING in events && sounds) speedTone.play()
+        val felt = CoreEvent.LEFT_ROUTE in events || CoreEvent.ARRIVED in events
+        if (felt && _state.value.preferences.vibrate) buzz.play()
     }
 
     override fun close() {

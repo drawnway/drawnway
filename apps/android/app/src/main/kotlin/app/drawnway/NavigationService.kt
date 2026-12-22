@@ -77,6 +77,10 @@ class NavigationService : Service() {
         when {
             intent?.action == ACTION_STOP -> stopNavigation()
 
+            intent?.action == ACTION_PAUSE -> session.pause()
+
+            intent?.action == ACTION_RESUME -> session.resume()
+
             session.state.value.phase == Phase.Driving -> Unit
 
             // Every other start goes foreground first, as the system requires. With no route

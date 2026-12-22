@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.SPEED_MARGINS_KPH
 import app.drawnway.ThemeChoice
 import app.drawnway.UnitSystem
 import app.drawnway.steppedAlertKph
@@ -41,6 +42,20 @@ internal fun SpeedChoices(
     if (alert != null) {
         AlertSpeed(alert, units) { kph -> change { it.copy(speedAlertKph = kph) } }
         SwitchRow(stringResource(R.string.speed_sound), preferences.speedSound) { on -> change { it.copy(speedSound = on) } }
+        Column(Modifier.selectableGroup()) {
+            for (margin in SPEED_MARGINS_KPH) {
+                val over = "${shownSpeed(margin.toDouble(), units)} ${speedUnit(units)}"
+                val label =
+                    if (margin ==
+                        0
+                    ) {
+                        stringResource(R.string.speed_margin_none)
+                    } else {
+                        stringResource(R.string.speed_margin_over, over)
+                    }
+                Choice(label, preferences.speedMarginKph == margin) { change { it.copy(speedMarginKph = margin) } }
+            }
+        }
     }
 }
 
@@ -83,5 +98,6 @@ internal fun AppearanceChoices(
         }
     }
     SwitchRow(stringResource(R.string.battery_saver), preferences.saveBattery) { on -> change { it.copy(saveBattery = on) } }
+    SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
     SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }
 }

@@ -148,4 +148,11 @@
     <string name="repeat_instruction">Say it again</string>
     <string name="trip_speeds">Average %1$s · top %2$s</string>
     <string name="over_lock_screen">Show over the lock screen</string>
+    <string name="volume">Volume</string>
+    <string name="volume_quiet">Quiet</string>
+    <string name="volume_medium">Medium</string>
+    <string name="volume_loud">Loud</string>
+    <string name="speed_margin_none">As soon as I pass it</string>
+    <string name="speed_margin_over">From %1$s over it</string>
+    <string name="vibrate">Vibrate off the route and on arrival</string>
 </resources>

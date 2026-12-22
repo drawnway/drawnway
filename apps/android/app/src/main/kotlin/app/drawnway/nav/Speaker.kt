@@ -80,6 +80,10 @@ class Speaker(
     @Volatile
     var onPhoneSpeaker = false
 
+    /** How loud prompts are, from 0 to 1 of the volume the phone is set to. */
+    @Volatile
+    var volume = 1f
+
     /**
      * Guards [rendering] and the handoff of [player]: the engine reports on its own thread
      * while the core stops and starts prompts on another.
@@ -267,7 +271,7 @@ class Speaker(
         val asked =
             if (speaker == null) {
                 synchronized(clipLock) { rendering = null }
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance)
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, spoken(volume), utterance)
             } else {
                 // The engine plays in its own process, where no output can be chosen. So it
                 // writes the prompt to a file and this app plays it on the speaker.
@@ -339,6 +343,7 @@ class Speaker(
         }
         try {
             clipPlayer.setAudioAttributes(attributes)
+            volume.let { clipPlayer.setVolume(it, it) }
             clipPlayer.setDataSource(clip.path)
             if (!clipPlayer.setPreferredDevice(speaker)) {
                 Log
@@ -394,3 +399,6 @@ class Speaker(
         clip.delete()
     }
 }
+
+/** The engine's parameters for a prompt played by the engine itself. */
+private fun spoken(volume: Float) = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }

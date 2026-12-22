@@ -62,6 +62,22 @@ enum class UnitSystem(
     Imperial(R.string.units_imperial),
 }
 
+/** How loud the voice is, as a share of the volume the phone is set to. */
+enum class VoiceVolume(
+    @StringRes val label: Int,
+    val gain: Float,
+) {
+    Quiet(R.string.volume_quiet, QUIET_GAIN),
+    Medium(R.string.volume_medium, MEDIUM_GAIN),
+    Loud(R.string.volume_loud, 1f),
+}
+
+private const val QUIET_GAIN = 0.35f
+private const val MEDIUM_GAIN = 0.65f
+
+/** The margins over the chosen speed a driver can pick, in km/h. The second is the default. */
+internal val SPEED_MARGINS_KPH = listOf(0, 3, 5, 10)
+
 /** How much the voice says. Silence is the mute switch, which keeps this choice for later. */
 enum class TalkLevel(
     @StringRes val label: Int,
@@ -125,6 +141,11 @@ data class Preferences(
     val speedometer: Boolean = true,
     /** Whether the trip stays on screen over the lock screen. */
     val overLockScreen: Boolean = true,
+    /** How far over the chosen speed the warning starts, in km/h. */
+    val speedMarginKph: Int = SPEED_MARGINS_KPH[1],
+    /** A short vibration on leaving the route and on arriving. */
+    val vibrate: Boolean = true,
+    val volume: VoiceVolume = VoiceVolume.Loud,
 ) {
     /** The units in use: the chosen ones, or those of the device's region. */
     fun unitsIn(country: String): UnitSystem = units ?: unitsOf(country)

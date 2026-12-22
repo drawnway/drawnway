@@ -59,6 +59,7 @@ fn model(locale: Locale) -> Model {
         verbosity: Verbosity::Full,
         units: Units::Metric,
         speed_limit_kph: None,
+        speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
     })
     .unwrap()
 }
@@ -702,4 +703,30 @@ fn a_speed_from_before_the_signal_was_lost_warns_nobody() {
     drive.send(Input::SetSpeedLimit(Some(20)), now_ms + 61_000);
     assert!(!drive.events.contains(&Event::Speeding));
     assert!(!drive.model.drive_view().unwrap().speeding);
+}
+
+#[test]
+fn the_driver_chooses_how_far_over_the_limit_the_warning_starts() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // The drive is at 36 km/h.
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
+    drive.send(Input::SetSpeedTolerance(10), now_ms);
+    drive.send(Input::SetSpeedLimit(Some(30)), now_ms);
+    assert!(
+        !drive.events.contains(&Event::Speeding),
+        "6 over, 10 allowed"
+    );
+
+    drive.send(Input::SetSpeedTolerance(0), now_ms);
+    assert!(drive.events.contains(&Event::Speeding));
+    // A larger margin than any driver means is cut to the largest one.
+    drive.send(Input::SetSpeedTolerance(200), now_ms);
+    assert_eq!(drive.model.settings().speed_tolerance_kph, 30);
+    assert!(drive.events.contains(&Event::SpeedOk));
 }

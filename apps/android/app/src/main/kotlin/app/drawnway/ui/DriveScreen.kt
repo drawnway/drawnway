@@ -177,6 +177,11 @@ private fun DriveBanner(
     modifier: Modifier = Modifier,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
+    val toward = current?.towardDeg
+    if (toward != null) {
+        PlaceBanner(turnTo(toward, current.bearingDeg), rememberDistanceText(current.remainingM), modifier)
+        return
+    }
     val next = current?.next ?: return
     val distanceText = rememberDistanceText(next.distanceM)
     val away = current.offRouteByM?.let { rememberDistanceText(it) }
@@ -258,14 +263,14 @@ private fun Panel(
                         RouteSummary(route, rememberDistanceText(route.lengthMeters))
                     }
                     PrimaryButton(stringResource(R.string.start), actions.start)
-                    OtherStarts(onChooseAnother = library.close, onDemo = actions.demo)
+                    OtherStarts(onChooseAnother = library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
                 }
 
                 Phase.Driving -> {
                     DrivingPanel(
                         drive = drive,
                         preferences = state.preferences,
-                        trip = TripView(state.paused, route?.lengthMeters, state.signalLost, state.demo),
+                        trip = TripView(state.paused, route?.lengthMeters?.takeIf { route.toPlace == null }, state.signalLost, state.demo),
                         onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
                         actions = actions.trip,
                     )
@@ -367,12 +372,14 @@ private fun RouteSummary(
 ) {
     val turns = pluralStringResource(R.plurals.turns, route.turns, route.turns)
     val reversed = if (route.reversed) " · ${stringResource(R.string.reversed)}" else ""
+    // A place has no length and no turns to count: what is known of the way is that no road is.
+    val about = if (route.toPlace != null) stringResource(R.string.no_road_known) else "$length · $turns$reversed"
     Column {
         if (route.name != null) {
             Text(route.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            "$length · $turns$reversed",
+            about,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -393,14 +400,16 @@ private fun PrimaryButton(
 @Composable
 private fun OtherStarts(
     onChooseAnother: () -> Unit,
-    onDemo: () -> Unit,
+    onDemo: (() -> Unit)?,
 ) {
     Row {
         TextButton(onClick = onChooseAnother, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
             Text(stringResource(R.string.choose_another))
         }
-        TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.demo_drive))
+        if (onDemo != null) {
+            TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.demo_drive))
+            }
         }
     }
 }

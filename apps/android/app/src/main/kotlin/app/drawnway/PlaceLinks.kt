@@ -115,6 +115,7 @@ internal fun placeActions(
         show = places::show,
         pin = places::pin,
         open = places::open,
+        headFor = places::headFor,
         close = places::close,
         save = places::save,
         forget = places::forget,

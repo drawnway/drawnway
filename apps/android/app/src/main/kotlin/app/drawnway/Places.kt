@@ -91,6 +91,17 @@ internal fun mergePlaces(
     return saved + added
 }
 
+/** A place as the destination of a trip: its name, its dot on the map and no line. */
+internal fun routeTo(place: PlacePin): LoadedRoute =
+    LoadedRoute(
+        name = place.name ?: placeText(place.point),
+        lengthMeters = 0.0,
+        turns = 0,
+        line = emptyList(),
+        places = listOf(place.point),
+        toPlace = place.point,
+    )
+
 /** The saved places with one more, or renamed. Null when it is new and there is no room for it. */
 internal fun withSaved(
     saved: List<PlacePin>,
@@ -137,6 +148,16 @@ internal class Places(
     fun free(): Boolean = state.value.phase == Phase.Idle
 
     fun pin(point: Point) = put(PlacePin(point))
+
+    /**
+     * Makes the place the destination, ready to start for. No road is known to it, so it is a
+     * trip with no line: see [LoadedRoute.toPlace].
+     */
+    fun headFor(place: PlacePin) {
+        state.update {
+            if (it.phase == Phase.Idle) it.copy(phase = Phase.Ready, route = routeTo(place), place = null, problem = null) else it
+        }
+    }
 
     /** Shows one of the saved places. */
     fun open(id: String) {

@@ -228,6 +228,13 @@
     <string name="place_error_range">Estas coordenadas no están en la Tierra. La latitud llega hasta 90 y la longitud hasta 180.</string>
     <string name="place_error_short_code">Este plus code es corto. Usa el completo, con ocho caracteres antes del signo más.</string>
     <string name="place_open_elsewhere">Abrir en otra app</string>
+    <string name="place_go">Ir allí</string>
+    <string name="straight_line">en línea recta</string>
+    <string name="no_road_known">No se conoce un camino hasta este lugar. El viaje muestra su dirección y distancia.</string>
+    <string name="place_ahead">Al frente</string>
+    <string name="place_right">A la derecha</string>
+    <string name="place_behind">Atrás</string>
+    <string name="place_left">A la izquierda</string>
     <string name="place_copy">Copiar</string>
     <string name="place_forget">Quitar de los lugares guardados</string>
     <string name="place_name">Nombre del lugar</string>

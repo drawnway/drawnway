@@ -224,6 +224,13 @@
     <string name="place_error_range">这些坐标不在地球上。纬度最大为 90，经度最大为 180。</string>
     <string name="place_error_short_code">这是短 Plus Code。请使用加号前有八个字符的完整代码。</string>
     <string name="place_open_elsewhere">在其他应用中打开</string>
+    <string name="place_go">前往这里</string>
+    <string name="straight_line">直线距离</string>
+    <string name="no_road_known">没有通往这个地点的已知道路。行程会显示方向和距离。</string>
+    <string name="place_ahead">前方</string>
+    <string name="place_right">右侧</string>
+    <string name="place_behind">后方</string>
+    <string name="place_left">左侧</string>
     <string name="place_copy">复制</string>
     <string name="place_forget">从已保存的地点中移除</string>
     <string name="place_name">地点名称</string>

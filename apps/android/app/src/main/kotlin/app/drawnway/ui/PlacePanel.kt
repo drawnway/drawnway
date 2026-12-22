@@ -52,6 +52,8 @@ class PlaceActions(
     /** Shows a saved place, by its id. */
     val open: (String) -> Unit,
     val close: () -> Unit,
+    /** Makes the place the destination of a trip, ready to start. */
+    val headFor: (PlacePin) -> Unit,
     /** Saves a place under a name. */
     val save: (PlacePin, String) -> Unit,
     val forget: (String) -> Unit,
@@ -108,10 +110,11 @@ private fun PlaceCard(
         modifier = Modifier.semantics { heading() },
     )
     SelectionContainer { Text(placeText(place.point), style = MaterialTheme.typography.bodyLarge) }
-    Button(onClick = { actions.openElsewhere(place) }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-        Text(stringResource(R.string.place_open_elsewhere), fontSize = 20.sp)
+    Button(onClick = { actions.headFor(place) }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+        Text(stringResource(R.string.place_go), fontSize = 20.sp)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlaceButton(R.string.place_open_elsewhere) { actions.openElsewhere(place) }
         PlaceButton(R.string.share) { actions.share(place) }
         PlaceButton(R.string.place_copy) { actions.copy(place) }
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }

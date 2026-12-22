@@ -21,18 +21,28 @@ class GuidanceNoticeTest {
     private fun fix(
         distance: Double,
         offRoute: Boolean = false,
+        towardDeg: Double? = null,
     ) = DriveState(
         position = Point(0.0, 0.0),
         bearingDeg = 0.0,
         speedKph = 40.0,
         remainingM = 900.0,
         timeLeftS = 90.0,
-        next = NextTurn(Sign.LEFT, null, null, distance),
+        next = NextTurn(Sign.LEFT, null, null, distance).takeIf { towardDeg == null },
+        towardDeg = towardDeg,
         speeding = false,
         offRoute = offRoute,
         offRouteByM = null,
         confident = true,
     )
+
+    @Test
+    fun onATripStraightToAPlaceTheNoticeSaysHowFarThePlaceIs() {
+        assertEquals(
+            GuidanceNotice(R.string.navigation_active, tens(900.0, driving.preferences)),
+            guidanceNotice(driving, fix(distance = 0.0, towardDeg = 90.0), ::tens),
+        )
+    }
 
     @Test
     fun waitingForGpsUntilTheFirstFix() {

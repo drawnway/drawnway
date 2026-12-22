@@ -229,6 +229,13 @@
     <string name="place_error_range">These coordinates are not on Earth. Latitude goes up to 90 and longitude up to 180.</string>
     <string name="place_error_short_code">This is a short plus code. Use the full one, with eight characters before the plus sign.</string>
     <string name="place_open_elsewhere">Open in another app</string>
+    <string name="place_go">Go there</string>
+    <string name="straight_line">in a straight line</string>
+    <string name="no_road_known">No road to this place is known. The trip shows its direction and distance.</string>
+    <string name="place_ahead">Ahead</string>
+    <string name="place_right">To the right</string>
+    <string name="place_behind">Behind</string>
+    <string name="place_left">To the left</string>
     <string name="place_copy">Copy</string>
     <string name="place_forget">Remove from saved places</string>
     <string name="place_name">Name of the place</string>

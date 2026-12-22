@@ -118,6 +118,16 @@ class PlacesTest {
     }
 
     @Test
+    fun aPlaceAsADestinationHasItsNameItsDotAndNoLine() {
+        val named = routeTo(lookout)
+        assertEquals("Lookout", named.name)
+        assertEquals(lookout.point, named.toPlace)
+        assertEquals(listOf(lookout.point), named.places)
+        assertTrue(named.line.isEmpty())
+        assertEquals("48.85837, 2.29448", routeTo(unnamed).name)
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())

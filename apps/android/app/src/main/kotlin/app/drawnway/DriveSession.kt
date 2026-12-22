@@ -229,10 +229,12 @@ internal class DriveSession(
             _state.update { it.copy(problem = Problem.Other) }
             return
         }
+        val toPlace = _state.value.route?.toPlace
+        // A place with no road known to it has no line a demo could drive.
         val demoLine =
             _state.value.route
                 ?.line
-                ?.takeIf { demoNext }
+                ?.takeIf { demoNext && toPlace == null }
         demoNext = false
         val listening =
             if (demoLine != null) {
@@ -283,7 +285,7 @@ internal class DriveSession(
                 ?.takeIf { demoLine == null }
                 ?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
         val now = clock()
-        onCore { startTrip(now) }
+        onCore { if (toPlace != null) startTripTo(toPlace, now) else startTrip(now) }
     }
 
     fun stop() {

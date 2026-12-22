@@ -96,6 +96,11 @@ data class LoadedRoute(
     val places: List<Point> = emptyList(),
     /** Its entry in the library. Null for a route that could not be kept. */
     val id: String? = null,
+    /**
+     * A place to head straight for, with no line to follow: no road is known to it. The trip
+     * then shows how far the place is and in which direction.
+     */
+    val toPlace: Point? = null,
 )
 
 /**

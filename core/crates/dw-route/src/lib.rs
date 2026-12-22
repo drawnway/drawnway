@@ -12,6 +12,7 @@ mod infer;
 mod itn;
 mod kml;
 mod model;
+mod provider;
 mod tcx;
 mod xml;
 
@@ -23,3 +24,4 @@ pub use model::{
     Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable, SpeedLimit,
     SpeedLimitSource, StreetName,
 };
+pub use provider::{FoundPlace, found_places};

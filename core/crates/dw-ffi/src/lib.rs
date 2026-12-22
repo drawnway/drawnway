@@ -16,7 +16,10 @@ use dw_geo::{
     parse_place,
 };
 use dw_nav::RouteKind;
-use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
+use dw_route::{
+    DrawnFile, Route, RouteError, SegmentTable, file_extension, found_places as read_found_places,
+    infer_maneuvers,
+};
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
 
@@ -199,6 +202,46 @@ pub fn route_file_extension(bytes: &[u8]) -> String {
 #[uniffi::export]
 pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
     Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
+}
+
+/// The answer of the route service, written as a GPX file named `name`: a road route is kept
+/// and followed like any other route, also with no network later.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the answer holds no route.
+#[uniffi::export]
+pub fn road_route_as_gpx(answer: &[u8], name: &str) -> Result<Vec<u8>, CoreError> {
+    Ok(DrawnFile::from_road_route(answer, Some(name))?
+        .to_gpx()
+        .into_bytes())
+}
+
+/// A place a search found, to pick from a list.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FoundPlace {
+    pub name: String,
+    /// Where it is, from the street outwards. Can be empty.
+    pub detail: String,
+    pub point: Point,
+}
+
+/// The places in the answer of the place search, in the order the service ranked them.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the answer is not a list of places.
+#[uniffi::export]
+pub fn found_places(answer: &[u8]) -> Result<Vec<FoundPlace>, CoreError> {
+    Ok(read_found_places(answer)?
+        .into_iter()
+        .map(|place| FoundPlace {
+            name: place.name,
+            detail: place.detail,
+            point: Point {
+                lat: place.position.lat(),
+                lng: place.position.lng(),
+            },
+        })
+        .collect())
 }
 
 /// Rounds a distance for the screen. It needs no core, so a list can call it for every row.

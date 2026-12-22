@@ -637,3 +637,30 @@ fn a_position_waiting_to_be_believed_still_updates_the_speed_shown() {
     );
     assert!(cursor.speed.get() < before, "{:?}", cursor.speed);
 }
+
+#[test]
+fn a_break_in_the_trip_forgets_what_was_half_decided_before_it() {
+    let line = Polyline::new(vec![
+        LatLng::new(0.0, 0.0).unwrap(),
+        LatLng::new(0.0, 0.01).unwrap(),
+    ])
+    .unwrap();
+    let route = route(line, &[]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    trip.reversing_since_ms = Some(1_000);
+    trip.wrong_way_reported = true;
+    trip.deviation = Deviation::Leaving { fixes: 1 };
+    trip.shown_speed_mps = Some(20.0);
+    trip.forget_last_fix();
+    // One fix after the break must not finish a count started before it.
+    assert_eq!(trip.reversing_since_ms, None);
+    assert!(!trip.wrong_way_reported);
+    assert!(trip.pending_jump.is_none());
+    assert_eq!(trip.deviation, Deviation::OnRoute);
+    assert_eq!(trip.shown_speed_mps, None);
+
+    // Being off the route is a fact, not a count: it stays.
+    trip.deviation = Deviation::OffRoute;
+    trip.forget_last_fix();
+    assert_eq!(trip.deviation, Deviation::OffRoute);
+}

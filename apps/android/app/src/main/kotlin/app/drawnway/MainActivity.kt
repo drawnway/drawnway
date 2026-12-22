@@ -198,13 +198,19 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         DrawnwayTheme(dark = dark) {
-            HandedOverFile(session, state.phase)
+            HandedOverFile(session, state.phase, state.route != null)
             val picker =
                 rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) session.open(RouteSource.Picked(uri))
                 }
             val startNavigation = navigationStartAction(service)
-            val resume = resumeAction(session, state, startNavigation)
+            // A demo asked for and then given up (a permission refused, a dialog closed) must not
+            // turn the next real start into one.
+            val startTrip = {
+                session.demoNext = false
+                startNavigation()
+            }
+            val resume = resumeAction(session, state, startTrip)
             val menu = menuActions(session)
             val library = remember(session, resume) { libraryActions(session, resume) }
             DrivingWindow(state.phase == Phase.Driving, state.preferences.overLockScreen)
@@ -220,7 +226,7 @@ class MainActivity : ComponentActivity() {
                 onOpenRoute = { picker.launch(arrayOf("*/*")) },
                 library = library,
                 menu = menu,
-                onStart = startNavigation,
+                onStart = startTrip,
                 onDemo = {
                     session.demoNext = true
                     startNavigation()
@@ -235,11 +241,13 @@ class MainActivity : ComponentActivity() {
     private fun HandedOverFile(
         session: DriveSession,
         phase: Phase,
+        hasRoute: Boolean,
     ) {
         val free = phase != Phase.Loading && phase != Phase.Driving
         // Another app can send a file at any time. It never takes the place of a route the
         // driver has open without being asked.
-        val asks = phase == Phase.Ready
+        // That also holds after arriving, where the route and the trip's totals still show.
+        val asks = free && hasRoute
         val uri = handedOver
         // The file waits until the session takes it: a load that started meanwhile refuses it.
         val take = { if (uri != null && session.open(RouteSource.Picked(uri))) handedOver = null }

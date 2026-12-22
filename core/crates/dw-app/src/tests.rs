@@ -637,6 +637,16 @@ fn the_next_turn_is_said_again_with_the_distance_left_now() {
     assert_eq!(drive.spoken.len(), before + 1);
     let said = drive.spoken.last().unwrap();
     assert!(said.contains("turn"), "{said}");
+    // Far from the turn, the sentence names the distance left now.
+    assert!(said.chars().any(|c| c.is_ascii_digit()), "{said}");
+
+    // With no signal the place is an old one, and so would the distance be.
+    drive.send(Input::Tick, now_ms + 60_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+    drive.send(Input::RepeatPrompt, now_ms + 60_000);
+    assert_eq!(drive.spoken.len(), before + 1);
+    let now_ms = drive.along(route.line(), 1_100.0, 1_150.0, now_ms + 61_000);
+    let before = drive.spoken.len() - 1;
 
     // Paused, there is nothing to repeat.
     drive.send(Input::PauseTrip, now_ms);
@@ -682,8 +692,10 @@ fn off_the_route_the_view_says_how_far_the_line_is_and_the_trip_sums_up_its_spee
 
     drive.send(Input::StopTrip, now_ms + 9_000);
     let summary = drive.model.summary().unwrap();
-    assert!(summary.top_speed.get() >= summary.average_speed.get());
-    assert!(summary.average_speed.get() > 0.0);
+    // The whole drive was at 36 km/h.
+    let top = summary.top_speed.get();
+    assert!((35.0..37.0).contains(&top), "{top}");
+    assert!(summary.average_speed.get() > 0.0 && summary.average_speed.get() <= top);
 }
 
 #[test]
@@ -737,6 +749,45 @@ fn a_speed_from_before_the_signal_was_lost_is_not_mixed_into_the_one_after() {
     let view = drive.model.drive_view().unwrap();
     assert!(!view.speeding);
     assert!(view.speed.get() < 1.0, "{:?}", view.speed);
+}
+
+#[test]
+fn a_trip_continued_after_the_signal_was_lost_says_the_signal_is_back() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 200.0, 0);
+    drive.send(Input::Tick, now_ms + 60_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+    drive.send(Input::PauseTrip, now_ms + 61_000);
+    drive.events.clear();
+
+    // The screen heard the signal was lost, so it must hear the wait starts over.
+    drive.send(Input::ResumeTrip, now_ms + 62_000);
+    assert!(drive.events.contains(&Event::SignalBack));
+    assert!(drive.events.contains(&Event::TripResumed));
+}
+
+#[test]
+fn a_paused_trip_warns_of_no_speed() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // The drive is at 36 km/h when it is paused.
+    let now_ms = drive.along(route.line(), 0.0, 200.0, 0);
+    drive.send(Input::PauseTrip, now_ms);
+    drive.send(Input::SetSpeedLimit(Some(20)), now_ms + 1_000);
+    drive.send(Input::SetSpeedTolerance(0), now_ms + 2_000);
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert!(!drive.model.drive_view().unwrap().speeding);
 }
 
 #[test]

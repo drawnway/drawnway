@@ -90,7 +90,10 @@ internal class RouteLoader(
         try {
             // Looked at, not loaded: the route the driver has open stays the one a trip starts on.
             // The name is the backup's also when it has none, which is a name the user removed.
-            val route = if (core() == null) null else withContext(dispatchers.core) { routeInfo(bytes.direct()).toLoaded(false) }
+            // Without the core there is no library to check with. The check itself needs none of
+            // the core's state, so it leaves the core's thread to a trip that may be running.
+            val ready = withContext(dispatchers.core) { core() != null }
+            val route = if (ready) withContext(dispatchers.compute) { routeInfo(bytes.direct()).toLoaded(false) } else null
             route != null && shelf.keep(bytes, route.copy(name = name)) != null
         } catch (e: CoreException) {
             Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")

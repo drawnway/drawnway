@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 private const val TAG = "Backups"
 
@@ -21,6 +23,8 @@ private const val TAG = "Backups"
  */
 internal class Backups(
     private val resolver: ContentResolver,
+    /** Where the copy of a backup being restored is kept meanwhile. */
+    private val scratch: File,
     private val scope: CoroutineScope,
     private val dispatchers: DriveDispatchers,
     private val state: MutableStateFlow<UiState>,
@@ -82,31 +86,61 @@ internal class Backups(
     }
 
     private suspend fun read(uri: Uri): Note {
-        val stream = resolver.openInputStream(uri) ?: throw IOException("no stream")
-        // Read to its end before anything changes: a file that turns out damaged, too large or
-        // from a newer version restores nothing, instead of half of what it holds.
-        val items =
-            BackupReader(stream).use { backup ->
-                buildList {
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        add(backup.next() ?: break)
-                    }
-                }
+        // Copied first, so the file is read twice as the same file, and never held in memory.
+        val copy = File.createTempFile("restore", ".zip", scratch)
+        try {
+            (resolver.openInputStream(uri) ?: throw IOException("no stream")).use { it.copyCapped(copy) }
+            // Read to its end before anything changes: a file that turns out damaged, too large or
+            // from a newer version restores nothing, instead of half of what it holds.
+            val found = each(copy) {}
+            var kept = 0
+            each(copy) { if (restore(it)) kept += 1 }
+            return when (kept) {
+                0 -> throw IOException("nothing was restored")
+                found -> Note.BackupRestored
+                else -> Note.BackupRestoredPartly
             }
-        val kept = items.count { restore(it) }
-        return when (kept) {
-            0 -> throw IOException("nothing was restored")
-            items.size -> Note.BackupRestored
-            else -> Note.BackupRestoredPartly
+        } finally {
+            if (!copy.delete()) Log.w(TAG, "The copy of a backup was left in the cache")
         }
     }
+
+    /** Hands over each item of the backup in turn, one in memory at a time, and counts them. */
+    private suspend inline fun each(
+        backup: File,
+        use: (BackupItem) -> Unit,
+    ): Int =
+        BackupReader(backup.inputStream().buffered()).use { reader ->
+            var count = 0
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                use(reader.next() ?: break)
+                count += 1
+            }
+            count
+        }
 
     private suspend fun restore(item: BackupItem): Boolean {
         currentCoroutineContext().ensureActive()
         return when (item) {
             is BackupItem.Settings -> withContext(dispatchers.main) { apply(preferencesOf(item.values)) }.let { true }
             is BackupItem.Route -> loader.restore(item.bytes, item.name)
+        }
+    }
+}
+
+/** Copies a stream to [target]. A backup is never larger packed than the size it may unpack to. */
+@Throws(IOException::class)
+private fun InputStream.copyCapped(target: File) {
+    target.outputStream().use { output ->
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var copied = 0L
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            copied += read
+            if (copied > BACKUP_MAX_BYTES) throw IOException("the backup is too large")
+            output.write(buffer, 0, read)
         }
     }
 }

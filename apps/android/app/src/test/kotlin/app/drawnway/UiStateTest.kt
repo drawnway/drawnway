@@ -158,7 +158,7 @@ class UiStateTest {
     }
 
     @Test
-    fun onlyTheRouteOfTheTripTakenUpStartsByItself() {
+    fun theKeyOfATripMatchesOnlyItsRouteAndDirection() {
         val marker = TripMarker("a1", reversed = true, startedAtMillis = 0)
         assertEquals(marker.resumeKey(), route.copy(id = "a1", reversed = true).resumeKey())
         // The same route the other way, another route, and a file that is not in the library.

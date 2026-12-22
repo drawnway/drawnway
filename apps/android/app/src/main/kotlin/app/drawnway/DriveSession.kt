@@ -63,6 +63,8 @@ class DriveDispatchers(
     val io: CoroutineDispatcher = Dispatchers.IO,
     val main: CoroutineDispatcher = Dispatchers.Main,
     val core: CoroutineDispatcher = Executors.newSingleThreadExecutor { Thread(it, "dw-core") }.asCoroutineDispatcher(),
+    /** For work that only computes, such as checking a file, so it does not hold the core's thread. */
+    val compute: CoroutineDispatcher = Dispatchers.Default,
 )
 
 /**
@@ -126,7 +128,7 @@ internal class DriveSession(
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
 
-    val backups = Backups(application.contentResolver, scope, dispatchers, _state, shelf, loader, ::restore)
+    val backups = Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore)
     private val speaker =
         Speaker(
             application,
@@ -282,18 +284,23 @@ internal class DriveSession(
         forgetTrip()
         val now = clock()
         onCore {
-            if (driving) tripTotals()?.let { history.record(it, cut) }
-            stopTrip(now)
+            stopTrip(now).also { update ->
+                // The core sums the trip up when it ends, so the totals are read after the stop,
+                // and only when this stop ended it: one that arrived is in the history already.
+                if (driving && CoreEvent.TRIP_STOPPED in update.events) tripTotals()?.let { history.record(it, cut) }
+            }
         }
     }
 
     /** Guidance goes quiet and the trip stays, for a stop or a detour the driver chose. */
     fun pause() {
+        demo.pause(true)
         val now = clock()
         onCore { pauseTrip(now) }
     }
 
     fun resume() {
+        demo.pause(false)
         val now = clock()
         onCore { resumeTrip(now) }
     }
@@ -428,8 +435,12 @@ internal class DriveSession(
         val totals = if (arrived) core?.tripTotals() else null
         totals?.takeUnless { _state.value.demo }?.let { history.record(it, _state.value.route?.name) }
         synchronized(tripLock) {
-            val next = _state.updateAndGet { it.afterUpdate(update, totals) }
-            _drive.value = if (next.phase == Phase.Driving) update.drive else null
+            // Asked again under the lock: the trip may have ended, and the next one started,
+            // while this coroutine waited for the main thread above.
+            if (trip == tripNumber.get()) {
+                val next = _state.updateAndGet { it.afterUpdate(update, totals) }
+                _drive.value = if (next.phase == Phase.Driving) update.drive else null
+            }
         }
     }
 

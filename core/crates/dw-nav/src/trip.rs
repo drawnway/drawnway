@@ -190,6 +190,13 @@ impl Trip {
         self.last_fix = None;
         // The speed after the break is read anew, not smoothed with the one before it.
         self.shown_speed_mps = None;
+        // Counts started before the break are not finished by one fix after it.
+        self.pending_jump = None;
+        self.reversing_since_ms = None;
+        self.wrong_way_reported = false;
+        if matches!(self.deviation, Deviation::Leaving { .. }) {
+            self.deviation = Deviation::OnRoute;
+        }
         self.rejected_in_a_row = 0;
     }
 

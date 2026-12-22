@@ -1,6 +1,10 @@
 package app.drawnway.nav
 
+import app.drawnway.core.LocationFix
 import app.drawnway.core.Point
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,4 +53,25 @@ class DemoDriveTest {
         assertEquals(90.0, positions.first().bearingDeg, 0.01)
         assertTrue(positions.size in 5..7)
     }
+
+    @Test
+    fun aPausedDemoWaitsWhereItIsAndGoesOnFromThere() =
+        runTest {
+            val fixes = mutableListOf<LocationFix>()
+            val demo = DemoDrive(backgroundScope, StandardTestDispatcher(testScheduler)) { 0u }
+            assertTrue(demo.start(corner) { fixes += it })
+            delay(2_500)
+            assertEquals(3, fixes.size)
+
+            demo.pause(true)
+            delay(60_000)
+            assertEquals(3, fixes.size)
+
+            demo.pause(false)
+            delay(1_000)
+            // The next place along the line, not one a minute further on.
+            assertEquals(4, fixes.size)
+            assertEquals(3 * 16.7 / 111_320.0, fixes.last().lng, 1e-6)
+            demo.stop()
+        }
 }

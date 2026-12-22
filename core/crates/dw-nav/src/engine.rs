@@ -156,6 +156,9 @@ impl NavEngine {
             .config
             .off_route_thresholds(trip.kind, fix.accuracy.get());
         let lateral = seen.lateral.get();
+        // Kept from what was seen, also while a jump is pending: the distance shown off the
+        // route is the one the route was left by.
+        trip.lateral_m = lateral;
         trip.deviation = match trip.deviation {
             Deviation::OnRoute | Deviation::Leaving { .. } if lateral <= leave_at => {
                 Deviation::OnRoute
@@ -197,7 +200,6 @@ impl NavEngine {
         events: &mut Vec<NavEvent>,
     ) {
         let along = projection.along.get();
-        trip.lateral_m = projection.lateral.get();
         let moved = trip.cursor.map_or(0.0, |cursor| along - cursor.along.get());
         let on_route = trip.deviation != Deviation::OffRoute;
 
@@ -210,8 +212,13 @@ impl NavEngine {
             self.announce(trip, along, next_maneuver, speed_mps, events);
         }
 
+        // The first reading after a break is not smoothed, and one bad reading there must not
+        // become the top speed of the trip.
+        let smoothed = trip.shown_speed_mps.is_some();
         let shown_speed = self.show_speed(trip, speed_mps);
-        trip.top_speed_mps = trip.top_speed_mps.max(shown_speed);
+        if smoothed {
+            trip.top_speed_mps = trip.top_speed_mps.max(shown_speed);
+        }
         trip.started_ms.get_or_insert(fix.time_ms);
         trip.latest_ms = Some(fix.time_ms);
         match trip.furthest_along {

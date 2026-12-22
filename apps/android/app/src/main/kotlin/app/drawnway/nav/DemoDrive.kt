@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -34,6 +36,7 @@ internal class DemoDrive(
     private val clock: () -> ULong,
 ) {
     private var running: Job? = null
+    private val paused = MutableStateFlow(false)
 
     /** Starts along [line]. False when the line is too short to drive. */
     fun start(
@@ -42,9 +45,12 @@ internal class DemoDrive(
     ): Boolean {
         stop()
         if (line.size < 2) return false
+        paused.value = false
         running =
             scope.launch(dispatcher) {
                 for (position in demoPositions(line, DEMO_SPEED_MPS * DEMO_INTERVAL_MS / MILLIS_PER_SECOND)) {
+                    // A paused trip takes no position, so the drive waits where it is.
+                    paused.first { !it }
                     onFix(
                         LocationFix(
                             lat = position.point.lat,
@@ -59,6 +65,11 @@ internal class DemoDrive(
                 }
             }
         return true
+    }
+
+    /** Holds the drive where it is, or lets it go on. */
+    fun pause(on: Boolean) {
+        paused.value = on
     }
 
     fun stop() {

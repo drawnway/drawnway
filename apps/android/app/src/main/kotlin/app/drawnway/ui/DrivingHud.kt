@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import android.content.res.Resources
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,9 +66,20 @@ internal fun rememberDurationText(seconds: Double): String {
     }
 }
 
+/** The time of day a trip with [timeLeftSeconds] to go ends, as the device writes the time. */
+internal fun arrivalText(
+    resources: Resources,
+    twentyFourHours: Boolean,
+    timeLeftSeconds: Double,
+): String {
+    val locale = resources.configuration.locales[0]
+    val pattern = DateFormat.getBestDateTimePattern(locale, if (twentyFourHours) "Hm" else "hm")
+    return formatClock(arrivalMinute(System.currentTimeMillis(), timeLeftSeconds), ZoneId.systemDefault(), locale, pattern)
+}
+
 /** The time of day the trip ends, written again only when its minute changes. */
 @Composable
-internal fun rememberArrivalText(timeLeftSeconds: Double): String {
+private fun rememberArrivalText(timeLeftSeconds: Double): String {
     val context = LocalContext.current
     val locale = LocalResources.current.configuration.locales[0]
     val twentyFourHours = DateFormat.is24HourFormat(context)
@@ -131,7 +143,8 @@ internal fun DrivingPanel(
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
         )
     }
-    TripButtons(trip.paused, current?.timeLeftS, actions)
+    // Paused or with no signal, the time left is an old one: nobody is sent an arrival time from it.
+    TripButtons(trip.paused, current?.timeLeftS?.takeUnless { trip.paused || trip.signalLost }, actions)
 }
 
 /** What the panel needs to know of the trip besides the position. */

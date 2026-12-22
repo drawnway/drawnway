@@ -1,11 +1,14 @@
 package app.drawnway
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class TripLogTest {
     @get:Rule
@@ -63,5 +66,25 @@ class TripLogTest {
         log.add(trip(1))
         assertTrue(log.clear().isEmpty())
         assertTrue(TripLog(file).list().isEmpty())
+    }
+
+    @Test
+    fun clearingAlsoRemovesTheCopyAFailedWriteLeftBehind() {
+        val file = File(folder.root, "trips.tsv")
+        val left = File(folder.root, "trips.tsv.new").apply { writeText(listOf(1, 1250.5, 300.0, true, "Home").joinToString("\t")) }
+        val log = TripLog(file)
+        log.add(trip(1))
+        assertTrue(log.clear().isEmpty())
+        assertFalse(left.exists())
+    }
+
+    @Test
+    fun aHistoryThatCannotBeReadIsNotWrittenOver() {
+        // A folder where the file should be cannot be read as one.
+        val file = File(folder.root, "trips.tsv").apply { mkdir() }
+        val log = TripLog(file)
+        assertThrows(IOException::class.java) { log.add(trip(1)) }
+        assertTrue(file.isDirectory)
+        assertFalse(File(folder.root, "trips.tsv.new").exists())
     }
 }

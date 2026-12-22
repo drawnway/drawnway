@@ -931,6 +931,7 @@ mod tests {
         let resumed = core.resume_trip(2_000);
         assert_eq!(resumed.events, vec![CoreEvent::TripResumed]);
         assert!(!resumed.paused);
+        // No position yet, so there is no place to say an instruction from.
         assert_eq!(core.repeat_prompt(2_000).effects, vec![]);
     }
 

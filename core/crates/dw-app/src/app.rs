@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use dw_geo::Timestamp;
-use dw_nav::{Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
+use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
 use dw_route::Route;
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, maneuver_prompt,
@@ -12,10 +12,10 @@ use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
 use crate::view::{DriveView, TripSummary};
 
-/// With no position for this long during a trip, the driver is told the signal is gone.
 /// Closer than this, a repeated instruction names no distance: it is "now".
 const REPEAT_NOW_M: f64 = 40.0;
 
+/// With no position for this long during a trip, the driver is told the signal is gone.
 const SIGNAL_LIMIT_MS: u64 = 10_000;
 
 /// How far under the speed that starts a warning the speed must fall for it to stop. A speed
@@ -81,7 +81,8 @@ pub enum Event {
     SignalBack,
     /// The driver went over the speed limit in force.
     Speeding,
-    /// The speed is back at the limit or under it.
+    /// The speed is back under where the warning starts: the limit plus the margin the driver
+    /// chose, less a little so the warning does not flicker.
     SpeedOk,
 }
 
@@ -254,7 +255,12 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 // The vehicle may be anywhere by now: the next position is judged on its own,
                 // and the wait for it starts here.
                 trip.forget_last_fix();
-                model.signal_lost = false;
+                if model.signal_lost {
+                    // The wait for a position starts over, and whoever heard the signal was
+                    // lost hears that too.
+                    model.signal_lost = false;
+                    output.events.push(Event::SignalBack);
+                }
                 model.last_position_ms = now.mono_ms;
                 output.events.push(Event::TripResumed);
             }
@@ -365,11 +371,11 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
 /// Compares the speed shown with the limit in force and reports when the answer changes.
 /// Going over needs a margin, coming back does not, so the warning cannot flicker.
 fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
-    // Without a signal the speed held is an old one: nobody is warned from it.
+    // Without a signal, and in a pause, the speed held is an old one: nobody is warned from it.
     let speed = model
         .trip
         .as_ref()
-        .filter(|_| !model.signal_lost)
+        .filter(|_| !model.signal_lost && !model.paused)
         .and_then(Trip::cursor)
         .map(|cursor| cursor.speed.get());
     let speeding = match (speed, model.settings.speed_limit_kph) {
@@ -393,17 +399,18 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
     model.speeding = speeding;
 }
 
-/// What to say and what to tell the screen about one thing the engine reported.
-/// Says the next maneuver again. Nothing is said while paused, off the route or muted: the
-/// sentence would be wrong, or unwanted.
+/// Says the next maneuver again. Nothing is said while paused, off the route or muted, nor
+/// while the place is not known (no signal, or a position not believed yet): the sentence
+/// would be wrong, or unwanted.
 fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
     let settings = model.settings;
-    let Some(trip) = model.trip.as_ref().filter(|_| !model.paused) else {
+    let known = !model.paused && !model.signal_lost;
+    let Some(trip) = model.trip.as_ref().filter(|_| known) else {
         return;
     };
     let prompt = trip
         .cursor()
-        .filter(|_| trip.off_route_by().is_none())
+        .filter(|cursor| trip.off_route_by().is_none() && cursor.confidence == Confidence::High)
         .and_then(|cursor| trip.route().maneuvers().get(cursor.next_maneuver))
         .zip(trip.distance_to_next_maneuver())
         .and_then(|(maneuver, left)| {
@@ -431,6 +438,7 @@ fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
 }
 
+/// What to say and what to tell the screen about one thing the engine reported.
 fn react(trip: &Trip, event: NavEvent, settings: Settings) -> (Option<Prompt>, Option<Event>) {
     let verbosity = settings.verbosity;
     let status = |status, event| (status_prompt(status, verbosity), Some(event));

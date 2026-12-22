@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -72,8 +75,11 @@ private fun ShareArrival(
     timeLeftSeconds: Double,
     share: (String) -> Unit,
 ) {
-    val message = stringResource(R.string.arrival_message, rememberArrivalText(timeLeftSeconds))
-    FilledTonalIconButton(onClick = { share(message) }, modifier = Modifier.size(56.dp)) {
+    val resources = LocalResources.current
+    val twentyFourHours = DateFormat.is24HourFormat(LocalContext.current)
+    // Written when it is sent, from the time it is then: not once per position for a tap that may never come.
+    val send = { share(resources.getString(R.string.arrival_message, arrivalText(resources, twentyFourHours, timeLeftSeconds))) }
+    FilledTonalIconButton(onClick = send, modifier = Modifier.size(56.dp)) {
         Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.share_arrival))
     }
 }

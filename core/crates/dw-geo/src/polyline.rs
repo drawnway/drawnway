@@ -155,8 +155,10 @@ impl Polyline {
         )
     }
 
-    /// The points worth drawing: every point that is more than `tolerance` away from the line
-    /// through the points kept. The first and last points are always kept.
+    /// The points worth drawing: every point whose distance along the line, placed between the
+    /// points kept around it, would land more than `tolerance` away from it. That keeps more
+    /// points than closeness to the drawn line alone, where the pace along the line changes.
+    /// The first and last points are always kept.
     ///
     /// The work is bounded, so a line shaped to make this slow comes back less reduced and
     /// never late.

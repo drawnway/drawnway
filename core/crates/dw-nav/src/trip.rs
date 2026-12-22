@@ -91,6 +91,9 @@ pub struct Trip {
     pub(crate) furthest_along: Option<f64>,
     /// Buffers for the search around each fix, kept so that a fix allocates nothing.
     pub(crate) nearby: Nearby,
+    /// On a trip straight to a place: how far the place is from the last position, in
+    /// meters, and in which direction.
+    pub(crate) to_place: Option<(f64, Bearing)>,
 }
 
 impl Trip {
@@ -120,6 +123,7 @@ impl Trip {
             driven_m: 0.0,
             furthest_along: None,
             nearby: Nearby::default(),
+            to_place: None,
         }
     }
 
@@ -152,6 +156,10 @@ impl Trip {
     /// Distance left to the end of the route.
     #[must_use]
     pub fn remaining(&self) -> Meters {
+        // Straight to a place there is no line to measure along: it is as far as it is.
+        if let Some((left, _)) = self.to_place {
+            return Meters::new(left);
+        }
         let length = self.route.line().length();
         self.cursor.map_or(length, |cursor| {
             Meters::new((length.get() - cursor.along.get()).max(0.0))
@@ -169,6 +177,12 @@ impl Trip {
     }
 
     /// How far from the route line the driver is, while off it.
+    /// On a trip straight to a place, the direction the place is in from the last position.
+    #[must_use]
+    pub fn toward(&self) -> Option<Bearing> {
+        self.to_place.map(|(_, toward)| toward)
+    }
+
     #[must_use]
     pub fn off_route_by(&self) -> Option<Meters> {
         (self.deviation == Deviation::OffRoute).then(|| Meters::new(self.lateral_m))

@@ -3,7 +3,7 @@ use dw_route::ManeuverKind;
 
 use crate::matcher::{Expected, Match, match_fix};
 use crate::trip::{PendingJump, TimeLeft};
-use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, Stage, Trip};
+use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, RouteKind, Stage, Trip};
 
 /// Advances a trip one fix at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -49,6 +49,10 @@ impl NavEngine {
         trip.rejected_in_a_row = 0;
 
         let speed_mps = self.speed(trip, fix);
+        if trip.kind == RouteKind::Direct {
+            self.head_for(trip, fix, speed_mps, events);
+            return true;
+        }
         // With a position but no trusted last fix, the driver is expected where they were, so
         // a far position still has to be confirmed as a jump.
         let expected = trip.cursor.map(|cursor| {
@@ -88,6 +92,50 @@ impl NavEngine {
         };
         self.advance(trip, fix, projection, jumped, speed_mps, events);
         true
+    }
+
+    /// One fix of a trip straight to a place. There is no line to be on or off, so nothing is
+    /// matched and nothing is judged: the trip says how far the place is and which way, and
+    /// ends within reach of it.
+    fn head_for(&self, trip: &mut Trip, fix: &Fix, speed_mps: f64, events: &mut Vec<NavEvent>) {
+        let line = trip.route.line();
+        let Some(&place) = line.points().last() else {
+            return;
+        };
+        let length = line.length().get();
+        let left = fix.position.distance_to(place).get();
+        let toward = fix.position.bearing_to(place);
+        let moving = speed_mps >= self.config.min_heading_speed_mps;
+        // A receiver standing still drifts. Only a moving vehicle adds distance.
+        if moving && let Some(last) = trip.last_fix {
+            trip.driven_m += last.position.distance_to(fix.position).get();
+        }
+        trip.last_fix = Some(*fix);
+        let shown_speed = self.read_speed(trip, speed_mps);
+        trip.started_ms.get_or_insert(fix.time_ms);
+        trip.latest_ms = Some(fix.time_ms);
+        trip.to_place = Some((left, toward));
+        // Farther than at the start, the time left is for all of that distance.
+        self.estimate_time_left(trip, fix, length - left, speed_mps);
+        // The vehicle points the way it moves. Standing still it keeps the way it pointed,
+        // and before any move it faces the place.
+        let bearing = fix
+            .bearing
+            .filter(|_| moving)
+            .or_else(|| trip.cursor.map(|cursor| cursor.bearing))
+            .unwrap_or(toward);
+        trip.cursor = Some(Cursor {
+            along: Meters::new((length - left).clamp(0.0, length)),
+            snapped: fix.position,
+            bearing,
+            speed: Kph::from_meters_per_second(shown_speed),
+            next_maneuver: trip.route.maneuvers().len(),
+            confidence: Confidence::High,
+        });
+        if left <= self.config.arrival_m {
+            trip.arrived = true;
+            events.push(NavEvent::Arrived);
+        }
     }
 
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {

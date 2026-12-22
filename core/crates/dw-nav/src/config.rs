@@ -6,6 +6,10 @@ pub enum RouteKind {
     Drawn,
     /// A route calculated by a routing engine.
     Calculated,
+    /// A straight line to a place no road is known to reach. It is not a way to drive: the
+    /// driver finds the way, and the trip says how far the place is and in which direction.
+    /// Nobody is told they left such a line or follow it backwards.
+    Direct,
 }
 
 /// Every threshold of the engine, in one place. The defaults are starting values, to be tuned
@@ -117,6 +121,8 @@ impl NavConfig {
                 self.calculated_off_route_m.max(2.0 * accuracy_m),
                 self.calculated_back_on_route_m,
             ),
+            // No distance from a straight line is far enough to have left it.
+            RouteKind::Direct => (f64::INFINITY, f64::INFINITY),
         }
     }
 }

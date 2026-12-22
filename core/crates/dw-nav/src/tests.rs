@@ -733,3 +733,104 @@ fn a_trip_continued_announces_the_next_turn_anew_and_holds_no_believed_place() {
     trip.forget_last_fix();
     assert_eq!(trip.cursor().unwrap().confidence, Confidence::Low);
 }
+
+/// A place a kilometer east of where the driver is, with no road known to it, and the way the
+/// driver finds to it: north, east and back south.
+fn place_and_the_way_found() -> (Arc<Route>, Polyline) {
+    let straight = route(line(&[(1_000.0, 0.0)]), &[]);
+    let found = line(&[(0.0, 600.0), (1_000.0, 0.0), (0.0, -600.0)]);
+    (straight, found)
+}
+
+#[test]
+fn straight_to_a_place_nobody_is_told_they_left_a_line() {
+    let (straight, found) = place_and_the_way_found();
+    let length = found.length().get();
+    let drive = fixes(&found, 0.0, length, 0);
+
+    let mut direct = Trip::new(Arc::clone(&straight), RouteKind::Direct);
+    let events = run_all(&mut direct, &drive);
+    assert_eq!(events, vec![NavEvent::Arrived]);
+    assert!(direct.has_arrived());
+    assert_eq!(direct.deviation(), Deviation::OnRoute);
+    assert_eq!(direct.off_route_by(), None);
+
+    // The same drive on a line that was drawn to be followed is a drive off it.
+    let mut drawn = Trip::new(straight, RouteKind::Drawn);
+    let events = run_all(&mut drawn, &drive);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, NavEvent::OffRoute { .. }))
+    );
+}
+
+#[test]
+fn straight_to_a_place_the_distance_and_the_direction_are_those_of_the_place() {
+    let (straight, found) = place_and_the_way_found();
+    let place = *straight.line().points().last().unwrap();
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    assert_eq!(trip.toward(), None);
+
+    // At the start the place is a kilometer to the east.
+    run(&mut trip, &[fix_at(&found, 0.0, 0)]);
+    assert!((trip.remaining().get() - 1_000.0).abs() < 1.0);
+    assert!(trip.toward().unwrap().difference(Bearing::new(90.0)) < 0.5);
+
+    // Up north the place is farther than it was, and the trip says so.
+    let corner = fix_at(&found, 600.0, 60_000);
+    run(&mut trip, &[corner]);
+    let left = corner.position.distance_to(place).get();
+    assert!(left > 1_100.0);
+    assert!((trip.remaining().get() - left).abs() < 1e-6);
+    // The vehicle is drawn where the driver is, not on the straight line.
+    assert_eq!(trip.cursor().unwrap().snapped, corner.position);
+
+    // Right above the place, it is due south.
+    run(&mut trip, &[fix_at(&found, 1_600.0, 160_000)]);
+    assert!((trip.remaining().get() - 600.0).abs() < 1.0);
+    assert!(trip.toward().unwrap().difference(Bearing::new(180.0)) < 0.5);
+    assert!(!trip.has_arrived());
+}
+
+#[test]
+fn straight_to_a_place_the_trip_ends_within_reach_and_counts_what_was_driven() {
+    let (straight, found) = place_and_the_way_found();
+    let length = found.length().get();
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    let events = run_all(&mut trip, &fixes(&found, 0.0, length, 0));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| **event == NavEvent::Arrived)
+            .count(),
+        1
+    );
+    // It ends once the place is within reach, a little before the last fix of the drive.
+    assert!(trip.remaining().get() <= NavConfig::default().arrival_m);
+    let driven = trip.driven().get();
+    assert!(
+        (length - 2.0 * NavConfig::default().arrival_m..=length).contains(&driven),
+        "{driven} of {length}"
+    );
+    assert!(trip.time_left().is_some());
+}
+
+#[test]
+fn straight_to_a_place_a_driver_standing_still_keeps_the_way_they_pointed() {
+    let (straight, found) = place_and_the_way_found();
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    // Driving north: the vehicle points north, though the place is to the east.
+    run(&mut trip, &fixes(&found, 0.0, 100.0, 0));
+    let north = trip.cursor().unwrap().bearing;
+    assert!(north.difference(Bearing::new(0.0)) < 0.5);
+    let driven = trip.driven().get();
+
+    // Stopped, with a receiver that reports a heading of its own and wanders a little.
+    let mut stopped = fix_at(&found, 102.0, 20_000);
+    stopped.speed = Some(Kph::from_meters_per_second(0.0));
+    stopped.bearing = Some(Bearing::new(250.0));
+    run(&mut trip, &[stopped]);
+    assert_eq!(trip.cursor().unwrap().bearing, north);
+    assert!((trip.driven().get() - driven).abs() < 1e-9);
+}

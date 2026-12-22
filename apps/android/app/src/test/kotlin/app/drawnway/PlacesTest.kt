@@ -94,7 +94,9 @@ class PlacesTest {
         assertEquals("1, 2", handedText(null, StringBuilder("1, 2")))
         assertEquals(null, handedText(null, "   "))
         assertEquals(null, handedText(null, null))
-        assertEquals(MAX_PLACE_TEXT, handedText(null, "1".repeat(MAX_PLACE_TEXT * 2))?.length)
+        // A text too long is kept as one that reads as no place, never as its beginning.
+        assertEquals(UNREADABLE, handedText(null, "1".repeat(MAX_PLACE_TEXT * 2)))
+        assertEquals(MAX_PLACE_TEXT, handedText(null, "1".repeat(MAX_PLACE_TEXT))?.length)
     }
 
     @Test
@@ -115,6 +117,39 @@ class PlacesTest {
         // One more than fits: the caller sees it, and cuts from the end, where the new ones are.
         assertEquals(MAX_PLACES + 1, merged.size)
         assertEquals(saved + lookout, merged.take(MAX_PLACES))
+    }
+
+    @Test
+    fun aRestoreSaysWhetherAllSomeOrNoneOfThePlacesFit() {
+        assertEquals(Kept.All, keptOf(before = 10, merged = 12))
+        assertEquals(Kept.All, keptOf(before = MAX_PLACES, merged = MAX_PLACES))
+        // Two new ones and room for one: a part was put back, and it is said as a part.
+        assertEquals(Kept.Some, keptOf(before = MAX_PLACES - 1, merged = MAX_PLACES + 1))
+        assertEquals(Kept.None, keptOf(before = MAX_PLACES, merged = MAX_PLACES + 2))
+
+        assertEquals(Note.BackupRestored, restoreNote(listOf(Kept.All, Kept.All)))
+        assertEquals(Note.BackupRestoredPartly, restoreNote(listOf(Kept.Some)))
+        assertEquals(Note.BackupRestoredPartly, restoreNote(listOf(Kept.All, Kept.None)))
+        assertEquals(null, restoreNote(listOf(Kept.None, Kept.None)))
+        assertEquals(null, restoreNote(emptyList()))
+    }
+
+    @Test
+    fun aTextTooLongIsRefusedWholeAndNeverReadUpToACut() {
+        // The end of this text is past the limit. Cut, it would read as the place at its start.
+        val long = "1,2" + " ".repeat(MAX_PLACE_TEXT) + "3,4"
+        assertTrue(tooLongForAPlace(long))
+        assertEquals(UNREADABLE, handedText(viewed = null, shared = long))
+        // Spaces around a text are not part of it.
+        val padded = " ".repeat(MAX_PLACE_TEXT) + "1,2" + " ".repeat(MAX_PLACE_TEXT)
+        assertTrue(!tooLongForAPlace(padded))
+        assertEquals("1,2", handedText(viewed = null, shared = padded))
+    }
+
+    @Test
+    fun aNameWithALineEndOfAnyKindComesBackWhole() {
+        val odd = PlacePin(Point(1.0, 2.0), "A\rB\nC\tD", "id1")
+        assertEquals(listOf(odd.copy(name = "A B C D")), decodePlaces(encodePlaces(listOf(odd))))
     }
 
     @Test

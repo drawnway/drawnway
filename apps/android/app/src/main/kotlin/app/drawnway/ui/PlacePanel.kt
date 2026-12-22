@@ -155,9 +155,10 @@ private fun PlaceDialog(
                 OutlinedTextField(
                     value = text,
                     onValueChange = {
-                        // More than the core reads: a text too long is refused, never read up to a cut.
-                        text = it.take(MAX_PLACE_TEXT)
-                        refused = null
+                        // A text too long is not taken at all: cut, it could read as another place.
+                        val fits = it.length <= MAX_PLACE_TEXT
+                        if (fits) text = it
+                        refused = if (fits) null else PlaceReadException.NotCoordinates()
                     },
                     label = { Text(stringResource(R.string.place_hint)) },
                     isError = refused != null,

@@ -32,8 +32,8 @@ internal class Backups(
     private val loader: RouteLoader,
     /** Applies a restored profile. Called on the main thread. */
     private val apply: (Map<String, String>) -> Unit,
-    /** Adds restored places to the saved ones, and answers whether all of them fit. Called on the main thread. */
-    private val addPlaces: (List<PlacePin>) -> Boolean,
+    /** Adds restored places to the saved ones, and answers how many of them fit. Called on the main thread. */
+    private val addPlaces: (List<PlacePin>) -> Kept,
 ) {
     fun save(uri: Uri) = run { write(uri) }
 
@@ -96,13 +96,9 @@ internal class Backups(
             // Read to its end before anything changes: a file that turns out damaged, too large or
             // from a newer version restores nothing, instead of half of what it holds.
             val found = each(copy) {}
-            var kept = 0
-            each(copy) { if (restore(it)) kept += 1 }
-            return when (kept) {
-                0 -> throw IOException("nothing was restored")
-                found -> Note.BackupRestored
-                else -> Note.BackupRestoredPartly
-            }
+            val kept = ArrayList<Kept>(found)
+            each(copy) { kept += restore(it) }
+            return restoreNote(kept) ?: throw IOException("nothing was restored")
         } finally {
             if (!copy.delete()) Log.w(TAG, "The copy of a backup was left in the cache")
         }
@@ -123,12 +119,12 @@ internal class Backups(
             count
         }
 
-    private suspend fun restore(item: BackupItem): Boolean {
+    private suspend fun restore(item: BackupItem): Kept {
         currentCoroutineContext().ensureActive()
         return when (item) {
-            is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { true }
+            is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { Kept.All }
             is BackupItem.Places -> withContext(dispatchers.main) { addPlaces(item.places) }
-            is BackupItem.Route -> loader.restore(item.bytes, item.name)
+            is BackupItem.Route -> if (loader.restore(item.bytes, item.name)) Kept.All else Kept.None
         }
     }
 }
@@ -150,3 +146,14 @@ private suspend fun InputStream.copyCapped(target: File) {
         }
     }
 }
+
+/**
+ * What to say after a restore, from how much of each item of the backup was put back. Null
+ * when nothing was: a part of one item is something, and is said as a part.
+ */
+internal fun restoreNote(kept: List<Kept>): Note? =
+    when {
+        kept.all { it == Kept.None } -> null
+        kept.all { it == Kept.All } -> Note.BackupRestored
+        else -> Note.BackupRestoredPartly
+    }

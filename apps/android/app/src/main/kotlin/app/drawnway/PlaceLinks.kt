@@ -34,11 +34,25 @@ internal fun placeTextOf(intent: Intent?): String? {
     )
 }
 
-/** Of what an intent brought, the text to read as a place: whole characters only, and not without end. */
+/** Of what an intent brought, the text to read as a place: whole characters only, and never a cut one. */
 internal fun handedText(
     viewed: String?,
     shared: CharSequence?,
-): String? = (viewed ?: shared)?.let { wholeText(it, MAX_PLACE_TEXT) }?.ifBlank { null }
+): String? =
+    (viewed ?: shared)
+        ?.trim()
+        // What is kept of a text too long names no place, so it is refused when it is read.
+        ?.let { if (tooLongForAPlace(it)) UNREADABLE else wholeText(it, MAX_PLACE_TEXT) }
+        ?.ifBlank { null }
+
+/**
+ * Whether a text is longer than is ever read as a place. Such a text is refused whole and
+ * never cut: the beginning of it could read as a place the text never named.
+ */
+internal fun tooLongForAPlace(text: CharSequence): Boolean = text.trim().length > MAX_PLACE_TEXT
+
+/** Stands for a text too long to keep: it reads as no place. */
+internal const val UNREADABLE = "?"
 
 /**
  * A text from outside as the core can take it: no longer than `max`, and with no half of a
@@ -90,7 +104,7 @@ internal fun HandedOverPlace(
             // Then the place is kept, and this runs again when that is over.
             phase == Phase.Idle -> {
                 if (places.free()) {
-                    if (places.show(text) != null) places.unread()
+                    if (places.show(text, typed = false) != null) places.unread()
                     onTaken()
                 }
             }

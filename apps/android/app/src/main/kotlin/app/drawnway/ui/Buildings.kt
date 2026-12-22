@@ -2,11 +2,12 @@ package app.drawnway.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import app.drawnway.core.DriveState
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.layers.FillExtrusionLayer
@@ -58,17 +59,14 @@ internal fun Buildings(
     wanted: Boolean,
     saving: Boolean,
 ) {
-    // Kept across a new style, as the one for the night: buildings hidden at speed stay
-    // hidden until the speed says otherwise. Not state: nothing is drawn from it.
-    val were = remember { booleanArrayOf(true) }
-    LaunchedEffect(style, wanted, saving) {
-        val loaded = style ?: return@LaunchedEffect
-        drive
-            .map { fix ->
-                buildingsRaised(were[0], wanted, saving, fix?.speedKph).also { were[0] = it }
-            }.distinctUntilChanged()
-            .collect { raised -> raise(loaded, raised) }
+    // The speed is followed whether or not there is a style to draw on: while a new one loads,
+    // as the one for the night, a speed that crosses a mark must not be missed, or buildings
+    // hidden at speed would come back too early. It changes at two speeds, not at every fix.
+    var raised by remember { mutableStateOf(buildingsRaised(true, wanted, saving, drive.value?.speedKph)) }
+    LaunchedEffect(drive, wanted, saving) {
+        drive.collect { fix -> raised = buildingsRaised(raised, wanted, saving, fix?.speedKph) }
     }
+    LaunchedEffect(style, raised) { style?.let { raise(it, raised) } }
 }
 
 private fun raise(

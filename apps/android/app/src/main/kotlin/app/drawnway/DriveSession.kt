@@ -483,7 +483,7 @@ internal class DriveSession(
         val totals = if (arrived) core?.tripTotals() else null
         totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
-            parked.arrived(driven.demo, update.drive, _drive.value)
+            parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position)
             preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
                 // A trip started meanwhile has its own positions coming: they are not stopped.

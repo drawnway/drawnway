@@ -112,6 +112,7 @@
         <item quantity="other">%d giros</item>
     </plurals>
     <string name="signal_lost">Sin señal de GPS. La navegación vuelve cuando regrese la señal.</string>
+    <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h %2$02d min</string>
     <string name="arrival_at">Llegada a las %1$s</string>

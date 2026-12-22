@@ -114,6 +114,7 @@
         <item quantity="other">%d turns</item>
     </plurals>
     <string name="signal_lost">No GPS signal. Guidance resumes when it is back.</string>
+    <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h %2$02d min</string>
     <string name="arrival_at">Arrival at %1$s</string>

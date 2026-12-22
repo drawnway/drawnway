@@ -14,6 +14,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 private const val TAG = "TripLog"
 private const val MAX_TRIPS = 200
@@ -134,16 +135,45 @@ internal fun tripsCsv(
     }
 
 /** Where the exported history is written, under the folder other apps are handed files from. */
-internal const val SHARED_TRIPS = "shared/trips/drawnway-trips.csv"
+internal const val SHARED_TRIPS_NAME = "drawnway-trips.csv"
 
-/** Writes a text to a file handed to another app, replacing the last one. Null when it cannot be written. */
+/**
+ * The file one export of the history is written to, in a folder of its own beside the shared
+ * copies of routes. The app it is handed to keeps its leave to read that file: with a file
+ * per export it reads what the driver sent it and never a later history sent to someone else.
+ * The folders are cleared with the other shared copies, by their age.
+ */
+internal fun sharedTripsFile(
+    cache: File,
+    id: String = UUID.randomUUID().toString(),
+): File = File(cache, "shared/trips-$id/$SHARED_TRIPS_NAME")
+
+/**
+ * Writes a text to a file in a folder made for it. It fails when the folder is there already:
+ * a copy handed to another app is never written over.
+ */
+@Throws(IOException::class)
+internal fun writeNew(
+    file: File,
+    text: String,
+) {
+    if (file.parentFile?.mkdirs() != true) throw IOException("could not make the folder of the shared copy")
+    try {
+        file.writeText(text)
+    } catch (e: IOException) {
+        // Half a file is worse than none: whoever is handed it would take it for the history.
+        file.delete()
+        throw e
+    }
+}
+
+/** Writes a text to a new file to hand to another app. Null when it cannot be written. */
 internal fun writeShared(
     file: File,
     text: String,
 ): File? =
     try {
-        file.parentFile?.mkdirs()
-        file.writeText(text)
+        writeNew(file, text)
         file
     } catch (e: IOException) {
         Log.w(TAG, "The file to share could not be written (${e.javaClass.simpleName})")
@@ -182,13 +212,13 @@ internal class TripHistory(
     fun clear() = change { clear() }
 
     /**
-     * The history as a file under [cache] to hand to another app, written where the history
+     * The history as a new file under [cache] to hand to another app, written where the history
      * itself is read and written. Null when it cannot be written.
      */
     suspend fun sharedCopy(
         cache: File,
         zone: ZoneId,
-    ): File? = withContext(inOrder) { writeShared(File(cache, SHARED_TRIPS), tripsCsv(state.value.trips, zone)) }
+    ): File? = withContext(inOrder) { writeShared(sharedTripsFile(cache), tripsCsv(state.value.trips, zone)) }
 
     private fun change(work: TripLog.() -> List<TripEntry>) {
         scope.launch(inOrder) {

@@ -176,5 +176,19 @@ class UiStateTest {
         assertTrue(due.afterUpdate(update()).breakDue)
         assertFalse(due.afterUpdate(update().copy(paused = true)).breakDue)
         assertFalse(due.afterUpdate(update(CoreEvent.ARRIVED)).breakDue)
+        // A stop long enough with the trip left on was the break, and the core says so.
+        assertFalse(due.afterUpdate(update(CoreEvent.BREAK_TAKEN)).breakDue)
+    }
+
+    @Test
+    fun aBreakThatFallsDueAsTheSignalComesBackIsNotLost() {
+        val blind = UiState(phase = Phase.Driving, route = route, signalLost = true)
+        val both = blind.afterUpdate(update(CoreEvent.SIGNAL_BACK, CoreEvent.BREAK_SUGGESTED))
+        assertFalse(both.signalLost)
+        assertTrue(both.breakDue)
+        // An arrival in the same answer still ends the trip with neither note.
+        val arrived = blind.afterUpdate(update(CoreEvent.SIGNAL_BACK, CoreEvent.BREAK_SUGGESTED, CoreEvent.ARRIVED))
+        assertEquals(Phase.Arrived, arrived.phase)
+        assertFalse(arrived.breakDue)
     }
 }

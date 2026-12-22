@@ -195,12 +195,28 @@ internal fun UiState.afterUpdate(
     totals: TripTotals? = null,
 ): UiState {
     if (phase != Phase.Driving) return this
+    val events = update.events
+    // One answer can say two things, as a break that fell due while the signal was away: each
+    // is read on its own, and only an arrival overrides them all.
+    val lost =
+        when {
+            CoreEvent.SIGNAL_LOST in events -> true
+            CoreEvent.SIGNAL_BACK in events -> false
+            else -> signalLost
+        }
+    val due =
+        when {
+            CoreEvent.BREAK_SUGGESTED in events -> true
+
+            // The vehicle stood long enough with the trip left on: that was the break.
+            CoreEvent.BREAK_TAKEN in events -> false
+
+            else -> breakDue
+        }
     val next =
         when {
-            CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived, signalLost = false, breakDue = false, totals = totals)
-            CoreEvent.SIGNAL_LOST in update.events -> copy(signalLost = true)
-            CoreEvent.SIGNAL_BACK in update.events -> copy(signalLost = false)
-            CoreEvent.BREAK_SUGGESTED in update.events -> copy(breakDue = true)
+            CoreEvent.ARRIVED in events -> copy(phase = Phase.Arrived, signalLost = false, breakDue = false, totals = totals)
+            lost != signalLost || due != breakDue -> copy(signalLost = lost, breakDue = due)
             else -> this
         }
     val paused = update.paused && next.phase == Phase.Driving

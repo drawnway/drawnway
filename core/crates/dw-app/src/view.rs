@@ -147,6 +147,9 @@ pub struct TripSummary {
     /// Driven over the speed the driver chose to be warned at. Zero with no such speed.
     pub over_limit: Seconds,
     pub arrived: bool,
+    /// Where the vehicle was when the trip arrived: the position that was taken for the
+    /// arrival, not the end of the line. Absent for a trip that was stopped.
+    pub arrived_at: Option<LatLng>,
 }
 
 impl TripSummary {
@@ -158,9 +161,12 @@ impl TripSummary {
         top_speed: Kph::ZERO,
         over_limit: Seconds::ZERO,
         arrived: false,
+        arrived_at: None,
     };
 
-    pub(crate) fn of(trip: &Trip, arrived: bool, over_limit: Seconds) -> Self {
+    /// Sums up a trip that ended: with the position of its arrival, or with none when the
+    /// driver stopped it.
+    pub(crate) fn of(trip: &Trip, arrived_at: Option<LatLng>, over_limit: Seconds) -> Self {
         let (distance, duration) = (trip.driven(), trip.elapsed());
         let average_mps = if duration.get() > 0.0 {
             distance.get() / duration.get()
@@ -173,7 +179,8 @@ impl TripSummary {
             average_speed: Kph::from_meters_per_second(average_mps),
             top_speed: trip.top_speed(),
             over_limit,
-            arrived,
+            arrived: arrived_at.is_some(),
+            arrived_at,
         }
     }
 }

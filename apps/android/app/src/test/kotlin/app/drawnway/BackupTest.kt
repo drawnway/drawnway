@@ -106,6 +106,9 @@ class BackupTest {
         // The same place saved before under another id is found by where it is and its name.
         val same = well.copy(id = "z9")
         assertEquals(mapOf(PlaceMark.Home to "z9", PlaceMark.Work to "b2"), restoredMarks(emptyMap(), listOf(same, farm), item))
+        // Another place saved here under the id of a marked one is not that place: no mark for it.
+        val clash = PlacePin(Point(9.0, 9.0), "Garage", well.id)
+        assertEquals(mapOf(PlaceMark.Work to "b2"), restoredMarks(emptyMap(), listOf(clash, farm), item))
         // A marked place that did not fit is no mark.
         assertEquals(mapOf(PlaceMark.Work to "b2"), restoredMarks(emptyMap(), listOf(farm), item))
     }

@@ -93,6 +93,20 @@ class VoicePackStoreTest {
     }
 
     @Test
+    fun aPackWithoutTheSecondInstructionStillHasTheFirst() {
+        val zip = zipOf(MANIFEST_NAME to MANIFEST, "action-left.wav" to WAVE)
+        val pack = (import(zip) as ImportResult.Imported).pack
+
+        val part = pack.recordedFor(listOf("action-left", "announce-then-between", "action-right"))
+
+        assertEquals(listOf("action-left.wav"), part?.files?.map { it.name })
+        assertEquals(false, part?.whole)
+        assertEquals(true, pack.recordedFor(listOf("action-left"))?.whole)
+        assertNull(pack.recordedFor(listOf("action-right", "announce-then-between", "action-left")))
+        assertNull(pack.recordedFor(listOf("action-right")))
+    }
+
+    @Test
     fun theSampleIsAWholeSentenceOrAFewClips() {
         val zip = zipOf(MANIFEST_NAME to MANIFEST, "meters-300.wav" to WAVE, "action-left.wav" to WAVE)
         val pack = (import(zip) as ImportResult.Imported).pack

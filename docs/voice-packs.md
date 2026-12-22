@@ -6,7 +6,8 @@ in place of the speech engine of the device. A pack holds data only, never code.
 A sentence is said with clips only when the pack has every clip of it. If one is missing, or
 the sentence names a street or a number with no clip, the speech engine says the whole
 sentence. One sentence never mixes two voices. Only `announce-then-between` may be missing: the
-two instructions are then said one after the other.
+two instructions are then said one after the other. When the second instruction is missing and no
+speech engine works, the first one is still said.
 
 ## The archive
 

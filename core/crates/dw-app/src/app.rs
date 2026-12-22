@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use dw_geo::Timestamp;
-use dw_nav::{Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
+use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
 use dw_route::Route;
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, maneuver_prompt,
@@ -12,12 +12,21 @@ use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
 use crate::view::{DriveView, TripSummary};
 
+/// Closer than this, a repeated instruction names no distance: it is "now".
+const REPEAT_NOW_M: f64 = 40.0;
+
 /// With no position for this long during a trip, the driver is told the signal is gone.
 const SIGNAL_LIMIT_MS: u64 = 10_000;
 
-/// How far over the limit the speed shown must be before the driver is warned. A speed that
-/// sits on the limit would warn and stop warning every few seconds without it.
-const SPEED_TOLERANCE_KPH: f64 = 3.0;
+/// How far under the speed that starts a warning the speed must fall for it to stop. A speed
+/// that sits on the edge would warn and stop warning every few seconds without it.
+const SPEED_HYSTERESIS_KPH: f64 = 3.0;
+
+/// How far over the limit the driver may be before a warning, when they chose nothing.
+pub const DEFAULT_SPEED_TOLERANCE_KPH: u8 = 3;
+
+/// The most a driver can ask to be let over the limit, in km/h.
+const MAX_SPEED_TOLERANCE_KPH: u8 = 30;
 
 /// A driver who stays over the limit is told again this often.
 const SPEED_REPEAT_MS: u64 = 120_000;
@@ -31,12 +40,20 @@ pub enum Input {
         kind: RouteKind,
     },
     StopTrip,
+    /// Stop guiding for a while without ending the trip: a stop for fuel or a detour the
+    /// driver chose. Nothing is said and nothing is judged until [`Input::ResumeTrip`].
+    PauseTrip,
+    ResumeTrip,
+    /// Say the next maneuver again, with the distance to it now.
+    RepeatPrompt,
     Location(Fix),
     SetLocale(Locale),
     SetVerbosity(Verbosity),
     SetUnits(Units),
     /// The speed the driver wants to be warned above, in whole km/h. `None` turns it off.
     SetSpeedLimit(Option<u16>),
+    /// How far over the limit the driver may be before the warning, in whole km/h.
+    SetSpeedTolerance(u8),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -51,6 +68,8 @@ pub enum Input {
 pub enum Event {
     TripStarted,
     TripStopped,
+    TripPaused,
+    TripResumed,
     /// The end of the route was reached. This ends the trip: no `TripStopped` follows and
     /// there is no drive view after it.
     Arrived,
@@ -62,7 +81,8 @@ pub enum Event {
     SignalBack,
     /// The driver went over the speed limit in force.
     Speeding,
-    /// The speed is back at the limit or under it.
+    /// The speed is back under where the warning starts: the limit plus the margin the driver
+    /// chose, less a little so the warning does not flicker.
     SpeedOk,
 }
 
@@ -78,7 +98,7 @@ pub struct Output {
 }
 
 /// What the user chose.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
     pub locale: Option<Locale>,
     pub verbosity: Verbosity,
@@ -86,6 +106,20 @@ pub struct Settings {
     /// The speed the driver chose to be warned above, in km/h. The limit of the road takes
     /// its place once the map supplies one.
     pub speed_limit_kph: Option<u16>,
+    /// How far over that speed the driver may be before the warning, in km/h.
+    pub speed_tolerance_kph: u8,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            locale: None,
+            verbosity: Verbosity::default(),
+            units: Units::default(),
+            speed_limit_kph: None,
+            speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
+        }
+    }
 }
 
 impl Settings {
@@ -104,6 +138,8 @@ pub struct Model {
     /// When the last position of the trip arrived, or when the trip started.
     last_position_ms: u64,
     signal_lost: bool,
+    /// The driver asked for silence until they resume. Positions are not followed meanwhile.
+    paused: bool,
     speeding: bool,
     /// When the driver was last told they are over the limit.
     speed_warned_ms: u64,
@@ -127,6 +163,7 @@ impl Model {
             settings,
             trip: None,
             last_position_ms: 0,
+            paused: false,
             signal_lost: false,
             speeding: false,
             speed_warned_ms: 0,
@@ -159,6 +196,12 @@ impl Model {
         Some(view)
     }
 
+    /// Whether the trip is paused by the driver.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.trip.is_some() && self.paused
+    }
+
     /// What the last trip came to. Absent before the first trip ends and while one runs.
     #[must_use]
     pub fn summary(&self) -> Option<TripSummary> {
@@ -168,7 +211,7 @@ impl Model {
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
     #[must_use]
     pub fn wake_at_ms(&self) -> Option<u64> {
-        (self.trip.is_some() && !self.signal_lost)
+        (self.trip.is_some() && !self.paused && !self.signal_lost)
             .then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS))
     }
 
@@ -196,6 +239,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.trip = Some(Trip::new(route, kind));
             model.summary = None;
             model.signal_lost = false;
+            model.paused = false;
             model.speeding = false;
             model.last_position_ms = now.mono_ms;
             output.events.push(Event::TripStarted);
@@ -203,11 +247,39 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StopTrip => {
             // Arrival ends the trip before its final prompt has necessarily finished.
             model.speech.clear(&mut output.effects);
+            model.paused = false;
             if let Some(trip) = model.trip.take() {
                 model.summary = Some(TripSummary::of(&trip, false));
                 output.events.push(Event::TripStopped);
             }
         }
+        Input::PauseTrip => {
+            if model.trip.is_some() && !model.paused {
+                model.paused = true;
+                model.speeding = false;
+                model.speech.clear(&mut output.effects);
+                output.events.push(Event::TripPaused);
+            }
+        }
+        Input::ResumeTrip => {
+            if let Some(trip) = model.trip.as_mut().filter(|_| model.paused) {
+                model.paused = false;
+                // The vehicle may be anywhere by now: the next position is judged on its own,
+                // and the wait for it starts here.
+                trip.forget_last_fix();
+                // The pause dropped what was being said, so the next turn is announced again.
+                trip.rearm_announcement();
+                if model.signal_lost {
+                    // The wait for a position starts over, and whoever heard the signal was
+                    // lost hears that too.
+                    model.signal_lost = false;
+                    output.events.push(Event::SignalBack);
+                }
+                model.last_position_ms = now.mono_ms;
+                output.events.push(Event::TripResumed);
+            }
+        }
+        Input::RepeatPrompt => repeat_prompt(model, now, &mut output),
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetUnits(units) => {
@@ -217,16 +289,24 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 model.speech.clear(&mut output.effects);
             }
         }
+        Input::SetSpeedTolerance(kph) => {
+            model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
+            judge_speed(model, now, &mut output);
+        }
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
         }
         Input::Tick => {
             let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
-            if model.trip.is_some() && !model.signal_lost && silent_ms >= SIGNAL_LIMIT_MS {
+            let watching = model.trip.is_some() && !model.paused && !model.signal_lost;
+            if watching && silent_ms >= SIGNAL_LIMIT_MS {
                 model.signal_lost = true;
                 // The speed shown is no longer the speed driven.
                 model.speeding = false;
+                if let Some(trip) = model.trip.as_mut() {
+                    trip.forget_last_fix();
+                }
                 output.events.push(Event::SignalLost);
             }
         }
@@ -257,7 +337,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 }
 
 fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
-    let Some(trip) = model.trip.as_mut() else {
+    let Some(trip) = model.trip.as_mut().filter(|_| !model.paused) else {
         return;
     };
     let mut nav_events = std::mem::take(&mut model.nav_events);
@@ -305,17 +385,20 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
 /// Compares the speed shown with the limit in force and reports when the answer changes.
 /// Going over needs a margin, coming back does not, so the warning cannot flicker.
 fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
-    // Without a signal the speed held is an old one: nobody is warned from it.
+    // Without a signal, and in a pause, the speed held is an old one: nobody is warned from it.
     let speed = model
         .trip
         .as_ref()
-        .filter(|_| !model.signal_lost)
+        .filter(|_| !model.signal_lost && !model.paused)
         .and_then(Trip::cursor)
+        // After a break the speed held waits for a position to confirm it, like the place.
+        .filter(|cursor| cursor.confidence == Confidence::High)
         .map(|cursor| cursor.speed.get());
     let speeding = match (speed, model.settings.speed_limit_kph) {
         (Some(speed), Some(limit)) => {
             let limit = f64::from(limit);
-            speed > limit + SPEED_TOLERANCE_KPH || (model.speeding && speed > limit)
+            let start = limit + f64::from(model.settings.speed_tolerance_kph);
+            speed > start || (model.speeding && speed > start - SPEED_HYSTERESIS_KPH)
         }
         _ => false,
     };
@@ -330,6 +413,45 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
         output.events.push(Event::SpeedOk);
     }
     model.speeding = speeding;
+}
+
+/// Says the next maneuver again. Nothing is said while paused, off the route or muted, nor
+/// while the place is not known (no signal, or a position not believed yet): the sentence
+/// would be wrong, or unwanted.
+fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let settings = model.settings;
+    let known = !model.paused && !model.signal_lost;
+    let Some(trip) = model.trip.as_ref().filter(|_| known) else {
+        return;
+    };
+    let prompt = trip
+        .cursor()
+        .filter(|cursor| trip.off_route_by().is_none() && cursor.confidence == Confidence::High)
+        .and_then(|cursor| trip.route().maneuvers().get(cursor.next_maneuver))
+        .zip(trip.distance_to_next_maneuver())
+        .and_then(|(maneuver, left)| {
+            let cue = if left.get() <= REPEAT_NOW_M {
+                Cue::Now
+            } else {
+                Cue::Prepare(left)
+            };
+            maneuver_prompt(maneuver, cue, settings.verbosity, settings.units)
+        });
+    let Some(prompt) = prompt else {
+        return;
+    };
+    let locale = settings.spoken_locale();
+    match model.catalog.render(&prompt, locale) {
+        Ok(text) => model.speech.say(
+            text,
+            locale,
+            prompt.priority(),
+            now.mono_ms,
+            &mut model.effect_ids,
+            &mut output.effects,
+        ),
+        Err(_) => model.unrendered_prompts += 1,
+    }
 }
 
 /// What to say and what to tell the screen about one thing the engine reported.

@@ -22,8 +22,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +46,11 @@ fun TurnBanner(
     distanceText: String,
     street: String?,
     offRoute: Boolean,
+    /** A tap on the banner says the instruction again. */
+    onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
+    /** How far away the route is, already written, while off it. */
+    offRouteBy: String? = null,
 ) {
     val hud = LocalHudColors.current
     val background = if (offRoute) hud.warning else hud.surface
@@ -51,17 +58,28 @@ fun TurnBanner(
     val secondary = if (offRoute) hud.onWarning else hud.secondary
     val where =
         when {
+            offRoute && offRouteBy != null -> stringResource(R.string.off_route_by, offRouteBy)
             offRoute -> stringResource(R.string.off_route)
             sign == Sign.ARRIVE -> stringResource(R.string.then_arrive)
             else -> street
         }
     val spoken = listOfNotNull(stringResource(signLabel(sign)), distanceText, where).joinToString(", ")
+    val repeat = stringResource(R.string.repeat_instruction)
     Surface(
+        onClick = onRepeat,
         color = background,
         contentColor = foreground,
         shape = RoundedCornerShape(20.dp),
         shadowElevation = 6.dp,
-        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+        modifier =
+            modifier.fillMaxWidth().clearAndSetSemantics {
+                contentDescription = spoken
+                role = Role.Button
+                onClick(label = repeat) {
+                    onRepeat()
+                    true
+                }
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

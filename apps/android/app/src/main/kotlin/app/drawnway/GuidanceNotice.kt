@@ -41,6 +41,8 @@ internal fun guidanceNotice(
 
         state.phase != Phase.Driving -> null
 
+        state.paused -> GuidanceNotice(R.string.paused)
+
         // The last position is old, so the turn and the distance it gives are too.
         state.signalLost -> GuidanceNotice(R.string.signal_lost_title)
 

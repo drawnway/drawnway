@@ -38,6 +38,9 @@ internal class RouteLoader(
     private val shelf: RouteShelf,
     private val core: () -> Core?,
 ) {
+    /** Files served by other apps are read here: one that never answers holds a place of these, not of the app's own file work. */
+    private val providers = dispatchers.io.limitedParallelism(PROVIDER_READS)
+
     suspend fun load(source: RouteSource): RouteLoad =
         try {
             val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
@@ -65,7 +68,7 @@ internal class RouteLoader(
      * never answer, and neither may crash this app or leave the screen waiting forever.
      */
     private suspend fun readFromProvider(uri: Uri): ByteArray {
-        val reading = scope.async(dispatchers.io) { resolver.readGuarded(uri) }
+        val reading = scope.async(providers) { resolver.readGuarded(uri) }
         // The wait ends on time even when the read itself is stuck inside the other app.
         val read = withTimeoutOrNull(PROVIDER_LIMIT_MS) { reading.await() }
         reading.cancel()
@@ -87,7 +90,10 @@ internal class RouteLoader(
         try {
             // Looked at, not loaded: the route the driver has open stays the one a trip starts on.
             // The name is the backup's also when it has none, which is a name the user removed.
-            val route = if (core() == null) null else withContext(dispatchers.core) { routeInfo(bytes.direct()).toLoaded(false) }
+            // Without the core there is no library to check with. The check itself needs none of
+            // the core's state, so it leaves the core's thread to a trip that may be running.
+            val ready = withContext(dispatchers.core) { core() != null }
+            val route = if (ready) withContext(dispatchers.compute) { routeInfo(bytes.direct()).toLoaded(false) } else null
             route != null && shelf.keep(bytes, route.copy(name = name)) != null
         } catch (e: CoreException) {
             Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")
@@ -117,6 +123,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         turns = turns.toInt(),
         line = geometry,
         along = geometryAlongM,
+        places = places.map { it.position },
         reversed = reversed,
     )
 
@@ -186,3 +193,10 @@ private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
         out.toByteArray()
     }
 }
+
+/**
+ * How many files of other apps are read at once. A stuck one keeps its place until the other app
+ * lets go, so there are places enough for a few stuck ones not to shut out a file from an app
+ * that answers.
+ */
+private const val PROVIDER_READS = 8

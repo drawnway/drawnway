@@ -60,10 +60,12 @@ import app.drawnway.AppLanguage
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.TalkLevel
+import app.drawnway.TripEntry
 import app.drawnway.UnitSystem
 import app.drawnway.VehicleColor
 import app.drawnway.VehicleShape
 import app.drawnway.VoiceOutput
+import app.drawnway.VoiceVolume
 
 private val TILE_PICTURE = 64.dp
 private val AVATAR = 64.dp
@@ -78,6 +80,7 @@ class MenuActions(
     val saveBackup: () -> Unit,
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
+    val clearTrips: () -> Unit,
 )
 
 /**
@@ -90,6 +93,7 @@ fun Menu(
     preferences: Preferences,
     units: UnitSystem,
     actions: MenuActions,
+    trips: List<TripEntry>,
     modifier: Modifier = Modifier,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -116,6 +120,7 @@ fun Menu(
             }
             VehicleChoices(preferences, change)
             AppearanceChoices(preferences, change)
+            TripsSection(trips, actions.clearTrips)
             HorizontalDivider(Modifier.padding(top = 16.dp))
             MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
             MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
@@ -204,6 +209,12 @@ private fun VoiceChoices(
         }
     }
     SwitchRow(stringResource(R.string.mute), preferences.muted) { muted -> change { it.copy(muted = muted) } }
+    GroupTitle(stringResource(R.string.volume))
+    Column(Modifier.selectableGroup()) {
+        for (volume in VoiceVolume.entries) {
+            Choice(stringResource(volume.label), preferences.volume == volume) { change { it.copy(volume = volume) } }
+        }
+    }
     // Older Android versions cannot send one app's sound to a chosen output.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         GroupTitle(stringResource(R.string.voice_output))
@@ -366,7 +377,7 @@ internal fun SwitchRow(
 
 /** A row that opens something. */
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     label: String,
     onClick: () -> Unit,
 ) {

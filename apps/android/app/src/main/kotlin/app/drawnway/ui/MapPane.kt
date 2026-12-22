@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +46,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -53,6 +56,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -94,8 +98,11 @@ fun MapPane(
     shape: VehicleShape,
     color: VehicleColor,
     modifier: Modifier = Modifier,
+    /** The named places of the route file, drawn as dots. */
+    places: List<Point> = emptyList(),
     /** Draw less to use less battery: fewer frames and a flat map. */
     saving: Boolean = false,
+    follow: FollowChoice = FollowChoice(),
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val context = LocalContext.current
@@ -129,6 +136,7 @@ fun MapPane(
     }
 
     RouteLine(style, line, computeDispatcher)
+    Places(style, places)
     TraveledPart(style, drive, line, along, computeDispatcher)
 
     // Following starts with the first position, so the route stays framed until then. Reading
@@ -149,13 +157,18 @@ fun MapPane(
         map?.uiSettings?.setAllGesturesEnabled(!following)
     }
 
-    FollowCamera(map, drive, focusPadding, saving)
+    // North at the top is a view from straight above: on a tilted map the road is drawn flatter
+    // than its heading, and a vehicle turned to the heading would point off the road.
+    FollowCamera(map, drive, focusPadding, saving || follow.northUp, follow)
 
     Box(modifier.onSizeChanged { heightPx = it.height }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (credited) MapCredit(Modifier.align(Alignment.BottomEnd))
 
         if (following) {
+            // With north at the top the map does not turn, so the vehicle does. Read where it is
+            // drawn, so a new position turns the picture without building the screen again.
+            val heading = remember(drive) { drive.map { it?.bearingDeg?.toFloat() ?: 0f } }.collectAsStateWithLifecycle(0f)
             rememberVehicleBitmap(shape, color, vehiclePx)?.let { picture ->
                 Image(
                     bitmap = picture,
@@ -163,7 +176,8 @@ fun MapPane(
                     modifier =
                         Modifier
                             .size(VEHICLE_SIZE)
-                            .align(BiasAlignment(0f, 2 * VEHICLE_HEIGHT_FRACTION - 1)),
+                            .align(BiasAlignment(0f, 2 * VEHICLE_HEIGHT_FRACTION - 1))
+                            .graphicsLayer { rotationZ = if (follow.northUp) heading.value else 0f },
                 )
             }
         }
@@ -232,6 +246,13 @@ private fun FitRoute(
     }
 }
 
+/** How the driver wants the map to follow: which way is up and how close. */
+@Immutable
+data class FollowChoice(
+    val northUp: Boolean = false,
+    val closer: Double = 0.0,
+)
+
 /** Moves the camera with each position, without recomposing anything. */
 @Composable
 private fun FollowCamera(
@@ -239,8 +260,9 @@ private fun FollowCamera(
     drive: StateFlow<DriveState?>,
     focusPadding: Int,
     flat: Boolean,
+    choice: FollowChoice,
 ) {
-    LaunchedEffect(map, drive, focusPadding, flat) {
+    LaunchedEffect(map, drive, focusPadding, flat, choice) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
         var shown: Point? = null
@@ -249,7 +271,7 @@ private fun FollowCamera(
             // not a fix: it moves nothing and must not shorten the glide to the next one.
             if (state.position == shown) return@collect
             shown = state.position
-            val view = followView(state.speedKph, flat)
+            val view = followView(state.speedKph, flat, choice.closer)
             val nowMs = SystemClock.elapsedRealtime()
             val glide = glideMillis(nowMs - lastFixMs)
             lastFixMs = nowMs
@@ -259,13 +281,26 @@ private fun FollowCamera(
                     .target(LatLng(state.position.lat, state.position.lng))
                     .zoom(view.zoom)
                     .tilt(view.tilt)
-                    .bearing(state.bearingDeg)
+                    .bearing(if (choice.northUp) 0.0 else state.bearingDeg)
                     .padding(0.0, focusPadding.toDouble(), 0.0, 0.0)
                     .build()
             // Constant speed over the time between two positions: the map glides instead of
             // surging and stopping once per fix.
             ready.easeCamera(CameraUpdateFactory.newCameraPosition(camera), glide, false)
         }
+    }
+}
+
+/** The named places of the file. There are few of them, so they are written where they are read. */
+@Composable
+private fun Places(
+    style: Style?,
+    places: List<Point>,
+) {
+    LaunchedEffect(style, places) {
+        val loaded = style ?: return@LaunchedEffect
+        val features = places.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
+        loaded.getSourceAs<GeoJsonSource>(PLACES_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 }
 
@@ -305,7 +340,20 @@ private fun addRouteLayers(style: Style) {
         ),
     )
     addNearLayer(style, LINE_WIDTH)
+    style.addSource(GeoJsonSource(PLACES_SOURCE))
+    style.addLayer(
+        CircleLayer("dw-places", PLACES_SOURCE).withProperties(
+            PropertyFactory.circleRadius(PLACE_RADIUS),
+            PropertyFactory.circleColor(Color.White.toArgb()),
+            PropertyFactory.circleStrokeColor(Navy.toArgb()),
+            PropertyFactory.circleStrokeWidth(PLACE_STROKE),
+        ),
+    )
 }
+
+private const val PLACES_SOURCE = "dw-places"
+private const val PLACE_RADIUS = 6f
+private const val PLACE_STROKE = 3f
 
 @Composable
 private fun MapLifecycle(mapView: MapView) {

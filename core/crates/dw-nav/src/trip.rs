@@ -71,8 +71,15 @@ pub struct Trip {
     pub(crate) announced: Option<(usize, Stage)>,
     /// The speed shown, in meters per second, smoothed over the last readings.
     pub(crate) shown_speed_mps: Option<f64>,
+    /// The reading before this one, as the receiver gave it. The top speed is taken from two
+    /// readings in a row.
+    pub(crate) last_speed_mps: Option<f64>,
     /// The driver's usual speed while moving, in meters per second.
     pub(crate) pace_mps: Option<f64>,
+    /// How far beside the route line the last position was, in meters.
+    pub(crate) lateral_m: f64,
+    /// The highest speed shown during the trip, in meters per second.
+    pub(crate) top_speed_mps: f64,
     pub(crate) time_left: Option<TimeLeft>,
     /// The time of the first fix the trip accepted.
     pub(crate) started_ms: Option<u64>,
@@ -103,7 +110,10 @@ impl Trip {
             arrived: false,
             announced: None,
             shown_speed_mps: None,
+            last_speed_mps: None,
             pace_mps: None,
+            lateral_m: 0.0,
+            top_speed_mps: 0.0,
             time_left: None,
             started_ms: None,
             latest_ms: None,
@@ -158,11 +168,52 @@ impl Trip {
         Some(Seconds::new((left.seconds - passed).max(0.0)))
     }
 
+    /// How far from the route line the driver is, while off it.
+    #[must_use]
+    pub fn off_route_by(&self) -> Option<Meters> {
+        (self.deviation == Deviation::OffRoute).then(|| Meters::new(self.lateral_m))
+    }
+
+    /// The highest speed of the trip, smoothed the way the shown speed is.
+    #[must_use]
+    pub fn top_speed(&self) -> Kph {
+        Kph::from_meters_per_second(self.top_speed_mps)
+    }
+
     /// The distance driven along the route so far. A position that wanders back and forth
     /// while the vehicle stands still adds nothing, and neither does a jump.
     #[must_use]
     pub fn driven(&self) -> Meters {
         Meters::new(self.driven_m)
+    }
+
+    /// Drops the fix the next one is compared with, after a break in which the vehicle may
+    /// have gone anywhere. The position on the route stays, so a far one is still confirmed
+    /// as a jump before it is believed.
+    pub fn forget_last_fix(&mut self) {
+        self.last_fix = None;
+        // The speed after the break is read anew, not smoothed with the one before it.
+        self.shown_speed_mps = None;
+        self.last_speed_mps = None;
+        // Counts started before the break are not finished by one fix after it.
+        self.pending_jump = None;
+        self.reversing_since_ms = None;
+        self.wrong_way_reported = false;
+        if matches!(self.deviation, Deviation::Leaving { .. }) {
+            self.deviation = Deviation::OnRoute;
+        }
+        self.rejected_in_a_row = 0;
+        // The place held is from before the break. It stays for the screen, and nothing is
+        // said or judged from it until a position confirms it.
+        if let Some(cursor) = self.cursor.as_mut() {
+            cursor.confidence = Confidence::Low;
+        }
+    }
+
+    /// Lets the next maneuver be announced again from wherever the vehicle is, after guidance
+    /// went quiet and dropped what it was saying.
+    pub fn rearm_announcement(&mut self) {
+        self.announced = None;
     }
 
     /// The time since the first position of the trip.

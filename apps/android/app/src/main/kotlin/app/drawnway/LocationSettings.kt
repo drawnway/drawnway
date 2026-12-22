@@ -70,7 +70,8 @@ internal fun Activity.locationIssue(
     val denial = previous.reconcile(precise, shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION), refused)
     if (previous != denial) store.locationDenial = denial
     return locationIssue(
-        enabled = session.isLocationEnabled(),
+        // A demo drive makes its own positions, so it starts with the device location off too.
+        enabled = session.demoNext || session.isLocationEnabled(),
         precise = precise,
         approximate = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
         blocked = denial == LocationDenial.Blocked,

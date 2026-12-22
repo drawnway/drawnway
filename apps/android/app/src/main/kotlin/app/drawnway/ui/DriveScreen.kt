@@ -73,7 +73,8 @@ fun DriveScreen(
     library: LibraryActions,
     menu: MenuActions,
     onStart: () -> Unit,
-    onStop: () -> Unit,
+    onDemo: () -> Unit,
+    trip: TripActions,
     modifier: Modifier = Modifier,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -85,14 +86,14 @@ fun DriveScreen(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
             gesturesEnabled = drawer.isOpen,
-            drawerContent = { Menu(state.preferences, units, menu) },
+            drawerContent = { Menu(state.preferences, units, menu, state.trips) },
             modifier = modifier,
         ) {
             Content(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
-                panel = PanelActions(onOpenRoute, library, menu, onStart, onStop),
+                panel = PanelActions(onOpenRoute, library, menu, onStart, onDemo, trip),
             )
         }
     }
@@ -104,7 +105,9 @@ private class PanelActions(
     val library: LibraryActions,
     val menu: MenuActions,
     val start: () -> Unit,
-    val stop: () -> Unit,
+    /** Starts with the route driving itself. */
+    val demo: () -> Unit,
+    val trip: TripActions,
 )
 
 @Composable
@@ -125,15 +128,25 @@ private fun Content(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
                 along = state.route?.along.orEmpty(),
+                places = state.route?.places.orEmpty(),
                 drive = drive,
                 shape = state.preferences.shape,
                 color = state.preferences.color,
                 modifier = Modifier.fillMaxSize(),
                 saving = saving,
+                follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels),
             )
-            if (state.phase == Phase.Driving) {
-                DriveBanner(drive, Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp))
-            } else {
+            val driving = state.phase == Phase.Driving
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
+            ) {
+                if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat)
+                // Beside the menu button outside a trip, under the banner during one.
+                if (state.voiceDownloading) VoiceDownloadNote(Modifier.padding(horizontal = if (driving) 0.dp else 60.dp))
+            }
+            if (!driving) {
                 // While driving the banner owns the top edge, and the menu is not for a moving car.
                 MenuButton(onOpenMenu, Modifier.align(Alignment.TopStart).windowInsetsPadding(topInsets).padding(12.dp))
             }
@@ -149,19 +162,34 @@ private fun Content(
 @Composable
 private fun DriveBanner(
     drive: StateFlow<DriveState?>,
+    onRepeat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
     val next = current?.next ?: return
     val distanceText = rememberDistanceText(next.distanceM)
+    val away = current.offRouteByM?.let { rememberDistanceText(it) }
     TurnBanner(
         sign = next.sign,
         distanceText = distanceText,
         street = next.street,
         offRoute = current.offRoute,
+        onRepeat = onRepeat,
         modifier = modifier,
+        offRouteBy = away,
     )
 }
+
+/** What the driver can ask of a trip under way. */
+class TripActions(
+    val stop: () -> Unit,
+    val pause: () -> Unit,
+    val resume: () -> Unit,
+    /** Says the next maneuver again. */
+    val repeat: () -> Unit,
+    /** Hands a line of text to the app the driver picks: the arrival time, or how the trip went. */
+    val share: (String) -> Unit,
+)
 
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
 class LibraryActions(
@@ -219,23 +247,21 @@ private fun Panel(
                         RouteSummary(route, rememberDistanceText(route.lengthMeters))
                     }
                     PrimaryButton(stringResource(R.string.start), actions.start)
-                    TextButton(onClick = library.close, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.choose_another))
-                    }
+                    OtherStarts(onChooseAnother = library.close, onDemo = actions.demo)
                 }
 
                 Phase.Driving -> {
                     DrivingPanel(
                         drive = drive,
                         preferences = state.preferences,
+                        trip = TripView(state.paused, route?.lengthMeters, state.signalLost, state.demo),
                         onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
-                        onStop = actions.stop,
-                        signalLost = state.signalLost,
+                        actions = actions.trip,
                     )
                 }
 
                 Phase.Arrived -> {
-                    ArrivedSummary(state.totals)
+                    ArrivedSummary(state.totals, actions.trip.share)
                     PrimaryButton(stringResource(R.string.choose_another), library.close)
                 }
             }
@@ -312,6 +338,7 @@ private fun quietText(state: UiState): Int? =
         state.voiceMissing -> R.string.speech_unavailable
         state.note == Note.BackupSaved -> R.string.backup_saved
         state.note == Note.BackupSavedPartly -> R.string.backup_saved_partly
+        state.note == Note.SpeakerRefused -> R.string.speaker_refused
         state.note == Note.BackupRestored -> R.string.backup_restored
         state.note == Note.BackupRestoredPartly -> R.string.backup_restored_partly
         else -> null
@@ -343,5 +370,21 @@ private fun PrimaryButton(
 ) {
     Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(label, fontSize = 20.sp)
+    }
+}
+
+/** Under Start: back to the list, or let the route drive itself. */
+@Composable
+private fun OtherStarts(
+    onChooseAnother: () -> Unit,
+    onDemo: () -> Unit,
+) {
+    Row {
+        TextButton(onClick = onChooseAnother, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.choose_another))
+        }
+        TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.demo_drive))
+        }
     }
 }

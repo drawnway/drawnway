@@ -4,14 +4,17 @@ import app.drawnway.core.CoreEvent
 import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.Update
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UiStateTest {
     private val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
 
-    private fun update(vararg events: CoreEvent) = Update(events = events.toList(), effects = emptyList(), drive = null, wakeAtMs = null)
+    private fun update(vararg events: CoreEvent) =
+        Update(events = events.toList(), effects = emptyList(), drive = null, wakeAtMs = null, paused = false)
 
     @Test
     fun arrivingEndsATripThatWasDriving() {
@@ -142,5 +145,25 @@ class UiStateTest {
         assertEquals(AppLanguage.PortugueseBrazil, appLanguageOf("pt-PT,en"))
         assertEquals(AppLanguage.ChineseSimplified, appLanguageOf("zh-Hans-CN"))
         assertNull(appLanguageOf("fr-FR"))
+    }
+
+    @Test
+    fun aPausedTripSaysSoUntilItGoesOnOrEnds() {
+        val driving = UiState(phase = Phase.Driving)
+        val paused = driving.afterUpdate(update().copy(paused = true))
+        assertTrue(paused.paused)
+        assertSame(paused, paused.afterUpdate(update().copy(paused = true)))
+        assertFalse(paused.afterUpdate(update()).paused)
+        assertFalse(paused.afterUpdate(update(CoreEvent.ARRIVED).copy(paused = true)).paused)
+    }
+
+    @Test
+    fun theKeyOfATripMatchesOnlyItsRouteAndDirection() {
+        val marker = TripMarker("a1", reversed = true, startedAtMillis = 0)
+        assertEquals(marker.resumeKey(), route.copy(id = "a1", reversed = true).resumeKey())
+        // The same route the other way, another route, and a file that is not in the library.
+        assertFalse(marker.resumeKey() == route.copy(id = "a1", reversed = false).resumeKey())
+        assertFalse(marker.resumeKey() == route.copy(id = "b2", reversed = true).resumeKey())
+        assertNull(route.copy(id = null).resumeKey())
     }
 }

@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import android.content.res.Resources
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,16 +9,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +66,17 @@ internal fun rememberDurationText(seconds: Double): String {
     }
 }
 
+/** The time of day a trip with [timeLeftSeconds] to go ends, as the device writes the time. */
+internal fun arrivalText(
+    resources: Resources,
+    twentyFourHours: Boolean,
+    timeLeftSeconds: Double,
+): String {
+    val locale = resources.configuration.locales[0]
+    val pattern = DateFormat.getBestDateTimePattern(locale, if (twentyFourHours) "Hm" else "hm")
+    return formatClock(arrivalMinute(System.currentTimeMillis(), timeLeftSeconds), ZoneId.systemDefault(), locale, pattern)
+}
+
 /** The time of day the trip ends, written again only when its minute changes. */
 @Composable
 private fun rememberArrivalText(timeLeftSeconds: Double): String {
@@ -77,19 +96,37 @@ private fun rememberArrivalText(timeLeftSeconds: Double): String {
 internal fun DrivingPanel(
     drive: StateFlow<DriveState?>,
     preferences: Preferences,
+    trip: TripView,
     onMute: () -> Unit,
-    onStop: () -> Unit,
-    /** No position for a while: the speed held is an old one. */
-    signalLost: Boolean = false,
+    actions: TripActions,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
+    if (trip.demo) {
+        Text(stringResource(R.string.demo_drive), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (current != null && preferences.speedometer) SpeedReadout(current.speedKph.takeUnless { signalLost }, current.speeding)
+        if (current != null &&
+            preferences.speedometer
+        ) {
+            SpeedReadout(speedKnown(current, trip.signalLost || trip.paused), current.speeding, trip.signalLost)
+        }
         Column(Modifier.weight(1f)) {
-            if (current == null) {
-                Text(stringResource(R.string.waiting_for_gps), fontSize = 22.sp, style = MaterialTheme.typography.titleLarge)
-            } else {
-                TripProgress(current)
+            when {
+                trip.paused -> {
+                    Text(stringResource(R.string.paused), fontSize = 22.sp, style = MaterialTheme.typography.titleLarge)
+                }
+
+                current == null -> {
+                    Text(
+                        stringResource(R.string.waiting_for_gps),
+                        fontSize = 22.sp,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+
+                else -> {
+                    TripProgress(current)
+                }
             }
         }
         // One tap silences the voice and one brings it back, with no menu to open while moving.
@@ -100,10 +137,29 @@ internal fun DrivingPanel(
             )
         }
     }
-    OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Text(stringResource(R.string.stop), fontSize = 18.sp)
+    if (current != null && trip.lengthM != null) {
+        LinearProgressIndicator(
+            progress = { tripShare(trip.lengthM, current.remainingM) },
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+        )
     }
+    // Paused, with no signal or before a position confirms the place again, the time left is an
+    // old one: nobody is sent an arrival time from it.
+    val stale = trip.paused || trip.signalLost || current?.confident != true
+    TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
 }
+
+/** What the panel needs to know of the trip besides the position. */
+@Immutable
+internal data class TripView(
+    val paused: Boolean,
+    /** The length of the route, in meters, for the bar that fills as it is driven. */
+    val lengthM: Double?,
+    /** No position for a while: the speed held is an old one. */
+    val signalLost: Boolean = false,
+    /** The route drives itself. Said on the panel, so a demo is never taken for the road. */
+    val demo: Boolean = false,
+)
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */
 @Composable
@@ -141,12 +197,15 @@ private fun TripProgress(current: DriveState) {
 private fun SpeedReadout(
     speedKph: Double?,
     speeding: Boolean,
+    signalLost: Boolean,
 ) {
     val units = LocalUnits.current
     // A dash for a speed nobody knows: the last one read is not the speed now.
     val speed = speedKph?.let { shownSpeed(it, units).toString() } ?: "\u2013"
     val unit = speedUnit(units)
-    val spoken = if (speedKph == null) stringResource(R.string.signal_lost_title) else "$speed $unit"
+    // Only a lost signal is named as one. A pause or a position not believed yet is not.
+    val unknown = stringResource(if (signalLost) R.string.signal_lost_title else R.string.speed_unknown)
+    val spoken = if (speedKph == null) unknown else "$speed $unit"
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     Surface(
@@ -164,7 +223,10 @@ private fun SpeedReadout(
 
 /** The end of a trip: that the driver arrived, and how far and how long the drive was. */
 @Composable
-internal fun ArrivedSummary(totals: TripTotals?) {
+internal fun ArrivedSummary(
+    totals: TripTotals?,
+    share: (String) -> Unit,
+) {
     Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
     if (totals != null) {
         Text(
@@ -172,6 +234,19 @@ internal fun ArrivedSummary(totals: TripTotals?) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val units = LocalUnits.current
+        val unit = speedUnit(units)
+        val average = "${shownSpeed(totals.averageKph, units)} $unit"
+        val top = "${shownSpeed(totals.topKph, units)} $unit"
+        Text(
+            text = stringResource(R.string.trip_speeds, average, top),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val message = stringResource(R.string.trip_message, rememberDistanceText(totals.distanceM), rememberDurationText(totals.durationS))
+        OutlinedButton(onClick = { share(message) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text(stringResource(R.string.share_trip), fontSize = 18.sp)
+        }
     }
 }
 
@@ -199,3 +274,12 @@ internal fun ResumeOffer(
         }
     }
 }
+
+/**
+ * The speed to show, or null when it is not known now: with no signal or a paused trip, and
+ * while positions are refused or not believed yet, the last speed read is an old one.
+ */
+internal fun speedKnown(
+    drive: DriveState,
+    signalLost: Boolean,
+): Double? = drive.speedKph.takeUnless { signalLost || !drive.confident }

@@ -17,13 +17,15 @@ import app.drawnway.core.LocationFix
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
+import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
-import app.drawnway.nav.SpeedTone
+import app.drawnway.nav.VoiceFetch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -43,6 +45,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
 
 private const val TAG = "DriveSession"
@@ -62,6 +65,8 @@ class DriveDispatchers(
     val io: CoroutineDispatcher = Dispatchers.IO,
     val main: CoroutineDispatcher = Dispatchers.Main,
     val core: CoroutineDispatcher = Executors.newSingleThreadExecutor { Thread(it, "dw-core") }.asCoroutineDispatcher(),
+    /** For work that only computes, such as checking a file, so it does not hold the core's thread. */
+    val compute: CoroutineDispatcher = Dispatchers.Default,
 )
 
 /**
@@ -88,11 +93,17 @@ internal class DriveSession(
     /** Keeps the phase and the position in step when the screen reads both. */
     private val tripLock = Any()
 
-    /** The language the core was last told to speak. Written on the main thread, read by the speech engine's. */
-    @Volatile
-    private var spokenTag = Locale.getDefault().toLanguageTag()
+    private val voice = VoiceWatch(_state, Locale.getDefault().toLanguageTag())
+
+    /** Counts the trips, so what the core answers for one that ended is not taken for the next. */
+    private val tripNumber = AtomicInteger()
 
     private val location = LocationSource(application)
+    private val demo = DemoDrive(scope, dispatchers.main, clock)
+
+    /** Set before a start to have the route drive itself that once, with no GPS. */
+    @Volatile
+    var demoNext = false
 
     /** The routes kept in the app. Its changes show up in [state]. */
     val shelf =
@@ -104,7 +115,18 @@ internal class DriveSession(
             File(application.cacheDir, SHARED_FOLDER),
         ).apply { forgetOldShared() }
     private val speech = TripSpeech()
-    private val speedTone = SpeedTone()
+
+    /**
+     * For the end of a trip: the stop sent to the core and the line written to the history. The
+     * scope given to this class is cancelled when the service goes, which is right after a trip
+     * is ended from the notification, and work cancelled there is a trip missing from the history.
+     * This one is never cancelled: what runs in it is short and ends by itself.
+     */
+    private val lasting = CoroutineScope(SupervisorJob() + dispatchers.io)
+
+    /** The trips driven. Its changes show up in [state]. */
+    val history = TripHistory(TripLog(File(application.filesDir, "trips.tsv")), lasting, dispatchers.io, _state, wallClock)
+    private val alerts = TripAlerts(application)
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -116,7 +138,7 @@ internal class DriveSession(
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
 
-    val backups = Backups(application.contentResolver, scope, dispatchers, _state, shelf, loader, ::restore)
+    val backups = Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore)
     private val speaker =
         Speaker(
             application,
@@ -124,10 +146,11 @@ internal class DriveSession(
                 val now = clock()
                 onCore(completedSpeech = id) { speechFinished(id, succeeded, now) }
             },
-            onVoiceMissing = { _state.update { it.copy(voiceMissing = true) } },
+            onVoiceMissing = { tag -> voice.report(tag, missing = true) },
+            onSpeakerRefused = { _state.update { if (it.note == null) it.copy(note = Note.SpeakerRefused) else it } },
             // A prompt in the language chosen now proves it has a voice. One that was still
             // playing in the language before it proves nothing.
-            onVoiceHeard = { tag -> if (tag == spokenTag) _state.update { if (it.voiceMissing) it.copy(voiceMissing = false) else it } },
+            onVoiceHeard = { tag -> voice.report(tag, missing = false) },
         )
 
     /** Touched on the core thread only, which is why it needs no lock. */
@@ -137,8 +160,12 @@ internal class DriveSession(
     @Volatile
     private var coreReady = false
 
+    private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
+
     init {
-        val tag = spokenTag
+        val tag = voice.spoken
+        // Before the first trip, so the first prompt finds its voice.
+        voiceFetch.fetch(coreLanguage(tag).spokenTag())
         scope.launch(dispatchers.core) {
             core = createCore(tag) { _state.update { it.copy(problem = Problem.Other) } }
             coreReady = core != null
@@ -147,11 +174,14 @@ internal class DriveSession(
             core?.setUnits(chosen.coreUnits(), clock())
             core?.setTalk(chosen.coreTalk(), clock())
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
+            core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
         speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
+        speaker.volume = initialPreferences.volume.gain
         shelf.load()
+        history.load()
     }
 
     fun isLocationEnabled(): Boolean = location.isEnabled()
@@ -163,14 +193,15 @@ internal class DriveSession(
     }
 
     /** Opens a picked file or a route of the library. A picked file that holds a route is kept. */
-    fun open(source: RouteSource) {
+    fun open(source: RouteSource): Boolean {
         // One load at a time, and none over a trip: two quick taps must not race to be the route.
         val before = _state.getAndUpdate { it.loading() ?: it }
-        if (before.loading() == null) return
+        if (before.loading() == null) return false
         scope.launch(dispatchers.io) {
             val load = loader.load(source)
             _state.update { it.afterRouteLoad(load) }
         }
+        return true
     }
 
     /** Back to the list of routes. Only a route that is not being driven can be put away. */
@@ -188,12 +219,24 @@ internal class DriveSession(
             _state.update { it.copy(problem = Problem.Other) }
             return
         }
+        val demoLine =
+            _state.value.route
+                ?.line
+                ?.takeIf { demoNext }
+        demoNext = false
         val listening =
-            location.start { fix ->
-                // Read the clock and convert on this thread: the core thread may run this much later.
-                val coreFix = fix.toCoreFix()
-                val now = clock()
-                onCore { location(coreFix, now) }
+            if (demoLine != null) {
+                demo.start(demoLine) { fix ->
+                    val now = clock()
+                    onCore { location(fix, now) }
+                }
+            } else {
+                location.start { fix ->
+                    // Read the clock and convert on this thread: the core thread may run this much later.
+                    val coreFix = fix.toCoreFix()
+                    val now = clock()
+                    onCore { location(coreFix, now) }
+                }
             }
         if (!listening) {
             // Both were checked before this, but either can change while the service starts.
@@ -207,13 +250,28 @@ internal class DriveSession(
             return
         }
         synchronized(tripLock) {
+            tripNumber.incrementAndGet()
             _state.update {
-                it.copy(phase = Phase.Driving, problem = null, note = null, signalLost = false, totals = null, resumable = null)
+                it
+                    .copy(
+                        phase = Phase.Driving,
+                        problem = null,
+                        note = null,
+                        signalLost = false,
+                        paused = false,
+                        demo = demoLine != null,
+                        totals = null,
+                        resumable = null,
+                    )
             }
             _drive.value = null
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
-        preferenceStore.tripMarker = _state.value.route?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
+        // A demo is not a trip to take up again.
+        preferenceStore.tripMarker =
+            _state.value.route
+                ?.takeIf { demoLine == null }
+                ?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
         val now = clock()
         onCore { startTrip(now) }
     }
@@ -221,17 +279,50 @@ internal class DriveSession(
     fun stop() {
         // Outside a trip only the prompt is stopped: the arrival screen stays, and so does a route
         // opened while the last prompt of the previous trip is still playing.
+        // The name of a trip cut short, for the history. One that arrived is already in it.
+        var cut: String? = null
+        var driving = false
         synchronized(tripLock) {
-            if (_state.value.phase == Phase.Driving) {
-                _state.update { it.copy(phase = Phase.Ready) }
+            val onTrip = _state.value.phase == Phase.Driving
+            // A demo is not a trip driven, so it stays out of the history.
+            driving = onTrip && !_state.value.demo
+            if (onTrip) {
+                cut = _state.value.route?.name
+                _state.update { it.copy(phase = Phase.Ready, paused = false) }
                 _drive.value = null
             }
         }
         location.stop()
+        demo.stop()
         wake.arm(null)
         forgetTrip()
         val now = clock()
-        onCore { stopTrip(now) }
+        onCore(within = lasting) {
+            stopTrip(now).also { update ->
+                // The core sums the trip up when it ends, so the totals are read after the stop,
+                // and only when this stop ended it: one that arrived is in the history already.
+                if (driving && CoreEvent.TRIP_STOPPED in update.events) tripTotals()?.let { history.record(it, cut) }
+            }
+        }
+    }
+
+    /** Guidance goes quiet and the trip stays, for a stop or a detour the driver chose. */
+    fun pause() {
+        demo.pause(true)
+        val now = clock()
+        onCore { pauseTrip(now) }
+    }
+
+    fun resume() {
+        demo.pause(false)
+        val now = clock()
+        onCore { resumeTrip(now) }
+    }
+
+    /** Says the next maneuver again. */
+    fun repeatPrompt() {
+        val now = clock()
+        onCore { repeatPrompt(now) }
     }
 
     /** Drops the trip that was offered again, or the record of the one that just ended. */
@@ -241,7 +332,9 @@ internal class DriveSession(
     }
 
     /** Applies a profile read from a backup, language included. */
-    fun restore(preferences: Preferences) {
+    fun restore(values: Map<String, String>) {
+        // A backup from before a choice existed leaves that choice as the driver has it now.
+        val preferences = preferencesOf(values, kept = _state.value.preferences)
         choose { preferences }
         syncLanguage()
     }
@@ -261,6 +354,10 @@ internal class DriveSession(
         save(change)
         val after = _state.value.preferences
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
+        speaker.volume = after.volume.gain
+        if (after.speedMarginKph != before.speedMarginKph) {
+            clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
+        }
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph) {
@@ -286,9 +383,8 @@ internal class DriveSession(
             val at = clock()
             onCore { setUnits(units, at) }
         }
-        if (tag == spokenTag) return
-        spokenTag = tag
-        _state.update { it.copy(voiceMissing = false) }
+        if (!voice.speak(tag)) return
+        voiceFetch.fetch(coreLanguage(tag).spokenTag())
         val now = clock()
         onCore { setLanguage(coreLanguage(tag), now) }
     }
@@ -303,9 +399,11 @@ internal class DriveSession(
     @Suppress("TooGenericExceptionCaught")
     private fun onCore(
         completedSpeech: ULong? = null,
+        within: CoroutineScope = scope,
         call: Core.() -> Update?,
     ) {
-        scope.launch(dispatchers.core) {
+        val trip = tripNumber.get()
+        within.launch(dispatchers.core) {
             val update =
                 try {
                     core?.call()
@@ -317,12 +415,15 @@ internal class DriveSession(
                     _state.update { it.copy(problem = Problem.Other) }
                     null
                 }
-            update?.let { perform(it) }
+            update?.let { perform(it, trip) }
             completedSpeech?.let(speech::finished)
         }
     }
 
-    private suspend fun perform(update: Update) {
+    private suspend fun perform(
+        update: Update,
+        trip: Int,
+    ) {
         for (effect in update.effects) {
             when (effect) {
                 is CoreEffect.Speak -> {
@@ -336,33 +437,48 @@ internal class DriveSession(
                 }
             }
         }
-        // An update that was queued before the driver stopped belongs to a trip that is over.
-        if (_state.value.phase != Phase.Driving) return
+        // An update that was queued before the driver stopped belongs to a trip that is over,
+        // also when the next trip has started since: its arrival must not end that one.
+        // What the trip is, read once: by the time the main thread answers below, the next one may have started.
+        val driven = _state.value
+        if (driven.phase != Phase.Driving || trip != tripNumber.get()) return
         wake.arm(update.wakeAtMs)
-        // Mute means no sound from the app at all. The speed still turns red.
-        val sounds = _state.value.preferences.let { it.speedSound && !it.muted }
-        if (CoreEvent.SPEEDING in update.events && sounds) speedTone.play()
+        alerts.play(update.events, _state.value.preferences)
         val arrived = CoreEvent.ARRIVED in update.events
+        // Read and recorded before this coroutine waits for anything: the core sums up the trip
+        // that just arrived only until the next one starts.
+        val totals = if (arrived) core?.tripTotals() else null
+        totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
             preferenceStore.tripMarker = null
-            withContext(dispatchers.main) { location.stop() }
+            withContext(dispatchers.main) {
+                // A trip started meanwhile has its own positions coming: they are not stopped.
+                if (trip == tripNumber.get()) {
+                    location.stop()
+                    demo.stop()
+                }
+            }
         }
-        val totals = if (arrived) core?.tripTotals() else null
         synchronized(tripLock) {
-            val next = _state.updateAndGet { it.afterUpdate(update, totals) }
-            _drive.value = if (next.phase == Phase.Driving) update.drive else null
+            // Asked again under the lock: the trip may have ended, and the next one started,
+            // while this coroutine waited for the main thread above.
+            if (trip == tripNumber.get()) {
+                val next = _state.updateAndGet { it.afterUpdate(update, totals) }
+                _drive.value = if (next.phase == Phase.Driving) update.drive else null
+            }
         }
     }
 
     override fun close() {
         location.stop()
+        demo.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then
         // closes the dispatcher, which stops its thread.
         dispatchers.core.dispatch(EmptyCoroutineContext) {
             core?.close()
             core = null
             speaker.close()
-            speedTone.close()
+            alerts.close()
             (dispatchers.core as? AutoCloseable)?.close()
         }
     }
@@ -420,3 +536,12 @@ private fun Location.toCoreFix() =
         bearingDeg = if (hasBearing()) bearing.toDouble() else null,
         timeMs = (elapsedRealtimeNanos / NANOS_PER_MILLI).toULong(),
     )
+
+/** The tag the core speaks a language with, which is the voice the engine is asked for. */
+internal fun Language.spokenTag(): String =
+    when (this) {
+        Language.ENGLISH -> "en"
+        Language.PORTUGUESE_BRAZIL -> "pt-BR"
+        Language.SPANISH -> "es"
+        Language.CHINESE_SIMPLIFIED -> "zh-CN"
+    }

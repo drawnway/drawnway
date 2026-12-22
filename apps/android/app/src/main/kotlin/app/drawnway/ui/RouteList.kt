@@ -51,6 +51,7 @@ import app.drawnway.R
 import app.drawnway.RouteOrder
 import app.drawnway.SavedRoute
 import app.drawnway.inOrder
+import app.drawnway.named
 import java.text.Collator
 
 private val LIST_MAX_HEIGHT = 264.dp
@@ -65,6 +66,33 @@ private val SKETCH_STROKE = 2.5.dp
 /** What the user asked to do with one saved route, waiting for a dialog to confirm it. */
 private enum class Pending { Rename, Delete }
 
+/** With fewer routes than this the list needs no search. */
+private const val SEARCH_FROM = 6
+private const val QUERY_MAX = 60
+
+@Composable
+private fun RouteSearch(
+    query: String,
+    found: Boolean,
+    onQuery: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = { onQuery(it.take(QUERY_MAX)) },
+        label = { Text(stringResource(R.string.search_routes)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    )
+    if (!found) {
+        Text(
+            stringResource(R.string.search_none),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+    }
+}
+
 /** The routes kept in the app. A tap opens one; its menu renames or deletes it. */
 @Composable
 internal fun SavedRoutes(
@@ -75,7 +103,13 @@ internal fun SavedRoutes(
     modifier: Modifier = Modifier,
 ) {
     val locale = LocalResources.current.configuration.locales[0]
-    val shown = remember(routes, order, locale) { routes.inOrder(order, Collator.getInstance(locale)) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // A short list is read at a glance: the search shows up when there is something to search.
+    val searchable = routes.size >= SEARCH_FROM
+    val shown =
+        remember(routes, order, locale, query, searchable) {
+            routes.named(if (searchable) query else "").inOrder(order, Collator.getInstance(locale))
+        }
     // Saved by id, so a dialog survives a rotation and closes by itself when the route is gone.
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     var pending by rememberSaveable { mutableStateOf<Pending?>(null) }
@@ -87,6 +121,7 @@ internal fun SavedRoutes(
 
     Column(modifier) {
         ListHeader(order, onOrder)
+        if (searchable) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
         val windowPixels = LocalWindowInfo.current.containerSize.height
         val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
         LazyColumn(Modifier.heightIn(max = minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE))) {

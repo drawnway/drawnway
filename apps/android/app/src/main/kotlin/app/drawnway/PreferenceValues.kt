@@ -16,6 +16,9 @@ private const val KEY_COLOR = "vehicle_color"
 private const val KEY_UNITS = "units"
 private const val KEY_TALK = "talk"
 private const val KEY_MUTED = "muted"
+
+/** The keys older versions of the app read as a boolean. */
+internal val BOOLEAN_KEYS = setOf(KEY_MUTED)
 private const val KEY_OUTPUT = "voice_output"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_THEME = "theme"
@@ -24,6 +27,12 @@ private const val KEY_SAVE_BATTERY = "save_battery"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
 private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
+private const val KEY_OVER_LOCK = "over_lock_screen"
+private const val KEY_SPEED_MARGIN = "speed_margin_kph"
+private const val KEY_VIBRATE = "vibrate"
+private const val KEY_VOLUME = "voice_volume"
+private const val KEY_NORTH_UP = "north_up"
+private const val KEY_ZOOM = "map_zoom"
 
 /** Every key a profile is stored under. A key with no value is removed from the store. */
 internal val PREFERENCE_KEYS =
@@ -43,6 +52,12 @@ internal val PREFERENCE_KEYS =
         KEY_SPEED_ALERT,
         KEY_SPEED_SOUND,
         KEY_SPEEDOMETER,
+        KEY_OVER_LOCK,
+        KEY_SPEED_MARGIN,
+        KEY_VIBRATE,
+        KEY_VOLUME,
+        KEY_NORTH_UP,
+        KEY_ZOOM,
     )
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
@@ -66,13 +81,23 @@ internal fun Preferences.toValues(): Map<String, String> =
         speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
         put(KEY_SPEED_SOUND, speedSound.toString())
         put(KEY_SPEEDOMETER, speedometer.toString())
+        put(KEY_OVER_LOCK, overLockScreen.toString())
+        put(KEY_SPEED_MARGIN, speedMarginKph.toString())
+        put(KEY_VIBRATE, vibrate.toString())
+        put(KEY_VOLUME, volume.name)
+        put(KEY_NORTH_UP, northUp.toString())
+        put(KEY_ZOOM, zoom.name)
     }
 
 /**
  * Reads a profile from text that may come from a file: a value that is not one of the choices
  * falls back to the default, and the name is cleaned like one typed in the app.
  */
-internal fun preferencesOf(values: Map<String, String>): Preferences {
+internal fun preferencesOf(
+    values: Map<String, String>,
+    /** What a choice the values do not mention is left at. */
+    kept: Preferences = Preferences(),
+): Preferences {
     val defaults = Preferences()
     return Preferences(
         language = values[KEY_LANGUAGE]?.let { tag -> AppLanguage.entries.firstOrNull { it.tag == tag } },
@@ -89,6 +114,12 @@ internal fun preferencesOf(values: Map<String, String>): Preferences {
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
+        overLockScreen = values[KEY_OVER_LOCK]?.let { it != "false" } ?: kept.overLockScreen,
+        speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
+        vibrate = values[KEY_VIBRATE] != "false",
+        volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
+        northUp = values[KEY_NORTH_UP] == "true",
+        zoom = values.choice<MapZoom>(KEY_ZOOM) ?: defaults.zoom,
     )
 }
 

@@ -62,16 +62,22 @@ the prompts with the system voice. Guidance continues with the screen off. If yo
 notifications, the next turn appears there with a button to stop navigation.
 While driving, the panel shows your speed, the arrival time and the time and distance left. A
 speed you choose turns the speed red and sounds a warning. The app says when the GPS signal is
-gone, and shows the distance and time driven on arrival. A trip the app was closed under is
-offered again.
-A side menu holds every choice: how much the voice says and, on Android 9 or later, where it
-plays (the car over Bluetooth or the phone speaker), the speed warning, kilometers or miles, the
-language, light or dark, a battery saver, and the vehicle shown on the map (car, SUV, motorcycle
-or arrow, in six colors). Saved routes show a small drawing of their line and can be sorted,
-renamed, driven in reverse, shared as the file kept or as GPX, and opened from another app. The
-choices and the routes can be saved to one backup file and restored.
+gone, and shows the distance, the time and the average and top speed on arrival. A trip the app
+was closed under is offered again.
+A trip can be paused and continued, from the panel or from the notification. Tapping the turn
+banner says the instruction again. Off the route, the banner shows how far away the line is, and
+the phone vibrates. Ending a trip asks once, and the expected arrival time can be sent to
+another app. A demo drive lets a route drive itself, to try the app with no trip to make.
+A side menu holds every choice: how much the voice says, how loud, and, on Android 9 or later,
+where it plays (the car over Bluetooth or the phone speaker), the speed warning and how far over
+the speed it starts, kilometers or miles, the language, light or dark, north at the top, how
+close the map sits, a battery saver, and the vehicle shown on the map (car, SUV, motorcycle or
+arrow, in six colors). It also lists the trips driven, kept on the device only.
+Saved routes show a small drawing of their line and can be searched by name, sorted, renamed,
+driven in reverse, shared as the file kept or as GPX, and opened from another app. The choices
+and the routes can be saved to one backup file and restored.
 
-Not there yet: search, calculated routes and offline maps.
+Not there yet: address search, calculated routes and offline maps.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).

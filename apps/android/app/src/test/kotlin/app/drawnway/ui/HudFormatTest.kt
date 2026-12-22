@@ -53,6 +53,9 @@ class HudFormatTest {
         assertEquals(FollowView(zoom = 15.0, tilt = 60.0), followView(180.0, flat = false))
         assertEquals(FollowView(zoom = 15.0, tilt = 0.0), followView(120.0, flat = true))
         assertEquals(FollowView(zoom = 17.0, tilt = 45.0), followView(Double.NaN, flat = false))
+        // The driver's choice moves the camera in or out, at every speed.
+        assertEquals(FollowView(zoom = 18.0, tilt = 45.0), followView(0.0, flat = false, closer = 1.0))
+        assertEquals(FollowView(zoom = 14.0, tilt = 60.0), followView(180.0, flat = false, closer = -1.0))
     }
 
     @Test
@@ -62,6 +65,15 @@ class HudFormatTest {
         assertEquals(2_000, glideMillis(90_000))
         assertEquals(20, frameCap(saving = true))
         assertEquals(60, frameCap(saving = false))
+    }
+
+    @Test
+    fun theBarFillsWithTheRouteDrivenAndNeverLeavesItsEnds() {
+        assertEquals(0.25f, tripShare(1_000.0, 750.0), 0.001f)
+        assertEquals(0f, tripShare(1_000.0, 1_200.0), 0f)
+        assertEquals(1f, tripShare(1_000.0, -5.0), 0f)
+        assertEquals(0f, tripShare(0.0, 0.0), 0f)
+        assertEquals(0f, tripShare(1_000.0, Double.NaN), 0f)
     }
 
     @Test

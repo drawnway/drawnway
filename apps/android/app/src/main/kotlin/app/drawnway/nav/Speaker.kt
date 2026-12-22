@@ -49,7 +49,10 @@ private enum class Decision { Reject, Wait, Play }
 class Speaker(
     context: Context,
     private val onFinished: (id: ULong, succeeded: Boolean) -> Unit,
-    private val onVoiceMissing: () -> Unit,
+    /** No voice reads this language. */
+    private val onVoiceMissing: (languageTag: String) -> Unit,
+    /** The phone speaker was chosen and the prompt could not be sent to it. */
+    private val onSpeakerRefused: () -> Unit,
     /** A prompt was heard in this language, which proves the language has a voice. */
     private val onVoiceHeard: (languageTag: String) -> Unit,
 ) {
@@ -79,6 +82,10 @@ class Speaker(
      */
     @Volatile
     var onPhoneSpeaker = false
+
+    /** How loud prompts are, from 0 to 1 of the volume the phone is set to. */
+    @Volatile
+    var volume = 1f
 
     /**
      * Guards [rendering] and the handoff of [player]: the engine reports on its own thread
@@ -246,7 +253,7 @@ class Speaker(
                 synchronized(lock) { failed = true }
             } else {
                 // A voice of another language would read this text as nonsense. Stay silent.
-                onVoiceMissing()
+                onVoiceMissing(languageTag)
             }
             onFinished(id, false)
             return
@@ -264,10 +271,12 @@ class Speaker(
             Log.i(TAG, "Audio focus was not granted, speaking without it")
         }
         val speaker = if (onPhoneSpeaker) phoneSpeaker() else null
+        // The prompt is still spoken, where the system sends it: silence would be worse. The driver is told.
+        if (onPhoneSpeaker && speaker == null) onSpeakerRefused()
         val asked =
             if (speaker == null) {
                 synchronized(clipLock) { rendering = null }
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utterance)
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, spoken(volume), utterance)
             } else {
                 // The engine plays in its own process, where no output can be chosen. So it
                 // writes the prompt to a file and this app plays it on the speaker.
@@ -339,10 +348,11 @@ class Speaker(
         }
         try {
             clipPlayer.setAudioAttributes(attributes)
+            volume.let { clipPlayer.setVolume(it, it) }
             clipPlayer.setDataSource(clip.path)
             if (!clipPlayer.setPreferredDevice(speaker)) {
-                Log
-                    .w(TAG, "The phone speaker was refused, the prompt plays where the system sends it")
+                Log.w(TAG, "The phone speaker was refused, the prompt plays where the system sends it")
+                onSpeakerRefused()
             }
             clipPlayer.setOnCompletionListener { end(true) }
             clipPlayer.setOnErrorListener { _, _, _ ->
@@ -394,3 +404,6 @@ class Speaker(
         clip.delete()
     }
 }
+
+/** The engine's parameters for a prompt played by the engine itself. */
+private fun spoken(volume: Float) = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }

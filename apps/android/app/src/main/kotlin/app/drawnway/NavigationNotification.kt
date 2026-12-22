@@ -13,6 +13,8 @@ import app.drawnway.ui.formatShown
 private const val CHANNEL_ID = "navigation"
 internal const val NOTIFICATION_ID = 1
 internal const val ACTION_STOP = "app.drawnway.STOP_NAVIGATION"
+internal const val ACTION_PAUSE = "app.drawnway.PAUSE_NAVIGATION"
+internal const val ACTION_RESUME = "app.drawnway.RESUME_NAVIGATION"
 
 /** Uses the language selected in the app, including when it differs from the phone's. */
 internal class NavigationNotification(
@@ -23,13 +25,12 @@ internal class NavigationNotification(
     private var localized = context.withLocales(LocaleList.forLanguageTags(localeTags))
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-    private val stop =
-        PendingIntent.getService(
-            context,
-            0,
-            Intent(context, NavigationService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+    private val stop = command(ACTION_STOP)
+    private val pause = command(ACTION_PAUSE)
+    private val resume = command(ACTION_RESUME)
+
+    private fun command(action: String) =
+        PendingIntent.getService(context, 0, Intent(context, NavigationService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
     init {
         createChannel()
@@ -43,6 +44,7 @@ internal class NavigationNotification(
 
     fun build(): Notification {
         val distance = notice.distance?.let { formatShown(it, localized.resources.configuration.locales[0]) }
+        val paused = notice.title == R.string.paused
         val detail = if (notice.title == R.string.navigation_active) localized.getString(R.string.remaining, distance) else distance
         return NotificationCompat
             .Builder(localized, CHANNEL_ID)
@@ -55,6 +57,7 @@ internal class NavigationNotification(
             .setContentTitle(localized.getString(notice.title))
             .setContentText(detail)
             .setContentIntent(open)
+            .addAction(0, localized.getString(if (paused) R.string.resume_continue else R.string.pause), if (paused) resume else pause)
             .addAction(0, localized.getString(R.string.stop), stop)
             .build()
     }

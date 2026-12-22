@@ -46,6 +46,36 @@ fn gpx() -> Vec<u8> {
     text.into_bytes()
 }
 
+/// A recording as a phone makes it: the same road with a few meters of noise on every point,
+/// uneven spacing, and a stop every 20,000 points where 500 fixes pile up within meters.
+fn noisy_line() -> Polyline {
+    // A fixed sequence, so every run reduces the same line.
+    let mut seed = 0x2545_F491_4F6C_DD1D_u64;
+    let mut noise = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        // About 3 m either way.
+        (f64::from(u32::try_from(seed >> 40).unwrap_or(0)) / f64::from(1_u32 << 24) - 0.5)
+            * 0.000_054
+    };
+    let mut along = 0.0_f64;
+    let points = (0..POINTS)
+        .map(|i| {
+            let stopped = i % 20_000 < 500;
+            along += if stopped {
+                0.0
+            } else {
+                0.5 + f64::from(i % 7) * 0.25
+            };
+            let lat = (along / 50.0).sin() * 0.001 + noise();
+            let lng = along * 0.0001 + noise();
+            LatLng::new(lat, lng).unwrap()
+        })
+        .collect();
+    Polyline::new(points).unwrap()
+}
+
 fn load(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("route of 200,000 points");
     group.sample_size(10);
@@ -66,6 +96,10 @@ fn load(criterion: &mut Criterion) {
     });
     group.bench_function("reduce the line for the map", |bencher| {
         bencher.iter(|| black_box(&line).simplified(Meters::new(1.0)));
+    });
+    let noisy = noisy_line();
+    group.bench_function("reduce a noisy recording for the map", |bencher| {
+        bencher.iter(|| black_box(&noisy).simplified(Meters::new(1.0)));
     });
     group.finish();
 }

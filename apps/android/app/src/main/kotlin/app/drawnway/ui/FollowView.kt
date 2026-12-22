@@ -37,10 +37,12 @@ internal data class FollowView(
 internal fun followView(
     speedKph: Double,
     flat: Boolean,
+    /** Zoom levels the driver adds: closer or farther than the speed asks for. */
+    closer: Double = 0.0,
 ): FollowView {
     val pace = if (speedKph.isFinite()) ((speedKph - SLOW_KPH) / (FAST_KPH - SLOW_KPH)).coerceIn(0.0, 1.0) else 0.0
     val tilt = if (flat) 0.0 else SLOW_TILT + pace * (FAST_TILT - SLOW_TILT)
-    return FollowView(zoom = SLOW_ZOOM + pace * (FAST_ZOOM - SLOW_ZOOM), tilt = tilt)
+    return FollowView(zoom = SLOW_ZOOM + pace * (FAST_ZOOM - SLOW_ZOOM) + closer, tilt = tilt)
 }
 
 /**

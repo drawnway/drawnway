@@ -1,5 +1,6 @@
 package app.drawnway
 
+import android.app.Activity
 import android.app.LocaleManager
 import android.content.ActivityNotFoundException
 import android.content.ContentResolver
@@ -41,6 +42,8 @@ import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.MenuActions
+import app.drawnway.ui.ReplaceRouteDialog
+import app.drawnway.ui.TripActions
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -94,6 +97,11 @@ class MainActivity : ComponentActivity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(Intent.createChooser(send, getString(R.string.share)))
         }
+    }
+
+    private fun shareText(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, getString(R.string.share)))
     }
 
     /** Opens the screen of the speech engine where a voice is downloaded. */
@@ -190,16 +198,26 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         DrawnwayTheme(dark = dark) {
-            HandedOverFile(session, state.phase)
+            HandedOverFile(session, state.phase, state.route != null)
             val picker =
                 rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) session.open(RouteSource.Picked(uri))
                 }
             val startNavigation = navigationStartAction(service)
-            val resume = resumeAction(session, state, startNavigation)
+            // A demo asked for and then given up (a permission refused, a dialog closed) must not
+            // turn the next real start into one.
+            val startTrip = {
+                session.demoNext = false
+                startNavigation()
+            }
+            val resume = resumeAction(session, state, startTrip)
             val menu = menuActions(session)
             val library = remember(session, resume) { libraryActions(session, resume) }
-            DrivingWindow(state.phase == Phase.Driving)
+            DrivingWindow(state.phase == Phase.Driving, state.preferences.overLockScreen)
+            val trip =
+                remember(service, session) {
+                    TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText)
+                }
             DriveScreen(
                 state = state,
                 drive = session.drive,
@@ -208,8 +226,12 @@ class MainActivity : ComponentActivity() {
                 onOpenRoute = { picker.launch(arrayOf("*/*")) },
                 library = library,
                 menu = menu,
-                onStart = startNavigation,
-                onStop = service::stopNavigation,
+                onStart = startTrip,
+                onDemo = {
+                    session.demoNext = true
+                    startNavigation()
+                },
+                trip = trip,
             )
         }
     }
@@ -219,14 +241,19 @@ class MainActivity : ComponentActivity() {
     private fun HandedOverFile(
         session: DriveSession,
         phase: Phase,
+        hasRoute: Boolean,
     ) {
         val free = phase != Phase.Loading && phase != Phase.Driving
-        LaunchedEffect(session, handedOver, free) {
-            val uri = handedOver
-            if (uri != null && free) {
-                handedOver = null
-                session.open(RouteSource.Picked(uri))
-            }
+        // Another app can send a file at any time. It never takes the place of a route the
+        // driver has open without being asked.
+        // That also holds after arriving, where the route and the trip's totals still show.
+        val asks = free && hasRoute
+        val uri = handedOver
+        // The file waits until the session takes it: a load that started meanwhile refuses it.
+        val take = { if (uri != null && session.open(RouteSource.Picked(uri))) handedOver = null }
+        if (uri != null && asks) ReplaceRouteDialog(onOpen = take, onDismiss = { handedOver = null })
+        LaunchedEffect(session, uri, free, asks) {
+            if (free && !asks) take()
         }
     }
 
@@ -240,18 +267,20 @@ class MainActivity : ComponentActivity() {
         state: UiState,
         start: () -> Unit,
     ): (TripMarker) -> Unit {
-        var resuming by rememberSaveable { mutableStateOf(false) }
+        // The route the driver agreed to take up, as its id and direction.
+        var resuming by rememberSaveable { mutableStateOf<String?>(null) }
         LaunchedEffect(resuming, state.phase) {
-            if (!resuming || state.phase == Phase.Loading) return@LaunchedEffect
-            resuming = false
-            if (state.phase == Phase.Ready) start() else session.forgetTrip()
+            val accepted = resuming
+            if (accepted == null || state.phase == Phase.Loading) return@LaunchedEffect
+            resuming = null
+            // Only that route starts by itself. Another one that got ready meanwhile waits for Start.
+            if (state.phase == Phase.Ready && state.route?.resumeKey() == accepted) start() else session.forgetTrip()
         }
         return remember(session) {
             { marker ->
                 // The offer may have sat on the screen until the trip got too old to take up.
                 if (marker.freshAt(System.currentTimeMillis())) {
-                    resuming = true
-                    session.open(RouteSource.Saved(marker.routeId, marker.reversed))
+                    if (session.open(RouteSource.Saved(marker.routeId, marker.reversed))) resuming = marker.resumeKey()
                 } else {
                     session.forgetTrip()
                 }
@@ -278,18 +307,40 @@ class MainActivity : ComponentActivity() {
                 saveBackup = { save.launch(BACKUP_NAME) },
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
+                clearTrips = session.history::clear,
             )
         }
     }
 
     /** While driving: the screen stays on, and back leaves the trip running instead of ending it. */
     @Composable
-    private fun DrivingWindow(driving: Boolean) {
+    private fun DrivingWindow(
+        driving: Boolean,
+        overLockScreen: Boolean,
+    ) {
         DisposableEffect(driving) {
             if (driving) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
+        // The lock is not removed: the trip is drawn over it, and leaving the app asks for it.
+        DisposableEffect(driving, overLockScreen) {
+            showOverLock(driving && overLockScreen)
+            onDispose { showOverLock(false) }
+        }
         BackHandler(enabled = driving) { moveTaskToBack(true) }
+    }
+}
+
+private fun Activity.showOverLock(show: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        setShowWhenLocked(show)
+    } else if (show) {
+        // Android 8.0 has only the window flag for it.
+        @Suppress("DEPRECATION")
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    } else {
+        @Suppress("DEPRECATION")
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
     }
 }
 

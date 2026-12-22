@@ -36,7 +36,15 @@ internal class RouteShelf(
         name: String,
     ) = change { rename(id, name) }
 
-    fun delete(id: String) = change { delete(id).also { forgetShared { it.name.startsWith(id) } } }
+    fun delete(id: String) =
+        change {
+            try {
+                delete(id)
+            } finally {
+                // Also when the library fails half way: a route that is gone must not be served on.
+                forgetShared { it.name.startsWith(id) }
+            }
+        }
 
     /** Gives a route kept by an older version its drawing. */
     fun sketch(
@@ -46,7 +54,9 @@ internal class RouteShelf(
 
     /** Removes the shared copies that [gone] picks. Each copy sits in a folder of its own. */
     private fun forgetShared(gone: (File) -> Boolean) {
-        shared.listFiles()?.filter(gone)?.forEach(File::deleteRecursively)
+        for (copy in shared.listFiles()?.filter(gone).orEmpty()) {
+            if (!copy.deleteRecursively()) Log.w(TAG, "A shared copy could not be removed and is tried again later")
+        }
     }
 
     /** Removes the copies old enough that the app they were handed to has read them. */

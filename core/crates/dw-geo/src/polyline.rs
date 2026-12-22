@@ -155,8 +155,10 @@ impl Polyline {
         )
     }
 
-    /// The points worth drawing: every point that is more than `tolerance` away from the line
-    /// through the points kept. The first and last points are always kept.
+    /// The points worth drawing: every point whose distance along the line, placed between the
+    /// points kept around it, would land more than `tolerance` away from it. That keeps more
+    /// points than closeness to the drawn line alone, where the pace along the line changes.
+    /// The first and last points are always kept.
     ///
     /// The work is bounded, so a line shaped to make this slow comes back less reduced and
     /// never late.
@@ -172,7 +174,9 @@ impl Polyline {
     /// measured along every point of the line and not along the points kept.
     ///
     /// A drawing of the simplified line needs it to place a distance along this line: taking
-    /// points out shortens some stretches more than others.
+    /// points out shortens some stretches more than others. So a point is taken out only when
+    /// its own distance, placed between the points kept around it, lands within `tolerance`
+    /// of it. Being close to the line between them is not enough.
     #[must_use]
     pub fn simplified_measured(&self, tolerance: Meters) -> Vec<(LatLng, Meters)> {
         let points = self.points();
@@ -198,10 +202,23 @@ impl Polyline {
                 continue;
             }
             budget -= inner.len();
+            let from = self.cumulative.get(start).copied().unwrap_or_default();
+            let span = self.cumulative.get(end).copied().unwrap_or_default() - from;
             let farthest = inner
                 .iter()
+                .zip(self.cumulative.get(start + 1..end).unwrap_or_default())
                 .enumerate()
-                .map(|(offset, &point)| (start + 1 + offset, meters_from_chord(a, b, point)))
+                .map(|(offset, (&point, &along))| {
+                    let share = if span > 0.0 {
+                        (along - from) / span
+                    } else {
+                        0.0
+                    };
+                    (
+                        start + 1 + offset,
+                        meters_from_its_place(a, b, point, share),
+                    )
+                })
                 .max_by(|x, y| x.1.total_cmp(&y.1));
             if let Some((index, distance)) = farthest
                 && distance > tolerance.get()
@@ -379,24 +396,19 @@ const SIMPLIFY_WORK_PER_POINT: usize = 64;
 const EARTH_RADIUS_M: f64 = 6_371_008.8;
 const MERCATOR_MAX_LAT: f64 = 85.051_128;
 
-/// Distance in meters from `point` to the straight stretch from `a` to `b` as a map draws it.
+/// Distance in meters from `point` to the place `share` of the way from `a` to `b`, on the
+/// straight stretch a map draws between them.
 ///
 /// Maps use the Web Mercator projection and join two points with a straight stroke there, so
 /// the gap is measured there and turned into meters on the ground at `point`. Measuring on a
 /// plane around one end would be wrong for a long stretch far from the equator.
-fn meters_from_chord(a: LatLng, b: LatLng, point: LatLng) -> f64 {
+fn meters_from_its_place(a: LatLng, b: LatLng, point: LatLng, share: f64) -> f64 {
     let (bx, by) = (a.lng_to(b).to_radians(), mercator_y(b) - mercator_y(a));
     let (px, py) = (
         a.lng_to(point).to_radians(),
         mercator_y(point) - mercator_y(a),
     );
-    let length_squared = bx * bx + by * by;
-    let t = if length_squared > 0.0 {
-        ((px * bx + py * by) / length_squared).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let on_map = (px - bx * t).hypot(py - by * t);
+    let on_map = (px - bx * share).hypot(py - by * share);
     // The same latitude the projection used: past its end the map draws nothing closer.
     on_map * mercator_lat(point).to_radians().cos() * EARTH_RADIUS_M
 }
@@ -437,6 +449,34 @@ mod tests {
         assert!(along.get() > straight * 1.05, "{} {straight}", along.get());
         assert_eq!(drawn[2].1, line.length());
         assert_eq!(drawn[0].1, Meters::new(0.0));
+    }
+
+    #[test]
+    fn a_distance_lands_on_the_drawing_where_it_lands_on_the_line() {
+        // Half a kilometer of small zigzags going east, then straight on the same way. No point
+        // is far from the line between the ends, and the pace along it changes in the middle.
+        let mut points: Vec<LatLng> = (0..=500)
+            .map(|step| {
+                let side = if step % 2 == 0 { 0.0 } else { 0.000_004 };
+                p(side, f64::from(step) * 0.000_009)
+            })
+            .collect();
+        points.push(p(0.0, 0.0135));
+        let line = Polyline::new(points.clone()).unwrap();
+        let drawn = line.simplified_measured(Meters::new(1.0));
+        assert!(drawn.len() < 10, "{}", drawn.len());
+        for (index, &point) in points.iter().enumerate() {
+            let along = line.cumulative[index];
+            let after = drawn.partition_point(|(_, kept)| kept.get() < along).max(1);
+            let ((a, from), (b, to)) = (drawn[after - 1], drawn[after]);
+            let share = (along - from.get()) / (to.get() - from.get());
+            let placed = p(
+                a.lat() + (b.lat() - a.lat()) * share,
+                a.lng() + (b.lng() - a.lng()) * share,
+            );
+            let off = placed.distance_to(point).get();
+            assert!(off <= 1.5, "point {index} is drawn {off} m away");
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@ import app.drawnway.core.NextTurn
 import app.drawnway.core.Point
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
+import app.drawnway.ui.speedKnown
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ class GuidanceNoticeTest {
         next = NextTurn(Sign.LEFT, null, null, distance),
         speeding = false,
         offRoute = offRoute,
+        offRouteByM = null,
         confident = true,
     )
 
@@ -123,6 +125,15 @@ class GuidanceNoticeTest {
     fun aLostSignalIsWhatTheNotificationSaysUntilItIsBack() {
         val lost = UiState(phase = Phase.Driving, signalLost = true)
         assertEquals(GuidanceNotice(R.string.signal_lost_title), guidanceNotice(lost, null) { _, _ -> error("no distance is shown") })
+    }
+
+    @Test
+    fun aSpeedIsShownOnlyWhileItIsKnown() {
+        val moving = fix(40.0)
+        assertEquals(40.0, speedKnown(moving, signalLost = false))
+        assertNull(speedKnown(moving, signalLost = true))
+        // A position refused or not believed yet leaves the speed of an earlier one.
+        assertNull(speedKnown(moving.copy(confident = false), signalLost = false))
     }
 }
 

@@ -77,6 +77,10 @@ class NavigationService : Service() {
         when {
             intent?.action == ACTION_STOP -> stopNavigation()
 
+            intent?.action == ACTION_PAUSE -> session.pause()
+
+            intent?.action == ACTION_RESUME -> session.resume()
+
             session.state.value.phase == Phase.Driving -> Unit
 
             // Every other start goes foreground first, as the system requires. With no route
@@ -99,11 +103,11 @@ class NavigationService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0,
             )
         } catch (failure: SecurityException) {
-            startFailed(failure)
-            return
+            if (!session.demoNext) return startFailed(failure)
+            demoWithoutNotice(failure)
         } catch (failure: IllegalStateException) {
-            startFailed(failure)
-            return
+            if (!session.demoNext) return startFailed(failure)
+            demoWithoutNotice(failure)
         }
         session.start()
         updates?.cancel()
@@ -124,6 +128,15 @@ class NavigationService : Service() {
         updates?.cancel()
         session.stop()
         releaseForeground()
+    }
+
+    /**
+     * A demo makes its own positions and is watched with the app open. When the system refuses
+     * a location service, as it does with the device location off, the demo runs all the same,
+     * only without the notification.
+     */
+    private fun demoWithoutNotice(failure: RuntimeException) {
+        Log.i(TAG, "The demo runs with no foreground notification (${failure.javaClass.simpleName})")
     }
 
     private fun startFailed(failure: RuntimeException) {

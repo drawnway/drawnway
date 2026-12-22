@@ -3,7 +3,9 @@ use dw_route::ManeuverKind;
 
 use crate::matcher::{Expected, Match, match_fix};
 use crate::trip::{PendingJump, TimeLeft};
-use crate::{Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, RouteKind, Stage, Trip};
+use crate::{
+    Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, RouteKind, Side, Stage, Trip,
+};
 
 /// Advances a trip one fix at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -20,6 +22,16 @@ const FAR_REACH: f64 = 2.5;
 /// On a trip straight to a place, the way the vehicle points is measured over steps of at
 /// least this length: shorter ones are within the error of a position.
 const COURSE_STEP_M: f64 = 10.0;
+
+/// On a trip straight to a place, the distances at which the driver is told how far the place
+/// is and on which side, from the nearest mark up.
+const PLACE_MARKS_M: [f64; 5] = [200.0, 500.0, 1_000.0, 2_000.0, 5_000.0];
+
+/// The driver is told they are moving away once they are this much farther from the place
+/// than the nearest they came to it: this share of that distance, and never less than
+/// [`AWAY_MIN_M`], so that a way round a block or a lake is not taken for a mistake.
+const AWAY_SHARE: f64 = 0.25;
+const AWAY_MIN_M: f64 = 200.0;
 
 impl NavEngine {
     #[must_use]
@@ -142,6 +154,37 @@ impl NavEngine {
         if left <= self.config.arrival_m {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
+            return;
+        }
+        let closest = trip.closest_m.map_or(left, |closest| closest.min(left));
+        if trip.closest_m.is_some_and(|before| left < before) {
+            trip.told_moving_away = false;
+        }
+        trip.closest_m = Some(closest);
+        // A side is known only for a vehicle that moves: standing still it would be a guess.
+        if !moving {
+            return;
+        }
+        let mark = PLACE_MARKS_M
+            .iter()
+            .copied()
+            .find(|&mark| left <= mark)
+            .unwrap_or(f64::INFINITY);
+        match trip.mark_passed_m {
+            // The trip has just said what it is: the marks already behind are not news.
+            None => trip.mark_passed_m = Some(mark),
+            Some(passed) if mark < passed => {
+                trip.mark_passed_m = Some(mark);
+                events.push(NavEvent::PlaceAt {
+                    distance: Meters::new(left),
+                    side: Side::of(toward, bearing),
+                });
+            }
+            Some(_) => {}
+        }
+        if !trip.told_moving_away && left - closest > AWAY_MIN_M.max(closest * AWAY_SHARE) {
+            trip.told_moving_away = true;
+            events.push(NavEvent::MovingAway);
         }
     }
 

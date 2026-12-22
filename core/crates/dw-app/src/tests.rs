@@ -868,12 +868,14 @@ fn place() -> LatLng {
 }
 
 #[test]
-fn a_trip_straight_to_a_place_says_once_that_no_road_is_known_and_then_only_the_arrival() {
+fn a_trip_straight_to_a_place_says_what_it_is_then_how_far_the_place_is_and_the_arrival() {
     let drive = to_a_place(Locale::En, Verbosity::Full);
     assert_eq!(
         drive.spoken,
         vec![
             "No road to this place is known. Follow the direction and the distance on the screen",
+            "The place is 500 meters ahead",
+            "The place is 200 meters ahead",
             "You have arrived at your destination",
         ]
     );
@@ -882,7 +884,10 @@ fn a_trip_straight_to_a_place_says_once_that_no_road_is_known_and_then_only_the_
     assert_eq!(drive.model.unrendered_prompts(), 0);
 
     let portuguese = to_a_place(Locale::PtBr, Verbosity::Less);
-    assert_eq!(portuguese.spoken.len(), 2);
+    assert_eq!(
+        portuguese.spoken.get(2).map(String::as_str),
+        Some("O lugar está a 200 metros, à frente")
+    );
     assert!(
         portuguese
             .spoken

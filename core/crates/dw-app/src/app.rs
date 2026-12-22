@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline, Timestamp};
-use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
+use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip};
 use dw_route::{Route, SegmentTable};
 use dw_voice::{
-    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, maneuver_prompt,
-    status_prompt,
+    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
+    maneuver_prompt, place_prompt, status_prompt,
 };
 
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
@@ -539,5 +539,16 @@ fn react(trip: &Trip, event: NavEvent, settings: Settings) -> (Option<Prompt>, O
         NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
         NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),
         NavEvent::Arrived => status(Status::Arrived, Event::Arrived),
+        NavEvent::PlaceAt { distance, side } => {
+            let whereabouts = match side {
+                Side::Ahead => Whereabouts::Ahead,
+                Side::Right => Whereabouts::Right,
+                Side::Behind => Whereabouts::Behind,
+                Side::Left => Whereabouts::Left,
+            };
+            let prompt = place_prompt(distance, whereabouts, verbosity, settings.units);
+            (prompt, None)
+        }
+        NavEvent::MovingAway => (status_prompt(Status::MovingAway, verbosity), None),
     }
 }

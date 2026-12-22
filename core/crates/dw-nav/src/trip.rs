@@ -63,6 +63,12 @@ pub struct Trip {
     pub(crate) last_fix: Option<Fix>,
     /// On a trip straight to a place, where the step the course is measured over began.
     pub(crate) course_from: Option<LatLng>,
+    /// On a trip straight to a place, the smallest distance mark already passed.
+    pub(crate) mark_passed_m: Option<f64>,
+    /// On a trip straight to a place, the nearest the driver came to it.
+    pub(crate) closest_m: Option<f64>,
+    /// The driver was told they are moving away, and has not come nearer than before since.
+    pub(crate) told_moving_away: bool,
     pub(crate) rejected_in_a_row: u32,
     pub(crate) pending_jump: Option<PendingJump>,
     pub(crate) reversing_since_ms: Option<u64>,
@@ -108,6 +114,9 @@ impl Trip {
             deviation: Deviation::OnRoute,
             last_fix: None,
             course_from: None,
+            mark_passed_m: None,
+            closest_m: None,
+            told_moving_away: false,
             rejected_in_a_row: 0,
             pending_jump: None,
             reversing_since_ms: None,

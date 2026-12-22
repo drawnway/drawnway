@@ -5,7 +5,9 @@ use std::sync::Arc;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline};
 use dw_route::{Maneuver, ManeuverKind, Route, SegmentTable};
 
-use crate::{Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
+use crate::{
+    Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
+};
 
 const SPEED_MPS: f64 = 10.0;
 
@@ -749,7 +751,8 @@ fn straight_to_a_place_nobody_is_told_they_left_a_line() {
     let drive = fixes(&found, 0.0, length, 0);
 
     let mut direct = Trip::new(Arc::clone(&straight), RouteKind::Direct);
-    let events = run_all(&mut direct, &drive);
+    let mut events = run_all(&mut direct, &drive);
+    events.retain(|event| !matches!(event, NavEvent::PlaceAt { .. }));
     assert_eq!(events, vec![NavEvent::Arrived]);
     assert!(direct.has_arrived());
     assert_eq!(direct.deviation(), Deviation::OnRoute);
@@ -868,4 +871,75 @@ fn straight_to_a_place_the_vehicle_points_the_way_it_moved_whatever_the_receiver
             .difference(Bearing::new(90.0))
             < 0.5
     );
+}
+
+#[test]
+fn straight_to_a_place_the_driver_is_told_how_far_it_is_at_each_mark_once() {
+    let (straight, found) = place_and_the_way_found();
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    let events = run_all(&mut trip, &fixes(&found, 0.0, found.length().get(), 0));
+    let told: Vec<(f64, Side)> = events
+        .iter()
+        .filter_map(|event| match event {
+            NavEvent::PlaceAt { distance, side } => Some((distance.get(), *side)),
+            _ => None,
+        })
+        .collect();
+    // The way found first goes 600 m north, away from the place, so each mark is passed on
+    // the way back in: 1 km and 500 m going east and then south, 200 m with the place ahead.
+    let marks: Vec<f64> = told
+        .iter()
+        .map(|(left, _)| (left / 10.0).round() * 10.0)
+        .collect();
+    assert_eq!(marks, vec![990.0, 490.0, 190.0], "{told:?}");
+    assert!(
+        told.iter().all(|&(_, side)| side == Side::Ahead),
+        "{told:?}"
+    );
+    assert_eq!(events.last(), Some(&NavEvent::Arrived));
+}
+
+#[test]
+fn straight_to_a_place_a_side_is_a_quarter_of_the_way_round() {
+    let east = Bearing::new(90.0);
+    assert_eq!(Side::of(east, Bearing::new(90.0)), Side::Ahead);
+    assert_eq!(Side::of(east, Bearing::new(50.0)), Side::Ahead);
+    assert_eq!(Side::of(east, Bearing::new(0.0)), Side::Right);
+    assert_eq!(Side::of(east, Bearing::new(270.0)), Side::Behind);
+    assert_eq!(Side::of(east, Bearing::new(180.0)), Side::Left);
+    // Across north the turn does not go the long way round.
+    assert_eq!(
+        Side::of(Bearing::new(10.0), Bearing::new(350.0)),
+        Side::Ahead
+    );
+    assert_eq!(
+        Side::of(Bearing::new(350.0), Bearing::new(80.0)),
+        Side::Left
+    );
+}
+
+#[test]
+fn straight_to_a_place_moving_away_is_said_once_until_the_driver_comes_nearer() {
+    let straight = route(line(&[(1_000.0, 0.0)]), &[]);
+    // West, away from the place; back east past the start; then west again.
+    let away = line(&[(-600.0, 0.0)]);
+    let back = line(&[(-600.0, 0.0), (800.0, 0.0)]);
+    let again = line(&[(200.0, 0.0), (-500.0, 0.0)]);
+    let count = |events: &[NavEvent]| {
+        events
+            .iter()
+            .filter(|event| matches!(event, NavEvent::MovingAway))
+            .count()
+    };
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    // A way round of 200 m is not a mistake. Past a quarter more than the nearest, it is.
+    let first = run_all(&mut trip, &fixes(&away, 0.0, 200.0, 0));
+    assert_eq!(count(&first), 0);
+    let farther = run_all(&mut trip, &fixes(&away, 210.0, 600.0, 20_000));
+    assert_eq!(count(&farther), 1);
+    // Coming back says nothing, and going away again is news again.
+    let returning = run_all(&mut trip, &fixes(&back, 600.0, 1_400.0, 60_000));
+    assert_eq!(count(&returning), 0);
+    let leaving = run_all(&mut trip, &fixes(&again, 0.0, 700.0, 200_000));
+    assert_eq!(count(&leaving), 1);
 }

@@ -48,6 +48,7 @@ status-back-on-route = você voltou para a rota
 status-wrong-way = você está percorrendo a rota no sentido contrário
 status-no-road-known = não há caminho conhecido até este lugar. Siga a direção e a distância na tela
 status-moving-away = você está se afastando do lugar
+status-take-break = você está dirigindo há bastante tempo. Considere fazer uma pausa
 place-ahead = o lugar está a { $distance }, à frente
 place-right = o lugar está a { $distance }, à sua direita
 place-behind = o lugar está a { $distance }, atrás de você

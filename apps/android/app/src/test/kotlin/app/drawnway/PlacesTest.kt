@@ -244,6 +244,30 @@ class PlacesTest {
     }
 
     @Test
+    fun whereTheVehicleWasLeftIsOnTheMapUntilARouteIsOpen() {
+        val parked = Point(48.8616, 2.2893)
+        assertEquals(listOf(parked), UiState(parked = parked).pointsOnMap())
+        assertEquals(emptyList<Point>(), UiState().pointsOnMap())
+        // With a place on screen both are marked, and the same point is marked once.
+        assertEquals(listOf(lookout.point, parked), UiState(parked = parked, place = lookout).pointsOnMap())
+        assertEquals(listOf(parked), UiState(parked = parked, place = PlacePin(parked)).pointsOnMap())
+        // A route that is open shows its own points only.
+        assertEquals(listOf(lookout.point), UiState(parked = parked, phase = Phase.Ready, route = routeTo(lookout)).pointsOnMap())
+        // What is stored reads back, and a damaged value is no place.
+        assertEquals(parked, decodeTripPlace(encodeTripPlace(parked), name = null)?.point)
+    }
+
+    @Test
+    fun theTimeBeforeABreakIsOneOfTheChoicesNeverOrTheDefault() {
+        assertEquals(60, breakAfter("60", default = 120))
+        assertNull(breakAfter("off", default = 120))
+        // Nothing stored, or a time that is not one of the choices, is the default.
+        assertEquals(120, breakAfter(null, default = 120))
+        assertEquals(120, breakAfter("7", default = 120))
+        assertEquals(120, breakAfter("soon", default = 120))
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())
@@ -256,5 +280,25 @@ class PlacesTest {
 
     private companion object {
         const val FACE = 0x1F600
+    }
+
+    @Test
+    fun theVehicleIsLeftWhereATripArrivedAndNowhereOnceItWasDrivenAway() {
+        val kept = Point(48.8584, 2.2945)
+        val arrival = Point(48.8606, 2.3376)
+        val before = Point(48.8605, 2.3375)
+        assertEquals(arrival, parkedAfterArrival(kept, demo = false, at = arrival, before = before))
+        // The core ends the trip before it says where: the position before the arrival stands in.
+        assertEquals(before, parkedAfterArrival(kept, demo = false, at = null, before = before))
+        assertEquals(null, parkedAfterArrival(kept, demo = false, at = null, before = null))
+        assertEquals(kept, parkedAfterArrival(kept, demo = true, at = arrival, before = before))
+
+        // Stopped on the way after really moving, the vehicle is no longer where it was kept.
+        assertEquals(null, parkedAfterStop(kept, demo = false, goingTo = arrival, drivenM = 2_000.0))
+        assertEquals(null, parkedAfterStop(kept, demo = false, goingTo = null, drivenM = 2_000.0))
+        // A trip that barely moved, a demo, and the walk back to the vehicle leave it there.
+        assertEquals(kept, parkedAfterStop(kept, demo = false, goingTo = arrival, drivenM = 40.0))
+        assertEquals(kept, parkedAfterStop(kept, demo = true, goingTo = arrival, drivenM = 2_000.0))
+        assertEquals(kept, parkedAfterStop(kept, demo = false, goingTo = kept, drivenM = 2_000.0))
     }
 }

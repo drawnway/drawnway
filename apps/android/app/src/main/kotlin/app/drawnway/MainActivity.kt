@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.ZoneId
 
 /** The single screen: it hosts [DriveScreen] and owns what only an activity can do. */
 class MainActivity : ComponentActivity() {
@@ -106,6 +107,23 @@ class MainActivity : ComponentActivity() {
             val send =
                 Intent(Intent.ACTION_SEND)
                     .setType(if (asGpx) "application/gpx+xml" else "application/octet-stream")
+                    .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", copy))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, getString(R.string.share)))
+        }
+    }
+
+    /** Hands the trip history to the app the driver picks, as a file a spreadsheet opens. */
+    private fun shareTrips(session: DriveSession) {
+        lifecycleScope.launch {
+            val copy = session.history.sharedCopy(cacheDir, ZoneId.systemDefault())
+            if (copy == null) {
+                session.startFailed(Problem.Other)
+                return@launch
+            }
+            val send =
+                Intent(Intent.ACTION_SEND)
+                    .setType("text/csv")
                     .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", copy))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             startActivity(Intent.createChooser(send, getString(R.string.share)))
@@ -225,7 +243,7 @@ class MainActivity : ComponentActivity() {
                 return@DrawnwayTheme
             }
             HandedOverFile(session, state.phase, state.route != null)
-            HandedOverPlace(handedPlace, state.phase, session.places) { handedPlace = null }
+            HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
             val picker =
                 rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) session.open(RouteSource.Picked(uri))
@@ -351,7 +369,8 @@ class MainActivity : ComponentActivity() {
                 saveBackup = { save.launch(BACKUP_NAME) },
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
-                clearTrips = session.history::clear,
+                clearTrips = { session.history.clear(cacheDir) },
+                exportTrips = { shareTrips(session) },
                 learn = learn,
                 offline =
                     OfflineActions(

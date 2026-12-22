@@ -100,6 +100,7 @@ impl NavEngine {
             Match::Jump(projection) => self.confirm_jump(trip, projection).map(|p| (p, true)),
         };
         trip.last_fix = Some(*fix);
+        trip.seen_at = Some(fix.position);
 
         // The distance from the route is judged on what was seen, even while a jump is pending.
         let seen = match matched {
@@ -143,6 +144,7 @@ impl NavEngine {
             trip.driven_from = Some(fix.position);
         }
         trip.last_fix = Some(*fix);
+        trip.seen_at = Some(fix.position);
         let shown_speed = self.read_speed(trip, speed_mps);
         trip.started_ms.get_or_insert(fix.time_ms);
         trip.latest_ms = Some(fix.time_ms);
@@ -151,7 +153,7 @@ impl NavEngine {
         // The vehicle points the way it moves. Standing still it keeps the way it pointed, and
         // before any move it faces the place.
         Self::track_course(trip, fix, moving);
-        let bearing = trip.course.unwrap_or(toward);
+        let bearing = trip.course.or(trip.drawn_course).unwrap_or(toward);
         trip.cursor = Some(Cursor {
             along: Meters::new((length - left).clamp(0.0, length)),
             snapped: fix.position,
@@ -226,6 +228,7 @@ impl NavEngine {
         if from.distance_to(fix.position).get() >= COURSE_STEP_M {
             trip.course_from = Some(fix.position);
             trip.course = Some(from.bearing_to(fix.position));
+            trip.drawn_course = trip.course;
         }
     }
 

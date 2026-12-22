@@ -112,6 +112,7 @@
         <item quantity="other">%d giros</item>
     </plurals>
     <string name="signal_lost">Sin señal de GPS. La navegación vuelve cuando regrese la señal.</string>
+    <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h %2$02d min</string>
     <string name="arrival_at">Llegada a las %1$s</string>
@@ -143,6 +144,7 @@
     <string name="pause">Pausar</string>
     <string name="paused">Guía en pausa</string>
     <string name="off_route_by">Fuera de la ruta · a %1$s</string>
+    <string name="what_follows">Decir lo que sigue</string>
     <string name="repeat_instruction">Repetir</string>
     <string name="trip_speeds">Media %1$s · máxima %2$s</string>
     <string name="over_lock_screen">Mostrar sobre la pantalla de bloqueo</string>
@@ -170,6 +172,7 @@
     <string name="north_up">Norte arriba</string>
     <string name="trips">Viajes</string>
     <string name="trips_none">Aún no hay viajes.</string>
+    <string name="trips_export">Exportar el historial de viajes</string>
     <string name="trips_clear">Borrar el historial de viajes</string>
     <string name="trips_clear_title">¿Borrar el historial de viajes?</string>
     <plurals name="trips_total">
@@ -246,6 +249,19 @@
     <string name="place_unset_home">Ya no es casa</string>
     <string name="place_unset_work">Ya no es trabajo</string>
     <string name="place_shortcut_gone">Este lugar ya no está marcado</string>
+    <string name="parked_name">Coche aparcado</string>
+    <string name="parked_go">Volver al coche aparcado</string>
+    <string name="parked_forget">Olvidar</string>
+    <string name="breaks">Pausas</string>
+    <string name="break_due">Llevas mucho tiempo conduciendo. Haz una pausa cuando puedas.</string>
+    <string name="break_suggest">Sugerir una pausa en viajes largos</string>
+    <plurals name="break_after_hours">
+        <item quantity="one">Después de %d hora</item>
+        <item quantity="many">Después de %d horas</item>
+        <item quantity="other">Después de %d horas</item>
+    </plurals>
+    <string name="buildings_3d">Edificios en 3D</string>
+    <string name="trip_over_speed">Por encima de la velocidad de aviso durante %1$s</string>
     <string name="place_forget">Quitar de los lugares guardados</string>
     <string name="place_name">Nombre del lugar</string>
     <string name="saved_places">Lugares guardados</string>

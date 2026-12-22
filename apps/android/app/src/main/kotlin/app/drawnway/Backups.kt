@@ -33,7 +33,7 @@ internal class Backups(
     /** Applies a restored profile. Called on the main thread. */
     private val apply: (Map<String, String>) -> Unit,
     /** Adds restored places to the saved ones, and answers how many of them fit. Called on the main thread. */
-    private val addPlaces: (List<PlacePin>) -> Kept,
+    private val addPlaces: (BackupItem.Places) -> Kept,
 ) {
     fun save(uri: Uri) = run { write(uri) }
 
@@ -74,7 +74,7 @@ internal class Backups(
         var written = 0
         BackupWriter(stream).use { backup ->
             backup.settings(current.preferences.toValues())
-            if (current.places.isNotEmpty()) backup.places(current.places)
+            if (current.places.isNotEmpty()) backup.places(current.places, current.marks)
             backup.names(routes.withIndex().mapNotNull { (number, route) -> route.name?.let { number to it } }.toMap())
             for ((number, route) in routes.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -123,7 +123,7 @@ internal class Backups(
         currentCoroutineContext().ensureActive()
         return when (item) {
             is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { Kept.All }
-            is BackupItem.Places -> withContext(dispatchers.main) { addPlaces(item.places) }
+            is BackupItem.Places -> withContext(dispatchers.main) { addPlaces(item) }
             is BackupItem.Route -> if (loader.restore(item.bytes, item.name)) Kept.All else Kept.None
         }
     }

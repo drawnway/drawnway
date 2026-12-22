@@ -114,6 +114,7 @@
         <item quantity="other">%d turns</item>
     </plurals>
     <string name="signal_lost">No GPS signal. Guidance resumes when it is back.</string>
+    <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h %2$02d min</string>
     <string name="arrival_at">Arrival at %1$s</string>
@@ -145,6 +146,7 @@
     <string name="pause">Pause</string>
     <string name="paused">Guidance paused</string>
     <string name="off_route_by">Off the route · %1$s away</string>
+    <string name="what_follows">Say what follows</string>
     <string name="repeat_instruction">Say it again</string>
     <string name="trip_speeds">Average %1$s · top %2$s</string>
     <string name="over_lock_screen">Show over the lock screen</string>
@@ -172,6 +174,7 @@
     <string name="north_up">North at the top</string>
     <string name="trips">Trips</string>
     <string name="trips_none">No trips yet.</string>
+    <string name="trips_export">Export the trip history</string>
     <string name="trips_clear">Clear the trip history</string>
     <string name="trips_clear_title">Clear the trip history?</string>
     <plurals name="trips_total">
@@ -247,6 +250,18 @@
     <string name="place_unset_home">No longer home</string>
     <string name="place_unset_work">No longer work</string>
     <string name="place_shortcut_gone">This place is no longer marked</string>
+    <string name="parked_name">Parked car</string>
+    <string name="parked_go">Back to the parked car</string>
+    <string name="parked_forget">Forget</string>
+    <string name="breaks">Breaks</string>
+    <string name="break_due">You have been driving for a long time. Take a break when you can.</string>
+    <string name="break_suggest">Suggest a break on long drives</string>
+    <plurals name="break_after_hours">
+        <item quantity="one">After %d hour</item>
+        <item quantity="other">After %d hours</item>
+    </plurals>
+    <string name="buildings_3d">3D buildings</string>
+    <string name="trip_over_speed">Over your warning speed for %1$s</string>
     <string name="place_forget">Remove from saved places</string>
     <string name="place_name">Name of the place</string>
     <string name="saved_places">Saved places</string>

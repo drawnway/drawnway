@@ -49,6 +49,7 @@ status-back-on-route = you are back on the route
 status-wrong-way = you are driving the route in the wrong direction
 status-no-road-known = no road to this place is known. Follow the direction and the distance on the screen
 status-moving-away = you are moving away from the place
+status-take-break = you have been driving for a long time. Consider taking a break
 place-ahead = the place is { $distance } ahead
 place-right = the place is { $distance } away, to your right
 place-behind = the place is { $distance } behind you

@@ -61,12 +61,19 @@ pub struct Trip {
     pub(crate) cursor: Option<Cursor>,
     pub(crate) deviation: Deviation,
     pub(crate) last_fix: Option<Fix>,
+    /// Where the vehicle was last seen. Unlike `last_fix` it is never dropped: it is what
+    /// is drawn, and an old place beats a jump back to a line the driver left.
+    pub(crate) seen_at: Option<LatLng>,
     /// On a trip straight to a place, where the vehicle was when distance was last added.
     pub(crate) driven_from: Option<LatLng>,
     /// Where the step the course is measured over began.
     pub(crate) course_from: Option<LatLng>,
     /// The way the vehicle moves over the ground, from its own positions.
     pub(crate) course: Option<Bearing>,
+    /// The last course known, for drawing only. It outlives a break in which the course is
+    /// forgotten: nothing is decided from it, and a vehicle that stays where it was seen
+    /// must not turn on the map with no new position.
+    pub(crate) drawn_course: Option<Bearing>,
     /// The direction of the nearest point of the line from the last position.
     pub(crate) back_toward: Option<Bearing>,
     /// On a trip straight to a place, the smallest distance mark already passed.
@@ -119,9 +126,11 @@ impl Trip {
             cursor: None,
             deviation: Deviation::OnRoute,
             last_fix: None,
+            seen_at: None,
             driven_from: None,
             course_from: None,
             course: None,
+            drawn_course: None,
             back_toward: None,
             mark_passed_m: None,
             closest_m: None,
@@ -215,6 +224,17 @@ impl Trip {
     #[must_use]
     pub fn off_route_by(&self) -> Option<Meters> {
         (self.deviation == Deviation::OffRoute).then(|| Meters::new(self.lateral_m))
+    }
+
+    /// Where the driver is while off the route, and the way they move if it is known: the
+    /// position on the line is then not where the vehicle is. None on the route. With the
+    /// signal gone it stays the last place seen, since the driver is no nearer the line.
+    #[must_use]
+    pub fn away_at(&self) -> Option<(LatLng, Option<Bearing>)> {
+        let seen = self
+            .seen_at
+            .filter(|_| self.deviation == Deviation::OffRoute)?;
+        Some((seen, self.course.or(self.drawn_course)))
     }
 
     /// The highest speed of the trip, smoothed the way the shown speed is.

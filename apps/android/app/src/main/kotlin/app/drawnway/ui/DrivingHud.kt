@@ -66,6 +66,20 @@ internal fun rememberDurationText(seconds: Double): String {
     }
 }
 
+/** "40 s", "25 min" or "1 h 05 min" for a time that has passed: what was driven, never rounded up. */
+@Composable
+internal fun rememberElapsedText(seconds: Double): String {
+    val shown = shownElapsed(seconds)
+    val resources = LocalResources.current
+    return remember(shown, resources) {
+        when {
+            shown.hours > 0 -> resources.getString(R.string.duration_hours, shown.hours, shown.minutes)
+            shown.minutes > 0 -> resources.getString(R.string.duration_minutes, shown.minutes)
+            else -> resources.getString(R.string.duration_seconds, shown.seconds)
+        }
+    }
+}
+
 /** The time of day a trip with [timeLeftSeconds] to go ends, as the device writes the time. */
 internal fun arrivalText(
     resources: Resources,
@@ -221,6 +235,8 @@ private fun SpeedReadout(
     }
 }
 
+private const val OVER_LIMIT_SHOWN_S = 10.0
+
 /** The end of a trip: that the driver arrived, and how far and how long the drive was. */
 @Composable
 internal fun ArrivedSummary(
@@ -230,7 +246,7 @@ internal fun ArrivedSummary(
     Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
     if (totals != null) {
         Text(
-            text = "${rememberDistanceText(totals.distanceM)} · ${rememberDurationText(totals.durationS)}",
+            text = "${rememberDistanceText(totals.distanceM)} · ${rememberElapsedText(totals.durationS)}",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -243,7 +259,15 @@ internal fun ArrivedSummary(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val message = stringResource(R.string.trip_message, rememberDistanceText(totals.distanceM), rememberDurationText(totals.durationS))
+        // A moment over the speed, as when overtaking, is not worth a line.
+        if (totals.overLimitS >= OVER_LIMIT_SHOWN_S) {
+            Text(
+                text = stringResource(R.string.trip_over_speed, rememberElapsedText(totals.overLimitS)),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val message = stringResource(R.string.trip_message, rememberDistanceText(totals.distanceM), rememberElapsedText(totals.durationS))
         OutlinedButton(onClick = { share(message) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(R.string.share_trip), fontSize = 18.sp)
         }

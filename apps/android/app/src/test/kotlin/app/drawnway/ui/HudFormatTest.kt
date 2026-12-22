@@ -19,6 +19,18 @@ class HudFormatTest {
     }
 
     @Test
+    fun timeThatHasPassedIsNeverRoundedUp() {
+        // Ten seconds over the chosen speed are ten seconds, not a minute.
+        assertEquals(ShownElapsed(0, 0, 10), shownElapsed(10.9))
+        assertEquals(ShownElapsed(0, 0, 59), shownElapsed(59.99))
+        assertEquals(ShownElapsed(0, 1, 0), shownElapsed(60.0))
+        assertEquals(ShownElapsed(0, 24, 1), shownElapsed(24 * 60 + 1.0))
+        assertEquals(ShownElapsed(1, 5, 30), shownElapsed(65 * 60 + 30.0))
+        assertEquals(ShownElapsed(0, 0, 0), shownElapsed(Double.NaN))
+        assertEquals(ShownElapsed(0, 0, 0), shownElapsed(-30.0))
+    }
+
+    @Test
     fun theArrivalTimeFollowsTheClockOfTheDevice() {
         val zone = ZoneId.of("America/Sao_Paulo")
         // 2026-12-21 17:05 UTC, which is 14:05 in São Paulo, with 25 minutes left.

@@ -119,6 +119,8 @@ data class UiState(
     val preferences: Preferences = Preferences(),
     /** No position has arrived for a while during the trip. */
     val signalLost: Boolean = false,
+    /** A break was suggested on this trip and the driver has not stopped since. */
+    val breakDue: Boolean = false,
     /** The driver paused guidance. The trip goes on when they continue. */
     val paused: Boolean = false,
     /** The route drives itself, to try the app with no trip to make. */
@@ -140,6 +142,8 @@ data class UiState(
     val places: List<PlacePin> = emptyList(),
     /** The saved places the driver goes to most, each by the id of its place. */
     val marks: Map<PlaceMark, String> = emptyMap(),
+    /** Where the vehicle was left, at the end of the last trip that arrived. */
+    val parked: Point? = null,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
 )
@@ -191,15 +195,33 @@ internal fun UiState.afterUpdate(
     totals: TripTotals? = null,
 ): UiState {
     if (phase != Phase.Driving) return this
+    val events = update.events
+    // One answer can say two things, as a break that fell due while the signal was away: each
+    // is read on its own, and only an arrival overrides them all.
+    val lost =
+        when {
+            CoreEvent.SIGNAL_LOST in events -> true
+            CoreEvent.SIGNAL_BACK in events -> false
+            else -> signalLost
+        }
+    val due =
+        when {
+            CoreEvent.BREAK_SUGGESTED in events -> true
+
+            // The vehicle stood long enough with the trip left on: that was the break.
+            CoreEvent.BREAK_TAKEN in events -> false
+
+            else -> breakDue
+        }
     val next =
         when {
-            CoreEvent.ARRIVED in update.events -> copy(phase = Phase.Arrived, signalLost = false, totals = totals)
-            CoreEvent.SIGNAL_LOST in update.events -> copy(signalLost = true)
-            CoreEvent.SIGNAL_BACK in update.events -> copy(signalLost = false)
+            CoreEvent.ARRIVED in events -> copy(phase = Phase.Arrived, signalLost = false, breakDue = false, totals = totals)
+            lost != signalLost || due != breakDue -> copy(signalLost = lost, breakDue = due)
             else -> this
         }
     val paused = update.paused && next.phase == Phase.Driving
-    return if (next.paused == paused) next else next.copy(paused = paused)
+    // A pause is the stop that was suggested, however short: the note has done its work.
+    return if (next.paused == paused) next else next.copy(paused = paused, breakDue = next.breakDue && !paused)
 }
 
 /** The trip to offer again: one whose route is still in the library. */

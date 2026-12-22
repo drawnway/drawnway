@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
 use dw_app::{
-    DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event, Input, Model, Settings,
-    step,
+    DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
+    Input, Model, Settings, step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
@@ -296,6 +296,10 @@ pub enum CoreEvent {
     /// The driver went over the speed limit in force.
     Speeding,
     SpeedOk,
+    /// The driver has been at the wheel for the time they chose.
+    BreakSuggested,
+    /// The vehicle stood long enough to be the break that was suggested.
+    BreakTaken,
 }
 
 /// What a trip came to, for the screen shown when it ends.
@@ -306,7 +310,11 @@ pub struct TripTotals {
     /// The distance over the whole time, stops included, in km/h.
     pub average_kph: f64,
     pub top_kph: f64,
+    /// Seconds driven over the speed the driver chose to be warned at.
+    pub over_limit_s: f64,
     pub arrived: bool,
+    /// Where the vehicle was when the trip arrived. Absent for a trip that was stopped.
+    pub arrived_at: Option<Point>,
 }
 
 /// Work the platform must do.
@@ -561,6 +569,7 @@ impl Core {
             units: CoreUnits::Metric,
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
             speed_limit_kph: None,
+            break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -637,6 +646,11 @@ impl Core {
         advance(&mut self.lock(), Input::RepeatPrompt, now_ms)
     }
 
+    /// Says the maneuver after the next one, with the distance to it now.
+    pub fn say_what_follows(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SayWhatFollows, now_ms)
+    }
+
     /// Tells the core that the moment it asked to be woken at has come.
     pub fn tick(&self, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::Tick, now_ms)
@@ -649,7 +663,9 @@ impl Core {
             duration_s: summary.duration.get(),
             average_kph: summary.average_speed.get(),
             top_kph: summary.top_speed.get(),
+            over_limit_s: summary.over_limit.get(),
             arrived: summary.arrived,
+            arrived_at: summary.arrived_at.map(Point::from),
         })
     }
 
@@ -711,6 +727,12 @@ impl Core {
     /// How far over that speed the driver may be before the warning, in whole km/h.
     pub fn set_speed_tolerance(&self, kph: u8, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::SetSpeedTolerance(kph), now_ms)
+    }
+
+    /// After how many minutes at the wheel with no stop a break is suggested. Absent turns the
+    /// suggestion off.
+    pub fn set_break_reminder(&self, minutes: Option<u16>, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetBreakReminder(minutes), now_ms)
     }
 
     pub fn set_talk(&self, talk: Talk, now_ms: u64) -> Update {
@@ -813,6 +835,8 @@ impl From<Event> for CoreEvent {
             Event::SignalLost => Self::SignalLost,
             Event::SignalBack => Self::SignalBack,
             Event::Speeding => Self::Speeding,
+            Event::BreakSuggested => Self::BreakSuggested,
+            Event::BreakTaken => Self::BreakTaken,
             Event::SpeedOk => Self::SpeedOk,
         }
     }

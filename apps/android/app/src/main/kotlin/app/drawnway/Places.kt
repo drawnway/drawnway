@@ -24,7 +24,7 @@ internal const val MAX_PLACE_TEXT = 1_024
 
 private val PLACE_PROBLEMS = setOf(Problem.PlaceUnread, Problem.PlacesFull)
 private const val MAX_PLACE_NAME = 80
-private const val MAX_ID = 64
+internal const val MAX_ID = 64
 private const val MAX_LAT = 90.0
 private const val MAX_LNG = 180.0
 
@@ -182,6 +182,12 @@ internal class Places(
         }
     }
 
+    /**
+     * The text of a place another app handed over while a route was in its way. Read and
+     * written on the main thread. It lasts as long as the trip does, and is never stored.
+     */
+    var waiting: String? = null
+
     /** Whether a place can be shown now: only when no route is open or being opened. */
     fun free(): Boolean = state.value.phase == Phase.Idle
 
@@ -213,6 +219,8 @@ internal class Places(
     /** Remembers the place of a trip that starts, as the newest of the recent ones. */
     fun wentTo(route: LoadedRoute) {
         val point = route.toPlace ?: return
+        // The way back to the vehicle is no place the driver went to: it has its own row.
+        if (point == state.value.parked) return
         val place = savedAt(state.value.places, point) ?: PlacePin(point, route.name.takeIf { it != placeText(point) })
         val recent = recentWith(state.value.recent, place)
         store.edit { putString(KEY_RECENT, encodeRecent(recent)) }
@@ -294,11 +302,15 @@ internal class Places(
     /**
      * Adds the places of a backup to the saved ones. One that is saved already is not added
      * twice. Answers how many of them fit: the ones saved before are never the ones left out.
+     * Home and work come back with them, where the driver has not chosen another since.
      */
-    fun restore(places: List<PlacePin>): Kept {
+    fun restore(backup: BackupItem.Places): Kept {
         val before = state.value.places.size
-        val all = mergePlaces(state.value.places, places)
-        write(all.take(MAX_PLACES))
+        val all = mergePlaces(state.value.places, backup.places)
+        val kept = all.take(MAX_PLACES)
+        write(kept)
+        val marks = restoredMarks(state.value.marks, kept, backup)
+        if (marks != state.value.marks) writeMarks(marks)
         return keptOf(before, all.size)
     }
 

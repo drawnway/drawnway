@@ -110,6 +110,7 @@
         <item quantity="other">%d 个转弯</item>
     </plurals>
     <string name="signal_lost">没有 GPS 信号。信号恢复后继续导航。</string>
+    <string name="duration_seconds">%1$d 秒</string>
     <string name="duration_minutes">%1$d 分钟</string>
     <string name="duration_hours">%1$d 小时 %2$d 分钟</string>
     <string name="arrival_at">%1$s 到达</string>
@@ -141,6 +142,7 @@
     <string name="pause">暂停</string>
     <string name="paused">导航已暂停</string>
     <string name="off_route_by">已偏离路线 · 相距 %1$s</string>
+    <string name="what_follows">播报后续指令</string>
     <string name="repeat_instruction">再说一遍</string>
     <string name="trip_speeds">平均 %1$s · 最高 %2$s</string>
     <string name="over_lock_screen">在锁屏上显示</string>
@@ -168,6 +170,7 @@
     <string name="north_up">上北下南</string>
     <string name="trips">行程</string>
     <string name="trips_none">还没有行程。</string>
+    <string name="trips_export">导出行程记录</string>
     <string name="trips_clear">清除行程记录</string>
     <string name="trips_clear_title">清除行程记录？</string>
     <plurals name="trips_total">
@@ -242,6 +245,17 @@
     <string name="place_unset_home">不再设为家</string>
     <string name="place_unset_work">不再设为公司</string>
     <string name="place_shortcut_gone">此地点已不再标记</string>
+    <string name="parked_name">停车位置</string>
+    <string name="parked_go">返回停车位置</string>
+    <string name="parked_forget">忘记</string>
+    <string name="breaks">休息</string>
+    <string name="break_due">您已驾驶较长时间，方便时请休息一下。</string>
+    <string name="break_suggest">长途驾驶时建议休息</string>
+    <plurals name="break_after_hours">
+        <item quantity="other">%d 小时后</item>
+    </plurals>
+    <string name="buildings_3d">3D 建筑</string>
+    <string name="trip_over_speed">超过提醒速度的时间：%1$s</string>
     <string name="place_forget">从已保存的地点中移除</string>
     <string name="place_name">地点名称</string>
     <string name="saved_places">已保存的地点</string>

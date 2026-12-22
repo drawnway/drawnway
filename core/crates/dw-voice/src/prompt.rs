@@ -57,6 +57,8 @@ pub enum Status {
     NoRoadKnown,
     /// On such a trip, the driver is getting farther from the place.
     MovingAway,
+    /// The driver has been at the wheel a long time without a stop.
+    TakeBreak,
 }
 
 /// Where a place is from the moving vehicle. One sentence each in the language files.
@@ -103,9 +105,9 @@ impl Prompt {
             }
             Self::Maneuver { .. }
             | Self::Place { .. }
-            | Self::Status(Status::Arrived | Status::BackOnRoute | Status::NoRoadKnown) => {
-                Priority::Normal
-            }
+            | Self::Status(
+                Status::Arrived | Status::BackOnRoute | Status::NoRoadKnown | Status::TakeBreak,
+            ) => Priority::Normal,
         }
     }
 }

@@ -24,11 +24,16 @@ private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_THEME = "theme"
 private const val KEY_ORDER = "route_order"
 private const val KEY_SAVE_BATTERY = "save_battery"
+private const val KEY_BUILDINGS = "buildings_3d"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
 private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
 private const val KEY_OVER_LOCK = "over_lock_screen"
 private const val KEY_SPEED_MARGIN = "speed_margin_kph"
+private const val KEY_BREAK_AFTER = "break_after_min"
+
+/** Written in place of the minutes when no break is to be suggested. */
+private const val NEVER = "off"
 private const val KEY_VIBRATE = "vibrate"
 private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
@@ -49,11 +54,13 @@ internal val PREFERENCE_KEYS =
         KEY_THEME,
         KEY_ORDER,
         KEY_SAVE_BATTERY,
+        KEY_BUILDINGS,
         KEY_SPEED_ALERT,
         KEY_SPEED_SOUND,
         KEY_SPEEDOMETER,
         KEY_OVER_LOCK,
         KEY_SPEED_MARGIN,
+        KEY_BREAK_AFTER,
         KEY_VIBRATE,
         KEY_VOLUME,
         KEY_NORTH_UP,
@@ -78,11 +85,13 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_THEME, theme.name)
         put(KEY_ORDER, order.name)
         put(KEY_SAVE_BATTERY, saveBattery.toString())
+        put(KEY_BUILDINGS, buildings.toString())
         speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
         put(KEY_SPEED_SOUND, speedSound.toString())
         put(KEY_SPEEDOMETER, speedometer.toString())
         put(KEY_OVER_LOCK, overLockScreen.toString())
         put(KEY_SPEED_MARGIN, speedMarginKph.toString())
+        put(KEY_BREAK_AFTER, breakAfterMin?.toString() ?: NEVER)
         put(KEY_VIBRATE, vibrate.toString())
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
@@ -111,11 +120,13 @@ internal fun preferencesOf(
         theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
         order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
+        buildings = values.switch(KEY_BUILDINGS, kept.buildings),
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
-        overLockScreen = values[KEY_OVER_LOCK]?.let { it != "false" } ?: kept.overLockScreen,
+        overLockScreen = values.switch(KEY_OVER_LOCK, kept.overLockScreen),
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
+        breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], kept.breakAfterMin),
         vibrate = values[KEY_VIBRATE] != "false",
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
         northUp = values[KEY_NORTH_UP] == "true",
@@ -157,3 +168,15 @@ internal fun steppedAlertKph(
         }
     return stepped.coerceIn(SPEED_ALERT_RANGE.first, SPEED_ALERT_RANGE.last)
 }
+
+/** A switch as it was stored, or [kept] when the values come from before it existed. */
+private fun Map<String, String>.switch(
+    key: String,
+    kept: Boolean,
+): Boolean = this[key]?.toBooleanStrictOrNull() ?: kept
+
+/** The stored time before a break: one of the choices, never, or the default for anything else. */
+internal fun breakAfter(
+    stored: String?,
+    default: Int?,
+): Int? = if (stored == NEVER) null else stored?.toIntOrNull()?.takeIf { it in BREAKS_AFTER_MIN } ?: default

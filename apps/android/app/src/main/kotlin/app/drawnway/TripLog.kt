@@ -7,8 +7,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
 
 private const val TAG = "TripLog"
 private const val MAX_TRIPS = 200
@@ -98,6 +104,98 @@ private fun entryOf(line: String): TripEntry? {
     return TripEntry(ended, distance, duration, fields[ARRIVED_FIELD] == "true", fields[NAME_FIELD].take(MAX_NAME).ifBlank { null })
 }
 
+private const val METERS_PER_KM = 1000.0
+private const val SECONDS_PER_MINUTE = 60.0
+
+/** Characters a spreadsheet reads as the start of a formula. A name never is one. */
+private const val FORMULA_STARTS = "=+-@\t\r"
+
+/**
+ * The trips as a table a spreadsheet opens: one line each, newest first, in units and number
+ * forms that do not depend on the language. The driver hands it to the app they pick.
+ */
+internal fun tripsCsv(
+    trips: List<TripEntry>,
+    zone: ZoneId,
+): String =
+    buildString {
+        append("ended,distance_km,duration_min,arrived,route\n")
+        for (trip in trips) {
+            val ended = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(trip.endedAtMillis).atZone(zone).withNano(0))
+            val km = String.format(Locale.ROOT, "%.2f", trip.distanceM / METERS_PER_KM)
+            val minutes = String.format(Locale.ROOT, "%.1f", trip.durationS / SECONDS_PER_MINUTE)
+            append(ended)
+                .append(',')
+                .append(km)
+                .append(',')
+                .append(minutes)
+                .append(',')
+            append(if (trip.arrived) "yes" else "no").append(',').append(csvText(trip.name.orEmpty())).append('\n')
+        }
+    }
+
+/** Where the exported history is written, under the folder other apps are handed files from. */
+internal const val SHARED_TRIPS_NAME = "drawnway-trips.csv"
+
+/**
+ * The file one export of the history is written to, in a folder of its own beside the shared
+ * copies of routes. The app it is handed to keeps its leave to read that file: with a file
+ * per export it reads what the driver sent it and never a later history sent to someone else.
+ * The folders are cleared with the other shared copies, by their age.
+ */
+internal fun sharedTripsFile(
+    cache: File,
+    id: String = UUID.randomUUID().toString(),
+): File = File(cache, "$SHARED_TRIPS_PARENT/$SHARED_TRIPS_PREFIX$id/$SHARED_TRIPS_NAME")
+
+private const val SHARED_TRIPS_PARENT = "shared"
+private const val SHARED_TRIPS_PREFIX = "trips-"
+
+/** Removes every copy of the history written under [cache] to hand to another app. */
+internal fun forgetSharedTrips(cache: File) {
+    File(cache, SHARED_TRIPS_PARENT)
+        .listFiles { folder -> folder.name.startsWith(SHARED_TRIPS_PREFIX) }
+        ?.forEach { it.deleteRecursively() }
+}
+
+/**
+ * Writes a text to a file in a folder made for it. It fails when the folder is there already:
+ * a copy handed to another app is never written over.
+ */
+@Throws(IOException::class)
+internal fun writeNew(
+    file: File,
+    text: String,
+) {
+    if (file.parentFile?.mkdirs() != true) throw IOException("could not make the folder of the shared copy")
+    try {
+        file.writeText(text)
+    } catch (e: IOException) {
+        // Half a file is worse than none: whoever is handed it would take it for the history.
+        file.delete()
+        throw e
+    }
+}
+
+/** Writes a text to a new file to hand to another app. Null when it cannot be written. */
+internal fun writeShared(
+    file: File,
+    text: String,
+): File? =
+    try {
+        writeNew(file, text)
+        file
+    } catch (e: IOException) {
+        Log.w(TAG, "The file to share could not be written (${e.javaClass.simpleName})")
+        null
+    }
+
+/** A text as one field of the table: quoted, and never read as a formula by a spreadsheet. */
+private fun csvText(text: String): String {
+    val plain = if (text.isNotEmpty() && text[0] in FORMULA_STARTS) "'$text" else text
+    return '"' + plain.replace("\"", "\"\"") + '"'
+}
+
 /** Keeps the history current on screen. The file is touched on the file dispatcher only. */
 internal class TripHistory(
     private val log: TripLog,
@@ -121,7 +219,24 @@ internal class TripHistory(
         change { add(entry) }
     }
 
-    fun clear() = change { clear() }
+    /**
+     * Forgets every trip, and with them the copies written under [cache] to hand to other
+     * apps: one of those still served after the list is empty would be the history all the same.
+     */
+    fun clear(cache: File) =
+        change {
+            forgetSharedTrips(cache)
+            clear()
+        }
+
+    /**
+     * The history as a new file under [cache] to hand to another app, written where the history
+     * itself is read and written. Null when it cannot be written.
+     */
+    suspend fun sharedCopy(
+        cache: File,
+        zone: ZoneId,
+    ): File? = withContext(inOrder) { writeShared(sharedTripsFile(cache), tripsCsv(state.value.trips, zone)) }
 
     private fun change(work: TripLog.() -> List<TripEntry>) {
         scope.launch(inOrder) {

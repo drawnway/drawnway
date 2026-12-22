@@ -14,6 +14,7 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
 import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
+import app.drawnway.core.Point
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
@@ -98,6 +99,9 @@ internal class DriveSession(
     /** Counts the trips, so what the core answers for one that ended is not taken for the next. */
     private val tripNumber = AtomicInteger()
 
+    /** The trip whose arrival was written to the history and the parked place. Core thread only. */
+    private var arrivalKept = 0
+
     private val location = LocationSource(application)
     private val demo = DemoDrive(scope, dispatchers.main, clock)
 
@@ -130,6 +134,7 @@ internal class DriveSession(
 
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
+    val parked = ParkedCar(application, _state)
 
     /** One lane for what the places publish, so that the last change is the one that stays. */
     private val placeWork = dispatchers.io.limitedParallelism(1)
@@ -182,6 +187,7 @@ internal class DriveSession(
     init {
         maps.load()
         places.load()
+        parked.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -194,6 +200,7 @@ internal class DriveSession(
             core?.setTalk(chosen.coreTalk(), clock())
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
             core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
+            core?.setBreakReminder(chosen.breakAfterMin?.toUShort(), clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
@@ -304,14 +311,19 @@ internal class DriveSession(
         // opened while the last prompt of the previous trip is still playing.
         // The name of a trip cut short, for the history. One that arrived is already in it.
         var cut: String? = null
+        var goingTo: Point? = null
         var driving = false
+        var lastSeen: Point? = null
+        val trip = tripNumber.get()
         synchronized(tripLock) {
             val onTrip = _state.value.phase == Phase.Driving
             // A demo is not a trip driven, so it stays out of the history.
             driving = onTrip && !_state.value.demo
             if (onTrip) {
                 cut = _state.value.route?.name
-                _state.update { it.copy(phase = Phase.Ready, paused = false) }
+                goingTo = _state.value.route?.toPlace
+                lastSeen = _drive.value?.position
+                _state.update { it.copy(phase = Phase.Ready, paused = false, breakDue = false) }
                 _drive.value = null
             }
         }
@@ -324,7 +336,17 @@ internal class DriveSession(
             stopTrip(now).also { update ->
                 // The core sums the trip up when it ends, so the totals are read after the stop,
                 // and only when this stop ended it: one that arrived is in the history already.
-                if (driving && CoreEvent.TRIP_STOPPED in update.events) tripTotals()?.let { history.record(it, cut) }
+                val totals = tripTotals()?.takeIf { driving }
+                if (totals != null && CoreEvent.TRIP_STOPPED in update.events) {
+                    history.record(totals, cut)
+                    parked.stopped(demo = false, goingTo, totals.distanceM)
+                } else if (totals?.arrived == true && arrivalKept != trip) {
+                    // The trip arrived in the core as the driver stopped it here, and its
+                    // arrival was dropped as news of a trip that was over: it is kept now.
+                    arrivalKept = trip
+                    history.record(totals, cut)
+                    parked.arrived(demo = false, totals.arrivedAt, lastSeen)
+                }
             }
         }
     }
@@ -342,10 +364,10 @@ internal class DriveSession(
         onCore { resumeTrip(now) }
     }
 
-    /** Says the next maneuver again. */
-    fun repeatPrompt() {
+    /** Says the next maneuver again or, with [following], the one after it. */
+    fun repeatPrompt(following: Boolean) {
         val now = clock()
-        onCore { repeatPrompt(now) }
+        onCore { if (following) sayWhatFollows(now) else repeatPrompt(now) }
     }
 
     /** Drops the trip that was offered again, or the record of the one that just ended. */
@@ -383,8 +405,13 @@ internal class DriveSession(
         }
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
-        if (after.speedAlertKph != before.speedAlertKph) {
-            clock().let { now -> onCore { setSpeedLimit(after.speedAlertKph?.toUShort(), now) } }
+        if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {
+            clock().let { now ->
+                onCore {
+                    setBreakReminder(after.breakAfterMin?.toUShort(), now)
+                    setSpeedLimit(after.speedAlertKph?.toUShort(), now)
+                }
+            }
         }
     }
 
@@ -468,6 +495,8 @@ internal class DriveSession(
         val totals = if (arrived) core?.tripTotals() else null
         totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
+            arrivalKept = trip
+            parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position)
             preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
                 // A trip started meanwhile has its own positions coming: they are not stopped.

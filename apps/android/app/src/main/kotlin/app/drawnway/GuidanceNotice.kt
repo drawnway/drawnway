@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.transformWhile
 internal data class GuidanceNotice(
     @StringRes val title: Int,
     val distance: ShownDistance? = null,
+    /** What is left of the trip, shown beside a turn: the distance above is then the turn's. */
+    val left: ShownDistance? = null,
 )
 
 /** Rounds a distance for display. A parameter, so the JVM tests need no native library. */
@@ -52,7 +54,7 @@ internal fun guidanceNotice(
 
         turn == null -> GuidanceNotice(R.string.navigation_active, round(fix.remainingM, units))
 
-        else -> GuidanceNotice(signLabel(turn.sign), round(turn.distanceM, units))
+        else -> GuidanceNotice(signLabel(turn.sign), round(turn.distanceM, units), round(fix.remainingM, units))
     }
 }
 

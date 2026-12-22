@@ -68,9 +68,9 @@ pub struct NextManeuver {
 /// Everything the driving screen shows. It is state, rebuilt after each step, never an event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DriveView {
-    /// The position on the route line, where the map draws the vehicle.
+    /// Where the map draws the vehicle: on the route line or, off the route, where it is.
     pub position: LatLng,
-    /// The direction of the route at that position.
+    /// The direction of the route at that position or, off the route, the way the vehicle moves.
     pub bearing: Bearing,
     pub speed: Kph,
     pub remaining: Meters,
@@ -112,9 +112,15 @@ impl DriveView {
                     distance: trip.distance_to_next_maneuver()?,
                 })
             });
+        // Off the route the vehicle is drawn where it is, not on a line it has left.
+        let (position, bearing) = trip
+            .away_at()
+            .map_or((cursor.snapped, cursor.bearing), |(position, course)| {
+                (position, course.unwrap_or(cursor.bearing))
+            });
         Some(Self {
-            position: cursor.snapped,
-            bearing: cursor.bearing,
+            position,
+            bearing,
             speed: cursor.speed,
             remaining: trip.remaining(),
             time_left: trip.time_left(),
@@ -138,7 +144,12 @@ pub struct TripSummary {
     /// The distance over the whole time, stops included.
     pub average_speed: Kph,
     pub top_speed: Kph,
+    /// Driven over the speed the driver chose to be warned at. Zero with no such speed.
+    pub over_limit: Seconds,
     pub arrived: bool,
+    /// Where the vehicle was when the trip arrived: the position that was taken for the
+    /// arrival, not the end of the line. Absent for a trip that was stopped.
+    pub arrived_at: Option<LatLng>,
 }
 
 impl TripSummary {
@@ -148,10 +159,14 @@ impl TripSummary {
         duration: Seconds::ZERO,
         average_speed: Kph::ZERO,
         top_speed: Kph::ZERO,
+        over_limit: Seconds::ZERO,
         arrived: false,
+        arrived_at: None,
     };
 
-    pub(crate) fn of(trip: &Trip, arrived: bool) -> Self {
+    /// Sums up a trip that ended: with the position of its arrival, or with none when the
+    /// driver stopped it.
+    pub(crate) fn of(trip: &Trip, arrived_at: Option<LatLng>, over_limit: Seconds) -> Self {
         let (distance, duration) = (trip.driven(), trip.elapsed());
         let average_mps = if duration.get() > 0.0 {
             distance.get() / duration.get()
@@ -163,7 +178,9 @@ impl TripSummary {
             duration,
             average_speed: Kph::from_meters_per_second(average_mps),
             top_speed: trip.top_speed(),
-            arrived,
+            over_limit,
+            arrived: arrived_at.is_some(),
+            arrived_at,
         }
     }
 }

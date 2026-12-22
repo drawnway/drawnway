@@ -32,6 +32,7 @@ private const val SHOWN_TRIPS = 5
 @Composable
 internal fun TripsSection(
     trips: List<TripEntry>,
+    onExport: () -> Unit,
     onClear: () -> Unit,
 ) {
     var clearing by rememberSaveable { mutableStateOf(false) }
@@ -45,9 +46,10 @@ internal fun TripsSection(
     val locale = LocalResources.current.configuration.locales[0]
     for (trip in trips.take(SHOWN_TRIPS)) {
         val day = remember(trip.endedAtMillis, locale) { tripDay(trip.endedAtMillis, ZoneId.systemDefault(), locale) }
-        val drive = "${rememberDistanceText(trip.distanceM)} · ${rememberDurationText(trip.durationS)}"
+        val drive = "${rememberDistanceText(trip.distanceM)} · ${rememberElapsedText(trip.durationS)}"
         TripLine(trip.name ?: day, if (trip.name == null) drive else "$day · $drive")
     }
+    MenuRow(stringResource(R.string.trips_export), onClick = onExport)
     MenuRow(stringResource(R.string.trips_clear), onClick = { clearing = true })
     if (clearing) {
         AlertDialog(

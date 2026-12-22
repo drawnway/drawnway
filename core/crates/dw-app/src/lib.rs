@@ -11,6 +11,9 @@ mod speech;
 mod tests;
 mod view;
 
-pub use app::{DEFAULT_SPEED_TOLERANCE_KPH, Event, Input, Model, Output, Settings, step};
+pub use app::{
+    DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Event, Input, Model, Output, Settings,
+    step,
+};
 pub use effect::{Effect, EffectId, EffectResult};
 pub use view::{DriveView, NextManeuver, Sign, TripSummary};

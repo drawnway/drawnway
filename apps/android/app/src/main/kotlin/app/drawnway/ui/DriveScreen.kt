@@ -56,6 +56,7 @@ import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
 import app.drawnway.markedPlaces
 import app.drawnway.placeText
+import app.drawnway.pointsOnMap
 import app.drawnway.recentToOffer
 import app.drawnway.resumableRoute
 import kotlinx.coroutines.flow.StateFlow
@@ -139,7 +140,7 @@ private fun Content(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
                 along = state.route?.along.orEmpty(),
-                places = state.route?.places ?: listOfNotNull(state.place?.point),
+                places = state.pointsOnMap(),
                 place = placeTarget(state, panel.places.pin),
                 drive = drive,
                 onArea = panel.menu.mapMoved,
@@ -147,7 +148,7 @@ private fun Content(
                 color = state.preferences.color,
                 modifier = Modifier.fillMaxSize(),
                 saving = saving,
-                follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels),
+                follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels, state.preferences.buildings),
             )
             val driving = state.phase == Phase.Driving
             Column(
@@ -177,7 +178,7 @@ private fun Content(
 @Composable
 private fun DriveBanner(
     drive: StateFlow<DriveState?>,
-    onRepeat: () -> Unit,
+    onSay: (following: Boolean) -> Unit,
     toPlace: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -197,7 +198,7 @@ private fun DriveBanner(
         distanceText = distanceText,
         street = next.street,
         offRoute = current.offRoute,
-        onRepeat = onRepeat,
+        onSay = onSay,
         modifier = modifier,
         offRouteBy = away,
         backToRoute = turn,
@@ -210,7 +211,7 @@ class TripActions(
     val pause: () -> Unit,
     val resume: () -> Unit,
     /** Says the next maneuver again. */
-    val repeat: () -> Unit,
+    val repeat: (following: Boolean) -> Unit,
     /** Hands a line of text to the app the driver picks: the arrival time, or how the trip went. */
     val share: (String) -> Unit,
 )
@@ -322,6 +323,7 @@ private fun ColumnScope.IdlePanel(
         toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
     if (trip != null) ResumeOffer(trip, actions.library.resume, actions.library.forgetTrip)
     MarkedPlaces(markedPlaces(state.places, state.marks), actions.places.headFor)
+    state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
     if (state.saved.isNotEmpty()) {
         // The buttons below are measured first: on a short window the list
         // gets what is left, never the room of the buttons.
@@ -371,6 +373,7 @@ private fun statusText(state: UiState): String? {
 private fun quietText(state: UiState): Int? =
     when {
         state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
+        state.phase == Phase.Driving && state.breakDue -> R.string.break_due
         state.voiceMissing -> R.string.speech_unavailable
         else -> state.note?.let(::noteText)
     }

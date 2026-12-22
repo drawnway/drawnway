@@ -25,3 +25,21 @@ internal fun markedPlaces(
     marks: Map<PlaceMark, String>,
 ): List<Pair<PlaceMark, PlacePin>> =
     PlaceMark.entries.mapNotNull { mark -> places.firstOrNull { it.id != null && it.id == marks[mark] }?.let { mark to it } }
+
+/**
+ * The marks after a backup is restored into [saved]. A mark the driver has now stays, and so
+ * does the mark a place carries. The place a mark of the backup stands for is found by where
+ * it is and what it is called, under the id it had or under another: an id alone proves
+ * nothing, since the file gives it and a different place saved here may carry the same one.
+ */
+internal fun restoredMarks(
+    marks: Map<PlaceMark, String>,
+    saved: List<PlacePin>,
+    backup: BackupItem.Places,
+): Map<PlaceMark, String> =
+    backup.marks.entries.fold(marks) { now, (mark, id) ->
+        val was = backup.places.firstOrNull { it.id == id }
+        val same = saved.filter { was != null && it.point == was.point && it.name == was.name }
+        val target = (same.firstOrNull { it.id == id } ?: same.firstOrNull())?.id
+        if (target == null || mark in now || target in now.values) now else now + (mark to target)
+    }

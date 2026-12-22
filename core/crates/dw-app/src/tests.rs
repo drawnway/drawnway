@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Kph, LatLng, Meters, Polyline, Timestamp};
+use dw_geo::{Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
@@ -60,6 +60,7 @@ fn model(locale: Locale) -> Model {
         units: Units::Metric,
         speed_limit_kph: None,
         speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
+        break_after_min: None,
     })
     .unwrap()
 }
@@ -640,10 +641,26 @@ fn the_next_turn_is_said_again_with_the_distance_left_now() {
     // Far from the turn, the sentence names the distance left now.
     assert!(said.chars().any(|c| c.is_ascii_digit()), "{said}");
 
+    // Asked what follows it, the driver hears the maneuver after, at its own distance.
+    // It waits its turn behind the sentence being said.
+    drive.send(Input::SayWhatFollows, now_ms);
+    let (id, _) = drive.playing.take().unwrap();
+    let done = Input::EffectResult {
+        id,
+        result: EffectResult::SpeechDone,
+    };
+    drive.send(done, now_ms + 2_500);
+    assert_eq!(drive.spoken.len(), before + 2);
+    let after = drive.spoken.last().unwrap().clone();
+    assert!(after.contains("arrive"), "{after}");
+    assert!(after.chars().any(|c| c.is_ascii_digit()), "{after}");
+    drive.spoken.pop();
+
     // With no signal the place is an old one, and so would the distance be.
     drive.send(Input::Tick, now_ms + 60_000);
     assert!(drive.events.contains(&Event::SignalLost));
     drive.send(Input::RepeatPrompt, now_ms + 60_000);
+    drive.send(Input::SayWhatFollows, now_ms + 60_000);
     assert_eq!(drive.spoken.len(), before + 1);
     let now_ms = drive.along(route.line(), 1_100.0, 1_150.0, now_ms + 61_000);
     let before = drive.spoken.len() - 1;
@@ -666,14 +683,14 @@ fn off_the_route_the_view_says_how_far_the_line_is_and_the_trip_sums_up_its_spee
     let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
     assert_eq!(drive.model.drive_view().unwrap().off_route_by, None);
 
-    // Two hundred meters north of a line that runs east.
+    // Two hundred meters north of a line that runs east, and moving away to the north east.
     for second in 1..=8_u32 {
-        let on_line = route
-            .line()
-            .point_at(Meters::new(300.0 + 10.0 * f64::from(second)));
+        let step = 10.0 * f64::from(second);
+        let on_line = route.line().point_at(Meters::new(300.0 + step));
         let now = now_ms + u64::from(second) * 1_000;
+        let north = (200.0 + step) / 111_195.0;
         let beside = Fix {
-            position: LatLng::new(on_line.lat() + 200.0 / 111_195.0, on_line.lng()).unwrap(),
+            position: LatLng::new(on_line.lat() + north, on_line.lng()).unwrap(),
             accuracy: Meters::new(5.0),
             speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
             bearing: None,
@@ -688,9 +705,29 @@ fn off_the_route_the_view_says_how_far_the_line_is_and_the_trip_sums_up_its_spee
         .off_route_by
         .unwrap()
         .get();
-    assert!((190.0..210.0).contains(&away), "{away}");
+    assert!((270.0..290.0).contains(&away), "{away}");
+    // The vehicle is drawn where it is, not on the line it left, and heads the way it moves,
+    // which is not the way the line runs.
+    let view = drive.model.drive_view().unwrap();
+    let on_line = route.line().point_at(Meters::new(380.0));
+    let drawn_away = view.position.distance_to(on_line).get();
+    assert!((270.0..290.0).contains(&drawn_away), "{drawn_away}");
+    let heading = view.bearing.degrees();
+    assert!((35.0..55.0).contains(&heading), "{heading}");
 
-    drive.send(Input::StopTrip, now_ms + 9_000);
+    // With the signal gone the driver is no nearer the line: the vehicle stays where it was seen.
+    drive.send(Input::Tick, now_ms + 70_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+    let kept = drive.model.drive_view().unwrap();
+    assert!(kept.position.distance_to(view.position).get() < 1.0);
+    // Nor does it turn to the way the line runs: with no new position nothing moved.
+    assert!(
+        (kept.bearing.degrees() - heading).abs() < 0.01,
+        "{}",
+        kept.bearing.degrees()
+    );
+
+    drive.send(Input::StopTrip, now_ms + 71_000);
     let summary = drive.model.summary().unwrap();
     // The whole drive was at 36 km/h.
     let top = summary.top_speed.get();
@@ -1016,5 +1053,372 @@ fn a_driver_found_on_the_very_place_arrives_at_once() {
     };
     drive.send(Input::Location(fix), 1_000);
     assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
-    assert!(drive.model.summary().is_some());
+    // The trip is gone with its view, and the summary still says where the vehicle was left.
+    let summary = drive.model.summary().unwrap();
+    assert!(summary.arrived);
+    assert_eq!(summary.arrived_at, Some(place()));
+    assert!(drive.model.drive_view().is_none());
+}
+
+#[test]
+fn a_trip_that_was_stopped_arrived_nowhere() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
+    drive.send(Input::StopTrip, now_ms);
+    let summary = drive.model.summary().unwrap();
+    assert!(!summary.arrived);
+    assert_eq!(summary.arrived_at, None);
+}
+
+#[test]
+fn after_a_long_time_at_the_wheel_a_break_is_suggested_and_again_as_long_after() {
+    let (mut drive, road) = long_drive(Some(60));
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_610);
+    assert_eq!(breaks(&drive), 1, "{:?}", drive.spoken);
+    // Not again a moment later, and again an hour after it was said.
+    at.drive(&mut drive, &road, 600);
+    assert_eq!(breaks(&drive), 1);
+    at.drive(&mut drive, &road, 3_020);
+    assert_eq!(breaks(&drive), 2);
+
+    // A pause of ten minutes is a break: the hour starts over when the trip is taken up.
+    drive.send(Input::PauseTrip, at.now_ms);
+    at.now_ms += 10 * MINUTE_MS;
+    drive.send(Input::ResumeTrip, at.now_ms);
+    at.drive(&mut drive, &road, 3_300);
+    assert_eq!(breaks(&drive), 2, "{:?}", drive.spoken);
+    // A shorter one is not: the hour since the trip was taken up ends on time.
+    drive.send(Input::PauseTrip, at.now_ms);
+    at.now_ms += 5 * MINUTE_MS;
+    drive.send(Input::ResumeTrip, at.now_ms);
+    at.drive(&mut drive, &road, 30);
+    assert_eq!(breaks(&drive), 3, "{:?}", drive.spoken);
+
+    // Turned off, nothing is said however long the drive.
+    drive.send(Input::SetBreakReminder(None), at.now_ms);
+    at.drive(&mut drive, &road, 4_000);
+    assert_eq!(breaks(&drive), 3);
+    // A time out of range is brought into it.
+    drive.send(Input::SetBreakReminder(Some(1)), at.now_ms);
+    assert_eq!(drive.model.settings().break_after_min, Some(30));
+}
+
+const MINUTE_MS: u64 = 60_000;
+
+/// A trip on a road long enough to drive for hours, with a right turn 50 km in.
+fn long_drive(break_after_min: Option<u16>) -> (Drive, Polyline) {
+    let road = line(&[(0.0, 50_000.0), (300_000.0, 0.0)]);
+    let maneuver = |at: f64, kind, modifier| Maneuver {
+        at: Meters::new(at),
+        kind,
+        modifier,
+        street: None,
+    };
+    let maneuvers = vec![
+        maneuver(0.0, ManeuverKind::Depart, None),
+        maneuver(50_000.0, ManeuverKind::Turn, Some(Modifier::Right)),
+        maneuver(road.length().get(), ManeuverKind::Arrive, None),
+    ];
+    let route = Route::new(road.clone(), maneuvers, SegmentTable::default()).unwrap();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetBreakReminder(break_after_min), 0);
+    let start = Input::StartTrip {
+        route: Arc::new(route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    (drive, road)
+}
+
+fn breaks(drive: &Drive) -> usize {
+    drive
+        .spoken
+        .iter()
+        .filter(|said| said.contains("break"))
+        .count()
+}
+
+/// Where a long drive has got to: how far along the road, and what time it is.
+#[derive(Default)]
+struct Clock {
+    along_m: f64,
+    now_ms: u64,
+}
+
+impl Clock {
+    /// Drives on for this many seconds, a position each second.
+    fn drive(&mut self, drive: &mut Drive, road: &Polyline, seconds: u32) {
+        let to = self.along_m + SPEED_MPS * f64::from(seconds - 1);
+        self.now_ms = drive.along(road, self.along_m, to, self.now_ms);
+        self.along_m = to + SPEED_MPS;
+    }
+
+    /// Stands where the vehicle is for this many seconds, with the trip left on.
+    fn stand(&mut self, drive: &mut Drive, road: &Polyline, seconds: u32) {
+        let here = Meters::new(self.along_m - SPEED_MPS);
+        for _ in 0..seconds {
+            let fix = Fix {
+                position: road.point_at(here),
+                accuracy: Meters::new(5.0),
+                speed: Some(Kph::from_meters_per_second(0.0)),
+                bearing: None,
+                time_ms: self.now_ms,
+            };
+            drive.send(Input::Location(fix), self.now_ms);
+            self.now_ms += 1_000;
+        }
+    }
+}
+
+#[test]
+fn with_the_voice_off_the_break_is_still_reported_for_the_screen() {
+    let (mut drive, road) = long_drive(Some(60));
+    drive.send(Input::SetVerbosity(Verbosity::Mute), 0);
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_590);
+    assert!(!drive.events.contains(&Event::BreakSuggested));
+    at.drive(&mut drive, &road, 20);
+    let suggested = |drive: &Drive| {
+        drive
+            .events
+            .iter()
+            .filter(|&&event| event == Event::BreakSuggested)
+            .count()
+    };
+    assert_eq!(suggested(&drive), 1);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    // Once, and not at every position after it.
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(suggested(&drive), 1);
+}
+
+#[test]
+fn a_stop_with_the_trip_left_on_is_a_break_too() {
+    let (mut drive, road) = long_drive(Some(60));
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_000);
+    // A quarter of an hour at a standstill, over the hour mark, with positions still coming.
+    at.stand(&mut drive, &road, 900);
+    at.drive(&mut drive, &road, 1_200);
+    assert_eq!(breaks(&drive), 0, "{:?}", drive.spoken);
+    // So is the same time with no position at all, as in a car park under ground.
+    at.drive(&mut drive, &road, 2_000);
+    at.now_ms += 15 * MINUTE_MS;
+    at.drive(&mut drive, &road, 1_200);
+    assert_eq!(breaks(&drive), 0, "{:?}", drive.spoken);
+    // The hour runs from when the vehicle moved again.
+    at.drive(&mut drive, &road, 2_420);
+    assert_eq!(breaks(&drive), 1, "{:?}", drive.spoken);
+}
+
+#[test]
+fn a_break_waits_for_what_is_being_said_and_is_not_lost() {
+    let (mut drive, road) = long_drive(Some(60));
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_590);
+    // A long sentence starts just before the hour is up, and is still being said at the hour.
+    drive.speech_ms = 30_000;
+    let before = drive.spoken.len();
+    drive.send(Input::RepeatPrompt, at.now_ms);
+    assert_eq!(drive.spoken.len(), before + 1);
+    at.drive(&mut drive, &road, 20);
+    assert_eq!(breaks(&drive), 0);
+    // It ends, and the suggestion is made then. Nothing was cut off for it.
+    at.drive(&mut drive, &road, 20);
+    assert_eq!(breaks(&drive), 1, "{:?}", drive.spoken);
+    assert_eq!(drive.cancelled, Vec::new());
+}
+
+#[test]
+fn a_gap_with_no_position_adds_little_to_the_time_over_the_chosen_speed() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetSpeedTolerance(0), 0);
+    drive.send(Input::SetSpeedLimit(Some(20)), 0);
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
+    // Ten minutes with nothing heard, not even the passing of time, and the trip is stopped.
+    drive.send(Input::StopTrip, now_ms + 10 * MINUTE_MS);
+    let over = drive.model.summary().unwrap().over_limit.get();
+    assert!((20.0..=45.0).contains(&over), "{over}");
+}
+
+/// A trip driven for half a minute over a chosen speed of 20 km/h, and when it got there.
+fn half_a_minute_too_fast() -> (Drive, u64) {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetSpeedTolerance(0), 0);
+    drive.send(Input::SetSpeedLimit(Some(20)), 0);
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
+    // `along` answers with the time of the position after the last one it sent.
+    (drive, now_ms - 1_000)
+}
+
+#[test]
+fn the_time_since_the_last_position_is_counted_whatever_ends_the_count() {
+    let over = |drive: &Drive| drive.model.summary().unwrap().over_limit.get();
+    // Stopped ten seconds after the last position: those seconds were driven too.
+    let (mut stopped, last_ms) = half_a_minute_too_fast();
+    stopped.send(Input::StopTrip, last_ms + 10_000);
+    let counted = over(&stopped);
+    assert!((39.0..=41.0).contains(&counted), "{counted}");
+
+    // The same when the trip is paused first, which forgets the speed.
+    let (mut paused, last_ms) = half_a_minute_too_fast();
+    paused.send(Input::PauseTrip, last_ms + 10_000);
+    paused.send(Input::StopTrip, last_ms + 60_000);
+    assert!((over(&paused) - counted).abs() < 0.001, "{}", over(&paused));
+
+    // And when the signal is found lost first, which forgets it too.
+    let (mut lost, last_ms) = half_a_minute_too_fast();
+    lost.send(Input::Tick, last_ms + 10_000);
+    assert!(lost.events.contains(&Event::SignalLost));
+    lost.send(Input::StopTrip, last_ms + 10_000);
+    assert!((over(&lost) - counted).abs() < 0.001, "{}", over(&lost));
+}
+
+#[test]
+fn a_break_taken_with_the_trip_left_on_is_reported_once() {
+    let taken = |drive: &Drive| {
+        drive
+            .events
+            .iter()
+            .filter(|&&event| event == Event::BreakTaken)
+            .count()
+    };
+    let (mut drive, road) = long_drive(Some(60));
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_000);
+    // A rest nobody was asked for answers no suggestion: there is nothing to take back.
+    at.stand(&mut drive, &road, 900);
+    at.drive(&mut drive, &road, 3_620);
+    assert!(drive.events.contains(&Event::BreakSuggested));
+    assert_eq!(taken(&drive), 0);
+    // The driver stops for a quarter of an hour without touching the phone, and drives on.
+    at.stand(&mut drive, &road, 900);
+    assert_eq!(taken(&drive), 0);
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(taken(&drive), 1);
+    // A second rest right after it has no suggestion left to answer.
+    at.stand(&mut drive, &road, 900);
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(taken(&drive), 1);
+}
+
+#[test]
+fn speech_the_platform_never_answered_for_does_not_hold_the_break_back() {
+    let (mut drive, road) = long_drive(Some(60));
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_590);
+    // A sentence starts just before the hour is up and its end is never reported.
+    drive.speech_ms = u64::MAX / 2;
+    drive.send(Input::RepeatPrompt, at.now_ms);
+    at.drive(&mut drive, &road, 15);
+    assert_eq!(breaks(&drive), 0, "{:?}", drive.spoken);
+    // Once it has had the time any sentence gets, the suggestion is made over it.
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(breaks(&drive), 1, "{:?}", drive.spoken);
+    assert!(drive.events.contains(&Event::BreakSuggested));
+}
+
+#[test]
+fn what_follows_a_turn_close_by_is_said_with_its_distance_and_never_as_now() {
+    // 1 km east, a left turn, 15 m north, a right turn, 500 m east.
+    let maneuver = |at: f64, kind, modifier| Maneuver {
+        at: Meters::new(at),
+        kind,
+        modifier,
+        street: None,
+    };
+    let maneuvers = vec![
+        maneuver(0.0, ManeuverKind::Depart, None),
+        maneuver(1_000.0, ManeuverKind::Turn, Some(Modifier::Left)),
+        maneuver(1_015.0, ManeuverKind::Turn, Some(Modifier::Right)),
+        maneuver(1_515.0, ManeuverKind::Arrive, None),
+    ];
+    let path = line(&[(1_000.0, 0.0), (0.0, 15.0), (500.0, 0.0)]);
+    let route = Arc::new(Route::new(path, maneuvers, SegmentTable::default()).unwrap());
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // Twenty meters before the first turn the second is 35 m away.
+    let now_ms = drive.along(route.line(), 900.0, 980.0, 0);
+    if let Some((id, _)) = drive.playing.take() {
+        let done = Input::EffectResult {
+            id,
+            result: EffectResult::SpeechDone,
+        };
+        drive.send(done, now_ms);
+    }
+    let before = drive.spoken.len();
+    drive.send(Input::SayWhatFollows, now_ms);
+    assert_eq!(drive.spoken.len(), before + 1, "{:?}", drive.spoken);
+    let said = drive.spoken.last().unwrap();
+    assert!(said.contains("right"), "{said}");
+    assert!(said.chars().any(|c| c.is_ascii_digit()), "{said}");
+}
+
+#[test]
+fn the_trip_sums_up_how_long_it_was_driven_over_the_chosen_speed() {
+    let route = route();
+    let start = || Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    // The drive is at 36 km/h: over a speed of 20, never over one of 90.
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetSpeedTolerance(0), 0);
+    drive.send(Input::SetSpeedLimit(Some(20)), 0);
+    drive.send(start(), 0);
+    let now_ms = drive.along(route.line(), 0.0, 600.0, 0);
+    drive.send(Input::SetSpeedLimit(Some(90)), now_ms);
+    let later_ms = drive.along(route.line(), 610.0, 900.0, now_ms + 1_000);
+    drive.send(Input::StopTrip, later_ms);
+    let summary = drive.model.summary().unwrap();
+    let over = summary.over_limit.get();
+    // About a minute at 10 m/s over the first speed, and none of the half minute after it.
+    assert!((50.0..=62.0).contains(&over), "{over}");
+    assert!(over < summary.duration.get());
+
+    // The next trip starts from nothing, and with no chosen speed nothing is counted.
+    drive.send(Input::SetSpeedLimit(None), later_ms);
+    drive.send(start(), later_ms + 1_000);
+    let end_ms = drive.along(route.line(), 0.0, 300.0, later_ms + 1_000);
+    drive.send(Input::StopTrip, end_ms);
+    assert_eq!(drive.model.summary().unwrap().over_limit, Seconds::ZERO);
+}
+
+#[test]
+fn past_the_last_turn_nothing_follows_the_arrival() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // On the last stretch the next maneuver is the arrival, and there is none after it.
+    let now_ms = drive.along(route.line(), 2_100.0, 2_200.0, 0);
+    let before = drive.spoken.len();
+    drive.send(Input::SayWhatFollows, now_ms);
+    assert_eq!(drive.spoken.len(), before);
 }

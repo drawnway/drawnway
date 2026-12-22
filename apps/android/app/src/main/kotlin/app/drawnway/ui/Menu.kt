@@ -83,6 +83,8 @@ class MenuActions(
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
     val clearTrips: () -> Unit,
+    /** Hands the trip history, as a table, to the app the driver picks. */
+    val exportTrips: () -> Unit,
     /** Shows the tour of the app again. */
     val learn: () -> Unit,
     val offline: OfflineActions,
@@ -119,6 +121,7 @@ fun Menu(
             ProfileHeader(preferences, units, onRename = { renaming = true })
             VoiceChoices(preferences, change)
             SpeedChoices(preferences, units, change)
+            BreakChoices(preferences, change)
             GroupTitle(stringResource(R.string.units))
             Column(Modifier.selectableGroup()) {
                 Choice(stringResource(R.string.language_system), preferences.units == null) { change { it.copy(units = null) } }
@@ -136,7 +139,7 @@ fun Menu(
             VehicleChoices(preferences, change)
             AppearanceChoices(preferences, change)
             OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline, onDownload)
-            TripsSection(lists.trips, actions.clearTrips)
+            TripsSection(lists.trips, actions.exportTrips, actions.clearTrips)
             MenuFooter(actions, lists.trips.isNotEmpty())
         }
     }

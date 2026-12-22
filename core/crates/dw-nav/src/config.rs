@@ -41,6 +41,19 @@ pub struct NavConfig {
     pub jump_confirmations: u32,
     /// On the first match, candidates this close to the best are equal and the earliest wins.
     pub first_match_tie_m: f64,
+    /// A far stretch of the route that fits the position and the heading this much better
+    /// than the one the driver was expected on is where the driver is, once confirmed: the
+    /// other side of a road driven both ways.
+    pub wrong_stretch_margin_m: f64,
+    /// A vehicle standing still is kept where it was while its positions stay this close:
+    /// they are the receiver drifting. Never less than the accuracy of the position.
+    pub standstill_hold_m: f64,
+    /// A maneuver is behind a vehicle standing still only once it is this far behind.
+    pub passed_standing_m: f64,
+    /// The direction shown is the one of the route across this much to each side.
+    pub bearing_half_m: f64,
+    /// The most a poor accuracy widens the distance at which a drawn route is left.
+    pub drawn_off_route_max_m: f64,
     pub drawn_off_route_m: f64,
     pub drawn_back_on_route_m: f64,
     pub calculated_off_route_m: f64,
@@ -73,6 +86,12 @@ pub struct NavConfig {
     pub pace_smoothing: f64,
     /// Below this speed the driver is waiting, which says nothing about their pace.
     pub pace_min_speed_mps: f64,
+    /// While no position comes, the vehicle is taken to go on along the route at a speed that
+    /// falls to about a third in this many seconds. A tunnel is driven at a steady speed, a
+    /// queue inside one is not, and the estimate must not run far ahead of a vehicle that stopped.
+    pub coast_decay_s: f64,
+    /// The estimate stops moving once its speed has fallen below this.
+    pub coast_min_speed_mps: f64,
     /// The time left is worked out again this often. Between two times it only counts down,
     /// so the arrival time on the screen does not flicker.
     pub time_left_hold_ms: u64,
@@ -92,11 +111,16 @@ impl Default for NavConfig {
             jump_m: 100.0,
             jump_confirmations: 3,
             first_match_tie_m: 15.0,
+            wrong_stretch_margin_m: 45.0,
+            standstill_hold_m: 5.0,
+            passed_standing_m: 20.0,
+            bearing_half_m: 8.0,
+            drawn_off_route_max_m: 100.0,
             drawn_off_route_m: 50.0,
             drawn_back_on_route_m: 30.0,
             calculated_off_route_m: 35.0,
             calculated_back_on_route_m: 20.0,
-            off_route_fixes: 2,
+            off_route_fixes: 3,
             back_on_route_heading_degrees: 60.0,
             wrong_way_after_ms: 5_000,
             wrong_way_min_speed_mps: 3.0,
@@ -111,6 +135,8 @@ impl Default for NavConfig {
             pace_start_mps: 11.0,
             pace_smoothing: 0.02,
             pace_min_speed_mps: 1.5,
+            coast_decay_s: 30.0,
+            coast_min_speed_mps: 1.0,
             time_left_hold_ms: 30_000,
         }
     }
@@ -121,7 +147,15 @@ impl NavConfig {
     #[must_use]
     pub fn off_route_thresholds(&self, kind: RouteKind, accuracy_m: f64) -> (f64, f64) {
         match kind {
-            RouteKind::Drawn => (self.drawn_off_route_m, self.drawn_back_on_route_m),
+            // A drawn line is not held to a road, so the distance is wide. A receiver that
+            // says it is unsure widens it more: two bad positions between tall buildings are
+            // not a driver leaving the route.
+            RouteKind::Drawn => (
+                self.drawn_off_route_m
+                    .max(2.0 * accuracy_m)
+                    .min(self.drawn_off_route_max_m.max(self.drawn_off_route_m)),
+                self.drawn_back_on_route_m,
+            ),
             RouteKind::Calculated => (
                 self.calculated_off_route_m.max(2.0 * accuracy_m),
                 self.calculated_back_on_route_m,

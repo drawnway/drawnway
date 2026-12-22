@@ -68,8 +68,8 @@ import app.drawnway.VehicleShape
 import app.drawnway.VoiceOutput
 import app.drawnway.VoiceVolume
 import app.drawnway.core.MapArea
+import app.drawnway.nav.VoiceOption
 
-private val TILE_PICTURE = 64.dp
 private val AVATAR = 64.dp
 
 /** What the menu can change. One value, so the screen passes it down whole. */
@@ -78,6 +78,10 @@ class MenuActions(
     val chooseLanguage: (AppLanguage?) -> Unit,
     val change: ((Preferences) -> Preferences) -> Unit,
     val installVoice: () -> Unit,
+    /** The voices of the language spoken now. Asks the speech engine, so it is called off the main thread. */
+    val voices: suspend () -> List<VoiceOption>,
+    /** Says a line in the voice picked. */
+    val sampleVoice: (String) -> Unit,
     /** Asks where to save a backup of the choices and the routes. */
     val saveBackup: () -> Unit,
     /** Asks for a backup to bring back. */
@@ -120,6 +124,7 @@ fun Menu(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             ProfileHeader(preferences, units, onRename = { renaming = true })
             VoiceChoices(preferences, change)
+            VoicePicker(preferences, actions)
             SpeedChoices(preferences, units, change)
             BreakChoices(preferences, change)
             GroupTitle(stringResource(R.string.units))
@@ -163,7 +168,7 @@ private fun ProfileHeader(
     onRename: () -> Unit,
 ) {
     val sizePx = with(LocalDensity.current) { AVATAR.roundToPx() }
-    val picture = rememberVehicleBitmap(preferences.shape, preferences.color, sizePx)
+    val picture = rememberVehicleBitmap(preferences.look, sizePx)
     // The language in use, also when it is the device's: "same as the device" says nothing here.
     val locale = LocalResources.current.configuration.locales[0]
     val language = preferences.language?.nativeName ?: locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
@@ -238,101 +243,6 @@ private fun VoiceChoices(
                 Choice(stringResource(output.label), preferences.output == output) { change { it.copy(output = output) } }
             }
         }
-    }
-}
-
-@Composable
-private fun VehicleChoices(
-    preferences: Preferences,
-    change: ((Preferences) -> Preferences) -> Unit,
-) {
-    GroupTitle(stringResource(R.string.vehicle_icon))
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.selectableGroup().fillMaxWidth().padding(horizontal = 16.dp),
-    ) {
-        for (shape in VehicleShape.entries) {
-            VehicleTile(
-                shape = shape,
-                color = preferences.color,
-                selected = preferences.shape == shape,
-                onClick = { change { it.copy(shape = shape) } },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-    GroupTitle(stringResource(R.string.vehicle_color))
-    Row(modifier = Modifier.selectableGroup().fillMaxWidth().padding(horizontal = 16.dp)) {
-        for (color in VehicleColor.entries) {
-            ColorDot(
-                color = color,
-                selected = preferences.color == color,
-                onClick = { change { it.copy(color = color) } },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-/** A vehicle shape drawn in the chosen color, with its name under it. */
-@Composable
-private fun VehicleTile(
-    shape: VehicleShape,
-    color: VehicleColor,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val sizePx = with(LocalDensity.current) { TILE_PICTURE.roundToPx() }
-    val picture = rememberVehicleBitmap(shape, color, sizePx)
-    val outline = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(16.dp))
-                .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-                .border(if (selected) 3.dp else 1.dp, outline, RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(horizontal = 4.dp, vertical = 10.dp),
-    ) {
-        if (picture != null) {
-            Image(bitmap = picture, contentDescription = null, modifier = Modifier.size(TILE_PICTURE))
-        } else {
-            Spacer(Modifier.size(TILE_PICTURE))
-        }
-        // A long name wraps under its picture instead of being cut.
-        Text(stringResource(shape.label), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun ColorDot(
-    color: VehicleColor,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val name = stringResource(color.label)
-    val outline = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    Box(
-        contentAlignment = Alignment.Center,
-        // The row shares its width between the colors, so all six fit on a narrow screen.
-        modifier =
-            modifier
-                .height(52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-                .semantics { contentDescription = name },
-    ) {
-        Box(
-            Modifier
-                .size(if (selected) 44.dp else 40.dp)
-                .border(if (selected) 4.dp else 1.dp, outline, CircleShape)
-                .padding(if (selected) 6.dp else 1.dp)
-                .background(Color(color.argb), CircleShape),
-        )
     }
 }
 

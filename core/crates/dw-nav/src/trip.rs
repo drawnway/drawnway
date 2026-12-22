@@ -27,6 +27,24 @@ pub struct Cursor {
     pub confidence: Confidence,
 }
 
+/// Where the vehicle is taken to be while no position comes, in a tunnel or between tall
+/// buildings: further along the route, at the speed it was last seen with, which fades. It is
+/// for the screen only. Nothing is said and nothing is counted from it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Estimate {
+    pub along: Meters,
+    pub position: LatLng,
+    /// The direction of the route there.
+    pub bearing: Bearing,
+}
+
+/// What an estimate starts from: the last position believed on the route, and its speed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CoastFrom {
+    pub along: f64,
+    pub speed_mps: f64,
+}
+
 /// Whether the driver is on the route.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Deviation {
@@ -70,6 +88,9 @@ pub struct Trip {
     pub(crate) course_from: Option<LatLng>,
     /// The way the vehicle moves over the ground, from its own positions.
     pub(crate) course: Option<Bearing>,
+    /// Where an estimate would start from, while the last position allows one.
+    pub(crate) coast_from: Option<CoastFrom>,
+    pub(crate) estimate: Option<Estimate>,
     /// The last course known, for drawing only. It outlives a break in which the course is
     /// forgotten: nothing is decided from it, and a vehicle that stays where it was seen
     /// must not turn on the map with no new position.
@@ -87,6 +108,9 @@ pub struct Trip {
     pub(crate) reversing_since_ms: Option<u64>,
     pub(crate) wrong_way_reported: bool,
     pub(crate) progress_m: f64,
+    /// The furthest place on the route a believed position reached, for telling a slow
+    /// vehicle that gets somewhere from a receiver thrown forward and back.
+    pub(crate) reached_along: Option<f64>,
     pub(crate) arrived: bool,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
@@ -131,6 +155,8 @@ impl Trip {
             course_from: None,
             course: None,
             drawn_course: None,
+            coast_from: None,
+            estimate: None,
             back_toward: None,
             mark_passed_m: None,
             closest_m: None,
@@ -140,6 +166,7 @@ impl Trip {
             reversing_since_ms: None,
             wrong_way_reported: false,
             progress_m: 0.0,
+            reached_along: None,
             arrived: false,
             announced: None,
             shown_speed_mps: None,
@@ -191,9 +218,29 @@ impl Trip {
             return Meters::new(left);
         }
         let length = self.route.line().length();
-        self.cursor.map_or(length, |cursor| {
-            Meters::new((length.get() - cursor.along.get()).max(0.0))
+        self.shown_along().map_or(length, |along| {
+            Meters::new((length.get() - along.get()).max(0.0))
         })
+    }
+
+    /// Where the vehicle is taken to be while no position comes. None while positions come.
+    #[must_use]
+    pub fn estimate(&self) -> Option<Estimate> {
+        self.estimate
+    }
+
+    /// Drops the estimate and what it would start from, when the driver says the trip waits:
+    /// a vehicle that is parked does not go on along the route.
+    pub fn end_estimate(&mut self) {
+        self.coast_from = None;
+        self.estimate = None;
+    }
+
+    /// How far along the route the screen shows the vehicle: the estimate while there is one.
+    pub(crate) fn shown_along(&self) -> Option<Meters> {
+        self.estimate
+            .map(|estimate| estimate.along)
+            .or_else(|| self.cursor.map(|cursor| cursor.along))
     }
 
     /// The driving time left to the end of the route, once a position is known. It is an
@@ -252,7 +299,8 @@ impl Trip {
 
     /// Drops the fix the next one is compared with, after a break in which the vehicle may
     /// have gone anywhere. The position on the route stays, so a far one is still confirmed
-    /// as a jump before it is believed.
+    /// as a jump before it is believed. An estimate under way goes on: it is what the break
+    /// is bridged with.
     pub fn forget_last_fix(&mut self) {
         self.last_fix = None;
         // The way the vehicle moved before the break says nothing of the way it moves after,

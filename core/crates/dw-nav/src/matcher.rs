@@ -41,14 +41,18 @@ pub(crate) fn match_fix(
         fix.speed
             .is_some_and(|speed| speed.meters_per_second() >= config.min_heading_speed_mps)
     });
-    let cost = |candidate: &Projection| {
+    // How well a candidate fits what the receiver says now, whatever came before.
+    let fit = |candidate: &Projection| {
         let heading_cost = heading.map_or(0.0, |heading| {
             heading.difference(line.bearing_at(candidate.along)) * config.heading_cost_m_per_degree
         });
+        candidate.lateral.get() + heading_cost
+    };
+    let cost = |candidate: &Projection| {
         let continuity_cost = expected.map_or(0.0, |expected| {
             (candidate.along.get() - expected.along).abs() * config.continuity_cost
         });
-        candidate.lateral.get() + heading_cost + continuity_cost
+        fit(candidate) + continuity_cost
     };
 
     // `Route::near` always gives one candidate; the type cannot say so.
@@ -71,6 +75,14 @@ pub(crate) fn match_fix(
         }
     }
     match (near, far) {
+        // The vehicle heads the way of a far stretch and against the one it was expected
+        // on: a road driven both ways, entered on the wrong side. Without this the near
+        // stretch would be kept for good, since it is always near.
+        (Some((_, near)), Some((_, far)))
+            if heading.is_some() && fit(&far) + config.wrong_stretch_margin_m < fit(&near) =>
+        {
+            Match::Jump(far)
+        }
         (Some((_, near)), _) => Match::Accepted(near),
         (None, Some((_, far))) => Match::Jump(far),
         (None, None) => Match::Accepted(fallback),

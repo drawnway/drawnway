@@ -88,6 +88,8 @@ fn position(place: Node<'_, '_>, index: usize) -> Result<LatLng, RouteError> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use crate::{DrawnFile, RouteError};
 
     fn point(lat: &str, lng: &str) -> String {
@@ -179,5 +181,31 @@ mod tests {
         let file = DrawnFile::from_bytes(tcx.as_bytes()).unwrap();
         let first = file.lines[0].line.points()[0];
         assert!((first.lat() - 10.0).abs() < 1e-9 && (first.lng() - 2.0).abs() < 1e-9);
+    }
+
+    proptest! {
+        #[test]
+        fn never_panics_on_arbitrary_positions(lat in "[^<&]{0,12}", lng in "[^<&]{0,12}") {
+            let course = format!(
+                "<Courses><Course><Track>{}{}</Track></Course></Courses>",
+                point(&lat, &lng),
+                point("10.0", "20.0"),
+            );
+            let _ = DrawnFile::from_bytes(document(&course).as_bytes());
+        }
+
+        #[test]
+        fn never_panics_on_a_damaged_document(index in 0usize..400, byte in any::<u8>()) {
+            let course = format!(
+                "<Courses><Course><Name>Loop</Name><Track>{}{}</Track></Course></Courses>",
+                point("10.0", "20.0"),
+                point("10.1", "20.1"),
+            );
+            let mut bytes = document(&course).into_bytes();
+            if let Some(slot) = bytes.get_mut(index) {
+                *slot = byte;
+            }
+            let _ = DrawnFile::from_bytes(&bytes);
+        }
     }
 }

@@ -96,17 +96,19 @@ internal class VoiceFetch(
         return voiceNeed(availability, notInstalled)
     }
 
-    /** The engine once it is ready, or null when the device has none that starts. */
-    private suspend fun connect(): TextToSpeech? =
-        suspendCancellableCoroutine { waiting ->
-            val made = AtomicReference<TextToSpeech?>()
-            val engine =
-                TextToSpeech(context.applicationContext) { status ->
-                    val ready = made.get()?.takeIf { status == TextToSpeech.SUCCESS }
-                    if (ready == null) made.get()?.shutdown()
-                    if (waiting.isActive) waiting.resume(ready)
-                }
-            made.set(engine)
-            waiting.invokeOnCancellation { engine.shutdown() }
-        }
+    private suspend fun connect(): TextToSpeech? = connectSpeech(context)
 }
+
+/** The speech engine once it is ready, or null when the device has none that starts. */
+internal suspend fun connectSpeech(context: Context): TextToSpeech? =
+    suspendCancellableCoroutine { waiting ->
+        val made = AtomicReference<TextToSpeech?>()
+        val engine =
+            TextToSpeech(context.applicationContext) { status ->
+                val ready = made.get()?.takeIf { status == TextToSpeech.SUCCESS }
+                if (ready == null) made.get()?.shutdown()
+                if (waiting.isActive) waiting.resume(ready)
+            }
+        made.set(engine)
+        waiting.invokeOnCancellation { engine.shutdown() }
+    }

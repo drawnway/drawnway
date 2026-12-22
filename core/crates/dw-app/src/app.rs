@@ -18,6 +18,11 @@ const REPEAT_NOW_M: f64 = 40.0;
 
 /// With no position for this long during a trip, the driver is told the signal is gone.
 const SIGNAL_LIMIT_MS: u64 = 10_000;
+/// With no position for this long, where the vehicle is starts being estimated. A receiver
+/// gives one a second, and one late by a moment is no break.
+const COAST_AFTER_MS: u64 = 2_000;
+/// How often the estimate is moved on.
+const COAST_EVERY_MS: u64 = 1_000;
 
 /// How far under the speed that starts a warning the speed must fall for it to stop. A speed
 /// that sits on the edge would warn and stop warning every few seconds without it.
@@ -180,6 +185,8 @@ pub struct Model {
     /// which may still be asking for it.
     break_asked_ms: Option<u64>,
     signal_lost: bool,
+    /// When the estimate of where the vehicle is has to be moved on, while one is under way.
+    coast_at_ms: Option<u64>,
     /// The driver asked for silence until they resume. Positions are not followed meanwhile.
     paused: bool,
     speeding: bool,
@@ -221,6 +228,7 @@ impl Model {
             break_asked_ms: None,
             paused: false,
             signal_lost: false,
+            coast_at_ms: None,
             speeding: false,
             speed_warned_ms: 0,
             speed_counted_ms: 0,
@@ -303,8 +311,15 @@ impl Model {
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
     #[must_use]
     pub fn wake_at_ms(&self) -> Option<u64> {
-        (self.active() && !self.paused && !self.signal_lost)
-            .then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS))
+        if !self.active() || self.paused {
+            return None;
+        }
+        let signal =
+            (!self.signal_lost).then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS));
+        match (signal, self.coast_at_ms) {
+            (Some(signal), Some(coast)) => Some(signal.min(coast)),
+            (signal, coast) => signal.or(coast),
+        }
     }
 
     /// How many answers arrived for effects that were no longer waiting for one. They are
@@ -397,6 +412,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 }
                 output.events.push(Event::SignalLost);
             }
+            coast(model, now, silent_ms);
         }
         Input::SetVerbosity(verbosity) => {
             model.settings.verbosity = verbosity;
@@ -425,9 +441,26 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 }
 
 /// Guidance goes quiet until the driver takes the trip up again.
+/// Moves on the estimate of where the vehicle is, while no position comes.
+fn coast(model: &mut Model, now: Timestamp, silent_ms: u64) {
+    if !model.active() || model.paused || silent_ms < COAST_AFTER_MS {
+        return;
+    }
+    let engine = model.engine;
+    let moving = model
+        .trip
+        .as_mut()
+        .is_some_and(|trip| engine.coast(trip, silent_ms));
+    model.coast_at_ms = moving.then(|| now.mono_ms.saturating_add(COAST_EVERY_MS));
+}
+
 fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
     if model.active() && !model.paused {
         model.paused = true;
+        model.coast_at_ms = None;
+        if let Some(trip) = model.trip.as_mut() {
+            trip.end_estimate();
+        }
         model.driven.lose_sight();
         // Counted before it is forgotten: the time since the last position was driven too.
         count_over_limit(model, now);
@@ -474,6 +507,7 @@ fn begin(
     model.summary = None;
     model.driven.clear();
     model.signal_lost = false;
+    model.coast_at_ms = None;
     model.paused = false;
     model.speeding = false;
     model.break_asked_ms = None;
@@ -526,6 +560,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         return;
     }
     model.last_position_ms = now.mono_ms;
+    model.coast_at_ms = Some(now.mono_ms.saturating_add(COAST_AFTER_MS));
     let direct = trip.kind() == RouteKind::Direct;
     if direct {
         // Unknown, the speed is taken for that of a moving vehicle: the step and the accuracy

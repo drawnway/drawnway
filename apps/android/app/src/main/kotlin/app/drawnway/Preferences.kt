@@ -13,11 +13,40 @@ import java.util.Locale
 enum class VehicleShape(
     @StringRes val label: Int,
 ) {
+    Hatch(R.string.vehicle_hatch),
     Car(R.string.vehicle_car),
     Suv(R.string.vehicle_suv),
+    OffRoad(R.string.vehicle_offroad),
+    Sports(R.string.vehicle_sports),
+    Pickup(R.string.vehicle_pickup),
+    Van(R.string.vehicle_van),
     Motorcycle(R.string.vehicle_motorcycle),
+    Scooter(R.string.vehicle_scooter),
+    Bicycle(R.string.vehicle_bicycle),
     Arrow(R.string.vehicle_arrow),
 }
+
+/**
+ * A decoration the driver may put on the vehicle, for the dates and feasts people keep around
+ * the world. Always a choice: none is ever put on by the calendar or by the country.
+ */
+enum class VehicleTheme(
+    @StringRes val label: Int,
+) {
+    None(R.string.theme_none),
+    Holidays(R.string.theme_holidays),
+    LunarNewYear(R.string.theme_lunar_new_year),
+    Carnival(R.string.theme_carnival),
+    Diwali(R.string.theme_diwali),
+    Halloween(R.string.theme_halloween),
+}
+
+/** How the vehicle is drawn on the map. */
+data class VehicleLook(
+    val shape: VehicleShape,
+    val color: VehicleColor,
+    val theme: VehicleTheme = VehicleTheme.None,
+)
 
 /** Body colors. None is the green of the route line, so the vehicle never blends into it. */
 enum class VehicleColor(
@@ -139,6 +168,7 @@ data class Preferences(
     val language: AppLanguage? = null,
     val shape: VehicleShape = VehicleShape.Car,
     val color: VehicleColor = VehicleColor.White,
+    val decoration: VehicleTheme = VehicleTheme.None,
     /** Null follows the region of the device. */
     val units: UnitSystem? = null,
     val talk: TalkLevel = TalkLevel.Full,
@@ -146,6 +176,8 @@ data class Preferences(
     val output: VoiceOutput = VoiceOutput.FollowPhone,
     /** What the driver wants to be called. It never leaves the device. */
     val profileName: String? = null,
+    /** The voice of the speech engine the driver picked, by the engine's name for it. Null is the engine's own choice. */
+    val voiceName: String? = null,
     val theme: ThemeChoice = ThemeChoice.Daylight,
     val order: RouteOrder = RouteOrder.Newest,
     /** Fewer frames and a flat map while driving. The device's own battery saver does the same. */
@@ -178,6 +210,9 @@ data class Preferences(
     val northUp: Boolean = false,
     val zoom: MapZoom = MapZoom.Normal,
 ) {
+    /** How the vehicle is drawn. */
+    val look: VehicleLook get() = VehicleLook(shape, color, decoration)
+
     /** The units in use: the chosen ones, or those of the device's region. */
     fun unitsIn(country: String): UnitSystem = units ?: unitsOf(country)
 }

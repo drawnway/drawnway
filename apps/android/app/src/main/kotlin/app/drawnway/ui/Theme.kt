@@ -107,7 +107,7 @@ fun DrawnwayTheme(
     val vehicleBitmaps =
         remember(drawDispatcher) {
             RenderCache(VEHICLE_CACHE_ENTRIES, drawDispatcher) { key: VehicleKey ->
-                renderVehicle(key.shape, key.color, key.sizePx).asImageBitmap()
+                renderVehicle(key.look, key.sizePx).asImageBitmap()
             }
         }
     CompositionLocalProvider(

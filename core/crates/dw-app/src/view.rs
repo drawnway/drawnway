@@ -113,11 +113,15 @@ impl DriveView {
                 })
             });
         // Off the route the vehicle is drawn where it is, not on a line it has left.
-        let (position, bearing) = trip
-            .away_at()
-            .map_or((cursor.snapped, cursor.bearing), |(position, course)| {
-                (position, course.unwrap_or(cursor.bearing))
+        // With no position coming, it is drawn where it is taken to have got to.
+        let on_line = trip
+            .estimate()
+            .map_or((cursor.snapped, cursor.bearing), |estimate| {
+                (estimate.position, estimate.bearing)
             });
+        let (position, bearing) = trip.away_at().map_or(on_line, |(position, course)| {
+            (position, course.unwrap_or(cursor.bearing))
+        });
         Some(Self {
             position,
             bearing,

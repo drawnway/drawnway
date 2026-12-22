@@ -2,7 +2,7 @@ use dw_geo::{Bearing, Kph, Meters, Projection};
 use dw_route::ManeuverKind;
 
 use crate::matcher::{Expected, Match, match_fix};
-use crate::trip::{PendingJump, TimeLeft};
+use crate::trip::{CoastFrom, Estimate, PendingJump, TimeLeft, millis_as_seconds};
 use crate::{
     Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, RouteKind, Side, Stage, Trip,
 };
@@ -74,7 +74,6 @@ impl NavEngine {
             return false;
         }
         trip.rejected_in_a_row = 0;
-
         let speed_mps = self.speed(trip, fix);
         if trip.kind == RouteKind::Direct {
             self.head_for(trip, fix, speed_mps, events);
@@ -82,20 +81,30 @@ impl NavEngine {
         }
         // With a position but no trusted last fix, the driver is expected where they were, so
         // a far position still has to be confirmed as a jump.
+        let estimated = trip.estimate.take();
+        trip.coast_from = None;
         let expected = trip.cursor.map(|cursor| {
             let step = trip.last_fix.map_or(0.0, |last| {
                 speed_mps * seconds_between(last.time_ms, fix.time_ms)
             });
-            Expected {
-                along: cursor.along.get() + step,
-                step,
-            }
+            // After a break bridged by an estimate, the vehicle is expected where the
+            // estimate got to: coming out of a tunnel is then no jump to be confirmed.
+            estimated.map_or_else(
+                || Expected {
+                    along: cursor.along.get() + step,
+                    step,
+                },
+                |estimate| Expected {
+                    along: estimate.along.get(),
+                    step: estimate.along.get() - cursor.along.get(),
+                },
+            )
         });
         let matched = match_fix(&trip.route, fix, expected, &self.config, &mut trip.nearby);
         let projection = match matched {
             Match::Accepted(projection) => {
                 trip.pending_jump = None;
-                Some((projection, false))
+                Some((self.held_still(trip, fix, projection, speed_mps), false))
             }
             Match::Jump(projection) => self.confirm_jump(trip, projection).map(|p| (p, true)),
         };
@@ -258,11 +267,39 @@ impl NavEngine {
             last.position.distance_to(fix.position).get()
                 / seconds_between(last.time_ms, fix.time_ms)
         });
+        // A speed that is not a number is no speed: the one the positions imply stands in.
         fix.speed
             .map(Kph::meters_per_second)
+            .filter(|speed| speed.is_finite())
             .or(implied)
             .filter(|speed| speed.is_finite())
             .map_or(0.0, |speed| speed.clamp(0.0, self.config.max_speed_mps))
+    }
+
+    /// Where a vehicle standing still is taken to be: where it was, while its positions stay
+    /// within what the receiver may be wrong by. A receiver at a red light drifts, and each
+    /// drifted position would otherwise move the vehicle along the line and back.
+    fn held_still(
+        &self,
+        trip: &Trip,
+        fix: &Fix,
+        projection: Projection,
+        speed_mps: f64,
+    ) -> Projection {
+        let Some(cursor) = trip.cursor else {
+            return projection;
+        };
+        let hold = self.config.standstill_hold_m.max(fix.accuracy.get());
+        let drifted = (projection.along.get() - cursor.along.get()).abs() <= hold;
+        if speed_mps < self.config.min_heading_speed_mps && drifted {
+            Projection {
+                along: cursor.along,
+                point: cursor.snapped,
+                ..projection
+            }
+        } else {
+            projection
+        }
     }
 
     /// A jump is believed once enough fixes in a row point to the same far stretch.
@@ -349,10 +386,34 @@ impl NavEngine {
         let moved = trip.cursor.map_or(0.0, |cursor| along - cursor.along.get());
         let on_route = trip.deviation != Deviation::OffRoute;
 
-        let next_maneuver = Self::next_maneuver(trip, projection, jumped, on_route, events);
+        let moving = speed_mps >= self.config.min_heading_speed_mps;
+        // Standing, a maneuver is behind only when it is well behind: one position thrown
+        // ahead of a corner the vehicle waits at would drop that corner for good.
+        let passed_m = if moving {
+            0.0
+        } else {
+            self.config.passed_standing_m
+        };
+        let next_maneuver =
+            Self::next_maneuver(trip, projection, jumped, on_route, passed_m, events);
+        // A slow vehicle makes progress only past the furthest place it reached, and at a
+        // time no more than what it is held still within plus what its speed allows: a
+        // receiver thrown forward and back at the kerb near the end of the route has not
+        // driven to it, and a vehicle crawling the whole way there has.
+        let reached = trip.reached_along.filter(|_| !jumped);
         if !jumped && on_route && moved > 0.0 {
-            trip.progress_m += moved;
+            trip.progress_m += if moving {
+                moved
+            } else {
+                let since_s = trip.latest_ms.map_or(0.0, |before| {
+                    millis_as_seconds(fix.time_ms.saturating_sub(before))
+                });
+                let hold = self.config.standstill_hold_m.max(fix.accuracy.get());
+                let within_reach = hold + self.config.min_heading_speed_mps * since_s;
+                reached.map_or(0.0, |reached| (along - reached).clamp(0.0, within_reach))
+            };
         }
+        trip.reached_along = Some(reached.map_or(along, |reached| reached.max(along)));
         self.watch_direction(trip, fix, moved, jumped, speed_mps, events);
         if trip.deviation == Deviation::OnRoute {
             self.announce(trip, along, next_maneuver, speed_mps, events);
@@ -365,7 +426,6 @@ impl NavEngine {
             Some(furthest) if !jumped => {
                 // A receiver standing still drifts forward as well as back. Only a moving
                 // vehicle adds distance, and what it crawled meanwhile is added then.
-                let moving = speed_mps >= self.config.min_heading_speed_mps;
                 if on_route && moving && along > furthest {
                     trip.driven_m += along - furthest;
                     trip.furthest_along = Some(along);
@@ -383,7 +443,10 @@ impl NavEngine {
         trip.cursor = Some(Cursor {
             along: projection.along,
             snapped: projection.point,
-            bearing: trip.route.line().bearing_at(projection.along),
+            bearing: trip
+                .route
+                .line()
+                .bearing_around(projection.along, Meters::new(self.config.bearing_half_m)),
             speed: Kph::from_meters_per_second(shown_speed),
             next_maneuver,
             confidence: Confidence::High,
@@ -391,7 +454,43 @@ impl NavEngine {
         if on_route && self.has_arrived(trip, along) {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
+        } else if trip.deviation == Deviation::OnRoute && !jumped && moving && moved >= 0.0 {
+            // Only a vehicle seen moving forward on the route is taken to go on along it.
+            trip.coast_from = Some(CoastFrom { along, speed_mps });
+        } else if moved < 0.0 {
+            // Going back along the line, it is not estimated forward from an earlier place.
+            trip.coast_from = None;
         }
+    }
+
+    /// Moves the estimate of where the vehicle is, `silent_ms` after the last position, and
+    /// returns whether it is still moving. With nothing to estimate from it changes nothing.
+    ///
+    /// The estimate never passes the next maneuver: whether the driver took a turn is not
+    /// something to guess. Nothing is announced from it, and the position on the route is
+    /// marked as not trusted until a position confirms it.
+    pub fn coast(&self, trip: &mut Trip, silent_ms: u64) -> bool {
+        let (Some(from), Some(cursor)) = (trip.coast_from, trip.cursor.as_mut()) else {
+            return false;
+        };
+        let decay = self.config.coast_decay_s;
+        let fade = (-millis_as_seconds(silent_ms) / decay).exp();
+        let line = trip.route.line();
+        let limit = trip
+            .route
+            .maneuvers()
+            .get(cursor.next_maneuver)
+            .map_or_else(|| line.length().get(), |maneuver| maneuver.at.get());
+        let reach = from.along + from.speed_mps * decay * (1.0 - fade);
+        // Never behind where the vehicle was seen, also when the next maneuver is behind it.
+        let along = Meters::new(reach.min(limit).max(from.along));
+        cursor.confidence = Confidence::Low;
+        trip.estimate = Some(Estimate {
+            along,
+            position: line.point_at(along),
+            bearing: line.bearing_around(along, Meters::new(self.config.bearing_half_m)),
+        });
+        reach < limit && from.speed_mps * fade >= self.config.coast_min_speed_mps
     }
 
     /// Smooths the speed shown over the last readings and returns it.
@@ -445,6 +544,7 @@ impl NavEngine {
         projection: Projection,
         jumped: bool,
         on_route: bool,
+        passed_m: f64,
         events: &mut Vec<NavEvent>,
     ) -> usize {
         let maneuvers = trip.route.maneuvers();
@@ -459,7 +559,7 @@ impl NavEngine {
         while on_route
             && maneuvers
                 .get(next)
-                .is_some_and(|maneuver| maneuver.at.get() <= projection.along.get())
+                .is_some_and(|maneuver| maneuver.at.get() + passed_m <= projection.along.get())
         {
             events.push(NavEvent::ManeuverPassed { index: next });
             next += 1;
@@ -562,8 +662,7 @@ impl Trip {
     pub fn distance_to_next_maneuver(&self) -> Option<Meters> {
         let cursor = self.cursor?;
         let maneuver = self.route.maneuvers().get(cursor.next_maneuver)?;
-        Some(Meters::new(
-            (maneuver.at.get() - cursor.along.get()).max(0.0),
-        ))
+        let along = self.shown_along()?;
+        Some(Meters::new((maneuver.at.get() - along.get()).max(0.0)))
     }
 }

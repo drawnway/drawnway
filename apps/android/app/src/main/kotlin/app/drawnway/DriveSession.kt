@@ -159,7 +159,7 @@ internal class DriveSession(
         RoadService(
             BuildConfig.PLACE_SEARCH_URL,
             BuildConfig.ROAD_ROUTE_URL,
-            BuildConfig.ROAD_POINTS_URL,
+            BuildConfig.ROAD_POINTS_URLS.split(','),
             agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
             io = dispatchers.io,
             clock = { clock().toLong() },

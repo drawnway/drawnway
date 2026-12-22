@@ -23,10 +23,14 @@ class RoadServiceTest {
     private var code = 200
     private var body = "{}"
 
+    /** What a host answers when it is not [body]. */
+    private val bodies = mutableMapOf<String, String>()
+
     /** Answers on the spot, so no request leaves the test. */
     private val answering =
         Interceptor { chain ->
             asked += chain.request()
+            val body = bodies[chain.request().url.host] ?: body
             Response
                 .Builder()
                 .request(chain.request())
@@ -41,7 +45,7 @@ class RoadServiceTest {
         RoadService(
             searchUrl = "https://search.invalid/api/",
             routeUrl = "https://route.invalid/route",
-            pointsUrl = "https://points.invalid/api",
+            pointsUrls = listOf("https://points.invalid/api", "https://spare.invalid/api"),
             agent = "Drawnway/test",
             io = Dispatchers.Unconfined,
             clock = { now },
@@ -114,5 +118,36 @@ class RoadServiceTest {
             body = "x".repeat(4 * 1024 * 1024 + 1)
             now += 2_000
             assertEquals(RoadProblem.Nothing, service.route(masp, park).problem)
+        }
+
+    @Test
+    fun aMapServiceThatIsDownIsRestedAndTheSpareOneIsAsked() =
+        runTest {
+            // Down, and saying so in a page sent as a good answer.
+            bodies["points.invalid"] = "<html>runtime error</html>"
+            assertNull(service.beside("query").problem)
+            assertEquals(listOf("points.invalid", "spare.invalid"), asked.map { it.url.host })
+
+            // While it rests, only the spare one is asked.
+            asked.clear()
+            now += 60_000
+            assertNull(service.beside("query").problem)
+            assertEquals(listOf("spare.invalid"), asked.map { it.url.host })
+
+            // Rested, it is tried again, and once it answers it is the first one asked as before.
+            asked.clear()
+            bodies.clear()
+            now += 5 * 60_000
+            assertNull(service.beside("query").problem)
+            assertEquals(listOf("points.invalid"), asked.map { it.url.host })
+        }
+
+    @Test
+    fun withEveryMapServiceDownThereIsNoAnswerAndNoneIsAskedAgainAtOnce() =
+        runTest {
+            body = "down"
+            assertEquals(RoadProblem.Unreachable, service.beside("query").problem)
+            assertEquals(RoadProblem.Unreachable, service.beside("query").problem)
+            assertEquals(2, asked.size)
         }
 }

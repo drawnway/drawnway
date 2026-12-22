@@ -27,6 +27,10 @@ private const val TIMEOUT_S = 12L
 /** What stands beside a whole route takes the map service longer, and nobody waits on it. */
 private const val BESIDE_TIMEOUT_S = 40L
 
+/** A map service that failed is rested this long, and twice as long after each failure in a row. */
+private const val REST_MS = 5 * 60_000L
+private const val LONGEST_REST_DOUBLINGS = 6
+
 /** An answer larger than this is not a list of places or a route. */
 private const val MAX_ANSWER_BYTES = 4L * 1024 * 1024
 private const val PLACES_ASKED = 8
@@ -74,7 +78,8 @@ internal fun routeRequest(
 internal class RoadService(
     private val searchUrl: String,
     private val routeUrl: String,
-    private val pointsUrl: String,
+    /** The map services that tell what stands beside a route, the preferred one first. */
+    pointsUrls: List<String>,
     /** Says which app is asking, as the services require. */
     private val agent: String,
     private val io: CoroutineDispatcher,
@@ -87,7 +92,7 @@ internal class RoadService(
 ) {
     private val search = Lane()
     private val routing = Lane()
-    private val points = Lane(BESIDE_TIMEOUT_S)
+    private val points = pointsUrls.map { Lane(BESIDE_TIMEOUT_S, it) }
 
     suspend fun places(
         text: String,
@@ -124,10 +129,25 @@ internal class RoadService(
         )
     }
 
-    /** Asks the map service what stands beside a route: one request for the whole of it. */
+    /**
+     * Asks a map service what stands beside a route: one request for the whole of it. A
+     * service that fails is rested and the next one is asked, so one that is down neither
+     * takes the marks away nor is knocked on at every route opened.
+     */
     suspend fun beside(query: String): RoadAnswer {
         val body = FormBody.Builder().add("data", query).build()
-        return ask(points, Request.Builder().url(pointsUrl).post(body))
+        for (lane in points) {
+            if (clock() < lane.restedUntil) continue
+            val answer = ask(lane, Request.Builder().url(lane.url).post(body))
+            // A service that is down may say so in a page sent as a good answer.
+            if (answer.bytes?.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {
+                lane.failures = 0
+                return answer
+            }
+            lane.restedUntil = clock() + (REST_MS shl lane.failures.coerceAtMost(LONGEST_REST_DOUBLINGS))
+            lane.failures++
+        }
+        return RoadAnswer(problem = RoadProblem.Unreachable)
     }
 
     private suspend fun ask(
@@ -177,8 +197,16 @@ internal class RoadService(
  */
 private class Lane(
     val timeoutS: Long = TIMEOUT_S,
+    val url: String = "",
 ) {
     val gate = Mutex()
     var lastAt = 0L
     var refusedUntil = 0L
+
+    /** How many times in a row it failed, and until when it is left to recover. */
+    @Volatile
+    var failures = 0
+
+    @Volatile
+    var restedUntil = 0L
 }

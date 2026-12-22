@@ -36,7 +36,12 @@ android {
         // a second, only when the driver asks. A fork with many users should run its own.
         buildConfigField("String", "PLACE_SEARCH_URL", "\"https://photon.komoot.io/api/\"")
         buildConfigField("String", "ROAD_ROUTE_URL", "\"https://valhalla1.openstreetmap.de/route\"")
-        buildConfigField("String", "ROAD_POINTS_URL", "\"https://overpass.private.coffee/api/interpreter\"")
+        // Free public map services, the preferred one first. One that is down is rested and the next is asked.
+        buildConfigField(
+            "String",
+            "ROAD_POINTS_URLS",
+            "\"https://overpass.private.coffee/api/interpreter,https://overpass.openstreetmap.fr/api/interpreter\"",
+        )
     }
 
     buildTypes {

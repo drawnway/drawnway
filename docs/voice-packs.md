@@ -88,7 +88,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-88 clips in metric, 93 in imperial, 136 with both.
+90 clips in metric, 95 in imperial, 138 with both.
 
 #### Sentences
 
@@ -106,6 +106,8 @@ may hold different words in different languages, as word order differs.
 | `status-red-light` | Red light camera ahead |
 | `status-average-zone` | Average speed zone |
 | `status-average-zone-end` | End of the average speed zone |
+| `status-speed-bump` | Speed bump ahead |
+| `status-level-crossing` | Level crossing ahead |
 | `action-continue` | Continue straight |
 | `action-u-turn` | Make a U-turn |
 | `action-sharp-left` | Turn sharp left |
@@ -243,7 +245,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-88 clips in metric, 93 in imperial, 136 with both.
+90 clips in metric, 95 in imperial, 138 with both.
 
 #### Sentences
 
@@ -261,6 +263,8 @@ may hold different words in different languages, as word order differs.
 | `status-red-light` | Câmera de avanço de sinal à frente |
 | `status-average-zone` | Trecho de velocidade média |
 | `status-average-zone-end` | Fim do trecho de velocidade média |
+| `status-speed-bump` | Lombada à frente |
+| `status-level-crossing` | Passagem de nível à frente |
 | `action-continue` | Siga em frente |
 | `action-u-turn` | Faça o retorno |
 | `action-sharp-left` | Vire acentuadamente à esquerda |
@@ -398,7 +402,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-88 clips in metric, 93 in imperial, 136 with both.
+90 clips in metric, 95 in imperial, 138 with both.
 
 #### Sentences
 
@@ -416,6 +420,8 @@ may hold different words in different languages, as word order differs.
 | `status-red-light` | Cámara de semáforo en rojo más adelante |
 | `status-average-zone` | Tramo de velocidad media |
 | `status-average-zone-end` | Fin del tramo de velocidad media |
+| `status-speed-bump` | Reductor de velocidad más adelante |
+| `status-level-crossing` | Paso a nivel más adelante |
 | `action-continue` | Continúe recto |
 | `action-u-turn` | Haga un cambio de sentido |
 | `action-sharp-left` | Gire cerradamente a la izquierda |
@@ -553,7 +559,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-85 clips in metric, 90 in imperial, 133 with both.
+87 clips in metric, 92 in imperial, 135 with both.
 
 #### Sentences
 
@@ -571,6 +577,8 @@ may hold different words in different languages, as word order differs.
 | `status-red-light` | 前方有闯红灯摄像头 |
 | `status-average-zone` | 进入区间测速路段 |
 | `status-average-zone-end` | 区间测速路段结束 |
+| `status-speed-bump` | 前方有减速带 |
+| `status-level-crossing` | 前方有铁路道口 |
 | `action-continue` | 继续直行 |
 | `action-u-turn` | 掉头 |
 | `action-sharp-left` | 向左急转 |

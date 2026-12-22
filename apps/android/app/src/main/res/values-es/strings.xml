@@ -419,6 +419,8 @@
     <string name="plate_label">Matrícula</string>
     <string name="plate_warnings">Avisar de restricciones por matrícula</string>
     <string name="plate_forget">Olvidar matrícula</string>
+    <string name="ridden_vehicle">Rutas para</string>
+    <string name="ridden_car">Coche</string>
     <string name="large_vehicle">Vehículo grande</string>
     <string name="large_vehicle_on">Ruta para vehículo grande</string>
     <string name="large_vehicle_height">Altura (%1$s)</string>

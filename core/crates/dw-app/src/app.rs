@@ -11,7 +11,7 @@ use dw_voice::{
 };
 
 use crate::alerts::RoadAlerts;
-use crate::alerts::{CameraAhead, CameraKind};
+use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::{SpeechQueue, Utterance};
 use crate::track::DrivenTrack;
@@ -95,7 +95,7 @@ pub enum Input {
     SetSpeedTolerance(u8),
     /// The time at the wheel after which a break is suggested, in minutes. None turns it off.
     SetBreakReminder(Option<u16>),
-    /// What the map knows beside the route of the trip under way: its speed cameras. It
+    /// What the map knows beside the route of the trip under way, such as its cameras. It
     /// lasts until the trip ends. Without a trip on a route it is dropped.
     SetRoadPoints(Arc<RoadPoints>),
     /// Whether the driver is told of speed cameras.
@@ -104,6 +104,8 @@ pub enum Input {
     SetRedLightAlerts(bool),
     /// Whether the driver is told of average speed zones.
     SetZoneAlerts(bool),
+    /// Whether the driver is told of speed bumps, or of level crossings.
+    SetHazardAlerts(HazardKind, bool),
     /// The speed limits along the route of the trip under way. They last until the trip
     /// ends or takes another route. Without a trip on a route they are dropped.
     SetRoadLimits(Arc<RoadLimits>),
@@ -142,6 +144,8 @@ pub enum Event {
     Speeding,
     /// A speed camera, or a stretch where speed is checked, is coming up.
     CameraAhead,
+    /// A speed bump or a level crossing is coming up.
+    HazardAhead,
     /// An average speed zone starts here.
     ZoneEntered,
     /// The average speed zone the driver was in is behind them.
@@ -164,6 +168,10 @@ pub struct Output {
 
 /// What the user chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of its own that the driver turns"
+)]
 pub struct Settings {
     pub locale: Option<Locale>,
     pub verbosity: Verbosity,
@@ -183,6 +191,10 @@ pub struct Settings {
     pub red_light_alerts: bool,
     /// The same for average speed zones.
     pub zone_alerts: bool,
+    /// The same for speed bumps.
+    pub bump_alerts: bool,
+    /// The same for level crossings.
+    pub crossing_alerts: bool,
     /// What of the limit of the road is shown.
     pub road_limit: RoadLimitShown,
 }
@@ -210,6 +222,8 @@ impl Default for Settings {
             camera_alerts: true,
             red_light_alerts: true,
             zone_alerts: true,
+            bump_alerts: true,
+            crossing_alerts: true,
             road_limit: RoadLimitShown::default(),
         }
     }
@@ -220,6 +234,20 @@ impl Settings {
         match kind {
             CameraKind::Speed => self.camera_alerts,
             CameraKind::RedLight => self.red_light_alerts,
+        }
+    }
+
+    fn warns(self, kind: HazardKind) -> bool {
+        match kind {
+            HazardKind::SpeedBump => self.bump_alerts,
+            HazardKind::LevelCrossing => self.crossing_alerts,
+        }
+    }
+
+    fn set_warns(&mut self, kind: HazardKind, on: bool) {
+        match kind {
+            HazardKind::SpeedBump => self.bump_alerts = on,
+            HazardKind::LevelCrossing => self.crossing_alerts = on,
         }
     }
 
@@ -235,7 +263,8 @@ pub struct Model {
     engine: NavEngine,
     settings: Settings,
     trip: Option<Trip>,
-    /// The speed cameras along the route of the trip, once the map has told of them.
+    /// The cameras, bumps and crossings along the route of the trip, once the map has told
+    /// of them.
     alerts: Option<RoadAlerts>,
     /// The average speed zones along the same route.
     zones: Zones,
@@ -345,6 +374,7 @@ impl Model {
         view.confident &= !self.signal_lost;
         view.speeding = self.speeding;
         view.camera = self.camera_ahead();
+        view.hazard = self.hazard_ahead().filter(|_| !view.off_route);
         view.zone = self.zone_ahead().filter(|_| !view.off_route);
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.ahead = self.trip.as_ref().and_then(|trip| self.engine.ahead(trip));
@@ -357,6 +387,14 @@ impl Model {
         self.alerts
             .as_ref()?
             .ahead(along, |kind| settings.wants(kind))
+    }
+
+    fn hazard_ahead(&self) -> Option<HazardAhead> {
+        let along = self.trip.as_ref()?.cursor()?.along;
+        let settings = self.settings;
+        self.alerts
+            .as_ref()?
+            .hazard_ahead(along, |kind| settings.warns(kind))
     }
 
     fn zone_ahead(&self) -> Option<ZoneAhead> {
@@ -502,6 +540,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetCameraAlerts(on) => model.settings.camera_alerts = on,
         Input::SetRedLightAlerts(on) => model.settings.red_light_alerts = on,
         Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
+        Input::SetHazardAlerts(kind, on) => model.settings.set_warns(kind, on),
         Input::SetRoadLimits(limits) => take_road_limits(model, limits),
         Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
         Input::SetSpeedLimit(limit) => {
@@ -756,8 +795,8 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     suggest_break(model, now, output);
 }
 
-/// Tells the driver of the next camera of each kind once, when it is near enough to matter,
-/// and of the average speed zones entered and left. Off the route nothing is said: the road
+/// Tells the driver of the next camera, bump and crossing once, when it is near enough to
+/// matter, and of the average speed zones entered and left. Off the route nothing is said: the road
 /// these are on is not the one the driver is on.
 fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
     let Some(cursor) = model
@@ -769,10 +808,16 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
     else {
         return;
     };
-    let cameras = model
+    let (cameras, hazards) = model
         .alerts
         .as_mut()
-        .map(|alerts| alerts.advance(cursor.along, cursor.speed));
+        .map(|alerts| {
+            (
+                alerts.advance(cursor.along, cursor.speed),
+                alerts.advance_hazards(cursor.along, cursor.speed),
+            )
+        })
+        .unzip();
     let settings = model.settings;
     for camera in cameras.into_iter().flatten().flatten() {
         if !settings.wants(camera.kind) {
@@ -784,6 +829,21 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
             CameraKind::RedLight => alert_prompt(Status::RedLight, settings.verbosity),
         };
         if let Some(prompt) = prompt {
+            say(model, &prompt, now, output);
+        }
+    }
+    for hazard in hazards.into_iter().flatten().flatten() {
+        if !settings.warns(hazard.kind) {
+            continue;
+        }
+        output.events.push(Event::HazardAhead);
+        let status = match hazard.kind {
+            HazardKind::SpeedBump => Status::SpeedBump,
+            HazardKind::LevelCrossing => Status::LevelCrossing,
+        };
+        if hazard.spoken
+            && let Some(prompt) = alert_prompt(status, settings.verbosity)
+        {
             say(model, &prompt, now, output);
         }
     }

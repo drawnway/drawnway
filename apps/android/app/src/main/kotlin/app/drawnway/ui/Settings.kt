@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.RiddenVehicle
 import app.drawnway.UnitSystem
 
 private val BADGE_GENERAL = Color(0xFF2AA8C7)
@@ -209,8 +210,10 @@ internal fun SettingsContent(
         }
 
         SettingsPage.Vehicle -> {
+            RiddenVehicleChoices(preferences, change)
             VehicleChoices(preferences, change)
-            LargeVehicleSection(preferences, units, change)
+            // Only a car can be a large one.
+            if (preferences.ridden == RiddenVehicle.Car) LargeVehicleSection(preferences, units, change)
             PlateSection(preferences, change)
             TrackerSection(lists.tracker, actions.tracker)
         }

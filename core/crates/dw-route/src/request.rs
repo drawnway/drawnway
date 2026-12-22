@@ -1,7 +1,8 @@
 //! What the route service is asked for a road route, in the words of Valhalla.
 //!
-//! The options are those of its `auto` costing, and of its `truck` costing for a large
-//! vehicle: <https://valhalla.github.io/valhalla/api/route/api-reference/>
+//! The options are those of its `auto` costing, of its `truck` costing for a large
+//! vehicle, and of its `motorcycle` and `motor_scooter` costings:
+//! <https://valhalla.github.io/valhalla/api/route/api-reference/>
 
 use std::ops::RangeInclusive;
 
@@ -79,13 +80,25 @@ impl VehicleSize {
     }
 }
 
+/// What the driver rides.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum VehicleKind {
+    #[default]
+    Car,
+    Motorcycle,
+    /// A small two wheeler, which the service keeps to the roads a moped may use.
+    Scooter,
+}
+
 /// The choices of the driver for a road route.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RouteOptions {
     pub style: RouteStyle,
     pub avoid_highways: bool,
     pub avoid_tolls: bool,
-    /// Set for a large vehicle, which is then kept off roads it does not fit.
+    pub vehicle_kind: VehicleKind,
+    /// Set for a large vehicle, which is then kept off roads it does not fit. Only a car can
+    /// be one: it is not used for a motorcycle or a scooter.
     pub vehicle: Option<VehicleSize>,
 }
 
@@ -99,6 +112,10 @@ impl RouteOptions {
                 costing.push(format!(r#""maneuver_penalty":{FEWER_TURNS_PENALTY_S}"#));
             }
             RouteStyle::Comfortable | RouteStyle::Fastest => {}
+        }
+        // The scooter costing has no say on highways or tolls.
+        if self.vehicle_kind == VehicleKind::Scooter {
+            return costing;
         }
         if self.avoid_highways {
             costing.push(r#""use_highways":0.0"#.to_owned());
@@ -146,13 +163,15 @@ pub fn road_route_request(
         String::new()
     };
     let mut costing = options.costing();
-    let model = match options.vehicle {
-        Some(vehicle) => {
+    let model = match (options.vehicle_kind, options.vehicle) {
+        (VehicleKind::Car, Some(vehicle)) => {
             let (model, members) = vehicle.costing();
             costing.extend(members);
             model
         }
-        None => "auto",
+        (VehicleKind::Car, None) => "auto",
+        (VehicleKind::Motorcycle, _) => "motorcycle",
+        (VehicleKind::Scooter, _) => "motor_scooter",
     };
     let costing_options = if costing.is_empty() {
         String::new()
@@ -191,7 +210,7 @@ mod tests {
             style,
             avoid_highways,
             avoid_tolls,
-            vehicle: None,
+            ..RouteOptions::default()
         };
         road_route_request(from, &[], to, options, &[])
     }
@@ -253,6 +272,62 @@ mod tests {
     fn with_costing(members: &str) -> String {
         let open = PLAIN.strip_suffix('}').unwrap();
         format!(r#"{open},"costing_options":{{"auto":{{{members}}}}}}}"#)
+    }
+
+    fn ridden(
+        vehicle_kind: VehicleKind,
+        style: RouteStyle,
+        vehicle: Option<VehicleSize>,
+    ) -> String {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(48.858_37, 2.294_481).unwrap();
+        let options = RouteOptions {
+            style,
+            avoid_highways: true,
+            avoid_tolls: true,
+            vehicle_kind,
+            vehicle,
+        };
+        road_route_request(from, &[], to, options, &[])
+    }
+
+    fn with_model(model: &str, members: &str) -> String {
+        let plain = PLAIN.replace(r#""costing":"auto""#, &format!(r#""costing":"{model}""#));
+        if members.is_empty() {
+            return plain;
+        }
+        let open = plain.strip_suffix('}').unwrap();
+        format!(r#"{open},"costing_options":{{"{model}":{{{members}}}}}}}"#)
+    }
+
+    #[test]
+    fn a_motorcycle_is_asked_for_as_one_whatever_size_was_given() {
+        assert_eq!(RouteOptions::default().vehicle_kind, VehicleKind::Car);
+        let size = VehicleSize::new(3.2, 2.3, 7.0, 7.5);
+        for vehicle in [None, size] {
+            assert_eq!(
+                ridden(VehicleKind::Motorcycle, RouteStyle::FewerTurns, vehicle),
+                with_model(
+                    "motorcycle",
+                    r#""maneuver_penalty":60,"use_highways":0.0,"use_tolls":0.0"#
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_scooter_is_not_asked_about_highways_or_tolls() {
+        let size = VehicleSize::new(3.2, 2.3, 7.0, 7.5);
+        for (style, members) in [
+            (RouteStyle::Comfortable, ""),
+            (RouteStyle::FewerTurns, r#""maneuver_penalty":60"#),
+            (RouteStyle::Shortest, r#""shortest":true"#),
+        ] {
+            assert_eq!(
+                ridden(VehicleKind::Scooter, style, size),
+                with_model("motor_scooter", members)
+            );
+        }
     }
 
     #[test]

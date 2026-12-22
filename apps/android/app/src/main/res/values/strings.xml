@@ -418,6 +418,8 @@
     <string name="plate_label">Licence plate</string>
     <string name="plate_warnings">Warn of plate restrictions</string>
     <string name="plate_forget">Forget plate</string>
+    <string name="ridden_vehicle">Routes for</string>
+    <string name="ridden_car">Car</string>
     <string name="large_vehicle">Large vehicle</string>
     <string name="large_vehicle_on">Route for a large vehicle</string>
     <string name="large_vehicle_height">Height (%1$s)</string>

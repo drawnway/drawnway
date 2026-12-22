@@ -161,7 +161,7 @@ pub fn route_fix(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{RouteStyle, route_info};
+    use crate::{RouteStyle, VehicleKind, route_info};
 
     /// About 556 m eastwards on the equator, with a named place.
     const ROUTE: &[u8] = br#"<gpx version="1.1"><wpt lat="0" lon="0.005"><name>End</name></wpt>
@@ -214,6 +214,7 @@ mod tests {
             style: RouteStyle::Shortest,
             avoid_highways: false,
             avoid_tolls: false,
+            vehicle_kind: VehicleKind::Car,
             vehicle: None,
         };
 

@@ -1,4 +1,4 @@
-use crate::alerts::CameraAhead;
+use crate::alerts::{CameraAhead, HazardAhead};
 use crate::zones::ZoneAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{Confidence, Deviation, Estimate, Trip};
@@ -107,6 +107,8 @@ pub struct DriveView {
     pub turn_toward: Option<f64>,
     /// The speed camera the driver was told of, until it is behind them.
     pub camera: Option<CameraAhead>,
+    /// The speed bump or level crossing the driver was told of, until it is behind them.
+    pub hazard: Option<HazardAhead>,
     /// The average speed zone the driver is in.
     pub zone: Option<ZoneAhead>,
     /// None off the route, with no data for this stretch or with the sign turned off.
@@ -161,6 +163,7 @@ impl DriveView {
             confident: cursor.confidence == Confidence::High,
             turn_toward: trip.turn_toward(),
             camera: None,
+            hazard: None,
             zone: None,
             road_limit: None,
             ahead: None,

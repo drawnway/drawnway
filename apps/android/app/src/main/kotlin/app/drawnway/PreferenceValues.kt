@@ -61,6 +61,7 @@ private const val KEY_AVOID_HIGHWAYS = "avoid_highways"
 private const val KEY_AVOID_TOLLS = "avoid_tolls"
 private const val KEY_PLATE = "plate"
 private const val KEY_PLATE_WARNINGS = "plate_warnings"
+private const val KEY_RIDDEN = "ridden_vehicle"
 
 /** Every key a profile is stored under. A key with no value is removed from the store. */
 internal val PREFERENCE_KEYS =
@@ -110,6 +111,7 @@ internal val PREFERENCE_KEYS =
         KEY_AVOID_TOLLS,
         KEY_PLATE,
         KEY_PLATE_WARNINGS,
+        KEY_RIDDEN,
     ) + LargeVehicle.KEYS
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
@@ -165,6 +167,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_AVOID_TOLLS, avoidTolls.toString())
         plate?.let { put(KEY_PLATE, it) }
         put(KEY_PLATE_WARNINGS, plateWarnings.toString())
+        put(KEY_RIDDEN, ridden.name)
         putAll(largeVehicle.toValues())
     }
 
@@ -180,20 +183,20 @@ internal fun preferencesOf(
     val defaults = Preferences()
     return Preferences(
         language = values[KEY_LANGUAGE]?.let { tag -> AppLanguage.entries.firstOrNull { it.tag == tag } },
-        shape = values.choice<VehicleShape>(KEY_SHAPE) ?: defaults.shape,
-        color = values.choice<VehicleColor>(KEY_COLOR) ?: defaults.color,
-        decoration = values.choice<VehicleTheme>(KEY_DECORATION) ?: kept.decoration,
+        shape = values.choiceOr(KEY_SHAPE, defaults.shape),
+        color = values.choiceOr(KEY_COLOR, defaults.color),
+        decoration = values.choiceOr(KEY_DECORATION, kept.decoration),
         units = values.choice<UnitSystem>(KEY_UNITS),
-        talk = values.choice<TalkLevel>(KEY_TALK) ?: defaults.talk,
+        talk = values.choiceOr(KEY_TALK, defaults.talk),
         muted = values[KEY_MUTED] == "true",
-        output = values.choice<VoiceOutput>(KEY_OUTPUT) ?: defaults.output,
+        output = values.choiceOr(KEY_OUTPUT, defaults.output),
         profileName = values[KEY_PROFILE_NAME]?.let(::cleanName)?.let(::shortName),
         // A name that matches no voice of the engine is ignored where it is used.
         voiceName = values.voiceName(KEY_VOICE_NAME, kept.voiceName),
         // An id of a pack this device does not have is ignored where it is used.
         voicePackId = values.voiceName(KEY_VOICE_PACK, kept.voicePackId),
-        theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
-        order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
+        theme = values.choiceOr(KEY_THEME, defaults.theme),
+        order = values.choiceOr(KEY_ORDER, defaults.order),
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
         buildings = values.switch(KEY_BUILDINGS, kept.buildings),
         flatMap = values.switch(KEY_FLAT_MAP, kept.flatMap),
@@ -217,14 +220,15 @@ internal fun preferencesOf(
         zoneAlerts = values[KEY_ZONE_ALERTS] != "false",
         junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
         offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
-        volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
+        volume = values.choiceOr(KEY_VOLUME, defaults.volume),
         northUp = values[KEY_NORTH_UP] == "true",
-        zoom = values.choice<MapZoom>(KEY_ZOOM) ?: defaults.zoom,
-        routeChoice = values.choice<RouteChoice>(KEY_ROUTE_CHOICE) ?: kept.routeChoice,
+        zoom = values.choiceOr(KEY_ZOOM, defaults.zoom),
+        routeChoice = values.choiceOr(KEY_ROUTE_CHOICE, kept.routeChoice),
         avoidHighways = values.switch(KEY_AVOID_HIGHWAYS, kept.avoidHighways),
         avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
         plate = values.plate(kept.plate),
         plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
+        ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),
         largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
     )
 }
@@ -243,6 +247,12 @@ private const val IMPERIAL_STEP = 5
 
 /** The speed the warning starts at when it is first turned on: 80 km/h, or 50 mph. */
 internal const val FIRST_ALERT_KPH = 80
+
+/** The choice stored under a key, or the one given when it holds none of them. */
+private inline fun <reified T : Enum<T>> Map<String, String>.choiceOr(
+    key: String,
+    fallback: T,
+): T = choice<T>(key) ?: fallback
 
 /**
  * The warning speed one step up or down from [kph], in the driver's units: 10 km/h, or 5 mph.

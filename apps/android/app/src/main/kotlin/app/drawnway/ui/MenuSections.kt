@@ -25,6 +25,7 @@ import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.RiddenVehicle
 import app.drawnway.RouteChoice
 import app.drawnway.SPEED_MARGINS_KPH
 import app.drawnway.ThemeChoice
@@ -111,8 +112,9 @@ internal fun RoadRouteChoices(
             Choice(stringResource(choice.label), preferences.routeChoice == choice) { change { it.copy(routeChoice = choice) } }
         }
     }
-    // The shortest way is weighed by distance alone, so there is nothing to avoid with it.
-    if (preferences.routeChoice != RouteChoice.Shortest) {
+    // The shortest way is weighed by distance alone, and the route service has no say on
+    // highways or tolls for a scooter, so there is nothing to avoid with either.
+    if (preferences.routeChoice != RouteChoice.Shortest && preferences.ridden != RiddenVehicle.Scooter) {
         SwitchRow(stringResource(R.string.route_avoid_highways), preferences.avoidHighways) { on ->
             change { it.copy(avoidHighways = on) }
         }

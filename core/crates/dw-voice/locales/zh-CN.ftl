@@ -44,4 +44,6 @@ status-danger-zone = 前方为测速路段
 status-red-light = 前方有闯红灯摄像头
 status-average-zone = 进入区间测速路段
 status-average-zone-end = 区间测速路段结束
+status-speed-bump = 前方有减速带
+status-level-crossing = 前方有铁路道口
 average-zone-limit = 进入区间测速路段，限速{ $limit }

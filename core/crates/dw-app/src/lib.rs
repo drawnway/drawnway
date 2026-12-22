@@ -14,7 +14,9 @@ mod track;
 mod view;
 mod zones;
 
-pub use alerts::{CameraAhead, CameraKind, CameraRule, shown_cameras, shown_red_lights};
+pub use alerts::{
+    CameraAhead, CameraKind, CameraRule, HazardAhead, HazardKind, shown_cameras, shown_red_lights,
+};
 pub use app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Event, Input, Model, Output,
     RoadLimitShown, Settings, step,

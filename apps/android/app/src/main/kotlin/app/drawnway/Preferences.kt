@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import app.drawnway.core.Point
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.RouteStyle
+import app.drawnway.core.VehicleKind
 import java.util.Locale
 
 /** The shape of the marker that shows the vehicle on the map. */
@@ -175,6 +176,19 @@ enum class RouteChoice(
     FewerTurns(R.string.route_fewer_turns, RouteStyle.FEWER_TURNS),
 }
 
+/**
+ * What the driver rides, which decides the roads a calculated route takes. It is not the
+ * picture on the map, which is [VehicleShape] and is chosen on its own.
+ */
+enum class RiddenVehicle(
+    @StringRes val label: Int,
+    val kind: VehicleKind,
+) {
+    Car(R.string.ridden_car, VehicleKind.CAR),
+    Motorcycle(R.string.vehicle_motorcycle, VehicleKind.MOTORCYCLE),
+    Scooter(R.string.vehicle_scooter, VehicleKind.SCOOTER),
+}
+
 /** The choices the user made in the menu. Together they are the profile kept on this device. */
 data class Preferences(
     /** Null follows the language of the device. */
@@ -252,11 +266,13 @@ data class Preferences(
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */
     val plateWarnings: Boolean = true,
+    /** The kind of vehicle calculated routes are for. */
+    val ridden: RiddenVehicle = RiddenVehicle.Car,
     /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
     val largeVehicle: LargeVehicle = LargeVehicle(),
 ) {
     /** What the core is told when a road route is asked for. */
-    val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, vehicle = largeVehicle.size)
+    val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, ridden.kind, largeVehicle.size)
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */
     val watchedPlate: String? get() = plate.takeIf { plateWarnings }

@@ -66,6 +66,10 @@ pub struct RoadPoints {
     pub zone_ends: Vec<ZoneGate>,
     /// Traffic lights.
     pub signals: Vec<LatLng>,
+    /// Speed bumps, and any other raised traffic calming.
+    pub bumps: Vec<LatLng>,
+    /// Level crossings of a railway or a tram line.
+    pub crossings: Vec<LatLng>,
     /// The countries the route starts and ends in, as two-letter codes in capitals. What may
     /// be said about a camera depends on the law there.
     pub countries: Vec<String>,
@@ -458,6 +462,15 @@ impl RoadPoints {
                 self.red_lights.push(position);
                 true
             }
+            // Neither says anything of the law on cameras, so their country is not kept.
+            Some("b") if self.bumps.len() < MAX_ROAD_POINTS => {
+                self.bumps.push(position);
+                false
+            }
+            Some("x") if self.crossings.len() < MAX_ROAD_POINTS => {
+                self.crossings.push(position);
+                false
+            }
             Some(end @ ("a" | "z")) => {
                 let gates = if end == "a" {
                     &mut self.zone_starts
@@ -719,12 +732,25 @@ mod tests {
     }
 
     #[test]
+    fn bumps_and_crossings_are_read_from_a_tile() {
+        let tile = b"b,-23.56000,-46.65778,,br\n\
+            x,-23.55903,-46.65909,30,DE\n\
+            b,-23.50000,-46.65909,,br\n";
+        let found = road_points_in_tiles(&[tile.as_slice()], &avenue()).unwrap();
+        assert_eq!(found.bumps.len(), 1);
+        assert_eq!(found.crossings.len(), 1);
+        assert_eq!(found.cameras, []);
+        // Only a camera makes the law of a country matter.
+        assert_eq!(found.countries, Vec::<String>::new());
+    }
+
+    #[test]
     fn only_what_stands_beside_the_route_is_kept_from_a_tile() {
         let tile = b"c,-23.56000,-46.65778,50,br\n\
             c,-23.56000,-46.60000,60,DE\n\
             s,-23.55903,-46.65909,,\n\
             s,-23.50000,-46.65909,,\n\
-            x,-23.56000,-46.65778,,\n\
+            q,-23.56000,-46.65778,,\n\
             not a point\n\
             c,91,0,50,BR\n";
         let found = road_points_in_tiles(&[tile.as_slice()], &avenue()).unwrap();

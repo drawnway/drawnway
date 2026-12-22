@@ -1,5 +1,6 @@
-//! Speed and red light cameras on the way: which one is next, when the driver is told, and
-//! what the law of the country lets the app say.
+//! What is beside the road on the way: speed and red light cameras, speed bumps and level
+//! crossings. Which one is next, when the driver is told, and what the law of the country
+//! lets the app say of a camera.
 
 use dw_geo::{Kph, LatLng, Meters};
 use dw_route::{Camera, RoadPoints, Route};
@@ -17,6 +18,20 @@ const WARN_RANGE_M: (f64, f64) = (300.0, 1_000.0);
 const ZONE_WARN_M: f64 = 2_000.0;
 /// This far past a camera it is behind the driver, whatever the position's error.
 const PASSED_M: f64 = 20.0;
+
+/// A bump or a crossing is a point of the road itself, not a post beside it: one farther than
+/// this from the line is likely on a side street.
+const HAZARD_BESIDE_ROUTE_M: f64 = 15.0;
+/// Bumps closer together than this are one bump mapped twice. The next one of a street is
+/// farther, and the screen shows it on its own.
+const SAME_BUMP_M: f64 = 10.0;
+/// A bump this close after the one before is part of the same run, which is spoken of once.
+const BUMP_RUN_M: f64 = 200.0;
+/// Slowing for a bump takes a moment, so less notice is given than of a camera: this many
+/// seconds of driving, within this range.
+const BUMP_WARN: (f64, (f64, f64)) = (8.0, (60.0, 200.0));
+/// A crossing may mean a full stop: more notice than of a bump.
+const CROSSING_WARN: (f64, (f64, f64)) = (12.0, (150.0, 400.0));
 
 /// What may be said about speed cameras, by the law of where the route runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -86,35 +101,75 @@ pub struct CameraAhead {
     pub limit_kph: Option<u16>,
 }
 
+/// A thing on the road itself to slow down for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HazardKind {
+    SpeedBump,
+    LevelCrossing,
+}
+
+impl HazardKind {
+    fn warn_distance(self, speed: Kph) -> f64 {
+        let (seconds, (least, most)) = match self {
+            Self::SpeedBump => BUMP_WARN,
+            Self::LevelCrossing => CROSSING_WARN,
+        };
+        (speed.get() / 3.6 * seconds).clamp(least, most)
+    }
+}
+
+/// The bump or crossing coming up, for the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HazardAhead {
+    pub kind: HazardKind,
+    /// How far it is along the route.
+    pub distance: Meters,
+}
+
+/// A bump or crossing to tell the driver of now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HazardAlert {
+    pub(crate) kind: HazardKind,
+    /// False for a bump of a run already spoken of.
+    pub(crate) spoken: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Spot {
     along: f64,
     limit_kph: Option<u16>,
 }
 
-/// The cameras of one kind, in the order they are met.
+/// The points of one kind, in the order they are met.
 #[derive(Debug, Clone, PartialEq, Default)]
 struct Queue {
     spots: Vec<Spot>,
-    /// The first camera not yet behind the driver.
+    /// The first point not yet behind the driver.
     next: usize,
     /// Whether the driver was told of that one.
     told: bool,
 }
 
 impl Queue {
-    fn on_route(route: &Route, found: impl Iterator<Item = (LatLng, Option<u16>)>) -> Self {
+    /// Keeps what is within `beside_m` of the line. Points closer together than
+    /// `same_place_m` along it are one.
+    fn on_route(
+        route: &Route,
+        found: impl Iterator<Item = (LatLng, Option<u16>)>,
+        beside_m: f64,
+        same_place_m: f64,
+    ) -> Self {
         let mut spots: Vec<Spot> = found
             .filter_map(|(position, limit_kph)| {
                 let projected = route.line().project(position);
-                (projected.lateral.get() <= BESIDE_ROUTE_M).then(|| Spot {
+                (projected.lateral.get() <= beside_m).then(|| Spot {
                     along: projected.along.get(),
                     limit_kph,
                 })
             })
             .collect();
         spots.sort_by(|a, b| a.along.total_cmp(&b.along));
-        spots.dedup_by(|later, earlier| later.along - earlier.along < SAME_PLACE_M);
+        spots.dedup_by(|later, earlier| later.along - earlier.along < same_place_m);
         Self {
             spots,
             next: 0,
@@ -122,7 +177,7 @@ impl Queue {
         }
     }
 
-    /// The camera to tell the driver of now, once for each.
+    /// The point to tell the driver of now, once for each.
     fn advance(&mut self, along: f64, warn_distance: f64) -> Option<Spot> {
         while self
             .spots
@@ -145,11 +200,15 @@ impl Queue {
     }
 }
 
-/// The cameras along one route.
+/// The cameras, bumps and crossings along one route.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RoadAlerts {
     speed: Queue,
     red_light: Queue,
+    bumps: Queue,
+    crossings: Queue,
+    /// Where along the route the last bump told of is, to know a run of them.
+    last_bump: Option<f64>,
     rule: CameraRule,
 }
 
@@ -160,13 +219,21 @@ impl RoadAlerts {
             Queue::default()
         } else {
             let found = points.cameras.iter();
-            Queue::on_route(route, found.map(|c: &Camera| (c.position, c.limit_kph)))
+            let found = found.map(|c: &Camera| (c.position, c.limit_kph));
+            Queue::on_route(route, found, BESIDE_ROUTE_M, SAME_PLACE_M)
         };
         // Where only a stretch of speed checks may be named, a red light camera is a place.
-        let red = shown_red_lights(points).iter();
+        let places = |positions: &[LatLng], beside_m, same_place_m| {
+            let found = positions.iter().map(|&position| (position, None));
+            Queue::on_route(route, found, beside_m, same_place_m)
+        };
         Self {
             speed,
-            red_light: Queue::on_route(route, red.map(|&position| (position, None))),
+            red_light: places(shown_red_lights(points), BESIDE_ROUTE_M, SAME_PLACE_M),
+            bumps: places(&points.bumps, HAZARD_BESIDE_ROUTE_M, SAME_BUMP_M),
+            // The tracks of one crossing are one place to the driver.
+            crossings: places(&points.crossings, HAZARD_BESIDE_ROUTE_M, SAME_PLACE_M),
+            last_bump: None,
             rule,
         }
     }
@@ -200,6 +267,48 @@ impl RoadAlerts {
             fast.map(|spot| self.view_of(CameraKind::Speed, spot, along)),
             red.map(|spot| self.view_of(CameraKind::RedLight, spot, along)),
         ]
+    }
+
+    /// Moves on to where the driver is now. Answers with the bumps and crossings to tell them
+    /// of, once for each: at most one of each kind, the crossing first.
+    pub(crate) fn advance_hazards(
+        &mut self,
+        along: Meters,
+        speed: Kph,
+    ) -> [Option<HazardAlert>; 2] {
+        let along = along.get();
+        let kind = HazardKind::LevelCrossing;
+        let crossing = self.crossings.advance(along, kind.warn_distance(speed));
+        let crossing = crossing.map(|_| HazardAlert { kind, spoken: true });
+        let kind = HazardKind::SpeedBump;
+        let bump = self.bumps.advance(along, kind.warn_distance(speed));
+        let bump = bump.map(|spot| {
+            let before = self.last_bump.replace(spot.along);
+            let spoken = before.is_none_or(|before| spot.along - before > BUMP_RUN_M);
+            HazardAlert { kind, spoken }
+        });
+        [crossing, bump]
+    }
+
+    /// The nearest bump or crossing the driver was told of and has not passed yet, among the
+    /// kinds `wanted`.
+    pub(crate) fn hazard_ahead(
+        &self,
+        along: Meters,
+        wanted: impl Fn(HazardKind) -> bool,
+    ) -> Option<HazardAhead> {
+        [
+            (HazardKind::SpeedBump, &self.bumps),
+            (HazardKind::LevelCrossing, &self.crossings),
+        ]
+        .into_iter()
+        .filter(|&(kind, _)| wanted(kind))
+        .filter_map(|(kind, queue)| queue.told_of().map(|spot| (kind, spot)))
+        .min_by(|a, b| a.1.along.total_cmp(&b.1.along))
+        .map(|(kind, spot)| HazardAhead {
+            kind,
+            distance: Meters::new((spot.along - along.get()).max(0.0)),
+        })
     }
 
     /// The nearest camera the driver was told of and has not passed yet, among the kinds

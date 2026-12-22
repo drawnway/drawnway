@@ -419,6 +419,8 @@
     <string name="plate_label">Placa</string>
     <string name="plate_warnings">Avisar sobre restrição de placa (rodízio)</string>
     <string name="plate_forget">Esquecer placa</string>
+    <string name="ridden_vehicle">Rotas para</string>
+    <string name="ridden_car">Carro</string>
     <string name="large_vehicle">Veículo grande</string>
     <string name="large_vehicle_on">Rota para veículo grande</string>
     <string name="large_vehicle_height">Altura (%1$s)</string>

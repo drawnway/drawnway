@@ -56,4 +56,6 @@ status-danger-zone = zona de control de velocidad más adelante
 status-red-light = cámara de semáforo en rojo más adelante
 status-average-zone = tramo de velocidad media
 status-average-zone-end = fin del tramo de velocidad media
+status-speed-bump = reductor de velocidad más adelante
+status-level-crossing = paso a nivel más adelante
 average-zone-limit = tramo de velocidad media, límite { $limit }

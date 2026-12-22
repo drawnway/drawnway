@@ -405,6 +405,8 @@
     <string name="plate_label">车牌号</string>
     <string name="plate_warnings">车牌限行提醒</string>
     <string name="plate_forget">忘记车牌</string>
+    <string name="ridden_vehicle">路线适用于</string>
+    <string name="ridden_car">汽车</string>
     <string name="large_vehicle">大型车辆</string>
     <string name="large_vehicle_on">按大型车辆规划路线</string>
     <string name="large_vehicle_height">高度（%1$s）</string>

@@ -67,6 +67,8 @@ fn model(locale: Locale) -> Model {
         camera_alerts: true,
         red_light_alerts: true,
         zone_alerts: true,
+        bump_alerts: true,
+        crossing_alerts: true,
         road_limit: RoadLimitShown::default(),
     })
     .unwrap()
@@ -2069,6 +2071,90 @@ fn a_zone_of_the_route_left_behind_is_not_told_on_the_new_one() {
 
     assert!(drive.model.drive_view().unwrap().zone.is_none());
     assert!(!drive.events.contains(&Event::ZoneEntered));
+}
+
+/// Speed bumps and level crossings on the first leg, this many meters along it.
+fn hazards(bumps: &[f64], crossings: &[f64]) -> Arc<dw_route::RoadPoints> {
+    Arc::new(dw_route::RoadPoints {
+        bumps: bumps.iter().map(|&at| east(at)).collect(),
+        crossings: crossings.iter().map(|&at| east(at)).collect(),
+        ..dw_route::RoadPoints::default()
+    })
+}
+
+fn hazards_told(drive: &Drive) -> usize {
+    let told = drive.events.iter();
+    told.filter(|&&event| event == Event::HazardAhead).count()
+}
+
+#[test]
+fn a_bump_and_a_crossing_are_each_told_once_before_them() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 400.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    let at = drive.along(&path, 400.0, 450.0, at);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, crate::HazardKind::SpeedBump);
+    assert!((ahead.distance.get() - 50.0).abs() < 15.0);
+    let at = drive.along(&path, 450.0, 1_100.0, at);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, crate::HazardKind::LevelCrossing);
+    assert!((ahead.distance.get() - 100.0).abs() < 15.0);
+    drive.along(&path, 1_100.0, 1_500.0, at);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&drive), 2);
+    assert_eq!(drive.spoken, ["Speed bump ahead", "Level crossing ahead"]);
+}
+
+#[test]
+fn a_run_of_bumps_is_spoken_once_and_each_is_still_shown() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    let points = hazards(&[500.0, 560.0, 700.0, 1_100.0], &[]);
+    drive.send(Input::SetRoadPoints(points), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 540.0, 1_000);
+    let next = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert!((next.distance.get() - 20.0).abs() < 15.0);
+    drive.along(&path, 540.0, 1_500.0, at);
+    assert_eq!(hazards_told(&drive), 4);
+    // The fourth is far enough after the third to be a run of its own.
+    assert_eq!(drive.spoken, ["Speed bump ahead", "Speed bump ahead"]);
+}
+
+#[test]
+fn each_hazard_has_a_switch_of_its_own() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    let off = Input::SetHazardAlerts(crate::HazardKind::SpeedBump, false);
+    drive.send(off, 0);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), 0);
+    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 1_500.0, 1_000);
+    assert_eq!(hazards_told(&drive), 1);
+    assert_eq!(drive.spoken, ["Level crossing ahead"]);
+
+    let mut none = started(Verbosity::AlertsOnly);
+    let off = Input::SetHazardAlerts(crate::HazardKind::LevelCrossing, false);
+    none.send(off, 0);
+    none.send(Input::SetRoadPoints(hazards(&[], &[500.0])), 0);
+    none.along(&line(&[(2_000.0, 0.0)]), 0.0, 450.0, 1_000);
+    assert!(none.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&none), 0);
+    assert_eq!(none.spoken, Vec::<String>::new());
+}
+
+#[test]
+fn a_bump_of_the_route_left_behind_is_not_told_on_the_new_one() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 300.0, 1_000);
+
+    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.along(&path, 300.0, 480.0, now + 1_000);
+
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&drive), 0);
 }
 
 #[test]

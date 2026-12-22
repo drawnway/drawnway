@@ -250,6 +250,8 @@ pub(crate) fn status_key(status: Status) -> &'static str {
         Status::RedLight => "status-red-light",
         Status::AverageZone => "status-average-zone",
         Status::AverageZoneEnd => "status-average-zone-end",
+        Status::SpeedBump => "status-speed-bump",
+        Status::LevelCrossing => "status-level-crossing",
     }
 }
 
@@ -357,6 +359,8 @@ mod tests {
             Status::RedLight,
             Status::AverageZone,
             Status::AverageZoneEnd,
+            Status::SpeedBump,
+            Status::LevelCrossing,
         ]
         .into_iter()
         .map(Prompt::Status)
@@ -445,6 +449,29 @@ mod tests {
             catalog.render(&arrived, Locale::Es).unwrap(),
             "Ha llegado a su destino"
         );
+    }
+
+    #[test]
+    fn bumps_and_crossings_are_said_in_every_language() {
+        let catalog = Catalog::new().unwrap();
+        for (locale, bump, crossing) in [
+            (Locale::En, "Speed bump ahead", "Level crossing ahead"),
+            (
+                Locale::PtBr,
+                "Lombada à frente",
+                "Passagem de nível à frente",
+            ),
+            (
+                Locale::Es,
+                "Reductor de velocidad más adelante",
+                "Paso a nivel más adelante",
+            ),
+            (Locale::ZhCn, "前方有减速带", "前方有铁路道口"),
+        ] {
+            let said = |status| catalog.render_in(&Prompt::Status(status), locale).unwrap();
+            assert_eq!(capitalized(&said(Status::SpeedBump)), bump);
+            assert_eq!(capitalized(&said(Status::LevelCrossing)), crossing);
+        }
     }
 
     #[test]

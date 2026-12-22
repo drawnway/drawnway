@@ -59,4 +59,6 @@ status-danger-zone = zona de fiscalização de velocidade à frente
 status-red-light = câmera de avanço de sinal à frente
 status-average-zone = trecho de velocidade média
 status-average-zone-end = fim do trecho de velocidade média
+status-speed-bump = lombada à frente
+status-level-crossing = passagem de nível à frente
 average-zone-limit = trecho de velocidade média, limite { $limit }

@@ -34,16 +34,19 @@ private const val MAX_BYTES_PER_DOWNLOAD = 50L * 1024 * 1024
 
 /**
  * A download is stopped this far before the limit. The map library reports each tile after it
- * arrived and has a few more on their way by then, so stopping at the limit itself would pass it.
+ * arrived and has more on their way by then, so stopping at the limit itself would pass it.
+ * This is room for what is on its way, not a promise: the library gives no way to refuse a
+ * request before it is made, and nothing here bounds the size of one tile.
  */
-private const val BYTES_ON_THEIR_WAY = 5L * 1024 * 1024
+private const val BYTES_ON_THEIR_WAY = 10L * 1024 * 1024
 
 /**
  * A part of a route's map is cut far smaller than the tile limit. In a dense city the byte
- * limit comes first: 35 tiles of central São Paulo measured 11 MB. A part that still passed it
- * could never be kept, since nobody can zoom in on a part of a route.
+ * limit comes first: 35 tiles of central São Paulo measured 11 MB, which puts a part of this
+ * size near 31 MB there. One measurement is not a bound, so a part that proves heavier is
+ * stopped and passed over.
  */
-private const val MAX_TILES_PER_ROUTE_PART = 120L
+private const val MAX_TILES_PER_ROUTE_PART = 100L
 
 /** A pause after each download, so taps in a row do not reach the server as one long run. */
 internal const val DOWNLOAD_GAP_MS = 30_000L

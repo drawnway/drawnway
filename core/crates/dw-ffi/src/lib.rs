@@ -11,7 +11,10 @@ use dw_app::{
     DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event, Input, Model, Settings,
     step,
 };
-use dw_geo::{Area, Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp, corridor_areas};
+use dw_geo::{
+    Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
+    parse_place,
+};
 use dw_nav::RouteKind;
 use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
 use dw_voice::Units as CoreUnits;
@@ -427,6 +430,72 @@ pub fn is_night(lat: f64, lng: f64, unix_ms: i64) -> bool {
     LatLng::new(lat, lng).is_ok_and(|place| dw_geo::is_night(place, unix_ms))
 }
 
+/// Why a text is not a place, so the screen can say what to change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+pub enum PlaceProblem {
+    #[error("no text to read")]
+    Empty,
+    /// Too long, or not coordinates at all: an address, a name, numbers that do not pair up.
+    #[error("the text is not coordinates")]
+    NotCoordinates,
+    /// It reads as two different places, and the app does not guess which.
+    #[error("the text can be read as more than one place")]
+    Ambiguous,
+    #[error("the coordinates are not on Earth")]
+    OutOfRange,
+    /// A short plus code, with no position known to tell which of its places is meant.
+    #[error("a short plus code needs a known place nearby")]
+    NeedsPlaceNearby,
+}
+
+impl From<PlaceError> for PlaceProblem {
+    fn from(error: PlaceError) -> Self {
+        match error {
+            PlaceError::Empty => Self::Empty,
+            PlaceError::TooLong | PlaceError::NotCoordinates => Self::NotCoordinates,
+            PlaceError::Ambiguous => Self::Ambiguous,
+            PlaceError::OutOfRange => Self::OutOfRange,
+            PlaceError::NeedsPlaceNearby => Self::NeedsPlaceNearby,
+        }
+    }
+}
+
+/// The place a typed or pasted text names: coordinates in decimal degrees, with minutes and
+/// seconds, as a `geo:` address or as a plus code. Read on the device, with no network. `near`
+/// is where the driver is, for a short plus code.
+///
+/// # Errors
+/// A [`PlaceProblem`] when the text is not one place. Nothing is guessed.
+#[uniffi::export]
+pub fn read_place(text: &str, near: Option<Point>) -> Result<Point, PlaceProblem> {
+    let near = near.and_then(|point| LatLng::new(point.lat, point.lng).ok());
+    let place = parse_place(text, near)?;
+    Ok(Point {
+        lat: place.lat(),
+        lng: place.lng(),
+    })
+}
+
+/// How far a place is and which way, in a straight line.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct WayTo {
+    pub meters: f64,
+    /// Clockwise from north, 0 to 360.
+    pub bearing_deg: f64,
+}
+
+/// The straight line from one place to another, or `None` when either is not on Earth.
+#[must_use]
+#[uniffi::export]
+pub fn way_to(from: Point, to: Point) -> Option<WayTo> {
+    let from = LatLng::new(from.lat, from.lng).ok()?;
+    let to = LatLng::new(to.lat, to.lng).ok()?;
+    Some(WayTo {
+        meters: from.distance_to(to).get(),
+        bearing_deg: from.bearing_to(to).degrees(),
+    })
+}
+
 /// The surroundings of a route, cut into the downloads that keep its map.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RouteAreas {
@@ -770,6 +839,44 @@ mod tests {
         }
         format!("<gpx><trk><name>Test drive</name><trkseg>{points}</trkseg></trk></gpx>")
             .into_bytes()
+    }
+
+    #[test]
+    fn a_typed_place_is_read_or_refused_with_its_reason() {
+        let found = read_place("17°42.804'S 178°3.9'E", None).unwrap();
+        assert!((found.lat + 17.7134).abs() < 1e-6 && (found.lng - 178.065).abs() < 1e-6);
+        assert_eq!(
+            read_place("Main Street 12", None),
+            Err(PlaceProblem::NotCoordinates)
+        );
+        assert_eq!(read_place("1,2,3,4", None), Err(PlaceProblem::Ambiguous));
+        assert_eq!(
+            read_place("9G8F+6X", None),
+            Err(PlaceProblem::NeedsPlaceNearby)
+        );
+        let near = Point {
+            lat: 47.4,
+            lng: 8.6,
+        };
+        assert!(read_place("9G8F+6X", Some(near)).is_ok());
+    }
+
+    #[test]
+    fn the_way_to_a_place_is_a_distance_and_a_direction() {
+        let here = Point { lat: 0.0, lng: 0.0 };
+        let way = way_to(here, Point { lat: 0.0, lng: 1.0 }).unwrap();
+        assert!((way.meters - 111_195.0).abs() < 100.0, "{way:?}");
+        assert!((way.bearing_deg - 90.0).abs() < 0.01, "{way:?}");
+        assert_eq!(
+            way_to(
+                here,
+                Point {
+                    lat: 95.0,
+                    lng: 0.0
+                }
+            ),
+            None
+        );
     }
 
     #[test]

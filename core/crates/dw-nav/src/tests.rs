@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline};
-use dw_route::{Maneuver, ManeuverKind, Route, SegmentTable};
+use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable};
 
 use crate::{
     Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
@@ -1544,6 +1544,31 @@ fn a_turn_that_becomes_a_fork_during_the_drive_is_not_announced_again() {
     };
 
     assert_eq!(stages(true), stages(false));
+}
+
+#[test]
+fn a_bend_that_becomes_a_fork_to_the_other_side_is_announced() {
+    let path = line(&[(1_000.0, 0.0)]);
+    let going = |kind, modifier| {
+        let maneuver = Maneuver {
+            at: Meters::new(500.0),
+            kind,
+            modifier: Some(modifier),
+            street: None,
+        };
+        Arc::new(Route::new(path.clone(), vec![maneuver], SegmentTable::default()).unwrap())
+    };
+    let bend = going(ManeuverKind::Turn, Modifier::SlightRight);
+    let told_again = |fork: Modifier| {
+        let mut trip = Trip::new(Arc::clone(&bend), RouteKind::Drawn);
+        run_all(&mut trip, &fixes(&path, 0.0, 480.0, 0));
+        let fork = going(ManeuverKind::Fork, fork);
+        NavEngine::new(NavConfig::default()).retell(&mut trip, fork);
+        announced(&run_all(&mut trip, &[fix_at(&path, 485.0, 49_000)])).len()
+    };
+
+    assert_eq!(told_again(Modifier::SlightLeft), 1);
+    assert_eq!(told_again(Modifier::SlightRight), 0);
 }
 
 #[test]

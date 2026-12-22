@@ -2,7 +2,9 @@ package app.drawnway.nav
 
 import app.drawnway.voice.Recorded
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeakerTest {
@@ -30,5 +32,13 @@ class SpeakerTest {
         assertNull(spare.insteadOf(failed = "6", playing = "7"))
         assertNull(spare.insteadOf(failed = "7", playing = null))
         assertNull(null.insteadOf(failed = "7", playing = "7"))
+    }
+
+    @Test
+    fun theEngineIsNotHeardOnAPromptTheClipsTookOver() {
+        assertTrue(Attempt("7", byEngine = false).tookOver("7"))
+        assertFalse(Attempt("7", byEngine = true).tookOver("7"))
+        assertFalse(Attempt("8", byEngine = false).tookOver("7"))
+        assertFalse(null.tookOver("7"))
     }
 }

@@ -4,7 +4,7 @@
 use dw_geo::Meters;
 use serde_json::Value;
 
-use crate::road_limits::spans_of;
+use crate::road_limits::{Span, filled_from, spans_of};
 
 /// A shorter stretch is crossed before slowing for it would matter, and is often a patch at a
 /// junction.
@@ -49,59 +49,38 @@ pub(crate) fn rough_stretches(
     spans_of(points, end, MIN_ROUGH_M, ROUGH_GAP_M)
         .into_iter()
         .take(MAX_ROUGH)
-        .map(|span| RoughStretch {
-            from: span.from,
-            to: span.to,
-            kind: span.of,
-        })
+        .map(stretch_of)
         .collect()
 }
 
 /// The stretches `told` by an answer, with those known from `before` where the answer has a gap.
-/// Both are in route order and do not overlap, and neither do the gaps.
-pub(crate) fn filled_from(
+/// All are in route order and do not overlap.
+pub(crate) fn rough_filled(
     told: &[RoughStretch],
     before: &[RoughStretch],
     gaps: &[(Meters, Meters)],
 ) -> Vec<RoughStretch> {
-    let mut next_gap = 0;
-    let mut all = told.to_vec();
-    for stretch in before {
-        // Those that end before this stretch are of no use to the ones after it either.
-        let passed = |gap: &(Meters, Meters)| gap.1.get() <= stretch.from.get();
-        next_gap += gaps
-            .iter()
-            .skip(next_gap)
-            .take_while(|gap| passed(gap))
-            .count();
-        let within = gaps
-            .iter()
-            .skip(next_gap)
-            .take_while(|gap| gap.0.get() < stretch.to.get());
-        all.extend(within.map(|&(from, to)| RoughStretch {
-            from: Meters::new(from.get().max(stretch.from.get())),
-            to: Meters::new(to.get().min(stretch.to.get())),
-            kind: stretch.kind,
-        }));
+    let spans = |stretches: &[RoughStretch]| -> Vec<Span<SurfaceKind>> {
+        let span = |stretch: &RoughStretch| Span {
+            from: stretch.from,
+            to: stretch.to,
+            of: stretch.kind,
+        };
+        stretches.iter().map(span).collect()
+    };
+    filled_from(spans(told), &spans(before), gaps, ROUGH_GAP_M)
+        .into_iter()
+        .take(MAX_ROUGH)
+        .map(stretch_of)
+        .collect()
+}
+
+const fn stretch_of(span: Span<SurfaceKind>) -> RoughStretch {
+    RoughStretch {
+        from: span.from,
+        to: span.to,
+        kind: span.of,
     }
-    all.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
-    let mut filled: Vec<RoughStretch> = Vec::with_capacity(all.len());
-    for mut stretch in all {
-        if let Some(last) = filled.last_mut() {
-            if last.kind == stretch.kind && stretch.from.get() - last.to.get() <= ROUGH_GAP_M {
-                last.to = Meters::new(last.to.get().max(stretch.to.get()));
-                continue;
-            }
-            stretch.from = Meters::new(stretch.from.get().max(last.to.get()));
-        }
-        if stretch.from.get() < stretch.to.get() {
-            filled.push(stretch);
-        }
-    }
-    // What a gap cut out of a stretch can be too short to matter by itself.
-    filled.retain(|stretch| stretch.to.get() - stretch.from.get() >= MIN_ROUGH_M);
-    filled.truncate(MAX_ROUGH);
-    filled
 }
 
 /// The letter of a kind in the kept form.

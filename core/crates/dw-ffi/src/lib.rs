@@ -617,15 +617,22 @@ impl Core {
 
     /// Starts a trip straight to a place no road is known to reach. It begins where the
     /// first position finds the driver. The loaded route, if any, stays loaded. The trip says
-    /// how far the place is and in which direction, and ends within reach of it.
+    /// how far the place is and in which direction, and ends within reach of it. `taken_up`
+    /// says the trip is one begun before the app was closed: the way driven from here is
+    /// then not offered as a route, since its beginning was not seen.
     ///
     /// # Errors
     /// [`CoreError::BadPlace`] when the point is not on Earth.
-    pub fn start_trip_to(&self, place: Point, now_ms: u64) -> Result<Update, CoreError> {
+    pub fn start_trip_to(
+        &self,
+        place: Point,
+        taken_up: bool,
+        now_ms: u64,
+    ) -> Result<Update, CoreError> {
         let place = LatLng::new(place.lat, place.lng).map_err(|_| CoreError::BadPlace)?;
         Ok(advance(
             &mut self.lock(),
-            Input::StartTripTo { place },
+            Input::StartTripTo { place, taken_up },
             now_ms,
         ))
     }
@@ -1062,11 +1069,11 @@ mod tests {
             lng: 0.0,
         };
         assert!(matches!(
-            core.start_trip_to(off_earth, 0),
+            core.start_trip_to(off_earth, false, 0),
             Err(CoreError::BadPlace)
         ));
 
-        let started = core.start_trip_to(place, 0).unwrap();
+        let started = core.start_trip_to(place, false, 0).unwrap();
         assert_eq!(started.events, vec![CoreEvent::TripStarted]);
         let mut events = Vec::new();
         let mut first = None;

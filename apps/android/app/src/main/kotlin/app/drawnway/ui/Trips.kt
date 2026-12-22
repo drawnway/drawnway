@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
 import app.drawnway.TripEntry
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -28,6 +30,7 @@ import java.util.Locale
 
 private const val SHOWN_TRIPS = 5
 private const val DAY_MS = 86_400_000L
+private const val MINUTE_MS = 60_000L
 
 /** The stretches of time the history is summed over, in days. */
 private val SUMMED_DAYS = listOf(7, 30)
@@ -79,9 +82,15 @@ internal fun TripsSection(
     }
     val total = rememberDistanceText(totalMeters(trips))
     TripLine(pluralStringResource(R.plurals.trips_total, trips.size, trips.size, total), null)
-    // Worked out again each day: the menu may stay in memory for longer than the week it sums.
-    val today = now() / DAY_MS
-    for ((days, sum) in remember(trips, today) { sumsToShow(trips, now()) }) {
+    // A trip leaves the week it is summed in at the minute it ended, days later, and the menu
+    // may be open then: the sums are worked out again as the minutes pass.
+    val minute by produceState(now() / MINUTE_MS, now) {
+        while (true) {
+            delay(MINUTE_MS)
+            value = now() / MINUTE_MS
+        }
+    }
+    for ((days, sum) in remember(trips, minute) { sumsToShow(trips, now()) }) {
         val driven = "${rememberDistanceText(sum.meters)} · ${rememberElapsedText(sum.seconds)}"
         TripLine(pluralStringResource(R.plurals.trips_in_days, sum.trips, days, sum.trips, driven), null)
     }

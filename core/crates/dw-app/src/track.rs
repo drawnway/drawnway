@@ -16,15 +16,16 @@ const FIRST_TOLERANCE_M: f64 = 2.0;
 /// for the line to be simplified in full, whatever its shape.
 const STRETCH: usize = 128;
 
-/// How many times the tolerance may double before a full track is given up: by then it is
-/// wider than a street, and the line would no longer say which one was taken.
-const MAX_ROUNDS: u32 = 4;
+/// The widest the tolerance may get, over all the times a track fills up: wider than this
+/// is wider than a street, and the line would no longer say which one was taken.
+const WIDEST_TOLERANCE_M: f64 = 32.0;
 
 /// Between two positions this far apart nobody knows the way taken: the signal was gone for
 /// blocks, and a straight line through them is not a road.
 const GAP_M: f64 = 300.0;
 
-/// A vehicle found this far from where it was paused was driven meanwhile, unseen.
+/// A vehicle found this far from where it was last seen, after a pause or with the signal
+/// gone, was driven meanwhile, unseen.
 const MOVED_WHILE_PAUSED_M: f64 = 50.0;
 
 /// A way shorter than this is a parked vehicle and its drifting receiver, not a route.
@@ -37,8 +38,9 @@ const SHORTEST_WAY_M: f64 = 100.0;
 pub struct DrivenTrack {
     points: Vec<LatLng>,
     tolerance_m: f64,
-    /// The trip was paused since the last position kept.
-    paused: bool,
+    /// The vehicle was not followed since the last position kept: the trip was paused or the
+    /// signal was gone.
+    unseen: bool,
     /// A stretch of the way was not seen.
     broken: bool,
 }
@@ -48,7 +50,7 @@ impl Default for DrivenTrack {
         Self {
             points: Vec::new(),
             tolerance_m: FIRST_TOLERANCE_M,
-            paused: false,
+            unseen: false,
             broken: false,
         }
     }
@@ -58,13 +60,20 @@ impl DrivenTrack {
     pub fn clear(&mut self) {
         self.points.clear();
         self.tolerance_m = FIRST_TOLERANCE_M;
-        self.paused = false;
+        self.unseen = false;
         self.broken = false;
     }
 
-    /// The trip was paused: positions are not followed until it goes on.
-    pub const fn pause(&mut self) {
-        self.paused = true;
+    /// The trip was paused or the signal went: the vehicle is not followed until positions
+    /// come again, and where it is found then says whether it was driven meanwhile.
+    pub const fn lose_sight(&mut self) {
+        self.unseen = true;
+    }
+
+    /// Part of the way was driven before this track began, as on a trip taken up again after
+    /// the app was closed: what follows is not the whole way, however well it is seen.
+    pub const fn break_off(&mut self) {
+        self.broken = true;
     }
 
     /// Keeps the position of a moving vehicle that is a step away from the last one kept,
@@ -72,17 +81,18 @@ impl DrivenTrack {
     /// its drift is no way driven.
     pub fn record(&mut self, position: LatLng, accuracy: Meters, moving: bool) {
         let Some(&last) = self.points.last() else {
-            self.paused = false;
+            self.unseen = false;
             self.points.push(position);
             return;
         };
+        let moved = last.distance_to(position).get();
+        // Judged on a vehicle standing still too: one that arrives slowly after a pause it
+        // was driven in has moved all the same.
+        self.judge_unseen(moved);
         if !moving {
             return;
         }
-        let moved = last.distance_to(position).get();
-        if std::mem::take(&mut self.paused) && moved > MOVED_WHILE_PAUSED_M {
-            self.broken = true;
-        }
+        self.unseen = false;
         if moved >= STEP_M.max(accuracy.get()) {
             self.push(position, moved);
         }
@@ -94,7 +104,16 @@ impl DrivenTrack {
         if let Some(&last) = self.points.last()
             && last != position
         {
-            self.push(position, last.distance_to(position).get());
+            let moved = last.distance_to(position).get();
+            self.judge_unseen(moved);
+            self.push(position, moved);
+        }
+    }
+
+    /// A vehicle found away from where it was last followed was driven there unseen.
+    const fn judge_unseen(&mut self, moved: f64) {
+        if self.unseen && moved > MOVED_WHILE_PAUSED_M {
+            self.broken = true;
         }
     }
 
@@ -110,10 +129,10 @@ impl DrivenTrack {
 
     /// Makes room in a full track by taking out the positions that add nothing to its shape,
     /// so the bends stay where they were driven. Each time it fills again more is allowed to
-    /// go. A way with so many bends that even a wide tolerance leaves it full is given up:
-    /// what would be left of it is not the way driven.
+    /// go, up to [`WIDEST_TOLERANCE_M`] over the whole trip. A way that is still full then is
+    /// given up: what would be left of it is not the way driven.
     fn reduce(&mut self) {
-        for _ in 0..MAX_ROUNDS {
+        while self.tolerance_m <= WIDEST_TOLERANCE_M {
             let tolerance = Meters::new(self.tolerance_m);
             self.tolerance_m *= 2.0;
             let reduced: Vec<LatLng> = self
@@ -233,20 +252,77 @@ mod tests {
 
         // Paused, and found two blocks to the side when the trip went on.
         let mut detour = driven_north(400, 10);
-        detour.pause();
+        detour.lose_sight();
         detour.record(east_of(north_of(start(), 400.0), 200.0), GOOD, true);
         assert_eq!(detour.to_gpx(), None);
 
         // A pause that moved nothing, as at a fuel pump, leaves the way whole.
         let mut pump = driven_north(400, 10);
-        pump.pause();
+        pump.lose_sight();
         pump.record(north_of(start(), 410.0), GOOD, true);
         pump.record(north_of(start(), 500.0), GOOD, true);
         assert!(pump.to_gpx().is_some());
 
+        // The signal went, and came back a block on: too near to be a gap, and still a
+        // stretch nobody saw.
+        let mut tunnel = driven_north(400, 10);
+        tunnel.lose_sight();
+        tunnel.record(north_of(start(), 500.0), GOOD, true);
+        tunnel.record(north_of(start(), 600.0), GOOD, true);
+        assert_eq!(tunnel.to_gpx(), None);
+
+        // Driven on while paused, then a slow arrival: the last position alone tells.
+        let mut crawl = driven_north(400, 10);
+        crawl.lose_sight();
+        crawl.record(north_of(start(), 600.0), GOOD, false);
+        crawl.finish(north_of(start(), 600.0));
+        assert_eq!(crawl.to_gpx(), None);
+        let mut ended = driven_north(400, 10);
+        ended.lose_sight();
+        ended.finish(north_of(start(), 600.0));
+        assert_eq!(ended.to_gpx(), None);
+
+        // A receiver that drifts while the vehicle waits does not use up the question: the
+        // vehicle found far away afterwards was still driven unseen.
+        let mut drift = driven_north(400, 10);
+        drift.lose_sight();
+        drift.record(north_of(start(), 405.0), GOOD, false);
+        drift.record(north_of(start(), 600.0), GOOD, true);
+        assert_eq!(drift.to_gpx(), None);
+
         // And the next trip starts with nothing held against it.
         detour.clear();
-        assert!(!detour.broken && !detour.paused);
+        assert!(!detour.broken && !detour.unseen);
+    }
+
+    #[test]
+    fn a_track_that_filled_too_often_is_given_up_rather_than_flattened() {
+        // A long way of bends a street wide and more, that no tolerance may take out.
+        let bends = |track: &mut DrivenTrack, from: usize, count: usize| {
+            for index in from..from + count {
+                let side = if index % 2 == 0 { 0.0 } else { 100.0 };
+                let step = f64::from(u32::try_from(index).unwrap()) * 12.0;
+                track.record(east_of(north_of(start(), step), side), GOOD, true);
+            }
+        };
+        let mut track = DrivenTrack::default();
+        bends(&mut track, 0, MAX_POINTS + 1);
+        // Every tolerance up to the widest was tried and the bends are still there: wider
+        // would take streets out of the way, so there is no way to give.
+        assert!(
+            track.tolerance_m > WIDEST_TOLERANCE_M,
+            "{}",
+            track.tolerance_m
+        );
+        assert!(track.broken);
+        assert_eq!(track.to_gpx(), None);
+
+        // The widest is for the whole trip: a track that used it up is not reduced again.
+        let mut straight = driven_north(1_000, 10);
+        straight.tolerance_m = WIDEST_TOLERANCE_M * 2.0;
+        straight.points = vec![start(); MAX_POINTS];
+        straight.record(north_of(start(), 2_000.0), GOOD, true);
+        assert!(straight.broken);
     }
 
     #[test]

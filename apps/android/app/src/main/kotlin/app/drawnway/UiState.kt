@@ -121,6 +121,7 @@ enum class DrivenWay {
  * The answer to keeping the way driven: kept, not kept, or null when there was none to keep.
  * One that could not be written can be asked for again.
  */
+
 internal fun UiState.keptDriven(kept: Boolean?): UiState =
     when {
         driven != DrivenWay.Keeping -> this
@@ -190,7 +191,11 @@ data class UiState(
     val parked: Point? = null,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
-)
+) {
+    /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */
+    internal fun keepingDriven(): UiState =
+        if (driven == DrivenWay.Offered) copy(driven = DrivenWay.Keeping, problem = problem.takeUnless { it == Problem.Other }) else this
+}
 
 /** How opening a route file ended. */
 internal sealed interface RouteLoad {

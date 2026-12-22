@@ -53,6 +53,34 @@ def check_languages() -> list[str]:
                 continue
             if placeholders(default[name]) != placeholders(translated[name]):
                 problems.append(f"{language}: {name} has other placeholders than the default")
+        problems.extend(check_plurals(language))
+    return problems
+
+
+def plurals(folder: str) -> dict[str, dict[str, str]]:
+    """Each plural with its text per quantity."""
+    root = ET.parse(APP / "res" / folder / "strings.xml").getroot()
+    return {
+        node.get("name"): {item.get("quantity"): "".join(item.itertext()) for item in node}
+        for node in root
+        if node.tag == "plurals"
+    }
+
+
+def check_plurals(language: str) -> list[str]:
+    """Every quantity of a translated plural takes what the default's general form takes.
+
+    A language may have other quantities than the default: Chinese has one, Arabic six.
+    """
+    problems = []
+    default = plurals("values")
+    for name, items in sorted(plurals(language).items()):
+        expected = default.get(name, {}).get("other")
+        if expected is None:
+            continue
+        for quantity, text in sorted(items.items()):
+            if placeholders(text) != placeholders(expected):
+                problems.append(f"{language}: plural {name} ({quantity}) has other placeholders than the default")
     return problems
 
 

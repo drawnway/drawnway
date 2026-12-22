@@ -575,3 +575,65 @@ fn bad_fixes_do_not_reset_the_time_driven_and_wandering_adds_no_distance() {
     assert!((trip.elapsed().get() - 40.0).abs() < 0.001);
     assert!(trip.time_left().unwrap().get() < left);
 }
+
+#[test]
+fn a_receiver_standing_still_adds_no_distance_and_time_never_runs_backwards() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 200.0, 0));
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+
+    // Stopped, the position drifts four meters ahead and comes back.
+    for (step, along) in [204.0, 200.0, 204.0].into_iter().enumerate() {
+        let mut fix = fix_at(route.line(), along, 21_000 + step as u64 * 1_000);
+        fix.speed = Some(Kph::from_meters_per_second(0.0));
+        assert!(engine.update(&mut trip, &fix, &mut events));
+    }
+    assert!(
+        (trip.driven().get() - 200.0).abs() < 1.0,
+        "{:?}",
+        trip.driven()
+    );
+
+    // Driving on, the meters between are counted once.
+    run(&mut trip, &fixes(route.line(), 210.0, 300.0, 24_000));
+    assert!(
+        (trip.driven().get() - 300.0).abs() < 1.0,
+        "{:?}",
+        trip.driven()
+    );
+    let elapsed = trip.elapsed().get();
+
+    // The reference fix is dropped after vague readings, then a fix from the past arrives.
+    for step in 0..3 {
+        let mut vague = fix_at(route.line(), 300.0, 40_000 + step * 1_000);
+        vague.accuracy = Meters::new(80.0);
+        assert!(!engine.update(&mut trip, &vague, &mut events));
+    }
+    let late = fix_at(route.line(), 300.0, 5_000);
+    assert!(!engine.update(&mut trip, &late, &mut events));
+    assert!((trip.elapsed().get() - elapsed).abs() < 0.001);
+}
+
+#[test]
+fn a_position_waiting_to_be_believed_still_updates_the_speed_shown() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 100.0, 0));
+    let before = trip.cursor().unwrap().speed.get();
+    assert!(before > 30.0);
+
+    // Far along the route and standing still: a jump that needs more fixes to be believed.
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    let mut far = fix_at(route.line(), 900.0, 111_000);
+    far.speed = Some(Kph::from_meters_per_second(0.0));
+    assert!(engine.update(&mut trip, &far, &mut events));
+    let cursor = trip.cursor().unwrap();
+    assert!(
+        (cursor.along.get() - 100.0).abs() < 15.0,
+        "the place is not believed yet"
+    );
+    assert!(cursor.speed.get() < before, "{:?}", cursor.speed);
+}

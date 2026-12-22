@@ -5,6 +5,8 @@ import android.net.Uri
 import android.util.Log
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
+import app.drawnway.core.RouteInfo
+import app.drawnway.core.routeInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -83,8 +85,10 @@ internal class RouteLoader(
         name: String?,
     ): Boolean =
         try {
-            val route = parse(bytes, reversed = false)
-            route != null && shelf.keep(bytes, if (name == null) route else route.copy(name = name)) != null
+            // Looked at, not loaded: the route the driver has open stays the one a trip starts on.
+            // The name is the backup's also when it has none, which is a name the user removed.
+            val route = if (core() == null) null else withContext(dispatchers.core) { routeInfo(bytes.direct()).toLoaded(false) }
+            route != null && shelf.keep(bytes, route.copy(name = name)) != null
         } catch (e: CoreException) {
             Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")
             false
@@ -94,26 +98,27 @@ internal class RouteLoader(
         bytes: ByteArray,
         reversed: Boolean,
     ): LoadedRoute? {
-        // The bindings pass the file to Rust without copying it, which needs a direct buffer.
-        val buffer =
-            ByteBuffer.allocateDirect(bytes.size).apply {
-                put(bytes)
-                flip()
-            }
-        return withContext(dispatchers.core) {
-            core()?.loadRoute(buffer, reversed)?.let { loaded ->
-                LoadedRoute(
-                    name = loaded.name,
-                    lengthMeters = loaded.lengthM,
-                    turns = loaded.turns.toInt(),
-                    line = loaded.geometry,
-                    along = loaded.geometryAlongM,
-                    reversed = reversed,
-                )
-            }
-        }
+        val buffer = bytes.direct()
+        return withContext(dispatchers.core) { core()?.loadRoute(buffer, reversed)?.toLoaded(reversed) }
     }
 }
+
+/** The bindings pass the file to Rust without copying it, which needs a direct buffer. */
+private fun ByteArray.direct(): ByteBuffer =
+    ByteBuffer.allocateDirect(size).apply {
+        put(this@direct)
+        flip()
+    }
+
+private fun RouteInfo.toLoaded(reversed: Boolean) =
+    LoadedRoute(
+        name = name,
+        lengthMeters = lengthM,
+        turns = turns.toInt(),
+        line = geometry,
+        along = geometryAlongM,
+        reversed = reversed,
+    )
 
 /** Where a route comes from when it is opened. */
 internal sealed interface RouteSource {

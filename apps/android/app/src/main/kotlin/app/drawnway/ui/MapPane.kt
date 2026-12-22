@@ -243,7 +243,12 @@ private fun FollowCamera(
     LaunchedEffect(map, drive, focusPadding, flat) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
+        var shown: Point? = null
         drive.filterNotNull().collect { state ->
+            // The state also changes with no new position, when the signal is lost. That is
+            // not a fix: it moves nothing and must not shorten the glide to the next one.
+            if (state.position == shown) return@collect
+            shown = state.position
             val view = followView(state.speedKph, flat)
             val nowMs = SystemClock.elapsedRealtime()
             val glide = glideMillis(nowMs - lastFixMs)

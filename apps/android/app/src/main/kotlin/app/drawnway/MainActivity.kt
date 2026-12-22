@@ -150,7 +150,13 @@ class MainActivity : ComponentActivity() {
             if (chosen != session.state.value.preferences.language) session.chooseLanguage(chosen)
         } else {
             store.languageHandedOver = true
-            if (shownLanguage != null) show(shownLanguage)
+            val inSystem = appLanguageOf(getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags())
+            when {
+                shownLanguage != null -> show(shownLanguage)
+
+                // Set in the system before the app ever chose: the voice follows it from now, not from the next start.
+                inSystem != null -> session.chooseLanguage(inSystem)
+            }
         }
     }
 
@@ -242,8 +248,13 @@ class MainActivity : ComponentActivity() {
         }
         return remember(session) {
             { marker ->
-                resuming = true
-                session.open(RouteSource.Saved(marker.routeId, marker.reversed))
+                // The offer may have sat on the screen until the trip got too old to take up.
+                if (marker.freshAt(System.currentTimeMillis())) {
+                    resuming = true
+                    session.open(RouteSource.Saved(marker.routeId, marker.reversed))
+                } else {
+                    session.forgetTrip()
+                }
             }
         }
     }

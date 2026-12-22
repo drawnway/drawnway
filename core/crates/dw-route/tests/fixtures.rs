@@ -23,16 +23,19 @@ fn every_fixture_is_a_route_between_public_places() {
         let file = DrawnFile::from_bytes(&fs::read(&path).unwrap()).unwrap();
         for line in &file.lines {
             assert!(line.name.is_some(), "{}", path.display());
-            for point in line.line.points() {
-                let public = PUBLIC_AREAS.iter().any(|&(south, west, north, east)| {
-                    (south..=north).contains(&point.lat()) && (west..=east).contains(&point.lng())
-                });
-                assert!(
-                    public,
-                    "{} leaves the public areas at {point:?}",
-                    path.display()
-                );
-            }
+        }
+        let on_lines = file.lines.iter().flat_map(|line| line.line.points());
+        // The named places of a file say where someone goes as much as its line does.
+        let places = file.waypoints.iter().map(|place| &place.position);
+        for point in on_lines.chain(places) {
+            let public = PUBLIC_AREAS.iter().any(|&(south, west, north, east)| {
+                (south..=north).contains(&point.lat()) && (west..=east).contains(&point.lng())
+            });
+            assert!(
+                public,
+                "{} leaves the public areas at {point:?}",
+                path.display()
+            );
         }
         seen += 1;
     }

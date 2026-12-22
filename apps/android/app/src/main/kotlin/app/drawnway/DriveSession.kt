@@ -207,7 +207,9 @@ internal class DriveSession(
             return
         }
         synchronized(tripLock) {
-            _state.update { it.copy(phase = Phase.Driving, problem = null, signalLost = false, totals = null, resumable = null) }
+            _state.update {
+                it.copy(phase = Phase.Driving, problem = null, note = null, signalLost = false, totals = null, resumable = null)
+            }
             _drive.value = null
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.

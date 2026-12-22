@@ -230,6 +230,7 @@ private fun Panel(
                         preferences = state.preferences,
                         onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
                         onStop = actions.stop,
+                        signalLost = state.signalLost,
                     )
                 }
 

@@ -64,33 +64,59 @@ internal class Backups(
         // Oldest first: restoring them in this order leaves the newest on top again.
         val routes = current.saved.sortedBy { it.addedAtMillis }.takeLast(BACKUP_MAX_ROUTES)
         val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
+        var used = 0L
+        var written = 0
         BackupWriter(stream).use { backup ->
             backup.settings(current.preferences.toValues())
             backup.names(routes.withIndex().mapNotNull { (number, route) -> route.name?.let { number to it } }.toMap())
             for ((number, route) in routes.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                shelf.bytes(route.id)?.let { backup.route(number, it) }
+                // A file that is gone or would not fit is left out, and the note says so.
+                val bytes = shelf.bytes(route.id)?.takeIf { used + it.size <= BACKUP_ROUTE_BYTES } ?: continue
+                backup.route(number, bytes)
+                used += bytes.size
+                written += 1
             }
         }
-        return if (routes.size < current.saved.size) Note.BackupSavedPartly else Note.BackupSaved
+        return if (written < current.saved.size) Note.BackupSavedPartly else Note.BackupSaved
     }
 
     private suspend fun read(uri: Uri): Note {
         val stream = resolver.openInputStream(uri) ?: throw IOException("no stream")
+        val count = Restored()
+        try {
+            BackupReader(stream).use { backup -> restoreEach(backup, count) }
+        } catch (e: IOException) {
+            // What was restored before the file went bad is kept, so the note must not say
+            // nothing happened.
+            failed(e)
+            count.refused += 1
+        }
+        return when {
+            count.kept == 0 -> throw IOException("nothing was restored")
+            count.refused == 0 -> Note.BackupRestored
+            else -> Note.BackupRestoredPartly
+        }
+    }
+
+    private suspend fun restoreEach(
+        backup: BackupReader,
+        count: Restored,
+    ) {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val restored =
+                when (val item = backup.next() ?: break) {
+                    is BackupItem.Settings -> withContext(dispatchers.main) { apply(preferencesOf(item.values)) }.let { true }
+                    is BackupItem.Route -> loader.restore(item.bytes, item.name)
+                }
+            if (restored) count.kept += 1 else count.refused += 1
+        }
+    }
+
+    /** How a restore went so far, counted where a failure half way can still read it. */
+    private class Restored {
         var kept = 0
         var refused = 0
-        BackupReader(stream).use { backup ->
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val restored =
-                    when (val item = backup.next() ?: break) {
-                        is BackupItem.Settings -> withContext(dispatchers.main) { apply(preferencesOf(item.values)) }.let { true }
-                        is BackupItem.Route -> loader.restore(item.bytes, item.name)
-                    }
-                if (restored) kept += 1 else refused += 1
-            }
-        }
-        if (kept == 0) throw IOException("nothing was restored")
-        return if (refused == 0) Note.BackupRestored else Note.BackupRestoredPartly
     }
 }

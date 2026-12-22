@@ -77,10 +77,13 @@ impl NavEngine {
         self.judge_deviation(trip, fix, seen, speed_mps, events);
 
         let Some((projection, jumped)) = projection else {
+            // A good fix in a place not believed yet: the receiver works, the place waits.
+            // Its speed is a reading of now all the same, so the one shown follows it.
+            let shown_speed = self.show_speed(trip, speed_mps);
             if let Some(cursor) = trip.cursor.as_mut() {
                 cursor.confidence = Confidence::Low;
+                cursor.speed = Kph::from_meters_per_second(shown_speed);
             }
-            // A good fix in a place not believed yet: the receiver works, the place waits.
             return true;
         };
         self.advance(trip, fix, projection, jumped, speed_mps, events);
@@ -90,6 +93,11 @@ impl NavEngine {
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
         let accuracy = fix.accuracy.get();
         if !accuracy.is_finite() || accuracy > self.config.max_accuracy_m {
+            return false;
+        }
+        // A fix older than one already used is a late delivery, also after the reference
+        // fix was dropped: time never runs backwards in a trip.
+        if trip.latest_ms.is_some_and(|latest| fix.time_ms < latest) {
             return false;
         }
         let Some(last) = trip.last_fix else {
@@ -201,15 +209,15 @@ impl NavEngine {
             self.announce(trip, along, next_maneuver, speed_mps, events);
         }
 
-        let shown_speed = trip.shown_speed_mps.map_or(speed_mps, |shown| {
-            shown + self.config.speed_smoothing * (speed_mps - shown)
-        });
-        trip.shown_speed_mps = Some(shown_speed);
+        let shown_speed = self.show_speed(trip, speed_mps);
         trip.started_ms.get_or_insert(fix.time_ms);
         trip.latest_ms = Some(fix.time_ms);
         match trip.furthest_along {
             Some(furthest) if !jumped => {
-                if on_route && along > furthest {
+                // A receiver standing still drifts forward as well as back. Only a moving
+                // vehicle adds distance, and what it crawled meanwhile is added then.
+                let moving = speed_mps >= self.config.min_heading_speed_mps;
+                if on_route && moving && along > furthest {
                     trip.driven_m += along - furthest;
                     trip.furthest_along = Some(along);
                 }
@@ -235,6 +243,15 @@ impl NavEngine {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
         }
+    }
+
+    /// Smooths the speed shown over the last readings and returns it.
+    fn show_speed(&self, trip: &mut Trip, speed_mps: f64) -> f64 {
+        let shown = trip.shown_speed_mps.map_or(speed_mps, |shown| {
+            shown + self.config.speed_smoothing * (speed_mps - shown)
+        });
+        trip.shown_speed_mps = Some(shown);
+        shown
     }
 
     /// Learns the driver's pace and, when the last estimate is old enough, works out the

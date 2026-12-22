@@ -567,3 +567,22 @@ fn positions_too_vague_to_use_do_not_count_as_a_signal() {
     drive.along(route.line(), 110.0, 130.0, now_ms + 13_000);
     assert_eq!(drive.events.get(said + 1), Some(&Event::SignalBack));
 }
+
+#[test]
+fn a_speed_from_before_the_signal_was_lost_warns_nobody() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 200.0, 0);
+    drive.send(Input::Tick, now_ms + 60_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+
+    // 36 km/h is still the speed held. A limit set now must not turn it into a warning.
+    drive.send(Input::SetSpeedLimit(Some(20)), now_ms + 61_000);
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert!(!drive.model.drive_view().unwrap().speeding);
+}

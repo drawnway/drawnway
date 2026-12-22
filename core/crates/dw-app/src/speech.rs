@@ -53,6 +53,11 @@ impl SpeechQueue {
     }
 
     /// Says the text now, after the current utterance, or never.
+    /// Whether nothing is being said. Speech that can wait asks before it queues.
+    pub(crate) const fn is_idle(&self) -> bool {
+        self.speaking.is_none()
+    }
+
     pub(crate) fn say(
         &mut self,
         text: String,

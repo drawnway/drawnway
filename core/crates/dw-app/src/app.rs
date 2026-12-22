@@ -34,6 +34,8 @@ pub const DEFAULT_BREAK_AFTER_MIN: u16 = 120;
 const BREAK_AFTER_RANGE_MIN: (u16, u16) = (30, 480);
 /// A pause this long is a break: the time at the wheel starts over after it.
 const BREAK_PAUSE_MS: u64 = 10 * 60_000;
+/// At this speed or above the driver is taken to be driving, and not waiting somewhere.
+const MOVING_KPH: f64 = 5.0;
 const MINUTE_MS: u64 = 60_000;
 
 /// A driver who stays over the limit is told again this often.
@@ -126,6 +128,8 @@ pub struct Settings {
     /// How far over that speed the driver may be before the warning, in km/h.
     pub speed_tolerance_kph: u8,
     /// After this many minutes at the wheel with no stop, a break is suggested. None for never.
+    /// The time runs across trips, and a stop of ten minutes starts it over. The suggestion
+    /// is spoken, so a muted voice says none.
     pub break_after_min: Option<u16>,
 }
 
@@ -161,8 +165,9 @@ pub struct Model {
     last_position_ms: u64,
     /// Since when the driver has been at the wheel without a break, or without being told.
     driving_since_ms: u64,
-    /// When the trip was paused, to tell a break from a short stop.
-    paused_at_ms: u64,
+    /// When the vehicle was last seen moving, to tell a break from a short stop. It outlives
+    /// a trip: a new destination is not a rest.
+    moved_at_ms: Option<u64>,
     signal_lost: bool,
     /// The driver asked for silence until they resume. Positions are not followed meanwhile.
     paused: bool,
@@ -198,7 +203,7 @@ impl Model {
             heading_to: None,
             last_position_ms: 0,
             driving_since_ms: 0,
-            paused_at_ms: 0,
+            moved_at_ms: None,
             paused: false,
             signal_lost: false,
             speeding: false,
@@ -313,7 +318,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 output.events.push(Event::TripStopped);
             }
         }
-        Input::PauseTrip => pause(model, now, &mut output),
+        Input::PauseTrip => pause(model, &mut output),
         Input::ResumeTrip => resume(model, now, &mut output),
         Input::RepeatPrompt => say_maneuver(model, 0, now, &mut output),
         Input::SayWhatFollows => say_maneuver(model, 1, now, &mut output),
@@ -379,10 +384,9 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 }
 
 /// Guidance goes quiet until the driver takes the trip up again.
-fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
+fn pause(model: &mut Model, output: &mut Output) {
     if model.active() && !model.paused {
         model.paused = true;
-        model.paused_at_ms = now.mono_ms;
         model.speeding = false;
         model.speech.clear(&mut output.effects);
         output.events.push(Event::TripPaused);
@@ -393,9 +397,6 @@ fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
 fn resume(model: &mut Model, now: Timestamp, output: &mut Output) {
     if model.active() && model.paused {
         model.paused = false;
-        if now.mono_ms.saturating_sub(model.paused_at_ms) >= BREAK_PAUSE_MS {
-            model.driving_since_ms = now.mono_ms;
-        }
         if let Some(trip) = model.trip.as_mut() {
             // The vehicle may be anywhere by now: the next position is judged on its
             // own, and the wait for it starts here.
@@ -433,7 +434,6 @@ fn begin(
     model.over_limit_ms = 0;
     model.speed_counted_ms = now.mono_ms;
     model.last_position_ms = now.mono_ms;
-    model.driving_since_ms = now.mono_ms;
     output.events.push(Event::TripStarted);
 }
 
@@ -511,19 +511,35 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
 }
 
 /// Suggests a break once the driver has been at the wheel for the time they chose, and again
-/// each time that long has passed since. Said only on a trip still under way.
+/// each time that long has passed since. Called for each position of a trip under way.
+///
+/// Ten minutes with the vehicle not seen moving are a rest, whatever the reason: a pause, a
+/// stop for lunch with the trip left on, a car park with no signal. The suggestion waits for
+/// a quiet moment, so it neither takes the place of a turn waiting to be said nor is dropped
+/// behind one.
 fn suggest_break(model: &mut Model, now: Timestamp, output: &mut Output) {
-    let Some(minutes) = model
-        .settings
-        .break_after_min
-        .filter(|_| model.trip.is_some())
-    else {
+    let moving = model
+        .trip
+        .as_ref()
+        .and_then(Trip::cursor)
+        .is_some_and(|cursor| cursor.speed.get() >= MOVING_KPH);
+    if !moving {
+        return;
+    }
+    let rested = model
+        .moved_at_ms
+        .is_none_or(|at| now.mono_ms.saturating_sub(at) >= BREAK_PAUSE_MS);
+    model.moved_at_ms = Some(now.mono_ms);
+    if rested {
+        model.driving_since_ms = now.mono_ms;
+    }
+    let Some(minutes) = model.settings.break_after_min else {
         return;
     };
     let due = model
         .driving_since_ms
         .saturating_add(u64::from(minutes) * MINUTE_MS);
-    if now.mono_ms < due {
+    if now.mono_ms < due || !model.speech.is_idle() {
         return;
     }
     model.driving_since_ms = now.mono_ms;
@@ -532,18 +548,23 @@ fn suggest_break(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
 }
 
-/// Compares the speed shown with the limit in force and reports when the answer changes.
-/// Going over needs a margin, coming back does not, so the warning cannot flicker.
 /// Adds the time since the last count to the time over the chosen speed, when the driver was
-/// over it. Called before the speed is judged again and before a trip is summed up.
+/// over it. Called before the speed is judged again and before a trip is summed up. A gap
+/// with no count, as when positions were refused or the phone slept, adds no more than the
+/// time a speed is believed for: what was driven in it is not known.
 fn count_over_limit(model: &mut Model, now: Timestamp) {
     if model.speeding {
-        let since = now.mono_ms.saturating_sub(model.speed_counted_ms);
+        let since = now
+            .mono_ms
+            .saturating_sub(model.speed_counted_ms)
+            .min(SIGNAL_LIMIT_MS);
         model.over_limit_ms = model.over_limit_ms.saturating_add(since);
     }
     model.speed_counted_ms = now.mono_ms;
 }
 
+/// Compares the speed shown with the limit in force and reports when the answer changes.
+/// Going over needs a margin, coming back does not, so the warning cannot flicker.
 fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
     count_over_limit(model, now);
     // Without a signal, and in a pause, the speed held is an old one: nobody is warned from it.
@@ -601,7 +622,8 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
             } else {
                 Meters::new((maneuver.at.get() - cursor.along.get()).max(0.0))
             };
-            let cue = if left.get() <= REPEAT_NOW_M {
+            // What follows is never "now": the next maneuver is still to be made before it.
+            let cue = if ahead == 0 && left.get() <= REPEAT_NOW_M {
                 Cue::Now
             } else {
                 Cue::Prepare(left)

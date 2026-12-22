@@ -61,6 +61,9 @@ pub struct Trip {
     pub(crate) cursor: Option<Cursor>,
     pub(crate) deviation: Deviation,
     pub(crate) last_fix: Option<Fix>,
+    /// Where the vehicle was last seen. Unlike `last_fix` it is never dropped: it is what
+    /// is drawn, and an old place beats a jump back to a line the driver left.
+    pub(crate) seen_at: Option<LatLng>,
     /// On a trip straight to a place, where the vehicle was when distance was last added.
     pub(crate) driven_from: Option<LatLng>,
     /// Where the step the course is measured over began.
@@ -119,6 +122,7 @@ impl Trip {
             cursor: None,
             deviation: Deviation::OnRoute,
             last_fix: None,
+            seen_at: None,
             driven_from: None,
             course_from: None,
             course: None,
@@ -218,14 +222,14 @@ impl Trip {
     }
 
     /// Where the driver is while off the route, and the way they move if it is known: the
-    /// position on the line is then not where the vehicle is. None on the route, and after a
-    /// break, until a position is believed again.
+    /// position on the line is then not where the vehicle is. None on the route. With the
+    /// signal gone it stays the last place seen, since the driver is no nearer the line.
     #[must_use]
     pub fn away_at(&self) -> Option<(LatLng, Option<Bearing>)> {
-        let fix = self
-            .last_fix
+        let seen = self
+            .seen_at
             .filter(|_| self.deviation == Deviation::OffRoute)?;
-        Some((fix.position, self.course))
+        Some((seen, self.course))
     }
 
     /// The highest speed of the trip, smoothed the way the shown speed is.

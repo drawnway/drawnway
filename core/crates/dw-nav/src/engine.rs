@@ -100,6 +100,7 @@ impl NavEngine {
             Match::Jump(projection) => self.confirm_jump(trip, projection).map(|p| (p, true)),
         };
         trip.last_fix = Some(*fix);
+        trip.seen_at = Some(fix.position);
 
         // The distance from the route is judged on what was seen, even while a jump is pending.
         let seen = match matched {
@@ -143,6 +144,7 @@ impl NavEngine {
             trip.driven_from = Some(fix.position);
         }
         trip.last_fix = Some(*fix);
+        trip.seen_at = Some(fix.position);
         let shown_speed = self.read_speed(trip, speed_mps);
         trip.started_ms.get_or_insert(fix.time_ms);
         trip.latest_ms = Some(fix.time_ms);

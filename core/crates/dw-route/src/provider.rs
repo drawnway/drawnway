@@ -1,6 +1,8 @@
 //! Answers of the services a route or a place is asked from, read into this crate's own
 //! types. What a service calls things stays in here.
 
+use std::collections::{BTreeSet, HashSet};
+use std::f64::consts::PI;
 use std::fmt::Write as _;
 
 use dw_geo::{LatLng, Meters, Polyline};
@@ -34,6 +36,14 @@ const MAX_ROAD_POINTS: usize = 5_000;
 /// A speed limit above this is not one of a road.
 const MAX_LIMIT_KPH: f64 = 200.0;
 const KPH_PER_MPH: f64 = 1.609_344;
+/// The zoom of the map tiles the roadside files are cut into.
+const TILE_ZOOM: u32 = 7;
+/// A route across more tiles than this is read for its first ones.
+const MAX_TILES: usize = 64;
+/// How far apart the line is looked at, to find the tiles and the points near it.
+const TILE_STEP_M: f64 = 100.0;
+/// The side of the squares the line is marked in, in degrees: about 200 m.
+const CELL_DEG: f64 = 0.002;
 
 /// A speed camera beside the road.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -221,6 +231,121 @@ pub fn road_points_query(line: &Polyline) -> String {
         );
     }
     query
+}
+
+/// One file of the roadside data: a Web Mercator tile at the zoom the data is cut into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RoadTile {
+    /// The column, from the west.
+    pub x: u32,
+    /// The row, from the north.
+    pub y: u32,
+}
+
+impl RoadTile {
+    fn of(lat: f64, lng: f64) -> Self {
+        let n = f64::from(1_u32 << TILE_ZOOM);
+        let lat = lat.clamp(-85.0511, 85.0511).to_radians();
+        let x = (lng + 180.0) / 360.0 * n;
+        let y = (1.0 - lat.tan().asinh() / PI) / 2.0 * n;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to the tiles there are just before"
+        )]
+        let index = |value: f64| value.clamp(0.0, n - 1.0) as u32;
+        Self {
+            x: index(x),
+            y: index(y),
+        }
+    }
+}
+
+/// The line with a point at least every [`TILE_STEP_M`], or as it is when that is too many.
+fn stepped(line: &Polyline) -> Vec<LatLng> {
+    line.densified(Meters::new(TILE_STEP_M))
+        .map_or_else(|_| line.points().to_vec(), |dense| dense.points().to_vec())
+}
+
+/// The tiles of the roadside data a route runs through, in a steady order. A place within
+/// reach of the line in the next tile counts, so the tiles a little to each side are in.
+#[must_use]
+pub fn road_tiles(line: &Polyline) -> Vec<RoadTile> {
+    let margin = CELL_DEG / 2.0;
+    let mut tiles = BTreeSet::new();
+    for point in stepped(line) {
+        for (lat, lng) in [
+            (-margin, -margin),
+            (-margin, margin),
+            (margin, -margin),
+            (margin, margin),
+        ] {
+            tiles.insert(RoadTile::of(point.lat() + lat, point.lng() + lng));
+        }
+    }
+    tiles.into_iter().take(MAX_TILES).collect()
+}
+
+fn cell(lat: f64, lng: f64) -> (i32, i32) {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a latitude or longitude over the cell size is far inside an i32"
+    )]
+    let index = |degrees: f64| (degrees / CELL_DEG).floor() as i32;
+    (index(lat), index(lng))
+}
+
+/// Reads tiles of the roadside data and keeps what stands beside `line`. Each tile is text,
+/// a point a line: `kind,lat,lon,limit,country`. A line that is not a point is skipped.
+///
+/// # Errors
+/// [`RouteError::UnknownFormat`] for a tile that is not text, and the size errors of any file.
+pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoints, RouteError> {
+    // The line is long and the points are many, so a point is measured against the line
+    // only when it is in a square the line passes through or next to one.
+    let mut near = HashSet::new();
+    for point in stepped(line) {
+        let (lat, lng) = cell(point.lat(), point.lng());
+        for (north, east) in (-1..=1).flat_map(|north| (-1..=1).map(move |east| (north, east))) {
+            near.insert((lat + north, lng + east));
+        }
+    }
+    let mut found = RoadPoints::default();
+    for tile in tiles {
+        check_size(tile)?;
+        let text = std::str::from_utf8(tile).map_err(|_| RouteError::UnknownFormat)?;
+        for row in text.lines() {
+            let mut fields = row.split(',');
+            let kind = fields.next();
+            let number = |field: Option<&str>| field?.parse::<f64>().ok();
+            let (Some(lat), Some(lng)) = (number(fields.next()), number(fields.next())) else {
+                continue;
+            };
+            let Ok(position) = LatLng::new(lat, lng) else {
+                continue;
+            };
+            if !near.contains(&cell(lat, lng))
+                || line.project(position).lateral.get() > QUERY_REACH_M
+            {
+                continue;
+            }
+            match kind {
+                Some("c") if found.cameras.len() < MAX_ROAD_POINTS => {
+                    found.cameras.push(Camera {
+                        position,
+                        limit_kph: fields.next().and_then(limit_kph),
+                    });
+                    let country = fields.next().unwrap_or_default().to_ascii_uppercase();
+                    if is_country_code(&country) && !found.countries.contains(&country) {
+                        found.countries.push(country);
+                    }
+                }
+                Some("s") if found.signals.len() < MAX_ROAD_POINTS => found.signals.push(position),
+                _ => {}
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// Reads the answer to [`road_points_query`].
@@ -471,5 +596,55 @@ mod tests {
         assert!(positions.matches(',').count() <= 2 * MAX_QUERY_POINTS);
         assert!(query.contains("[highway=traffic_signals]"));
         assert_eq!(query.matches("is_in(").count(), 2);
+    }
+
+    /// Avenida Paulista, from the museum toward Consolação, in Sao Paulo.
+    fn avenue() -> Polyline {
+        Polyline::new(vec![
+            LatLng::new(-23.561_41, -46.655_88).unwrap(),
+            LatLng::new(-23.556_64, -46.662_30).unwrap(),
+        ])
+        .unwrap()
+    }
+
+    #[test]
+    fn a_route_names_the_tile_it_runs_through() {
+        // Zoom 7 around Sao Paulo, as the pipeline that writes the files works it out.
+        assert_eq!(road_tiles(&avenue()), vec![RoadTile { x: 47, y: 72 }]);
+        // A line across the meridian of Greenwich runs through the tiles on both sides.
+        let across = Polyline::new(vec![
+            LatLng::new(51.5, -0.05).unwrap(),
+            LatLng::new(51.5, 0.05).unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(
+            road_tiles(&across),
+            vec![RoadTile { x: 63, y: 42 }, RoadTile { x: 64, y: 42 }]
+        );
+    }
+
+    #[test]
+    fn only_what_stands_beside_the_route_is_kept_from_a_tile() {
+        let tile = b"c,-23.56000,-46.65778,50,br\n\
+            c,-23.56000,-46.60000,60,DE\n\
+            s,-23.55903,-46.65909,,\n\
+            s,-23.50000,-46.65909,,\n\
+            x,-23.56000,-46.65778,,\n\
+            not a point\n\
+            c,91,0,50,BR\n";
+        let found = road_points_in_tiles(&[tile.as_slice()], &avenue()).unwrap();
+        assert_eq!(found.cameras.len(), 1);
+        assert_eq!(found.cameras[0].limit_kph, Some(50));
+        // The camera far from the route says nothing of the countries the route is in.
+        assert_eq!(found.countries, vec!["BR".to_owned()]);
+        assert_eq!(found.signals.len(), 1);
+        assert!(matches!(
+            road_points_in_tiles(&[[0xff_u8, 0xfe].as_slice()], &avenue()),
+            Err(RouteError::UnknownFormat)
+        ));
+        assert_eq!(
+            road_points_in_tiles(&[], &avenue()).unwrap(),
+            RoadPoints::default()
+        );
     }
 }

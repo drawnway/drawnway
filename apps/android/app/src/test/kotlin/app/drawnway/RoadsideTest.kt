@@ -2,6 +2,7 @@ package app.drawnway
 
 import app.drawnway.core.Point
 import app.drawnway.core.RoadMarks
+import app.drawnway.core.RoadTile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -36,25 +37,39 @@ class RoadsideTest {
 
     private fun kept(id: String) = File(disk.root, "$id.json")
 
-    /** A core that reads an answer as one camera for each of its bytes. */
+    private val fetched = mutableListOf<RoadTile>()
+
+    /** What the published files hold for the one tile of the route. Null when they cannot be had. */
+    private var file: ByteArray? = null
+
+    /** A core that reads an answer, or a file, as one camera for each of its bytes. */
     private val roadside by lazy {
         Roadside(
             state,
             scope,
             StandardTestDispatcher(scope.testScheduler),
-            ask = { query ->
-                asked += query
-                answer
-            },
-            core =
-                RoadsideCore(
-                    query = { "query" },
-                    take = { bytes -> RoadMarks(cameras = bytes.map { Point(0.0, 0.0) }, signals = emptyList()) },
-                ),
+            RoadsideSources(
+                file = { tile ->
+                    fetched += tile
+                    file
+                },
+                ask = { query ->
+                    asked += query
+                    answer
+                },
+            ),
+            RoadsideCore(
+                tiles = { listOf(RoadTile(47u, 72u)) },
+                takeTiles = { files -> marks(files.sumOf { it.size }) },
+                query = { "query" },
+                take = { bytes -> marks(bytes.size) },
+            ),
             folder = disk.root,
             wallClock = { now },
         )
     }
+
+    private fun marks(cameras: Int) = RoadMarks(cameras = List(cameras) { Point(0.0, 0.0) }, signals = emptyList())
 
     private fun refreshed(): RoadMarks? {
         roadside.refresh()
@@ -118,5 +133,35 @@ class RoadsideTest {
             scope.advanceUntilIdle()
 
             assertNull(state.value.roadMarks)
+        }
+
+    @Test
+    fun thePublishedFilesAreReadFirstAndNoMapServiceIsToldOfTheRoute() =
+        scope.runTest {
+            file = "four".toByteArray()
+            assertEquals(4, refreshed()?.cameras?.size)
+            assertTrue(asked.isEmpty())
+
+            // Kept on the device: the next route through there fetches nothing.
+            file = null
+            assertEquals(4, refreshed()?.cameras?.size)
+            assertEquals(1, fetched.size)
+        }
+
+    @Test
+    fun anOldFileIsFetchedAgainAndStaysInUseWhenItCannotBe() =
+        scope.runTest {
+            val kept = File(File(disk.root, "tiles"), "47-72.csv")
+            kept.parentFile?.mkdirs()
+            kept.writeText("old")
+            kept.setLastModified(now - 8 * DAY_MS)
+
+            assertEquals(3, refreshed()?.cameras?.size)
+            assertEquals(1, fetched.size)
+            assertTrue(asked.isEmpty())
+
+            file = "newer".toByteArray()
+            assertEquals(5, refreshed()?.cameras?.size)
+            assertEquals("newer", kept.readText())
         }
 }

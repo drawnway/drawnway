@@ -182,9 +182,22 @@ internal class DriveSession(
             _state,
             scope,
             dispatchers.io,
-            ask = { query -> roadService.beside(query).bytes },
+            RoadsideSources(
+                file = { tile -> roadService.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
+                ask = { query -> roadService.beside(query).bytes },
+            ),
             core =
                 RoadsideCore(
+                    tiles = { withContext(dispatchers.core) { core?.roadTiles().orEmpty() } },
+                    takeTiles = { files ->
+                        withContext(dispatchers.core) {
+                            try {
+                                core?.setRoadTiles(files, clock())
+                            } catch (_: CoreException) {
+                                null
+                            }
+                        }
+                    },
                     query = { withContext(dispatchers.core) { core?.roadPointsQuery() } },
                     take = { answer ->
                         withContext(dispatchers.core) {

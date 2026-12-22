@@ -24,4 +24,7 @@ pub use model::{
     Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable, SpeedLimit,
     SpeedLimitSource, StreetName,
 };
-pub use provider::{Camera, FoundPlace, RoadPoints, found_places, road_points, road_points_query};
+pub use provider::{
+    Camera, FoundPlace, RoadPoints, RoadTile, found_places, road_points, road_points_in_tiles,
+    road_points_query, road_tiles,
+};

@@ -18,7 +18,8 @@ use dw_geo::{
 use dw_nav::RouteKind;
 use dw_route::{
     DrawnFile, RoadPoints, Route, RouteError, SegmentTable, file_extension,
-    found_places as read_found_places, infer_maneuvers, road_points, road_points_query,
+    found_places as read_found_places, infer_maneuvers, road_points, road_points_in_tiles,
+    road_points_query, road_tiles,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -331,6 +332,13 @@ pub struct CameraAhead {
     pub distance_m: Option<f64>,
     /// The speed it enforces, in km/h, when the map says it.
     pub limit_kph: Option<u16>,
+}
+
+/// One file of the roadside data, by its column and row among the map tiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RoadTile {
+    pub x: u32,
+    pub y: u32,
 }
 
 /// What the map draws beside the loaded route.
@@ -719,26 +727,44 @@ impl Core {
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the answer is not one of the map service.
     pub fn set_road_points(&self, answer: &[u8], now_ms: u64) -> Result<RoadMarks, CoreError> {
-        let points = Arc::new(road_points(answer)?);
-        let point = |position: LatLng| Point {
-            lat: position.lat(),
-            lng: position.lng(),
+        Ok(self.take_road_points(road_points(answer)?, now_ms))
+    }
+
+    /// The files of the roadside data the loaded route runs through. Empty with no route.
+    #[must_use]
+    pub fn road_tiles(&self) -> Vec<RoadTile> {
+        let state = self.lock();
+        state.route.as_ref().map_or_else(Vec::new, |route| {
+            road_tiles(route.line())
+                .into_iter()
+                .map(|tile| RoadTile {
+                    x: tile.x,
+                    y: tile.y,
+                })
+                .collect()
+        })
+    }
+
+    /// Takes the files [`Self::road_tiles`] named, as many of them as could be had, and keeps
+    /// what stands beside the loaded route. Answers with what the map draws, which is
+    /// nothing with no route loaded.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when a file is not one of the roadside data.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the binding hands a list over by value"
+    )]
+    pub fn set_road_tiles(&self, files: Vec<Vec<u8>>, now_ms: u64) -> Result<RoadMarks, CoreError> {
+        let Some(route) = self.lock().route.clone() else {
+            return Ok(RoadMarks {
+                cameras: Vec::new(),
+                signals: Vec::new(),
+            });
         };
-        let marks = RoadMarks {
-            cameras: shown_cameras(&points)
-                .iter()
-                .map(|camera| point(camera.position))
-                .collect(),
-            signals: points.signals.iter().copied().map(point).collect(),
-        };
-        let mut state = self.lock();
-        state.beside = Some(Arc::clone(&points));
-        step(
-            &mut state.model,
-            Input::SetRoadPoints(points),
-            Timestamp::new(now_ms),
-        );
-        Ok(marks)
+        let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+        let points = road_points_in_tiles(&files, route.line())?;
+        Ok(self.take_road_points(points, now_ms))
     }
 
     /// Whether the driver is told of speed cameras.
@@ -1007,6 +1033,32 @@ impl From<Effect> for CoreEffect {
             },
             Effect::Cancel(id) => Self::StopSpeaking { id: id.get() },
         }
+    }
+}
+
+impl Core {
+    /// Keeps what stands beside the loaded route and answers with what the map draws.
+    fn take_road_points(&self, points: RoadPoints, now_ms: u64) -> RoadMarks {
+        let points = Arc::new(points);
+        let point = |position: LatLng| Point {
+            lat: position.lat(),
+            lng: position.lng(),
+        };
+        let marks = RoadMarks {
+            cameras: shown_cameras(&points)
+                .iter()
+                .map(|camera| point(camera.position))
+                .collect(),
+            signals: points.signals.iter().copied().map(point).collect(),
+        };
+        let mut state = self.lock();
+        state.beside = Some(Arc::clone(&points));
+        step(
+            &mut state.model,
+            Input::SetRoadPoints(points),
+            Timestamp::new(now_ms),
+        );
+        marks
     }
 }
 

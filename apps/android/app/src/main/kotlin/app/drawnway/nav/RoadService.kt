@@ -35,6 +35,7 @@ private const val LONGEST_REST_DOUBLINGS = 6
 private const val MAX_ANSWER_BYTES = 4L * 1024 * 1024
 private const val PLACES_ASKED = 8
 private const val HTTP_FORBIDDEN = 403
+private const val HTTP_NOT_FOUND = 404
 private const val HTTP_TOO_MANY = 429
 
 /** The languages the place search answers in. Any other gets the names as they are written locally. */
@@ -93,6 +94,7 @@ internal class RoadService(
     private val search = Lane()
     private val routing = Lane()
     private val points = pointsUrls.map { Lane(BESIDE_TIMEOUT_S, it) }
+    private val files = Lane(emptyWhenMissing = true)
 
     suspend fun places(
         text: String,
@@ -150,13 +152,20 @@ internal class RoadService(
         return RoadAnswer(problem = RoadProblem.Unreachable)
     }
 
+    /**
+     * Fetches a file of data published for the app. A file that does not exist is an answer
+     * too, an empty one: the data has nothing for that part of the map.
+     */
+    suspend fun file(url: String): RoadAnswer = ask(files, Request.Builder().url(url), between = 0)
+
     private suspend fun ask(
         lane: Lane,
         request: Request.Builder,
+        between: Long = BETWEEN_REQUESTS_MS,
     ): RoadAnswer =
         lane.gate.withLock {
             if (clock() < lane.refusedUntil) return@withLock RoadAnswer(problem = RoadProblem.Refused)
-            val wait = lane.lastAt + BETWEEN_REQUESTS_MS - clock()
+            val wait = lane.lastAt + between - clock()
             if (wait > 0) delay(wait)
             lane.lastAt = clock()
             try {
@@ -175,6 +184,10 @@ internal class RoadService(
                 response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
                     lane.refusedUntil = clock() + REFUSED_FOR_MS
                     RoadAnswer(problem = RoadProblem.Refused)
+                }
+
+                response.code == HTTP_NOT_FOUND && lane.emptyWhenMissing -> {
+                    RoadAnswer(ByteArray(0))
                 }
 
                 !response.isSuccessful -> {
@@ -198,6 +211,8 @@ internal class RoadService(
 private class Lane(
     val timeoutS: Long = TIMEOUT_S,
     val url: String = "",
+    /** A file that is not there is an empty one, and not a failure. */
+    val emptyWhenMissing: Boolean = false,
 ) {
     val gate = Mutex()
     var lastAt = 0L

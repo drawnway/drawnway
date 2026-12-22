@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
 use dw_app::{
-    DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event, Input, Model, Settings,
-    step,
+    DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
+    Input, Model, Settings, step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
@@ -561,6 +561,7 @@ impl Core {
             units: CoreUnits::Metric,
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
             speed_limit_kph: None,
+            break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -711,6 +712,12 @@ impl Core {
     /// How far over that speed the driver may be before the warning, in whole km/h.
     pub fn set_speed_tolerance(&self, kph: u8, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::SetSpeedTolerance(kph), now_ms)
+    }
+
+    /// After how many minutes at the wheel with no stop a break is suggested. Absent turns the
+    /// suggestion off.
+    pub fn set_break_reminder(&self, minutes: Option<u16>, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetBreakReminder(minutes), now_ms)
     }
 
     pub fn set_talk(&self, talk: Talk, now_ms: u64) -> Update {

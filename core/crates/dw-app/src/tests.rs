@@ -60,6 +60,7 @@ fn model(locale: Locale) -> Model {
         units: Units::Metric,
         speed_limit_kph: None,
         speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
+        break_after_min: None,
     })
     .unwrap()
 }
@@ -1013,4 +1014,50 @@ fn a_driver_found_on_the_very_place_arrives_at_once() {
     drive.send(Input::Location(fix), 1_000);
     assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
     assert!(drive.model.summary().is_some());
+}
+
+#[test]
+fn after_a_long_time_at_the_wheel_a_break_is_suggested_and_again_as_long_after() {
+    const HOUR_MS: u64 = 3_600_000;
+    let breaks = |drive: &Drive| {
+        drive
+            .spoken
+            .iter()
+            .filter(|said| said.contains("break"))
+            .count()
+    };
+    // A long straight road, driven a short stretch at a time with long gaps of the clock.
+    let road = line(&[(0.0, 200_000.0)]);
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetBreakReminder(Some(60)), 0);
+    drive.send(
+        Input::StartTrip {
+            route: Arc::new(Route::new(road.clone(), Vec::new(), SegmentTable::default()).unwrap()),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    drive.along(&road, 0.0, 300.0, 0);
+    assert_eq!(breaks(&drive), 0);
+    drive.along(&road, 400.0, 500.0, HOUR_MS);
+    assert_eq!(breaks(&drive), 1, "{:?}", drive.spoken);
+    // Not again a moment later, and again an hour after it was said.
+    drive.along(&road, 600.0, 700.0, HOUR_MS + 600_000);
+    assert_eq!(breaks(&drive), 1);
+    drive.along(&road, 800.0, 900.0, 2 * HOUR_MS + 60_000);
+    assert_eq!(breaks(&drive), 2);
+
+    // A pause of ten minutes is a break: the hour starts over when the trip is taken up.
+    drive.send(Input::PauseTrip, 2 * HOUR_MS + 3_000_000);
+    drive.send(Input::ResumeTrip, 2 * HOUR_MS + 3_000_000 + 600_000);
+    drive.along(&road, 1_000.0, 1_100.0, 3 * HOUR_MS + 120_000);
+    assert_eq!(breaks(&drive), 2, "{:?}", drive.spoken);
+
+    // Turned off, nothing is said however long the drive.
+    drive.send(Input::SetBreakReminder(None), 3 * HOUR_MS + 200_000);
+    drive.along(&road, 1_200.0, 1_300.0, 9 * HOUR_MS);
+    assert_eq!(breaks(&drive), 2);
+    // A time out of range is brought into it.
+    drive.send(Input::SetBreakReminder(Some(1)), 9 * HOUR_MS + 200_000);
+    assert_eq!(drive.model.settings().break_after_min, Some(30));
 }

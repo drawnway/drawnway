@@ -73,6 +73,8 @@ data class UiState(
     val route: LoadedRoute? = null,
     val problem: Problem? = null,
     val voiceMissing: Boolean = false,
+    /** The speech engine is fetching the voice of the language chosen. */
+    val voiceDownloading: Boolean = false,
     /** The routes kept in the app, newest first. */
     val saved: List<SavedRoute> = emptyList(),
     val preferences: Preferences = Preferences(),

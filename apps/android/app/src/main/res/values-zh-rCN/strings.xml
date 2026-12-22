@@ -177,4 +177,5 @@
     <string name="search_routes">搜索路线</string>
     <string name="search_none">没有这个名称的路线。</string>
     <string name="speed_unknown">速度未知</string>
+    <string name="voice_downloading">正在下载语音…</string>
 </resources>

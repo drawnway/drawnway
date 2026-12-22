@@ -181,4 +181,5 @@
     <string name="search_routes">Buscar rutas</string>
     <string name="search_none">Ninguna ruta con ese nombre.</string>
     <string name="speed_unknown">Velocidad desconocida</string>
+    <string name="voice_downloading">Descargando la voz…</string>
 </resources>

@@ -20,6 +20,7 @@ import app.drawnway.core.Update
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
+import app.drawnway.nav.VoiceFetch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -150,8 +151,12 @@ internal class DriveSession(
     @Volatile
     private var coreReady = false
 
+    private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
+
     init {
         val tag = voice.spoken
+        // Before the first trip, so the first prompt finds its voice.
+        voiceFetch.fetch(coreLanguage(tag).spokenTag())
         scope.launch(dispatchers.core) {
             core = createCore(tag) { _state.update { it.copy(problem = Problem.Other) } }
             coreReady = core != null
@@ -368,6 +373,7 @@ internal class DriveSession(
             onCore { setUnits(units, at) }
         }
         if (!voice.speak(tag)) return
+        voiceFetch.fetch(coreLanguage(tag).spokenTag())
         val now = clock()
         onCore { setLanguage(coreLanguage(tag), now) }
     }
@@ -511,3 +517,12 @@ private fun Location.toCoreFix() =
         bearingDeg = if (hasBearing()) bearing.toDouble() else null,
         timeMs = (elapsedRealtimeNanos / NANOS_PER_MILLI).toULong(),
     )
+
+/** The tag the core speaks a language with, which is the voice the engine is asked for. */
+internal fun Language.spokenTag(): String =
+    when (this) {
+        Language.ENGLISH -> "en"
+        Language.PORTUGUESE_BRAZIL -> "pt-BR"
+        Language.SPANISH -> "es"
+        Language.CHINESE_SIMPLIFIED -> "zh-CN"
+    }

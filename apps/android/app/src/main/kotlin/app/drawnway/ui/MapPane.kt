@@ -157,7 +157,9 @@ fun MapPane(
         map?.uiSettings?.setAllGesturesEnabled(!following)
     }
 
-    FollowCamera(map, drive, focusPadding, saving, follow)
+    // North at the top is a view from straight above: on a tilted map the road is drawn flatter
+    // than its heading, and a vehicle turned to the heading would point off the road.
+    FollowCamera(map, drive, focusPadding, saving || follow.northUp, follow)
 
     Box(modifier.onSizeChanged { heightPx = it.height }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())

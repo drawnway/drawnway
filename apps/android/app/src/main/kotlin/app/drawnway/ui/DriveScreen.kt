@@ -136,15 +136,17 @@ private fun Content(
                 saving = saving,
                 follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels),
             )
-            if (state.phase == Phase.Driving) {
-                if (!state.paused) {
-                    DriveBanner(
-                        drive,
-                        panel.trip.repeat,
-                        Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
-                    )
-                }
-            } else {
+            val driving = state.phase == Phase.Driving
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
+            ) {
+                if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat)
+                // Beside the menu button outside a trip, under the banner during one.
+                if (state.voiceDownloading) VoiceDownloadNote(Modifier.padding(horizontal = if (driving) 0.dp else 60.dp))
+            }
+            if (!driving) {
                 // While driving the banner owns the top edge, and the menu is not for a moving car.
                 MenuButton(onOpenMenu, Modifier.align(Alignment.TopStart).windowInsetsPadding(topInsets).padding(12.dp))
             }

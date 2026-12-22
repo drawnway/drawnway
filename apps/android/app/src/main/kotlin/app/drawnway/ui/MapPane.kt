@@ -165,7 +165,7 @@ fun MapPane(
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
-    FollowCamera(map, drive, focusPadding, saving || follow.northUp, follow)
+    FollowCamera(map.takeIf { style != null }, drive, focusPadding, saving || follow.northUp, follow)
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -287,7 +287,11 @@ data class FollowChoice(
     val buildings: Boolean = false,
 )
 
-/** Moves the camera with each position, without recomposing anything. */
+/**
+ * Moves the camera with each position, without recomposing anything. It waits for a [map] with
+ * its style loaded: a move asked of a map still loading is dropped, and with no new position
+ * after it, as on the way back from the small window with no signal, nothing would ask again.
+ */
 @Composable
 private fun FollowCamera(
     map: MapLibreMap?,

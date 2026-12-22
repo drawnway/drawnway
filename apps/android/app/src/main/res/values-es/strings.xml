@@ -236,7 +236,7 @@
     <string name="place_right">A la derecha</string>
     <string name="place_behind">Atrás</string>
     <string name="place_left">A la izquierda</string>
-    <string name="route_side">La ruta está: %1$s</string>
+    <string name="route_side">Ruta: %1$s</string>
     <string name="back_to_route">de vuelta a la ruta</string>
     <string name="place_copy">Copiar</string>
     <string name="place_forget">Quitar de los lugares guardados</string>

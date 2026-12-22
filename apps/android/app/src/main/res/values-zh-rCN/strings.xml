@@ -232,7 +232,7 @@
     <string name="place_right">右侧</string>
     <string name="place_behind">后方</string>
     <string name="place_left">左侧</string>
-    <string name="route_side">路线位置：%1$s</string>
+    <string name="route_side">路线：%1$s</string>
     <string name="back_to_route">返回路线</string>
     <string name="place_copy">复制</string>
     <string name="place_forget">从已保存的地点中移除</string>

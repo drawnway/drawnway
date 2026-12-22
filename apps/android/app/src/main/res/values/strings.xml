@@ -237,7 +237,7 @@
     <string name="place_right">To the right</string>
     <string name="place_behind">Behind</string>
     <string name="place_left">To the left</string>
-    <string name="route_side">The route is: %1$s</string>
+    <string name="route_side">Route: %1$s</string>
     <string name="back_to_route">back to the route</string>
     <string name="place_copy">Copy</string>
     <string name="place_forget">Remove from saved places</string>

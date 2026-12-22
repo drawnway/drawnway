@@ -132,7 +132,7 @@ private fun bannerText(
             sign == Sign.ARRIVE -> stringResource(R.string.then_arrive)
             else -> street
         }
-    return BannerText(distanceText, where, listOfNotNull(stringResource(signLabel(sign)), distanceText, where).joinToString(", "))
+    return BannerText(distanceText, where, listOfNotNull(stringResource(signLabel(sign)), distanceText, where).distinct().joinToString(", "))
 }
 
 /** What the sign means, for a screen reader: the drawing alone says nothing to it. */

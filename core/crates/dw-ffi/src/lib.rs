@@ -432,7 +432,7 @@ pub fn is_night(lat: f64, lng: f64, unix_ms: i64) -> bool {
 
 /// Why a text is not a place, so the screen can say what to change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, uniffi::Error)]
-pub enum PlaceProblem {
+pub enum PlaceReadError {
     #[error("no text to read")]
     Empty,
     /// Too long, or not coordinates at all: an address, a name, numbers that do not pair up.
@@ -448,7 +448,7 @@ pub enum PlaceProblem {
     NeedsPlaceNearby,
 }
 
-impl From<PlaceError> for PlaceProblem {
+impl From<PlaceError> for PlaceReadError {
     fn from(error: PlaceError) -> Self {
         match error {
             PlaceError::Empty => Self::Empty,
@@ -465,34 +465,14 @@ impl From<PlaceError> for PlaceProblem {
 /// is where the driver is, for a short plus code.
 ///
 /// # Errors
-/// A [`PlaceProblem`] when the text is not one place. Nothing is guessed.
+/// A [`PlaceReadError`] when the text is not one place. Nothing is guessed.
 #[uniffi::export]
-pub fn read_place(text: &str, near: Option<Point>) -> Result<Point, PlaceProblem> {
+pub fn read_place(text: &str, near: Option<Point>) -> Result<Point, PlaceReadError> {
     let near = near.and_then(|point| LatLng::new(point.lat, point.lng).ok());
     let place = parse_place(text, near)?;
     Ok(Point {
         lat: place.lat(),
         lng: place.lng(),
-    })
-}
-
-/// How far a place is and which way, in a straight line.
-#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
-pub struct WayTo {
-    pub meters: f64,
-    /// Clockwise from north, 0 to 360.
-    pub bearing_deg: f64,
-}
-
-/// The straight line from one place to another, or `None` when either is not on Earth.
-#[must_use]
-#[uniffi::export]
-pub fn way_to(from: Point, to: Point) -> Option<WayTo> {
-    let from = LatLng::new(from.lat, from.lng).ok()?;
-    let to = LatLng::new(to.lat, to.lng).ok()?;
-    Some(WayTo {
-        meters: from.distance_to(to).get(),
-        bearing_deg: from.bearing_to(to).degrees(),
     })
 }
 
@@ -847,36 +827,18 @@ mod tests {
         assert!((found.lat + 17.7134).abs() < 1e-6 && (found.lng - 178.065).abs() < 1e-6);
         assert_eq!(
             read_place("Main Street 12", None),
-            Err(PlaceProblem::NotCoordinates)
+            Err(PlaceReadError::NotCoordinates)
         );
-        assert_eq!(read_place("1,2,3,4", None), Err(PlaceProblem::Ambiguous));
+        assert_eq!(read_place("1,2,3,4", None), Err(PlaceReadError::Ambiguous));
         assert_eq!(
             read_place("9G8F+6X", None),
-            Err(PlaceProblem::NeedsPlaceNearby)
+            Err(PlaceReadError::NeedsPlaceNearby)
         );
         let near = Point {
             lat: 47.4,
             lng: 8.6,
         };
         assert!(read_place("9G8F+6X", Some(near)).is_ok());
-    }
-
-    #[test]
-    fn the_way_to_a_place_is_a_distance_and_a_direction() {
-        let here = Point { lat: 0.0, lng: 0.0 };
-        let way = way_to(here, Point { lat: 0.0, lng: 1.0 }).unwrap();
-        assert!((way.meters - 111_195.0).abs() < 100.0, "{way:?}");
-        assert!((way.bearing_deg - 90.0).abs() < 0.01, "{way:?}");
-        assert_eq!(
-            way_to(
-                here,
-                Point {
-                    lat: 95.0,
-                    lng: 0.0
-                }
-            ),
-            None
-        );
     }
 
     #[test]

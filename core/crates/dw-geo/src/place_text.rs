@@ -35,8 +35,9 @@ pub enum PlaceError {
 ///
 /// Read: decimal degrees with a dot or a comma (`-23.5613, -46.6565`), degrees and minutes,
 /// degrees, minutes and seconds, each with signs or with the letters of north, south, east and
-/// west, a `geo:` address, and plus codes. Latitude comes first unless the letters say
-/// otherwise. `near` is where a short plus code is taken to be.
+/// west, a `geo:` address, a link from a map site that has the place written in it, and plus
+/// codes. Latitude comes first unless the letters say otherwise. `near` is where a short plus
+/// code is taken to be.
 ///
 /// # Errors
 /// A [`PlaceError`] that says why the text is not one place.
@@ -53,10 +54,60 @@ pub fn parse_place(text: &str, near: Option<LatLng>) -> Result<LatLng, PlaceErro
     {
         return geo_address(text.get(GEO_SCHEME.len()..).unwrap_or_default());
     }
+    if let Some(at) = text.find("https://").or_else(|| text.find("http://")) {
+        let link = text.get(at..).unwrap_or_default();
+        return linked(link.split_whitespace().next().unwrap_or_default());
+    }
     if plus_code::looks_like(text) {
         return plus_code::decode(text, near);
     }
     written(text)
+}
+
+/// The names map sites give the place in the query of a link.
+const PLACE_KEYS: [&str; 6] = ["q", "query", "ll", "destination", "daddr", "center"];
+
+/// A link shared by a map app or site, when the place is written in it. Nothing is fetched,
+/// so a shortened link, which only its site can open, is refused.
+fn linked(link: &str) -> Result<LatLng, PlaceError> {
+    let (rest, fragment) = link.split_once('#').unwrap_or((link, ""));
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let value = |key: &str| {
+        query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value)
+    };
+    let named = PLACE_KEYS
+        .iter()
+        .filter_map(|key| value(key))
+        .find_map(|value| written(&unescaped(value)).ok());
+    // OpenStreetMap: a marker in the query, or the middle of the map after `#map=zoom/`.
+    let marker = value("mlat").zip(value("mlon"));
+    let middle = fragment.strip_prefix("map=").and_then(|map| {
+        let mut parts = map.split('/').skip(1);
+        parts.next().zip(parts.next())
+    });
+    // Google Maps: `/@lat,lng,zoom` in the path.
+    let at = path.split_once("/@").and_then(|(_, at)| {
+        let mut parts = at.split(['/', ',']);
+        parts.next().zip(parts.next())
+    });
+    let plain = marker.or(middle).or(at).map(|(lat, lng)| {
+        let degrees = |text: &str| text.parse::<f64>().map_err(|_| PlaceError::NotCoordinates);
+        LatLng::new(degrees(lat)?, degrees(lng)?).map_err(|_| PlaceError::OutOfRange)
+    });
+    named.map_or_else(|| plain.unwrap_or(Err(PlaceError::NotCoordinates)), Ok)
+}
+
+/// A value from a link with its comma and its spaces written out.
+fn unescaped(value: &str) -> String {
+    value
+        .replace("%2C", ",")
+        .replace("%2c", ",")
+        .replace("%20", " ")
+        .replace('+', " ")
 }
 
 /// `geo:lat,lng`, with an optional height, parameters and query. Map apps also write
@@ -80,12 +131,7 @@ fn geo_address(rest: &str) -> Result<LatLng, PlaceError> {
         .find_map(|pair| pair.strip_prefix("q="))
         .map(|value| value.split('(').next().unwrap_or_default());
     match asked {
-        Some(value) if nowhere && !value.is_empty() => written(
-            &value
-                .replace("%2C", ",")
-                .replace("%2c", ",")
-                .replace('+', " "),
-        ),
+        Some(value) if nowhere && !value.is_empty() => written(&unescaped(value)),
         _ => LatLng::new(lat, lng).map_err(|_| PlaceError::OutOfRange),
     }
 }
@@ -441,6 +487,39 @@ mod tests {
     }
 
     #[test]
+    fn a_link_from_a_map_site_is_read_when_the_place_is_written_in_it() {
+        for text in [
+            "https://maps.google.com/?q=-17.7134,178.065",
+            "https://maps.google.com/?q=-17.7134%2C178.065&z=15",
+            "https://www.google.com/maps/@-17.7134,178.065,15z",
+            "https://www.google.com/maps/dir/?api=1&destination=-17.7134,178.065",
+            "https://www.openstreetmap.org/?mlat=-17.7134&mlon=178.065#map=15/-17.5/178.2",
+            "https://www.openstreetmap.org/#map=15/-17.7134/178.065",
+            "http://maps.apple.com/?ll=-17.7134,178.065",
+            "Lookout\nhttps://maps.google.com/?q=-17.7134,178.065 see you there",
+        ] {
+            close(text, -17.7134, 178.065);
+        }
+        for text in [
+            "https://maps.app.goo.gl/AbCdEf123",
+            "https://example.com/?q=pizza",
+            "https://example.com/23.5,46.1",
+            "https://www.openstreetmap.org/#map=15/north/178",
+            "https://",
+        ] {
+            assert_eq!(
+                parse_place(text, None),
+                Err(PlaceError::NotCoordinates),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_place("https://www.openstreetmap.org/?mlat=95&mlon=178", None),
+            Err(PlaceError::OutOfRange)
+        );
+    }
+
+    #[test]
     fn a_plus_code_is_read_and_a_short_one_needs_a_place_nearby() {
         close("8FVC9G8F+6X", 47.365_562_5, 8.524_937_5);
         let near = LatLng::new(47.4, 8.6).unwrap();
@@ -494,7 +573,7 @@ mod tests {
         // Every pair of the characters that matter, in every order, with and without digits.
         let pieces = [
             "1", "9", ".", ",", "-", "+", " ", "N", "W", "°", "'", "\"", "geo:", "?q=", "0", "X",
-            "é", "度",
+            "é", "度", "https://", "/@", "#map=", "&mlat=", "/",
         ];
         for a in pieces {
             for b in pieces {

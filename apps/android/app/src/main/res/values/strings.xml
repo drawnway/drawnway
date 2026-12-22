@@ -224,7 +224,7 @@
     <string name="place_hint">Coordinates, plus code or map link</string>
     <string name="place_example">For example: -17.7134, 178.065</string>
     <string name="place_show">Show on the map</string>
-    <string name="place_error_not">This is not coordinates. Type the latitude, then the longitude.</string>
+    <string name="place_error_not">This is not a coordinate pair. Type the latitude, then the longitude.</string>
     <string name="place_error_ambiguous">This can be read as two places. Use a dot for decimals and a comma between the two numbers.</string>
     <string name="place_error_range">These coordinates are not on Earth. Latitude goes up to 90 and longitude up to 180.</string>
     <string name="place_error_short_code">This is a short plus code. Use the full one, with eight characters before the plus sign.</string>

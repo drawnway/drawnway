@@ -67,9 +67,8 @@ pub fn parse_place(text: &str, near: Option<LatLng>, west_o: bool) -> Result<Lat
         let asked = asked_place(text.get(NAVIGATION_SCHEME.len()..).unwrap_or_default());
         return written(&unescaped(asked.ok_or(PlaceError::NotCoordinates)?), false);
     }
-    if let Some(at) = text.find("https://").or_else(|| text.find("http://")) {
-        let link = text.get(at..).unwrap_or_default();
-        return linked(link.split_whitespace().next().unwrap_or_default());
+    if text.contains("https://") || text.contains("http://") {
+        return linked_in(text);
     }
     if plus_code::looks_like(text) {
         return plus_code::decode(text, near);
@@ -94,6 +93,28 @@ const DESTINATION_KEYS: usize = 2;
 
 /// A link shared by a map app or site, when the place is written in it. Nothing is fetched,
 /// so a shortened link, which only its site can open, is refused.
+/// The place the links of a message name. A link that names none, as one to some other page
+/// in the name of a place, is passed over. Two links to two places are no answer, and neither
+/// is a link that names a place badly: nothing says which of them the sender meant.
+fn linked_in(text: &str) -> Result<LatLng, PlaceError> {
+    let links = text.split_whitespace().filter_map(|word| {
+        let at = word.find("https://").or_else(|| word.find("http://"))?;
+        word.get(at..)
+    });
+    let mut found: Option<LatLng> = None;
+    for link in links {
+        match linked(link) {
+            Ok(place) if found.is_some_and(|other| other != place) => {
+                return Err(PlaceError::Ambiguous);
+            }
+            Ok(place) => found = Some(place),
+            Err(PlaceError::NotCoordinates) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    found.ok_or(PlaceError::NotCoordinates)
+}
+
 fn linked(link: &str) -> Result<LatLng, PlaceError> {
     let (rest, fragment) = link.split_once('#').unwrap_or((link, ""));
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
@@ -201,27 +222,21 @@ fn geo_address(rest: &str) -> Result<LatLng, PlaceError> {
     }
 }
 
-/// How the commas that stand between two digits are read.
-#[derive(Clone, Copy)]
-enum Commas {
-    /// Each one parts two numbers: `23,46`.
-    Part,
-    /// Each one is a decimal mark: `23,5 46,7`.
-    Decimal,
-    /// Of three, the middle one parts the numbers: `23,5,46,7`.
-    DecimalAroundOne,
-}
+/// A text with more commas between digits than this is not a pair of coordinates however
+/// they are read: degrees, minutes and seconds with decimals, twice, have seven.
+const MAX_TIGHT_COMMAS: usize = 7;
 
 /// Coordinates written out. A comma between digits can be a decimal mark or part two numbers,
-/// so each reading is tried, and the text is a place only when exactly one of them is.
+/// each one by itself, so every reading is tried, and the text is a place only when all the
+/// readings that give a place give the same one.
 fn written(text: &str, west_o: bool) -> Result<LatLng, PlaceError> {
     let chars: Vec<char> = text.chars().collect();
     let tight = tight_commas(&chars);
-    let readings: &[Commas] = match tight.len() {
-        0 => &[Commas::Part],
-        3 => &[Commas::Part, Commas::Decimal, Commas::DecimalAroundOne],
-        _ => &[Commas::Part, Commas::Decimal],
-    };
+    if tight.len() > MAX_TIGHT_COMMAS {
+        return Err(PlaceError::NotCoordinates);
+    }
+    // One bit for each comma: set, it is a decimal mark.
+    let readings = 0..1_u32 << tight.len();
     let mut found: Option<LatLng> = None;
     let mut out_of_range = false;
     // The letter O is read as each side it can stand for, like the commas: a text that is
@@ -231,7 +246,7 @@ fn written(text: &str, west_o: bool) -> Result<LatLng, PlaceError> {
     } else {
         &[Side::West, Side::East]
     };
-    for &reading in readings {
+    for reading in readings {
         let chars = with_commas(&chars, &tight, reading);
         for &side_of_o in sides_of_o {
             match read(&chars, side_of_o) {
@@ -262,15 +277,12 @@ fn tight_commas(chars: &[char]) -> Vec<usize> {
         .collect()
 }
 
-/// The text with each comma between digits written as what a reading takes it for.
-fn with_commas(chars: &[char], tight: &[usize], reading: Commas) -> Vec<char> {
+/// The text with each comma between digits written as what a reading takes it for: a decimal
+/// mark where its bit is set, and a gap between two numbers where it is not.
+fn with_commas(chars: &[char], tight: &[usize], reading: u32) -> Vec<char> {
     let mut chars = chars.to_vec();
     for (nth, &at) in tight.iter().enumerate() {
-        let decimal = match reading {
-            Commas::Part => false,
-            Commas::Decimal => true,
-            Commas::DecimalAroundOne => nth != 1,
-        };
+        let decimal = reading >> nth & 1 == 1;
         if let Some(c) = chars.get_mut(at) {
             *c = if decimal { '.' } else { ' ' };
         }
@@ -706,6 +718,71 @@ mod tests {
         assert_eq!(
             parse_place("google.navigation:q=98.0,2.0", None, false),
             Err(PlaceError::OutOfRange)
+        );
+    }
+
+    #[test]
+    fn a_message_with_links_to_two_places_names_neither() {
+        let one = "https://maps.google.com/?q=1,2";
+        let other = "https://maps.google.com/?q=3,4";
+        assert_eq!(
+            parse_place(&format!("{one} {other}"), None, false),
+            Err(PlaceError::Ambiguous)
+        );
+        // The same place twice is one place, and a link to some other page names none.
+        let place = LatLng::new(1.0, 2.0).unwrap();
+        assert_eq!(
+            parse_place(&format!("{one}\n{one}"), None, false),
+            Ok(place)
+        );
+        assert_eq!(
+            parse_place(
+                &format!("See https://example.org/about then {one}"),
+                None,
+                false
+            ),
+            Ok(place)
+        );
+        // A link that names a place badly is not passed over for the next one.
+        assert_eq!(
+            parse_place(
+                &format!("{one} https://maps.google.com/?q=98,2"),
+                None,
+                false
+            ),
+            Err(PlaceError::OutOfRange)
+        );
+        assert_eq!(
+            parse_place("https://example.org/a https://example.org/b", None, false),
+            Err(PlaceError::NotCoordinates)
+        );
+    }
+
+    #[test]
+    fn commas_that_can_be_read_two_ways_each_are_tried_every_way() {
+        // Degrees, minutes and seconds, or degrees and decimal minutes: two places.
+        assert_eq!(
+            parse_place("1,2,3,4,5,6", None, false),
+            Err(PlaceError::Ambiguous)
+        );
+        assert_eq!(
+            parse_place("1 2,3 4 5,6", None, false),
+            Err(PlaceError::Ambiguous)
+        );
+        // With marks there is one reading left.
+        assert_eq!(
+            parse_place("1°2,3' 4°5,6'", None, false),
+            parse_place("1°2.3' 4°5.6'", None, false)
+        );
+        // More commas than any pair of coordinates has is not one, whatever the reading.
+        assert_eq!(
+            parse_place("1,2,3,4,5,6,7,8,9", None, false),
+            Err(PlaceError::NotCoordinates)
+        );
+        let many = vec!["1"; 200].join(",");
+        assert_eq!(
+            parse_place(&many, None, false),
+            Err(PlaceError::NotCoordinates)
         );
     }
 

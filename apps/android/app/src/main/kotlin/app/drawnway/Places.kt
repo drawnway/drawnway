@@ -41,6 +41,8 @@ internal fun encodePlaces(places: List<PlacePin>): String =
             place.name
                 .orEmpty()
                 .replace(LINE, ' ')
+                // A lone carriage return ends a line too when the text is read back.
+                .replace('\r', ' ')
                 .replace(FIELD, ' ')
         listOf(place.id, place.point.lat, place.point.lng, name).joinToString(FIELD.toString())
     }
@@ -102,6 +104,20 @@ internal fun routeTo(place: PlacePin): LoadedRoute =
         toPlace = place.point,
     )
 
+/** How much of what a backup holds was put back. */
+enum class Kept { All, Some, None }
+
+/** How many of the places of a backup fit, from the count saved before and the count with them. */
+internal fun keptOf(
+    before: Int,
+    merged: Int,
+): Kept =
+    when {
+        merged <= MAX_PLACES -> Kept.All
+        before < MAX_PLACES -> Kept.Some
+        else -> Kept.None
+    }
+
 /** The saved places with one more, or renamed. Null when it is new and there is no room for it. */
 internal fun withSaved(
     saved: List<PlacePin>,
@@ -133,22 +149,27 @@ internal class Places(
     }
 
     /**
-     * Shows the place a text names. Answers why not, or null when it was read. More than the
-     * core reads is passed on, so that a text too long is refused and not read up to a cut.
+     * Shows the place a text names. Answers why not, or null when it was read. A text too long
+     * is refused whole: cut, its beginning could read as a place the text never named.
      */
     fun show(
         text: String,
         /** Make it the destination at once, as an app that asks for guidance means. */
         go: Boolean = false,
-    ): PlaceReadException? =
-        try {
-            val place = PlacePin(readPlace(wholeText(text, MAX_PLACE_TEXT), near(), coreLanguage(state.value.languageTag())))
+        /** Typed here, and so in the language of the app. A text from another app is not. */
+        typed: Boolean = true,
+    ): PlaceReadException? {
+        if (tooLongForAPlace(text)) return PlaceReadException.NotCoordinates()
+        val language = if (typed) coreLanguage(state.value.languageTag()) else null
+        return try {
+            val place = PlacePin(readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language))
             put(place)
             if (go) headFor(place)
             null
         } catch (refused: PlaceReadException) {
             refused
         }
+    }
 
     /** Whether a place can be shown now: only when no route is open or being opened. */
     fun free(): Boolean = state.value.phase == Phase.Idle
@@ -206,12 +227,13 @@ internal class Places(
 
     /**
      * Adds the places of a backup to the saved ones. One that is saved already is not added
-     * twice. Answers whether all of them fit: the ones saved before are never the ones left out.
+     * twice. Answers how many of them fit: the ones saved before are never the ones left out.
      */
-    fun restore(places: List<PlacePin>): Boolean {
+    fun restore(places: List<PlacePin>): Kept {
+        val before = state.value.places.size
         val all = mergePlaces(state.value.places, places)
         write(all.take(MAX_PLACES))
-        return all.size <= MAX_PLACES
+        return keptOf(before, all.size)
     }
 
     /** Says that a place another app handed over has to wait for the route to be closed. */

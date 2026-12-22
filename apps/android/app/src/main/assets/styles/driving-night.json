@@ -8,12 +8,95 @@
       "url": "https://tiles.openfreemap.org/planet"
     }
   },
+  "light": {
+    "anchor": "viewport",
+    "color": "#ffffff",
+    "intensity": 0.18
+  },
   "layers": [
     {
       "id": "land",
       "type": "background",
       "paint": {
-        "background-color": "#15202c"
+        "background-color": "#111d2d"
+      }
+    },
+    {
+      "id": "homes",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landuse",
+      "minzoom": 9,
+      "filter": [
+        "in",
+        "class",
+        "residential",
+        "suburb",
+        "neighbourhood"
+      ],
+      "paint": {
+        "fill-color": "#132133"
+      }
+    },
+    {
+      "id": "farms",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landcover",
+      "minzoom": 8,
+      "filter": [
+        "in",
+        "class",
+        "farmland"
+      ],
+      "paint": {
+        "fill-color": "#152830"
+      }
+    },
+    {
+      "id": "sand",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landcover",
+      "minzoom": 7,
+      "filter": [
+        "in",
+        "class",
+        "sand"
+      ],
+      "paint": {
+        "fill-color": "#2c2f33"
+      }
+    },
+    {
+      "id": "ice",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landcover",
+      "minzoom": 0,
+      "filter": [
+        "in",
+        "class",
+        "ice"
+      ],
+      "paint": {
+        "fill-color": "#22344a"
+      }
+    },
+    {
+      "id": "woods",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landcover",
+      "minzoom": 0,
+      "filter": [
+        "in",
+        "class",
+        "wood",
+        "wetland"
+      ],
+      "paint": {
+        "fill-color": "#14312f"
       }
     },
     {
@@ -25,27 +108,81 @@
       "filter": [
         "in",
         "class",
-        "wood",
         "grass"
       ],
       "paint": {
-        "fill-color": "#1e3431"
+        "fill-color": "#17332f"
       }
     },
     {
-      "id": "parks",
+      "id": "sports",
       "type": "fill",
       "source": "basemap",
       "source-layer": "landuse",
-      "minzoom": 9,
+      "minzoom": 13,
       "filter": [
         "in",
         "class",
-        "park",
-        "recreation_ground"
+        "pitch",
+        "playground",
+        "stadium",
+        "cemetery"
       ],
       "paint": {
-        "fill-color": "#1e3431"
+        "fill-color": "#17332f"
+      }
+    },
+    {
+      "id": "works",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landuse",
+      "minzoom": 11,
+      "filter": [
+        "in",
+        "class",
+        "industrial",
+        "commercial",
+        "retail",
+        "railway",
+        "garages"
+      ],
+      "paint": {
+        "fill-color": "#172436"
+      }
+    },
+    {
+      "id": "care",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landuse",
+      "minzoom": 12,
+      "filter": [
+        "in",
+        "class",
+        "hospital"
+      ],
+      "paint": {
+        "fill-color": "#2b2233"
+      }
+    },
+    {
+      "id": "learning",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "landuse",
+      "minzoom": 13,
+      "filter": [
+        "in",
+        "class",
+        "school",
+        "university",
+        "college",
+        "kindergarten",
+        "library"
+      ],
+      "paint": {
+        "fill-color": "#262a34"
       }
     },
     {
@@ -54,8 +191,87 @@
       "source": "basemap",
       "source-layer": "water",
       "minzoom": 0,
+      "filter": [
+        "!=",
+        "brunnel",
+        "tunnel"
+      ],
       "paint": {
-        "fill-color": "#18384b"
+        "fill-color": "#0c3a5a"
+      }
+    },
+    {
+      "id": "streams",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "waterway",
+      "minzoom": 9,
+      "filter": [
+        "!=",
+        "brunnel",
+        "tunnel"
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#0c3a5a",
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          9,
+          0.6,
+          14,
+          2,
+          18,
+          7
+        ]
+      }
+    },
+    {
+      "id": "runways",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "aeroway",
+      "minzoom": 11,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "runway",
+          "taxiway"
+        ]
+      ],
+      "paint": {
+        "line-color": "#24344a",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.5
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          2,
+          14,
+          9,
+          17,
+          44
+        ]
       }
     },
     {
@@ -65,7 +281,1021 @@
       "source-layer": "building",
       "minzoom": 14,
       "paint": {
-        "fill-color": "#293442"
+        "fill-color": "#1d2c40",
+        "fill-outline-color": "#2a3b52",
+        "fill-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          0,
+          15,
+          1
+        ]
+      }
+    },
+    {
+      "id": "tunnel-sides",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "==",
+          "brunnel",
+          "tunnel"
+        ],
+        [
+          "in",
+          "class",
+          "service",
+          "track",
+          "minor",
+          "secondary",
+          "tertiary",
+          "primary",
+          "motorway",
+          "trunk"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round",
+        "line-sort-key": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "service",
+            "track"
+          ],
+          0,
+          [
+            "minor"
+          ],
+          1,
+          [
+            "secondary",
+            "tertiary"
+          ],
+          2,
+          [
+            "primary"
+          ],
+          3,
+          [
+            "motorway",
+            "trunk"
+          ],
+          4,
+          0
+        ]
+      },
+      "paint": {
+        "line-color": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "service",
+            "track"
+          ],
+          "#0b1420",
+          [
+            "minor"
+          ],
+          "#0b1420",
+          [
+            "secondary",
+            "tertiary"
+          ],
+          "#0b1420",
+          [
+            "primary"
+          ],
+          "#0b1420",
+          [
+            "motorway",
+            "trunk"
+          ],
+          "#0b1420",
+          "#0b1420"
+        ],
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.0,
+              [
+                "minor"
+              ],
+              0.74,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              1.16,
+              [
+                "primary"
+              ],
+              2.01,
+              [
+                "motorway",
+                "trunk"
+              ],
+              2.59,
+              0.0
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0,
+              [
+                "minor"
+              ],
+              1.27,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.0,
+              [
+                "primary"
+              ],
+              3.47,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.47,
+              0
+            ]
+          ],
+          14,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.46,
+              [
+                "minor"
+              ],
+              1.51,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.67,
+              [
+                "primary"
+              ],
+              3.48,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.06,
+              0.46
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.8,
+              [
+                "minor"
+              ],
+              2.6,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              4.6,
+              [
+                "primary"
+              ],
+              6.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.0,
+              0.8
+            ]
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              1.74,
+              [
+                "minor"
+              ],
+              4.06,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              5.8,
+              [
+                "primary"
+              ],
+              6.96,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.54,
+              1.74
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              3.0,
+              [
+                "minor"
+              ],
+              7.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              10.0,
+              [
+                "primary"
+              ],
+              12.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              13.0,
+              3.0
+            ]
+          ],
+          18,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              4.06,
+              [
+                "minor"
+              ],
+              8.7,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              11.6,
+              [
+                "primary"
+              ],
+              13.34,
+              [
+                "motorway",
+                "trunk"
+              ],
+              14.5,
+              4.06
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              7.0,
+              [
+                "minor"
+              ],
+              15.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              20.0,
+              [
+                "primary"
+              ],
+              23.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              25.0,
+              7.0
+            ]
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              9.28,
+              [
+                "minor"
+              ],
+              19.72,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              25.52,
+              [
+                "primary"
+              ],
+              29.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              31.32,
+              9.28
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              16.0,
+              [
+                "minor"
+              ],
+              34.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              44.0,
+              [
+                "primary"
+              ],
+              50.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              54.0,
+              16.0
+            ]
+          ]
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.4,
+          14,
+          0.8,
+          16,
+          1.2,
+          18,
+          1.8
+        ],
+        "line-dasharray": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "id": "tunnels",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "==",
+          "brunnel",
+          "tunnel"
+        ],
+        [
+          "in",
+          "class",
+          "service",
+          "track",
+          "minor",
+          "secondary",
+          "tertiary",
+          "primary",
+          "motorway",
+          "trunk"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round",
+        "line-sort-key": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "service",
+            "track"
+          ],
+          0,
+          [
+            "minor"
+          ],
+          1,
+          [
+            "secondary",
+            "tertiary"
+          ],
+          2,
+          [
+            "primary"
+          ],
+          3,
+          [
+            "motorway",
+            "trunk"
+          ],
+          4,
+          0
+        ]
+      },
+      "paint": {
+        "line-color": "#26364a",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.0,
+              [
+                "minor"
+              ],
+              0.74,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              1.16,
+              [
+                "primary"
+              ],
+              2.01,
+              [
+                "motorway",
+                "trunk"
+              ],
+              2.59,
+              0.0
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0,
+              [
+                "minor"
+              ],
+              1.27,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.0,
+              [
+                "primary"
+              ],
+              3.47,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.47,
+              0
+            ]
+          ],
+          14,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.46,
+              [
+                "minor"
+              ],
+              1.51,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.67,
+              [
+                "primary"
+              ],
+              3.48,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.06,
+              0.46
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.8,
+              [
+                "minor"
+              ],
+              2.6,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              4.6,
+              [
+                "primary"
+              ],
+              6.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.0,
+              0.8
+            ]
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              1.74,
+              [
+                "minor"
+              ],
+              4.06,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              5.8,
+              [
+                "primary"
+              ],
+              6.96,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.54,
+              1.74
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              3.0,
+              [
+                "minor"
+              ],
+              7.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              10.0,
+              [
+                "primary"
+              ],
+              12.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              13.0,
+              3.0
+            ]
+          ],
+          18,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              4.06,
+              [
+                "minor"
+              ],
+              8.7,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              11.6,
+              [
+                "primary"
+              ],
+              13.34,
+              [
+                "motorway",
+                "trunk"
+              ],
+              14.5,
+              4.06
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              7.0,
+              [
+                "minor"
+              ],
+              15.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              20.0,
+              [
+                "primary"
+              ],
+              23.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              25.0,
+              7.0
+            ]
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              9.28,
+              [
+                "minor"
+              ],
+              19.72,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              25.52,
+              [
+                "primary"
+              ],
+              29.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              31.32,
+              9.28
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              16.0,
+              [
+                "minor"
+              ],
+              34.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              44.0,
+              [
+                "primary"
+              ],
+              50.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              54.0,
+              16.0
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "id": "paths",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 15,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
+          "in",
+          "class",
+          "path"
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#5c5a52",
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          15,
+          0.7,
+          18,
+          1.8
+        ],
+        "line-dasharray": [
+          1,
+          2
+        ]
       }
     },
     {
@@ -82,6 +1312,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "service",
@@ -93,20 +1328,72 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#0f1720",
+        "line-color": "#0b1420",
         "line-gap-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           14,
-          0.9,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.46,
+            0.8
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.74,
+            3
+          ],
           18,
-          6
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            4.06,
+            7
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            9.28,
+            16
+          ]
         ],
         "line-width": [
           "interpolate",
@@ -118,6 +1405,8 @@
           ],
           10,
           0.4,
+          14,
+          0.8,
           16,
           1.2,
           18,
@@ -139,6 +1428,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "minor"
@@ -149,22 +1443,86 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#0f1720",
+        "line-color": "#0b1420",
         "line-gap-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           11,
-          0.8,
-          15,
-          3,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.35,
+            0.6
+          ],
+          14,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.51,
+            2.6
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            4.06,
+            7
+          ],
           18,
-          9
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            8.7,
+            15
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            19.72,
+            34
+          ]
         ],
         "line-width": [
           "interpolate",
@@ -176,6 +1534,8 @@
           ],
           10,
           0.4,
+          14,
+          0.8,
           16,
           1.2,
           18,
@@ -197,6 +1557,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "secondary",
@@ -208,22 +1573,100 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#0f1720",
+        "line-color": "#0b1420",
         "line-gap-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           8,
-          0.8,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.35,
+            0.6
+          ],
+          12,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.16,
+            2
+          ],
           14,
-          3.5,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            2.67,
+            4.6
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            5.8,
+            10
+          ],
           18,
-          12
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            11.6,
+            20
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            25.52,
+            44
+          ]
         ],
         "line-width": [
           "interpolate",
@@ -235,6 +1678,8 @@
           ],
           10,
           0.4,
+          14,
+          0.8,
           16,
           1.2,
           18,
@@ -256,6 +1701,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "primary"
@@ -266,22 +1716,100 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#0f1720",
+        "line-color": "#0b1420",
         "line-gap-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           6,
-          0.85,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.41,
+            0.7
+          ],
+          11,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.28,
+            2.2
+          ],
           14,
-          5,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            3.48,
+            6
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            6.96,
+            12
+          ],
           18,
-          15
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            13.34,
+            23
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            29.0,
+            50
+          ]
         ],
         "line-width": [
           "interpolate",
@@ -293,6 +1821,8 @@
           ],
           10,
           0.4,
+          14,
+          0.8,
           16,
           1.2,
           18,
@@ -314,6 +1844,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "motorway",
@@ -325,24 +1860,114 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#0f1720",
+        "line-color": "#0b1420",
         "line-gap-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           4,
-          1,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.46,
+            0.8
+          ],
+          8,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.04,
+            1.8
+          ],
           11,
-          2.4,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.86,
+            3.2
+          ],
           14,
-          6.5,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            4.06,
+            7
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            7.54,
+            13
+          ],
           18,
-          18
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            14.5,
+            25
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            31.32,
+            54
+          ]
         ],
         "line-width": [
           "interpolate",
@@ -354,10 +1979,56 @@
           ],
           10,
           0.4,
+          14,
+          0.8,
           16,
           1.2,
           18,
           1.8
+        ]
+      }
+    },
+    {
+      "id": "rails",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
+          "in",
+          "class",
+          "rail",
+          "transit"
+        ]
+      ],
+      "paint": {
+        "line-color": "#4a5a6e",
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          0.7,
+          16,
+          1.6,
+          18,
+          3
         ]
       }
     },
@@ -375,6 +2046,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "service",
@@ -386,20 +2062,72 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#3f4a5a",
+        "line-color": "#33445a",
         "line-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           14,
-          0.9,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.46,
+            0.8
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.74,
+            3
+          ],
           18,
-          6
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            4.06,
+            7
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            9.28,
+            16
+          ]
         ]
       }
     },
@@ -417,6 +2145,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "minor"
@@ -427,22 +2160,86 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#465263",
+        "line-color": "#3b4e66",
         "line-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           11,
-          0.8,
-          15,
-          3,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.35,
+            0.6
+          ],
+          14,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.51,
+            2.6
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            4.06,
+            7
+          ],
           18,
-          9
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            8.7,
+            15
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            19.72,
+            34
+          ]
         ]
       }
     },
@@ -460,6 +2257,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "secondary",
@@ -471,22 +2273,100 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#5a6779",
+        "line-color": "#4f6580",
         "line-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           8,
-          0.8,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.35,
+            0.6
+          ],
+          12,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.16,
+            2
+          ],
           14,
-          3.5,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            2.67,
+            4.6
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            5.8,
+            10
+          ],
           18,
-          12
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            11.6,
+            20
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            25.52,
+            44
+          ]
         ]
       }
     },
@@ -504,6 +2384,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "primary"
@@ -514,22 +2399,100 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#8a7350",
+        "line-color": "#75704f",
         "line-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           6,
-          0.85,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.41,
+            0.7
+          ],
+          11,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.28,
+            2.2
+          ],
           14,
-          5,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            3.48,
+            6
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            6.96,
+            12
+          ],
           18,
-          15
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            13.34,
+            23
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            29.0,
+            50
+          ]
         ]
       }
     },
@@ -547,6 +2510,11 @@
           "LineString"
         ],
         [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ],
+        [
           "in",
           "class",
           "motorway",
@@ -558,25 +2526,1134 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a88a5f",
+        "line-color": "#a07f43",
         "line-width": [
           "interpolate",
           [
             "exponential",
-            1.35
+            1.4
           ],
           [
             "zoom"
           ],
           4,
-          1,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            0.46,
+            0.8
+          ],
+          8,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.04,
+            1.8
+          ],
           11,
-          2.4,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            1.86,
+            3.2
+          ],
           14,
-          6.5,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            4.06,
+            7
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            7.54,
+            13
+          ],
           18,
-          18
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            14.5,
+            25
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            31.32,
+            54
+          ]
         ]
+      }
+    },
+    {
+      "id": "bridge-sides",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "==",
+          "brunnel",
+          "bridge"
+        ],
+        [
+          "in",
+          "class",
+          "service",
+          "track",
+          "minor",
+          "secondary",
+          "tertiary",
+          "primary",
+          "motorway",
+          "trunk"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round",
+        "line-sort-key": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "service",
+            "track"
+          ],
+          0,
+          [
+            "minor"
+          ],
+          1,
+          [
+            "secondary",
+            "tertiary"
+          ],
+          2,
+          [
+            "primary"
+          ],
+          3,
+          [
+            "motorway",
+            "trunk"
+          ],
+          4,
+          0
+        ]
+      },
+      "paint": {
+        "line-color": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "service",
+            "track"
+          ],
+          "#0b1420",
+          [
+            "minor"
+          ],
+          "#0b1420",
+          [
+            "secondary",
+            "tertiary"
+          ],
+          "#0b1420",
+          [
+            "primary"
+          ],
+          "#0b1420",
+          [
+            "motorway",
+            "trunk"
+          ],
+          "#0b1420",
+          "#0b1420"
+        ],
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.0,
+              [
+                "minor"
+              ],
+              0.74,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              1.16,
+              [
+                "primary"
+              ],
+              2.01,
+              [
+                "motorway",
+                "trunk"
+              ],
+              2.59,
+              0.0
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0,
+              [
+                "minor"
+              ],
+              1.27,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.0,
+              [
+                "primary"
+              ],
+              3.47,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.47,
+              0
+            ]
+          ],
+          14,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.46,
+              [
+                "minor"
+              ],
+              1.51,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.67,
+              [
+                "primary"
+              ],
+              3.48,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.06,
+              0.46
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.8,
+              [
+                "minor"
+              ],
+              2.6,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              4.6,
+              [
+                "primary"
+              ],
+              6.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.0,
+              0.8
+            ]
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              1.74,
+              [
+                "minor"
+              ],
+              4.06,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              5.8,
+              [
+                "primary"
+              ],
+              6.96,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.54,
+              1.74
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              3.0,
+              [
+                "minor"
+              ],
+              7.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              10.0,
+              [
+                "primary"
+              ],
+              12.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              13.0,
+              3.0
+            ]
+          ],
+          18,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              4.06,
+              [
+                "minor"
+              ],
+              8.7,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              11.6,
+              [
+                "primary"
+              ],
+              13.34,
+              [
+                "motorway",
+                "trunk"
+              ],
+              14.5,
+              4.06
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              7.0,
+              [
+                "minor"
+              ],
+              15.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              20.0,
+              [
+                "primary"
+              ],
+              23.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              25.0,
+              7.0
+            ]
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              9.28,
+              [
+                "minor"
+              ],
+              19.72,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              25.52,
+              [
+                "primary"
+              ],
+              29.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              31.32,
+              9.28
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              16.0,
+              [
+                "minor"
+              ],
+              34.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              44.0,
+              [
+                "primary"
+              ],
+              50.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              54.0,
+              16.0
+            ]
+          ]
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          1,
+          16,
+          1.8,
+          18,
+          2.6
+        ]
+      }
+    },
+    {
+      "id": "bridges",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "==",
+          "brunnel",
+          "bridge"
+        ],
+        [
+          "in",
+          "class",
+          "service",
+          "track",
+          "minor",
+          "secondary",
+          "tertiary",
+          "primary",
+          "motorway",
+          "trunk"
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round",
+        "line-sort-key": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "service",
+            "track"
+          ],
+          0,
+          [
+            "minor"
+          ],
+          1,
+          [
+            "secondary",
+            "tertiary"
+          ],
+          2,
+          [
+            "primary"
+          ],
+          3,
+          [
+            "motorway",
+            "trunk"
+          ],
+          4,
+          0
+        ]
+      },
+      "paint": {
+        "line-color": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "service",
+            "track"
+          ],
+          "#33445a",
+          [
+            "minor"
+          ],
+          "#3b4e66",
+          [
+            "secondary",
+            "tertiary"
+          ],
+          "#4f6580",
+          [
+            "primary"
+          ],
+          "#75704f",
+          [
+            "motorway",
+            "trunk"
+          ],
+          "#a07f43",
+          "#33445a"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.0,
+              [
+                "minor"
+              ],
+              0.74,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              1.16,
+              [
+                "primary"
+              ],
+              2.01,
+              [
+                "motorway",
+                "trunk"
+              ],
+              2.59,
+              0.0
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0,
+              [
+                "minor"
+              ],
+              1.27,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.0,
+              [
+                "primary"
+              ],
+              3.47,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.47,
+              0
+            ]
+          ],
+          14,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.46,
+              [
+                "minor"
+              ],
+              1.51,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              2.67,
+              [
+                "primary"
+              ],
+              3.48,
+              [
+                "motorway",
+                "trunk"
+              ],
+              4.06,
+              0.46
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              0.8,
+              [
+                "minor"
+              ],
+              2.6,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              4.6,
+              [
+                "primary"
+              ],
+              6.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.0,
+              0.8
+            ]
+          ],
+          16,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              1.74,
+              [
+                "minor"
+              ],
+              4.06,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              5.8,
+              [
+                "primary"
+              ],
+              6.96,
+              [
+                "motorway",
+                "trunk"
+              ],
+              7.54,
+              1.74
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              3.0,
+              [
+                "minor"
+              ],
+              7.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              10.0,
+              [
+                "primary"
+              ],
+              12.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              13.0,
+              3.0
+            ]
+          ],
+          18,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              4.06,
+              [
+                "minor"
+              ],
+              8.7,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              11.6,
+              [
+                "primary"
+              ],
+              13.34,
+              [
+                "motorway",
+                "trunk"
+              ],
+              14.5,
+              4.06
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              7.0,
+              [
+                "minor"
+              ],
+              15.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              20.0,
+              [
+                "primary"
+              ],
+              23.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              25.0,
+              7.0
+            ]
+          ],
+          20,
+          [
+            "case",
+            [
+              "==",
+              [
+                "get",
+                "ramp"
+              ],
+              1
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              9.28,
+              [
+                "minor"
+              ],
+              19.72,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              25.52,
+              [
+                "primary"
+              ],
+              29.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              31.32,
+              9.28
+            ],
+            [
+              "match",
+              [
+                "get",
+                "class"
+              ],
+              [
+                "service",
+                "track"
+              ],
+              16.0,
+              [
+                "minor"
+              ],
+              34.0,
+              [
+                "secondary",
+                "tertiary"
+              ],
+              44.0,
+              [
+                "primary"
+              ],
+              50.0,
+              [
+                "motorway",
+                "trunk"
+              ],
+              54.0,
+              16.0
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "id": "borders",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "boundary",
+      "minzoom": 0,
+      "filter": [
+        "all",
+        [
+          "<=",
+          "admin_level",
+          4
+        ],
+        [
+          "!=",
+          "maritime",
+          1
+        ]
+      ],
+      "layout": {
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#7d7599",
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          3,
+          0.6,
+          10,
+          1.6
+        ],
+        "line-dasharray": [
+          4,
+          2
+        ],
+        "line-opacity": 0.7
       }
     },
     {
@@ -601,13 +3678,13 @@
         [
           "in",
           "class",
-          "motorway",
-          "trunk",
-          "primary",
+          "service",
+          "minor",
           "secondary",
           "tertiary",
-          "minor",
-          "service"
+          "primary",
+          "motorway",
+          "trunk"
         ]
       ],
       "layout": {
@@ -648,8 +3725,127 @@
         "text-padding": 12
       },
       "paint": {
-        "text-color": "#9aa6b2",
+        "text-color": "#a3b3c4",
         "text-opacity": 0.9
+      }
+    },
+    {
+      "id": "water-names",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "water_name",
+      "minzoom": 9,
+      "filter": [
+        "has",
+        "name"
+      ],
+      "layout": {
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-size": 13,
+        "text-max-width": 7,
+        "text-letter-spacing": 0.08
+      },
+      "paint": {
+        "text-color": "#7fb6dc",
+        "text-halo-color": "#0e1826",
+        "text-halo-width": 1.2
+      }
+    },
+    {
+      "id": "river-names",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "waterway",
+      "minzoom": 13,
+      "filter": [
+        "all",
+        [
+          "has",
+          "name"
+        ],
+        [
+          "!=",
+          "brunnel",
+          "tunnel"
+        ]
+      ],
+      "layout": {
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "symbol-placement": "line",
+        "symbol-spacing": 400,
+        "text-size": 12,
+        "text-letter-spacing": 0.08
+      },
+      "paint": {
+        "text-color": "#7fb6dc",
+        "text-halo-color": "#0e1826",
+        "text-halo-width": 1.2
+      }
+    },
+    {
+      "id": "landmarks",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "poi",
+      "minzoom": 15,
+      "filter": [
+        "all",
+        [
+          "has",
+          "name"
+        ],
+        [
+          "in",
+          "class",
+          "hospital",
+          "railway",
+          "stadium",
+          "college",
+          "museum",
+          "castle"
+        ],
+        [
+          "<=",
+          "rank",
+          12
+        ]
+      ],
+      "layout": {
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-size": 11.5,
+        "text-max-width": 8,
+        "text-padding": 14,
+        "symbol-sort-key": [
+          "coalesce",
+          [
+            "get",
+            "rank"
+          ],
+          20
+        ]
+      },
+      "paint": {
+        "text-color": "#b3b5dc",
+        "text-halo-color": "#0e1826",
+        "text-halo-width": 1.6
       }
     },
     {
@@ -667,13 +3863,13 @@
         [
           "in",
           "class",
-          "motorway",
-          "trunk",
-          "primary",
+          "service",
+          "minor",
           "secondary",
           "tertiary",
-          "minor",
-          "service"
+          "primary",
+          "motorway",
+          "trunk"
         ]
       ],
       "layout": {
@@ -694,19 +3890,190 @@
             "zoom"
           ],
           13,
-          12,
+          [
+            "match",
+            [
+              "get",
+              "class"
+            ],
+            [
+              "motorway",
+              "trunk",
+              "primary",
+              "secondary"
+            ],
+            12,
+            11
+          ],
           16,
-          15,
+          [
+            "match",
+            [
+              "get",
+              "class"
+            ],
+            [
+              "motorway",
+              "trunk",
+              "primary",
+              "secondary"
+            ],
+            15.5,
+            13.5
+          ],
           19,
-          18
+          [
+            "match",
+            [
+              "get",
+              "class"
+            ],
+            [
+              "motorway",
+              "trunk",
+              "primary",
+              "secondary"
+            ],
+            19,
+            17
+          ]
         ],
         "symbol-spacing": 280,
-        "text-letter-spacing": 0.02
+        "text-letter-spacing": 0.02,
+        "symbol-sort-key": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "motorway",
+            "trunk",
+            "primary",
+            "secondary"
+          ],
+          0,
+          1
+        ]
       },
       "paint": {
-        "text-color": "#dbe2e7",
-        "text-halo-color": "#15202c",
+        "text-color": "#cdd8e3",
+        "text-halo-color": "#0e1826",
         "text-halo-width": 2
+      }
+    },
+    {
+      "id": "road-numbers",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "transportation_name",
+      "minzoom": 8,
+      "filter": [
+        "all",
+        [
+          "has",
+          "ref"
+        ],
+        [
+          "<=",
+          "ref_length",
+          8
+        ],
+        [
+          "in",
+          "class",
+          "motorway",
+          "trunk",
+          "primary"
+        ]
+      ],
+      "layout": {
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "get",
+          "ref"
+        ],
+        "symbol-placement": "line",
+        "symbol-spacing": 420,
+        "text-size": 11,
+        "text-rotation-alignment": "viewport",
+        "text-pitch-alignment": "viewport",
+        "icon-image": "dw-road-number",
+        "icon-text-fit": "both",
+        "icon-text-fit-padding": [
+          2,
+          5,
+          2,
+          5
+        ],
+        "icon-rotation-alignment": "viewport",
+        "icon-pitch-alignment": "viewport",
+        "text-padding": 20
+      },
+      "paint": {
+        "text-color": "#ffffff"
+      }
+    },
+    {
+      "id": "districts",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "place",
+      "minzoom": 12,
+      "maxzoom": 16,
+      "filter": [
+        "all",
+        [
+          "has",
+          "name"
+        ],
+        [
+          "in",
+          "class",
+          "suburb",
+          "neighbourhood",
+          "quarter"
+        ]
+      ],
+      "layout": {
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-max-width": 8,
+        "symbol-sort-key": [
+          "coalesce",
+          [
+            "get",
+            "rank"
+          ],
+          20
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          11,
+          15,
+          13
+        ],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.12
+      },
+      "paint": {
+        "text-color": "#f2f6fa",
+        "text-halo-color": "#0e1826",
+        "text-halo-width": 1.8
       }
     },
     {
@@ -738,6 +4105,7 @@
           "get",
           "name"
         ],
+        "text-max-width": 8,
         "symbol-sort-key": [
           "coalesce",
           [
@@ -756,14 +4124,16 @@
           ],
           3,
           12,
+          8,
+          15,
           13,
-          16
+          19
         ]
       },
       "paint": {
-        "text-color": "#dbe2e7",
-        "text-halo-color": "#15202c",
-        "text-halo-width": 2
+        "text-color": "#f2f6fa",
+        "text-halo-color": "#0e1826",
+        "text-halo-width": 1.8
       }
     }
   ]

@@ -154,7 +154,7 @@ internal fun MapPane(
         styled = null
         val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
         credited = loaded.sources.isNotEmpty()
-        addRouteLayers(loaded)
+        addRouteLayers(loaded, context.resources.displayMetrics.density)
         styled = StyleFrom(styleUrl, loaded)
     }
 
@@ -438,7 +438,11 @@ private fun routeBounds(line: List<Point>): LatLngBounds? {
     return builder.build()
 }
 
-private fun addRouteLayers(style: Style) {
+private fun addRouteLayers(
+    style: Style,
+    density: Float,
+) {
+    addRoadNumberImage(style, density)
     // Line metrics let the line be colored by how far along it a point is.
     style.addSource(GeoJsonSource(ROUTE_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     style.addLayer(

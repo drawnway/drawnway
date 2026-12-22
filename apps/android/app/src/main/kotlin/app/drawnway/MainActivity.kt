@@ -47,6 +47,7 @@ import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
+import app.drawnway.ui.Opening
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import app.drawnway.ui.TripWindowOr
@@ -57,11 +58,15 @@ import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberVoicePackActions
 import app.drawnway.ui.rememberWelcome
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.time.ZoneId
+
+/** Whether the opening was shown since the app process began. A rebuilt screen does not show it again. */
+private var openedBefore = false
 
 /** The single screen: it hosts [DriveScreen] and owns what only an activity can do. */
 class MainActivity : ComponentActivity() {
@@ -214,15 +219,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var opening by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only a fresh start reads the intent. A rebuilt screen keeps the file still waiting.
         handedOver = if (savedInstanceState == null) routeFileOf(intent) else savedInstanceState.getString(KEY_HANDED_OVER)?.let(Uri::parse)
         handedPlace = if (savedInstanceState == null) placeTextOf(intent) else savedInstanceState.getString(KEY_HANDED_PLACE)
-        enableEdgeToEdge()
+        // Once for each start of the app, and only when the driver opened it with nothing in hand.
+        opening = savedInstanceState == null && !openedBefore && handedOver == null && handedPlace == null
+        openedBefore = true
+        val clear = SystemBarStyle.dark(Color.TRANSPARENT)
+        if (opening) enableEdgeToEdge(clear, clear) else enableEdgeToEdge()
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
-            connected?.let { Screen(it) }
+            var covered by remember { mutableStateOf(opening) }
+            connected?.let { if (!covered || !opening) Screen(it) }
+            if (opening) {
+                Opening(ready = connected != null, onWritten = { covered = false }, onDone = { opening = false })
+                LaunchedEffect(connected) {
+                    // A trip under way is never covered.
+                    connected?.session?.state?.first { it.phase == Phase.Driving } ?: return@LaunchedEffect
+                    opening = false
+                }
+            }
         }
     }
 
@@ -240,9 +260,10 @@ class MainActivity : ComponentActivity() {
         }
         val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), state.preferences.theme == ThemeChoice.Daylight)
         val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
-        LaunchedEffect(dark) {
-            // The icons of the system bars must stay readable over the theme the user chose.
-            val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+        LaunchedEffect(dark, opening) {
+            // The icons of the system bars must stay readable over the theme the user chose,
+            // and over the opening, which is dark in both.
+            val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark || opening }
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
@@ -479,6 +500,7 @@ private fun routeFileOf(intent: Intent?): Uri? {
 }
 
 /** The core reads a file without copying it, which needs a direct buffer. */
+
 private fun direct(bytes: ByteArray): ByteBuffer {
     val buffer = ByteBuffer.allocateDirect(bytes.size).put(bytes)
     buffer.flip()

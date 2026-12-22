@@ -22,6 +22,7 @@ import app.drawnway.ui.Navy
 import app.drawnway.ui.RouteGreen
 import app.drawnway.ui.formatClock
 import app.drawnway.ui.formatShown
+import app.drawnway.ui.routeColorOnNavy
 import java.time.ZoneId
 
 private const val CHANNEL_ID = "navigation"
@@ -137,8 +138,9 @@ internal class NavigationNotification(
     private fun progressStyle(progress: Int): NotificationCompat.ProgressStyle =
         NotificationCompat
             .ProgressStyle()
-            .addProgressSegment(NotificationCompat.ProgressStyle.Segment(PROGRESS_STEPS).setColor(RouteGreen.toArgb()))
-            .setProgress(progress)
+            .addProgressSegment(
+                NotificationCompat.ProgressStyle.Segment(PROGRESS_STEPS).setColor(routeColorOnNavy(notice.clearColors).toArgb()),
+            ).setProgress(progress)
 
     /** Arrival and distance left, or the distance alone when no time is known. */
     private fun tripLine(): String? {

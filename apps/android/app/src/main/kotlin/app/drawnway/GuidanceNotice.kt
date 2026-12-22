@@ -36,6 +36,8 @@ internal data class GuidanceNotice(
     val muted: Boolean = false,
     /** Whether the driver lets the trip be used over the lock screen. */
     val overLock: Boolean = true,
+    /** The driver asked for colors told apart with color blindness. */
+    val clearColors: Boolean = false,
 )
 
 /** A camera coming up. No distance where the law lets only a stretch be named. */
@@ -146,6 +148,7 @@ private fun onRouteNotice(
                 CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT)
             },
         progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, fix.remainingM),
+        clearColors = preferences.clearColors,
     )
 }
 

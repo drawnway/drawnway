@@ -159,6 +159,9 @@ private fun routeColor(
         else -> RouteBlue
     }
 
+/** The color of the route where the background is always the navy of the brand, as in the notification. */
+internal fun routeColorOnNavy(clearColors: Boolean): Color = if (clearColors) RouteBlueNight else RouteGreen
+
 private fun colorsFor(
     dark: Boolean,
     clearColors: Boolean,

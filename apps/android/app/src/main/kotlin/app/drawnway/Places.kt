@@ -191,7 +191,10 @@ internal class Places(
     /** Whether a place can be shown now: only when no route is open or being opened. */
     fun free(): Boolean = state.value.phase == Phase.Idle
 
-    fun pin(point: Point) = put(PlacePin(point))
+    fun pin(
+        point: Point,
+        name: String? = null,
+    ) = put(PlacePin(point, name))
 
     /**
      * Makes the place the destination, ready to start for. No road is known to it, so it is a

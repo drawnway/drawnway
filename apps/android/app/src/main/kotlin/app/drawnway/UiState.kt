@@ -46,6 +46,12 @@ enum class Problem {
     /** What another app handed over as a place is not one the app can read. */
     PlaceUnread,
     PlacesFull,
+
+    /** No road leads from here to the place. */
+    NoRoad,
+
+    /** The place search or the route service did not answer, or asked to be left alone. */
+    RoadService,
     Other,
     ;
 
@@ -189,6 +195,8 @@ data class UiState(
     val marks: Map<PlaceMark, String> = emptyMap(),
     /** Where the vehicle was left, at the end of the last trip that arrived. */
     val parked: Point? = null,
+    /** A road route to a place was asked for and has not come yet. */
+    val findingRoad: Boolean = false,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
 ) {

@@ -154,7 +154,10 @@ internal fun placeActions(
     val places = session.places
     return PlaceActions(
         show = places::show,
-        pin = places::pin,
+        pin = { point -> places.pin(point) },
+        find = session.roads::find,
+        showFound = { found -> places.pin(found.point, found.name) },
+        routeTo = session.roads::routeTo,
         open = places::open,
         headFor = places::headFor,
         close = places::close,

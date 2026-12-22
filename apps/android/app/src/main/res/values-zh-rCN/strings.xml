@@ -242,7 +242,7 @@
     <string name="terms_attention">请注视前方道路。请在停车时设置路线，或让乘客代为操作。</string>
     <string name="terms_signs">道路标志、交通法规和您亲眼所见优先。地图和路线可能有误或已过时。</string>
     <string name="terms_warranty">Drawnway 免费且开源，按原样提供，不作任何保证。驾驶风险由您自行承担。</string>
-    <string name="terms_privacy">无需账号，没有广告。您的路线、行程和位置都保存在此设备上。地图从公共地图服务器获取。</string>
+    <string name="terms_privacy">无需账号，没有广告。您的路线、行程和位置都保存在此设备上，除非您请求搜索地点或按道路规划路线。地图从公共地图服务器获取。</string>
     <string name="terms_accept">我同意</string>
     <string name="tour_route_title">带上您自己的路线</string>
     <string name="tour_route_text">打开路线文件或选择已保存的路线。Drawnway 会严格沿这条线行驶，绝不换成别的路线。</string>
@@ -254,15 +254,15 @@
     <string name="learn">了解如何使用 Drawnway</string>
     <string name="privacy">隐私</string>
     <string name="privacy_none">无需账号，没有广告，没有统计分析。</string>
-    <string name="privacy_position">您的位置仅在此设备上用于导航，不会发送到任何地方。</string>
+    <string name="privacy_position">您的位置仅在此设备上用于导航。只有在您请求按道路规划路线时，您的位置和目的地才会发送给路线服务。</string>
     <string name="privacy_map">地图来自 OpenFreeMap 服务器。和任何网站一样，它能看到您的网络地址和您查看的区域。下载路线沿途的地图时，它能看到该路线沿途的区域。已下载的地图无需任何请求。</string>
+    <string name="privacy_search">搜索地点时，您输入的内容和地图显示的大致区域会发送给 Photon 搜索服务。按道路规划路线时，起点和终点会发送给 FOSSGIS 的路线服务。两者都使用 OpenStreetMap 数据，并能看到您的网络地址。坐标、已保存的地点和文件中的路线不会发出任何请求。</string>
     <string name="privacy_voice">提示由此设备的语音引擎播报。</string>
     <string name="privacy_files">路线、行程和设置都保存在此设备上。备份只会保存到您选择的文件。</string>
     <string name="place">地点</string>
-    <string name="place_find">按坐标查找地点</string>
-    <string name="place_hint">坐标、Plus Code 或地图链接</string>
-    <string name="place_example">例如：-17.7134, 178.065</string>
-    <string name="place_show">在地图上显示</string>
+    <string name="place_find">查找地点</string>
+    <string name="place_hint">地址、地点或坐标</string>
+    <string name="place_example">例如：埃菲尔铁塔，或 -17.7134, 178.065</string>
     <string name="place_error_not">这不是坐标。请先输入纬度，再输入经度。</string>
     <string name="place_error_ambiguous">这可以读成两个地点。小数请用点，两个数字之间用逗号。</string>
     <string name="place_error_range">这些坐标不在地球上。纬度最大为 90，经度最大为 180。</string>
@@ -324,4 +324,10 @@
     <string name="settings_driving">驾驶</string>
     <string name="settings_screen">屏幕和电池</string>
     <string name="back">返回</string>
+    <string name="place_search">搜索</string>
+    <string name="place_searching">正在搜索</string>
+    <string name="place_search_none">没有找到这个名称的地点</string>
+    <string name="place_route">按道路规划路线</string>
+    <string name="error_no_road">从这里没有道路通往该地点</string>
+    <string name="error_road_service">搜索和路线服务没有响应，请一分钟后再试</string>
 </resources>

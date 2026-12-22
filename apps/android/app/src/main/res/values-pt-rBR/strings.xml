@@ -248,7 +248,7 @@
     <string name="terms_attention">Mantenha os olhos na via. Ajuste a rota com o carro parado, ou deixe um passageiro fazer isso.</string>
     <string name="terms_signs">A sinalização, as leis de trânsito e o que você vê vêm primeiro. Mapas e rotas podem estar errados ou desatualizados.</string>
     <string name="terms_warranty">O Drawnway é gratuito e de código aberto, oferecido como está, sem garantia. Você dirige por sua conta e risco.</string>
-    <string name="terms_privacy">Sem conta e sem anúncios. Suas rotas, viagens e posição ficam neste aparelho. O mapa é baixado de um servidor público de mapas.</string>
+    <string name="terms_privacy">Sem conta e sem anúncios. Suas rotas, viagens e posição ficam neste aparelho, a não ser quando você pede uma busca de lugar ou uma rota pelas ruas. O mapa é baixado de um servidor público de mapas.</string>
     <string name="terms_accept">Concordo</string>
     <string name="tour_route_title">Traga a sua rota</string>
     <string name="tour_route_text">Abra um arquivo de rota ou escolha uma rota salva. O Drawnway segue essa linha exatamente e nunca a troca por outra.</string>
@@ -260,15 +260,15 @@
     <string name="learn">Aprenda a usar o Drawnway</string>
     <string name="privacy">Privacidade</string>
     <string name="privacy_none">Sem conta, sem anúncios, sem coleta de dados de uso.</string>
-    <string name="privacy_position">Sua posição é usada neste aparelho para guiar você. Ela não é enviada a lugar nenhum.</string>
+    <string name="privacy_position">Sua posição é usada neste aparelho para guiar você. Ela só sai do aparelho quando você pede uma rota pelas ruas: aí sua posição e o destino vão para o serviço de rotas.</string>
     <string name="privacy_map">O mapa vem do servidor OpenFreeMap. Como qualquer site, ele vê o seu endereço de rede e a área que você olha. Quando você baixa o mapa ao longo de uma rota, ele vê as áreas ao longo dessa rota. Um mapa baixado não precisa de pedido nenhum.</string>
+    <string name="privacy_search">Uma busca de lugar envia o que você digitou, e mais ou menos a região que o mapa mostra, ao serviço de busca Photon. Uma rota pelas ruas envia o início e o fim ao serviço de rotas da FOSSGIS. Os dois usam dados do OpenStreetMap e veem seu endereço de rede. Coordenadas, lugares salvos e rotas de arquivos não fazem nenhum pedido.</string>
     <string name="privacy_voice">Os avisos são falados pelo mecanismo de voz deste aparelho.</string>
     <string name="privacy_files">Rotas, viagens e ajustes ficam neste aparelho. Um backup vai apenas para o arquivo que você escolher.</string>
     <string name="place">Lugar</string>
-    <string name="place_find">Achar um lugar por coordenadas</string>
-    <string name="place_hint">Coordenadas, plus code ou link de mapa</string>
-    <string name="place_example">Por exemplo: -17.7134, 178.065</string>
-    <string name="place_show">Mostrar no mapa</string>
+    <string name="place_find">Achar um lugar</string>
+    <string name="place_hint">Endereço, lugar ou coordenadas</string>
+    <string name="place_example">Por exemplo: Torre Eiffel, ou -17.7134, 178.065</string>
     <string name="place_error_not">Isto não são coordenadas. Digite a latitude e depois a longitude.</string>
     <string name="place_error_ambiguous">Isto pode ser lido como dois lugares. Use ponto nos decimais e vírgula entre os dois números.</string>
     <string name="place_error_range">Estas coordenadas não ficam na Terra. A latitude vai até 90 e a longitude até 180.</string>
@@ -332,4 +332,10 @@
     <string name="settings_driving">Direção</string>
     <string name="settings_screen">Tela e bateria</string>
     <string name="back">Voltar</string>
+    <string name="place_search">Buscar</string>
+    <string name="place_searching">Buscando</string>
+    <string name="place_search_none">Nenhum lugar achado com esse nome</string>
+    <string name="place_route">Rota pelas ruas</string>
+    <string name="error_no_road">Nenhuma rua leva daqui até esse lugar</string>
+    <string name="error_road_service">O serviço de busca e de rotas não respondeu. Tente de novo em um minuto</string>
 </resources>

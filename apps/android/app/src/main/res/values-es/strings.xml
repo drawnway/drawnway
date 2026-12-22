@@ -248,7 +248,7 @@
     <string name="terms_attention">Mantén la vista en la carretera. Ajusta la ruta con el vehículo detenido, o deja que lo haga un pasajero.</string>
     <string name="terms_signs">Las señales, las normas de tráfico y lo que ves van primero. Los mapas y las rutas pueden estar equivocados o desactualizados.</string>
     <string name="terms_warranty">Drawnway es gratuito y de código abierto, ofrecido tal cual, sin garantía. Conduces bajo tu propio riesgo.</string>
-    <string name="terms_privacy">Sin cuenta y sin anuncios. Tus rutas, viajes y posición se quedan en este dispositivo. El mapa se descarga de un servidor público de mapas.</string>
+    <string name="terms_privacy">Sin cuenta y sin anuncios. Tus rutas, viajes y posición se quedan en este dispositivo, salvo cuando pides una búsqueda de lugar o una ruta por carretera. El mapa se descarga de un servidor público de mapas.</string>
     <string name="terms_accept">Acepto</string>
     <string name="tour_route_title">Trae tu propia ruta</string>
     <string name="tour_route_text">Abre un archivo de ruta o elige una ruta guardada. Drawnway sigue esa línea exactamente y nunca la cambia por otra.</string>
@@ -260,15 +260,15 @@
     <string name="learn">Aprende a usar Drawnway</string>
     <string name="privacy">Privacidad</string>
     <string name="privacy_none">Sin cuenta, sin anuncios, sin analíticas.</string>
-    <string name="privacy_position">Tu posición se usa en este dispositivo para guiarte. No se envía a ningún lugar.</string>
+    <string name="privacy_position">Tu posición se usa en este dispositivo para guiarte. Solo sale del dispositivo cuando pides una ruta por carretera: entonces tu posición y el destino van al servicio de rutas.</string>
     <string name="privacy_map">El mapa viene del servidor OpenFreeMap. Como cualquier sitio web, ve tu dirección de red y el área que miras. Cuando descargas el mapa a lo largo de una ruta, ve las áreas a lo largo de esa ruta. Un mapa descargado no necesita ninguna petición.</string>
+    <string name="privacy_search">Una búsqueda de lugar envía lo que escribiste, y aproximadamente la región que muestra el mapa, al servicio de búsqueda Photon. Una ruta por carretera envía su inicio y su fin al servicio de rutas de FOSSGIS. Ambos usan datos de OpenStreetMap y ven tu dirección de red. Las coordenadas, los lugares guardados y las rutas de archivos no hacen ninguna petición.</string>
     <string name="privacy_voice">Los avisos los dice el motor de voz de este dispositivo.</string>
     <string name="privacy_files">Las rutas, los viajes y los ajustes se guardan en este dispositivo. Una copia de seguridad va solo al archivo que elijas.</string>
     <string name="place">Lugar</string>
-    <string name="place_find">Buscar un lugar por coordenadas</string>
-    <string name="place_hint">Coordenadas, plus code o enlace de mapa</string>
-    <string name="place_example">Por ejemplo: -17.7134, 178.065</string>
-    <string name="place_show">Mostrar en el mapa</string>
+    <string name="place_find">Buscar un lugar</string>
+    <string name="place_hint">Dirección, lugar o coordenadas</string>
+    <string name="place_example">Por ejemplo: Torre Eiffel, o -17.7134, 178.065</string>
     <string name="place_error_not">Esto no son coordenadas. Escribe la latitud y después la longitud.</string>
     <string name="place_error_ambiguous">Esto se puede leer como dos lugares. Usa punto en los decimales y coma entre los dos números.</string>
     <string name="place_error_range">Estas coordenadas no están en la Tierra. La latitud llega hasta 90 y la longitud hasta 180.</string>
@@ -332,4 +332,10 @@
     <string name="settings_driving">Conducción</string>
     <string name="settings_screen">Pantalla y batería</string>
     <string name="back">Atrás</string>
+    <string name="place_search">Buscar</string>
+    <string name="place_searching">Buscando</string>
+    <string name="place_search_none">Ningún lugar encontrado con ese nombre</string>
+    <string name="place_route">Ruta por carretera</string>
+    <string name="error_no_road">Ninguna calle lleva desde aquí hasta ese lugar</string>
+    <string name="error_road_service">El servicio de búsqueda y de rutas no respondió. Inténtalo de nuevo en un minuto</string>
 </resources>

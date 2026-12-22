@@ -20,10 +20,12 @@ import app.drawnway.core.Units
 import app.drawnway.core.Update
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
+import app.drawnway.nav.RoadService
 import app.drawnway.nav.Speaker
 import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
+import app.drawnway.nav.herePoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -151,6 +153,23 @@ internal class DriveSession(
             _state,
             near = { maps.visible?.middleWhenClose() },
             background = { work -> lasting.launch(placeWork) { work() } },
+        )
+
+    /** Places by name and the way to them along the roads, from free public services. */
+    val roads =
+        Roads(
+            _state,
+            scope,
+            RoadService(
+                BuildConfig.PLACE_SEARCH_URL,
+                BuildConfig.ROAD_ROUTE_URL,
+                agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
+                io = dispatchers.io,
+                clock = { clock().toLong() },
+            ),
+            near = { maps.visible?.middleWhenClose() },
+            here = { herePoint(application) },
+            open = ::open,
         )
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */

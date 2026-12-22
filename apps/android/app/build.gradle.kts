@@ -32,6 +32,10 @@ android {
         // Build types can also point either style at an HTTPS endpoint.
         buildConfigField("String", "MAP_STYLE_DAY", "\"asset://styles/driving-day.json\"")
         buildConfigField("String", "MAP_STYLE_NIGHT", "\"asset://styles/driving-night.json\"")
+        // Free public services, each used within its terms: one request at a time, at most one
+        // a second, only when the driver asks. A fork with many users should run its own.
+        buildConfigField("String", "PLACE_SEARCH_URL", "\"https://photon.komoot.io/api/\"")
+        buildConfigField("String", "ROAD_ROUTE_URL", "\"https://valhalla1.openstreetmap.de/route\"")
     }
 
     buildTypes {

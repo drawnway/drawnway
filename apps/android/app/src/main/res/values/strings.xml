@@ -248,7 +248,7 @@
     <string name="terms_attention">Keep your eyes on the road. Set the route while parked, or let a passenger do it.</string>
     <string name="terms_signs">Road signs, traffic rules and what you see come first. Maps and routes can be wrong or out of date.</string>
     <string name="terms_warranty">Drawnway is free and open source, offered as it is, with no warranty. You drive at your own risk.</string>
-    <string name="terms_privacy">No account and no ads. Your routes, trips and position stay on this device. The map is fetched from a public map server.</string>
+    <string name="terms_privacy">No account and no ads. Your routes, trips and position stay on this device, unless you ask for a place search or a route by road. The map is fetched from a public map server.</string>
     <string name="terms_accept">I agree</string>
     <string name="tour_route_title">Bring your own route</string>
     <string name="tour_route_text">Open a route file or pick a saved route. Drawnway follows that line exactly and never swaps it for another.</string>
@@ -260,15 +260,15 @@
     <string name="learn">Learn how to use Drawnway</string>
     <string name="privacy">Privacy</string>
     <string name="privacy_none">No account, no ads, no analytics.</string>
-    <string name="privacy_position">Your position is used on this device to guide you. It is not sent anywhere.</string>
+    <string name="privacy_position">Your position is used on this device to guide you. It leaves the device only when you ask for a route by road: then your position and the destination go to the route service.</string>
     <string name="privacy_map">The map comes from the OpenFreeMap server. Like any website, it sees your network address and the area you look at. When you download the map along a route, it sees the areas along that route. A downloaded map needs no request.</string>
+    <string name="privacy_search">A place search sends what you typed, and roughly the region the map shows, to the Photon search service. A route by road sends its start and end to the routing service of FOSSGIS. Both run on OpenStreetMap data and see your network address. Coordinates, saved places and routes from files need no request.</string>
     <string name="privacy_voice">Prompts are spoken by the speech engine of this device.</string>
     <string name="privacy_files">Routes, trips and settings are kept on this device. A backup goes only to the file you choose.</string>
     <string name="place">Place</string>
-    <string name="place_find">Find a place by coordinates</string>
-    <string name="place_hint">Coordinates, plus code or map link</string>
-    <string name="place_example">For example: -17.7134, 178.065</string>
-    <string name="place_show">Show on the map</string>
+    <string name="place_find">Find a place</string>
+    <string name="place_hint">Address, place or coordinates</string>
+    <string name="place_example">For example: Eiffel Tower, or -17.7134, 178.065</string>
     <string name="place_error_not">This is not a coordinate pair. Type the latitude, then the longitude.</string>
     <string name="place_error_ambiguous">This can be read as two places. Use a dot for decimals and a comma between the two numbers.</string>
     <string name="place_error_range">These coordinates are not on Earth. Latitude goes up to 90 and longitude up to 180.</string>
@@ -331,4 +331,10 @@
     <string name="settings_driving">Driving</string>
     <string name="settings_screen">Screen and battery</string>
     <string name="back">Back</string>
+    <string name="place_search">Search</string>
+    <string name="place_searching">Searching</string>
+    <string name="place_search_none">No place found with this name</string>
+    <string name="place_route">Route by road</string>
+    <string name="error_no_road">No road leads from here to this place</string>
+    <string name="error_road_service">The search and route service did not answer. Try again in a minute</string>
 </resources>

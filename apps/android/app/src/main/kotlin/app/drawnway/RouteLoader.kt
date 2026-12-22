@@ -45,7 +45,7 @@ internal class RouteLoader(
         try {
             val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
             val reversed = (source as? RouteSource.Saved)?.reversed == true
-            val bytes = saved?.second ?: readFromProvider((source as RouteSource.Picked).uri)
+            val bytes = saved?.second ?: (source as? RouteSource.Fetched)?.bytes ?: readFromProvider((source as RouteSource.Picked).uri)
             val route = parse(bytes, reversed)
             if (route == null) {
                 RouteLoad.Unavailable
@@ -110,7 +110,7 @@ internal class RouteLoader(
 }
 
 /** The bindings pass the file to Rust without copying it, which needs a direct buffer. */
-private fun ByteArray.direct(): ByteBuffer =
+internal fun ByteArray.direct(): ByteBuffer =
     ByteBuffer.allocateDirect(size).apply {
         put(this@direct)
         flip()
@@ -137,6 +137,11 @@ internal sealed interface RouteSource {
         val id: String,
         /** Driven from the end of the file to its start. */
         val reversed: Boolean = false,
+    ) : RouteSource
+
+    /** A route a service calculated, as the route file it was written into. */
+    class Fetched(
+        val bytes: ByteArray,
     ) : RouteSource
 }
 

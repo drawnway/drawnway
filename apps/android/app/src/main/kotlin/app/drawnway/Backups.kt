@@ -31,7 +31,7 @@ internal class Backups(
     private val shelf: RouteShelf,
     private val loader: RouteLoader,
     /** Applies a restored profile. Called on the main thread. */
-    private val apply: (Preferences) -> Unit,
+    private val apply: (Map<String, String>) -> Unit,
 ) {
     fun save(uri: Uri) = run { write(uri) }
 
@@ -123,7 +123,7 @@ internal class Backups(
     private suspend fun restore(item: BackupItem): Boolean {
         currentCoroutineContext().ensureActive()
         return when (item) {
-            is BackupItem.Settings -> withContext(dispatchers.main) { apply(preferencesOf(item.values)) }.let { true }
+            is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { true }
             is BackupItem.Route -> loader.restore(item.bytes, item.name)
         }
     }
@@ -131,11 +131,13 @@ internal class Backups(
 
 /** Copies a stream to [target]. A backup is never larger packed than the size it may unpack to. */
 @Throws(IOException::class)
-private fun InputStream.copyCapped(target: File) {
+private suspend fun InputStream.copyCapped(target: File) {
     target.outputStream().use { output ->
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var copied = 0L
         while (true) {
+            // A restore given up, with the service gone, stops here and not at the end of the file.
+            currentCoroutineContext().ensureActive()
             val read = read(buffer)
             if (read < 0) break
             copied += read

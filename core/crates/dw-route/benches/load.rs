@@ -98,11 +98,6 @@ fn load(criterion: &mut Criterion) {
         bencher.iter(|| black_box(&line).simplified(Meters::new(1.0)));
     });
     let noisy = noisy_line();
-    // Not timed: how much of a noisy recording is left to draw.
-    eprintln!(
-        "a noisy recording keeps {} of {POINTS} points",
-        noisy.simplified(Meters::new(1.0)).len()
-    );
     group.bench_function("reduce a noisy recording for the map", |bencher| {
         bencher.iter(|| black_box(&noisy).simplified(Meters::new(1.0)));
     });

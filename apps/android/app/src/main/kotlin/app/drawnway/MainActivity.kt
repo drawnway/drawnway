@@ -332,7 +332,16 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun Activity.showOverLock(show: Boolean) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(show)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        setShowWhenLocked(show)
+    } else if (show) {
+        // Android 8.0 has only the window flag for it.
+        @Suppress("DEPRECATION")
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    } else {
+        @Suppress("DEPRECATION")
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    }
 }
 
 private const val TAG = "MainActivity"

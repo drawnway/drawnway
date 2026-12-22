@@ -815,3 +815,39 @@ fn the_driver_chooses_how_far_over_the_limit_the_warning_starts() {
     assert_eq!(drive.model.settings().speed_tolerance_kph, 30);
     assert!(drive.events.contains(&Event::SpeedOk));
 }
+
+#[test]
+fn a_trip_continued_says_the_next_turn_again_and_judges_nothing_from_before_the_pause() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // At 36 km/h, with the turn announced.
+    let now_ms = drive.along(route.line(), 1_000.0, 1_100.0, 0);
+    drive.send(Input::PauseTrip, now_ms);
+    drive.send(Input::ResumeTrip, now_ms + 60_000);
+    let before = drive.spoken.len();
+    drive.events.clear();
+
+    // No position since the pause: the place and the speed held are from before it.
+    drive.send(Input::RepeatPrompt, now_ms + 60_500);
+    drive.send(Input::SetSpeedLimit(Some(20)), now_ms + 60_600);
+    assert_eq!(drive.spoken.len(), before);
+    assert!(!drive.events.contains(&Event::Speeding));
+
+    // The pause dropped what was being said, so the turn is announced again from here.
+    drive.send(Input::SetSpeedLimit(None), now_ms + 60_700);
+    drive.along(route.line(), 1_100.0, 1_120.0, now_ms + 61_000);
+    assert!(drive.spoken.len() > before, "{:?}", drive.spoken);
+}
+
+#[test]
+fn settings_nobody_chose_keep_the_margin_the_warning_always_had() {
+    assert_eq!(
+        Settings::default().speed_tolerance_kph,
+        crate::DEFAULT_SPEED_TOLERANCE_KPH
+    );
+}

@@ -198,6 +198,17 @@ impl Trip {
             self.deviation = Deviation::OnRoute;
         }
         self.rejected_in_a_row = 0;
+        // The place held is from before the break. It stays for the screen, and nothing is
+        // said or judged from it until a position confirms it.
+        if let Some(cursor) = self.cursor.as_mut() {
+            cursor.confidence = Confidence::Low;
+        }
+    }
+
+    /// Lets the next maneuver be announced again from wherever the vehicle is, after guidance
+    /// went quiet and dropped what it was saying.
+    pub fn rearm_announcement(&mut self) {
+        self.announced = None;
     }
 
     /// The time since the first position of the trip.

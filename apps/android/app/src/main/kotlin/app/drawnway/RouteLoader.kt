@@ -194,5 +194,9 @@ private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
     }
 }
 
-/** How many files of other apps are read at once. A stuck one keeps its place until the other app lets go. */
-private const val PROVIDER_READS = 2
+/**
+ * How many files of other apps are read at once. A stuck one keeps its place until the other app
+ * lets go, so there are places enough for a few stuck ones not to shut out a file from an app
+ * that answers.
+ */
+private const val PROVIDER_READS = 8

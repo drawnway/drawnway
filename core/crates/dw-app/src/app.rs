@@ -98,7 +98,7 @@ pub struct Output {
 }
 
 /// What the user chose.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
     pub locale: Option<Locale>,
     pub verbosity: Verbosity,
@@ -108,6 +108,18 @@ pub struct Settings {
     pub speed_limit_kph: Option<u16>,
     /// How far over that speed the driver may be before the warning, in km/h.
     pub speed_tolerance_kph: u8,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            locale: None,
+            verbosity: Verbosity::default(),
+            units: Units::default(),
+            speed_limit_kph: None,
+            speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
+        }
+    }
 }
 
 impl Settings {
@@ -255,6 +267,8 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 // The vehicle may be anywhere by now: the next position is judged on its own,
                 // and the wait for it starts here.
                 trip.forget_last_fix();
+                // The pause dropped what was being said, so the next turn is announced again.
+                trip.rearm_announcement();
                 if model.signal_lost {
                     // The wait for a position starts over, and whoever heard the signal was
                     // lost hears that too.
@@ -377,6 +391,8 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
         .as_ref()
         .filter(|_| !model.signal_lost && !model.paused)
         .and_then(Trip::cursor)
+        // After a break the speed held waits for a position to confirm it, like the place.
+        .filter(|cursor| cursor.confidence == Confidence::High)
         .map(|cursor| cursor.speed.get());
     let speeding = match (speed, model.settings.speed_limit_kph) {
         (Some(speed), Some(limit)) => {

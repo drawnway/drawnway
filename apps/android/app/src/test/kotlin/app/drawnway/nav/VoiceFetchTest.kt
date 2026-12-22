@@ -7,7 +7,7 @@ import org.junit.Test
 class VoiceFetchTest {
     @Test
     fun aVoiceTheEngineHasButDidNotInstallIsWaitedFor() {
-        assertEquals(VoiceNeed.Download, voiceNeed(TextToSpeech.LANG_MISSING_DATA, notInstalled = false))
+        assertEquals(VoiceNeed.Download, voiceNeed(TextToSpeech.LANG_MISSING_DATA, notInstalled = true))
         // Some engines answer that the language is there and mark the voice instead.
         assertEquals(VoiceNeed.Download, voiceNeed(TextToSpeech.LANG_COUNTRY_AVAILABLE, notInstalled = true))
     }
@@ -16,6 +16,11 @@ class VoiceFetchTest {
     fun aLanguageTheEngineDoesNotSpeakIsNotWaitedFor() {
         assertEquals(VoiceNeed.Unsupported, voiceNeed(TextToSpeech.LANG_NOT_SUPPORTED, notInstalled = false))
         assertEquals(VoiceNeed.Unsupported, voiceNeed(TextToSpeech.LANG_NOT_SUPPORTED, notInstalled = true))
+    }
+
+    @Test
+    fun missingDataTheEngineIsNotFetchingIsNotCalledADownload() {
+        assertEquals(VoiceNeed.Install, voiceNeed(TextToSpeech.LANG_MISSING_DATA, notInstalled = false))
     }
 
     @Test

@@ -120,13 +120,13 @@ internal fun preferencesOf(
         theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
         order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
-        buildings = values[KEY_BUILDINGS] == "true",
+        buildings = values.switch(KEY_BUILDINGS, kept.buildings),
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
-        overLockScreen = values[KEY_OVER_LOCK]?.let { it != "false" } ?: kept.overLockScreen,
+        overLockScreen = values.switch(KEY_OVER_LOCK, kept.overLockScreen),
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
-        breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], defaults.breakAfterMin),
+        breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], kept.breakAfterMin),
         vibrate = values[KEY_VIBRATE] != "false",
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
         northUp = values[KEY_NORTH_UP] == "true",
@@ -168,6 +168,12 @@ internal fun steppedAlertKph(
         }
     return stepped.coerceIn(SPEED_ALERT_RANGE.first, SPEED_ALERT_RANGE.last)
 }
+
+/** A switch as it was stored, or [kept] when the values come from before it existed. */
+private fun Map<String, String>.switch(
+    key: String,
+    kept: Boolean,
+): Boolean = this[key]?.toBooleanStrictOrNull() ?: kept
 
 /** The stored time before a break: one of the choices, never, or the default for anything else. */
 internal fun breakAfter(

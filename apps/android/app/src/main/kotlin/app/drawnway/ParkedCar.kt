@@ -10,6 +10,37 @@ import kotlinx.coroutines.flow.update
 private const val STORE = "parked"
 private const val KEY = "at"
 
+/** Driven this far, the vehicle is no longer where it was left. */
+private const val LEFT_AFTER_M = 300.0
+
+/**
+ * Where the vehicle is left by a trip that arrived: at the position of the arrival or, when
+ * the arrival came with none, as it does from the core, at the one before it. A demo leaves
+ * the vehicle nowhere, so what was kept stays. An arrival with no position at all says the
+ * vehicle moved and not where to, so nothing is kept.
+ */
+internal fun parkedAfterArrival(
+    kept: Point?,
+    demo: Boolean,
+    at: Point?,
+    before: Point?,
+): Point? = if (demo) kept else at ?: before
+
+/**
+ * Where the vehicle is left by a trip stopped before it arrived. One that really moved took
+ * the vehicle away from where it was kept, and nobody knows where it stands now. A trip back
+ * to the parked vehicle is made without it, and a demo moves nothing.
+ */
+internal fun parkedAfterStop(
+    kept: Point?,
+    demo: Boolean,
+    goingTo: Point?,
+    drivenM: Double,
+): Point? {
+    val toTheCar = kept != null && goingTo == kept
+    return if (demo || toTheCar || drivenM < LEFT_AFTER_M) kept else null
+}
+
 /**
  * Where the vehicle was left: the place the last trip arrived at. Kept on the device only, and
  * until the driver clears it or arrives somewhere else.
@@ -26,17 +57,22 @@ internal class ParkedCar(
         state.update { it.copy(parked = at) }
     }
 
-    /**
-     * A trip arrived: where it ended is where the vehicle is left. The last position is that of
-     * the arrival or, when the arrival came with none, the one before it. A demo leaves the
-     * vehicle nowhere.
-     */
+    /** A trip arrived: where it ended is where the vehicle is left. */
     fun arrived(
         demo: Boolean,
         at: DriveState?,
         before: DriveState?,
-    ) {
-        if (!demo) (at ?: before)?.position?.let(::set)
+    ) = keep(parkedAfterArrival(state.value.parked, demo, at?.position, before?.position))
+
+    /** A trip was stopped on the way, after [drivenM] and on its way to [goingTo]. */
+    fun stopped(
+        demo: Boolean,
+        goingTo: Point?,
+        drivenM: Double,
+    ) = keep(parkedAfterStop(state.value.parked, demo, goingTo, drivenM))
+
+    private fun keep(at: Point?) {
+        if (at != state.value.parked) set(at)
     }
 
     /** Remembers where the vehicle is, or forgets it with null. */

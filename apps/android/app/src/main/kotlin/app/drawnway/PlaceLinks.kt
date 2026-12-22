@@ -133,8 +133,9 @@ internal fun HandedOverPlace(
             // wait, and says so.
             else -> {
                 if (!places.makeRoom()) {
-                    // Kept with the trip, which outlives this screen: closed with Back and
-                    // opened again, the place is still waiting.
+                    // Kept with the trip, which outlives this screen: when the screen is
+                    // removed during a trip and opened again, the place is still waiting.
+                    // It ends with the trip's service, and is never stored.
                     places.waiting = text
                     places.notShown(read = true)
                 }

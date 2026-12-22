@@ -219,6 +219,8 @@ internal class Places(
     /** Remembers the place of a trip that starts, as the newest of the recent ones. */
     fun wentTo(route: LoadedRoute) {
         val point = route.toPlace ?: return
+        // The way back to the vehicle is no place the driver went to: it has its own row.
+        if (point == state.value.parked) return
         val place = savedAt(state.value.places, point) ?: PlacePin(point, route.name.takeIf { it != placeText(point) })
         val recent = recentWith(state.value.recent, place)
         store.edit { putString(KEY_RECENT, encodeRecent(recent)) }

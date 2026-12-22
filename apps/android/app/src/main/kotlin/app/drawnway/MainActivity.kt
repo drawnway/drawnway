@@ -113,6 +113,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Hands the trip history to the app the driver picks, as a file a spreadsheet opens. */
+    private fun shareTrips(session: DriveSession) {
+        lifecycleScope.launch {
+            val copy = session.history.sharedCopy(cacheDir, ZoneId.systemDefault())
+            if (copy == null) {
+                session.startFailed(Problem.Other)
+                return@launch
+            }
+            val send =
+                Intent(Intent.ACTION_SEND)
+                    .setType("text/csv")
+                    .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this@MainActivity, "$packageName.files", copy))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, getString(R.string.share)))
+        }
+    }
+
     private fun shareText(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         // This app takes shared text too, and it is the one sharing.
@@ -353,7 +370,7 @@ class MainActivity : ComponentActivity() {
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
                 clearTrips = session.history::clear,
-                exportTrips = { shareText(tripsCsv(session.state.value.trips, ZoneId.systemDefault())) },
+                exportTrips = { shareTrips(session) },
                 learn = learn,
                 offline =
                     OfflineActions(

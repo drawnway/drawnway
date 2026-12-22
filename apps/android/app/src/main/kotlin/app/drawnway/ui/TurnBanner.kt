@@ -80,9 +80,12 @@ internal fun TurnBanner(
                     onSay(false)
                     true
                 }
-                onLongClick(label = follows) {
-                    onSay(true)
-                    true
+                // Off the route nothing is known to follow, so nothing is offered.
+                if (!offRoute) {
+                    onLongClick(label = follows) {
+                        onSay(true)
+                        true
+                    }
                 }
             },
     ) {
@@ -91,7 +94,7 @@ internal fun TurnBanner(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier =
                 Modifier
-                    .combinedClickable(onLongClick = { onSay(true) }, onClick = { onSay(false) })
+                    .combinedClickable(onLongClick = { onSay(true) }.takeUnless { offRoute }, onClick = { onSay(false) })
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             val icon = Modifier.size(SIGN_SIZE)

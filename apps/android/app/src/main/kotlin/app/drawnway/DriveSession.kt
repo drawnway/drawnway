@@ -14,6 +14,7 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
 import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
+import app.drawnway.core.Point
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
@@ -307,6 +308,7 @@ internal class DriveSession(
         // opened while the last prompt of the previous trip is still playing.
         // The name of a trip cut short, for the history. One that arrived is already in it.
         var cut: String? = null
+        var goingTo: Point? = null
         var driving = false
         synchronized(tripLock) {
             val onTrip = _state.value.phase == Phase.Driving
@@ -314,6 +316,7 @@ internal class DriveSession(
             driving = onTrip && !_state.value.demo
             if (onTrip) {
                 cut = _state.value.route?.name
+                goingTo = _state.value.route?.toPlace
                 _state.update { it.copy(phase = Phase.Ready, paused = false) }
                 _drive.value = null
             }
@@ -327,7 +330,11 @@ internal class DriveSession(
             stopTrip(now).also { update ->
                 // The core sums the trip up when it ends, so the totals are read after the stop,
                 // and only when this stop ended it: one that arrived is in the history already.
-                if (driving && CoreEvent.TRIP_STOPPED in update.events) tripTotals()?.let { history.record(it, cut) }
+                val totals = tripTotals()?.takeIf { driving && CoreEvent.TRIP_STOPPED in update.events }
+                if (totals != null) {
+                    history.record(totals, cut)
+                    parked.stopped(demo = false, goingTo, totals.distanceM)
+                }
             }
         }
     }

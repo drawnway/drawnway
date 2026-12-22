@@ -281,4 +281,24 @@ class PlacesTest {
     private companion object {
         const val FACE = 0x1F600
     }
+
+    @Test
+    fun theVehicleIsLeftWhereATripArrivedAndNowhereOnceItWasDrivenAway() {
+        val kept = Point(48.8584, 2.2945)
+        val arrival = Point(48.8606, 2.3376)
+        val before = Point(48.8605, 2.3375)
+        assertEquals(arrival, parkedAfterArrival(kept, demo = false, at = arrival, before = before))
+        // The core ends the trip before it says where: the position before the arrival stands in.
+        assertEquals(before, parkedAfterArrival(kept, demo = false, at = null, before = before))
+        assertEquals(null, parkedAfterArrival(kept, demo = false, at = null, before = null))
+        assertEquals(kept, parkedAfterArrival(kept, demo = true, at = arrival, before = before))
+
+        // Stopped on the way after really moving, the vehicle is no longer where it was kept.
+        assertEquals(null, parkedAfterStop(kept, demo = false, goingTo = arrival, drivenM = 2_000.0))
+        assertEquals(null, parkedAfterStop(kept, demo = false, goingTo = null, drivenM = 2_000.0))
+        // A trip that barely moved, a demo, and the walk back to the vehicle leave it there.
+        assertEquals(kept, parkedAfterStop(kept, demo = false, goingTo = arrival, drivenM = 40.0))
+        assertEquals(kept, parkedAfterStop(kept, demo = true, goingTo = arrival, drivenM = 2_000.0))
+        assertEquals(kept, parkedAfterStop(kept, demo = false, goingTo = kept, drivenM = 2_000.0))
+    }
 }

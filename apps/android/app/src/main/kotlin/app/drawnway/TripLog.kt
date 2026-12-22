@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -132,6 +133,23 @@ internal fun tripsCsv(
         }
     }
 
+/** Where the exported history is written, under the folder other apps are handed files from. */
+internal const val SHARED_TRIPS = "shared/trips/drawnway-trips.csv"
+
+/** Writes a text to a file handed to another app, replacing the last one. Null when it cannot be written. */
+internal fun writeShared(
+    file: File,
+    text: String,
+): File? =
+    try {
+        file.parentFile?.mkdirs()
+        file.writeText(text)
+        file
+    } catch (e: IOException) {
+        Log.w(TAG, "The file to share could not be written (${e.javaClass.simpleName})")
+        null
+    }
+
 /** A text as one field of the table: quoted, and never read as a formula by a spreadsheet. */
 private fun csvText(text: String): String {
     val plain = if (text.isNotEmpty() && text[0] in FORMULA_STARTS) "'$text" else text
@@ -162,6 +180,15 @@ internal class TripHistory(
     }
 
     fun clear() = change { clear() }
+
+    /**
+     * The history as a file under [cache] to hand to another app, written where the history
+     * itself is read and written. Null when it cannot be written.
+     */
+    suspend fun sharedCopy(
+        cache: File,
+        zone: ZoneId,
+    ): File? = withContext(inOrder) { writeShared(File(cache, SHARED_TRIPS), tripsCsv(state.value.trips, zone)) }
 
     private fun change(work: TripLog.() -> List<TripEntry>) {
         scope.launch(inOrder) {

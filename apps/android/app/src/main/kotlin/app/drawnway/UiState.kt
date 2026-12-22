@@ -54,6 +54,8 @@ data class LoadedRoute(
     val lengthMeters: Double,
     val turns: Int,
     val line: List<Point>,
+    /** How far along the route each point of [line] is, in meters, as the core measured it. */
+    val along: List<Double> = emptyList(),
     /** Driven from the end of the file to its start. */
     val reversed: Boolean = false,
     /** Its entry in the library. Null for a route that could not be kept. */

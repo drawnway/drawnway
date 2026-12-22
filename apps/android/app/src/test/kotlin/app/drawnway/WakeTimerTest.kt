@@ -11,20 +11,25 @@ class WakeTimerTest {
     fun itWakesOnceAtTheMomentAskedForAndALaterAnswerReplacesIt() =
         runTest {
             var wakes = 0
-            val timer =
-                WakeTimer(this, StandardTestDispatcher(testScheduler), clock = { testScheduler.currentTime.toULong() }) { wakes += 1 }
+            var now = 0L
+            // Time the test lets pass, which is also what the timer's clock reads.
+            val pass: suspend (Long) -> Unit = { millis ->
+                delay(millis)
+                now += millis
+            }
+            val timer = WakeTimer(this, StandardTestDispatcher(testScheduler), clock = { now.toULong() }) { wakes += 1 }
             timer.arm(1_000u)
-            delay(900)
+            pass(900)
             // A new position moved the moment on, as each one does during a trip.
             timer.arm(1_900u)
-            delay(900)
+            pass(900)
             assertEquals(0, wakes)
-            delay(200)
+            pass(200)
             assertEquals(1, wakes)
 
             timer.arm(5_000u)
             timer.arm(null)
-            delay(10_000)
+            pass(10_000)
             assertEquals(1, wakes)
         }
 

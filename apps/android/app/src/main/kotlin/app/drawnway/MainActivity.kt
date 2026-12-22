@@ -66,7 +66,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handedOver = routeFileOf(intent)
+        // Coming back from the launcher brings no file, and must not drop one that waits.
+        routeFileOf(intent)?.let { handedOver = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_HANDED_OVER, handedOver?.toString())
     }
 
     /** Hands a copy of a saved route to the app the user picks, as it was imported or as GPX. */
@@ -76,7 +82,7 @@ class MainActivity : ComponentActivity() {
         asGpx: Boolean,
     ) {
         lifecycleScope.launch {
-            val copy = session.shelf.export(id, File(cacheDir, SHARED_FOLDER)) { if (asGpx) gpxOf(it) else extensionOf(it) to it }
+            val copy = session.shelf.export(id) { if (asGpx) gpxOf(it) else extensionOf(it) to it }
             if (copy == null) {
                 session.startFailed(Problem.Other)
                 return@launch
@@ -150,8 +156,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Only a fresh start opens the file: a rebuilt screen has already taken it.
-        if (savedInstanceState == null) handedOver = routeFileOf(intent)
+        // Only a fresh start reads the intent. A rebuilt screen keeps the file still waiting.
+        handedOver = if (savedInstanceState == null) routeFileOf(intent) else savedInstanceState.getString(KEY_HANDED_OVER)?.let(Uri::parse)
         enableEdgeToEdge()
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
@@ -165,7 +171,6 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(session) {
             followSystemLanguage(session)
             session.syncLanguage()
-            session.shelf.forgetShared(File(cacheDir, SHARED_FOLDER))
         }
         val state by session.state.collectAsStateWithLifecycle()
         // The screen text is read through the activity's resources, built for one language.
@@ -278,8 +283,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val TAG = "MainActivity"
-private const val SHARED_FOLDER = "shared"
 private const val BACKUP_NAME = "drawnway-backup.zip"
+private const val KEY_HANDED_OVER = "handed_over"
 
 /**
  * The file in an intent that opens or shares one with this app, or null. Only content

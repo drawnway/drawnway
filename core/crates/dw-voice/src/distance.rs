@@ -25,6 +25,9 @@ const FEET_PER_METER: f64 = 3.280_84;
 const METERS_PER_MILE: f64 = 1_609.344;
 /// From this many tenths of the large unit on, tenths are noise: 100 km, 100 mi.
 const WHOLE_FROM_TENTHS: u32 = 1_000;
+/// The longest distance written as it is: the longest route a file may hold. The screen shows
+/// route lengths with this rounding, so a shorter cap would misstate a long route.
+const LONGEST_M: f64 = 100_000_000.0;
 
 impl SpokenDistance {
     /// Rounds to 10 under 100 and to 50 under 1000 of the small unit (meters or feet), then to
@@ -36,7 +39,7 @@ impl SpokenDistance {
         let meters = if meters.is_nan() {
             0.0
         } else {
-            meters.clamp(0.0, 9_999_000.0)
+            meters.clamp(0.0, LONGEST_M)
         };
         let (small, per_large) = match units {
             Units::Metric => (meters, 1_000.0),
@@ -91,6 +94,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_longest_route_a_file_may_hold_is_not_cut_short() {
+        assert_eq!(
+            SpokenDistance::round(Meters::new(12_000_000.0), Units::Metric),
+            SpokenDistance::KilometerTenths(120_000)
+        );
+        assert_eq!(
+            SpokenDistance::round(Meters::new(100_000_000.0), Units::Metric),
+            SpokenDistance::KilometerTenths(1_000_000)
+        );
+        // Past it, and for a distance that is no number, the value stays bounded.
+        assert_eq!(
+            SpokenDistance::round(Meters::new(f64::INFINITY), Units::Metric),
+            SpokenDistance::KilometerTenths(1_000_000)
+        );
+    }
+
+    #[test]
     fn rounds_like_a_person_speaks() {
         let cases = [
             (0.0, SpokenDistance::Meters(10)),
@@ -110,7 +130,7 @@ mod tests {
             (123_456.0, SpokenDistance::KilometerTenths(1_230)),
             (f64::NAN, SpokenDistance::Meters(10)),
             (-5.0, SpokenDistance::Meters(10)),
-            (f64::INFINITY, SpokenDistance::KilometerTenths(99_990)),
+            (f64::INFINITY, SpokenDistance::KilometerTenths(1_000_000)),
         ];
         for (meters, expected) in cases {
             assert_eq!(
@@ -127,7 +147,7 @@ mod tests {
             (0.0, SpokenDistance::Feet(10)),
             (f64::NAN, SpokenDistance::Feet(10)),
             (-5.0, SpokenDistance::Feet(10)),
-            (f64::INFINITY, SpokenDistance::MileTenths(62_130)),
+            (f64::INFINITY, SpokenDistance::MileTenths(621_370)),
             // 95 ft and 975 ft, each from just under to just over.
             (28.9, SpokenDistance::Feet(90)),
             (29.0, SpokenDistance::Feet(100)),

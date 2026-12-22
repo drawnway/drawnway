@@ -29,7 +29,7 @@ class TraveledShareTest {
 
     // 0.009 degrees of latitude per point: 1 km apart, 4 km in all.
     private val line = (0..4).map { Point(it * 0.009, 0.0) }
-    private val measured = MeasuredLine(line, 4_000.0)
+    private val measured = MeasuredLine(line, List(5) { it * 1_000.0 })
 
     @Test
     fun aPieceOfTheLineEndsExactlyWhereItWasCut() {
@@ -42,7 +42,7 @@ class TraveledShareTest {
         assertEquals(listOf(0.027, 0.036), measured.slice(3_000.0, 9_000.0).map { Math.round(it.lat * 1e6) / 1e6 })
         assertEquals(listOf(0.0, 0.009), measured.slice(-500.0, 1_000.0).map { Math.round(it.lat * 1e6) / 1e6 })
         assertEquals(emptyList<Point>(), measured.slice(2_000.0, 2_000.0))
-        assertEquals(emptyList<Point>(), MeasuredLine(listOf(Point(0.0, 0.0)), 0.0).slice(0.0, 10.0))
+        assertEquals(emptyList<Point>(), MeasuredLine(listOf(Point(0.0, 0.0)), listOf(0.0)).slice(0.0, 10.0))
     }
 
     @Test

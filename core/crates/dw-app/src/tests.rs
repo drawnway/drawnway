@@ -505,3 +505,30 @@ fn going_over_the_chosen_speed_is_reported_once_until_the_speed_is_back() {
     assert_eq!(drive.events.last(), Some(&Event::SpeedOk));
     assert!(!drive.model.drive_view().unwrap().speeding);
 }
+
+#[test]
+fn changing_the_units_stops_a_prompt_that_names_the_old_ones() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    // Slow enough that the prompt is still playing when the units change.
+    drive.speech_ms = 60_000;
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let now = drive.along(route.line(), 1_650.0, 1_760.0, 0);
+    assert_eq!(
+        drive.spoken,
+        vec!["In 300 meters, turn left onto Main Street"]
+    );
+
+    drive.send(Input::SetUnits(Units::Imperial), now);
+    assert_eq!(drive.cancelled.len(), 1);
+
+    // The same units again change nothing, so nothing is stopped.
+    drive.send(Input::SetUnits(Units::Imperial), now + 1);
+    assert_eq!(drive.cancelled.len(), 1);
+}

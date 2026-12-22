@@ -75,6 +75,18 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aNumberedNameStaysInsideTheLimitAndFollowsTheRuleOfRename() {
+        val long = "a".repeat(120)
+        val numbered = uniqueName(long, listOf(long))
+        assertEquals(120, numbered?.length)
+        assertEquals(numbered, cleanName(numbered.orEmpty()))
+        assertEquals("${"a".repeat(116)} (2)", numbered)
+        // Rename calls these two equal, so import must too.
+        assertEquals("\u0130stanbul (2)", uniqueName("\u0130stanbul", listOf("i\u0307stanbul", "\u0130STANBUL")))
+        assertEquals("Home (3)", uniqueName("Home", listOf("HOME", "home (2)")))
+    }
+
+    @Test
     fun aNameOfOnlySpacesClearsTheName() {
         assertNull(cleanName(" \t "))
         assertEquals(120, cleanName("a".repeat(500))?.length)

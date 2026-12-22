@@ -89,7 +89,7 @@ private const val LINE_WIDTH = 6f
 fun MapPane(
     styleUrl: String,
     line: List<Point>,
-    lengthMeters: Double,
+    along: List<Double>,
     drive: StateFlow<DriveState?>,
     shape: VehicleShape,
     color: VehicleColor,
@@ -129,7 +129,7 @@ fun MapPane(
     }
 
     RouteLine(style, line, computeDispatcher)
-    TraveledPart(style, drive, line, lengthMeters, computeDispatcher)
+    TraveledPart(style, drive, line, along, computeDispatcher)
 
     // Following starts with the first position, so the route stays framed until then. Reading
     // the flow through a derived state recomposes only when the answer changes, not every fix.

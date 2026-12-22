@@ -107,6 +107,7 @@ internal class RouteLoader(
                     lengthMeters = loaded.lengthM,
                     turns = loaded.turns.toInt(),
                     line = loaded.geometry,
+                    along = loaded.geometryAlongM,
                     reversed = reversed,
                 )
             }

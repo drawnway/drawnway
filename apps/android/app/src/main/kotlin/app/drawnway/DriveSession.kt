@@ -47,6 +47,9 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 private const val TAG = "DriveSession"
 
+/** Matches the path in `res/xml/shared_files.xml`. */
+private const val SHARED_FOLDER = "shared"
+
 private const val UNKNOWN_ACCURACY_M = 50.0
 private const val NANOS_PER_MILLI = 1_000_000
 
@@ -85,13 +88,21 @@ internal class DriveSession(
     /** Keeps the phase and the position in step when the screen reads both. */
     private val tripLock = Any()
 
-    /** The language the core was last told to speak. Main thread only. */
+    /** The language the core was last told to speak. Written on the main thread, read by the speech engine's. */
+    @Volatile
     private var spokenTag = Locale.getDefault().toLanguageTag()
 
     private val location = LocationSource(application)
 
     /** The routes kept in the app. Its changes show up in [state]. */
-    val shelf = RouteShelf(RouteLibrary(File(application.filesDir, "routes")), scope, dispatchers.io, _state)
+    val shelf =
+        RouteShelf(
+            RouteLibrary(File(application.filesDir, "routes")),
+            scope,
+            dispatchers.io,
+            _state,
+            File(application.cacheDir, SHARED_FOLDER),
+        ).apply { forgetOldShared() }
     private val speech = TripSpeech()
     private val speedTone = SpeedTone()
 
@@ -110,12 +121,13 @@ internal class DriveSession(
         Speaker(
             application,
             onFinished = { id, succeeded ->
-                // A prompt that played proves there is a voice again.
-                if (succeeded) _state.update { if (it.voiceMissing) it.copy(voiceMissing = false) else it }
                 val now = clock()
                 onCore(completedSpeech = id) { speechFinished(id, succeeded, now) }
             },
             onVoiceMissing = { _state.update { it.copy(voiceMissing = true) } },
+            // A prompt in the language chosen now proves it has a voice. One that was still
+            // playing in the language before it proves nothing.
+            onVoiceHeard = { tag -> if (tag == spokenTag) _state.update { if (it.voiceMissing) it.copy(voiceMissing = false) else it } },
         )
 
     /** Touched on the core thread only, which is why it needs no lock. */

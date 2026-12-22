@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -49,6 +50,8 @@ class Speaker(
     context: Context,
     private val onFinished: (id: ULong, succeeded: Boolean) -> Unit,
     private val onVoiceMissing: () -> Unit,
+    /** A prompt was heard in this language, which proves the language has a voice. */
+    private val onVoiceHeard: (languageTag: String) -> Unit,
 ) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes =
@@ -85,6 +88,9 @@ class Speaker(
 
     /** The utterance being written to [clip], to be played from there once it is whole. */
     private var rendering: String? = null
+
+    /** The utterance [player] plays. Guarded by [clipLock]. */
+    private var clipOwner: String? = null
     private val clip = File(appContext.cacheDir, "prompt.wav")
     private val player = AtomicReference<MediaPlayer?>(null)
 
@@ -93,6 +99,10 @@ class Speaker(
 
     /** The utterance that holds audio focus now. Set and cleared from several threads. */
     private val playing = AtomicReference<String?>(null)
+
+    /** The utterance last started and the language it is in. */
+    @Volatile
+    private var spoken: Pair<String, String>? = null
 
     /** The language the engine speaks now, so the binder call to change it is made only when it changes. */
     @Volatile
@@ -169,7 +179,8 @@ class Speaker(
         // objects: so the stored one is compared by value and then swapped out itself.
         val current = playing.get()
         if (current == utteranceId && playing.compareAndSet(current, null)) {
-            watchdog.removeCallbacksAndMessages(null)
+            // The stored string is the token its own timeout was posted with.
+            watchdog.removeCallbacksAndMessages(current)
             audio.abandonAudioFocusRequest(focus)
         }
     }
@@ -179,6 +190,7 @@ class Speaker(
         succeeded: Boolean,
     ) {
         release(utteranceId)
+        if (succeeded) spoken?.takeIf { it.first == utteranceId }?.let { onVoiceHeard(it.second) }
         utteranceId.toULongOrNull()?.let { onFinished(it, succeeded) }
     }
 
@@ -240,9 +252,12 @@ class Speaker(
             return
         }
         val utterance = id.toString()
-        playing.set(utterance)
-        watchdog.removeCallbacksAndMessages(null)
-        watchdog.postDelayed({ expire(utterance) }, PROMPT_LIMIT_BASE_MS + PROMPT_LIMIT_PER_CHAR_MS * text.length)
+        spoken = utterance to languageTag
+        // Each timeout carries its utterance as the token, so the end of one prompt never
+        // takes away the timeout of the next.
+        playing.getAndSet(utterance)?.let(watchdog::removeCallbacksAndMessages)
+        val timeout = Message.obtain(watchdog) { expire(utterance) }.apply { obj = utterance }
+        watchdog.sendMessageDelayed(timeout, PROMPT_LIMIT_BASE_MS + PROMPT_LIMIT_PER_CHAR_MS * text.length)
         // Focus asks other apps to lower their sound. It is not a condition to speak: Android
         // refuses it to an app in the background, and a trip goes on with the screen off.
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -276,14 +291,20 @@ class Speaker(
 
     /** The engine reported nothing for too long. The prompt fails and the next one starts a new engine. */
     private fun expire(utterance: String) {
-        if (playing.get() != utterance) return
+        // Taken in one step: a prompt that started meanwhile keeps its focus and its player.
+        val current = playing.get()
+        if (current != utterance || !playing.compareAndSet(current, null)) return
         Log.w(TAG, "The speech engine did not report the end of a prompt")
         synchronized(lock) { failed = true }
         synchronized(clipLock) {
             if (rendering == utterance) rendering = null
-            player.getAndSet(null)?.release()
+            if (clipOwner == utterance) {
+                clipOwner = null
+                player.getAndSet(null)?.release()
+            }
         }
-        finish(utterance, false)
+        audio.abandonAudioFocusRequest(focus)
+        utterance.toULongOrNull()?.let { onFinished(it, false) }
     }
 
     /**
@@ -302,6 +323,7 @@ class Speaker(
                 if (playing.get() != utterance || speaker == null) {
                     null
                 } else {
+                    clipOwner = utterance
                     MediaPlayer().also { player.getAndSet(it)?.release() }
                 }
             }
@@ -358,6 +380,7 @@ class Speaker(
         if (started) engine.stop()
         synchronized(clipLock) {
             rendering = null
+            clipOwner = null
             player.getAndSet(null)?.release()
         }
         playing.get()?.let(::release)

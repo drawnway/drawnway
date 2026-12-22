@@ -11,6 +11,21 @@ body:
           required: true
         - label: I am on the latest Drawnway version.
           required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Navigation and voice
+        - Map and offline maps
+        - Search and calculated routes
+        - Alerts (speed, cameras)
+        - Route library, import and sharing
+        - Settings and languages
+        - Core library
+        - Other
+    validations:
+      required: true
   - type: textarea
     id: what-happened
     attributes:

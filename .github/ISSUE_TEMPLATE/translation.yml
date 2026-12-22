@@ -1,0 +1,43 @@
+name: Translation
+description: A wrong, missing or awkward text on screen or in the voice, or a new language.
+labels: ["translation", "triage"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it
+      options:
+        - A text on screen is wrong or sounds unnatural
+        - A spoken prompt is wrong or sounds unnatural
+        - A text is missing in a language
+        - I want to add a new language
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: Brazilian Portuguese
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current text
+      description: The text as the app shows or says it, and where it appears.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed text
+      description: What it should say, and why if it is not obvious.
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help
+      options:
+        - label: I am a native speaker of this language.
+        - label: I can open a pull request with the change.

@@ -17,6 +17,10 @@ Closes #
 
 - [ ] Title follows Conventional Commits, for example `fix(nav): ...`
 - [ ] Commits are signed
-- [ ] `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
+- [ ] A change larger than a small fix has an issue where the approach was agreed
+- [ ] Core: `cargo fmt`, `cargo clippy -- -D warnings` and `cargo test` pass
+- [ ] App: `assembleDebug`, `testDebugUnitTest`, `lintDebug`, `ktlintCheck` and `detekt` pass
+- [ ] A bug fix comes with a test that fails without it
+- [ ] New text is in all four languages, on screen and in the voice
 - [ ] No personal data: home or private locations, real route files, keys
 - [ ] I built and tested this myself and can explain every line

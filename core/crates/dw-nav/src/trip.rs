@@ -61,6 +61,8 @@ pub struct Trip {
     pub(crate) cursor: Option<Cursor>,
     pub(crate) deviation: Deviation,
     pub(crate) last_fix: Option<Fix>,
+    /// On a trip straight to a place, where the step the course is measured over began.
+    pub(crate) course_from: Option<LatLng>,
     pub(crate) rejected_in_a_row: u32,
     pub(crate) pending_jump: Option<PendingJump>,
     pub(crate) reversing_since_ms: Option<u64>,
@@ -105,6 +107,7 @@ impl Trip {
             cursor: None,
             deviation: Deviation::OnRoute,
             last_fix: None,
+            course_from: None,
             rejected_in_a_row: 0,
             pending_jump: None,
             reversing_since_ms: None,

@@ -17,6 +17,10 @@ const FAR_GAP: f64 = 2.0;
 /// reaches out to this many times the "prepare" distance. Without it the window is empty.
 const FAR_REACH: f64 = 2.5;
 
+/// On a trip straight to a place, the way the vehicle points is measured over steps of at
+/// least this length: shorter ones are within the error of a position.
+const COURSE_STEP_M: f64 = 10.0;
+
 impl NavEngine {
     #[must_use]
     pub fn new(config: NavConfig) -> Self {
@@ -117,11 +121,15 @@ impl NavEngine {
         trip.to_place = Some((left, toward));
         // Farther than at the start, the time left is for all of that distance.
         self.estimate_time_left(trip, fix, length - left, speed_mps);
-        // The vehicle points the way it moves. Standing still it keeps the way it pointed,
-        // and before any move it faces the place.
-        let bearing = fix
-            .bearing
-            .filter(|_| moving)
+        // The vehicle points the way it moves: the course it made over the ground, since not
+        // every receiver reports a heading and some report north when they have none. Standing
+        // still it keeps the way it pointed, and before any move it faces the place.
+        let from = *trip.course_from.get_or_insert(fix.position);
+        let course = (moving && from.distance_to(fix.position).get() >= COURSE_STEP_M).then(|| {
+            trip.course_from = Some(fix.position);
+            from.bearing_to(fix.position)
+        });
+        let bearing = course
             .or_else(|| trip.cursor.map(|cursor| cursor.bearing))
             .unwrap_or(toward);
         trip.cursor = Some(Cursor {

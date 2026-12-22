@@ -81,7 +81,8 @@ fun DriveScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val units = state.preferences.unitsIn(deviceCountry())
-    val hasRoute = state.route != null
+    // The map of a route is cut along its line. A place to head for has none.
+    val hasRoute = state.route?.line?.isNotEmpty() == true
     val lists = remember(state.trips, state.maps, hasRoute) { MenuLists(state.trips, state.maps, hasRoute) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     CompositionLocalProvider(LocalUnits provides units) {

@@ -834,3 +834,37 @@ fn straight_to_a_place_a_driver_standing_still_keeps_the_way_they_pointed() {
     assert_eq!(trip.cursor().unwrap().bearing, north);
     assert!((trip.driven().get() - driven).abs() < 1e-9);
 }
+
+#[test]
+fn straight_to_a_place_the_vehicle_points_the_way_it_moved_whatever_the_receiver_says() {
+    let (straight, found) = place_and_the_way_found();
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    // An emulator, and some receivers, report north for a heading they do not have.
+    let with_no_heading = |from: f64, to: f64, start_ms: u64| {
+        let mut drive = fixes(&found, from, to, start_ms);
+        for fix in &mut drive {
+            fix.bearing = Some(Bearing::new(0.0));
+        }
+        drive
+    };
+    // Before any move the vehicle faces the place, to the east.
+    run(&mut trip, &with_no_heading(0.0, 0.0, 0));
+    assert!(
+        trip.cursor()
+            .unwrap()
+            .bearing
+            .difference(Bearing::new(90.0))
+            < 0.5
+    );
+    // North along the first stretch, then east along the second.
+    run(&mut trip, &with_no_heading(15.0, 600.0, 1_000));
+    assert!(trip.cursor().unwrap().bearing.difference(Bearing::new(0.0)) < 0.5);
+    run(&mut trip, &with_no_heading(615.0, 900.0, 60_000));
+    assert!(
+        trip.cursor()
+            .unwrap()
+            .bearing
+            .difference(Bearing::new(90.0))
+            < 0.5
+    );
+}

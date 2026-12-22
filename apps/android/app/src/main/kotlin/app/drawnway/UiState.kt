@@ -80,6 +80,8 @@ data class UiState(
     val signalLost: Boolean = false,
     /** The driver paused guidance. The trip goes on when they continue. */
     val paused: Boolean = false,
+    /** The route drives itself, to try the app with no trip to make. */
+    val demo: Boolean = false,
     /** What the trip that just ended came to. */
     val totals: TripTotals? = null,
     /** The trips driven, newest first. */

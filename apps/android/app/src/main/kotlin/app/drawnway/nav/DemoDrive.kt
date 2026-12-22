@@ -1,0 +1,106 @@
+package app.drawnway.nav
+
+import app.drawnway.core.LocationFix
+import app.drawnway.core.Point
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+
+private const val DEMO_SPEED_MPS = 16.7
+private const val DEMO_INTERVAL_MS = 1_000L
+private const val DEMO_ACCURACY_M = 5.0
+private const val METERS_PER_DEGREE = 111_320.0
+private const val FULL_TURN = 360.0
+private const val HALF_TURN = 180.0
+
+/** A place on the line with the way the vehicle points there. */
+internal data class DemoPosition(
+    val point: Point,
+    val bearingDeg: Double,
+)
+
+/**
+ * Drives a route by itself, one position per second at a steady speed, so the app can be
+ * tried with no trip to make. The positions take the place of the GPS for that trip.
+ */
+internal class DemoDrive(
+    private val scope: CoroutineScope,
+    private val dispatcher: CoroutineDispatcher,
+    private val clock: () -> ULong,
+) {
+    private var running: Job? = null
+
+    /** Starts along [line]. False when the line is too short to drive. */
+    fun start(
+        line: List<Point>,
+        onFix: (LocationFix) -> Unit,
+    ): Boolean {
+        stop()
+        if (line.size < 2) return false
+        running =
+            scope.launch(dispatcher) {
+                for (position in demoPositions(line, DEMO_SPEED_MPS * DEMO_INTERVAL_MS / MILLIS_PER_SECOND)) {
+                    onFix(
+                        LocationFix(
+                            lat = position.point.lat,
+                            lng = position.point.lng,
+                            accuracyM = DEMO_ACCURACY_M,
+                            speedMps = DEMO_SPEED_MPS,
+                            bearingDeg = position.bearingDeg,
+                            timeMs = clock(),
+                        ),
+                    )
+                    delay(DEMO_INTERVAL_MS)
+                }
+            }
+        return true
+    }
+
+    fun stop() {
+        running?.cancel()
+        running = null
+    }
+}
+
+private const val MILLIS_PER_SECOND = 1_000.0
+
+/** The places [stepMeters] apart along [line], from its first point to its last. */
+internal fun demoPositions(
+    line: List<Point>,
+    stepMeters: Double,
+): Sequence<DemoPosition> =
+    sequence {
+        if (line.size < 2 || !(stepMeters > 0.0)) return@sequence
+        // How far into the current stretch the next position is.
+        var into = 0.0
+        var bearing = 0.0
+        for (index in 1 until line.size) {
+            val from = line[index - 1]
+            val to = line[index]
+            val east = wrapDegrees(to.lng - from.lng) * cos(Math.toRadians((from.lat + to.lat) / 2)) * METERS_PER_DEGREE
+            val north = (to.lat - from.lat) * METERS_PER_DEGREE
+            val length = hypot(east, north)
+            if (length > 0.0) bearing = (Math.toDegrees(atan2(east, north)) + FULL_TURN) % FULL_TURN
+            while (into <= length && length > 0.0) {
+                val share = into / length
+                yield(
+                    DemoPosition(
+                        Point(from.lat + (to.lat - from.lat) * share, wrapDegrees(from.lng + wrapDegrees(to.lng - from.lng) * share)),
+                        bearing,
+                    ),
+                )
+                into += stepMeters
+            }
+            into -= length
+        }
+        // The last step rarely lands on the end, and the trip ends there.
+        yield(DemoPosition(line.last(), bearing))
+    }
+
+/** A longitude, or a difference of two, brought into -180 to 180. */
+private fun wrapDegrees(degrees: Double): Double = ((degrees + HALF_TURN) % FULL_TURN + FULL_TURN) % FULL_TURN - HALF_TURN

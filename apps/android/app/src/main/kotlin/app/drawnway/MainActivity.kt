@@ -221,6 +221,10 @@ class MainActivity : ComponentActivity() {
                 library = library,
                 menu = menu,
                 onStart = startNavigation,
+                onDemo = {
+                    session.demoNext = true
+                    startNavigation()
+                },
                 trip = trip,
             )
         }

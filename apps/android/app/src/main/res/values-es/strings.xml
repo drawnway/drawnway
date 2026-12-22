@@ -177,4 +177,5 @@
         <item quantity="many">%1$d de viajes · %2$s</item>
         <item quantity="other">%1$d viajes · %2$s</item>
     </plurals>
+    <string name="demo_drive">Viaje de demostración</string>
 </resources>

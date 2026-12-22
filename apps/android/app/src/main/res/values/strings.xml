@@ -178,4 +178,5 @@
         <item quantity="one">%1$d trip · %2$s</item>
         <item quantity="other">%1$d trips · %2$s</item>
     </plurals>
+    <string name="demo_drive">Demo drive</string>
 </resources>

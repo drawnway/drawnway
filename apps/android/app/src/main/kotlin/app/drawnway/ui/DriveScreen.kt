@@ -73,6 +73,7 @@ fun DriveScreen(
     library: LibraryActions,
     menu: MenuActions,
     onStart: () -> Unit,
+    onDemo: () -> Unit,
     trip: TripActions,
     modifier: Modifier = Modifier,
 ) {
@@ -92,7 +93,7 @@ fun DriveScreen(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
-                panel = PanelActions(onOpenRoute, library, menu, onStart, trip),
+                panel = PanelActions(onOpenRoute, library, menu, onStart, onDemo, trip),
             )
         }
     }
@@ -104,6 +105,8 @@ private class PanelActions(
     val library: LibraryActions,
     val menu: MenuActions,
     val start: () -> Unit,
+    /** Starts with the route driving itself. */
+    val demo: () -> Unit,
     val trip: TripActions,
 )
 
@@ -242,16 +245,14 @@ private fun Panel(
                         RouteSummary(route, rememberDistanceText(route.lengthMeters))
                     }
                     PrimaryButton(stringResource(R.string.start), actions.start)
-                    TextButton(onClick = library.close, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.choose_another))
-                    }
+                    OtherStarts(onChooseAnother = library.close, onDemo = actions.demo)
                 }
 
                 Phase.Driving -> {
                     DrivingPanel(
                         drive = drive,
                         preferences = state.preferences,
-                        trip = TripView(state.paused, route?.lengthMeters, state.signalLost),
+                        trip = TripView(state.paused, route?.lengthMeters, state.signalLost, state.demo),
                         onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
                         actions = actions.trip,
                     )
@@ -367,5 +368,21 @@ private fun PrimaryButton(
 ) {
     Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(label, fontSize = 20.sp)
+    }
+}
+
+/** Under Start: back to the list, or let the route drive itself. */
+@Composable
+private fun OtherStarts(
+    onChooseAnother: () -> Unit,
+    onDemo: () -> Unit,
+) {
+    Row {
+        TextButton(onClick = onChooseAnother, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.choose_another))
+        }
+        TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.demo_drive))
+        }
     }
 }

@@ -17,6 +17,7 @@ import app.drawnway.core.LocationFix
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
+import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
 import kotlinx.coroutines.CancellationException
@@ -94,6 +95,11 @@ internal class DriveSession(
     private val tripNumber = AtomicInteger()
 
     private val location = LocationSource(application)
+    private val demo = DemoDrive(scope, dispatchers.main, clock)
+
+    /** Set before a start to have the route drive itself that once, with no GPS. */
+    @Volatile
+    var demoNext = false
 
     /** The routes kept in the app. Its changes show up in [state]. */
     val shelf =
@@ -197,12 +203,24 @@ internal class DriveSession(
             _state.update { it.copy(problem = Problem.Other) }
             return
         }
+        val demoLine =
+            _state.value.route
+                ?.line
+                ?.takeIf { demoNext }
+        demoNext = false
         val listening =
-            location.start { fix ->
-                // Read the clock and convert on this thread: the core thread may run this much later.
-                val coreFix = fix.toCoreFix()
-                val now = clock()
-                onCore { location(coreFix, now) }
+            if (demoLine != null) {
+                demo.start(demoLine) { fix ->
+                    val now = clock()
+                    onCore { location(fix, now) }
+                }
+            } else {
+                location.start { fix ->
+                    // Read the clock and convert on this thread: the core thread may run this much later.
+                    val coreFix = fix.toCoreFix()
+                    val now = clock()
+                    onCore { location(coreFix, now) }
+                }
             }
         if (!listening) {
             // Both were checked before this, but either can change while the service starts.
@@ -225,6 +243,7 @@ internal class DriveSession(
                         note = null,
                         signalLost = false,
                         paused = false,
+                        demo = demoLine != null,
                         totals = null,
                         resumable = null,
                     )
@@ -232,7 +251,11 @@ internal class DriveSession(
             _drive.value = null
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
-        preferenceStore.tripMarker = _state.value.route?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
+        // A demo is not a trip to take up again.
+        preferenceStore.tripMarker =
+            _state.value.route
+                ?.takeIf { demoLine == null }
+                ?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
         val now = clock()
         onCore { startTrip(now) }
     }
@@ -244,14 +267,17 @@ internal class DriveSession(
         var cut: String? = null
         var driving = false
         synchronized(tripLock) {
-            driving = _state.value.phase == Phase.Driving
-            if (driving) {
+            val onTrip = _state.value.phase == Phase.Driving
+            // A demo is not a trip driven, so it stays out of the history.
+            driving = onTrip && !_state.value.demo
+            if (onTrip) {
                 cut = _state.value.route?.name
                 _state.update { it.copy(phase = Phase.Ready, paused = false) }
                 _drive.value = null
             }
         }
         location.stop()
+        demo.stop()
         wake.arm(null)
         forgetTrip()
         val now = clock()
@@ -394,10 +420,13 @@ internal class DriveSession(
         val arrived = CoreEvent.ARRIVED in update.events
         if (arrived) {
             preferenceStore.tripMarker = null
-            withContext(dispatchers.main) { location.stop() }
+            withContext(dispatchers.main) {
+                location.stop()
+                demo.stop()
+            }
         }
         val totals = if (arrived) core?.tripTotals() else null
-        totals?.let { history.record(it, _state.value.route?.name) }
+        totals?.takeUnless { _state.value.demo }?.let { history.record(it, _state.value.route?.name) }
         synchronized(tripLock) {
             val next = _state.updateAndGet { it.afterUpdate(update, totals) }
             _drive.value = if (next.phase == Phase.Driving) update.drive else null
@@ -406,6 +435,7 @@ internal class DriveSession(
 
     override fun close() {
         location.stop()
+        demo.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then
         // closes the dispatcher, which stops its thread.
         dispatchers.core.dispatch(EmptyCoroutineContext) {

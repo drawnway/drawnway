@@ -89,6 +89,9 @@ internal fun DrivingPanel(
     actions: TripActions,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
+    if (trip.demo) {
+        Text(stringResource(R.string.demo_drive), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (current != null && preferences.speedometer) SpeedReadout(speedKnown(current, trip.signalLost), current.speeding)
         Column(Modifier.weight(1f)) {
@@ -181,6 +184,8 @@ internal data class TripView(
     val lengthM: Double?,
     /** No position for a while: the speed held is an old one. */
     val signalLost: Boolean = false,
+    /** The route drives itself. Said on the panel, so a demo is never taken for the road. */
+    val demo: Boolean = false,
 )
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */

@@ -92,6 +92,23 @@ internal fun routePartName(
 }
 
 /**
+ * What to say when no part of a route's map is left to download: that all of it is kept, or
+ * that it is kept in part. Null when no part is kept at all, as when its only part was too
+ * heavy: then there is nothing to report as kept.
+ */
+internal fun routeMapNote(
+    kept: Set<MapArea>,
+    tooHeavy: Set<MapArea>,
+    parts: List<MapArea>,
+    complete: Boolean,
+): Note? =
+    when {
+        parts.none { it in kept } -> null
+        complete && parts.none { it in tooHeavy } -> Note.MapKept
+        else -> Note.MapKeptPartly
+    }
+
+/**
  * The first part of a route's map that is not on the device, counted from 1, or null when all
  * are. A part is known by the box it covers, not by a name: the same route driven the other way,
  * or another route of the same name, is cut into other boxes.
@@ -291,8 +308,9 @@ internal class OfflineMaps(
                     fail(Problem.MapDownload)
                 }
 
+                // Nothing left to ask for. That is good news only when some of it is on the device.
                 next == null -> {
-                    nothingLeft(cut.complete && cut.areas.none { it in tooHeavy })
+                    routeMapNote(kept, tooHeavy, cut.areas, cut.complete)?.let(::nothingLeft) ?: fail(Problem.MapTooLarge)
                 }
 
                 else -> {
@@ -303,13 +321,13 @@ internal class OfflineMaps(
     }
 
     /** Says that every part of the route's map is kept, or as many as the app keeps of one route. */
-    private fun nothingLeft(whole: Boolean) {
+    private fun nothingLeft(note: Note) {
         asked = false
         // A refusal shown for a tap made while the route was being cut is over with this answer.
         state.update {
             it.copy(
                 mapDownload = null,
-                note = if (whole) Note.MapKept else Note.MapKeptPartly,
+                note = note,
                 problem = it.problem?.takeUnless(Problem::isOfMaps),
             )
         }

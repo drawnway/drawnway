@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class OfflineMapsTest {
     private val first = MapArea(0.0, 0.0, 1.0, 1.0)
@@ -23,6 +24,26 @@ class OfflineMapsTest {
         // A part that was deleted is the next one again.
         assertEquals(2, nextRoutePart(setOf(first, third), parts))
         assertNull(nextRoutePart(setOf(first, second, third), parts))
+    }
+
+    @Test
+    fun theDayAndNightStylesReadFromTheSameAddresses() {
+        // A map is downloaded for the day style and shown in either. That holds only while
+        // both read the same tiles and letters: a style changed alone must fail here.
+        val styles = File("src/main/assets/styles")
+        val day = styleSources(File(styles, "driving-day.json").readBytes())
+        assertEquals(day, styleSources(File(styles, "driving-night.json").readBytes()))
+    }
+
+    @Test
+    fun aRouteMapIsCalledKeptOnlyWhenSomeOfItIs() {
+        val parts = listOf(first, second)
+        assertEquals(Note.MapKept, routeMapNote(setOf(first, second), emptySet(), parts, complete = true))
+        assertEquals(Note.MapKeptPartly, routeMapNote(setOf(first, second), emptySet(), parts, complete = false))
+        assertEquals(Note.MapKeptPartly, routeMapNote(setOf(first), setOf(second), parts, complete = true))
+        // Its only part was too heavy: nothing is on the device, so nothing is reported as kept.
+        assertNull(routeMapNote(emptySet(), setOf(first), listOf(first), complete = true))
+        assertNull(routeMapNote(setOf(third), setOf(first, second), parts, complete = true))
     }
 
     @Test

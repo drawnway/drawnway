@@ -136,6 +136,12 @@ label glyphs from [OpenFreeMap](https://openfreemap.org). To use a different til
 change the source and glyph URLs in both styles. To use a hosted style, set
 `MAP_STYLE_DAY` or `MAP_STYLE_NIGHT` in `apps/android/app/build.gradle.kts` to its HTTPS URL.
 
+If you change the server, two things follow. An offline map is downloaded for the day style and
+shown in either, so the day and night styles must read the same tile and glyph URLs: a unit
+test checks this for the bundled styles. And the privacy page names OpenFreeMap as the server
+that sees map requests: change the `privacy_map` text in each language to name yours, and
+follow its terms for offline downloads in place of the limits below.
+
 Offline areas are downloaded from the same server, under the
 [OpenFreeMap terms](https://openfreemap.org/tos/): each download is started by the person using
 the app, is refused above 3,000 tiles, and runs alone, with a pause before the next one. The

@@ -29,7 +29,8 @@ pub struct Cursor {
 
 /// Where the vehicle is taken to be while no position comes, in a tunnel or between tall
 /// buildings: further along the route, at the speed it was last seen with, which fades. It is
-/// for the screen only. Nothing is said and nothing is counted from it.
+/// for the screen only. Nothing is said and nothing is counted from it. The same shape says
+/// where a moving vehicle will be a moment after a position, for a map that glides there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Estimate {
     pub along: Meters,
@@ -38,11 +39,13 @@ pub struct Estimate {
     pub bearing: Bearing,
 }
 
-/// What an estimate starts from: the last position believed on the route, and its speed.
+/// What an estimate starts from: the last position believed on the route, its speed and how
+/// long after the position before it came.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CoastFrom {
     pub along: f64,
     pub speed_mps: f64,
+    pub gap_s: f64,
 }
 
 /// Whether the driver is on the route.

@@ -34,6 +34,13 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun everyChoiceWrittenIsOneTheStoreKeeps() {
+        // A key left out of the list is written nowhere: the choice is gone with the app closed.
+        val written = Preferences(profileName = "A", voiceName = "v", plate = "ABC1D23", speedAlertKph = 50).toValues().keys
+        assertEquals(emptySet<String>(), written - PREFERENCE_KEYS.toSet())
+    }
+
+    @Test
     fun theFlatMapIsKeptAndABackupFromBeforeItLeavesTheChoiceAlone() {
         assertFalse(Preferences().flatMap)
         val flat = Preferences(flatMap = true)

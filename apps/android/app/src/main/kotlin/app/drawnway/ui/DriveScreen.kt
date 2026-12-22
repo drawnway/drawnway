@@ -241,6 +241,7 @@ class LibraryActions(
     val delete: (String) -> Unit,
     /** Keeps the map along a route on the device. */
     val keepOffline: (String) -> Unit,
+    val dropOffline: (String) -> Unit,
     val close: () -> Unit,
     /** Keeps the way just driven to a place as a route. */
     val keepDriven: () -> Unit,
@@ -261,7 +262,6 @@ private fun Panel(
     actions: PanelActions,
     modifier: Modifier = Modifier,
 ) {
-    val library = actions.library
     Surface(shadowElevation = 8.dp, modifier = modifier) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -285,10 +285,11 @@ private fun Panel(
                 Phase.Ready -> {
                     if (route != null) {
                         RouteSummary(route, rememberDistanceText(route.lengthMeters))
-                        RouteMapRow(route, state, library.keepOffline)
+                        RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
+                        PlateRows(route, state.plateNotice)
                     }
                     PrimaryButton(stringResource(R.string.start), actions.start)
-                    OtherStarts(onChooseAnother = library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
+                    OtherStarts(onChooseAnother = actions.library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
                 }
 
                 Phase.Driving -> {
@@ -303,8 +304,8 @@ private fun Panel(
 
                 Phase.Arrived -> {
                     ArrivedSummary(state.totals, actions.trip.share)
-                    KeepDriven(state.driven, library.keepDriven)
-                    PrimaryButton(stringResource(R.string.choose_another), library.close)
+                    KeepDriven(state.driven, actions.library.keepDriven)
+                    PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
                 }
             }
             val message = statusText(state)

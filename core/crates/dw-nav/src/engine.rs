@@ -29,6 +29,11 @@ const COURSE_STEP_M: f64 = 10.0;
 const AWAY_SHARE: f64 = 0.25;
 const AWAY_MIN_M: f64 = 200.0;
 
+/// How far ahead of a position the vehicle is placed, at most: the time a map takes to glide
+/// to it at one position a second, and a distance no road vehicle passes in that time.
+const AHEAD_MAX_S: f64 = 1.0;
+const AHEAD_MAX_M: f64 = 60.0;
+
 impl NavEngine {
     #[must_use]
     pub fn new(config: NavConfig) -> Self {
@@ -421,6 +426,9 @@ impl NavEngine {
 
         let shown_speed = self.read_speed(trip, speed_mps);
         trip.started_ms.get_or_insert(fix.time_ms);
+        let gap_ms = trip
+            .latest_ms
+            .map_or(0, |before| fix.time_ms.saturating_sub(before));
         trip.latest_ms = Some(fix.time_ms);
         match trip.furthest_along {
             Some(furthest) if !jumped => {
@@ -456,11 +464,40 @@ impl NavEngine {
             events.push(NavEvent::Arrived);
         } else if trip.deviation == Deviation::OnRoute && !jumped && moving && moved >= 0.0 {
             // Only a vehicle seen moving forward on the route is taken to go on along it.
-            trip.coast_from = Some(CoastFrom { along, speed_mps });
+            trip.coast_from = Some(CoastFrom {
+                along,
+                speed_mps,
+                gap_s: millis_as_seconds(gap_ms),
+            });
         } else if moved < 0.0 {
             // Going back along the line, it is not estimated forward from an earlier place.
             trip.coast_from = None;
         }
+    }
+
+    /// Where the vehicle will be when the next position is due: further along the line, at
+    /// the speed of the last one. A map that glides to each position as it comes runs that
+    /// long behind; one that glides here does not.
+    ///
+    /// None unless the last position was trusted, on the route and moving forward: a guess
+    /// from anything less would draw the vehicle where it may never be. Nothing else reads
+    /// it, so distances, turns and the part driven stay those of the real position.
+    #[must_use]
+    pub fn ahead(&self, trip: &Trip) -> Option<Estimate> {
+        let from = trip.coast_from?;
+        trip.cursor
+            .filter(|cursor| cursor.confidence == Confidence::High)?;
+        let reach = (from.speed_mps * from.gap_s.min(AHEAD_MAX_S)).min(AHEAD_MAX_M);
+        if reach <= 0.0 {
+            return None;
+        }
+        let line = trip.route.line();
+        let along = Meters::new((from.along + reach).min(line.length().get()));
+        Some(Estimate {
+            along,
+            position: line.point_at(along),
+            bearing: line.bearing_around(along, Meters::new(self.config.bearing_half_m)),
+        })
     }
 
     /// Moves the estimate of where the vehicle is, `silent_ms` after the last position, and

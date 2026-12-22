@@ -206,6 +206,8 @@ data class UiState(
     val roadMarks: RoadMarks? = null,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
+    /** Where the plate may not drive on the open route. */
+    val plateNotice: PlateNotice? = null,
 ) {
     /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */
     internal fun keepingDriven(): UiState =

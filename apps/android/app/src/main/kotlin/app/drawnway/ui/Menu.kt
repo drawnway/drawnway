@@ -99,6 +99,7 @@ class MenuActions(
     /** The map reports the part it shows, so that part can be downloaded. */
     val mapMoved: (MapArea) -> Unit,
     val tracker: TrackerActions,
+    val voicePacks: VoicePackActions,
 )
 
 /** What the menu lists besides the choices. */

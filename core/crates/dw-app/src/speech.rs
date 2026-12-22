@@ -24,10 +24,17 @@ struct Speaking {
     started_ms: u64,
 }
 
+/// What one prompt sounds like: the words, and the recorded clips that say them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Utterance {
+    pub(crate) text: String,
+    pub(crate) locale: Locale,
+    pub(crate) clips: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Waiting {
-    text: String,
-    locale: Locale,
+    utterance: Utterance,
     priority: Priority,
     expires_ms: u64,
 }
@@ -63,20 +70,19 @@ impl SpeechQueue {
     /// Says the text now, after the current utterance, or never.
     pub(crate) fn say(
         &mut self,
-        text: String,
-        locale: Locale,
+        utterance: Utterance,
         priority: Priority,
         now_ms: u64,
         ids: &mut EffectIds,
         effects: &mut Vec<Effect>,
     ) {
         match self.speaking {
-            None => self.start(text, locale, priority, now_ms, ids, effects),
+            None => self.start(utterance, priority, now_ms, ids, effects),
             // Urgent speech cuts off anything less urgent. Nothing cuts off urgent speech.
             Some(current) if priority == Priority::High && current.priority < Priority::High => {
                 self.cancel(current.id, effects);
                 self.waiting = None;
-                self.start(text, locale, priority, now_ms, ids, effects);
+                self.start(utterance, priority, now_ms, ids, effects);
             }
             // The platform never answered for this one. Whatever is more urgent goes next:
             // the prompt that was waiting, if it still matters, or the new one.
@@ -87,22 +93,14 @@ impl SpeechQueue {
                     .take()
                     .filter(|waiting| waiting.expires_ms >= now_ms && waiting.priority > priority);
                 if let Some(first) = waiting {
-                    self.start(
-                        first.text,
-                        first.locale,
-                        first.priority,
-                        now_ms,
-                        ids,
-                        effects,
-                    );
+                    self.start(first.utterance, first.priority, now_ms, ids, effects);
                     self.waiting = Some(Waiting {
-                        text,
-                        locale,
+                        utterance,
                         priority,
                         expires_ms: now_ms.saturating_add(WAITING_EXPIRES_MS),
                     });
                 } else {
-                    self.start(text, locale, priority, now_ms, ids, effects);
+                    self.start(utterance, priority, now_ms, ids, effects);
                 }
             }
             Some(_) => {
@@ -113,8 +111,7 @@ impl SpeechQueue {
                 if replaces {
                     let expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
                     self.waiting = Some(Waiting {
-                        text,
-                        locale,
+                        utterance,
                         priority,
                         expires_ms,
                     });
@@ -142,14 +139,7 @@ impl SpeechQueue {
             .take()
             .filter(|waiting| waiting.expires_ms >= now_ms)
         {
-            self.start(
-                waiting.text,
-                waiting.locale,
-                waiting.priority,
-                now_ms,
-                ids,
-                effects,
-            );
+            self.start(waiting.utterance, waiting.priority, now_ms, ids, effects);
         }
         true
     }
@@ -164,8 +154,7 @@ impl SpeechQueue {
 
     fn start(
         &mut self,
-        text: String,
-        locale: Locale,
+        utterance: Utterance,
         priority: Priority,
         now_ms: u64,
         ids: &mut EffectIds,
@@ -177,7 +166,17 @@ impl SpeechQueue {
             priority,
             started_ms: now_ms,
         });
-        effects.push(Effect::Speak { id, text, locale });
+        let Utterance {
+            text,
+            locale,
+            clips,
+        } = utterance;
+        effects.push(Effect::Speak {
+            id,
+            text,
+            locale,
+            clips,
+        });
     }
 }
 
@@ -197,14 +196,12 @@ mod tests {
         now_ms: u64,
     ) -> Vec<Effect> {
         let mut effects = Vec::new();
-        queue.say(
-            text.to_owned(),
-            Locale::En,
-            priority,
-            now_ms,
-            ids,
-            &mut effects,
-        );
+        let utterance = Utterance {
+            text: text.to_owned(),
+            locale: Locale::En,
+            clips: Vec::new(),
+        };
+        queue.say(utterance, priority, now_ms, ids, &mut effects);
         effects
     }
 
@@ -234,7 +231,10 @@ mod tests {
             "{recovered:?}"
         );
         assert_eq!(
-            queue.waiting.map(|waiting| waiting.text).as_deref(),
+            queue
+                .waiting
+                .map(|waiting| waiting.utterance.text)
+                .as_deref(),
             Some("turn")
         );
     }

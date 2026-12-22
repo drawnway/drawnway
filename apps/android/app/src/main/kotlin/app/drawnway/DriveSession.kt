@@ -18,6 +18,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
+import app.drawnway.core.voiceClips
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.RoadService
@@ -26,6 +27,13 @@ import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.herePoint
+import app.drawnway.voice.Recorder
+import app.drawnway.voice.StudioPlan
+import app.drawnway.voice.VoiceOut
+import app.drawnway.voice.VoicePackStore
+import app.drawnway.voice.VoicePacks
+import app.drawnway.voice.VoiceStudio
+import app.drawnway.voice.knownClipIds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -238,6 +246,9 @@ internal class DriveSession(
         }
     }
 
+    /** Deletes the map kept for a route. The route stays, and its map can be kept again. */
+    val dropOffline: (String) -> Unit = { id -> routeKeeper.forget(id) }
+
     /** Removes a route from the library, its map with it. */
     val deleteRoute: (String) -> Unit = { id ->
         shelf.delete(id)
@@ -286,6 +297,26 @@ internal class DriveSession(
     /** Says a line in the voice picked, so the driver hears it. */
     val sampleVoice: (String) -> Unit = { text -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag()) }
 
+    /** The recorded voices, and the one in use in place of the speech engine. */
+    val voicePacks =
+        VoicePacks(
+            VoicePackStore(File(application.filesDir, "voices"), ::knownClipIds),
+            preferenceStore,
+            scope,
+            dispatchers.io,
+            VoiceOut(
+                clipLanguage = { tag -> clock().let { now -> onCore { setVoicePackLanguage(tag?.let(::coreLanguage), now) } } },
+                play = { text, files -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag(), files) },
+            ),
+        )
+
+    /** Records the driver's own voice, in the language spoken now. */
+    val voiceStudio =
+        VoiceStudio(Recorder(application), File(application.filesDir, "voice-drafts"), voicePacks, scope, dispatchers.io) {
+            val language = coreLanguage(voice.spoken)
+            StudioPlan(language.spokenTag(), voiceClips(language, state.value.preferences.coreUnits()))
+        }
+
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
     init {
@@ -312,8 +343,14 @@ internal class DriveSession(
         speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
         speaker.volume = initialPreferences.volume.gain
         speaker.voiceName = initialPreferences.voiceName
+        voicePacks.use(initialPreferences.voicePackId)
+        voicePacks.load()
         shelf.load()
         history.load()
+        // Warns where the plate may not drive on the open route. It watches the state by itself.
+        val plateSources =
+            PlateSources(fetch = { roadService.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = { core }, wallClock = wallClock)
+        watchPlate(application, _state, scope, dispatchers, plateSources)
     }
 
     val locationEnabled: Boolean get() = location.isEnabled()
@@ -523,6 +560,12 @@ internal class DriveSession(
         syncLanguage()
     }
 
+    /** The voice and the pack picked in the menu, handed on only when they changed. */
+    private val voiceFollows: (Preferences, Preferences) -> Unit = { before, after ->
+        if (after.voiceName != before.voiceName) speaker.voiceName = after.voiceName
+        if (after.voicePackId != before.voicePackId) voicePacks.use(after.voicePackId)
+    }
+
     /** Applies a change to what the menu holds. The voice follows it at once, mid trip too. */
     fun choose(change: (Preferences) -> Preferences) {
         val before = _state.value.preferences
@@ -530,7 +573,7 @@ internal class DriveSession(
         val after = _state.value.preferences
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         speaker.volume = after.volume.gain
-        if (after.voiceName != before.voiceName) speaker.voiceName = after.voiceName
+        voiceFollows(before, after)
         if (after.speedMarginKph != before.speedMarginKph) {
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }
@@ -606,7 +649,7 @@ internal class DriveSession(
             when (effect) {
                 is CoreEffect.Speak -> {
                     speech.started(effect.id)
-                    speaker.speak(effect.id, effect.text, effect.languageTag)
+                    speaker.speak(effect.id, effect.text, effect.languageTag, voicePacks.filesFor(effect.clips))
                 }
 
                 is CoreEffect.StopSpeaking -> {

@@ -53,6 +53,7 @@ import app.drawnway.ui.Welcome
 import app.drawnway.ui.WelcomeStep
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
+import app.drawnway.ui.rememberVoicePackActions
 import app.drawnway.ui.rememberWelcome
 import kotlinx.coroutines.launch
 import java.io.File
@@ -167,6 +168,7 @@ class MainActivity : ComponentActivity() {
         rename = session.shelf::rename,
         delete = session.deleteRoute,
         keepOffline = session.keepOffline,
+        dropOffline = session.dropOffline,
         close = session::closeRoute,
         keepDriven = session::keepDriven,
     )
@@ -381,7 +383,8 @@ class MainActivity : ComponentActivity() {
             rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) session.backups.restore(uri)
             }
-        return remember(session, save, restore, learn) {
+        val voicePacks = rememberVoicePackActions(session.voicePacks, session.voiceStudio)
+        return remember(session, save, restore, voicePacks, learn) {
             MenuActions(
                 // The screen is rebuilt in the new language once the choice is stored.
                 chooseLanguage = session::chooseLanguage,
@@ -407,6 +410,7 @@ class MainActivity : ComponentActivity() {
                     ),
                 mapMoved = { session.maps.visible = it },
                 tracker = session.tracker.actions,
+                voicePacks = voicePacks,
             )
         }
     }

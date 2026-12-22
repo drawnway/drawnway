@@ -191,6 +191,8 @@ data class Preferences(
     val profileName: String? = null,
     /** The voice of the speech engine the driver picked, by the engine's name for it. Null is the engine's own choice. */
     val voiceName: String? = null,
+    /** The recorded voice in use, by the id of its pack. Null is the voice of the speech engine. */
+    val voicePackId: String? = null,
     val theme: ThemeChoice = ThemeChoice.Daylight,
     val order: RouteOrder = RouteOrder.Newest,
     /** Fewer frames and a flat map while driving. The device's own battery saver does the same. */
@@ -236,9 +238,16 @@ data class Preferences(
     val routeChoice: RouteChoice = RouteChoice.Comfortable,
     val avoidHighways: Boolean = false,
     val avoidTolls: Boolean = false,
+    /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
+    val plate: String? = null,
+    /** Whether a route is checked for places where the plate may not drive. */
+    val plateWarnings: Boolean = true,
 ) {
     /** What the core is told when a road route is asked for. */
     val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls)
+
+    /** The plate to check routes for. Null with none typed, or with the warning off. */
+    val watchedPlate: String? get() = plate.takeIf { plateWarnings }
 
     /** How the vehicle is drawn. */
     val look: VehicleLook get() = VehicleLook(shape, color, decoration)
@@ -346,6 +355,13 @@ class PreferenceStore(
     val termsAccepted: Int
         get() = store.getInt(KEY_TERMS_VERSION, 0)
 
+    /** The driver took responsibility for voice packs made by others. Not part of the profile. */
+    var voicePackTermsAccepted: Boolean
+        get() = store.getBoolean(KEY_VOICE_PACK_TERMS, false)
+        set(value) {
+            store.edit { putBoolean(KEY_VOICE_PACK_TERMS, value) }
+        }
+
     /** Records which terms were agreed to, and when. */
     fun acceptTerms(
         version: Int,
@@ -408,6 +424,7 @@ class PreferenceStore(
     private companion object {
         const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
+        const val KEY_VOICE_PACK_TERMS = "voice_pack_terms"
         const val KEY_TERMS_VERSION = "terms_version"
         const val KEY_TERMS_AT = "terms_accepted_at"
         const val KEY_TOUR_SEEN = "tour_seen"

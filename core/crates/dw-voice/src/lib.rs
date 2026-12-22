@@ -5,12 +5,14 @@
 //! the Fluent files under `locales/`, so a translation needs no code change.
 
 mod catalog;
+mod clips;
 mod distance;
 mod error;
 mod locale;
 mod prompt;
 
 pub use catalog::Catalog;
+pub use clips::Clip;
 pub use distance::{SpokenDistance, Units};
 pub use error::VoiceError;
 pub use locale::Locale;

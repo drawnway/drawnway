@@ -494,6 +494,33 @@ fn in_a_tunnel_the_vehicle_goes_on_along_the_route_and_no_turn_is_called_from_a_
 }
 
 #[test]
+fn the_place_ahead_moves_only_the_map_and_goes_when_the_trip_pauses() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 1_000);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 2_000);
+    let view = drive.model.drive_view().unwrap();
+    let ahead = view.ahead.unwrap();
+    assert!((ahead.along.get() - 310.0).abs() < 0.1, "{ahead:?}");
+    // The banner and what is left are those of the position seen.
+    assert!((view.remaining.get() - 2_200.0).abs() < 1.0, "{view:?}");
+    assert!((view.next.unwrap().distance.get() - 1_700.0).abs() < 1.0);
+    assert!(
+        view.position
+            .distance_to(route.line().point_at(Meters::new(300.0)))
+            .get()
+            < 0.1
+    );
+
+    drive.send(Input::PauseTrip, now_ms);
+    assert_eq!(drive.model.drive_view().unwrap().ahead, None);
+}
+
+#[test]
 fn a_paused_trip_is_not_moved_along_the_route_by_a_guess() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));
@@ -1784,4 +1811,46 @@ fn camera_alerts_can_be_switched_off_and_a_muted_voice_still_shows_them() {
     let muted = drive_past_a_camera(&[], Verbosity::Mute);
     assert!(muted.events.contains(&Event::CameraAhead));
     assert_eq!(muted.spoken, Vec::<String>::new());
+}
+
+#[test]
+fn a_prompt_names_the_clips_in_the_word_order_of_the_recorded_voice() {
+    let route = route();
+    let mut model = model(Locale::En);
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    step(&mut model, start, Timestamp::new(0));
+    // The turn at the end has no street name, so its sentence can be built from clips.
+    let fix = Fix {
+        position: route.line().point_at(Meters::new(2_200.0)),
+        accuracy: Meters::new(5.0),
+        speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+        bearing: Some(route.line().bearing_at(Meters::new(2_200.0))),
+        time_ms: 1_000,
+    };
+    step(&mut model, Input::Location(fix), Timestamp::new(1_000));
+    step(
+        &mut model,
+        Input::SetClipLocale(Some(Locale::ZhCn)),
+        Timestamp::new(2_000),
+    );
+    // A new model clock far on frees the queue from what the fix had it say.
+    let output = step(&mut model, Input::RepeatPrompt, Timestamp::new(90_000));
+    let said = output.effects.into_iter().find_map(|effect| match effect {
+        Effect::Speak { text, clips, .. } => Some((text, clips)),
+        Effect::Cancel(_) => None,
+    });
+    assert_eq!(
+        said,
+        Some((
+            "In 300 meters, you will arrive at your destination".to_owned(),
+            vec![
+                "meters-300".to_owned(),
+                "announce-ahead-between".to_owned(),
+                "action-arrive".to_owned()
+            ]
+        ))
+    );
 }

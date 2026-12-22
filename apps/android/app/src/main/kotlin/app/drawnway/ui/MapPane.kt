@@ -188,7 +188,7 @@ fun MapPane(
         if (following) {
             // With north at the top the map does not turn, so the vehicle does. Read where it is
             // drawn, so a new position turns the picture without building the screen again.
-            val heading = remember(drive) { drive.map { it?.bearingDeg?.toFloat() ?: 0f } }.collectAsStateWithLifecycle(0f)
+            val heading = remember(drive) { drive.map { headingOf(it) } }.collectAsStateWithLifecycle(0f)
             rememberVehicleBitmap(look, vehiclePx)?.let { picture ->
                 Image(
                     bitmap = picture,
@@ -348,23 +348,29 @@ private fun FollowCamera(
     LaunchedEffect(map, drive, focusPadding, flat, choice) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
-        var shown: Point? = null
+        var seen: Point? = null
+        var aimed: CameraAim? = null
         drive.filterNotNull().collect { state ->
-            // The state also changes with no new position, when the signal is lost. That is
-            // not a fix: it moves nothing and must not shorten the glide to the next one.
-            if (state.position == shown) return@collect
-            shown = state.position
+            // The state also changes in ways that move nothing, as a new time left.
+            val aim = cameraAim(state)
+            if (aim == aimed) return@collect
+            aimed = aim
             val view = followView(state.speedKph, flat, choice.closer)
             val nowMs = SystemClock.elapsedRealtime()
             val glide = glideMillis(nowMs - lastFixMs)
-            lastFixMs = nowMs
+            // A move with no new position, as a pause, is not a fix: it must not shorten the
+            // glide to the next one.
+            if (state.position != seen) {
+                seen = state.position
+                lastFixMs = nowMs
+            }
             val camera =
                 CameraPosition
                     .Builder()
-                    .target(LatLng(state.position.lat, state.position.lng))
+                    .target(LatLng(aim.lat, aim.lng))
                     .zoom(view.zoom)
                     .tilt(view.tilt)
-                    .bearing(if (choice.northUp) 0.0 else state.bearingDeg)
+                    .bearing(if (choice.northUp) 0.0 else aim.bearingDeg)
                     .padding(0.0, focusPadding.toDouble(), 0.0, 0.0)
                     .build()
             // Constant speed over the time between two positions: the map glides instead of

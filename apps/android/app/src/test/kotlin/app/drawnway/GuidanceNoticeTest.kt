@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.CameraAhead
 import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
 import app.drawnway.core.NextTurn
@@ -32,18 +33,100 @@ class GuidanceNoticeTest {
         turnTowardDeg = turnTowardDeg,
         speeding = false,
         camera = null,
+        ahead = null,
         offRoute = offRoute,
         offRouteByM = null,
         confident = true,
     )
 
+    private val now = 1_000_000L * 60_000L
+
+    // 90 s from [now], which is on a whole minute.
+    private val arrival = 1_000_001L
+
+    private fun notice(
+        state: UiState,
+        fix: DriveState?,
+    ) = guidanceNotice(state, fix, ::tens, now)
+
+    private fun shown(meters: Double) = tens(meters, Preferences())
+
+    @Test
+    fun aTurnShowsItsSignItsDistanceAndTheArrival() {
+        assertEquals(
+            GuidanceNotice(
+                R.string.sign_left,
+                R.drawable.ic_sign_left,
+                distance = shown(40.0),
+                left = shown(900.0),
+                arrival = arrival,
+            ),
+            notice(driving, fix(40.0)),
+        )
+    }
+
     @Test
     fun onATripStraightToAPlaceTheNoticeSaysHowFarThePlaceIs() {
         assertEquals(
-            GuidanceNotice(R.string.navigation_active, tens(900.0, driving.preferences)),
-            guidanceNotice(driving, fix(distance = 0.0, turnTowardDeg = 90.0), ::tens),
+            GuidanceNotice(R.string.navigation_active, left = shown(900.0), arrival = arrival),
+            notice(driving, fix(distance = 0.0, turnTowardDeg = 90.0)),
+        )
+        assertNull(notice(driving, fix(30.0).copy(next = null, timeLeftS = null))?.arrival)
+    }
+
+    @Test
+    fun aCameraAheadIsNamedWithItsDistanceWhereTheLawAllows() {
+        val near = fix(40.0).copy(camera = CameraAhead(distanceM = 301.0, limitKph = null))
+        assertEquals(CameraNotice(shown(300.0)), notice(driving, near)?.camera)
+        val zone = fix(40.0).copy(camera = CameraAhead(distanceM = null, limitKph = null))
+        assertEquals(CameraNotice(null), notice(driving, zone)?.camera)
+    }
+
+    @Test
+    fun aPausedAnArrivedAndAWaitingTripEachSayTheirOwnThing() {
+        assertEquals(
+            GuidanceNotice(R.string.paused, R.drawable.ic_pause, note = R.string.notice_paused, paused = true),
+            notice(driving.copy(paused = true), fix(40.0)),
+        )
+        assertEquals(
+            GuidanceNotice(R.string.arrived, R.drawable.ic_sign_arrive, note = R.string.notice_arrived),
+            notice(UiState(Phase.Arrived), fix(40.0)),
+        )
+        assertEquals(GuidanceNotice(R.string.waiting_for_gps, note = R.string.notice_waiting), notice(driving, null))
+    }
+
+    @Test
+    fun theVoiceAndTheLockScreenChoicesReachTheNotice() {
+        val state = driving.copy(preferences = Preferences(muted = true, overLockScreen = false))
+        val notice = notice(state, fix(40.0))
+        assertEquals(true, notice?.muted)
+        assertEquals(false, notice?.overLock)
+    }
+
+    @Test
+    fun eachSignHasItsPicture() {
+        assertEquals(R.drawable.ic_sign_u_turn, signDrawable(Sign.U_TURN))
+        assertEquals(signDrawable(Sign.KEEP_RIGHT), signDrawable(Sign.SLIGHT_RIGHT))
+        assertEquals(
+            10,
+            Sign.entries
+                .map(::signDrawable)
+                .toSet()
+                .size,
         )
     }
+
+    @Test
+    fun aFixThatChangesNoTextPublishesNothing() =
+        runTest {
+            val fixes = MutableStateFlow<DriveState?>(fix(82.0))
+            val notices = mutableListOf<GuidanceNotice>()
+            backgroundScope.launch { guidanceNotices(MutableStateFlow(driving), fixes, ::tens) { now }.toList(notices) }
+            testScheduler.runCurrent()
+            fixes.value = fix(81.0).copy(speedKph = 50.0, bearingDeg = 3.0, timeLeftS = 91.0)
+            testScheduler.runCurrent()
+            assertEquals(1, notices.size)
+        }
 
     @Test
     fun aRouteWithALengthShowsHowMuchOfItIsBehind() {
@@ -62,19 +145,11 @@ class GuidanceNoticeTest {
     }
 
     @Test
-    fun waitingForGpsUntilTheFirstFix() {
-        assertEquals(GuidanceNotice(R.string.waiting_for_gps), guidanceNotice(driving, null, ::tens))
-    }
-
-    @Test
     fun aDeviationTakesPrecedenceOverTheUpcomingTurn() {
-        assertEquals(GuidanceNotice(R.string.off_route), guidanceNotice(driving, fix(40.0, offRoute = true), ::tens))
-    }
-
-    @Test
-    fun aFixWithoutATurnShowsTheRemainingDistance() {
-        val notice = guidanceNotice(driving, fix(30.0).copy(next = null), ::tens)
-        assertEquals(GuidanceNotice(R.string.navigation_active, tens(900.0, Preferences())), notice)
+        assertEquals(
+            GuidanceNotice(R.string.off_route, R.drawable.ic_warning, distance = shown(60.0), note = R.string.notice_off_route),
+            notice(driving, fix(40.0, offRoute = true).copy(offRouteByM = 61.0)),
+        )
     }
 
     @Test
@@ -110,7 +185,7 @@ class GuidanceNoticeTest {
             val state = MutableStateFlow(driving)
             val fixes = MutableStateFlow<DriveState?>(null)
             val notices = mutableListOf<GuidanceNotice>()
-            val collector = launch { guidanceNotices(state, fixes, ::tens).toList(notices) }
+            val collector = launch { guidanceNotices(state, fixes, ::tens) { now }.toList(notices) }
             testScheduler.runCurrent()
             for (distance in listOf(82.0, 81.0, 70.0)) {
                 fixes.value = fix(distance)
@@ -120,10 +195,10 @@ class GuidanceNoticeTest {
             collector.join()
             assertEquals(
                 listOf(
-                    GuidanceNotice(R.string.waiting_for_gps),
-                    GuidanceNotice(R.string.sign_left, tens(80.0, Preferences()), tens(900.0, Preferences())),
-                    GuidanceNotice(R.string.sign_left, tens(70.0, Preferences()), tens(900.0, Preferences())),
-                    GuidanceNotice(R.string.arrived),
+                    waitingNotice(Preferences()),
+                    notice(driving, fix(80.0)),
+                    notice(driving, fix(70.0)),
+                    GuidanceNotice(R.string.arrived, R.drawable.ic_sign_arrive, note = R.string.notice_arrived),
                 ),
                 notices,
             )
@@ -138,7 +213,7 @@ class GuidanceNoticeTest {
             testScheduler.runCurrent()
             state.value = driving.copy(phase = Phase.Ready)
             collector.join()
-            assertEquals(listOf(GuidanceNotice(R.string.waiting_for_gps)), notices)
+            assertEquals(listOf(waitingNotice(Preferences())), notices)
         }
 
     @Test
@@ -151,7 +226,8 @@ class GuidanceNoticeTest {
     @Test
     fun aLostSignalIsWhatTheNotificationSaysUntilItIsBack() {
         val lost = UiState(phase = Phase.Driving, signalLost = true)
-        assertEquals(GuidanceNotice(R.string.signal_lost_title), guidanceNotice(lost, null) { _, _ -> error("no distance is shown") })
+        val notice = guidanceNotice(lost, null, { _, _ -> error("no distance is shown") })
+        assertEquals(GuidanceNotice(R.string.signal_lost_title, note = R.string.signal_lost), notice)
     }
 
     @Test

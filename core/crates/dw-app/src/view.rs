@@ -1,6 +1,6 @@
 use crate::alerts::CameraAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
-use dw_nav::{Confidence, Deviation, Trip};
+use dw_nav::{Confidence, Deviation, Estimate, Trip};
 use dw_route::{ManeuverKind, Modifier};
 
 /// The picture for the turn banner.
@@ -92,6 +92,9 @@ pub struct DriveView {
     pub turn_toward: Option<f64>,
     /// The speed camera the driver was told of, until it is behind them.
     pub camera: Option<CameraAhead>,
+    /// Where the vehicle will be when the next position is due, for the map to glide to. None
+    /// when that would be a guess. Everything else here is about `position`.
+    pub ahead: Option<Estimate>,
 }
 
 impl DriveView {
@@ -138,6 +141,7 @@ impl DriveView {
             confident: cursor.confidence == Confidence::High,
             turn_toward: trip.turn_toward(),
             camera: None,
+            ahead: None,
         })
     }
 }

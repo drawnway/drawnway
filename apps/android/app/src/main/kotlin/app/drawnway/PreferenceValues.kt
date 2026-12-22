@@ -24,6 +24,7 @@ private const val KEY_OUTPUT = "voice_output"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_VOICE_NAME = "voice_name"
 private const val VOICE_NAME_LIMIT = 256
+private const val KEY_VOICE_PACK = "voice_pack"
 private const val KEY_THEME = "theme"
 private const val KEY_ORDER = "route_order"
 private const val KEY_SAVE_BATTERY = "save_battery"
@@ -53,6 +54,8 @@ private const val KEY_ZOOM = "map_zoom"
 private const val KEY_ROUTE_CHOICE = "route_style"
 private const val KEY_AVOID_HIGHWAYS = "avoid_highways"
 private const val KEY_AVOID_TOLLS = "avoid_tolls"
+private const val KEY_PLATE = "plate"
+private const val KEY_PLATE_WARNINGS = "plate_warnings"
 
 /** Every key a profile is stored under. A key with no value is removed from the store. */
 internal val PREFERENCE_KEYS =
@@ -68,10 +71,13 @@ internal val PREFERENCE_KEYS =
         KEY_OUTPUT,
         KEY_PROFILE_NAME,
         KEY_VOICE_NAME,
+        KEY_VOICE_PACK,
         KEY_THEME,
         KEY_ORDER,
         KEY_SAVE_BATTERY,
         KEY_BUILDINGS,
+        KEY_FLAT_MAP,
+        KEY_CLEAR_COLORS,
         KEY_SPEED_ALERT,
         KEY_SPEED_SOUND,
         KEY_SPEEDOMETER,
@@ -92,6 +98,8 @@ internal val PREFERENCE_KEYS =
         KEY_ROUTE_CHOICE,
         KEY_AVOID_HIGHWAYS,
         KEY_AVOID_TOLLS,
+        KEY_PLATE,
+        KEY_PLATE_WARNINGS,
     )
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
@@ -113,6 +121,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         // Written also when it is the voice of the system, so a backup that says so is told
         // from an older one that knows of no voice.
         put(KEY_VOICE_NAME, voiceName.orEmpty())
+        put(KEY_VOICE_PACK, voicePackId.orEmpty())
         put(KEY_THEME, theme.name)
         put(KEY_ORDER, order.name)
         put(KEY_SAVE_BATTERY, saveBattery.toString())
@@ -139,6 +148,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_ROUTE_CHOICE, routeChoice.name)
         put(KEY_AVOID_HIGHWAYS, avoidHighways.toString())
         put(KEY_AVOID_TOLLS, avoidTolls.toString())
+        plate?.let { put(KEY_PLATE, it) }
+        put(KEY_PLATE_WARNINGS, plateWarnings.toString())
     }
 
 /**
@@ -162,7 +173,9 @@ internal fun preferencesOf(
         output = values.choice<VoiceOutput>(KEY_OUTPUT) ?: defaults.output,
         profileName = values[KEY_PROFILE_NAME]?.let(::cleanName)?.let(::shortName),
         // A name that matches no voice of the engine is ignored where it is used.
-        voiceName = values.voiceName(kept.voiceName),
+        voiceName = values.voiceName(KEY_VOICE_NAME, kept.voiceName),
+        // An id of a pack this device does not have is ignored where it is used.
+        voicePackId = values.voiceName(KEY_VOICE_PACK, kept.voicePackId),
         theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
         order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
@@ -189,6 +202,8 @@ internal fun preferencesOf(
         routeChoice = values.choice<RouteChoice>(KEY_ROUTE_CHOICE) ?: kept.routeChoice,
         avoidHighways = values.switch(KEY_AVOID_HIGHWAYS, kept.avoidHighways),
         avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
+        plate = values.plate(kept.plate),
+        plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
     )
 }
 
@@ -240,7 +255,13 @@ internal fun breakAfter(
 ): Int? = if (stored == NEVER) null else stored?.toIntOrNull()?.takeIf { it in BREAKS_AFTER_MIN } ?: default
 
 /** The voice picked. Values that say nothing of a voice leave [kept], and an empty name is the voice of the system. */
-private fun Map<String, String>.voiceName(kept: String?): String? {
-    val name = this[KEY_VOICE_NAME] ?: return kept
+private fun Map<String, String>.voiceName(
+    key: String,
+    kept: String?,
+): String? {
+    val name = this[key] ?: return kept
     return name.takeIf { it.isNotBlank() && it.length <= VOICE_NAME_LIMIT }
 }
+
+/** A plate cleaned like one typed in the app. A plate that cleans to nothing leaves the kept one. */
+private fun Map<String, String>.plate(kept: String?): String? = this[KEY_PLATE]?.let(::cleanPlate) ?: kept

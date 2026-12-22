@@ -210,6 +210,7 @@ internal fun SettingsContent(
 
         SettingsPage.Vehicle -> {
             VehicleChoices(preferences, change)
+            PlateSection(preferences, change)
             TrackerSection(lists.tracker, actions.tracker)
         }
 

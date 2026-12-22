@@ -13,7 +13,7 @@ use dw_voice::{
 use crate::alerts::CameraAhead;
 use crate::alerts::RoadAlerts;
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
-use crate::speech::SpeechQueue;
+use crate::speech::{SpeechQueue, Utterance};
 use crate::track::DrivenTrack;
 use crate::view::{DriveView, TripSummary};
 
@@ -78,6 +78,9 @@ pub enum Input {
     SayWhatFollows,
     Location(Fix),
     SetLocale(Locale),
+    /// The language of the recorded voice the driver chose, whose clips are then named in its
+    /// word order. `None` names them for the language spoken.
+    SetClipLocale(Option<Locale>),
     SetVerbosity(Verbosity),
     SetUnits(Units),
     /// The speed the driver wants to be warned above, in whole km/h. `None` turns it off.
@@ -221,6 +224,7 @@ pub struct Model {
     effect_ids: EffectIds,
     stale_results: u64,
     unrendered_prompts: u64,
+    clip_locale: Option<Locale>,
     /// Reused between steps, so a position update that says nothing allocates nothing.
     nav_events: Vec<NavEvent>,
 }
@@ -255,6 +259,7 @@ impl Model {
             effect_ids: EffectIds::default(),
             stale_results: 0,
             unrendered_prompts: 0,
+            clip_locale: None,
             nav_events: Vec::new(),
             driven: DrivenTrack::default(),
         })
@@ -288,6 +293,7 @@ impl Model {
         view.confident &= !self.signal_lost;
         view.speeding = self.speeding;
         view.camera = self.camera_ahead();
+        view.ahead = self.trip.as_ref().and_then(|trip| self.engine.ahead(trip));
         Some(view)
     }
 
@@ -402,6 +408,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SayWhatFollows => say_maneuver(model, 1, now, &mut output),
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
+        Input::SetClipLocale(locale) => model.clip_locale = locale,
         Input::SetUnits(units) => {
             if model.settings.units != units {
                 model.settings.units = units;
@@ -816,8 +823,14 @@ fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) 
     let locale = model.settings.spoken_locale();
     match model.catalog.render(prompt, locale) {
         Ok(text) => model.speech.say(
-            text,
-            locale,
+            Utterance {
+                text,
+                locale,
+                clips: model
+                    .catalog
+                    .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
+                    .unwrap_or_default(),
+            },
             prompt.priority(),
             now.mono_ms,
             &mut model.effect_ids,

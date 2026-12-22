@@ -30,6 +30,7 @@ mod coverage;
 mod junction;
 mod restrictions;
 mod tracker;
+mod voice;
 
 /// Why a call failed. The message is for logs; the kind is for the screen to choose its text.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -379,6 +380,15 @@ pub struct DriveState {
     pub turn_toward_deg: Option<f64>,
     /// The speed camera the driver was told of, until it is behind them.
     pub camera: Option<CameraAhead>,
+    /// Where the vehicle will be when the next position is due, for the map to glide to.
+    pub ahead: Option<AheadPoint>,
+}
+
+/// A place on the route line a moment ahead of the vehicle.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct AheadPoint {
+    pub position: Point,
+    pub bearing_deg: f64,
 }
 
 /// A speed camera coming up on the route.
@@ -456,6 +466,9 @@ pub enum CoreEffect {
         id: u64,
         text: String,
         language_tag: String,
+        /// The clips of a recorded voice that say the same, in order. Empty when the sentence
+        /// cannot be built from clips.
+        clips: Vec<String>,
     },
     /// Stop the utterance with this id, if it is still playing.
     StopSpeaking { id: u64 },
@@ -937,13 +950,14 @@ impl Core {
     }
 
     pub fn set_language(&self, language: Language, now_ms: u64) -> Update {
-        let locale = match language {
-            Language::English => Locale::En,
-            Language::PortugueseBrazil => Locale::PtBr,
-            Language::Spanish => Locale::Es,
-            Language::ChineseSimplified => Locale::ZhCn,
-        };
-        advance(&mut self.lock(), Input::SetLocale(locale), now_ms)
+        advance(&mut self.lock(), Input::SetLocale(language.into()), now_ms)
+    }
+
+    /// The language of the recorded voice the driver chose, or none for the voice of the
+    /// device. Its clips are named in the word order of that language.
+    pub fn set_voice_pack_language(&self, language: Option<Language>, now_ms: u64) -> Update {
+        let input = Input::SetClipLocale(language.map(Locale::from));
+        advance(&mut self.lock(), input, now_ms)
     }
 
     /// The units the voice speaks distances in. The screen asks [`shown_distance`] itself.
@@ -1015,6 +1029,10 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: camera.distance.map(Meters::get),
             limit_kph: camera.limit_kph,
         }),
+        ahead: view.ahead.map(|ahead| AheadPoint {
+            position: ahead.position.into(),
+            bearing_deg: ahead.bearing.degrees(),
+        }),
     });
     Update {
         events,
@@ -1082,10 +1100,16 @@ impl From<Event> for CoreEvent {
 impl From<Effect> for CoreEffect {
     fn from(effect: Effect) -> Self {
         match effect {
-            Effect::Speak { id, text, locale } => Self::Speak {
+            Effect::Speak {
+                id,
+                text,
+                locale,
+                clips,
+            } => Self::Speak {
                 id: id.get(),
                 text,
                 language_tag: locale.tag().to_owned(),
+                clips,
             },
             Effect::Cancel(id) => Self::StopSpeaking { id: id.get() },
         }
@@ -1455,6 +1479,7 @@ mod tests {
                         id,
                         text,
                         language_tag,
+                        ..
                     } = effect
                     {
                         assert_eq!(language_tag, "pt-BR");

@@ -203,6 +203,7 @@
     <string name="arrival_message">Devo chegar por volta de %1$s.</string>
     <string name="share_trip">Compartilhar a viagem</string>
     <string name="trip_message">Dirigi %1$s em %2$s.</string>
+    <string name="map_view">Vista do mapa</string>
     <string name="map_distance">Distância do mapa</string>
     <string name="zoom_near">Perto</string>
     <string name="zoom_normal">Normal</string>

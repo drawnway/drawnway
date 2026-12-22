@@ -128,6 +128,11 @@ internal fun MapChoices(
             Choice(stringResource(theme.label), preferences.theme == theme) { change { it.copy(theme = theme) } }
         }
     }
+    GroupTitle(stringResource(R.string.map_view))
+    Column(Modifier.selectableGroup()) {
+        Choice(stringResource(R.string.map_view_3d), !preferences.flatMap) { change { it.copy(flatMap = false) } }
+        Choice(stringResource(R.string.map_view_2d), preferences.flatMap) { change { it.copy(flatMap = true) } }
+    }
     GroupTitle(stringResource(R.string.map_distance))
     Column(Modifier.selectableGroup()) {
         for (zoom in MapZoom.entries) {
@@ -135,7 +140,9 @@ internal fun MapChoices(
         }
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
-    SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
+    if (!preferences.flatMap) {
+        SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
+    }
 }
 
 /** How the app behaves around the trip: the screen, the battery, what it shows besides the map. */

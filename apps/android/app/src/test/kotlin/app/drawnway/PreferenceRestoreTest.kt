@@ -34,6 +34,15 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun theFlatMapIsKeptAndABackupFromBeforeItLeavesTheChoiceAlone() {
+        assertFalse(Preferences().flatMap)
+        val flat = Preferences(flatMap = true)
+        assertTrue(preferencesOf(flat.toValues()).flatMap)
+        assertTrue(preferencesOf(emptyMap(), kept = flat).flatMap)
+        assertFalse(preferencesOf(mapOf("flat_map" to "false"), kept = flat).flatMap)
+    }
+
+    @Test
     fun aBackupFromBeforeVoicesAndDecorationsLeavesThemAndANewerOneDecidesThem() {
         val chosen = Preferences(voiceName = "pt-br-x-afs-local", decoration = VehicleTheme.Holidays)
         val older = preferencesOf(emptyMap(), kept = chosen)

@@ -201,6 +201,7 @@
     <string name="arrival_message">我大约 %1$s 到达。</string>
     <string name="share_trip">分享行程</string>
     <string name="trip_message">我行驶了 %1$s，用时 %2$s。</string>
+    <string name="map_view">地图视图</string>
     <string name="map_distance">地图远近</string>
     <string name="zoom_near">近</string>
     <string name="zoom_normal">标准</string>

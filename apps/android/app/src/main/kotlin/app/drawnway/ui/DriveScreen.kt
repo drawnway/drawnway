@@ -149,7 +149,7 @@ private fun Content(
                     look = state.preferences.look,
                     modifier = Modifier.fillMaxSize(),
                     saving = saving,
-                    follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels, state.preferences.buildings),
+                    follow = with(state.preferences) { FollowChoice(northUp, zoom.levels, buildings, flatMap) },
                 )
                 val driving = state.phase == Phase.Driving
                 Column(

@@ -157,7 +157,7 @@ fun MapPane(
     ReportArea(map, sizePx, onArea)
     Route(style, drive, line, along, computeDispatcher)
     Places(map, style, Marked(places, marks), place, drive)
-    Buildings(style, drive, follow.buildings, saving)
+    Buildings(style, drive, follow.buildings && !follow.flat, saving)
 
     // Following starts with the first position, so the route stays framed until then. Reading
     // the flow through a derived state recomposes only when the answer changes, not every fix.
@@ -178,7 +178,7 @@ fun MapPane(
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
-    FollowCamera(map.takeIf { style != null }, drive, focusPadding, saving || follow.northUp, follow)
+    FollowCamera(map.takeIf { style != null }, drive, focusPadding, saving || follow.northUp || follow.flat, follow)
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -327,6 +327,8 @@ data class FollowChoice(
     val closer: Double = 0.0,
     /** Buildings drawn with their height, where the map knows it. */
     val buildings: Boolean = false,
+    /** Seen from straight above, with nothing raised. */
+    val flat: Boolean = false,
 )
 
 /**

@@ -251,14 +251,13 @@ impl NavEngine {
     /// Smooths the speed shown over the last readings and returns it.
     /// Takes one speed reading: the speed to show, and the top speed of the trip with it.
     fn read_speed(&self, trip: &mut Trip, speed_mps: f64) -> f64 {
-        let smoothed = trip.shown_speed_mps.is_some();
         let shown = self.show_speed(trip, speed_mps);
-        // The first reading after a break is shown as it comes, so one bad reading there must
-        // not become the top speed. It also starts the smoothing, so the readings after it
-        // count for no more than the receiver itself says.
-        if smoothed {
-            trip.top_speed_mps = trip.top_speed_mps.max(shown.min(speed_mps));
+        // One reading alone can be wrong, and the smoothing carries a wrong one into those
+        // after it. So the top speed is the highest that two readings in a row reached.
+        if let Some(last) = trip.last_speed_mps {
+            trip.top_speed_mps = trip.top_speed_mps.max(last.min(speed_mps));
         }
+        trip.last_speed_mps = Some(speed_mps);
         shown
     }
 

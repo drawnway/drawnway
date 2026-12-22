@@ -684,10 +684,11 @@ fn one_wild_reading_after_a_break_does_not_become_the_top_speed() {
     let mut wild = fix_at(route.line(), 0.0, 0);
     wild.speed = Some(Kph::from_meters_per_second(50.0));
     engine.update(&mut trip, &wild, &mut events);
-    for second in 1..=3_u64 {
-        let mut still = fix_at(route.line(), 0.0, second * 1_000);
-        still.speed = Some(Kph::from_meters_per_second(0.0));
-        engine.update(&mut trip, &still, &mut events);
+    // A later reading on its own does not ride on the wild one either.
+    for (second, speed) in [(1_u64, 0.0), (2, 20.0), (3, 0.0)] {
+        let mut next = fix_at(route.line(), 0.0, second * 1_000);
+        next.speed = Some(Kph::from_meters_per_second(speed));
+        engine.update(&mut trip, &next, &mut events);
     }
     assert!(trip.top_speed_mps < 1.0, "{}", trip.top_speed_mps);
 }
@@ -706,11 +707,14 @@ fn a_speed_shown_while_a_far_place_waits_to_be_believed_counts_for_the_top_speed
         (SPEED_MPS - 0.1..SPEED_MPS + 0.1).contains(&before),
         "{before}"
     );
-    // Far ahead on the route, at twice the speed: not believed yet, but shown.
-    // Long enough after the last fix for the vehicle to have got there.
-    let mut far = fix_at(route.line(), 8_000.0, 900_000);
-    far.speed = Some(Kph::from_meters_per_second(2.0 * SPEED_MPS));
-    engine.update(&mut trip, &far, &mut events);
+    // After a break, a place far ahead waits to be believed. Its speed is shown meanwhile.
+    trip.forget_last_fix();
+    for second in 1..=2_u64 {
+        let mut far = fix_at(route.line(), 8_000.0, 30_000 + second * 1_000);
+        far.speed = Some(Kph::from_meters_per_second(2.0 * SPEED_MPS));
+        engine.update(&mut trip, &far, &mut events);
+        assert_eq!(trip.cursor().unwrap().confidence, Confidence::Low);
+    }
     assert!(trip.top_speed_mps > before + 1.0, "{}", trip.top_speed_mps);
 }
 

@@ -306,6 +306,8 @@ pub struct TripTotals {
     /// The distance over the whole time, stops included, in km/h.
     pub average_kph: f64,
     pub top_kph: f64,
+    /// Seconds driven over the speed the driver chose to be warned at.
+    pub over_limit_s: f64,
     pub arrived: bool,
 }
 
@@ -650,6 +652,7 @@ impl Core {
             duration_s: summary.duration.get(),
             average_kph: summary.average_speed.get(),
             top_kph: summary.top_speed.get(),
+            over_limit_s: summary.over_limit.get(),
             arrived: summary.arrived,
         })
     }

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Kph, LatLng, Meters, Polyline, Timestamp};
+use dw_geo::{Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
@@ -1060,4 +1060,34 @@ fn after_a_long_time_at_the_wheel_a_break_is_suggested_and_again_as_long_after()
     // A time out of range is brought into it.
     drive.send(Input::SetBreakReminder(Some(1)), 9 * HOUR_MS + 200_000);
     assert_eq!(drive.model.settings().break_after_min, Some(30));
+}
+
+#[test]
+fn the_trip_sums_up_how_long_it_was_driven_over_the_chosen_speed() {
+    let route = route();
+    let start = || Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    // The drive is at 36 km/h: over a speed of 20, never over one of 90.
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetSpeedTolerance(0), 0);
+    drive.send(Input::SetSpeedLimit(Some(20)), 0);
+    drive.send(start(), 0);
+    let now_ms = drive.along(route.line(), 0.0, 600.0, 0);
+    drive.send(Input::SetSpeedLimit(Some(90)), now_ms);
+    let later_ms = drive.along(route.line(), 610.0, 900.0, now_ms + 1_000);
+    drive.send(Input::StopTrip, later_ms);
+    let summary = drive.model.summary().unwrap();
+    let over = summary.over_limit.get();
+    // About a minute at 10 m/s over the first speed, and none of the half minute after it.
+    assert!((50.0..=62.0).contains(&over), "{over}");
+    assert!(over < summary.duration.get());
+
+    // The next trip starts from nothing, and with no chosen speed nothing is counted.
+    drive.send(Input::SetSpeedLimit(None), later_ms);
+    drive.send(start(), later_ms + 1_000);
+    let end_ms = drive.along(route.line(), 0.0, 300.0, later_ms + 1_000);
+    drive.send(Input::StopTrip, end_ms);
+    assert_eq!(drive.model.summary().unwrap().over_limit, Seconds::ZERO);
 }

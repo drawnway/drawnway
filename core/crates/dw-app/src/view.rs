@@ -138,11 +138,13 @@ pub struct TripSummary {
     /// The distance over the whole time, stops included.
     pub average_speed: Kph,
     pub top_speed: Kph,
+    /// Driven over the speed the driver chose to be warned at. Zero with no such speed.
+    pub over_limit: Seconds,
     pub arrived: bool,
 }
 
 impl TripSummary {
-    pub(crate) fn of(trip: &Trip, arrived: bool) -> Self {
+    pub(crate) fn of(trip: &Trip, arrived: bool, over_limit: Seconds) -> Self {
         let (distance, duration) = (trip.driven(), trip.elapsed());
         let average_mps = if duration.get() > 0.0 {
             distance.get() / duration.get()
@@ -154,6 +156,7 @@ impl TripSummary {
             duration,
             average_speed: Kph::from_meters_per_second(average_mps),
             top_speed: trip.top_speed(),
+            over_limit,
             arrived,
         }
     }

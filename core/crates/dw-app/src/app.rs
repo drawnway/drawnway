@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Bearing, LatLng, Meters, Polyline, Timestamp};
+use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip};
 use dw_route::Route;
 use dw_voice::{
@@ -167,6 +167,10 @@ pub struct Model {
     speeding: bool,
     /// When the driver was last told they are over the limit.
     speed_warned_ms: u64,
+    /// Up to when the time over the chosen speed has been counted.
+    speed_counted_ms: u64,
+    /// How long this trip has been driven over the chosen speed.
+    over_limit_ms: u64,
     /// What the last trip came to, until the next one starts.
     summary: Option<TripSummary>,
     speech: SpeechQueue,
@@ -197,6 +201,8 @@ impl Model {
             signal_lost: false,
             speeding: false,
             speed_warned_ms: 0,
+            speed_counted_ms: 0,
+            over_limit_ms: 0,
             summary: None,
             speech: SpeechQueue::default(),
             effect_ids: EffectIds::default(),
@@ -204,6 +210,16 @@ impl Model {
             unrendered_prompts: 0,
             nav_events: Vec::new(),
         })
+    }
+
+    /// How long the trip has been driven over the chosen speed, as far as it is counted.
+    fn over_limit(&self) -> Seconds {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a trip lasts far less than 2^53 ms"
+        )]
+        let ms = self.over_limit_ms as f64;
+        Seconds::new(ms / 1_000.0)
     }
 
     #[must_use]
@@ -285,8 +301,9 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.speech.clear(&mut output.effects);
             model.paused = false;
             let waited = model.heading_to.take().is_some();
+            count_over_limit(model, now);
             if let Some(trip) = model.trip.take() {
-                model.summary = Some(TripSummary::of(&trip, false));
+                model.summary = Some(TripSummary::of(&trip, false, model.over_limit()));
                 output.events.push(Event::TripStopped);
             } else if waited {
                 // Stopped before any position came: a trip all the same, with nothing driven.
@@ -409,6 +426,8 @@ fn begin(
     model.signal_lost = false;
     model.paused = false;
     model.speeding = false;
+    model.over_limit_ms = 0;
+    model.speed_counted_ms = now.mono_ms;
     model.last_position_ms = now.mono_ms;
     model.driving_since_ms = now.mono_ms;
     output.events.push(Event::TripStarted);
@@ -475,7 +494,12 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         }
     }
     if nav_events.contains(&NavEvent::Arrived) {
-        model.summary = model.trip.take().map(|trip| TripSummary::of(&trip, true));
+        count_over_limit(model, now);
+        let over = model.over_limit();
+        model.summary = model
+            .trip
+            .take()
+            .map(|trip| TripSummary::of(&trip, true, over));
     }
     model.nav_events = nav_events;
     judge_speed(model, now, output);
@@ -506,7 +530,18 @@ fn suggest_break(model: &mut Model, now: Timestamp, output: &mut Output) {
 
 /// Compares the speed shown with the limit in force and reports when the answer changes.
 /// Going over needs a margin, coming back does not, so the warning cannot flicker.
+/// Adds the time since the last count to the time over the chosen speed, when the driver was
+/// over it. Called before the speed is judged again and before a trip is summed up.
+fn count_over_limit(model: &mut Model, now: Timestamp) {
+    if model.speeding {
+        let since = now.mono_ms.saturating_sub(model.speed_counted_ms);
+        model.over_limit_ms = model.over_limit_ms.saturating_add(since);
+    }
+    model.speed_counted_ms = now.mono_ms;
+}
+
 fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
+    count_over_limit(model, now);
     // Without a signal, and in a pause, the speed held is an old one: nobody is warned from it.
     let speed = model
         .trip

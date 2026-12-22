@@ -32,6 +32,9 @@ const MAX_QUERY_POINTS: usize = 300;
 const QUERY_REACH_M: f64 = 35.0;
 /// The first try at how far the line asked with may stray from the route.
 const QUERY_TOLERANCE_M: f64 = 10.0;
+/// A bump or a crossing is a point of the road itself, not a post beside it: one farther than
+/// this from the line is likely on a side street, and is neither drawn nor told of.
+pub const HAZARD_REACH_M: f64 = 15.0;
 /// More cameras or signals than this along one route is not an answer to keep whole.
 const MAX_ROAD_POINTS: usize = 5_000;
 /// A speed limit above this is not one of a road.
@@ -360,9 +363,16 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
             let Ok(position) = LatLng::new(lat, lng) else {
                 continue;
             };
-            if !near.contains(&cell(lat, lng))
-                || line.project(position).lateral.get() > QUERY_REACH_M
-            {
+            // The cheap questions first: the search of the line is the cost of a row.
+            if !found.has_room(kind) || !near.contains(&cell(lat, lng)) {
+                continue;
+            }
+            let reach = if matches!(kind, Some("b" | "x")) {
+                HAZARD_REACH_M
+            } else {
+                QUERY_REACH_M
+            };
+            if line.project(position).lateral.get() > reach {
                 continue;
             }
             let limit = fields.next().and_then(limit_kph);
@@ -439,6 +449,21 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
 impl RoadPoints {
     /// Keeps a row of a roadside file. False for one that names no camera, whose country
     /// then says nothing.
+    /// Whether a row of this kind would be kept. False for a kind not known.
+    fn has_room(&self, kind: Option<&str>) -> bool {
+        let held = match kind {
+            Some("c") => self.cameras.len(),
+            Some("s") => self.signals.len(),
+            Some("r") => self.red_lights.len(),
+            Some("b") => self.bumps.len(),
+            Some("x") => self.crossings.len(),
+            Some("a") => self.zone_starts.len(),
+            Some("z") => self.zone_ends.len(),
+            _ => return false,
+        };
+        held < MAX_ROAD_POINTS
+    }
+
     fn keep_row(
         &mut self,
         kind: Option<&str>,

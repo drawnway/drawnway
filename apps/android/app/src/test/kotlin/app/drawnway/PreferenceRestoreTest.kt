@@ -63,6 +63,13 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun whoTurnedTheLimitSignOffBeforeTheRoughWarningExistedIsNotAskedAboutTheRoadsAgain() {
+        assertFalse(preferencesOf(mapOf("road_limits" to "false")).roughAlerts)
+        assertTrue(preferencesOf(mapOf("road_limits" to "true")).roughAlerts)
+        assertTrue(preferencesOf(mapOf("road_limits" to "false", "rough_alerts" to "true")).roughAlerts)
+    }
+
+    @Test
     fun everyChoiceWrittenIsOneTheStoreKeeps() {
         // A key left out of the list is written nowhere: the choice is gone with the app closed.
         val written = Preferences(profileName = "A", voiceName = "v", plate = "ABC1D23", speedAlertKph = 50).toValues().keys

@@ -114,7 +114,8 @@ private fun DistanceAndName(
 ) {
     Column {
         Text(distance ?: title, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        if (distance != null) Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 1)
+        // Two lines: the name is what tells one warning from another, and it is long at a large font.
+        if (distance != null) Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 2)
     }
 }
 

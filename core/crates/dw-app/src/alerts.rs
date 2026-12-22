@@ -2,8 +2,8 @@
 //! crossings. Which one is next, when the driver is told, and what the law of the country
 //! lets the app say of a camera.
 
-use dw_geo::{Kph, LatLng, Meters};
-use dw_route::{Camera, RoadPoints, Route, SurfaceKind};
+use dw_geo::{Kph, LatLng, Meters, Nearby};
+use dw_route::{Camera, HAZARD_REACH_M, RoadPoints, Route, SurfaceKind};
 
 /// A camera farther than this from the route line is on another road.
 pub(crate) const BESIDE_ROUTE_M: f64 = 30.0;
@@ -19,9 +19,15 @@ const ZONE_WARN_M: f64 = 2_000.0;
 /// This far past a camera it is behind the driver, whatever the position's error.
 const PASSED_M: f64 = 20.0;
 
-/// A bump or a crossing is a point of the road itself, not a post beside it: one farther than
-/// this from the line is likely on a side street.
-const HAZARD_BESIDE_ROUTE_M: f64 = 15.0;
+/// A point this far behind the driver is not told of as ahead. The position's error is why
+/// it is not zero.
+const BEHIND_M: f64 = 5.0;
+/// A route that comes within reach of a point again this much farther along its line passes
+/// it again, as on the way back along the same street.
+const NEW_PASS_M: f64 = 150.0;
+/// A point told of in the list before is the same point in a new list when it is this close
+/// along the route.
+const SAME_SPOT_M: f64 = 1.0;
 /// Bumps closer together than this are one bump mapped twice. The next one of a street is
 /// farther, and the screen shows it on its own.
 const SAME_BUMP_M: f64 = 10.0;
@@ -174,15 +180,42 @@ impl Queue {
         beside_m: f64,
         same_place_m: f64,
     ) -> Self {
-        let mut spots: Vec<Spot> = found
-            .filter_map(|(position, limit_kph)| {
-                let projected = route.line().project(position);
-                (projected.lateral.get() <= beside_m).then(|| Spot {
-                    along: projected.along.get(),
-                    limit_kph,
-                })
-            })
-            .collect();
+        // The index of the route answers for the segments near a point, where a search of
+        // the whole line for each of thousands of points is felt on a long route.
+        let mut nearby = Nearby::default();
+        let mut spots: Vec<Spot> = Vec::new();
+        for (position, limit_kph) in found {
+            route.near(position, Meters::new(beside_m), &mut nearby);
+            // One spot for each pass of the route by the point: the closest of each.
+            let mut pass: Option<(f64, f64)> = None;
+            let mut closest = f64::INFINITY;
+            for hit in &nearby.hits {
+                let (along, lateral) = (hit.along.get(), hit.lateral.get());
+                match pass {
+                    Some((last, _)) if along - last > NEW_PASS_M => {
+                        spots.extend(pass.map(|(_, best)| Spot {
+                            along: best,
+                            limit_kph,
+                        }));
+                        pass = Some((along, along));
+                        closest = lateral;
+                    }
+                    Some((_, best)) => {
+                        let best = if lateral < closest { along } else { best };
+                        closest = closest.min(lateral);
+                        pass = Some((along, best));
+                    }
+                    None => {
+                        pass = Some((along, along));
+                        closest = lateral;
+                    }
+                }
+            }
+            spots.extend(pass.map(|(_, best)| Spot {
+                along: best,
+                limit_kph,
+            }));
+        }
         spots.sort_by(|a, b| a.along.total_cmp(&b.along));
         spots.dedup_by(|later, earlier| later.along - earlier.along < same_place_m);
         Self {
@@ -203,7 +236,9 @@ impl Queue {
             self.told = false;
         }
         let spot = *self.spots.get(self.next)?;
-        if self.told || spot.along - along > warn_distance {
+        // One just crossed, as when a trip starts past it, is not ahead.
+        let behind = spot.along + BEHIND_M < along;
+        if self.told || behind || spot.along - along > warn_distance {
             return None;
         }
         self.told = true;
@@ -212,6 +247,19 @@ impl Queue {
 
     fn told_of(&self) -> Option<Spot> {
         self.spots.get(self.next).copied().filter(|_| self.told)
+    }
+
+    /// Takes over what the driver was told from the list this one replaces, so the same
+    /// points handed over again during a trip are not told twice.
+    fn carry_on(&mut self, before: &Self) {
+        let Some(told) = before.told_of() else {
+            return;
+        };
+        let same = |spot: &Spot| (spot.along - told.along).abs() <= SAME_SPOT_M;
+        if let Some(at) = self.spots.iter().position(same) {
+            self.next = at;
+            self.told = true;
+        }
     }
 }
 
@@ -245,12 +293,27 @@ impl RoadAlerts {
         Self {
             speed,
             red_light: places(shown_red_lights(points), BESIDE_ROUTE_M, SAME_PLACE_M),
-            bumps: places(&points.bumps, HAZARD_BESIDE_ROUTE_M, SAME_BUMP_M),
+            bumps: places(&points.bumps, HAZARD_REACH_M, SAME_BUMP_M),
             // The tracks of one crossing are one place to the driver.
-            crossings: places(&points.crossings, HAZARD_BESIDE_ROUTE_M, SAME_PLACE_M),
+            crossings: places(&points.crossings, HAZARD_REACH_M, SAME_PLACE_M),
             last_bump: None,
             rule,
         }
+    }
+
+    /// Takes over what the driver was told on the same route from the alerts before.
+    pub(crate) fn carry_on(&mut self, before: &Self) {
+        self.speed.carry_on(&before.speed);
+        self.red_light.carry_on(&before.red_light);
+        self.bumps.carry_on(&before.bumps);
+        self.crossings.carry_on(&before.crossings);
+        self.last_bump = before.last_bump;
+    }
+
+    /// The sentence for the bump last told of was not taken: the next one of its run is
+    /// spoken of in its place.
+    pub(crate) const fn bump_unsaid(&mut self) {
+        self.last_bump = None;
     }
 
     fn warn_distance(&self, speed: Kph) -> f64 {

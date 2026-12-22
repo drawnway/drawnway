@@ -229,7 +229,7 @@ internal fun preferencesOf(
         zoneAlerts = values[KEY_ZONE_ALERTS] != "false",
         bumpAlerts = values.switch(KEY_BUMP_ALERTS, kept.bumpAlerts),
         crossingAlerts = values.switch(KEY_CROSSING_ALERTS, kept.crossingAlerts),
-        roughAlerts = values.switch(KEY_ROUGH_ALERTS, kept.roughAlerts),
+        roughAlerts = values.roughAlerts(kept),
         junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
         offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
         volume = values.choiceOr(KEY_VOLUME, defaults.volume),
@@ -309,3 +309,11 @@ private fun Map<String, String>.voiceName(
 
 /** A plate cleaned like one typed in the app. A plate that cleans to nothing leaves the kept one. */
 private fun Map<String, String>.plate(kept: String?): String? = this[KEY_PLATE]?.let(::cleanPlate) ?: kept
+
+/**
+ * The rough surface warning asks the map service about the roads, as the limit sign does. Values
+ * from before the warning existed have no choice for it: there, a sign turned off keeps the
+ * service unasked.
+ */
+private fun Map<String, String>.roughAlerts(kept: Preferences): Boolean =
+    switch(KEY_ROUGH_ALERTS, kept.roughAlerts && switch(KEY_ROAD_LIMITS, true))

@@ -2158,6 +2158,68 @@ fn a_bump_of_the_route_left_behind_is_not_told_on_the_new_one() {
     assert_eq!(hazards_told(&drive), 0);
 }
 
+fn bump_alerts(path: Polyline, bumps: &[f64]) -> crate::alerts::RoadAlerts {
+    crate::alerts::RoadAlerts::on_route(&Route::bare(path), &hazards(bumps, &[]))
+}
+
+fn bump_at(alerts: &mut crate::alerts::RoadAlerts, along: f64) -> Option<bool> {
+    let speed = Kph::from_meters_per_second(SPEED_MPS);
+    let [_, bump] = alerts.advance_hazards(Meters::new(along), speed);
+    bump.map(|bump| bump.spoken)
+}
+
+#[test]
+fn a_bump_passed_twice_on_the_way_out_and_back_is_told_twice() {
+    // 1 km east, around a block 200 m north, and back west along the same street.
+    let path = line(&[
+        (1_000.0, 0.0),
+        (0.0, 200.0),
+        (200.0, 0.0),
+        (0.0, -200.0),
+        (-1_200.0, 0.0),
+    ]);
+    let mut alerts = bump_alerts(path, &[500.0]);
+
+    assert_eq!(bump_at(&mut alerts, 450.0), Some(true));
+    assert_eq!(bump_at(&mut alerts, 1_000.0), None);
+    // The second pass is 700 m after the corner at 1.6 km.
+    assert_eq!(bump_at(&mut alerts, 2_250.0), Some(true));
+}
+
+#[test]
+fn a_bump_just_crossed_when_the_trip_starts_is_not_told_as_ahead() {
+    let mut alerts = bump_alerts(line(&[(2_000.0, 0.0)]), &[500.0, 900.0]);
+
+    assert_eq!(bump_at(&mut alerts, 512.0), None);
+    assert_eq!(bump_at(&mut alerts, 850.0), Some(true));
+}
+
+#[test]
+fn a_bump_whose_sentence_lost_its_turn_leaves_the_run_to_the_next_one() {
+    let mut alerts = bump_alerts(line(&[(2_000.0, 0.0)]), &[500.0, 560.0, 620.0]);
+    assert_eq!(bump_at(&mut alerts, 450.0), Some(true));
+    assert_eq!(bump_at(&mut alerts, 530.0), Some(false));
+
+    alerts.bump_unsaid();
+
+    assert_eq!(bump_at(&mut alerts, 590.0), Some(true));
+}
+
+#[test]
+fn the_same_points_handed_over_again_are_not_told_twice() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 450.0, 1_000);
+    assert_eq!(hazards_told(&drive), 1);
+
+    drive.send(Input::SetRoadPoints(hazards(&[500.0], &[1_200.0])), now);
+    drive.along(&path, 460.0, 1_500.0, now + 1_000);
+
+    assert_eq!(hazards_told(&drive), 2);
+    assert_eq!(drive.spoken, ["Speed bump ahead", "Level crossing ahead"]);
+}
+
 /// Cobbles from 600 m to 900 m and dirt from 1.2 km to 1.6 km.
 fn rough_on(route: &Route) -> Arc<dw_route::RoadLimits> {
     let kept = format!(

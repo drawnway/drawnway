@@ -621,7 +621,15 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         .as_ref()
         .filter(|trip| trip.kind() != RouteKind::Direct)
         .map(Trip::route);
-    model.alerts = route.map(|route| RoadAlerts::on_route(route, points));
+    let before = model.alerts.take();
+    model.alerts = route.map(|route| {
+        let mut alerts = RoadAlerts::on_route(route, points);
+        // A route change drops the alerts, so those still here are of this route.
+        if let Some(before) = &before {
+            alerts.carry_on(before);
+        }
+        alerts
+    });
     model.zones = route.map_or_else(Zones::default, |route| Zones::on_route(route, points));
 }
 
@@ -837,10 +845,10 @@ fn tell_hazard(
     spoken: bool,
     now: Timestamp,
     output: &mut Output,
-) {
+) -> bool {
     let settings = model.settings;
     if !settings.warns(kind) {
-        return;
+        return false;
     }
     output.events.push(Event::HazardAhead);
     let status = match kind {
@@ -849,9 +857,9 @@ fn tell_hazard(
         HazardKind::Unpaved => Status::Unpaved,
         HazardKind::RoughPaving => Status::RoughPaving,
     };
-    if spoken && let Some(prompt) = alert_prompt(status, settings.verbosity) {
-        say(model, &prompt, now, output);
-    }
+    spoken
+        && alert_prompt(status, settings.verbosity)
+            .is_some_and(|prompt| say(model, &prompt, now, output))
 }
 
 /// Tells the driver of the next rough stretch once, before it starts.
@@ -899,7 +907,12 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
         }
     }
     for hazard in hazards.into_iter().flatten().flatten() {
-        tell_hazard(model, hazard.kind, hazard.spoken, now, output);
+        let said = tell_hazard(model, hazard.kind, hazard.spoken, now, output);
+        // A sentence that lost its turn to an instruction leaves the run unspoken of.
+        let unsaid = hazard.kind == HazardKind::SpeedBump && hazard.spoken && !said;
+        if unsaid && let Some(alerts) = model.alerts.as_mut() {
+            alerts.bump_unsaid();
+        }
     }
     let step = model.zones.advance(cursor.along, now.mono_ms);
     if !settings.zone_alerts {
@@ -1067,27 +1080,31 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
 
 /// Queues a prompt in the language chosen. One that cannot be built is skipped and counted:
 /// silence is better than a wrong sentence, and the count says a prompt file is broken.
-fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) {
+///
+/// False when the sentence will not be heard: something as urgent is already waiting.
+fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) -> bool {
     // A prompt that cannot be built is skipped and counted: silence is better than a wrong
     // sentence, and the count says a prompt file is broken.
     let locale = model.settings.spoken_locale();
-    match model.catalog.render(prompt, locale) {
-        Ok(text) => model.speech.say(
-            Utterance {
-                text,
-                locale,
-                clips: model
-                    .catalog
-                    .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
-                    .unwrap_or_default(),
-            },
-            prompt.priority(),
-            now.mono_ms,
-            &mut model.effect_ids,
-            &mut output.effects,
-        ),
-        Err(_) => model.unrendered_prompts += 1,
-    }
+    let Ok(text) = model.catalog.render(prompt, locale) else {
+        model.unrendered_prompts += 1;
+        return false;
+    };
+    let clips = model
+        .catalog
+        .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
+        .unwrap_or_default();
+    model.speech.say(
+        Utterance {
+            text,
+            locale,
+            clips,
+        },
+        prompt.priority(),
+        now.mono_ms,
+        &mut model.effect_ids,
+        &mut output.effects,
+    )
 }
 
 /// What to say and what to tell the screen about one thing the engine reported.

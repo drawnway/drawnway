@@ -99,6 +99,20 @@ class GuidanceNoticeTest {
     }
 
     @Test
+    fun aStretchWhereSpeedIsCheckedHidesNothingOnTheRoad() {
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0)
+        val zone = CameraAhead(CameraKind.SPEED, distanceM = null, limitKph = null)
+        assertEquals(bump, hazardShown(zone, bump))
+        val both =
+            GuidanceNotice(
+                R.string.navigation_active,
+                camera = CameraNotice(null),
+                hazard = HazardNotice(HazardKind.SPEED_BUMP, shown(120.0)),
+            )
+        assertEquals(AlertLine(R.string.notice_bump, shown(120.0)), alertLine(both))
+    }
+
+    @Test
     fun theNotificationLineNamesTheCameraOrElseWhatIsOnTheRoad() {
         val plain = GuidanceNotice(R.string.navigation_active)
         assertNull(alertLine(plain))

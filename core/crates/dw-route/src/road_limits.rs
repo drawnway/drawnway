@@ -171,8 +171,9 @@ fn push_joined<T: Copy + PartialEq>(spans: &mut Vec<Span<T>>, next: Span<T>, gap
     }
 }
 
-/// The spans of what was found at the points `along` the line. Those under `shortest` meters are
-/// dropped, and what is left is joined again across `rejoin` meters.
+/// The spans of what was found at the points `along` the line. Those closer than `rejoin`
+/// meters are one, those under `shortest` meters are then dropped, and what is left is joined
+/// again.
 pub(crate) fn spans_of<T: Copy + PartialEq>(
     points: impl Iterator<Item = (f64, Option<T>)>,
     end: f64,
@@ -198,7 +199,7 @@ pub(crate) fn spans_of<T: Copy + PartialEq>(
     // of one thing, and is one long stretch.
     let mut joined = Vec::new();
     for run in runs {
-        push_joined(&mut joined, run, MERGE_GAP_M);
+        push_joined(&mut joined, run, rejoin);
     }
     let mut spans = Vec::new();
     for run in joined {
@@ -637,6 +638,20 @@ mod tests {
         });
 
         assert_eq!(rough(&limits), [(0.0, 590.0, SurfaceKind::Unpaved)]);
+    }
+
+    #[test]
+    fn short_runs_of_dirt_either_side_of_a_bridge_are_one_stretch() {
+        let line = east(0.01);
+        // A point every 20 m: 90 m of dirt, 60 m of paved bridge, 90 m of dirt.
+        let limits = read(&line, &[DIRT, SMOOTH], |index| {
+            Some(match index {
+                0..=4 | 8..=12 => 0,
+                _ => 1,
+            })
+        });
+
+        assert_eq!(rough(&limits), [(0.0, 250.0, SurfaceKind::Unpaved)]);
     }
 
     #[test]

@@ -45,8 +45,8 @@ pub use nearby::{
     near_destination, parking_near, parking_query, places_along, road_route_gpx,
 };
 pub use provider::{
-    Camera, FoundPlace, RoadPoints, RoadTile, found_places, road_points, road_points_in_tiles,
-    road_points_query, road_tiles,
+    Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_places, road_points,
+    road_points_in_tiles, road_points_query, road_tiles,
 };
 pub use request::{
     MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_route_request,

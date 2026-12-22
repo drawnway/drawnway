@@ -370,7 +370,7 @@
     <string name="error_no_road">Ninguna calle lleva desde aquí hasta ese lugar</string>
     <string name="error_road_service">El servicio de búsqueda y de rutas no respondió. Inténtalo de nuevo en un minuto</string>
     <string name="camera_alerts">Avisar de radares</string>
-    <string name="road_marks">Mostrar radares y semáforos en el mapa</string>
+    <string name="road_marks">Mostrar radares, semáforos, reductores y pasos a nivel en el mapa</string>
     <string name="camera_ahead">Radar</string>
     <string name="camera_zone">Zona de control de velocidad</string>
     <string name="red_light_alerts">Avisar de cámaras de semáforo</string>
@@ -386,7 +386,7 @@
     <string name="zone_title">Velocidad media</string>
     <string name="zone_average">Media %1$s</string>
     <string name="zone_over">por encima del límite</string>
-    <string name="privacy_roadside">Con radares y semáforos activados, abrir una ruta envía su línea una vez al servicio Overpass de Private.coffee, que usa datos de OpenStreetMap. La respuesta, que incluye también los reductores de velocidad y pasos a nivel del camino, se guarda en este dispositivo junto con la ruta. Los radares no se avisan donde la ley lo prohíbe.</string>
+    <string name="privacy_roadside">Con radares y semáforos activados, abrir una ruta envía su línea una vez al servicio Overpass de Private.coffee, que usa datos de OpenStreetMap. La respuesta se guarda en este dispositivo junto con la ruta. Los reductores de velocidad y los pasos a nivel vienen solo de los archivos de mapa publicados para la app, en los países que cubren. Los radares no se avisan donde la ley lo prohíbe.</string>
     <string name="privacy_limits">Con el límite de velocidad de la vía o el aviso de firme irregular activado, abrir una ruta envía su línea una vez al servicio de rutas para leer los límites y el firme de las vías. Se guardan en este dispositivo junto con la ruta.</string>
     <string name="tracker_title">Localizar mi vehículo</string>
     <string name="tracker_address">Dirección del servidor Traccar</string>

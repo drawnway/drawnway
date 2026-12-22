@@ -61,14 +61,18 @@ internal data class AlertLine(
 )
 
 internal fun alertLine(notice: GuidanceNotice): AlertLine? {
-    val camera = notice.camera ?: return notice.hazard?.let { AlertLine(it.kind.noticeLine, it.distance) }
-    val text =
-        when {
-            camera.distance == null -> R.string.camera_zone
-            camera.redLight -> R.string.notice_red_light
-            else -> R.string.notice_camera
-        }
-    return AlertLine(text, camera.distance)
+    val camera = notice.camera
+    val hazard = notice.hazard
+    return when {
+        camera?.distance != null -> AlertLine(if (camera.redLight) R.string.notice_red_light else R.string.notice_camera, camera.distance)
+
+        // A stretch where speed is checked may last long, so what is on the road comes before it.
+        hazard != null -> AlertLine(hazard.kind.noticeLine, hazard.distance)
+
+        camera != null -> AlertLine(R.string.camera_zone, null)
+
+        else -> null
+    }
 }
 
 /** The bar of the notification moves in this many steps, so it is not drawn again at every position. */

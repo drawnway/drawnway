@@ -75,7 +75,7 @@ impl SpeechQueue {
         now_ms: u64,
         ids: &mut EffectIds,
         effects: &mut Vec<Effect>,
-    ) {
+    ) -> bool {
         match self.speaking {
             None => self.start(utterance, priority, now_ms, ids, effects),
             // Urgent speech cuts off anything less urgent. Nothing cuts off urgent speech.
@@ -116,8 +116,10 @@ impl SpeechQueue {
                         expires_ms,
                     });
                 }
+                return replaces;
             }
         }
+        true
     }
 
     /// Handles the end of an utterance. Returns false when `id` is neither the one being
@@ -203,6 +205,25 @@ mod tests {
         };
         queue.say(utterance, priority, now_ms, ids, &mut effects);
         effects
+    }
+
+    #[test]
+    fn a_sentence_that_loses_its_turn_is_reported_as_not_taken() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        let mut effects = Vec::new();
+        let mut take = |text: &str, priority| {
+            let utterance = Utterance {
+                text: text.to_owned(),
+                locale: Locale::En,
+                clips: Vec::new(),
+            };
+            queue.say(utterance, priority, 0, &mut ids, &mut effects)
+        };
+
+        assert!(take("speaking", Priority::Normal));
+        assert!(take("turn", Priority::Normal));
+        assert!(!take("bump", Priority::Low));
     }
 
     #[test]

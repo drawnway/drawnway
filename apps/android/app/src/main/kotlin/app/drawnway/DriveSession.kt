@@ -449,6 +449,9 @@ internal class DriveSession(
     /** Back to the list of routes. Only a route that is not being driven can be put away. */
     fun closeRoute() {
         _state.update { it.withoutRoute() }
+        // With no route both stop what they were asking for it.
+        roadside.refresh()
+        roadLimits.refresh()
     }
 
     fun startFailed(problem: Problem) {

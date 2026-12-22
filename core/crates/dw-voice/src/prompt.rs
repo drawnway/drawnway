@@ -129,8 +129,10 @@ impl Prompt {
             | Self::Status(Status::OffRoute | Status::WrongWay | Status::MovingAway) => {
                 Priority::High
             }
-            // It waits its turn and never takes the place of an instruction that is waiting.
-            Self::Status(Status::SpeedBump) => Priority::Low,
+            // They wait their turn and never take the place of an instruction that is waiting.
+            Self::Status(Status::SpeedBump | Status::Unpaved | Status::RoughPaving) => {
+                Priority::Low
+            }
             Self::Maneuver { .. }
             | Self::Place { .. }
             | Self::Camera { .. }
@@ -145,9 +147,7 @@ impl Prompt {
                 | Status::RedLight
                 | Status::AverageZone
                 | Status::AverageZoneEnd
-                | Status::LevelCrossing
-                | Status::Unpaved
-                | Status::RoughPaving,
+                | Status::LevelCrossing,
             ) => Priority::Normal,
         }
     }

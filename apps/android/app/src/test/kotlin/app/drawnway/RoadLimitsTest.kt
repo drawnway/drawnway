@@ -48,7 +48,7 @@ class RoadLimitsTest {
                     take = { it },
                     restore = { bytes ->
                         restored += bytes.decodeToString()
-                        bytes.decodeToString() != "damaged"
+                        bytes.decodeToString() !in listOf("damaged", "older")
                     },
                 ),
             folder = disk.root,
@@ -91,6 +91,23 @@ class RoadLimitsTest {
             retry()
 
             assertEquals(1, asked)
+        }
+
+    @Test
+    fun aFileOfTheOlderFormIsAskedForOnceMoreAndNeverOffline() =
+        scope.runTest {
+            kept("a").writeText("older")
+            online = false
+            refresh()
+            assertEquals(0, asked)
+            assertEquals("older", kept("a").readText())
+
+            online = true
+            refresh()
+            refresh()
+
+            assertEquals(1, asked)
+            assertEquals("answer", kept("a").readText())
         }
 
     @Test

@@ -4,6 +4,8 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.text.Collator
+import java.text.Normalizer
+import java.util.Locale
 
 /** A route kept in the app, as the list shows it. The file itself is read only when opened. */
 data class SavedRoute(
@@ -243,3 +245,20 @@ private fun File.writeAtomically(bytes: ByteArray) {
         temporary.delete()
     }
 }
+
+/**
+ * The routes whose name holds [query], whatever the case and the accents: "sao" finds "São".
+ * A blank query keeps every route, also the ones with no name.
+ */
+internal fun List<SavedRoute>.named(query: String): List<SavedRoute> {
+    val wanted = searchKey(query)
+    if (wanted.isEmpty()) return this
+    return filter { route -> route.name?.let { wanted in searchKey(it) } == true }
+}
+
+/** A name as the search compares it: no accents, one case, no space around it. */
+private fun searchKey(text: String): String =
+    Normalizer
+        .normalize(text.trim(), Normalizer.Form.NFD)
+        .filterNot { it.category == CharCategory.NON_SPACING_MARK }
+        .lowercase(Locale.ROOT)

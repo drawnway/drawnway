@@ -18,7 +18,7 @@ internal class TripAlerts(
     ) {
         // Mute means no sound from the app at all. The speed still turns red.
         if (CoreEvent.SPEEDING in events && preferences.speedSound && !preferences.muted) speedTone.play()
-        val felt = CoreEvent.LEFT_ROUTE in events || CoreEvent.ARRIVED in events
+        val felt = events.any { it == CoreEvent.LEFT_ROUTE || it == CoreEvent.WRONG_WAY || it == CoreEvent.ARRIVED }
         if (felt && preferences.vibrate) buzz.play()
     }
 

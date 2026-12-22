@@ -152,7 +152,7 @@
     <string name="volume_loud">Alto</string>
     <string name="speed_margin_none">En cuanto la supere</string>
     <string name="speed_margin_over">A partir de %1$s por encima</string>
-    <string name="vibrate">Vibrar al salir de la ruta y al llegar</string>
+    <string name="vibrate">Vibrar al salir de la ruta, en sentido contrario y al llegar</string>
     <string name="received_route_title">¿Abrir la ruta recibida?</string>
     <string name="received_route_text">Sustituye a la ruta que está en pantalla.</string>
     <string name="open_received">Abrir</string>
@@ -178,4 +178,6 @@
         <item quantity="other">%1$d viajes · %2$s</item>
     </plurals>
     <string name="demo_drive">Viaje de demostración</string>
+    <string name="search_routes">Buscar rutas</string>
+    <string name="search_none">Ninguna ruta con ese nombre.</string>
 </resources>

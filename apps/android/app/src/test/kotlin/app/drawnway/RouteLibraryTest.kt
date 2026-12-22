@@ -155,4 +155,16 @@ class RouteLibraryTest {
         }
         assertEquals(listOf("Stuck"), library.list().map { it.name })
     }
+
+    @Test
+    fun aSearchFindsANameWhateverItsCaseAndAccents() {
+        fun saved(name: String?) = SavedRoute(id = name ?: "none", name = name, lengthMeters = 1.0, turns = 0, addedAtMillis = 0)
+        val routes = listOf(saved("São Paulo ao litoral"), saved("Loop"), saved(null), saved("Serra do MAR"))
+        assertEquals(listOf("São Paulo ao litoral"), routes.named("sao").map { it.name })
+        assertEquals(listOf("São Paulo ao litoral", "Serra do MAR"), routes.named(" a").map { it.name })
+        assertEquals(listOf("Serra do MAR"), routes.named("Mar").map { it.name })
+        assertEquals(emptyList<SavedRoute>(), routes.named("xyz"))
+        // Nothing typed keeps every route, the one with no name too.
+        assertEquals(routes, routes.named("  "))
+    }
 }

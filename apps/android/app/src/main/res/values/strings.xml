@@ -154,7 +154,7 @@
     <string name="volume_loud">Loud</string>
     <string name="speed_margin_none">As soon as I pass it</string>
     <string name="speed_margin_over">From %1$s over it</string>
-    <string name="vibrate">Vibrate off the route and on arrival</string>
+    <string name="vibrate">Vibrate off the route, the wrong way and on arrival</string>
     <string name="received_route_title">Open the route you received?</string>
     <string name="received_route_text">It takes the place of the route on screen.</string>
     <string name="open_received">Open</string>
@@ -179,4 +179,6 @@
         <item quantity="other">%1$d trips · %2$s</item>
     </plurals>
     <string name="demo_drive">Demo drive</string>
+    <string name="search_routes">Search routes</string>
+    <string name="search_none">No route with that name.</string>
 </resources>

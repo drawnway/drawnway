@@ -377,14 +377,17 @@
     <string name="zone_alerts">Avisar de tramos de velocidad media</string>
     <string name="bump_alerts">Avisar de reductores de velocidad</string>
     <string name="crossing_alerts">Avisar de pasos a nivel</string>
+    <string name="rough_alerts">Avisar de firme irregular</string>
     <string name="red_light_ahead">Cámara de semáforo</string>
     <string name="bump_ahead">Reductor de velocidad</string>
     <string name="crossing_ahead">Paso a nivel</string>
+    <string name="unpaved_ahead">Camino sin asfaltar</string>
+    <string name="rough_paving_ahead">Empedrado</string>
     <string name="zone_title">Velocidad media</string>
     <string name="zone_average">Media %1$s</string>
     <string name="zone_over">por encima del límite</string>
     <string name="privacy_roadside">Con radares y semáforos activados, abrir una ruta envía su línea una vez al servicio Overpass de Private.coffee, que usa datos de OpenStreetMap. La respuesta, que incluye también los reductores de velocidad y pasos a nivel del camino, se guarda en este dispositivo junto con la ruta. Los radares no se avisan donde la ley lo prohíbe.</string>
-    <string name="privacy_limits">Con el límite de velocidad de la vía activado, abrir una ruta envía su línea una vez al servicio de rutas para leer los límites. Se guardan en este dispositivo junto con la ruta.</string>
+    <string name="privacy_limits">Con el límite de velocidad de la vía o el aviso de firme irregular activado, abrir una ruta envía su línea una vez al servicio de rutas para leer los límites y el firme de las vías. Se guardan en este dispositivo junto con la ruta.</string>
     <string name="tracker_title">Localizar mi vehículo</string>
     <string name="tracker_address">Dirección del servidor Traccar</string>
     <string name="tracker_token">Token de acceso</string>
@@ -443,6 +446,8 @@
     <string name="notice_red_light">Cámara de semáforo a %1$s</string>
     <string name="notice_bump">Reductor de velocidad a %1$s</string>
     <string name="notice_crossing">Paso a nivel a %1$s</string>
+    <string name="notice_unpaved">Camino sin asfaltar a %1$s</string>
+    <string name="notice_rough_paving">Empedrado a %1$s</string>
     <string name="notice_waiting">La guía empieza con la primera posición</string>
     <string name="notice_paused">Toca Continuar para reanudar</string>
     <string name="notice_off_route">Vuelve a la ruta</string>

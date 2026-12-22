@@ -53,6 +53,7 @@ internal fun SpeedChoices(
     SwitchRow(stringResource(R.string.zone_alerts), preferences.zoneAlerts) { on -> change { it.copy(zoneAlerts = on) } }
     SwitchRow(stringResource(R.string.bump_alerts), preferences.bumpAlerts) { on -> change { it.copy(bumpAlerts = on) } }
     SwitchRow(stringResource(R.string.crossing_alerts), preferences.crossingAlerts) { on -> change { it.copy(crossingAlerts = on) } }
+    SwitchRow(stringResource(R.string.rough_alerts), preferences.roughAlerts) { on -> change { it.copy(roughAlerts = on) } }
     SwitchRow(stringResource(R.string.road_marks), preferences.roadMarks) { on -> change { it.copy(roadMarks = on) } }
     val alert = preferences.speedAlertKph
     SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->

@@ -252,6 +252,8 @@ pub(crate) fn status_key(status: Status) -> &'static str {
         Status::AverageZoneEnd => "status-average-zone-end",
         Status::SpeedBump => "status-speed-bump",
         Status::LevelCrossing => "status-level-crossing",
+        Status::Unpaved => "status-unpaved",
+        Status::RoughPaving => "status-rough-paving",
     }
 }
 
@@ -361,6 +363,8 @@ mod tests {
             Status::AverageZoneEnd,
             Status::SpeedBump,
             Status::LevelCrossing,
+            Status::Unpaved,
+            Status::RoughPaving,
         ]
         .into_iter()
         .map(Prompt::Status)
@@ -471,6 +475,29 @@ mod tests {
             let said = |status| catalog.render_in(&Prompt::Status(status), locale).unwrap();
             assert_eq!(capitalized(&said(Status::SpeedBump)), bump);
             assert_eq!(capitalized(&said(Status::LevelCrossing)), crossing);
+        }
+    }
+
+    #[test]
+    fn rough_surfaces_are_said_in_every_language() {
+        let catalog = Catalog::new().unwrap();
+        for (locale, unpaved, rough) in [
+            (Locale::En, "Unpaved road ahead", "Rough paving ahead"),
+            (
+                Locale::PtBr,
+                "Estrada de terra à frente",
+                "Paralelepípedo à frente",
+            ),
+            (
+                Locale::Es,
+                "Camino sin asfaltar más adelante",
+                "Empedrado más adelante",
+            ),
+            (Locale::ZhCn, "前方为未铺装路面", "前方为石块路面"),
+        ] {
+            let said = |status| catalog.render_in(&Prompt::Status(status), locale).unwrap();
+            assert_eq!(capitalized(&said(Status::Unpaved)), unpaved);
+            assert_eq!(capitalized(&said(Status::RoughPaving)), rough);
         }
     }
 

@@ -2,6 +2,8 @@ package app.drawnway
 
 import app.drawnway.core.Point
 import app.drawnway.core.Restrictions
+import app.drawnway.core.VehicleKind
+import app.drawnway.core.VehicleSize
 
 private const val PLATE_MAX_CHARS = 16
 
@@ -28,6 +30,12 @@ private fun plateChar(typed: Char): Char? =
         typed == ' ' || typed == '-' -> typed
         else -> null
     }
+
+/** What the core needs to tell which rules hold. It decides what counts as a truck. */
+data class PlateVehicle(
+    val kind: VehicleKind,
+    val size: VehicleSize?,
+)
 
 /** A zone of the open route where the plate may not drive. */
 data class PlateZone(

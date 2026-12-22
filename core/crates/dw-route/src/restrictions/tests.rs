@@ -76,7 +76,10 @@ fn inside() -> Polyline {
 }
 
 fn hit_count(rules: &RestrictionRules, digit: u8, start: i64) -> usize {
-    rules.check(Some(digit), &inside(), start, 0).hits.len()
+    rules
+        .check(Some(digit), RestrictedVehicle::Car, &inside(), start, 0)
+        .hits
+        .len()
 }
 
 #[test]
@@ -136,7 +139,13 @@ fn a_window_holds_its_first_minute_and_not_its_last() {
 
 #[test]
 fn a_hit_says_where_the_zone_is_entered_and_which_window() {
-    let found = rules(&[zone()]).check(Some(1), &across(), at(12, 14, 8, 0), 600_000);
+    let found = rules(&[zone()]).check(
+        Some(1),
+        RestrictedVehicle::Car,
+        &across(),
+        at(12, 14, 8, 0),
+        600_000,
+    );
     let [hit] = found.hits.as_slice() else {
         panic!("{found:?}");
     };
@@ -153,14 +162,32 @@ fn a_hit_says_where_the_zone_is_entered_and_which_window() {
 fn a_window_that_opens_during_the_drive_is_met_where_the_vehicle_then_is() {
     // Leaves at 06:00 and drives three hours: the zone is entered at 07:00 sharp.
     let rules = rules(&[zone()]);
-    let found = rules.check(Some(1), &across(), at(12, 14, 5, 30), 10_800_000);
+    let found = rules.check(
+        Some(1),
+        RestrictedVehicle::Car,
+        &across(),
+        at(12, 14, 5, 30),
+        10_800_000,
+    );
     let along = found.hits[0].along.get() / across().length().get();
     assert!((along - 0.5).abs() < 0.001, "{along}");
     // Gone before it opens.
-    let early = rules.check(Some(1), &across(), at(12, 14, 4, 0), 3_600_000);
+    let early = rules.check(
+        Some(1),
+        RestrictedVehicle::Car,
+        &across(),
+        at(12, 14, 4, 0),
+        3_600_000,
+    );
     assert_eq!(early.hits, []);
     // Left the zone before it opens, though the drive goes on.
-    let past = rules.check(Some(1), &across(), at(12, 14, 4, 0), 3 * 3_600_000);
+    let past = rules.check(
+        Some(1),
+        RestrictedVehicle::Car,
+        &across(),
+        at(12, 14, 4, 0),
+        3 * 3_600_000,
+    );
     assert!(past.hits.is_empty(), "{past:?}");
 }
 
@@ -179,7 +206,13 @@ fn suspended_days_and_holidays_are_free() {
 #[test]
 fn a_rule_is_not_applied_before_it_starts() {
     let rules = rules(&[with("valid_from", json!("2026-12-15"))]);
-    let found = rules.check(Some(1), &inside(), at(12, 14, 8, 0), 0);
+    let found = rules.check(
+        Some(1),
+        RestrictedVehicle::Car,
+        &inside(),
+        at(12, 14, 8, 0),
+        0,
+    );
     assert_eq!(found, RouteRestrictions::default());
 }
 
@@ -188,12 +221,24 @@ fn an_expired_rule_is_unknown_and_not_free() {
     let rules = rules(&[with("valid_until", json!("2026-12-14"))]);
     assert_eq!(hit_count(&rules, 1, at(12, 14, 8, 0)), 1);
     for digit in [Some(3), None] {
-        let found = rules.check(digit, &across(), at(12, 15, 8, 0), 0);
+        let found = rules.check(
+            digit,
+            RestrictedVehicle::Car,
+            &across(),
+            at(12, 15, 8, 0),
+            0,
+        );
         assert_eq!(found.hits, []);
         assert_eq!(found.out_of_date[0].zone_id, "xx-test");
     }
     let elsewhere = line(&[(1.0, 1.0), (1.0, 1.1)]);
-    let found = rules.check(Some(3), &elsewhere, at(12, 15, 8, 0), 0);
+    let found = rules.check(
+        Some(3),
+        RestrictedVehicle::Car,
+        &elsewhere,
+        at(12, 15, 8, 0),
+        0,
+    );
     assert_eq!(found, RouteRestrictions::default());
 }
 
@@ -218,7 +263,13 @@ fn a_window_across_midnight_belongs_to_the_day_it_starts_on() {
     assert_eq!(hit_count(&rules, 9, at(12, 19, 1, 59)), 1);
     assert_eq!(hit_count(&rules, 9, at(12, 19, 2, 0)), 0);
     assert_eq!(hit_count(&rules, 9, at(12, 18, 1, 0)), 0);
-    let found = rules.check(Some(9), &inside(), at(12, 19, 1, 0), 0);
+    let found = rules.check(
+        Some(9),
+        RestrictedVehicle::Car,
+        &inside(),
+        at(12, 19, 1, 0),
+        0,
+    );
     assert_eq!(
         (found.hits[0].start_min, found.hits[0].end_min),
         (1320, 120)
@@ -240,7 +291,7 @@ fn a_route_outside_or_only_touching_the_edge_is_not_in_the_zone() {
         // Up to the corner and back.
         vec![(0.2, 0.2), (0.1, 0.1), (0.2, 0.15)],
     ] {
-        let found = rules.check(Some(1), &line(&points), start, 0);
+        let found = rules.check(Some(1), RestrictedVehicle::Car, &line(&points), start, 0);
         assert!(found.hits.is_empty(), "{points:?}");
     }
 }
@@ -260,7 +311,7 @@ fn a_concave_zone_is_entered_where_it_really_begins() {
     ]);
     let rules = rules(&[with("polygon", u)]);
     let gap = line(&[(0.2, 0.15), (0.2, 0.25)]);
-    let found = rules.check(Some(1), &gap, at(12, 14, 8, 0), 0);
+    let found = rules.check(Some(1), RestrictedVehicle::Car, &gap, at(12, 14, 8, 0), 0);
     let share = found.hits[0].along.get() / gap.length().get();
     assert!((share - 0.5).abs() < 0.001, "{share}");
 }
@@ -270,8 +321,8 @@ fn one_long_segment_and_many_short_ones_agree() {
     let rules = rules(&[zone()]);
     let dense = across().densified(Meters::new(50.0)).unwrap();
     let start = at(12, 14, 8, 0);
-    let long = rules.check(Some(1), &across(), start, 0);
-    let short = rules.check(Some(1), &dense, start, 0);
+    let long = rules.check(Some(1), RestrictedVehicle::Car, &across(), start, 0);
+    let short = rules.check(Some(1), RestrictedVehicle::Car, &dense, start, 0);
     assert!((long.hits[0].along.get() - short.hits[0].along.get()).abs() < 1.0);
 }
 
@@ -282,15 +333,108 @@ fn zones_come_in_the_order_the_route_meets_them() {
         json!([[0.0, 0.14], [0.0, 0.18], [0.1, 0.18], [0.1, 0.14]]),
     );
     far["id"] = json!("xx-far");
-    let found = rules(&[far, zone()]).check(Some(1), &across(), at(12, 14, 8, 0), 0);
+    let found = rules(&[far, zone()]).check(
+        Some(1),
+        RestrictedVehicle::Car,
+        &across(),
+        at(12, 14, 8, 0),
+        0,
+    );
     let ids: Vec<&str> = found.hits.iter().map(|hit| hit.zone_id.as_str()).collect();
     assert_eq!(ids, ["xx-test", "xx-far"]);
 }
 
 #[test]
 fn without_a_digit_nothing_is_restricted() {
-    let found = rules(&[zone()]).check(None, &inside(), at(12, 14, 8, 0), 0);
+    let found =
+        rules(&[zone()]).check(None, RestrictedVehicle::Car, &inside(), at(12, 14, 8, 0), 0);
     assert_eq!(found, RouteRestrictions::default());
+}
+
+/// Whether a drive inside the zone at a restricted time is warned, for the first test digit.
+fn warns(rules: &RestrictionRules, vehicle: RestrictedVehicle) -> bool {
+    let found = rules.check(Some(1), vehicle, &inside(), at(12, 14, 8, 0), 0);
+    !found.hits.is_empty()
+}
+
+const EVERY_VEHICLE: [RestrictedVehicle; 4] = [
+    RestrictedVehicle::Car,
+    RestrictedVehicle::Motorcycle,
+    RestrictedVehicle::Scooter,
+    RestrictedVehicle::Truck,
+];
+
+#[test]
+fn a_rule_holds_for_the_vehicles_it_names_and_with_no_list_for_all() {
+    use RestrictedVehicle::{Car, Motorcycle, Scooter, Truck};
+    let every = rules(&[zone()]);
+    assert!(EVERY_VEHICLE.iter().all(|&vehicle| warns(&every, vehicle)));
+    for (list, held) in [
+        (json!(["car"]), vec![Car]),
+        (json!(["motorcycle"]), vec![Motorcycle]),
+        (json!(["scooter", "truck"]), vec![Scooter, Truck]),
+        // A name of a newer file is passed over.
+        (json!(["hovercraft", "car"]), vec![Car]),
+        (json!(["hovercraft"]), vec![]),
+        (json!([]), vec![]),
+    ] {
+        let rules = rules(&[with("vehicles", list.clone())]);
+        assert_eq!(rules.skipped_zones(), 0, "{list}");
+        for vehicle in EVERY_VEHICLE {
+            assert_eq!(
+                warns(&rules, vehicle),
+                held.contains(&vehicle),
+                "{vehicle:?} with {list}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rule_for_other_vehicles_is_not_told_of_as_out_of_date() {
+    let mut old = with("valid_until", json!("2026-12-14"));
+    old["vehicles"] = json!(["car"]);
+    let found = rules(&[old]).check(
+        Some(1),
+        RestrictedVehicle::Motorcycle,
+        &inside(),
+        at(12, 15, 8, 0),
+        0,
+    );
+    assert_eq!(found, RouteRestrictions::default());
+}
+
+#[test]
+fn a_list_of_vehicles_that_cannot_be_read_leaves_the_zone_out() {
+    for list in [
+        json!(vec!["car"; MAX_VEHICLES + 1]),
+        json!("car"),
+        json!(null),
+        json!([1]),
+    ] {
+        let rules = rules(&[with("vehicles", list.clone())]);
+        assert_eq!(rules.skipped_zones(), 1, "{list}");
+    }
+    let longest = rules(&[with("vehicles", json!(vec!["car"; MAX_VEHICLES]))]);
+    assert_eq!(longest.skipped_zones(), 0);
+}
+
+#[test]
+fn a_heavy_car_is_a_truck_to_the_rules() {
+    let size = |weight| VehicleSize::new(3.0, 2.0, 7.0, weight);
+    for (kind, size, vehicle) in [
+        (VehicleKind::Car, None, RestrictedVehicle::Car),
+        (VehicleKind::Car, size(3.5), RestrictedVehicle::Car),
+        (VehicleKind::Car, size(3.6), RestrictedVehicle::Truck),
+        (
+            VehicleKind::Motorcycle,
+            size(7.5),
+            RestrictedVehicle::Motorcycle,
+        ),
+        (VehicleKind::Scooter, size(7.5), RestrictedVehicle::Scooter),
+    ] {
+        assert_eq!(RestrictedVehicle::of(kind, size), vehicle);
+    }
 }
 
 #[test]
@@ -369,6 +513,12 @@ fn dates_are_counted_from_1970() {
 fn a_drive_is_guessed_at_city_pace_and_bounded() {
     assert_eq!(expected_duration_ms(Meters::new(30_000.0)), 3_600_000);
     // A start at the edge of the number range does not overflow.
-    let found = rules(&[zone()]).check(Some(1), &across(), i64::MAX, u64::MAX);
+    let found = rules(&[zone()]).check(
+        Some(1),
+        RestrictedVehicle::Car,
+        &across(),
+        i64::MAX,
+        u64::MAX,
+    );
     assert_eq!(found.hits, []);
 }

@@ -62,4 +62,6 @@ status-average-zone = average speed zone
 status-average-zone-end = end of the average speed zone
 status-speed-bump = speed bump ahead
 status-level-crossing = level crossing ahead
+status-unpaved = unpaved road ahead
+status-rough-paving = rough paving ahead
 average-zone-limit = average speed zone, limit { $limit }

@@ -63,6 +63,11 @@ impl VehicleSize {
         })
     }
 
+    /// Whether it is over [`LIGHT_UP_TO_T`], where it stops counting as a car.
+    pub(crate) const fn is_truck(self) -> bool {
+        self.weight_t > LIGHT_UP_TO_T
+    }
+
     /// The costing model and its members. A van or a motorhome up to [`LIGHT_UP_TO_T`] is a
     /// car that is tall and wide: as a truck it would be kept off every road closed to goods
     /// vehicles, which it may use.
@@ -71,7 +76,7 @@ impl VehicleSize {
             format!(r#""height":{:.2}"#, self.height_m),
             format!(r#""width":{:.2}"#, self.width_m),
         ];
-        if self.weight_t <= LIGHT_UP_TO_T {
+        if !self.is_truck() {
             return ("auto", members);
         }
         members.push(format!(r#""length":{:.2}"#, self.length_m));

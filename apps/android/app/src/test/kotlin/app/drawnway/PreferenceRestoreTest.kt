@@ -54,6 +54,15 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun theRoughSurfaceWarningIsOnByDefaultKeptAndLeftAloneByAnOlderBackup() {
+        assertTrue(Preferences().roughAlerts)
+        val off = Preferences(roughAlerts = false)
+        assertEquals(off, preferencesOf(off.toValues()))
+        assertFalse(preferencesOf(emptyMap(), kept = off).roughAlerts)
+        assertTrue(preferencesOf(mapOf("rough_alerts" to "true"), kept = off).roughAlerts)
+    }
+
+    @Test
     fun everyChoiceWrittenIsOneTheStoreKeeps() {
         // A key left out of the list is written nowhere: the choice is gone with the app closed.
         val written = Preferences(profileName = "A", voiceName = "v", plate = "ABC1D23", speedAlertKph = 50).toValues().keys

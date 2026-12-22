@@ -257,6 +257,23 @@ pub struct RouteOptions {
     pub vehicle: Option<VehicleSize>,
 }
 
+impl From<VehicleKind> for dw_route::VehicleKind {
+    fn from(kind: VehicleKind) -> Self {
+        match kind {
+            VehicleKind::Car => Self::Car,
+            VehicleKind::Motorcycle => Self::Motorcycle,
+            VehicleKind::Scooter => Self::Scooter,
+        }
+    }
+}
+
+impl VehicleSize {
+    /// `None` for a size out of range.
+    fn checked(self) -> Option<dw_route::VehicleSize> {
+        dw_route::VehicleSize::new(self.height_m, self.width_m, self.length_m, self.weight_t)
+    }
+}
+
 impl From<RouteOptions> for dw_route::RouteOptions {
     fn from(options: RouteOptions) -> Self {
         let style = match options.style {
@@ -265,24 +282,12 @@ impl From<RouteOptions> for dw_route::RouteOptions {
             RouteStyle::Shortest => dw_route::RouteStyle::Shortest,
             RouteStyle::FewerTurns => dw_route::RouteStyle::FewerTurns,
         };
-        let vehicle_kind = match options.vehicle_kind {
-            VehicleKind::Car => dw_route::VehicleKind::Car,
-            VehicleKind::Motorcycle => dw_route::VehicleKind::Motorcycle,
-            VehicleKind::Scooter => dw_route::VehicleKind::Scooter,
-        };
         Self {
             style,
             avoid_highways: options.avoid_highways,
             avoid_tolls: options.avoid_tolls,
-            vehicle_kind,
-            vehicle: options.vehicle.and_then(|size| {
-                dw_route::VehicleSize::new(
-                    size.height_m,
-                    size.width_m,
-                    size.length_m,
-                    size.weight_t,
-                )
-            }),
+            vehicle_kind: options.vehicle_kind.into(),
+            vehicle: options.vehicle.and_then(VehicleSize::checked),
         }
     }
 }
@@ -440,7 +445,8 @@ pub struct DriveState {
     /// The speed limit of the road here. None off the route and where nothing is known.
     #[uniffi(default = None)]
     pub road_limit: Option<RoadLimit>,
-    /// The speed bump or level crossing the driver was told of, until it is behind them.
+    /// The speed bump or level crossing the driver was told of, until it is behind them, or
+    /// the rough stretch, until it starts.
     #[uniffi(default = None)]
     pub hazard: Option<HazardAhead>,
 }
@@ -493,9 +499,11 @@ pub struct CameraAhead {
 pub enum HazardKind {
     SpeedBump,
     LevelCrossing,
+    Unpaved,
+    RoughPaving,
 }
 
-/// A bump or crossing coming up on the route.
+/// A bump, crossing or rough stretch coming up on the route.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct HazardAhead {
     pub kind: HazardKind,
@@ -548,7 +556,7 @@ pub enum CoreEvent {
     SpeedOk,
     /// A speed camera, or a stretch where speed is checked, is coming up.
     CameraAhead,
-    /// A speed bump or a level crossing is coming up.
+    /// A speed bump, a level crossing or a rough surface is coming up.
     HazardAhead,
     /// An average speed zone starts here.
     ZoneEntered,
@@ -856,6 +864,7 @@ impl Core {
             zone_alerts: true,
             bump_alerts: true,
             crossing_alerts: true,
+            rough_alerts: true,
             road_limit: RoadLimitShown::default(),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
@@ -1005,6 +1014,13 @@ impl Core {
     /// Whether the driver is told of level crossings.
     pub fn set_crossing_alerts(&self, on: bool, now_ms: u64) -> Update {
         let input = Input::SetHazardAlerts(dw_app::HazardKind::LevelCrossing, on);
+        advance(&mut self.lock(), input, now_ms)
+    }
+
+    /// Whether the driver is told of rough surfaces: unpaved roads and cobbles.
+    pub fn set_rough_alerts(&self, on: bool, now_ms: u64) -> Update {
+        // Either kind turns the one switch.
+        let input = Input::SetHazardAlerts(dw_app::HazardKind::Unpaved, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
@@ -1209,6 +1225,8 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             kind: match hazard.kind {
                 dw_app::HazardKind::SpeedBump => HazardKind::SpeedBump,
                 dw_app::HazardKind::LevelCrossing => HazardKind::LevelCrossing,
+                dw_app::HazardKind::Unpaved => HazardKind::Unpaved,
+                dw_app::HazardKind::RoughPaving => HazardKind::RoughPaving,
             },
             distance_m: hazard.distance.get(),
         }),

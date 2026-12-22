@@ -646,7 +646,7 @@ internal class DriveSession(
         }
         if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
         if (after.roadMarks != before.roadMarks) roadside.refresh()
-        if (after.roadLimits != before.roadLimits) roadLimits.refresh()
+        if (after.wantsRoadData() != before.wantsRoadData()) roadLimits.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {

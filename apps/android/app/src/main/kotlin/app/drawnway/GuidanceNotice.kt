@@ -29,7 +29,7 @@ internal data class GuidanceNotice(
     /** The minute of the day the trip ends, counted from 1970. */
     val arrival: Long? = null,
     val camera: CameraNotice? = null,
-    /** A bump or crossing coming up, while no camera is. */
+    /** A bump, crossing or rough stretch coming up, while no camera is. */
     val hazard: HazardNotice? = null,
     /** A fixed line under the title, for a state that has no distances to show. */
     @StringRes val note: Int? = null,

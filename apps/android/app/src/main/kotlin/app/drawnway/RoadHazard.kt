@@ -6,7 +6,7 @@ import app.drawnway.core.CameraAhead
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
 
-/** One warning at a time: a camera wins over a bump or a crossing, since it carries a legal speed. */
+/** One warning at a time: a camera wins over anything on the road itself, since it carries a legal speed. */
 internal fun hazardShown(
     camera: CameraAhead?,
     hazard: HazardAhead?,
@@ -18,6 +18,8 @@ internal val HazardKind.aheadName: Int
         when (this) {
             HazardKind.SPEED_BUMP -> R.string.bump_ahead
             HazardKind.LEVEL_CROSSING -> R.string.crossing_ahead
+            HazardKind.UNPAVED -> R.string.unpaved_ahead
+            HazardKind.ROUGH_PAVING -> R.string.rough_paving_ahead
         }
 
 /** The line of the notification, with the distance in it. */
@@ -27,13 +29,17 @@ internal val HazardKind.noticeLine: Int
         when (this) {
             HazardKind.SPEED_BUMP -> R.string.notice_bump
             HazardKind.LEVEL_CROSSING -> R.string.notice_crossing
+            HazardKind.UNPAVED -> R.string.notice_unpaved
+            HazardKind.ROUGH_PAVING -> R.string.notice_rough_paving
         }
 
-/** The mark of the map, used on the card too. */
+/** The sign of the card. Bumps and crossings are marked on the map with it too. */
 @get:DrawableRes
 internal val HazardKind.mapIcon: Int
     get() =
         when (this) {
             HazardKind.SPEED_BUMP -> R.drawable.ic_map_bump
             HazardKind.LEVEL_CROSSING -> R.drawable.ic_map_crossing
+            HazardKind.UNPAVED -> R.drawable.ic_map_unpaved
+            HazardKind.ROUGH_PAVING -> R.drawable.ic_map_setts
         }

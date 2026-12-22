@@ -44,7 +44,9 @@ internal fun watchPlate(
         PlateWarnings(
             state,
             rules = rules::current,
-            check = { bytes, plate, at -> withContext(dispatchers.core) { restrictionsOf(sources.core(), bytes, plate, at) } },
+            check = { bytes, plate, vehicle, at ->
+                withContext(dispatchers.core) { restrictionsOf(sources.core(), bytes, plate, vehicle, at) }
+            },
             wallClock = sources.wallClock,
         )
     return scope.launch { warnings.watch() }
@@ -66,10 +68,11 @@ private fun restrictionsOf(
     core: Core?,
     bytes: ByteArray,
     plate: String,
+    vehicle: PlateVehicle,
     atUnixMs: Long,
 ): Restrictions? =
     try {
-        core?.restrictions(bytes.direct(), plate, atUnixMs)
+        core?.restrictions(bytes.direct(), plate, vehicle.kind, vehicle.size, atUnixMs)
     } catch (e: Exception) {
         Log.w(TAG, "The route was not checked against the rules (${e.javaClass.simpleName})")
         null

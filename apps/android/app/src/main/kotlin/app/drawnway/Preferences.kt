@@ -254,6 +254,8 @@ data class Preferences(
     val bumpAlerts: Boolean = true,
     /** The same for level crossings of a railway or a tram line. */
     val crossingAlerts: Boolean = true,
+    /** The driver is told of an unpaved or cobbled stretch ahead. */
+    val roughAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
     /** Near the end of a road route, car parks there are offered. */
@@ -280,6 +282,9 @@ data class Preferences(
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */
     val watchedPlate: String? get() = plate.takeIf { plateWarnings }
+
+    /** The vehicle the plate is checked for. */
+    val plateVehicle: PlateVehicle get() = PlateVehicle(ridden.kind, largeVehicle.size)
 
     /** How the vehicle is drawn. */
     val look: VehicleLook get() = VehicleLook(shape, color, decoration)

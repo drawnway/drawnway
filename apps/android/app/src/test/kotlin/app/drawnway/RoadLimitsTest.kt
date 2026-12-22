@@ -105,14 +105,24 @@ class RoadLimitsTest {
         }
 
     @Test
-    fun withTheSignTurnedOffNothingIsAsked() =
+    fun withTheSignAndTheRoughWarningOffNothingIsAsked() =
         scope.runTest {
-            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false))
+            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false, roughAlerts = false))
 
             refresh()
             retry()
 
             assertEquals(0, asked)
+        }
+
+    @Test
+    fun theRoughWarningAloneStillAsksAboutTheRoads() =
+        scope.runTest {
+            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false))
+
+            refresh()
+
+            assertEquals(1, asked)
         }
 
     @Test

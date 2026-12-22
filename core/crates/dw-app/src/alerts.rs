@@ -3,7 +3,7 @@
 //! lets the app say of a camera.
 
 use dw_geo::{Kph, LatLng, Meters};
-use dw_route::{Camera, RoadPoints, Route};
+use dw_route::{Camera, RoadPoints, Route, SurfaceKind};
 
 /// A camera farther than this from the route line is on another road.
 pub(crate) const BESIDE_ROUTE_M: f64 = 30.0;
@@ -32,6 +32,9 @@ const BUMP_RUN_M: f64 = 200.0;
 const BUMP_WARN: (f64, (f64, f64)) = (8.0, (60.0, 200.0));
 /// A crossing may mean a full stop: more notice than of a bump.
 const CROSSING_WARN: (f64, (f64, f64)) = (12.0, (150.0, 400.0));
+/// Gravel or cobbles are met at a much lower speed than a paved road is driven at: the notice
+/// of a crossing, enough to slow down in.
+const ROUGH_WARN: (f64, (f64, f64)) = (12.0, (150.0, 400.0));
 
 /// What may be said about speed cameras, by the law of where the route runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -106,19 +109,31 @@ pub struct CameraAhead {
 pub enum HazardKind {
     SpeedBump,
     LevelCrossing,
+    /// Where a stretch of dirt or gravel begins.
+    Unpaved,
+    /// Where a stretch of cobbles or setts begins.
+    RoughPaving,
 }
 
 impl HazardKind {
-    fn warn_distance(self, speed: Kph) -> f64 {
+    pub(crate) const fn of(surface: SurfaceKind) -> Self {
+        match surface {
+            SurfaceKind::Unpaved => Self::Unpaved,
+            SurfaceKind::RoughPaving => Self::RoughPaving,
+        }
+    }
+
+    pub(crate) fn warn_distance(self, speed: Kph) -> f64 {
         let (seconds, (least, most)) = match self {
             Self::SpeedBump => BUMP_WARN,
             Self::LevelCrossing => CROSSING_WARN,
+            Self::Unpaved | Self::RoughPaving => ROUGH_WARN,
         };
         (speed.get() / 3.6 * seconds).clamp(least, most)
     }
 }
 
-/// The bump or crossing coming up, for the screen.
+/// The bump, crossing or rough stretch coming up, for the screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HazardAhead {
     pub kind: HazardKind,

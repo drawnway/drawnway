@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{
-    Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
+    Confidence, Cursor, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage,
+    Trip,
 };
 use dw_route::{ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
 use dw_voice::{
@@ -14,6 +15,7 @@ use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::{SpeechQueue, Utterance};
+use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
 use crate::view::{DriveView, RoadLimit, TripSummary};
 use crate::zones::{ZoneAhead, Zones};
@@ -104,7 +106,8 @@ pub enum Input {
     SetRedLightAlerts(bool),
     /// Whether the driver is told of average speed zones.
     SetZoneAlerts(bool),
-    /// Whether the driver is told of speed bumps, or of level crossings.
+    /// Whether the driver is told of speed bumps, of level crossings or of rough surfaces. The
+    /// two kinds of rough surface share one switch.
     SetHazardAlerts(HazardKind, bool),
     /// The speed limits along the route of the trip under way. They last until the trip
     /// ends or takes another route. Without a trip on a route they are dropped.
@@ -144,7 +147,7 @@ pub enum Event {
     Speeding,
     /// A speed camera, or a stretch where speed is checked, is coming up.
     CameraAhead,
-    /// A speed bump or a level crossing is coming up.
+    /// A speed bump, a level crossing or a rough surface is coming up.
     HazardAhead,
     /// An average speed zone starts here.
     ZoneEntered,
@@ -195,6 +198,8 @@ pub struct Settings {
     pub bump_alerts: bool,
     /// The same for level crossings.
     pub crossing_alerts: bool,
+    /// The same for stretches of rough surface.
+    pub rough_alerts: bool,
     /// What of the limit of the road is shown.
     pub road_limit: RoadLimitShown,
 }
@@ -224,6 +229,7 @@ impl Default for Settings {
             zone_alerts: true,
             bump_alerts: true,
             crossing_alerts: true,
+            rough_alerts: true,
             road_limit: RoadLimitShown::default(),
         }
     }
@@ -241,6 +247,7 @@ impl Settings {
         match kind {
             HazardKind::SpeedBump => self.bump_alerts,
             HazardKind::LevelCrossing => self.crossing_alerts,
+            HazardKind::Unpaved | HazardKind::RoughPaving => self.rough_alerts,
         }
     }
 
@@ -248,6 +255,7 @@ impl Settings {
         match kind {
             HazardKind::SpeedBump => self.bump_alerts = on,
             HazardKind::LevelCrossing => self.crossing_alerts = on,
+            HazardKind::Unpaved | HazardKind::RoughPaving => self.rough_alerts = on,
         }
     }
 
@@ -270,6 +278,9 @@ pub struct Model {
     zones: Zones,
     /// The speed limits along the same route.
     road_limits: Option<Arc<RoadLimits>>,
+    /// Which rough stretch the driver was told of. It outlives a new set of limits for the
+    /// same route, so nothing is said twice.
+    rough: RoughWarning,
     /// The place of a trip straight to it that waits for its first position.
     heading_to: Option<LatLng>,
     /// When the last position of the trip arrived, or when the trip started.
@@ -323,6 +334,7 @@ impl Model {
             alerts: None,
             zones: Zones::default(),
             road_limits: None,
+            rough: RoughWarning::default(),
             heading_to: None,
             last_position_ms: 0,
             driving_since_ms: 0,
@@ -392,9 +404,19 @@ impl Model {
     fn hazard_ahead(&self) -> Option<HazardAhead> {
         let along = self.trip.as_ref()?.cursor()?.along;
         let settings = self.settings;
-        self.alerts
-            .as_ref()?
-            .hazard_ahead(along, |kind| settings.warns(kind))
+        let point = self
+            .alerts
+            .as_ref()
+            .and_then(|alerts| alerts.hazard_ahead(along, |kind| settings.warns(kind)));
+        let rough = self
+            .road_limits
+            .as_deref()
+            .and_then(|limits| self.rough.ahead(limits, along))
+            .filter(|hazard| settings.warns(hazard.kind));
+        point
+            .into_iter()
+            .chain(rough)
+            .min_by(|a, b| a.distance.get().total_cmp(&b.distance.get()))
     }
 
     fn zone_ahead(&self) -> Option<ZoneAhead> {
@@ -678,6 +700,7 @@ fn begin(
     model.alerts = None;
     model.zones = Zones::default();
     model.road_limits = None;
+    model.rough = RoughWarning::default();
     model.heading_to = heading_to;
     model.summary = None;
     model.driven.clear();
@@ -703,6 +726,7 @@ fn change_route(model: &mut Model, route: Arc<Route>, output: &mut Output) {
     model.alerts = None;
     model.zones = Zones::default();
     model.road_limits = None;
+    model.rough = RoughWarning::default();
     model.coast_at_ms = None;
     model.trip = Some(trip);
 }
@@ -792,20 +816,62 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     model.nav_events = nav_events;
     judge_speed(model, now, output);
     watch_road(model, now, output);
+    watch_surface(model, now, output);
     suggest_break(model, now, output);
 }
 
-/// Tells the driver of the next camera, bump and crossing once, when it is near enough to
-/// matter, and of the average speed zones entered and left. Off the route nothing is said: the road
-/// these are on is not the one the driver is on.
-fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
-    let Some(cursor) = model
+/// Where the driver is on the route. Off it nothing is said: the road ahead on the line is not
+/// the one the driver is on.
+fn cursor_on_route(model: &Model) -> Option<Cursor> {
+    model
         .trip
         .as_ref()
         .filter(|trip| trip.deviation() != Deviation::OffRoute)
         .and_then(Trip::cursor)
         .copied()
-    else {
+}
+
+fn tell_hazard(
+    model: &mut Model,
+    kind: HazardKind,
+    spoken: bool,
+    now: Timestamp,
+    output: &mut Output,
+) {
+    let settings = model.settings;
+    if !settings.warns(kind) {
+        return;
+    }
+    output.events.push(Event::HazardAhead);
+    let status = match kind {
+        HazardKind::SpeedBump => Status::SpeedBump,
+        HazardKind::LevelCrossing => Status::LevelCrossing,
+        HazardKind::Unpaved => Status::Unpaved,
+        HazardKind::RoughPaving => Status::RoughPaving,
+    };
+    if spoken && let Some(prompt) = alert_prompt(status, settings.verbosity) {
+        say(model, &prompt, now, output);
+    }
+}
+
+/// Tells the driver of the next rough stretch once, before it starts.
+fn watch_surface(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let Some(cursor) = cursor_on_route(model) else {
+        return;
+    };
+    let kind = model
+        .road_limits
+        .as_deref()
+        .and_then(|limits| model.rough.advance(limits, cursor.along, cursor.speed));
+    if let Some(kind) = kind {
+        tell_hazard(model, kind, true, now, output);
+    }
+}
+
+/// Tells the driver of the next camera, bump and crossing once, when it is near enough to
+/// matter, and of the average speed zones entered and left. Off the route nothing is said.
+fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let Some(cursor) = cursor_on_route(model) else {
         return;
     };
     let (cameras, hazards) = model
@@ -833,19 +899,7 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
         }
     }
     for hazard in hazards.into_iter().flatten().flatten() {
-        if !settings.warns(hazard.kind) {
-            continue;
-        }
-        output.events.push(Event::HazardAhead);
-        let status = match hazard.kind {
-            HazardKind::SpeedBump => Status::SpeedBump,
-            HazardKind::LevelCrossing => Status::LevelCrossing,
-        };
-        if hazard.spoken
-            && let Some(prompt) = alert_prompt(status, settings.verbosity)
-        {
-            say(model, &prompt, now, output);
-        }
+        tell_hazard(model, hazard.kind, hazard.spoken, now, output);
     }
     let step = model.zones.advance(cursor.along, now.mono_ms);
     if !settings.zone_alerts {

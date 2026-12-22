@@ -53,6 +53,7 @@ private const val KEY_RED_LIGHT_ALERTS = "red_light_alerts"
 private const val KEY_ZONE_ALERTS = "zone_alerts"
 private const val KEY_BUMP_ALERTS = "bump_alerts"
 private const val KEY_CROSSING_ALERTS = "crossing_alerts"
+private const val KEY_ROUGH_ALERTS = "rough_alerts"
 private const val KEY_JUNCTION_VIEW = "junction_view"
 private const val KEY_OFFER_PARKING = "offer_parking"
 private const val KEY_VOLUME = "voice_volume"
@@ -105,6 +106,7 @@ internal val PREFERENCE_KEYS =
         KEY_ZONE_ALERTS,
         KEY_BUMP_ALERTS,
         KEY_CROSSING_ALERTS,
+        KEY_ROUGH_ALERTS,
         KEY_JUNCTION_VIEW,
         KEY_OFFER_PARKING,
         KEY_VOLUME,
@@ -163,6 +165,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_ZONE_ALERTS, zoneAlerts.toString())
         put(KEY_BUMP_ALERTS, bumpAlerts.toString())
         put(KEY_CROSSING_ALERTS, crossingAlerts.toString())
+        put(KEY_ROUGH_ALERTS, roughAlerts.toString())
         put(KEY_JUNCTION_VIEW, junctionView.toString())
         put(KEY_OFFER_PARKING, offerParking.toString())
         put(KEY_VOLUME, volume.name)
@@ -226,6 +229,7 @@ internal fun preferencesOf(
         zoneAlerts = values[KEY_ZONE_ALERTS] != "false",
         bumpAlerts = values.switch(KEY_BUMP_ALERTS, kept.bumpAlerts),
         crossingAlerts = values.switch(KEY_CROSSING_ALERTS, kept.crossingAlerts),
+        roughAlerts = values.switch(KEY_ROUGH_ALERTS, kept.roughAlerts),
         junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
         offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
         volume = values.choiceOr(KEY_VOLUME, defaults.volume),

@@ -73,6 +73,10 @@ pub enum Status {
     SpeedBump,
     /// A level crossing of a railway or a tram line is coming up.
     LevelCrossing,
+    /// A stretch of dirt or gravel is coming up.
+    Unpaved,
+    /// A stretch of cobbles or setts is coming up.
+    RoughPaving,
 }
 
 /// Where a place is from the moving vehicle. One sentence each in the language files.
@@ -141,7 +145,9 @@ impl Prompt {
                 | Status::RedLight
                 | Status::AverageZone
                 | Status::AverageZoneEnd
-                | Status::LevelCrossing,
+                | Status::LevelCrossing
+                | Status::Unpaved
+                | Status::RoughPaving,
             ) => Priority::Normal,
         }
     }

@@ -22,13 +22,16 @@ internal class RoadLimitsCore(
     val request: suspend () -> String?,
     /** Hands the answer to the core and gives back what to keep. Null when it is not one. */
     val take: suspend (ByteArray) -> ByteArray?,
-    /** Hands back what was kept. False when the core cannot use it. */
+    /**
+     * Hands back what was kept. False when the service is still to be asked: the core cannot
+     * use it, or it says nothing of surfaces.
+     */
     val restore: suspend (ByteArray) -> Boolean,
 )
 
 /**
- * The speed limits along the open route. The map service is asked once for a route, and what
- * the core made of its answer is kept on the device, so the route has its limits with no network.
+ * The speed limits and rough surfaces along the open route. The map service is asked once for a route, and what
+ * the core made of its answer is kept on the device, so the route has them with no network.
  */
 internal class RoadLimitsKeeper(
     private val state: StateFlow<UiState>,
@@ -45,7 +48,7 @@ internal class RoadLimitsKeeper(
     /** The route whose limits the core holds. */
     private var held: LoadedRoute? = null
 
-    /** Called when a route is loaded into the core, and when the sign is turned on or off. */
+    /** Called when a route is loaded into the core, and when its road data becomes wanted or not. */
     fun refresh() {
         loading?.cancel()
         held = null
@@ -64,8 +67,8 @@ internal class RoadLimitsKeeper(
         if (loading?.isActive != true && held !== state.value.route) refresh()
     }
 
-    /** The open route, if its limits are wanted. A trip straight to a place has no road to read. */
-    private fun wanted(): LoadedRoute? = state.value.route?.takeIf { it.toPlace == null && state.value.preferences.roadLimits }
+    /** The open route, if its road data is wanted. A trip straight to a place has no road to read. */
+    private fun wanted(): LoadedRoute? = state.value.route?.takeIf { it.toPlace == null && state.value.preferences.wantsRoadData() }
 
     private suspend fun fromFile(file: File?): Boolean {
         val kept = file?.let { withContext(io) { read(it) } }
@@ -129,7 +132,7 @@ internal fun nativeRoadLimitsCore(
         restore = { kept ->
             withContext(thread) {
                 try {
-                    core()?.restoreRoadLimits(kept.direct(), clock()) != null
+                    core()?.restoreRoadLimits(kept.direct(), clock()) == true
                 } catch (e: CoreException) {
                     Log.w(TAG, "The limits kept cannot be used (${e.javaClass.simpleName})")
                     false

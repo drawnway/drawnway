@@ -69,6 +69,7 @@ fn model(locale: Locale) -> Model {
         zone_alerts: true,
         bump_alerts: true,
         crossing_alerts: true,
+        rough_alerts: true,
         road_limit: RoadLimitShown::default(),
     })
     .unwrap()
@@ -2152,6 +2153,64 @@ fn a_bump_of_the_route_left_behind_is_not_told_on_the_new_one() {
 
     drive.send(Input::ChangeRoute { route: route() }, now);
     drive.along(&path, 300.0, 480.0, now + 1_000);
+
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    assert_eq!(hazards_told(&drive), 0);
+}
+
+/// Cobbles from 600 m to 900 m and dirt from 1.2 km to 1.6 km.
+fn rough_on(route: &Route) -> Arc<dw_route::RoadLimits> {
+    let kept = format!(
+        "dwlimits2,{:.0}\n600,900,r\n1200,1600,u\n",
+        route.line().length().get()
+    );
+    Arc::new(dw_route::RoadLimits::from_bytes(kept.as_bytes(), route.line()).unwrap())
+}
+
+#[test]
+fn a_rough_stretch_is_told_once_before_it_starts() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadLimits(rough_on(&route)), 0);
+    let at = drive.along(route.line(), 0.0, 400.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    let at = drive.along(route.line(), 400.0, 500.0, at);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, crate::HazardKind::RoughPaving);
+    assert!((ahead.distance.get() - 100.0).abs() < 15.0);
+    // The same limits handed over again, as when a trip starts, say nothing anew.
+    drive.send(Input::SetRoadLimits(rough_on(&route)), at);
+    let at = drive.along(route.line(), 500.0, 700.0, at);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    drive.along(route.line(), 700.0, 1_500.0, at);
+
+    assert_eq!(hazards_told(&drive), 2);
+    assert_eq!(drive.spoken, ["Rough paving ahead", "Unpaved road ahead"]);
+}
+
+#[test]
+fn rough_surface_warnings_have_one_switch() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    let off = Input::SetHazardAlerts(crate::HazardKind::Unpaved, false);
+    drive.send(off, 0);
+    drive.send(Input::SetRoadLimits(rough_on(&route)), 0);
+
+    drive.along(route.line(), 0.0, 1_500.0, 1_000);
+
+    assert_eq!(hazards_told(&drive), 0);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+}
+
+#[test]
+fn a_rough_stretch_of_the_route_left_behind_is_not_told_on_the_new_one() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadLimits(rough_on(&route())), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 300.0, 1_000);
+
+    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.along(&path, 300.0, 580.0, now + 1_000);
 
     assert!(drive.model.drive_view().unwrap().hazard.is_none());
     assert_eq!(hazards_told(&drive), 0);

@@ -107,7 +107,8 @@ pub struct DriveView {
     pub turn_toward: Option<f64>,
     /// The speed camera the driver was told of, until it is behind them.
     pub camera: Option<CameraAhead>,
-    /// The speed bump or level crossing the driver was told of, until it is behind them.
+    /// The speed bump or level crossing the driver was told of, until it is behind them, or
+    /// the rough stretch, until it starts.
     pub hazard: Option<HazardAhead>,
     /// The average speed zone the driver is in.
     pub zone: Option<ZoneAhead>,

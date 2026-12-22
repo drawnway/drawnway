@@ -61,4 +61,6 @@ status-average-zone = trecho de velocidade média
 status-average-zone-end = fim do trecho de velocidade média
 status-speed-bump = lombada à frente
 status-level-crossing = passagem de nível à frente
+status-unpaved = estrada de terra à frente
+status-rough-paving = paralelepípedo à frente
 average-zone-limit = trecho de velocidade média, limite { $limit }

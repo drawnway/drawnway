@@ -98,7 +98,7 @@ private fun CameraCard(camera: CameraAhead) {
     }
 }
 
-/** A speed bump or a level crossing coming up: something to slow down for. */
+/** A speed bump, a level crossing or a rough stretch coming up: something to slow down for. */
 @Composable
 private fun HazardCard(hazard: HazardAhead) {
     val distance = rememberDistanceText(hazard.distanceM)

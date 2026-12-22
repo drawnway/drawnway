@@ -12,10 +12,14 @@ internal fun Core.setRoadAlerts(
     setRedLightAlerts(chosen.redLightAlerts, nowMs)
     setBumpAlerts(chosen.bumpAlerts, nowMs)
     setCrossingAlerts(chosen.crossingAlerts, nowMs)
+    setRoughAlerts(chosen.roughAlerts, nowMs)
     setRoadLimitShown(chosen.roadLimits, chosen.roadLimitEstimates, nowMs)
     // The last one carries the state with every switch in force.
     return setZoneAlerts(chosen.zoneAlerts, nowMs)
 }
 
 internal fun Preferences.roadAlertSwitches(): List<Boolean> =
-    listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roadLimits, roadLimitEstimates)
+    listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates)
+
+/** Whether the map service is asked about the roads of a route: for their limits or their surface. */
+internal fun Preferences.wantsRoadData(): Boolean = roadLimits || roughAlerts

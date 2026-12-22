@@ -8,6 +8,7 @@ mod alerts;
 mod app;
 mod effect;
 mod speech;
+mod surface;
 #[cfg(test)]
 mod tests;
 mod track;

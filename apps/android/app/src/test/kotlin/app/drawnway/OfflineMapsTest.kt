@@ -43,7 +43,7 @@ class OfflineMapsTest {
 
     @Test
     fun whatIsWrittenOnAKeptPartIsReadBackAsItWas() {
-        val mark = KeptMark("Coast, the long way 1/3", MapArea(-17.8249, 177.25, -17.75, 179.99999999999997), done = false)
+        val mark = KeptMark("Coast, the long way 1/3", MapArea(-17.8249, 177.25, -17.75, 179.99999999999997), "a1b2", done = false)
         assertEquals(mark, decodeKept(encodeKept(mark)))
         assertEquals(mark.copy(done = true), decodeKept(encodeKept(mark.copy(done = true))))
         // A name is kept on one line, whatever was typed into it.
@@ -54,8 +54,8 @@ class OfflineMapsTest {
     fun aPartTheAppDidNotMarkIsNotTakenForAWholeOne() {
         assertNull(decodeKept("Map area".encodeToByteArray()))
         assertNull(decodeKept(ByteArray(0)))
-        assertNull(decodeKept(lines("1", "done", "1.0,2.0,north,4.0", "name").encodeToByteArray()))
-        assertNull(decodeKept(lines("2", "done", "1.0,2.0,3.0,4.0", "name").encodeToByteArray()))
+        assertNull(decodeKept(lines("1", "done", "1.0,2.0,north,4.0", "a1b2", "name").encodeToByteArray()))
+        assertNull(decodeKept(lines("2", "done", "1.0,2.0,3.0,4.0", "a1b2", "name").encodeToByteArray()))
     }
 
     @Test
@@ -64,6 +64,32 @@ class OfflineMapsTest {
         assertEquals(day, styleAddress("""{"version":8}""".encodeToByteArray()))
         assertNotEquals(day, styleAddress("""{"version":8,"layers":[]}""".encodeToByteArray()))
         assertTrue(day, day.startsWith("https://style.drawnway.invalid/"))
+    }
+
+    @Test
+    fun aStyleThatOnlyLooksDifferentReadsFromTheSameAddresses() {
+        val tiles = """"sources":{"map":{"url":"https://tiles.example.org/planet"}}"""
+        val fonts = """"glyphs":"https://tiles.example.org/fonts/{fontstack}/{range}.pbf""""
+        val day = "{$tiles,$fonts,${""""layers":[]"""}}"
+        val repainted = "{$tiles,$fonts,${""""layers":[{"id":"water"}]"""}}"
+        val moved = day.replace("planet", "planet-2")
+        assertEquals(styleSources(day.encodeToByteArray()), styleSources(repainted.encodeToByteArray()))
+        assertNotEquals(styleSources(day.encodeToByteArray()), styleSources(moved.encodeToByteArray()))
+    }
+
+    @Test
+    fun aDownloadCutShortGoesAndAnOlderMapStaysUntilItsBoxIsKeptAgain() {
+        val whole = KeptMark("a", first, "now", done = true)
+        val older = KeptMark("b", second, "before", done = true)
+        val found = sortFound(listOf(1 to whole, 2 to older, 3 to whole.copy(done = false), 4 to null), "now")
+        assertEquals(listOf(1 to whole, 2 to older), found.shown)
+        assertEquals(listOf(3, 4), found.gone)
+        assertTrue(found.cutShort)
+
+        val renewed = sortFound(listOf(2 to older, 5 to older.copy(source = "now")), "now")
+        assertEquals(listOf(5), renewed.shown.map { it.first })
+        assertEquals(listOf(2), renewed.gone)
+        assertFalse(renewed.cutShort)
     }
 
     @Test

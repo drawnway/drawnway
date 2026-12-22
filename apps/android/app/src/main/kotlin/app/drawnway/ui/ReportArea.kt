@@ -5,13 +5,17 @@ import androidx.compose.runtime.DisposableEffect
 import app.drawnway.core.MapArea
 import org.maplibre.android.maps.MapLibreMap
 
-/** Tells [onArea] the part of the map on screen, at once and each time the map comes to rest. */
+/**
+ * Tells [onArea] the part of the map on screen: at once, each time the map comes to rest, and
+ * when the map changes [size], which shows more or less of it with no move of the camera.
+ */
 @Composable
 internal fun ReportArea(
     map: MapLibreMap?,
+    size: Int,
     onArea: (MapArea) -> Unit,
 ) {
-    DisposableEffect(map, onArea) {
+    DisposableEffect(map, size, onArea) {
         val report = {
             val shown =
                 map

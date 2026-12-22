@@ -140,7 +140,8 @@ fun MapPane(
         style = loaded
     }
 
-    ReportArea(map, onArea)
+    var heightPx by remember { mutableIntStateOf(0) }
+    ReportArea(map, heightPx, onArea)
     RouteLine(style, line, computeDispatcher)
     Places(map, style, places, place)
     TraveledPart(style, drive, line, along, computeDispatcher)
@@ -151,7 +152,6 @@ fun MapPane(
     val following by remember(driveState) { derivedStateOf { driveState.value != null } }
     FitRoute(map, style, line, following, computeDispatcher)
 
-    var heightPx by remember { mutableIntStateOf(0) }
     val vehiclePx = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
     // Where the middle of the vehicle image lands, placed by the same rule as the image.
     val vehicleCenterPx = (heightPx - vehiclePx) * VEHICLE_HEIGHT_FRACTION + vehiclePx / 2f

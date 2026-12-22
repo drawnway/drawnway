@@ -195,6 +195,7 @@
     <string name="map_kept">O mapa ao longo desta rota já está neste aparelho.</string>
     <string name="map_kept_partly">Esta rota é longa demais para guardar inteira. O mapa está neste aparelho até onde pode ser guardado.</string>
     <string name="offline_delete_ask">Apagar %1$s deste aparelho?</string>
+    <string name="offline_outdated">Feito para um mapa antigo. Baixe de novo.</string>
     <string name="error_map_wait">Um download de mapa por vez. Aguarde um momento e tente de novo.</string>
     <string name="theme_daylight">Pela luz do dia</string>
     <string name="terms_title">Antes de dirigir</string>
@@ -206,7 +207,7 @@
     <string name="tour_route_title">Traga a sua rota</string>
     <string name="tour_route_text">Abra um arquivo de rota ou escolha uma rota salva. O Drawnway segue essa linha exatamente e nunca a troca por outra.</string>
     <string name="tour_drive_title">Dirija com voz</string>
-    <string name="tour_drive_text">As curvas são faladas. Se você sair da linha, o Drawnway avisa e guia você de volta a ela. Experimente antes uma viagem de demonstração, com o celular parado.</string>
+    <string name="tour_drive_text">As curvas são faladas. Se você sair da linha, o Drawnway avisa e mostra a que distância dela você está. Experimente antes uma viagem de demonstração, com o celular parado.</string>
     <string name="tour_next">Avançar</string>
     <string name="tour_done">Concluir</string>
     <string name="tour_skip">Pular</string>
@@ -214,7 +215,7 @@
     <string name="privacy">Privacidade</string>
     <string name="privacy_none">Sem conta, sem anúncios, sem coleta de dados de uso.</string>
     <string name="privacy_position">Sua posição é usada neste aparelho para guiar você. Ela não é enviada a lugar nenhum.</string>
-    <string name="privacy_map">O mapa vem do servidor OpenFreeMap. Como qualquer site, ele vê o seu endereço de rede e a área que você olha. Um mapa baixado não precisa de pedido nenhum.</string>
+    <string name="privacy_map">O mapa vem do servidor OpenFreeMap. Como qualquer site, ele vê o seu endereço de rede e a área que você olha. Quando você baixa o mapa ao longo de uma rota, ele vê as áreas ao longo dessa rota. Um mapa baixado não precisa de pedido nenhum.</string>
     <string name="privacy_voice">Os avisos são falados pelo mecanismo de voz deste aparelho.</string>
     <string name="privacy_files">Rotas, viagens e ajustes ficam neste aparelho. Um backup vai apenas para o arquivo que você escolher.</string>
     <string name="place">Lugar</string>

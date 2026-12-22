@@ -16,7 +16,8 @@ use crate::decisions::{
     tells_junctions,
 };
 use crate::road_surface::{
-    MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_stretches, surface_of,
+    MAX_ROUGH, RoughStretch, SurfaceKind, filled_from, kept_letter, kept_rough, rough_stretches,
+    surface_of,
 };
 use crate::xml::check_size;
 use crate::{RoadContext, RouteError, SpeedLimitSource, default_limit};
@@ -63,6 +64,9 @@ pub struct RoadLimits {
     rough: Vec<RoughStretch>,
     /// False for what was kept before surfaces were asked about.
     surfaces_known: bool,
+    /// Where the answer told no surface, in route order. Not kept: it only says what of an
+    /// earlier answer still holds.
+    surface_gaps: Vec<(Meters, Meters)>,
     /// In route order.
     decisions: Vec<Decision>,
     /// Where the line was not found on a road, so its junctions are not known, in route order.
@@ -157,6 +161,8 @@ fn limit_of(edge: &Value, admins: &[Value]) -> Option<Limit> {
 struct Edge {
     limit: Option<Limit>,
     surface: Option<SurfaceKind>,
+    /// A surface was told, rough or not.
+    surface_told: bool,
 }
 
 /// The road one point of the line lies on.
@@ -293,6 +299,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         .map(|edge| Edge {
             limit: limit_of(edge, admins),
             surface: surface_of(edge),
+            surface_told: told_surface(edge),
         })
         .collect();
     let matched = list("matched_points").ok_or(RouteError::UnknownFormat)?;
@@ -320,6 +327,16 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
     let surfaces = points
         .iter()
         .map(|&(along, edge)| (along, edge.and_then(|edge| edge.surface)));
+    let untold = points.iter().map(|&(along, edge)| {
+        (
+            along,
+            (!edge.is_some_and(|edge| edge.surface_told)).then_some(()),
+        )
+    });
+    let surface_gaps = spans_of(untold, end, 0.0, 0.0)
+        .into_iter()
+        .map(|gap| (gap.from, gap.to))
+        .collect();
     let off_road = points
         .iter()
         .map(|&(along, edge)| (along, edge.is_none().then_some(())));
@@ -333,6 +350,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         stretches: stretches_of(limits, end),
         rough: rough_stretches(surfaces, end),
         surfaces_known,
+        surface_gaps,
         decisions,
         gaps,
         junctions_known,
@@ -439,11 +457,22 @@ impl RoadLimits {
         if self.length != before.length {
             return self;
         }
-        if !self.surfaces_known && before.surfaces_known {
-            self.rough.clone_from(&before.rough);
+        if before.surfaces_known {
+            self.rough = filled_from(&self.rough, &before.rough, &self.surface_gaps);
             self.surfaces_known = true;
         }
-        if !self.junctions_known && before.junctions_known {
+        if self.junctions_known && before.junctions_known {
+            let missed = before.decisions.iter().filter(|decision| {
+                let at = decision.at.get();
+                let after = self.gaps.partition_point(|gap| gap.1.get() < at);
+                self.gaps.get(after).is_some_and(|gap| gap.0.get() <= at)
+                    && !is_decision(&self.decisions, decision.at)
+            });
+            let missed: Vec<Decision> = missed.copied().collect();
+            self.decisions.extend(missed);
+            self.decisions
+                .sort_by(|a, b| a.at.get().total_cmp(&b.at.get()));
+        } else if !self.junctions_known && before.junctions_known {
             self.decisions.clone_from(&before.decisions);
             self.gaps.clone_from(&before.gaps);
             self.junctions_known = true;
@@ -585,6 +614,7 @@ impl RoadLimits {
             stretches,
             rough,
             surfaces_known,
+            surface_gaps: Vec::new(),
             decisions,
             gaps,
             junctions_known,
@@ -834,6 +864,29 @@ mod tests {
     }
 
     #[test]
+    fn a_surface_left_out_of_a_new_answer_is_the_one_known_before() {
+        let line = east(0.01);
+        // A point every 20 m: dirt up to 290 m, cobbles from 590 m on.
+        let place = |index: usize| match index {
+            0..=14 => 0,
+            30.. => 1,
+            _ => 2,
+        };
+        let before = read(&line, &[DIRT, COBBLES, SMOOTH], |index| Some(place(index)));
+        assert_eq!(rough(&before).len(), 2);
+
+        // Nothing told of the cobbles, and the dirt was paved since.
+        let after = read(&line, &[SMOOTH, SIGNED, SMOOTH], |index| Some(place(index)));
+        assert!(after.surfaces_known());
+        assert_eq!(rough(&after), []);
+        assert_eq!(rough(&after.or_known_from(&before)), rough(&before)[1..]);
+
+        // Told again, the same stretches come out once.
+        let again = read(&line, &[DIRT, SIGNED, SMOOTH], |index| Some(place(index)));
+        assert_eq!(rough(&again.or_known_from(&before)), rough(&before));
+    }
+
+    #[test]
     fn the_next_rough_stretch_is_the_one_not_yet_entered() {
         let line = east(0.005);
         let limits = read(&line, &[SMOOTH, COBBLES], |index| {
@@ -1066,6 +1119,25 @@ mod tests {
             assert_eq!(limits.is_decision(Meters::new(200.0)), None);
             assert_eq!(limits.is_decision(Meters::new(100.0)), Some(false));
         }
+    }
+
+    #[test]
+    fn a_junction_the_new_answer_cannot_tell_is_the_one_known_before() {
+        let answer_with = |other: Value| {
+            let first = json!({"length": 0.2, "begin_heading": 90, "end_heading": 90,
+                "use": "road", "end_node": {"intersecting_edges": other}});
+            let (line, answer) = two_roads(&first, |along| along / 200.0);
+            read_road_limits(answer.to_string().as_bytes(), &line).unwrap()
+        };
+        let before =
+            answer_with(json!([{"begin_heading": 78, "driveability": "forward", "use": "road"}]));
+        assert_eq!(before.decisions().len(), 1);
+
+        let untold = answer_with(json!("damaged")).or_known_from(&before);
+        assert_eq!(untold.decisions(), before.decisions());
+        // Told to be closed now, so there is nothing left to decide.
+        let closed = answer_with(json!([{"driveability": "none", "use": "road"}]));
+        assert_eq!(closed.or_known_from(&before).decisions(), []);
     }
 
     #[test]

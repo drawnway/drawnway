@@ -107,8 +107,7 @@ impl Road<'_> {
     fn tells_others(&self) -> bool {
         !self.unreadable
             && self.others.iter().all(|road| {
-                road.get("driveability").is_some()
-                    && (!may_be_taken(road) || heading(road, "begin_heading").is_some())
+                tells_way(road) && (!may_be_taken(road) || heading(road, "begin_heading").is_some())
             })
     }
 }
@@ -199,6 +198,14 @@ fn road(edge: &Value) -> Road<'_> {
     }
 }
 
+/// Whether the answer says, in a form that can be read, which way the road may be driven.
+fn tells_way(road: &Value) -> bool {
+    matches!(
+        road.get("driveability").and_then(Value::as_str),
+        Some("forward" | "backward" | "both" | "none")
+    )
+}
+
 /// Whether a road leaves the junction and cars may take it that way. One that only comes in
 /// cannot be taken by mistake, and neither is a yard or a bicycle path a way on.
 fn may_be_taken(road: &Value) -> bool {
@@ -269,7 +276,7 @@ fn nodes<'a>(
             .map(|(along, share)| along + from.left_m(share))
             .or_else(|| end.map(|end| end + from.length_m))
             .map(|at| end.map_or(at, |before| at.max(before)));
-        let Some(at) = end.filter(|_| !from.others.is_empty()) else {
+        let Some(at) = end.filter(|_| from.unreadable || !from.others.is_empty()) else {
             continue;
         };
         // A roundabout is told by its exit, not by each road that leaves it.
@@ -574,6 +581,10 @@ mod tests {
     }
 
     fn found(edges: &[Value]) -> Vec<Decision> {
+        judged(edges).decisions
+    }
+
+    fn judged(edges: &[Value]) -> Junctions {
         // One point in the middle of each road of 100 m.
         let points: Vec<(f64, Value)> = (0..edges.len())
             .map(|index| {
@@ -590,7 +601,6 @@ mod tests {
             &points,
             f64::from(u32::try_from(points.len()).unwrap()) * 100.0,
         )
-        .decisions
     }
 
     /// What is decided coming in at `arrive` and going out at `leave`.
@@ -667,9 +677,22 @@ mod tests {
         // Left out where no other road meets the line.
         first["end_node"] = json!({});
         assert!(road(&first).tells_others());
-        first["end_node"] = json!({"intersecting_edges": "damaged"});
-        assert!(!road(&first).tells_others());
-        assert_eq!(found(&[first, after]), []);
+        let roads = |others: Value| {
+            let mut first = first.clone();
+            first["end_node"] = json!({"intersecting_edges": others});
+            [first, after.clone()]
+        };
+        let way_not_told = json!([{"driveability": null, "use": "road"}]);
+        for others in [json!("damaged"), Value::Null, way_not_told] {
+            let edges = roads(others);
+            assert!(!road(&edges[0]).tells_others());
+            let Junctions { decisions, unknown } = judged(&edges);
+            assert_eq!(decisions, []);
+            assert_eq!(unknown.len(), 1);
+        }
+        // Closed for certain, so no direction is missed.
+        let closed = roads(json!([{"driveability": "none", "use": "road"}]));
+        assert_eq!(judged(&closed).unknown, []);
     }
 
     #[test]

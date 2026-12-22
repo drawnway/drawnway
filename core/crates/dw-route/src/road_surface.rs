@@ -57,6 +57,53 @@ pub(crate) fn rough_stretches(
         .collect()
 }
 
+/// The stretches `told` by an answer, with those known from `before` where the answer has a gap.
+/// Both are in route order and do not overlap, and neither do the gaps.
+pub(crate) fn filled_from(
+    told: &[RoughStretch],
+    before: &[RoughStretch],
+    gaps: &[(Meters, Meters)],
+) -> Vec<RoughStretch> {
+    let mut next_gap = 0;
+    let mut all = told.to_vec();
+    for stretch in before {
+        // Those that end before this stretch are of no use to the ones after it either.
+        let passed = |gap: &(Meters, Meters)| gap.1.get() <= stretch.from.get();
+        next_gap += gaps
+            .iter()
+            .skip(next_gap)
+            .take_while(|gap| passed(gap))
+            .count();
+        let within = gaps
+            .iter()
+            .skip(next_gap)
+            .take_while(|gap| gap.0.get() < stretch.to.get());
+        all.extend(within.map(|&(from, to)| RoughStretch {
+            from: Meters::new(from.get().max(stretch.from.get())),
+            to: Meters::new(to.get().min(stretch.to.get())),
+            kind: stretch.kind,
+        }));
+    }
+    all.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
+    let mut filled: Vec<RoughStretch> = Vec::with_capacity(all.len());
+    for mut stretch in all {
+        if let Some(last) = filled.last_mut() {
+            if last.kind == stretch.kind && stretch.from.get() - last.to.get() <= ROUGH_GAP_M {
+                last.to = Meters::new(last.to.get().max(stretch.to.get()));
+                continue;
+            }
+            stretch.from = Meters::new(stretch.from.get().max(last.to.get()));
+        }
+        if stretch.from.get() < stretch.to.get() {
+            filled.push(stretch);
+        }
+    }
+    // What a gap cut out of a stretch can be too short to matter by itself.
+    filled.retain(|stretch| stretch.to.get() - stretch.from.get() >= MIN_ROUGH_M);
+    filled.truncate(MAX_ROUGH);
+    filled
+}
+
 /// The letter of a kind in the kept form.
 pub(crate) const fn kept_letter(kind: SurfaceKind) -> char {
     match kind {

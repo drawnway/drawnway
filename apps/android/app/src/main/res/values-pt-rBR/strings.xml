@@ -495,7 +495,7 @@
     <string name="voice_record_refused">O microfone não está permitido.</string>
     <string name="voice_record_settings">Abrir configurações do app</string>
     <string name="privacy_recording">O microfone só é usado enquanto você grava a sua voz ou busca por voz. A fala é reconhecida neste aparelho, e só o texto vai para a busca de lugares. Suas gravações ficam neste aparelho, a menos que você as exporte.</string>
-    <string name="nearby_along">No caminho</string>
+    <string name="nearby_along">Buscar na rota</string>
     <string name="nearby_fuel">Combustível</string>
     <string name="nearby_charging">Recarga</string>
     <string name="nearby_parking">Estacionamento</string>

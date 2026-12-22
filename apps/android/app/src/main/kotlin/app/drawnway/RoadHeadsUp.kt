@@ -47,17 +47,30 @@ internal fun roadHeadsUp(
     val wanted = !onScreen && state.preferences.roadAlertPopups && state.phase == Phase.Driving
     val followed = wanted && !state.paused && !state.signalLost
     if (!followed || fix == null) return null
+    return roadAlert(fix)?.let { (kind, meters) -> RoadHeadsUp(kind, meters, round(meters, state.preferences)) }
+}
+
+/** What to warn of on the road ahead, and how many meters away. Null when nothing has a distance. */
+private fun roadAlert(fix: DriveState): Pair<RoadAlertKind, Double>? {
     val camera = fix.camera
     val cameraM = camera?.distanceM
-    val found =
-        if (camera != null && cameraM != null) {
-            val kind = if (camera.kind == CameraKind.RED_LIGHT) RoadAlertKind.RedLight else RoadAlertKind.Camera
-            kind to cameraM
-        } else {
-            hazardShown(camera, fix.hazard)?.let { it.kind.alertKind to it.distanceM }
-        }
-    return found?.let { (kind, meters) -> RoadHeadsUp(kind, meters, round(meters, state.preferences)) }
+    return if (camera != null && cameraM != null) {
+        val kind = if (camera.kind == CameraKind.RED_LIGHT) RoadAlertKind.RedLight else RoadAlertKind.Camera
+        kind to cameraM
+    } else {
+        hazardShown(camera, fix.hazard)?.let { it.kind.alertKind to it.distanceM }
+    }
 }
+
+/**
+ * The road alert the floating window shows in place of the turn, as no alert drops down while the
+ * window is there. A turn that comes first keeps its place, and so does the way back to the route.
+ */
+internal fun windowAlert(fix: DriveState): Pair<RoadAlertKind, Double>? =
+    roadAlert(fix)?.takeUnless { (_, meters) ->
+        val turnM = fix.next?.distanceM
+        fix.offRoute || (turnM != null && turnM < meters)
+    }
 
 private val HazardKind.alertKind: RoadAlertKind
     get() =

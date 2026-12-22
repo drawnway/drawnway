@@ -1,0 +1,166 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.R
+import app.drawnway.RoadAlertKind
+import app.drawnway.core.DriveState
+import app.drawnway.core.Sign
+import app.drawnway.windowAlert
+import kotlinx.coroutines.flow.StateFlow
+
+private val WINDOW_SIGN = 44.dp
+private val WINDOW_DIGITS = 30.dp
+
+/** What the window shows of a trip, worked out from the position: one sign and one distance. */
+private class WindowView(
+    val sign: Sign?,
+    val toward: Toward?,
+    val meters: Double,
+    val warn: Boolean,
+)
+
+/**
+ * Off the route it is the way back, on a trip straight to a place the way to it, and past the
+ * last turn of a route what is left of it.
+ */
+private fun windowView(
+    current: DriveState,
+    toPlace: Boolean,
+): WindowView {
+    val away = current.offRouteByM?.takeIf { current.offRoute && !toPlace }
+    val pointed = toPlace || away != null
+    val next = current.next?.takeUnless { pointed }
+    return WindowView(
+        sign = next?.sign,
+        toward =
+            current.turnTowardDeg
+                ?.toFloat()
+                ?.let(::toward)
+                ?.takeIf { pointed },
+        meters = if (toPlace) current.remainingM else away ?: next?.distanceM ?: current.remainingM,
+        warn = away != null,
+    )
+}
+
+/**
+ * The trip as it fits in the small window: the sign of what comes next and how far it is.
+ * Off the route it is the way back, and on a trip straight to a place the way to it.
+ */
+@Composable
+internal fun FloatingSign(
+    drive: StateFlow<DriveState?>,
+    toPlace: Boolean,
+    signalLost: Boolean,
+    freeDrive: Boolean,
+) {
+    val hud = LocalHudColors.current
+    val current = drive.collectAsStateWithLifecycle().value
+    if (current == null || signalLost) {
+        // An old turn and distance are not shown as if the vehicle were still seen.
+        FloatingText(stringResource(if (signalLost) R.string.signal_lost_title else R.string.waiting_for_gps))
+        return
+    }
+    val alert = windowAlert(current)
+    if (alert != null) {
+        FloatingAlert(alert.first, alert.second)
+        return
+    }
+    if (freeDrive) {
+        // No turn and no distance to show: the name of the drive says why.
+        FloatingText(stringResource(R.string.just_drive))
+        return
+    }
+    val view = windowView(current, toPlace)
+    val warn = view.warn
+    val color = if (warn) hud.onWarning else hud.onSurface
+    val distance = rememberDistanceText(view.meters)
+    // Heard, the distance alone says nothing of which way: the sign is named before it.
+    val named = if (warn) R.string.back_to_route else view.sign?.let(::signLabel) ?: view.toward?.side?.label
+    val spoken = named?.let { "${stringResource(it)}, $distance" } ?: distance
+    FloatingDistance(distance, spoken, color, if (warn) hud.warning else hud.surface) { icon ->
+        view.toward?.let { TowardArrow(it.arrowDeg, color, icon) }
+        view.sign?.let { SignIcon(it, color, icon) }
+    }
+}
+
+/** What to warn of on the road ahead: its sign as the map draws it, and how far it is. */
+@Composable
+private fun FloatingAlert(
+    kind: RoadAlertKind,
+    meters: Double,
+) {
+    val hud = LocalHudColors.current
+    val distance = rememberDistanceText(meters)
+    val spoken = stringResource(kind.line, distance)
+    FloatingDistance(distance, spoken, hud.onSurface, hud.surface) { icon ->
+        Image(painterResource(kind.icon), contentDescription = null, modifier = icon)
+    }
+}
+
+/** One sign and one distance, heard as [spoken]. */
+@Composable
+private fun FloatingDistance(
+    distance: String,
+    spoken: String,
+    color: Color,
+    surface: Color,
+    sign: @Composable (Modifier) -> Unit,
+) {
+    // The window is small and its number already large: it does not grow with the text size.
+    val digits = with(LocalDensity.current) { WINDOW_DIGITS.toSp() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(surface)
+                .padding(horizontal = 12.dp)
+                .clearAndSetSemantics { contentDescription = spoken },
+    ) {
+        sign(Modifier.size(WINDOW_SIGN))
+        Text(distance, color = color, fontSize = digits, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A few words in the small window, when there is no turn to show. */
+@Composable
+internal fun FloatingText(text: String) {
+    val hud = LocalHudColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().background(hud.surface).padding(horizontal = 12.dp),
+    ) {
+        Text(
+            text,
+            color = hud.onSurface,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

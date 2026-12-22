@@ -481,7 +481,7 @@
     <string name="voice_record_refused">未获得麦克风权限。</string>
     <string name="voice_record_settings">打开应用设置</string>
     <string name="privacy_recording">仅在您录制自己的语音或语音搜索时使用麦克风。语音在本设备上识别，只有文字会发送给地点搜索。除非您导出，录音只保存在本设备上。</string>
-    <string name="nearby_along">沿途</string>
+    <string name="nearby_along">沿途搜索</string>
     <string name="nearby_fuel">加油</string>
     <string name="nearby_charging">充电</string>
     <string name="nearby_parking">停车</string>

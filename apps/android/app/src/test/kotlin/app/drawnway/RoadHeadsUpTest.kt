@@ -6,8 +6,10 @@ import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
+import app.drawnway.core.NextTurn
 import app.drawnway.core.Point
 import app.drawnway.core.ShownDistance
+import app.drawnway.core.Sign
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -68,6 +70,17 @@ class RoadHeadsUpTest {
         val zone = camera.copy(distanceM = null)
         assertEquals(headsUp(121.0, RoadAlertKind.Bump), alert(fix.copy(camera = zone, hazard = bump)))
         assertNull(alert(fix.copy(camera = zone)))
+    }
+
+    @Test
+    fun theFloatingWindowWarnsUnlessATurnComesFirstOrTheRouteWasLeft() {
+        val near = fix.copy(hazard = bump)
+        val turn = NextTurn(Sign.LEFT, null, null, distanceM = 120.0, then = null, tricky = null)
+        assertEquals(RoadAlertKind.Bump to 121.0, windowAlert(near))
+        assertEquals(RoadAlertKind.Bump to 121.0, windowAlert(near.copy(next = turn.copy(distanceM = 122.0))))
+        assertNull(windowAlert(near.copy(next = turn)))
+        assertNull(windowAlert(near.copy(offRoute = true)))
+        assertNull(windowAlert(fix))
     }
 
     @Test

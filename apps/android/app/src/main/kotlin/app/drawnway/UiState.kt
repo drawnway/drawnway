@@ -49,7 +49,20 @@ enum class Problem {
 }
 
 /** Something that went well and is worth one line. */
-enum class Note { BackupSaved, BackupSavedPartly, BackupRestored, BackupRestoredPartly, SpeakerRefused, MapSaved }
+enum class Note {
+    BackupSaved,
+    BackupSavedPartly,
+    BackupRestored,
+    BackupRestoredPartly,
+    SpeakerRefused,
+    MapSaved,
+
+    /** Every part of the map along the route was already on the device. */
+    MapKept,
+
+    /** The same, for a route too long to keep whole: its map ends before it does. */
+    MapKeptPartly,
+}
 
 /** What the core found wrong with a file, as the problem the panel names. */
 internal fun fileProblem(problem: RouteFileProblem?): Problem =

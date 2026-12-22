@@ -192,6 +192,9 @@
     <string name="error_map_too_large">Esta área es demasiado grande para una descarga. Acerca el mapa e inténtalo de nuevo.</string>
     <string name="error_map_download">No se pudo descargar el mapa.</string>
     <string name="map_saved">Esta parte del mapa ya está en este dispositivo.</string>
+    <string name="map_kept">El mapa a lo largo de esta ruta ya está en este dispositivo.</string>
+    <string name="map_kept_partly">Esta ruta es demasiado larga para guardarla entera. Su mapa está en este dispositivo hasta donde se puede guardar.</string>
+    <string name="offline_delete_ask">¿Eliminar %1$s de este dispositivo?</string>
     <string name="error_map_wait">Una descarga de mapa a la vez. Espera un momento e inténtalo de nuevo.</string>
     <string name="theme_daylight">Según la luz del día</string>
     <string name="terms_title">Antes de conducir</string>

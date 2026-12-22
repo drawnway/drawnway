@@ -109,6 +109,8 @@ fun Menu(
     actions: MenuActions,
     lists: MenuLists,
     modifier: Modifier = Modifier,
+    /** Called when a map download was asked for, so the menu can get out of its way. */
+    onDownload: () -> Unit = {},
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     val change = actions.change
@@ -133,7 +135,7 @@ fun Menu(
             }
             VehicleChoices(preferences, change)
             AppearanceChoices(preferences, change)
-            OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline)
+            OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline, onDownload)
             TripsSection(lists.trips, actions.clearTrips)
             MenuFooter(actions, lists.trips.isNotEmpty())
         }

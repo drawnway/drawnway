@@ -80,13 +80,18 @@ fun DriveScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val units = state.preferences.unitsIn(deviceCountry())
+    val hasRoute = state.route != null
+    val lists = remember(state.trips, state.maps, hasRoute) { MenuLists(state.trips, state.maps, hasRoute) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     CompositionLocalProvider(LocalUnits provides units) {
         ModalNavigationDrawer(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
             gesturesEnabled = drawer.isOpen,
-            drawerContent = { Menu(state.preferences, units, menu, MenuLists(state.trips, state.maps, state.route != null)) },
+            drawerContent = {
+                // A download shows its progress and its end on the map screen, behind the menu.
+                Menu(state.preferences, units, menu, lists, onDownload = { scope.launch { drawer.close() } })
+            },
             modifier = modifier,
         ) {
             Content(
@@ -342,13 +347,7 @@ private fun quietText(state: UiState): Int? =
     when {
         state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
         state.voiceMissing -> R.string.speech_unavailable
-        state.note == Note.MapSaved -> R.string.map_saved
-        state.note == Note.BackupSaved -> R.string.backup_saved
-        state.note == Note.BackupSavedPartly -> R.string.backup_saved_partly
-        state.note == Note.SpeakerRefused -> R.string.speaker_refused
-        state.note == Note.BackupRestored -> R.string.backup_restored
-        state.note == Note.BackupRestoredPartly -> R.string.backup_restored_partly
-        else -> null
+        else -> state.note?.let(::noteText)
     }
 
 @Composable

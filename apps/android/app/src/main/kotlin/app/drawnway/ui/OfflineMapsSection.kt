@@ -5,10 +5,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,15 +40,36 @@ internal fun OfflineMapsSection(
     maps: List<OfflineArea>,
     hasRoute: Boolean,
     actions: OfflineActions,
+    onDownload: () -> Unit,
 ) {
     GroupTitle(stringResource(R.string.offline_maps))
-    MenuRow(stringResource(R.string.offline_download_area), onClick = actions.downloadArea)
-    if (hasRoute) MenuRow(stringResource(R.string.offline_download_route), onClick = actions.downloadRoute)
+    MenuRow(stringResource(R.string.offline_download_area)) {
+        actions.downloadArea()
+        onDownload()
+    }
+    if (hasRoute) {
+        MenuRow(stringResource(R.string.offline_download_route)) {
+            actions.downloadRoute()
+            onDownload()
+        }
+    }
     if (maps.isEmpty()) {
         TripLine(stringResource(R.string.offline_none), null)
         return
     }
     val context = LocalContext.current
+    // A map deleted by a slip costs the shared map server a whole download again, so it asks.
+    var leaving by remember { mutableStateOf<OfflineArea?>(null) }
+    leaving?.let { map ->
+        DeleteMapDialog(
+            name = map.name.ifBlank { stringResource(R.string.offline_area) },
+            onConfirm = {
+                actions.delete(map.id)
+                leaving = null
+            },
+            onDismiss = { leaving = null },
+        )
+    }
     for (map in maps) {
         val name = map.name.ifBlank { stringResource(R.string.offline_area) }
         val delete = stringResource(R.string.offline_delete, name)
@@ -59,9 +85,23 @@ internal fun OfflineMapsSection(
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                onClick = { actions.delete(map.id) },
+                onClick = { leaving = map },
                 modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = delete },
             ) { Text(stringResource(R.string.delete)) }
         }
     }
+}
+
+@Composable
+private fun DeleteMapDialog(
+    name: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(stringResource(R.string.offline_delete_ask, name)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }

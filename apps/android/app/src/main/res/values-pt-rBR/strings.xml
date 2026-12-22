@@ -192,6 +192,9 @@
     <string name="error_map_too_large">Esta área é grande demais para um download. Aproxime o mapa e tente de novo.</string>
     <string name="error_map_download">Não foi possível baixar o mapa.</string>
     <string name="map_saved">Esta parte do mapa agora está neste aparelho.</string>
+    <string name="map_kept">O mapa ao longo desta rota já está neste aparelho.</string>
+    <string name="map_kept_partly">Esta rota é longa demais para guardar inteira. O mapa está neste aparelho até onde pode ser guardado.</string>
+    <string name="offline_delete_ask">Apagar %1$s deste aparelho?</string>
     <string name="error_map_wait">Um download de mapa por vez. Aguarde um momento e tente de novo.</string>
     <string name="theme_daylight">Pela luz do dia</string>
     <string name="terms_title">Antes de dirigir</string>

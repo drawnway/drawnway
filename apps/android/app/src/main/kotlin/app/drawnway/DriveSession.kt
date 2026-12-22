@@ -129,7 +129,7 @@ internal class DriveSession(
     private val alerts = TripAlerts(application)
 
     /** The parts of the map kept on the device. Used from the main thread. */
-    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY.removePrefix("asset://"), scope, dispatchers.main)
+    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -474,6 +474,7 @@ internal class DriveSession(
     }
 
     override fun close() {
+        maps.close()
         location.stop()
         demo.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then

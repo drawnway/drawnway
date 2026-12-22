@@ -386,8 +386,8 @@ pub fn route_info(bytes: &[u8]) -> Result<RouteInfo, CoreError> {
     read_route(bytes, false).map(|(_, info)| info)
 }
 
-/// A box on the map, as an offline map download takes it. It may cross the 180th meridian,
-/// where `west` is greater than `east`.
+/// A box on the map, as an offline map download takes it. `west` greater than `east` means it
+/// crosses the 180th meridian.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct MapArea {
     pub south: f64,
@@ -407,23 +407,16 @@ impl From<Area> for MapArea {
     }
 }
 
-impl From<MapArea> for Area {
-    fn from(area: MapArea) -> Self {
-        Self {
-            south: area.south,
-            west: area.west,
-            north: area.north,
-            east: area.east,
-        }
-    }
-}
-
 /// How many map tiles `area` needs at the zooms from `min_zoom` to `max_zoom`. A download is
 /// checked against the limits of the map server with it, before it starts.
+///
+/// A box that is not on Earth, or a zoom range that cannot be counted, answers `u64::MAX`, so
+/// the check refuses what it cannot measure.
 #[must_use]
 #[uniffi::export]
 pub fn area_tiles(area: MapArea, min_zoom: u8, max_zoom: u8) -> u64 {
-    Area::from(area).tile_count(min_zoom, max_zoom)
+    Area::new(area.south, area.west, area.north, area.east)
+        .map_or(u64::MAX, |area| area.tile_count(min_zoom, max_zoom))
 }
 
 /// Whether it is night at a place, at `unix_ms` milliseconds since 1970 UTC. The screen and
@@ -434,9 +427,20 @@ pub fn is_night(lat: f64, lng: f64, unix_ms: i64) -> bool {
     LatLng::new(lat, lng).is_ok_and(|place| dw_geo::is_night(place, unix_ms))
 }
 
+/// The surroundings of a route, cut into the downloads that keep its map.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RouteAreas {
+    /// The areas in the order they are driven. None crosses the 180th meridian.
+    pub areas: Vec<MapArea>,
+    /// Whether the areas reach the end of the route. A very long one is covered from its start
+    /// as far as the areas allowed go.
+    pub complete: bool,
+}
+
 /// The surroundings of a route, `margin_m` to each side, as areas in the order they are
 /// driven. Each needs at most `max_tiles` tiles, so each is one download the map server
-/// allows. Points that are not places on Earth are left out.
+/// allows, unless `margin_m` around a single point already needs more: check each with
+/// [`area_tiles`]. Points that are not places on Earth are left out.
 #[must_use]
 #[uniffi::export]
 #[expect(
@@ -449,16 +453,17 @@ pub fn route_areas(
     min_zoom: u8,
     max_zoom: u8,
     max_tiles: u64,
-) -> Vec<MapArea> {
+) -> RouteAreas {
     let line: Vec<LatLng> = line
         .iter()
         .filter_map(|point| LatLng::new(point.lat, point.lng).ok())
         .collect();
     let margin = Meters::new(if margin_m.is_finite() { margin_m } else { 0.0 });
-    corridor_areas(&line, margin, min_zoom, max_zoom, max_tiles)
-        .into_iter()
-        .map(MapArea::from)
-        .collect()
+    let corridor = corridor_areas(&line, margin, min_zoom, max_zoom, max_tiles);
+    RouteAreas {
+        areas: corridor.areas.into_iter().map(MapArea::from).collect(),
+        complete: corridor.complete,
+    }
 }
 
 /// The app core. One per process; every method is safe to call from any thread.
@@ -765,6 +770,57 @@ mod tests {
         }
         format!("<gpx><trk><name>Test drive</name><trkseg>{points}</trkseg></trk></gpx>")
             .into_bytes()
+    }
+
+    #[test]
+    fn an_area_that_cannot_be_measured_is_too_large_for_any_download() {
+        let block = MapArea {
+            south: 10.0,
+            west: 10.0,
+            north: 10.1,
+            east: 10.1,
+        };
+        assert_eq!(area_tiles(block, 0, 10), 11);
+        assert_eq!(area_tiles(block, 10, 0), u64::MAX);
+        let nowhere = MapArea {
+            south: f64::NAN,
+            ..block
+        };
+        assert_eq!(area_tiles(nowhere, 0, 10), u64::MAX);
+        let upside_down = MapArea {
+            south: 11.0,
+            ..block
+        };
+        assert_eq!(area_tiles(upside_down, 0, 10), u64::MAX);
+    }
+
+    #[test]
+    fn a_route_is_cut_into_areas_that_each_fit_one_download() {
+        let line: Vec<Point> = (0..=45)
+            .map(|step| Point {
+                lat: f64::from(step) / 10.0,
+                lng: f64::from(step) / 10.0,
+            })
+            .chain([Point {
+                lat: f64::NAN,
+                lng: 0.0,
+            }])
+            .collect();
+        let route = route_areas(line, 2_000.0, 0, 14, 3_000);
+        assert!(route.complete);
+        assert!(route.areas.len() > 1);
+        for area in route.areas {
+            assert!(area_tiles(area, 0, 14) <= 3_000, "{area:?}");
+        }
+    }
+
+    #[test]
+    fn night_is_asked_of_a_place_and_nowhere_counts_as_day() {
+        // Midnight UTC on the first of January 2026, on the prime meridian and opposite it.
+        let midnight = 1_767_225_600_000;
+        assert!(is_night(0.0, 0.0, midnight));
+        assert!(!is_night(0.0, 180.0, midnight));
+        assert!(!is_night(f64::NAN, 0.0, midnight));
     }
 
     #[test]

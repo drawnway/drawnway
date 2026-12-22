@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
 import android.speech.tts.TextToSpeech
+import android.text.format.DateUtils
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -31,6 +32,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,6 +49,7 @@ import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import app.drawnway.ui.Welcome
+import app.drawnway.ui.WelcomeStep
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberWelcome
 import kotlinx.coroutines.launch
@@ -204,13 +208,14 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         }
         DrawnwayTheme(dark = dark) {
-            HandedOverFile(session, state.phase, state.route != null)
             val welcome = rememberWelcome()
-            // Nothing of the app is reachable before the terms are agreed to.
-            welcome.step?.let { step ->
-                Welcome(step, welcome, state.preferences.language, session::chooseLanguage)
+            // Nothing of the app is reachable before the terms are agreed to, a file handed
+            // over by another app included: it waits.
+            if (welcome.step == WelcomeStep.Terms) {
+                Welcome(WelcomeStep.Terms, welcome, state.preferences.language, session::chooseLanguage)
                 return@DrawnwayTheme
             }
+            HandedOverFile(session, state.phase, state.route != null)
             val picker =
                 rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) session.open(RouteSource.Picked(uri))
@@ -244,8 +249,18 @@ class MainActivity : ComponentActivity() {
                     startNavigation()
                 },
                 trip = trip,
+                // Under the tour the app stays as it was, map and menu, but out of reach of a
+                // screen reader too.
+                modifier = if (welcome.step == null) Modifier else Modifier.clearAndSetSemantics { },
             )
+            welcome.step?.let { step -> Welcome(step, welcome, state.preferences.language, session::chooseLanguage) }
         }
+    }
+
+    /** A name for the part of the map on screen that tells it from one kept another day. */
+    private fun areaName(): String {
+        val day = DateUtils.formatDateTime(this, System.currentTimeMillis(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+        return "${getString(R.string.offline_area)}, $day"
     }
 
     /** Opens a file another app handed over. One that arrives during a trip or a load waits. */
@@ -326,7 +341,7 @@ class MainActivity : ComponentActivity() {
                 learn = learn,
                 offline =
                     OfflineActions(
-                        downloadArea = { session.maps.downloadVisible("") },
+                        downloadArea = { session.maps.downloadVisible(areaName()) },
                         downloadRoute = {
                             session.state.value.route
                                 ?.let { route -> session.maps.downloadRoutePart(route.line, route.name.orEmpty()) }

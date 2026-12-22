@@ -188,6 +188,9 @@
     <string name="error_map_too_large">此区域太大，无法一次下载。请放大地图后重试。</string>
     <string name="error_map_download">无法下载地图。</string>
     <string name="map_saved">这部分地图已保存到此设备。</string>
+    <string name="map_kept">这条路线沿途的地图已保存在此设备上。</string>
+    <string name="map_kept_partly">这条路线太长，无法完整保存。沿途地图已尽可能保存在此设备上。</string>
+    <string name="offline_delete_ask">要从此设备删除“%1$s”吗？</string>
     <string name="error_map_wait">一次只能下载一张地图。请稍候再试。</string>
     <string name="theme_daylight">随日出日落</string>
     <string name="terms_title">开车之前</string>

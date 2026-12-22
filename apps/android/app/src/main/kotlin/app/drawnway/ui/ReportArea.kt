@@ -5,23 +5,25 @@ import androidx.compose.runtime.DisposableEffect
 import app.drawnway.core.MapArea
 import org.maplibre.android.maps.MapLibreMap
 
-/** Tells [onArea] the part of the map on screen each time the map comes to rest. */
+/** Tells [onArea] the part of the map on screen, at once and each time the map comes to rest. */
 @Composable
 internal fun ReportArea(
     map: MapLibreMap?,
     onArea: (MapArea) -> Unit,
 ) {
     DisposableEffect(map, onArea) {
-        val listener =
-            MapLibreMap.OnCameraIdleListener {
-                val shown =
-                    map
-                        ?.projection
-                        ?.visibleRegion
-                        ?.latLngBounds
-                if (shown != null) onArea(MapArea(shown.latitudeSouth, shown.longitudeWest, shown.latitudeNorth, shown.longitudeEast))
-            }
+        val report = {
+            val shown =
+                map
+                    ?.projection
+                    ?.visibleRegion
+                    ?.latLngBounds
+            if (shown != null) onArea(MapArea(shown.latitudeSouth, shown.longitudeWest, shown.latitudeNorth, shown.longitudeEast))
+        }
+        val listener = MapLibreMap.OnCameraIdleListener { report() }
         map?.addOnCameraIdleListener(listener)
+        // A map already at rest moves no more, and its area is wanted all the same.
+        report()
         onDispose { map?.removeOnCameraIdleListener(listener) }
     }
 }

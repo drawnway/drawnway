@@ -30,7 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,7 +91,10 @@ internal fun rememberWelcome(): WelcomeState {
     return remember(context) { WelcomeState(PreferenceStore(context), System::currentTimeMillis) }
 }
 
-/** The first run: the terms, which must be agreed to, then a short tour that can be skipped. */
+/**
+ * The first run: the terms, which must be agreed to, then a short tour that can be skipped.
+ * It fills the screen and takes every touch, so it can also be shown over the app.
+ */
 @Composable
 internal fun Welcome(
     step: WelcomeStep,
@@ -123,6 +128,7 @@ private fun Terms(
 ) {
     // The terms are read in a language the driver knows, so it is chosen here, before them.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = language == null, onClick = { onLanguage(null) }, label = { Text(stringResource(R.string.language_system)) })
         for (choice in AppLanguage.entries) {
             FilterChip(selected = language == choice, onClick = { onLanguage(choice) }, label = { Text(choice.nativeName) })
         }
@@ -146,8 +152,11 @@ private fun Tour(onDone: () -> Unit) {
     val last = page >= TOUR.lastIndex
     BackHandler(onBack = onDone)
     val (title, text) = TOUR[page.coerceIn(0, TOUR.lastIndex)]
-    Title(stringResource(title))
-    Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
+    // The page changes in place, so a screen reader is told what it now says.
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Title(stringResource(title))
+        Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
+    }
     BigButton(stringResource(if (last) R.string.tour_done else R.string.tour_next)) { if (last) onDone() else page += 1 }
     if (!last) {
         TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tour_skip)) }

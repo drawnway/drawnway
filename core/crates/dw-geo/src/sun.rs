@@ -38,7 +38,9 @@ pub fn sun_elevation_deg(place: LatLng, unix_ms: i64) -> f64 {
     let hour_angle = (greenwich + place.lng()).to_radians() - right_ascension;
 
     let lat = place.lat().to_radians();
+    // Rounding can carry the sine a hair past one when the sun is straight overhead.
     (lat.sin() * declination.sin() + lat.cos() * declination.cos() * hour_angle.cos())
+        .clamp(-1.0, 1.0)
         .asin()
         .to_degrees()
 }
@@ -78,10 +80,10 @@ mod tests {
     fn night_falls_at_the_sunset_of_the_place_and_ends_at_its_sunrise() {
         // London on the longest day: the sun rises at 03:43 and sets at 20:21 UTC.
         let london = LatLng::new(51.5074, -0.1278).unwrap();
-        assert!(is_night(london, in_2026(JUNE_21, 3, 33)));
-        assert!(!is_night(london, in_2026(JUNE_21, 3, 53)));
-        assert!(!is_night(london, in_2026(JUNE_21, 20, 11)));
-        assert!(is_night(london, in_2026(JUNE_21, 20, 31)));
+        assert!(is_night(london, in_2026(JUNE_21, 3, 39)));
+        assert!(!is_night(london, in_2026(JUNE_21, 3, 47)));
+        assert!(!is_night(london, in_2026(JUNE_21, 20, 17)));
+        assert!(is_night(london, in_2026(JUNE_21, 20, 25)));
     }
 
     #[test]

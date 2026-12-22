@@ -132,9 +132,10 @@ change the source and glyph URLs in both styles. To use a hosted style, set
 
 Offline areas are downloaded from the same server, under the
 [OpenFreeMap terms](https://openfreemap.org/tos/): each download is started by the person using
-the app, takes at most 3,000 tiles and 50 MB, and runs alone, with a pause before the next one.
-If you point the app at another server, check its terms and adjust the limits in
-`OfflineMaps.kt`.
+the app, is refused above 3,000 tiles, and runs alone, with a pause before the next one. The
+50 MB limit is kept by stopping a download at 40 MB: MapLibre's downloader reports a tile only
+after it arrived, so this leaves room for the tiles on their way and is not a hard cap. If you
+point the app at another server, check its terms and adjust the limits in `OfflineMaps.kt`.
 
 ## Contributing
 

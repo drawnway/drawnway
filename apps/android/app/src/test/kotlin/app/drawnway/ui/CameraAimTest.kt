@@ -21,6 +21,7 @@ class CameraAimTest {
             confident = true,
             turnTowardDeg = null,
             camera = null,
+            zone = null,
             ahead = null,
         )
 

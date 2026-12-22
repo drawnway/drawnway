@@ -69,7 +69,13 @@ class RoadsideTest {
         )
     }
 
-    private fun marks(cameras: Int) = RoadMarks(cameras = List(cameras) { Point(0.0, 0.0) }, signals = emptyList())
+    private fun marks(cameras: Int) =
+        RoadMarks(
+            cameras = List(cameras) { Point(0.0, 0.0) },
+            redLights = emptyList(),
+            zones = emptyList(),
+            signals = emptyList(),
+        )
 
     private fun refreshed(): RoadMarks? {
         roadside.refresh()

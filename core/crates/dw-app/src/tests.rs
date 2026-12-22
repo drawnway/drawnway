@@ -62,6 +62,8 @@ fn model(locale: Locale) -> Model {
         speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
         break_after_min: None,
         camera_alerts: true,
+        red_light_alerts: true,
+        zone_alerts: true,
     })
     .unwrap()
 }
@@ -1739,8 +1741,8 @@ fn camera_at(east_m: f64, countries: &[&str]) -> Arc<dw_route::RoadPoints> {
             position: LatLng::new(10.0 / degree, east_m / degree).unwrap(),
             limit_kph: Some(50),
         }],
-        signals: Vec::new(),
         countries: countries.iter().map(|&code| code.to_owned()).collect(),
+        ..dw_route::RoadPoints::default()
     })
 }
 
@@ -1853,4 +1855,209 @@ fn a_prompt_names_the_clips_in_the_word_order_of_the_recorded_voice() {
             ]
         ))
     );
+}
+
+/// A position on the route line, `east_m` along its first leg.
+fn east(east_m: f64) -> LatLng {
+    LatLng::new(0.0, east_m / 111_195.0).unwrap()
+}
+
+fn red_light_at(east_m: f64, countries: &[&str]) -> Arc<dw_route::RoadPoints> {
+    Arc::new(dw_route::RoadPoints {
+        red_lights: vec![east(east_m)],
+        countries: countries.iter().map(|&code| code.to_owned()).collect(),
+        ..dw_route::RoadPoints::default()
+    })
+}
+
+/// A zone with a limit of 30 km/h from `start` to `end` meters, or with no end known.
+fn zone(start: f64, end: Option<f64>) -> Arc<dw_route::RoadPoints> {
+    let gate = |at, limit_kph| dw_route::ZoneGate {
+        position: east(at),
+        limit_kph,
+        id: "a".to_owned(),
+    };
+    Arc::new(dw_route::RoadPoints {
+        zone_starts: vec![gate(start, Some(30))],
+        zone_ends: end.map(|end| gate(end, None)).into_iter().collect(),
+        ..dw_route::RoadPoints::default()
+    })
+}
+
+#[test]
+fn a_red_light_camera_has_its_own_words_no_limit_and_its_own_switch() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(red_light_at(1_000.0, &["BR"])), 0);
+    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 800.0, 1_000);
+    let ahead = drive.model.drive_view().unwrap().camera.unwrap();
+    assert_eq!(ahead.kind, crate::CameraKind::RedLight);
+    assert_eq!(ahead.limit_kph, None);
+    assert_eq!(drive.spoken, ["Red light camera ahead"]);
+
+    let mut off = started(Verbosity::AlertsOnly);
+    off.send(Input::SetRedLightAlerts(false), 0);
+    off.send(Input::SetRoadPoints(red_light_at(1_000.0, &["BR"])), 0);
+    off.along(&line(&[(2_000.0, 0.0)]), 0.0, 900.0, 1_000);
+    assert!(off.model.drive_view().unwrap().camera.is_none());
+    assert_eq!(off.spoken, Vec::<String>::new());
+    assert_eq!(crate::shown_red_lights(&red_light_at(1_000.0, &["FR"])), []);
+}
+
+#[test]
+fn a_zone_is_told_at_its_start_and_end_and_its_average_is_kept() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(zone(500.0, Some(1_500.0))), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 400.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().zone.is_none());
+    let at = drive.along(&path, 400.0, 900.0, at);
+    let inside = drive.model.drive_view().unwrap().zone.unwrap();
+    assert_eq!(inside.limit_kph, Some(30));
+    // Ten meters a second.
+    assert!((inside.average.unwrap().get() - 36.0).abs() < 1.0);
+    assert!(inside.over);
+    drive.along(&path, 900.0, 1_800.0, at);
+    assert!(drive.model.drive_view().unwrap().zone.is_none());
+    assert_eq!(
+        drive.spoken,
+        [
+            "Average speed zone, limit 30",
+            "End of the average speed zone"
+        ]
+    );
+    let count = |wanted| drive.events.iter().filter(|&&e| e == wanted).count();
+    assert_eq!(count(Event::ZoneEntered), 1);
+    assert_eq!(count(Event::ZoneLeft), 1);
+}
+
+#[test]
+fn a_zone_whose_end_lies_behind_its_start_is_for_the_other_way() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(zone(1_500.0, Some(500.0))), 0);
+    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 1_800.0, 1_000);
+    assert!(!drive.events.contains(&Event::ZoneEntered));
+}
+
+#[test]
+fn a_zone_with_no_end_stops_after_a_bounded_distance_and_says_nothing_then() {
+    let points = zone(100.0, None);
+    let route = Route::bare(line(&[(30_000.0, 0.0)]));
+    let mut zones = crate::zones::Zones::on_route(&route, &points);
+    let entered = zones.advance(Meters::new(200.0), 0).entered.unwrap();
+    assert_eq!(entered.limit_kph, Some(30));
+    zones.advance(Meters::new(20_000.0), 1_000_000);
+    assert!(zones.current().is_some());
+    let step = zones.advance(Meters::new(20_101.0), 1_010_000);
+    assert!(!step.left);
+    assert!(zones.current().is_none());
+}
+
+#[test]
+fn a_zone_switched_off_is_neither_said_nor_shown() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetZoneAlerts(false), 0);
+    drive.send(Input::SetRoadPoints(zone(500.0, Some(1_500.0))), 0);
+    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 900.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().zone.is_none());
+    assert_eq!(drive.spoken, Vec::<String>::new());
+}
+
+#[test]
+fn an_estimated_limit_on_the_road_warns_nobody_of_speeding() {
+    let estimated = dw_route::default_limit("ES", dw_route::RoadContext::Urban).unwrap();
+    let attrs = dw_route::SegmentAttrs {
+        speed_limit: Some(estimated),
+        ..dw_route::SegmentAttrs::default()
+    };
+    let plain = route();
+    let table = SegmentTable::new(vec![(Meters::new(0.0), Meters::new(2_500.0), attrs)]).unwrap();
+    let limited = Route::new(plain.line().clone(), plain.maneuvers().to_vec(), table).unwrap();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::new(limited),
+            kind: RouteKind::Calculated,
+        },
+        0,
+    );
+    // 36 km/h, above the estimate of 30 and its margin.
+    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 500.0, 1_000);
+    assert!(!drive.events.contains(&Event::Speeding));
+    assert!(!drive.model.drive_view().unwrap().speeding);
+}
+
+/// 1 km east with a stop half way.
+fn route_with_a_stop() -> Arc<Route> {
+    let maneuver = |at: f64, kind| Maneuver {
+        at: Meters::new(at),
+        kind,
+        modifier: None,
+        street: None,
+    };
+    let maneuvers = vec![
+        maneuver(0.0, ManeuverKind::Depart),
+        maneuver(500.0, ManeuverKind::Stop),
+        maneuver(1_000.0, ManeuverKind::Arrive),
+    ];
+    let line = line(&[(1_000.0, 0.0)]);
+    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+}
+
+#[test]
+fn a_stop_is_said_apart_from_the_arrival_at_the_end() {
+    let route = route_with_a_stop();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+
+    drive.along(route.line(), 0.0, 1_000.0, 0);
+
+    let said: Vec<String> = drive
+        .spoken
+        .iter()
+        .map(|text| text.to_lowercase())
+        .collect();
+    let about = |words: &str| said.iter().filter(|text| text.contains(words)).count();
+    assert_eq!(about("arrived at your stop"), 1, "{said:?}");
+    assert_eq!(about("arrived at your destination"), 1, "{said:?}");
+}
+
+#[test]
+fn a_trip_moved_to_another_route_goes_on_without_the_stop() {
+    let with_stop = route_with_a_stop();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&with_stop),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let now = drive.along(with_stop.line(), 0.0, 200.0, 0);
+    assert_eq!(drive.model.drive_view().unwrap().stops_left, 1);
+
+    let other = self::route();
+    drive.send(
+        Input::ChangeRoute {
+            route: Arc::clone(&other),
+        },
+        now,
+    );
+    drive.along(other.line(), 200.0, 400.0, now + 1_000);
+
+    assert_eq!(drive.model.drive_view().unwrap().stops_left, 0);
+}
+
+#[test]
+fn with_no_trip_a_change_of_route_starts_none() {
+    let mut drive = Drive::new(model(Locale::En));
+
+    drive.send(Input::ChangeRoute { route: route() }, 0);
+
+    assert!(drive.model.drive_view().is_none());
 }

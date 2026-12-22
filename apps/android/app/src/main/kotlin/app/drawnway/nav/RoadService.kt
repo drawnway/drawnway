@@ -106,16 +106,40 @@ internal class RoadService(
         return ask(search, Request.Builder().url(url.build()))
     }
 
-    /** Sends a route request as the core wrote it. */
-    suspend fun route(request: String): RoadAnswer {
+    /**
+     * Sends a route request as the core wrote it. With [bestOrder] the same server also puts
+     * the stops in the order that makes the shortest trip.
+     */
+    suspend fun route(
+        request: String,
+        bestOrder: Boolean = false,
+    ): RoadAnswer {
         val body = request.toRequestBody("application/json".toMediaType())
         return ask(
             routing,
             Request
                 .Builder()
-                .url(routeUrl)
+                .url(if (bestOrder) routeUrl.removeSuffix("/route") + "/optimized_route" else routeUrl)
                 .post(body)
                 .header("X-Client-Id", agent),
+        )
+    }
+
+    /**
+     * Matches a line to the roads, as the core wrote the request. It is the router's server,
+     * so it waits in the same lane, and longer: a long line takes a while.
+     */
+    suspend fun match(request: String): RoadAnswer {
+        val body = request.toRequestBody("application/json".toMediaType())
+        val url = routeUrl.removeSuffix("/route") + "/trace_attributes"
+        return ask(
+            routing,
+            Request
+                .Builder()
+                .url(url)
+                .post(body)
+                .header("X-Client-Id", agent),
+            timeoutS = BESIDE_TIMEOUT_S,
         )
     }
 
@@ -151,6 +175,7 @@ internal class RoadService(
         lane: Lane,
         request: Request.Builder,
         between: Long = BETWEEN_REQUESTS_MS,
+        timeoutS: Long = lane.timeoutS,
     ): RoadAnswer =
         lane.gate.withLock {
             if (clock() < lane.refusedUntil) return@withLock RoadAnswer(problem = RoadProblem.Refused)
@@ -158,7 +183,7 @@ internal class RoadService(
             if (wait > 0) delay(wait)
             lane.lastAt = clock()
             try {
-                runInterruptible(io) { send(lane, request.header("User-Agent", agent).build()) }
+                runInterruptible(io) { send(lane, request.header("User-Agent", agent).build(), timeoutS) }
             } catch (_: IOException) {
                 RoadAnswer(problem = RoadProblem.Unreachable)
             }
@@ -167,8 +192,9 @@ internal class RoadService(
     private fun send(
         lane: Lane,
         request: Request,
+        timeoutS: Long,
     ): RoadAnswer =
-        client.newCall(request).also { it.timeout().timeout(lane.timeoutS, TimeUnit.SECONDS) }.execute().use { response ->
+        client.newCall(request).also { it.timeout().timeout(timeoutS, TimeUnit.SECONDS) }.execute().use { response ->
             when {
                 response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
                     lane.refusedUntil = clock() + REFUSED_FOR_MS

@@ -1438,3 +1438,41 @@ fn nothing_is_expected_of_a_slow_an_untrusted_or_a_waiting_vehicle() {
     assert_eq!(trip.deviation(), Deviation::OffRoute);
     assert_eq!(ahead_by(&trip), None, "off the route");
 }
+
+#[test]
+fn a_stop_is_reported_once_and_the_drive_goes_on_to_the_end() {
+    let route = route(
+        line(&[(1_000.0, 0.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (400.0, ManeuverKind::Stop),
+            (1_000.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    assert_eq!(trip.stops_left(), 1);
+
+    let mut events = run(&mut trip, &fixes(route.line(), 0.0, 1_000.0, 0));
+
+    events.retain(|event| !matches!(event, NavEvent::ManeuverPassed { .. }));
+    assert_eq!(events, vec![NavEvent::StopReached, NavEvent::Arrived]);
+    assert_eq!(trip.stops_left(), 0);
+}
+
+#[test]
+fn a_stop_far_behind_where_the_route_is_joined_is_passed_over_in_silence() {
+    let route = route(
+        line(&[(1_000.0, 0.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (100.0, ManeuverKind::Stop),
+            (1_000.0, ManeuverKind::Arrive),
+        ],
+    );
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+
+    let events = run(&mut trip, &fixes(route.line(), 600.0, 700.0, 0));
+
+    assert!(!events.contains(&NavEvent::StopReached));
+    assert_eq!(trip.stops_left(), 0);
+}

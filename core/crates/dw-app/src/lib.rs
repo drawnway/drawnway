@@ -12,11 +12,13 @@ mod speech;
 mod tests;
 mod track;
 mod view;
+mod zones;
 
-pub use alerts::{CameraAhead, CameraRule, shown_cameras};
+pub use alerts::{CameraAhead, CameraKind, CameraRule, shown_cameras, shown_red_lights};
 pub use app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Event, Input, Model, Output, Settings,
     step,
 };
 pub use effect::{Effect, EffectId, EffectResult};
 pub use view::{DriveView, NextManeuver, Sign, TripSummary};
+pub use zones::ZoneAhead;

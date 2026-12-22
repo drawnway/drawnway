@@ -42,6 +42,8 @@ internal fun SpeedChoices(
     GroupTitle(stringResource(R.string.speed))
     SwitchRow(stringResource(R.string.speedometer), preferences.speedometer) { on -> change { it.copy(speedometer = on) } }
     SwitchRow(stringResource(R.string.camera_alerts), preferences.cameraAlerts) { on -> change { it.copy(cameraAlerts = on) } }
+    SwitchRow(stringResource(R.string.red_light_alerts), preferences.redLightAlerts) { on -> change { it.copy(redLightAlerts = on) } }
+    SwitchRow(stringResource(R.string.zone_alerts), preferences.zoneAlerts) { on -> change { it.copy(zoneAlerts = on) } }
     SwitchRow(stringResource(R.string.road_marks), preferences.roadMarks) { on -> change { it.copy(roadMarks = on) } }
     val alert = preferences.speedAlertKph
     SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->
@@ -164,6 +166,7 @@ internal fun MapChoices(
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
     SwitchRow(stringResource(R.string.junction_view), preferences.junctionView) { on -> change { it.copy(junctionView = on) } }
+    SwitchRow(stringResource(R.string.offer_parking), preferences.offerParking) { on -> change { it.copy(offerParking = on) } }
     if (!preferences.flatMap) {
         SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
     }

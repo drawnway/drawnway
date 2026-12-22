@@ -2,6 +2,7 @@ package app.drawnway
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
@@ -37,9 +38,10 @@ internal data class GuidanceNotice(
     val overLock: Boolean = true,
 )
 
-/** A speed camera coming up. No distance where the law lets only a stretch be named. */
+/** A camera coming up. No distance where the law lets only a stretch be named. */
 internal data class CameraNotice(
     val distance: ShownDistance?,
+    val redLight: Boolean = false,
 )
 
 /** The bar of the notification moves in this many steps, so it is not drawn again at every position. */
@@ -139,7 +141,10 @@ private fun onRouteNotice(
         distance = turn?.let { round(it.distanceM, preferences) },
         left = round(fix.remainingM, preferences),
         arrival = fix.timeLeftS?.let { arrivalMinute(nowMillis, it) },
-        camera = fix.camera?.let { camera -> CameraNotice(camera.distanceM?.let { round(it, preferences) }) },
+        camera =
+            fix.camera?.let { camera ->
+                CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT)
+            },
         progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, fix.remainingM),
     )
 }
@@ -157,7 +162,7 @@ internal fun signDrawable(sign: Sign): Int =
         Sign.RIGHT -> R.drawable.ic_sign_right
         Sign.SHARP_RIGHT -> R.drawable.ic_sign_sharp_right
         Sign.ROUNDABOUT -> R.drawable.ic_sign_roundabout
-        Sign.ARRIVE -> R.drawable.ic_sign_arrive
+        Sign.ARRIVE, Sign.STOP -> R.drawable.ic_sign_arrive
     }
 
 /**

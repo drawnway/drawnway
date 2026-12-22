@@ -175,15 +175,12 @@ internal class DriveSession(
             clock = { clock().toLong() },
         )
 
-    /** Places by name and the way to them along the roads, from free public services. */
+    /** Places by name, from free public services. */
     val roads =
         Roads(
             _state,
-            scope,
             roadService,
             near = { maps.visible?.middleWhenClose() },
-            here = { herePoint(application) },
-            open = ::open,
         )
 
     /** The speed cameras and traffic lights beside the open route. */
@@ -221,6 +218,63 @@ internal class DriveSession(
                 ),
             File(application.filesDir, "roadside"),
             wallClock,
+        )
+
+    private val followRoute: (LoadedRoute) -> Unit = { route ->
+        preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
+        val now = clock()
+        onCore { followLoadedRoute(now) }
+        roadside.refresh()
+    }
+
+    private val swapRoute: suspend (ByteArray) -> Boolean = { gpx ->
+        val load = withContext(dispatchers.io) { loader.load(RouteSource.Fetched(gpx)) }
+        _state.takeRouteUnderTrip(load)?.let { followRoute(it) }
+        load is RouteLoad.Loaded
+    }
+
+    /** The way to a place along the roads, through the driver's stops. */
+    val roadTrips =
+        RoadTrips(
+            _state,
+            scope,
+            roadService,
+            here = { herePoint(application) },
+            open = ::open,
+            replace = swapRoute,
+            drop = { id -> deleteRoute(id) },
+        )
+
+    /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
+    val nearby =
+        Nearby(
+            _state,
+            scope,
+            dispatchers.io,
+            outside =
+                NearbyOutside(
+                    ask = { query -> roadService.beside(query).bytes },
+                    remaining = { drive.value?.remainingM },
+                ),
+            core = nearbyCore({ core }, dispatchers.core),
+            folder = File(application.filesDir, "nearby"),
+            wallClock = wallClock,
+        )
+
+    /** The check of an imported or drawn route against the map, only when the driver asks. */
+    internal val routeCheck =
+        RouteChecker(
+            _state,
+            scope,
+            dispatchers.main,
+            NativeCheckCore(dispatchers.compute),
+            CheckServices(
+                online = application::isOnline,
+                file = { id -> shelf.bytes(id) },
+                match = roadService::match,
+                way = roadService::route,
+            ),
+            open = { gpx -> open(RouteSource.Fetched(gpx)) },
         )
 
     /** The maps kept along whole routes. */
@@ -336,7 +390,7 @@ internal class DriveSession(
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
             core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
             core?.setBreakReminder(chosen.breakAfterMin?.toUShort(), clock())
-            core?.setCameraAlerts(chosen.cameraAlerts, clock())
+            core?.setRoadAlerts(chosen, clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
@@ -577,7 +631,7 @@ internal class DriveSession(
         if (after.speedMarginKph != before.speedMarginKph) {
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }
-        if (after.cameraAlerts != before.cameraAlerts) clock().let { now -> onCore { setCameraAlerts(after.cameraAlerts, now) } }
+        if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
         if (after.roadMarks != before.roadMarks) roadside.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }

@@ -43,6 +43,7 @@ action-roundabout = { $exit ->
 action-arrive = você chegará ao seu destino
 
 status-arrived = você chegou ao seu destino
+status-arrived-stop = você chegou à sua parada
 status-off-route = você saiu da rota
 status-back-on-route = você voltou para a rota
 status-wrong-way = você está percorrendo a rota no sentido contrário
@@ -55,3 +56,7 @@ place-behind = o lugar está a { $distance }, atrás de você
 place-left = o lugar está a { $distance }, à sua esquerda
 camera-ahead = radar a { $distance }
 status-danger-zone = zona de fiscalização de velocidade à frente
+status-red-light = câmera de avanço de sinal à frente
+status-average-zone = trecho de velocidade média
+status-average-zone-end = fim do trecho de velocidade média
+average-zone-limit = trecho de velocidade média, limite { $limit }

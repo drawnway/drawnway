@@ -228,8 +228,14 @@ data class Preferences(
     val roadMarks: Boolean = true,
     /** The driver is told of a speed camera ahead, where the law of the country allows it. */
     val cameraAlerts: Boolean = true,
+    /** The same for cameras that watch a red light. */
+    val redLightAlerts: Boolean = true,
+    /** The same for stretches where the average speed is checked. */
+    val zoneAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
+    /** Near the end of a road route, car parks there are offered. */
+    val offerParking: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
     /** North stays at the top of the map while driving, instead of the way ahead. */
     val northUp: Boolean = false,
@@ -376,6 +382,11 @@ class PreferenceStore(
     var tourSeen: Boolean
         get() = store.getBoolean(KEY_TOUR_SEEN, false)
         set(value) = store.edit { putBoolean(KEY_TOUR_SEEN, value) }
+
+    /** Decides once, on the first start that knows of the tour, whether this install is owed one. */
+    fun settleTour(used: Boolean) {
+        if (!store.contains(KEY_TOUR_SEEN)) tourSeen = used
+    }
 
     fun write(preferences: Preferences) {
         val values = preferences.toValues()

@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
 use dw_app::{
-    DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
-    Input, Model, Settings, shown_cameras, step,
+    CameraRule, DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId,
+    EffectResult, Event, Input, Model, Settings, shown_cameras, shown_red_lights, step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
@@ -17,18 +17,21 @@ use dw_geo::{
 };
 use dw_nav::RouteKind;
 use dw_route::{
-    DrawnFile, RoadPoints, Route, RouteError, SegmentTable, file_extension,
+    DrawnFile, MAX_STOPS, RoadPoints, Route, RouteError, SegmentTable, file_extension,
     found_places as read_found_places, infer_maneuvers, road_points, road_points_in_tiles,
-    road_points_query, road_tiles,
+    road_points_query, road_tiles, route_stops, waypoint_stops, with_stops, with_stops_at,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
 
 uniffi::setup_scaffolding!();
 
+mod check;
 mod coverage;
 mod junction;
+mod nearby;
 mod restrictions;
+mod road;
 mod tracker;
 mod voice;
 
@@ -126,6 +129,8 @@ pub struct RouteInfo {
     pub geometry_along_m: Vec<f64>,
     /// The named places stored in the file next to the line, for markers on the map.
     pub places: Vec<Place>,
+    /// The stops on the way, in the order they are driven, to number on the map.
+    pub stops: Vec<Point>,
 }
 
 /// A named place of a route file.
@@ -211,18 +216,6 @@ pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
     Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
 }
 
-/// The answer of the route service, written as a GPX file named `name`: a road route is kept
-/// and followed like any other route, also with no network later.
-///
-/// # Errors
-/// [`CoreError::BadRouteFile`] when the answer holds no route.
-#[uniffi::export]
-pub fn road_route_as_gpx(answer: &[u8], name: &str) -> Result<Vec<u8>, CoreError> {
-    Ok(DrawnFile::from_road_route(answer, Some(name))?
-        .to_gpx()
-        .into_bytes())
-}
-
 /// Which road route to ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RouteStyle {
@@ -256,19 +249,29 @@ impl From<RouteOptions> for dw_route::RouteOptions {
     }
 }
 
-/// The body to send the route service for a road route between two points.
+/// The body to send the route service for a road route between two points, through `stops`
+/// in order. With no stops the answer can offer other routes too.
 ///
 /// # Errors
 /// [`CoreError::BadPlace`] when a point is not on Earth.
 #[uniffi::export]
 pub fn road_route_request(
     from: Point,
+    stops: Vec<Point>,
     to: Point,
     options: RouteOptions,
 ) -> Result<String, CoreError> {
     let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
+    if stops.len() > MAX_STOPS {
+        return Err(CoreError::BadPlace);
+    }
+    let through = stops
+        .into_iter()
+        .map(place)
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(dw_route::road_route_request(
         place(from)?,
+        &through,
         place(to)?,
         options.into(),
     ))
@@ -347,6 +350,8 @@ pub enum Sign {
     Exit,
     Roundabout,
     Arrive,
+    /// A stop on the way: the trip goes on after it.
+    Stop,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -380,8 +385,13 @@ pub struct DriveState {
     pub turn_toward_deg: Option<f64>,
     /// The speed camera the driver was told of, until it is behind them.
     pub camera: Option<CameraAhead>,
+    /// The average speed zone the driver is in.
+    pub zone: Option<ZoneAhead>,
     /// Where the vehicle will be when the next position is due, for the map to glide to.
     pub ahead: Option<AheadPoint>,
+    /// The stops on the way still ahead.
+    #[uniffi(default = 0)]
+    pub stops_left: u32,
 }
 
 /// A place on the route line a moment ahead of the vehicle.
@@ -391,9 +401,28 @@ pub struct AheadPoint {
     pub bearing_deg: f64,
 }
 
-/// A speed camera coming up on the route.
+/// What a camera watches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CameraKind {
+    Speed,
+    RedLight,
+}
+
+/// The average speed zone the driver is in.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct ZoneAhead {
+    /// The average speed allowed, when the map says it.
+    pub limit_kph: Option<u16>,
+    /// The speed averaged since the driver entered. None in the first moments.
+    pub average_kph: Option<f64>,
+    /// The average is above the limit.
+    pub over: bool,
+}
+
+/// A camera coming up on the route.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct CameraAhead {
+    pub kind: CameraKind,
     /// How far it is, in meters. Absent where the law lets only a stretch be named.
     pub distance_m: Option<f64>,
     /// The speed it enforces, in km/h, when the map says it.
@@ -412,6 +441,10 @@ pub struct RoadTile {
 pub struct RoadMarks {
     /// Speed cameras. Empty where the law does not let their place be shown.
     pub cameras: Vec<Point>,
+    /// Red light cameras, under the same law.
+    pub red_lights: Vec<Point>,
+    /// Where average speed zones start and end, under the same law.
+    pub zones: Vec<Point>,
     /// Traffic lights.
     pub signals: Vec<Point>,
 }
@@ -435,6 +468,10 @@ pub enum CoreEvent {
     SpeedOk,
     /// A speed camera, or a stretch where speed is checked, is coming up.
     CameraAhead,
+    /// An average speed zone starts here.
+    ZoneEntered,
+    /// The average speed zone the driver was in is behind them.
+    ZoneLeft,
     /// The driver has been at the wheel for the time they chose.
     BreakSuggested,
     /// The vehicle stood long enough to be the break that was suggested.
@@ -502,6 +539,7 @@ struct State {
 /// Reads a route file into the route to follow and what the screen shows of it.
 fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreError> {
     let file = DrawnFile::from_bytes(bytes)?;
+    let named: Vec<LatLng> = file.waypoints.iter().map(|place| place.position).collect();
     let places = file
         .waypoints
         .into_iter()
@@ -518,10 +556,22 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
     } else {
         drawn.line
     };
-    let maneuvers = infer_maneuvers(&line);
-    let route = Route::new(line, maneuvers, SegmentTable::default())?;
+    let mut stops = route_stops(bytes);
+    if reversed {
+        stops.reverse();
+    }
+    let inferred = infer_maneuvers(&line);
     // The first and last maneuvers are the departure and the arrival.
-    let turns = route.maneuvers().len().saturating_sub(2);
+    let turns = inferred.len().saturating_sub(2);
+    // A file this app wrote marks its stops. In any other, the named points on the line are.
+    let maneuvers = if stops.is_empty() {
+        let on_line = waypoint_stops(&line, &named);
+        stops = on_line.iter().map(|stop| stop.1).collect();
+        with_stops_at(inferred, on_line.into_iter().map(|stop| stop.0))
+    } else {
+        with_stops(inferred, &line, &stops)
+    };
+    let route = Route::new(line, maneuvers, SegmentTable::default())?;
     let (geometry, geometry_along_m) = route
         .line()
         .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
@@ -535,6 +585,7 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
         geometry,
         geometry_along_m,
         places,
+        stops: stops.into_iter().map(Point::from).collect(),
     };
     Ok((route, info))
 }
@@ -717,6 +768,8 @@ impl Core {
             speed_limit_kph: None,
             break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
             camera_alerts: true,
+            red_light_alerts: true,
+            zone_alerts: true,
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -828,6 +881,8 @@ impl Core {
         let Some(route) = self.lock().route.clone() else {
             return Ok(RoadMarks {
                 cameras: Vec::new(),
+                red_lights: Vec::new(),
+                zones: Vec::new(),
                 signals: Vec::new(),
             });
         };
@@ -839,6 +894,16 @@ impl Core {
     /// Whether the driver is told of speed cameras.
     pub fn set_camera_alerts(&self, on: bool, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::SetCameraAlerts(on), now_ms)
+    }
+
+    /// Whether the driver is told of red light cameras.
+    pub fn set_red_light_alerts(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetRedLightAlerts(on), now_ms)
+    }
+
+    /// Whether the driver is told of average speed zones.
+    pub fn set_zone_alerts(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetZoneAlerts(on), now_ms)
     }
 
     /// Starts a trip straight to a place no road is known to reach. It begins where the
@@ -1025,7 +1090,16 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         speeding: view.speeding,
         confident: view.confident,
         turn_toward_deg: view.turn_toward,
+        zone: view.zone.map(|zone| ZoneAhead {
+            limit_kph: zone.limit_kph,
+            average_kph: zone.average.map(Kph::get),
+            over: zone.over,
+        }),
         camera: view.camera.map(|camera| CameraAhead {
+            kind: match camera.kind {
+                dw_app::CameraKind::Speed => CameraKind::Speed,
+                dw_app::CameraKind::RedLight => CameraKind::RedLight,
+            },
             distance_m: camera.distance.map(Meters::get),
             limit_kph: camera.limit_kph,
         }),
@@ -1033,6 +1107,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             position: ahead.position.into(),
             bearing_deg: ahead.bearing.degrees(),
         }),
+        stops_left: u32::try_from(view.stops_left).unwrap_or(u32::MAX),
     });
     Update {
         events,
@@ -1062,6 +1137,7 @@ impl From<CoreSign> for Sign {
             CoreSign::Exit => Self::Exit,
             CoreSign::Roundabout => Self::Roundabout,
             CoreSign::Arrive => Self::Arrive,
+            CoreSign::Stop => Self::Stop,
         }
     }
 }
@@ -1093,6 +1169,8 @@ impl From<Event> for CoreEvent {
             Event::BreakTaken => Self::BreakTaken,
             Event::SpeedOk => Self::SpeedOk,
             Event::CameraAhead => Self::CameraAhead,
+            Event::ZoneEntered => Self::ZoneEntered,
+            Event::ZoneLeft => Self::ZoneLeft,
         }
     }
 }
@@ -1129,6 +1207,17 @@ impl Core {
                 .iter()
                 .map(|camera| point(camera.position))
                 .collect(),
+            red_lights: shown_red_lights(&points)
+                .iter()
+                .copied()
+                .map(point)
+                .collect(),
+            zones: if CameraRule::of(&points.countries) == CameraRule::Exact {
+                let gates = points.zone_starts.iter().chain(&points.zone_ends);
+                gates.map(|gate| point(gate.position)).collect()
+            } else {
+                Vec::new()
+            },
             signals: points.signals.iter().copied().map(point).collect(),
         };
         let mut state = self.lock();
@@ -1161,11 +1250,19 @@ mod tests {
             avoid_tolls: false,
         };
 
-        let body = road_route_request(here, here, options).unwrap();
+        let body = road_route_request(here, Vec::new(), here, options).unwrap();
 
         assert!(body.contains(r#""costing_options":{"auto":{"shortest":true}}"#));
         assert!(matches!(
-            road_route_request(here, off, options),
+            road_route_request(here, vec![off], here, options),
+            Err(CoreError::BadPlace)
+        ));
+        assert!(matches!(
+            road_route_request(here, vec![here; MAX_STOPS + 1], here, options),
+            Err(CoreError::BadPlace)
+        ));
+        assert!(matches!(
+            road_route_request(here, Vec::new(), off, options),
             Err(CoreError::BadPlace)
         ));
     }

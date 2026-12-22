@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#7B3FA0"
+        android:pathData="M15,1a14,14 0,1 0,0.01 0z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2" />
+    <!-- A fork and a knife. -->
+    <path
+        android:pathData="M9,7v5a2.5,2.5 0,0 0,5 0v-5 M11.5,7v16 M20,23v-16c-3,2 -3,8 0,9"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.8" />
+</vector>

@@ -1,0 +1,183 @@
+package app.drawnway.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.drawnway.NearbyDetail
+import app.drawnway.NearbyState
+import app.drawnway.NearbyTarget
+import app.drawnway.R
+import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
+import app.drawnway.core.ParkingKind
+import app.drawnway.details
+
+private val TARGET_HEIGHT = 56.dp
+private val ROW_HEIGHT = 64.dp
+private const val ROWS_SHOWN = 5
+
+/** What the lists of places beside the route can be told to do. */
+class NearbyActions(
+    val show: () -> Unit,
+    val pick: (NearbyTarget) -> Unit,
+    val focus: (NearbyPlace) -> Unit,
+    val close: () -> Unit,
+)
+
+/** The categories, or the list of one of them. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NearbySheet(
+    nearby: NearbyState,
+    actions: NearbyActions,
+) {
+    ModalBottomSheet(onDismissRequest = actions.close) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+        ) {
+            val target = nearby.target
+            if (target == null) {
+                Categories(actions.pick)
+            } else {
+                Text(stringResource(target.title()), style = MaterialTheme.typography.titleLarge)
+                Answer(nearby, target, actions)
+                if (target != NearbyTarget.Destination) {
+                    TextButton(onClick = actions.show, modifier = Modifier.heightIn(min = TARGET_HEIGHT)) {
+                        Text(stringResource(R.string.back))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Categories(pick: (NearbyTarget) -> Unit) {
+    NearbyTarget.entries.filter { it != NearbyTarget.Destination }.forEach { target ->
+        FilledTonalButton(onClick = { pick(target) }, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET_HEIGHT)) {
+            Text(stringResource(target.title()), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun Answer(
+    nearby: NearbyState,
+    target: NearbyTarget,
+    actions: NearbyActions,
+) {
+    when {
+        nearby.asking -> {
+            CircularProgressIndicator(Modifier.padding(16.dp))
+        }
+
+        nearby.failed -> {
+            Text(stringResource(R.string.nearby_failed))
+            Button(onClick = { actions.pick(target) }, modifier = Modifier.heightIn(min = TARGET_HEIGHT)) {
+                Text(stringResource(R.string.nearby_retry))
+            }
+        }
+
+        nearby.places.isEmpty() -> {
+            Text(stringResource(R.string.nearby_none))
+        }
+
+        else -> {
+            LazyColumn(Modifier.heightIn(max = ROW_HEIGHT * ROWS_SHOWN)) {
+                items(nearby.places) { place -> PlaceRow(place, target) { actions.focus(place) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceRow(
+    place: NearbyPlace,
+    target: NearbyTarget,
+    onClick: () -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.Start,
+        modifier = Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT).clickable(onClick = onClick),
+    ) {
+        Text(nearbyName(place), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = nearbyLine(place, target),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Its name, or the word for what it is. */
+@Composable
+internal fun nearbyName(place: NearbyPlace): String =
+    place.name ?: stringResource(
+        when (place.kind) {
+            NearbyKind.FUEL -> R.string.nearby_a_fuel
+            NearbyKind.CHARGING -> R.string.nearby_a_charging
+            NearbyKind.PARKING -> R.string.nearby_a_parking
+            NearbyKind.FOOD -> R.string.nearby_a_food
+        },
+    )
+
+/** How far it is, then what else is known of it. */
+@Composable
+internal fun nearbyLine(
+    place: NearbyPlace,
+    target: NearbyTarget,
+): String {
+    val distance = rememberDistanceText(place.distanceM)
+    val details = place.details(target).map { detailText(it) }
+    return (listOf(distance) + details).joinToString(" · ")
+}
+
+@Composable
+private fun detailText(detail: NearbyDetail): String =
+    when (detail) {
+        is NearbyDetail.Off -> stringResource(R.string.nearby_off, rememberDistanceText(detail.meters))
+        is NearbyDetail.Fee -> stringResource(if (detail.paid) R.string.nearby_paid else R.string.nearby_free)
+        is NearbyDetail.Built -> stringResource(detail.kind.label())
+        is NearbyDetail.Capacity -> pluralStringResource(R.plurals.nearby_capacity, detail.cars, detail.cars)
+    }
+
+@StringRes
+private fun ParkingKind.label(): Int =
+    when (this) {
+        ParkingKind.SURFACE -> R.string.nearby_surface
+        ParkingKind.MULTI_STOREY -> R.string.nearby_multi_storey
+        ParkingKind.UNDERGROUND -> R.string.nearby_underground
+    }
+
+@StringRes
+private fun NearbyTarget.title(): Int =
+    when (this) {
+        NearbyTarget.Fuel -> R.string.nearby_fuel
+        NearbyTarget.Charging -> R.string.nearby_charging
+        NearbyTarget.Parking -> R.string.nearby_parking
+        NearbyTarget.Food -> R.string.nearby_food
+        NearbyTarget.Destination -> R.string.nearby_destination
+    }

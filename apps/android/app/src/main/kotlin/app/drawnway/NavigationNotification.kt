@@ -130,7 +130,8 @@ internal class NavigationNotification(
     private fun cameraLine(): String? {
         val camera = notice.camera ?: return null
         val distance = camera.distance ?: return localized.getString(R.string.camera_zone)
-        return localized.getString(R.string.notice_camera, written(distance))
+        val line = if (camera.redLight) R.string.notice_red_light else R.string.notice_camera
+        return localized.getString(line, written(distance))
     }
 
     private fun progressStyle(progress: Int): NotificationCompat.ProgressStyle =

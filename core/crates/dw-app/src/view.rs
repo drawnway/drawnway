@@ -1,4 +1,5 @@
 use crate::alerts::CameraAhead;
+use crate::zones::ZoneAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{Confidence, Deviation, Estimate, Trip};
 use dw_route::{ManeuverKind, Modifier};
@@ -22,6 +23,8 @@ pub enum Sign {
     Exit,
     Roundabout,
     Arrive,
+    /// A stop on the way: the trip goes on after it.
+    Stop,
 }
 
 impl Sign {
@@ -51,6 +54,7 @@ impl Sign {
             ManeuverKind::OffRamp => Self::Exit,
             ManeuverKind::Roundabout { .. } => Self::Roundabout,
             ManeuverKind::Arrive => Self::Arrive,
+            ManeuverKind::Stop => Self::Stop,
         }
     }
 }
@@ -83,6 +87,8 @@ pub struct DriveView {
     pub off_route_by: Option<Meters>,
     /// Over the speed limit in force.
     pub speeding: bool,
+    /// The stops on the way still ahead.
+    pub stops_left: usize,
     /// False while the position is uncertain. The screen should then avoid precise claims.
     pub confident: bool,
     /// How far round to the right of the way the vehicle moves the thing to head for is, from
@@ -92,6 +98,8 @@ pub struct DriveView {
     pub turn_toward: Option<f64>,
     /// The speed camera the driver was told of, until it is behind them.
     pub camera: Option<CameraAhead>,
+    /// The average speed zone the driver is in.
+    pub zone: Option<ZoneAhead>,
     /// Where the vehicle will be when the next position is due, for the map to glide to. None
     /// when that would be a guess. Everything else here is about `position`.
     pub ahead: Option<Estimate>,
@@ -138,9 +146,11 @@ impl DriveView {
             speeding: false,
             off_route: trip.deviation() == Deviation::OffRoute,
             off_route_by: trip.off_route_by(),
+            stops_left: trip.stops_left(),
             confident: cursor.confidence == Confidence::High,
             turn_toward: trip.turn_toward(),
             camera: None,
+            zone: None,
             ahead: None,
         })
     }

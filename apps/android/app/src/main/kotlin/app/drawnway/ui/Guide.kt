@@ -1,0 +1,192 @@
+package app.drawnway.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.drawnway.R
+import kotlinx.coroutines.launch
+
+private val TARGET = 56.dp
+private val DOT = 8.dp
+private val CURRENT_DOT = 14.dp
+private val ART_MAX_WIDTH = 420.dp
+
+/**
+ * The tour of the app, one step to a page. A swipe or the buttons move between pages. Page
+ * animations follow the system's animation scale, as all Compose animations do.
+ */
+@Composable
+internal fun Guide(
+    onDone: () -> Unit,
+    onOpenRoute: () -> Unit,
+) {
+    val pages = GuidePage.entries
+    val pager = rememberPagerState { pages.size }
+    val scope = rememberCoroutineScope()
+    val go: (Int) -> Unit = { page -> scope.launch { pager.animateScrollToPage(page) } }
+    // The target and not the current page, so that two quick taps move two steps.
+    val back = { go(previousStep(pager.targetPage)) }
+    BackHandler { if (pager.targetPage == 0) onDone() else back() }
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 12.dp)) {
+        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End).heightIn(min = TARGET)) {
+            Text(stringResource(R.string.tour_skip))
+        }
+        HorizontalPager(state = pager, pageSpacing = 24.dp, modifier = Modifier.weight(1f)) { PageView(pages[it]) }
+        PageDots(pager.currentPage, pages.size, stringResource(pages[pager.currentPage].title))
+        GuideButtons(
+            first = pager.currentPage == 0,
+            last = pager.currentPage == pages.lastIndex,
+            onBack = back,
+            onNext = { go(nextStep(pager.targetPage, pages.size)) },
+            onDone = onDone,
+            onOpenRoute = onOpenRoute,
+        )
+    }
+}
+
+/** The picture over the text, or beside it in a window wider than it is tall. */
+@Composable
+private fun PageView(page: GuidePage) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight) {
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Picture(page) }
+                Words(page, Modifier.weight(1f).verticalScroll(rememberScrollState()))
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
+                Picture(page)
+                Words(page, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun Picture(page: GuidePage) {
+    GuideArt(
+        page,
+        Modifier
+            .widthIn(max = ART_MAX_WIDTH)
+            .fillMaxWidth()
+            .aspectRatio(ART_RATIO)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.background),
+    )
+}
+
+@Composable
+private fun Words(
+    page: GuidePage,
+    modifier: Modifier = Modifier,
+) {
+    val control = page.control?.let { stringResource(it) }.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = modifier) {
+        Text(
+            stringResource(page.title),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(stringResource(page.text, control), style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Where in the tour this is. The current dot is larger, so color is not the only sign. */
+@Composable
+private fun PageDots(
+    current: Int,
+    count: Int,
+    title: String,
+) {
+    val position = stringResource(R.string.tour_step, current + 1, count, title)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+                // Said by a screen reader each time the page changes.
+                .clearAndSetSemantics {
+                    contentDescription = position
+                    liveRegion = LiveRegionMode.Polite
+                },
+    ) {
+        repeat(count) { index ->
+            val here = index == current
+            val color = if (here) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            Box(Modifier.size(if (here) CURRENT_DOT else DOT).background(color, CircleShape))
+        }
+    }
+}
+
+/** The buttons wrap onto a second line rather than shrink, for large text. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GuideButtons(
+    first: Boolean,
+    last: Boolean,
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+    onDone: () -> Unit,
+    onOpenRoute: () -> Unit,
+) {
+    val size = Modifier.heightIn(min = TARGET).widthIn(min = 112.dp)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedButton(onClick = onBack, enabled = !first, modifier = size) { Text(stringResource(R.string.back)) }
+        if (last) {
+            OutlinedButton(onClick = onDone, modifier = size) { Text(stringResource(R.string.tour_done)) }
+            Button(onClick = onOpenRoute, modifier = size) { Text(stringResource(R.string.open_route)) }
+        } else {
+            Button(onClick = onNext, modifier = size) { Text(stringResource(R.string.tour_next)) }
+        }
+    }
+}

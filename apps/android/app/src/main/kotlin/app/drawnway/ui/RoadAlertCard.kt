@@ -1,16 +1,20 @@
 package app.drawnway.ui
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
+import app.drawnway.core.CameraAhead
+import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
+import app.drawnway.core.ZoneAhead
 import kotlinx.coroutines.flow.StateFlow
 
 private val ALERT_ICON = 44.dp
@@ -48,12 +55,87 @@ internal fun RoadAlertCard(
     drive: StateFlow<DriveState?>,
     modifier: Modifier = Modifier,
 ) {
-    val camera = drive.collectAsStateWithLifecycle().value?.camera ?: return
+    val state = drive.collectAsStateWithLifecycle().value ?: return
+    if (state.camera == null && state.zone == null) return
+    // A camera inside a zone does not hide the average: each has a card of its own.
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.camera?.let { CameraCard(it) }
+        state.zone?.let { ZoneCard(it) }
+    }
+}
+
+@Composable
+private fun CameraCard(camera: CameraAhead) {
     val units = LocalUnits.current
+    val redLight = camera.kind == CameraKind.RED_LIGHT
     val distance = camera.distanceM?.let { rememberDistanceText(it) }
-    val title = stringResource(if (distance == null) R.string.camera_zone else R.string.camera_ahead)
+    val name =
+        when {
+            redLight -> R.string.red_light_ahead
+            distance == null -> R.string.camera_zone
+            else -> R.string.camera_ahead
+        }
+    val title = stringResource(name)
     val limit = camera.limitKph?.let { shownSpeed(it.toDouble(), units) }
     val spoken = listOfNotNull(title, distance, limit?.let { "$it ${speedUnit(units)}" }).joinToString(", ")
+    val icon = if (redLight) R.drawable.ic_map_red_light else R.drawable.ic_map_camera
+    NoticeCard(icon, spoken) {
+        Column {
+            Text(distance ?: title, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (distance != null) Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 1)
+        }
+        if (limit != null) LimitSign(limit.toString())
+    }
+}
+
+/** Inside an average speed zone: the average so far beside the limit. */
+@Composable
+private fun ZoneCard(zone: ZoneAhead) {
+    val units = LocalUnits.current
+    val title = stringResource(R.string.zone_title)
+    val limit = zone.limitKph?.let { shownSpeed(it.toDouble(), units) }
+    val average = zone.averageKph?.let { stringResource(R.string.zone_average, shownSpeed(it, units).toString()) }
+    val over = if (zone.over) stringResource(R.string.zone_over) else null
+    val spoken = listOfNotNull(title, limit?.let { "$it ${speedUnit(units)}" }, average, over).joinToString(", ")
+    NoticeCard(R.drawable.ic_map_zone, spoken) {
+        Column {
+            if (average != null) AverageSpeed(average, zone.over)
+            Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 1)
+        }
+        if (limit != null) LimitSign(limit.toString())
+    }
+}
+
+/** Over the limit it takes the fill and the ring of the speed readout: a shape, not only a color. */
+@Composable
+private fun AverageSpeed(
+    text: String,
+    over: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    val hud = LocalHudColors.current
+    Surface(
+        shape = CircleShape,
+        color = if (over) colors.error else hud.surface,
+        contentColor = if (over) colors.onError else hud.onSurface,
+        border = BorderStroke(SPEED_RING, colors.onError).takeIf { over },
+    ) {
+        Text(
+            text,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = if (over) 12.dp else 0.dp),
+        )
+    }
+}
+
+@Composable
+private fun NoticeCard(
+    @DrawableRes icon: Int,
+    spoken: String,
+    content: @Composable RowScope.() -> Unit,
+) {
     val hud = LocalHudColors.current
     Surface(
         color = hud.surface,
@@ -61,7 +143,7 @@ internal fun RoadAlertCard(
         shape = RoundedCornerShape(20.dp),
         shadowElevation = 6.dp,
         modifier =
-            modifier.clearAndSetSemantics {
+            Modifier.clearAndSetSemantics {
                 contentDescription = spoken
                 liveRegion = LiveRegionMode.Polite
             },
@@ -71,12 +153,8 @@ internal fun RoadAlertCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Icon(painterResource(R.drawable.ic_map_camera), null, Modifier.size(ALERT_ICON), Color.Unspecified)
-            Column {
-                Text(distance ?: title, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (distance != null) Text(title, fontSize = 16.sp, color = hud.secondary, maxLines = 1)
-            }
-            if (limit != null) LimitSign(limit.toString())
+            Icon(painterResource(icon), null, Modifier.size(ALERT_ICON), Color.Unspecified)
+            content()
         }
     }
 }

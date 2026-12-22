@@ -49,7 +49,7 @@ internal fun turnAhead(
     showWithinM: (speedKph: Double) -> Double,
 ): TurnAhead? {
     val next = state?.takeUnless { it.offRoute }?.next ?: return null
-    val plain = next.sign == Sign.ARRIVE || next.sign == Sign.DEPART
+    val plain = next.sign == Sign.ARRIVE || next.sign == Sign.STOP || next.sign == Sign.DEPART
     if (plain || next.distanceM > showWithinM(state.speedKph)) return null
     return TurnAhead(lengthM - state.remainingM + next.distanceM, next.distanceM, next.sign == Sign.ROUNDABOUT)
 }

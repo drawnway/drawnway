@@ -85,7 +85,7 @@ as degrees, minutes and seconds, as a plus code, or as a link from a map site, o
 `geo:` link, shared as text from another app, or pressed on the map. The text is read on the
 device. A place can be saved with a name, copied, shared, handed to another app, and have the
 map around it kept for when there is no network. Saved places go into the backup.
-The first start asks you to agree to short safety terms, then shows a tour of two screens that
+The first start asks you to agree to short safety terms, then shows a tour of six short screens that
 the menu can show again. A privacy page in the menu says where each kind of data goes.
 
 Not there yet: guidance to a place, address search, calculated routes, and offline search and

@@ -6,6 +6,7 @@ import android.util.Log
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.RouteInfo
+import app.drawnway.core.isRoadRouteFile
 import app.drawnway.core.routeInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -105,7 +106,11 @@ internal class RouteLoader(
         reversed: Boolean,
     ): LoadedRoute? {
         val buffer = bytes.direct()
-        return withContext(dispatchers.core) { core()?.loadRoute(buffer, reversed)?.toLoaded(reversed) }
+        return withContext(dispatchers.core) {
+            val loaded = core()?.loadRoute(buffer, reversed)?.toLoaded(reversed)
+            // Turned round, a road route ends where it started, which is no destination.
+            loaded?.copy(calculated = !reversed && isRoadRouteFile(bytes.direct()))
+        }
     }
 }
 
@@ -124,6 +129,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         line = geometry,
         along = geometryAlongM,
         places = places.map { it.position },
+        stops = stops.map { stop -> PlacePin(stop, places.firstOrNull { it.position == stop }?.name) },
         reversed = reversed,
     )
 

@@ -35,8 +35,9 @@ const MILE_TENTHS: [u32; 21] = [
 const DISTANCE_MARK: char = '\u{1}';
 const ACTION_MARK: char = '\u{2}';
 
-const STATUSES: [Status; 8] = [
+const STATUSES: [Status; 12] = [
     Status::Arrived,
+    Status::StopReached,
     Status::OffRoute,
     Status::BackOnRoute,
     Status::WrongWay,
@@ -44,6 +45,9 @@ const STATUSES: [Status; 8] = [
     Status::MovingAway,
     Status::TakeBreak,
     Status::DangerZone,
+    Status::RedLight,
+    Status::AverageZone,
+    Status::AverageZoneEnd,
 ];
 
 const ACTIONS: [Action; 15] = [
@@ -140,9 +144,11 @@ impl Catalog {
                 };
                 (key, *distance, Some(*action))
             }
+            // No pack records street names, nor the numbers of speed limits.
             Prompt::Maneuver {
                 street: Some(_), ..
-            } => return None,
+            }
+            | Prompt::AverageZone { .. } => return None,
         };
         self.parts(locale, key)?
             .into_iter()
@@ -401,11 +407,11 @@ mod tests {
     fn the_size_of_a_pack_is_known_for_each_language() {
         let catalog = catalog();
         let size = |locale, units| catalog.clips(locale, units).len();
-        assert_eq!(size(Locale::En, Units::Metric), 84);
-        assert_eq!(size(Locale::PtBr, Units::Metric), 84);
-        assert_eq!(size(Locale::Es, Units::Metric), 84);
-        assert_eq!(size(Locale::ZhCn, Units::Metric), 81);
-        assert_eq!(size(Locale::En, Units::Imperial), 89);
+        assert_eq!(size(Locale::En, Units::Metric), 88);
+        assert_eq!(size(Locale::PtBr, Units::Metric), 88);
+        assert_eq!(size(Locale::Es, Units::Metric), 88);
+        assert_eq!(size(Locale::ZhCn, Units::Metric), 85);
+        assert_eq!(size(Locale::En, Units::Imperial), 93);
     }
 
     #[test]

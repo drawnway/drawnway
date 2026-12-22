@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
+use crate::enforcement::{ZoneGate, red_light_devices, watches_red_light, zone_id};
 use crate::xml::{check_size, clean_name, push_line};
 use crate::{DrawnFile, RouteError};
 
@@ -57,6 +58,12 @@ pub struct Camera {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RoadPoints {
     pub cameras: Vec<Camera>,
+    /// Cameras that watch a red light.
+    pub red_lights: Vec<LatLng>,
+    /// Where average speed zones start.
+    pub zone_starts: Vec<ZoneGate>,
+    /// Where average speed zones end.
+    pub zone_ends: Vec<ZoneGate>,
     /// Traffic lights.
     pub signals: Vec<LatLng>,
     /// The countries the route starts and ends in, as two-letter codes in capitals. What may
@@ -85,28 +92,40 @@ impl DrawnFile {
         check_size(bytes)?;
         let answer: Value =
             serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
-        let legs = answer
-            .pointer("/trip/legs")
-            .and_then(Value::as_array)
-            .ok_or(RouteError::UnknownFormat)?;
-        let mut positions: Vec<LatLng> = Vec::new();
-        for leg in legs {
-            let shape = leg
-                .get("shape")
-                .and_then(Value::as_str)
-                .ok_or(RouteError::UnknownFormat)?;
-            decode_shape(shape, &mut positions)?;
-        }
-        let mut lines = Vec::new();
-        push_line(&mut lines, name.and_then(clean_name), positions)?;
-        if lines.is_empty() {
-            return Err(RouteError::NoLine);
-        }
-        Ok(Self {
-            lines,
-            waypoints: Vec::new(),
-        })
+        let trip = answer.get("trip").ok_or(RouteError::UnknownFormat)?;
+        line_of_trip(trip, name).map(|(file, _)| file)
     }
+}
+
+/// The line of one route of an answer, its legs joined, and where each of its legs ends.
+pub(crate) fn line_of_trip(
+    trip: &Value,
+    name: Option<&str>,
+) -> Result<(DrawnFile, Vec<LatLng>), RouteError> {
+    let legs = trip
+        .get("legs")
+        .and_then(Value::as_array)
+        .ok_or(RouteError::UnknownFormat)?;
+    let mut positions: Vec<LatLng> = Vec::new();
+    let mut leg_ends = Vec::new();
+    for leg in legs {
+        let shape = leg
+            .get("shape")
+            .and_then(Value::as_str)
+            .ok_or(RouteError::UnknownFormat)?;
+        decode_shape(shape, &mut positions)?;
+        leg_ends.extend(positions.last().copied());
+    }
+    let mut lines = Vec::new();
+    push_line(&mut lines, name.and_then(clean_name), positions)?;
+    if lines.is_empty() {
+        return Err(RouteError::NoLine);
+    }
+    let file = DrawnFile {
+        lines,
+        waypoints: Vec::new(),
+    };
+    Ok((file, leg_ends))
 }
 
 /// Appends the positions of an encoded shape. Each is the one before plus a small step, the
@@ -199,11 +218,9 @@ pub fn found_places(bytes: &[u8]) -> Result<Vec<FoundPlace>, RouteError> {
         .collect())
 }
 
-/// The Overpass query for the speed cameras and traffic lights beside `line`, and for the
-/// countries it starts and ends in. One request for a whole route: the line is named in few
-/// positions, however many the route has.
-#[must_use]
-pub fn road_points_query(line: &Polyline) -> String {
+/// The positions that name `line` in a query, and how far in meters the line they make may
+/// be from the real one.
+pub(crate) fn query_points(line: &Polyline) -> (Vec<LatLng>, f64) {
     let mut tolerance = QUERY_TOLERANCE_M;
     let mut points = line.simplified(Meters::new(tolerance));
     // A long route is asked with a rougher line and a wider reach, never with more positions.
@@ -212,15 +229,28 @@ pub fn road_points_query(line: &Polyline) -> String {
         points = line.simplified(Meters::new(tolerance));
     }
     points.truncate(MAX_QUERY_POINTS);
+    (points, tolerance)
+}
+
+/// The Overpass query for the speed cameras and traffic lights beside `line`, and for the
+/// countries it starts and ends in. One request for a whole route: the line is named in few
+/// positions, however many the route has.
+#[must_use]
+pub fn road_points_query(line: &Polyline) -> String {
+    let (points, tolerance) = query_points(line);
     let reach = QUERY_REACH_M + tolerance;
     let mut around = String::new();
     for point in &points {
         // Writing to a String cannot fail.
         let _ = write!(around, ",{:.5},{:.5}", point.lat(), point.lng());
     }
+    // The relations say which of these nodes watch a red light: many cameras have no tag
+    // of their own for it.
     let mut query = format!(
         "[out:json][timeout:25];(node(around:{reach:.0}{around})[highway=speed_camera];\
-         node(around:{reach:.0}{around})[highway=traffic_signals];);out body {MAX_ROAD_POINTS};"
+         node(around:{reach:.0}{around})[highway=traffic_signals];)->.beside;\
+         .beside out body {MAX_ROAD_POINTS};\
+         rel(bn.beside:\"device\")[enforcement=traffic_signals];out body {MAX_ROAD_POINTS};"
     );
     for end in [points.first(), points.last()].into_iter().flatten() {
         let _ = write!(
@@ -296,7 +326,9 @@ fn cell(lat: f64, lng: f64) -> (i32, i32) {
 }
 
 /// Reads tiles of the roadside data and keeps what stands beside `line`. Each tile is text,
-/// a point a line: `kind,lat,lon,limit,country`. A line that is not a point is skipped.
+/// a point a line: `kind,lat,lon,limit,country`, and a zone id for the ends of average speed
+/// zones. `docs/roadside-data-format.md` says what each kind is. A line that is not a point,
+/// or of a kind not known, is skipped.
 ///
 /// # Errors
 /// [`RouteError::UnknownFormat`] for a tile that is not text, and the size errors of any file.
@@ -329,19 +361,11 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
             {
                 continue;
             }
-            match kind {
-                Some("c") if found.cameras.len() < MAX_ROAD_POINTS => {
-                    found.cameras.push(Camera {
-                        position,
-                        limit_kph: fields.next().and_then(limit_kph),
-                    });
-                    let country = fields.next().unwrap_or_default().to_ascii_uppercase();
-                    if is_country_code(&country) && !found.countries.contains(&country) {
-                        found.countries.push(country);
-                    }
-                }
-                Some("s") if found.signals.len() < MAX_ROAD_POINTS => found.signals.push(position),
-                _ => {}
+            let limit = fields.next().and_then(limit_kph);
+            let country = fields.next().unwrap_or_default();
+            let kept = found.keep_row(kind, position, limit, fields.next());
+            if kept {
+                found.in_country(country);
             }
         }
     }
@@ -361,6 +385,7 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
         .get("elements")
         .and_then(Value::as_array)
         .ok_or(RouteError::UnknownFormat)?;
+    let watching = red_light_devices(elements);
     let mut found = RoadPoints::default();
     for element in elements {
         let tag = |key: &str| element.get("tags")?.get(key)?.as_str();
@@ -369,26 +394,96 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
             let lng = element.get("lon")?.as_f64()?;
             LatLng::new(lat, lng).ok()
         };
+        let device = element
+            .get("id")
+            .and_then(Value::as_u64)
+            .is_some_and(|id| watching.contains(&id));
         match (tag("highway"), tag("ISO3166-1")) {
-            (Some("speed_camera"), _) if found.cameras.len() < MAX_ROAD_POINTS => {
-                found.cameras.extend(position().map(|position| Camera {
-                    position,
-                    limit_kph: tag("maxspeed").and_then(limit_kph),
-                }));
-            }
-            (Some("traffic_signals"), _) if found.signals.len() < MAX_ROAD_POINTS => {
-                found.signals.extend(position());
-            }
-            (_, Some(code)) if is_country_code(code) => {
-                let code = code.to_ascii_uppercase();
-                if !found.countries.contains(&code) {
-                    found.countries.push(code);
+            (Some("speed_camera"), _) => {
+                let limit = tag("maxspeed").and_then(limit_kph);
+                let red = device || watches_red_light(tag);
+                // A camera with a speed of its own checks it, whatever else it watches.
+                if (!red || limit.is_some()) && found.cameras.len() < MAX_ROAD_POINTS {
+                    found.cameras.extend(position().map(|position| Camera {
+                        position,
+                        limit_kph: limit,
+                    }));
                 }
+                if red && found.red_lights.len() < MAX_ROAD_POINTS {
+                    found.red_lights.extend(position());
+                }
+            }
+            (Some("traffic_signals"), _) => {
+                if found.signals.len() < MAX_ROAD_POINTS {
+                    found.signals.extend(position());
+                }
+                if device && found.red_lights.len() < MAX_ROAD_POINTS {
+                    found.red_lights.extend(position());
+                }
+            }
+            (_, Some(code)) => found.in_country(code),
+            // A device with no highway tag is a camera only the relation names.
+            _ if device && found.red_lights.len() < MAX_ROAD_POINTS => {
+                found.red_lights.extend(position());
             }
             _ => {}
         }
     }
     Ok(found)
+}
+
+impl RoadPoints {
+    /// Keeps a row of a roadside file. False for one that names no camera, whose country
+    /// then says nothing.
+    fn keep_row(
+        &mut self,
+        kind: Option<&str>,
+        position: LatLng,
+        limit_kph: Option<u16>,
+        zone: Option<&str>,
+    ) -> bool {
+        match kind {
+            Some("c") if self.cameras.len() < MAX_ROAD_POINTS => {
+                self.cameras.push(Camera {
+                    position,
+                    limit_kph,
+                });
+                true
+            }
+            Some("s") if self.signals.len() < MAX_ROAD_POINTS => {
+                self.signals.push(position);
+                false
+            }
+            Some("r") if self.red_lights.len() < MAX_ROAD_POINTS => {
+                self.red_lights.push(position);
+                true
+            }
+            Some(end @ ("a" | "z")) => {
+                let gates = if end == "a" {
+                    &mut self.zone_starts
+                } else {
+                    &mut self.zone_ends
+                };
+                let Some(id) = zone_id(zone).filter(|_| gates.len() < MAX_ROAD_POINTS) else {
+                    return false;
+                };
+                gates.push(ZoneGate {
+                    position,
+                    limit_kph,
+                    id,
+                });
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn in_country(&mut self, code: &str) {
+        let upper = code.to_ascii_uppercase();
+        if is_country_code(code) && !self.countries.contains(&upper) {
+            self.countries.push(upper);
+        }
+    }
 }
 
 fn is_country_code(code: &str) -> bool {

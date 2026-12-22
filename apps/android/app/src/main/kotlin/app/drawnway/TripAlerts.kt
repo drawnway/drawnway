@@ -5,7 +5,7 @@ import app.drawnway.core.CoreEvent
 import app.drawnway.nav.Buzz
 import app.drawnway.nav.SpeedTone
 
-private val FELT = setOf(CoreEvent.LEFT_ROUTE, CoreEvent.WRONG_WAY, CoreEvent.ARRIVED, CoreEvent.CAMERA_AHEAD)
+private val FELT = setOf(CoreEvent.LEFT_ROUTE, CoreEvent.WRONG_WAY, CoreEvent.ARRIVED, CoreEvent.CAMERA_AHEAD, CoreEvent.ZONE_ENTERED)
 
 /** The sound and the vibration for what the driver should notice without looking. Used from one thread. */
 internal class TripAlerts(

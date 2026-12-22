@@ -60,6 +60,8 @@ import app.drawnway.placeText
 import app.drawnway.pointsOnMap
 import app.drawnway.recentToOffer
 import app.drawnway.resumableRoute
+import app.drawnway.shownLine
+import app.drawnway.stopsOnMap
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -81,6 +83,7 @@ fun DriveScreen(
     onStart: () -> Unit,
     onDemo: () -> Unit,
     trip: TripActions,
+    nearby: NearbyActions,
     modifier: Modifier = Modifier,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -90,7 +93,8 @@ fun DriveScreen(
     val hasRoute = state.route?.line?.isNotEmpty() == true
     val lists = remember(state.trips, state.maps, hasRoute, state.tracker) { MenuLists(state.trips, state.maps, hasRoute, state.tracker) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
-    CompositionLocalProvider(LocalUnits provides units) {
+    val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places)
+    CompositionLocalProvider(*shown, LocalStops provides state.stopsOnMap()) {
         ModalNavigationDrawer(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
@@ -105,7 +109,7 @@ fun DriveScreen(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
-                panel = PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, trip),
+                panel = PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, trip, nearby),
             )
         }
     }
@@ -121,6 +125,7 @@ private class PanelActions(
     /** Starts with the route driving itself. */
     val demo: () -> Unit,
     val trip: TripActions,
+    val nearby: NearbyActions,
 )
 
 @Composable
@@ -141,7 +146,7 @@ private fun Content(
                 val showJunction = state.phase == Phase.Driving && !state.paused && state.preferences.junctionView
                 MapPane(
                     styleUrl = styleUrl,
-                    line = state.route?.line.orEmpty(),
+                    line = state.shownLine(),
                     along = state.route?.along.orEmpty(),
                     places = state.pointsOnMap(),
                     place = placeTarget(state, panel.places.pin),
@@ -167,8 +172,8 @@ private fun Content(
                     }
                     // Beside the menu button outside a trip, under the banner during one.
                     val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
-                    if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, beside)
-                    state.mapDownload?.let { DownloadNote(stringResource(R.string.map_downloading), it, beside) }
+                    Downloads(state, beside)
+                    NearbyOnMap(state, drive, panel.nearby, panel.places, panel.library.close, Modifier.align(Alignment.End))
                 }
                 if (!driving) {
                     // While driving the banner owns the top edge, and the menu is not for a moving car.
@@ -223,6 +228,8 @@ class TripActions(
     val repeat: (following: Boolean) -> Unit,
     /** Hands a line of text to the app the driver picks: the arrival time, or how the trip went. */
     val share: (String) -> Unit,
+    /** Leaves out the next stop, given how many are ahead. */
+    val skipStop: (Int) -> Unit = {},
 )
 
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
@@ -245,6 +252,8 @@ class LibraryActions(
     val close: () -> Unit,
     /** Keeps the way just driven to a place as a route. */
     val keepDriven: () -> Unit,
+    /** Holds an imported or drawn route against the map. */
+    val check: CheckActions,
 )
 
 /** The text of [meters], written again only when the rounded distance changes. */
@@ -286,7 +295,7 @@ private fun Panel(
                     if (route != null) {
                         RouteSummary(route, rememberDistanceText(route.lengthMeters))
                         RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
-                        PlateRows(route, state.plateNotice)
+                        CheckedRouteRows(route, state, actions.places.roads, actions.library.check)
                     }
                     PrimaryButton(stringResource(R.string.start), actions.start)
                     OtherStarts(onChooseAnother = actions.library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
@@ -333,7 +342,11 @@ private fun ColumnScope.IdlePanel(
     actions: PanelActions,
 ) {
     state.place?.let { place ->
-        PlacePanel(place, state.marks, actions.places)
+        PlacePanel(place, state.marks, actions.places, state.plan.takesStops)
+        return
+    }
+    if (state.plan.choosing || state.plan.adding) {
+        RoadPlanning(state, actions.places)
         return
     }
     val toPlace = state.resumable?.place

@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M15,15m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:fillColor="#263238"
+        android:pathData="M15,15m-12.5,0a12.5,12.5 0,1 1,25 0a12.5,12.5 0,1 1,-25 0" />
+    <!-- A signal head with only its red lamp lit. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11.5,5.5h7a1.5,1.5 0,0 1,1.5 1.5v16a1.5,1.5 0,0 1,-1.5 1.5h-7a1.5,1.5 0,0 1,-1.5 -1.5v-16a1.5,1.5 0,0 1,1.5 -1.5z" />
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M15,10m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path
+        android:fillColor="#90A4AE"
+        android:pathData="M15,16.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0M15,21.5m-2,0a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+</vector>

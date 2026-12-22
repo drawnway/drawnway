@@ -8,6 +8,8 @@ import app.drawnway.Phase
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
+import app.drawnway.core.RouteProblem
+import app.drawnway.otherLines
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -34,6 +36,10 @@ data class PlaceTarget(
     val onLongPress: ((Point) -> Unit)? = null,
     /** The place a trip heads straight for. A line is drawn from the vehicle to it. */
     val toward: Point? = null,
+    /** The routes offered and not selected. */
+    val others: List<List<Point>> = emptyList(),
+    /** The stretches of the route a check found a car cannot follow. */
+    val problems: List<RouteProblem> = emptyList(),
 )
 
 private const val TO_PLACE_SOURCE = "dw-to-place"
@@ -101,6 +107,7 @@ internal fun PlaceOnMap(
     style: Style?,
     target: PlaceTarget,
 ) {
+    RouteProblemsLayer(style, target.problems)
     val focus = target.focus
     LaunchedEffect(map, style, focus) {
         if (map == null || style == null || focus == null) return@LaunchedEffect
@@ -126,15 +133,21 @@ internal fun placeTarget(
 ): PlaceTarget {
     val toward = state.route?.toPlace
     val driving = state.phase == Phase.Driving
+    val nearby = state.nearby.of(state.route)
+    val check = state.routeCheck.of(state.route)
+    // A place picked from the lists wins over a problem tapped before the lists were opened.
+    val picked = (nearby.focus?.position ?: check.focus?.at)?.takeUnless { driving }
     return PlaceTarget(
+        problems = check.problems,
         // On the way there the camera follows the vehicle: a look at the place would take the
         // map away from the driver whenever the style is loaded again, as at nightfall.
         // With neither, the vehicle the tracker just found, on a screen with no route to frame.
         focus =
-            state.place?.point ?: toward.takeUnless { driving } ?: state.tracker.car
+            picked ?: state.place?.point ?: toward.takeUnless { driving } ?: state.tracker.car
                 ?.point
                 ?.takeIf { state.phase == Phase.Idle },
         onLongPress = pin.takeIf { state.phase == Phase.Idle },
         toward = toward.takeIf { driving },
+        others = state.plan.otherLines(),
     )
 }

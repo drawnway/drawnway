@@ -3,7 +3,9 @@
 //! A route is one immutable line plus maneuvers and attributes anchored at distances along it.
 //! Maneuvers are data, never sentences: text and speech are built elsewhere.
 
+mod check;
 mod drawn;
+mod enforcement;
 mod error;
 mod format;
 mod geojson;
@@ -11,21 +13,34 @@ mod gpx;
 mod infer;
 mod itn;
 mod kml;
+mod limits;
 mod model;
+mod nearby;
 mod provider;
 mod request;
 mod restrictions;
+mod road;
 mod tcx;
 mod tracker;
 mod xml;
 
+pub use check::{
+    ProblemKind, RouteCheck, RouteProblem, fix_anchors, read_route_check, route_check_request,
+    splice_route,
+};
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
+pub use enforcement::ZoneGate;
 pub use error::RouteError;
 pub use format::file_extension;
 pub use infer::infer_maneuvers;
+pub use limits::{RoadContext, default_limit};
 pub use model::{
     Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable, SpeedLimit,
     SpeedLimitSource, StreetName,
+};
+pub use nearby::{
+    NearbyKind, NearbyPlace, ParkingKind, along_query, along_still_covers, is_road_route,
+    near_destination, parking_near, parking_query, places_along, road_route_gpx,
 };
 pub use provider::{
     Camera, FoundPlace, RoadPoints, RoadTile, found_places, road_points, road_points_in_tiles,
@@ -35,5 +50,9 @@ pub use request::{RouteOptions, RouteStyle, road_route_request};
 pub use restrictions::{
     OutOfDateZone, RestrictionHit, RestrictionRules, RestrictionsError, RouteRestrictions,
     expected_duration_ms, plate_last_digit,
+};
+pub use road::{
+    MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, route_stops, stop_order,
+    waypoint_stops, with_stops, with_stops_at,
 };
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};

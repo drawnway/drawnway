@@ -401,6 +401,9 @@ private fun Places(
     PlaceOnMap(map, style, target)
     ToPlaceLine(style, drive, target.toward)
     RoadMarksLayer(style, marked.beside)
+    OtherRoutes(style, target.others)
+    NearbyLayer(style, LocalNearbyPlaces.current)
+    StopNumbersLayer(style, LocalStops.current)
     val places = marked.places
     LaunchedEffect(style, places) {
         val loaded = style ?: return@LaunchedEffect

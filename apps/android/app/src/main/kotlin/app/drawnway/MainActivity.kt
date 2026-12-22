@@ -41,6 +41,7 @@ import androidx.lifecycle.lifecycleScope
 import app.drawnway.core.CoreException
 import app.drawnway.core.routeAsGpx
 import app.drawnway.core.routeFileExtension
+import app.drawnway.ui.CheckActions
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
@@ -51,6 +52,7 @@ import app.drawnway.ui.TripActions
 import app.drawnway.ui.TripWindowOr
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.WelcomeStep
+import app.drawnway.ui.during
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberVoicePackActions
@@ -171,6 +173,8 @@ class MainActivity : ComponentActivity() {
         dropOffline = session.dropOffline,
         close = session::closeRoute,
         keepDriven = session::keepDriven,
+        check =
+            session.routeCheck.let { CheckActions(it::check, it::keep, it::fix, it::fixAll, it::focus) },
     )
 
     /**
@@ -278,16 +282,19 @@ class MainActivity : ComponentActivity() {
         val resume = resumeAction(session, state, startTrip)
         val menu = menuActions(session, welcome::learn)
         val library = remember(session, resume) { libraryActions(session, resume) }
+        // Route files have no registered type on most devices, so any file can be picked and
+        // the core decides whether it is a route.
+        val openRoute = { picker.launch(arrayOf("*/*")) }
+        val tour = welcome.step.during(state.phase)
         val trip =
             remember(service, session) {
-                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText)
+                val skip = session.roadTrips::skipStop
+                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText, skip)
             }
         DriveScreen(
             state = state,
             drive = session.drive,
-            // Route files have no registered type on most devices, so any file can be picked
-            // and the core decides whether it is a route.
-            onOpenRoute = { picker.launch(arrayOf("*/*")) },
+            onOpenRoute = openRoute,
             library = library,
             menu = menu,
             places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
@@ -297,11 +304,12 @@ class MainActivity : ComponentActivity() {
                 startNavigation()
             },
             trip = trip,
+            nearby = remember(session) { nearbyActions(session.nearby) },
             // Under the tour the app stays as it was, map and menu, but out of reach of a
             // screen reader too.
-            modifier = if (welcome.step == null) Modifier else Modifier.clearAndSetSemantics { },
+            modifier = if (tour == null) Modifier else Modifier.clearAndSetSemantics { },
         )
-        welcome.step?.let { step -> Welcome(step, welcome, state.preferences.language, session::chooseLanguage) }
+        tour?.let { Welcome(it, welcome, state.preferences.language, session::chooseLanguage, openRoute) }
     }
 
     /** A name for the part of the map on screen that tells it from one kept another day. */

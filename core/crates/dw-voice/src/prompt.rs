@@ -50,6 +50,8 @@ pub enum Action {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Status {
     Arrived,
+    /// A stop on the way is reached. The drive goes on.
+    StopReached,
     OffRoute,
     BackOnRoute,
     WrongWay,
@@ -61,6 +63,12 @@ pub enum Status {
     TakeBreak,
     /// A stretch where speed is checked lies ahead. Said where the law lets no more be said.
     DangerZone,
+    /// A red light camera is coming up.
+    RedLight,
+    /// An average speed zone starts, with no limit to name.
+    AverageZone,
+    /// The average speed zone is behind.
+    AverageZoneEnd,
 }
 
 /// Where a place is from the moving vehicle. One sentence each in the language files.
@@ -99,6 +107,10 @@ pub enum Prompt {
     Camera {
         distance: SpokenDistance,
     },
+    /// An average speed zone starts. The limit is in the unit the driver reads.
+    AverageZone {
+        limit: u16,
+    },
 }
 
 impl Prompt {
@@ -112,12 +124,17 @@ impl Prompt {
             Self::Maneuver { .. }
             | Self::Place { .. }
             | Self::Camera { .. }
+            | Self::AverageZone { .. }
             | Self::Status(
                 Status::Arrived
+                | Status::StopReached
                 | Status::BackOnRoute
                 | Status::NoRoadKnown
                 | Status::TakeBreak
-                | Status::DangerZone,
+                | Status::DangerZone
+                | Status::RedLight
+                | Status::AverageZone
+                | Status::AverageZoneEnd,
             ) => Priority::Normal,
         }
     }
@@ -204,9 +221,31 @@ pub fn camera_prompt(
     }
 }
 
+/// A status that is an alert about the road: only a muted voice keeps it back.
+#[must_use]
+pub fn alert_prompt(status: Status, verbosity: Verbosity) -> Option<Prompt> {
+    (verbosity != Verbosity::Mute).then_some(Prompt::Status(status))
+}
+
+/// The prompt at the start of an average speed zone, an alert too. The limit is said in the
+/// unit the driver reads, with no unit word, as road signs write it.
+#[must_use]
+pub fn zone_prompt(limit_kph: Option<u16>, verbosity: Verbosity, units: Units) -> Option<Prompt> {
+    let limit = limit_kph.map(|kph| match units {
+        Units::Metric => kph,
+        // 5 mph is 8 km/h: the limit on the sign comes back after the rounding.
+        Units::Imperial => u16::try_from((u32::from(kph) * 1_000 + 804) / 1_609).unwrap_or(kph),
+    });
+    let prompt = limit.map_or(Prompt::Status(Status::AverageZone), |limit| {
+        Prompt::AverageZone { limit }
+    });
+    (verbosity != Verbosity::Mute).then_some(prompt)
+}
+
 fn action_for(maneuver: &Maneuver) -> Option<Action> {
     let action = match maneuver.kind {
-        ManeuverKind::Depart => return None,
+        // A stop is only said once it is reached.
+        ManeuverKind::Depart | ManeuverKind::Stop => return None,
         ManeuverKind::Continue => Action::Continue,
         ManeuverKind::Turn => match maneuver.modifier {
             Some(Modifier::UTurn) => Action::UTurn,

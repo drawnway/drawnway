@@ -55,7 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.time.ZoneId
 
 private val SPEED_SIZE = 64.dp
-private val SPEED_RING = 4.dp
+internal val SPEED_RING = 4.dp
 private val SPEED_DIGITS = 24.dp
 private val SPEED_UNIT = 11.dp
 
@@ -168,6 +168,7 @@ internal fun DrivingPanel(
     // old one: nobody is sent an arrival time from it.
     val stale = trip.paused || trip.signalLost || current?.confident != true
     TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
+    SkipStop(current?.stopsLeft?.takeUnless { trip.demo }, actions.skipStop)
     MediaRow(preferences.musicButtons)
 }
 

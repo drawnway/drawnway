@@ -45,6 +45,7 @@ import app.drawnway.PlaceMark
 import app.drawnway.PlacePin
 import app.drawnway.PlaceSearch
 import app.drawnway.R
+import app.drawnway.RoadActions
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
@@ -83,6 +84,8 @@ class PlaceActions(
     val openElsewhere: (PlacePin) -> Unit,
     /** Keeps the map on screen on the device, under the name of the place when it is on it. */
     val keepMap: (PlacePin) -> Unit,
+    /** Road routes and their stops. */
+    val roads: RoadActions = RoadActions(),
 )
 
 /** A place with no address, on the map: where it is and what can be done with it. */
@@ -91,6 +94,8 @@ internal fun ColumnScope.PlacePanel(
     place: PlacePin,
     marks: Map<PlaceMark, String>,
     actions: PlaceActions,
+    /** Whether a road route is waiting for stops. */
+    takesStops: Boolean = false,
 ) {
     // Asked for this place: when another one takes the screen, the question goes with it.
     var naming by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
@@ -100,6 +105,7 @@ internal fun ColumnScope.PlacePanel(
         modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (takesStops) AddStopButton { actions.roads.addStop(place) }
         PlaceCard(place, marks, actions) { naming = true }
     }
     PlaceButton(R.string.close, actions.close)

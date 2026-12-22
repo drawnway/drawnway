@@ -47,7 +47,10 @@ private const val NEVER = "off"
 private const val KEY_VIBRATE = "vibrate"
 private const val KEY_ROAD_MARKS = "road_marks"
 private const val KEY_CAMERA_ALERTS = "camera_alerts"
+private const val KEY_RED_LIGHT_ALERTS = "red_light_alerts"
+private const val KEY_ZONE_ALERTS = "zone_alerts"
 private const val KEY_JUNCTION_VIEW = "junction_view"
+private const val KEY_OFFER_PARKING = "offer_parking"
 private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
 private const val KEY_ZOOM = "map_zoom"
@@ -91,7 +94,10 @@ internal val PREFERENCE_KEYS =
         KEY_VIBRATE,
         KEY_ROAD_MARKS,
         KEY_CAMERA_ALERTS,
+        KEY_RED_LIGHT_ALERTS,
+        KEY_ZONE_ALERTS,
         KEY_JUNCTION_VIEW,
+        KEY_OFFER_PARKING,
         KEY_VOLUME,
         KEY_NORTH_UP,
         KEY_ZOOM,
@@ -141,7 +147,10 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_VIBRATE, vibrate.toString())
         put(KEY_ROAD_MARKS, roadMarks.toString())
         put(KEY_CAMERA_ALERTS, cameraAlerts.toString())
+        put(KEY_RED_LIGHT_ALERTS, redLightAlerts.toString())
+        put(KEY_ZONE_ALERTS, zoneAlerts.toString())
         put(KEY_JUNCTION_VIEW, junctionView.toString())
+        put(KEY_OFFER_PARKING, offerParking.toString())
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
         put(KEY_ZOOM, zoom.name)
@@ -195,7 +204,10 @@ internal fun preferencesOf(
         vibrate = values[KEY_VIBRATE] != "false",
         roadMarks = values[KEY_ROAD_MARKS] != "false",
         cameraAlerts = values[KEY_CAMERA_ALERTS] != "false",
+        redLightAlerts = values[KEY_RED_LIGHT_ALERTS] != "false",
+        zoneAlerts = values[KEY_ZONE_ALERTS] != "false",
         junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
+        offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
         northUp = values[KEY_NORTH_UP] == "true",
         zoom = values.choice<MapZoom>(KEY_ZOOM) ?: defaults.zoom,

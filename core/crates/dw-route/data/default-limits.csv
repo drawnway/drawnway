@@ -1,0 +1,52 @@
+# Default speed limits where no sign says otherwise: country,context,limit,unit
+#
+# Values for a car, from the OpenStreetMap wiki page "Default speed limits"
+# https://wiki.openstreetmap.org/wiki/Default_speed_limits (read 2026-12-22).
+# Wiki text is under CC BY-SA 2.0. See docs/default-speed-limits.md.
+#
+# context: urban, rural or motorway. unit: kmh or mph, as signed there.
+# A country or context with no national value has no row. The United States sets its
+# limits by state, so it has none.
+AR,urban,40,kmh
+AR,rural,110,kmh
+AR,motorway,130,kmh
+AU,urban,50,kmh
+AU,rural,100,kmh
+BR,urban,40,kmh
+BR,rural,100,kmh
+BR,motorway,110,kmh
+CL,urban,50,kmh
+CL,rural,100,kmh
+CL,motorway,120,kmh
+CN,urban,50,kmh
+CN,rural,70,kmh
+CN,motorway,120,kmh
+CO,urban,50,kmh
+CO,rural,90,kmh
+CO,motorway,120,kmh
+DE,urban,50,kmh
+DE,rural,100,kmh
+ES,urban,30,kmh
+ES,rural,90,kmh
+ES,motorway,120,kmh
+FR,urban,50,kmh
+FR,rural,80,kmh
+FR,motorway,130,kmh
+GB,urban,30,mph
+GB,rural,60,mph
+GB,motorway,70,mph
+IN,urban,70,kmh
+IN,rural,70,kmh
+IN,motorway,120,kmh
+IT,urban,50,kmh
+IT,rural,90,kmh
+IT,motorway,130,kmh
+JP,urban,60,kmh
+JP,rural,60,kmh
+JP,motorway,100,kmh
+MX,urban,50,kmh
+MX,rural,80,kmh
+MX,motorway,110,kmh
+PT,urban,50,kmh
+PT,rural,90,kmh
+PT,motorway,120,kmh

@@ -122,7 +122,7 @@ fun Menu(
     actions: MenuActions,
     lists: MenuLists,
     modifier: Modifier = Modifier,
-    /** Called when a map download was asked for, so the menu can get out of its way. */
+    /** Called when a map download or the tour was asked for, so the menu can get out of its way. */
     onDownload: () -> Unit = {},
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -137,7 +137,7 @@ fun Menu(
                 if (page == null) {
                     ProfileHeader(preferences, units, onRename = { renaming = true })
                     SettingsList(preferences, units, lists, onOpen = { open = it })
-                    MenuFooter(actions, lists.trips.isNotEmpty())
+                    MenuFooter(actions, lists.trips.isNotEmpty(), onLearn = onDownload)
                 } else {
                     SettingsTitle(page, onBack = { open = null })
                     SettingsContent(page, preferences, units, actions, lists, onDownload)

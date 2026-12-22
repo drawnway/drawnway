@@ -1,0 +1,515 @@
+//! Road routes a service calculated: the choices it offers, the stops on the way, and the
+//! route file that keeps them.
+
+use std::fmt::Write as _;
+
+use dw_geo::{LatLng, Meters, Polyline, Seconds};
+use serde_json::Value;
+
+use crate::gpx::write_name;
+use crate::provider::line_of_trip;
+use crate::xml::{self, check_size, clean_name, elements};
+use crate::{Maneuver, ManeuverKind, NamedPoint, RouteError, road_route_gpx};
+
+/// The most routes one answer is read for: the one the service prefers and two others.
+pub const MAX_ROAD_CHOICES: usize = 3;
+
+/// The most stops between the start and the destination of a road route.
+pub const MAX_STOPS: usize = 8;
+
+/// The most named points of a file taken for stops. A file with more of them on its line is
+/// one a planner wrote a note per turn into.
+pub const MAX_FILE_STOPS: usize = 20;
+
+/// Marks a waypoint of a route file as a stop to announce.
+const STOP_TYPE: &str = "dw-stop";
+
+/// How near a point of the line a stop is taken to be. A stop is where two legs meet, so it
+/// is a point of the line, moved only by what writing it to a file rounds off.
+const STOP_ON_LINE_M: f64 = 2.0;
+
+/// How far from the line a named point of a file may be and still be a stop on it. A point
+/// set by hand on a map lands on the kerb or the building, not on the middle of the road.
+const WAYPOINT_ON_LINE_M: f64 = 30.0;
+
+/// One way to drive to the destination.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoadChoice {
+    /// The route file to keep and follow.
+    pub gpx: String,
+    pub line: Polyline,
+    /// The driving time the service estimates. Zero when it gave none.
+    pub time: Seconds,
+    pub has_toll: bool,
+    pub has_highway: bool,
+}
+
+/// Reads the answer of a route request: the route preferred first, then the others, each
+/// written as a route file named `name`. `stop_names` are the names of the stops asked for,
+/// in order. An extra route that cannot be read is left out, the preferred one is not.
+///
+/// # Errors
+/// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not a
+/// route answer, [`RouteError::BadPoint`] for a shape that cannot be read,
+/// [`RouteError::NoLine`] when the route has no length, and the size errors of any file.
+pub fn road_choices(
+    bytes: &[u8],
+    name: Option<&str>,
+    stop_names: &[Option<String>],
+) -> Result<Vec<RoadChoice>, RouteError> {
+    check_size(bytes)?;
+    let answer: Value =
+        serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
+    let trip = answer.get("trip").ok_or(RouteError::UnknownFormat)?;
+    let first = choice(trip, name, stop_names)?;
+    let others = answer
+        .get("alternates")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let others = others
+        .iter()
+        .filter_map(|other| choice(other.get("trip")?, name, stop_names).ok())
+        .take(MAX_ROAD_CHOICES - 1);
+    Ok(std::iter::once(first).chain(others).collect())
+}
+
+fn choice(
+    trip: &Value,
+    name: Option<&str>,
+    stop_names: &[Option<String>],
+) -> Result<RoadChoice, RouteError> {
+    let (file, mut leg_ends) = line_of_trip(trip, name)?;
+    // The last leg ends at the destination, which the route file ends at anyway.
+    leg_ends.pop();
+    let stops: Vec<NamedPoint> = leg_ends
+        .into_iter()
+        .take(MAX_STOPS)
+        .enumerate()
+        .map(|(index, position)| NamedPoint {
+            name: stop_names
+                .get(index)
+                .and_then(Option::as_deref)
+                .and_then(clean_name),
+            position,
+        })
+        .collect();
+    let gpx = with_stop_points(road_route_gpx(&file), &stops);
+    let line = file
+        .lines
+        .into_iter()
+        .next()
+        .ok_or(RouteError::NoLine)?
+        .line;
+    let summary = trip.get("summary");
+    let flag = |key| {
+        summary
+            .and_then(|summary| summary.get(key))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
+    let time = summary
+        .and_then(|summary| summary.get("time"))
+        .and_then(Value::as_f64)
+        .filter(|time| time.is_finite() && *time > 0.0)
+        .unwrap_or(0.0);
+    Ok(RoadChoice {
+        gpx,
+        line,
+        time: Seconds::new(time),
+        has_toll: flag("has_toll"),
+        has_highway: flag("has_highway"),
+    })
+}
+
+/// Adds the stops to a written route file, as waypoints before its track.
+fn with_stop_points(gpx: String, stops: &[NamedPoint]) -> String {
+    if stops.is_empty() {
+        return gpx;
+    }
+    let mut points = String::new();
+    for stop in stops {
+        let (lat, lng) = (stop.position.lat(), stop.position.lng());
+        // Writing to a `String` cannot fail, so the results carry nothing.
+        let _ = write!(points, r#"<wpt lat="{lat:.7}" lon="{lng:.7}">"#);
+        write_name(&mut points, stop.name.as_deref());
+        let _ = writeln!(points, "<type>{STOP_TYPE}</type></wpt>");
+    }
+    points.push_str("<trk>");
+    // Names are escaped, so the first of these is the start of the track.
+    gpx.replacen("<trk>", &points, 1)
+}
+
+/// The order the service found best for `stops` stops, as the places they had in the order
+/// asked for. The start and the destination stay where they are. `None` when the answer does
+/// not say, or says something that is not a reordering of those stops.
+#[must_use]
+pub fn stop_order(bytes: &[u8], stops: usize) -> Option<Vec<usize>> {
+    if stops > MAX_STOPS || check_size(bytes).is_err() {
+        return None;
+    }
+    let answer: Value = serde_json::from_slice(bytes).ok()?;
+    let locations = answer.get("trip")?.get("locations")?.as_array()?;
+    let (first, rest) = locations.split_first()?;
+    let (last, between) = rest.split_last()?;
+    let asked_at = |location: &Value| {
+        let index = location.get("original_index")?.as_u64()?;
+        usize::try_from(index).ok()
+    };
+    if between.len() != stops || asked_at(first)? != 0 || asked_at(last)? != stops + 1 {
+        return None;
+    }
+    let mut seen = [false; MAX_STOPS];
+    between
+        .iter()
+        .map(|location| {
+            let stop = asked_at(location)?.checked_sub(1)?;
+            let taken = seen.get_mut(stop).filter(|taken| !**taken)?;
+            *taken = true;
+            (stop < stops).then_some(stop)
+        })
+        .collect()
+}
+
+/// The stops a route file asks to have announced, in order. A file in another format, or
+/// one that marks none, has none.
+#[must_use]
+pub fn route_stops(bytes: &[u8]) -> Vec<LatLng> {
+    // Most files mark none, and are not read a second time.
+    if !bytes
+        .windows(STOP_TYPE.len())
+        .any(|window| window == STOP_TYPE.as_bytes())
+    {
+        return Vec::new();
+    }
+    xml::with_document(bytes, |document| {
+        Ok(elements(document.root_element())
+            .filter(|node| node.tag_name().name() == "wpt")
+            .filter(|node| {
+                elements(*node).any(|child| {
+                    child.tag_name().name() == "type" && child.text() == Some(STOP_TYPE)
+                })
+            })
+            .filter_map(|node| {
+                let lat = node.attribute("lat")?.trim().parse().ok()?;
+                let lng = node.attribute("lon")?.trim().parse().ok()?;
+                LatLng::new(lat, lng).ok()
+            })
+            .take(MAX_STOPS)
+            .collect())
+    })
+    .unwrap_or_default()
+}
+
+/// Puts a stop maneuver where the line reaches each stop, in the order they are driven. A
+/// stop that is not on the rest of the line is left out.
+#[must_use]
+pub fn with_stops(
+    mut maneuvers: Vec<Maneuver>,
+    line: &Polyline,
+    stops: &[LatLng],
+) -> Vec<Maneuver> {
+    let mut wanted = stops.iter().take(MAX_STOPS).peekable();
+    let mut along = 0.0;
+    let mut previous: Option<LatLng> = None;
+    let mut found = Vec::new();
+    let end = line.points().len().saturating_sub(1);
+    for (index, &point) in line.points().iter().enumerate() {
+        along += previous.map_or(0.0, |previous| previous.distance_to(point).get());
+        previous = Some(point);
+        // Neither end of the line is a stop on the way.
+        let inside = index > 0 && index < end;
+        if inside
+            && wanted
+                .next_if(|stop| stop.distance_to(point).get() <= STOP_ON_LINE_M)
+                .is_some()
+        {
+            found.push(Maneuver {
+                at: Meters::new(along),
+                kind: ManeuverKind::Stop,
+                modifier: None,
+                street: None,
+            });
+        }
+    }
+    for stop in found {
+        let index = maneuvers.partition_point(|maneuver| maneuver.at.get() <= stop.at.get());
+        maneuvers.insert(index, stop);
+    }
+    maneuvers
+}
+
+/// The named points of a file that are stops on its line, in the order they are driven, each
+/// with how far along the line it is. A point away from the line, or at either end of it, is
+/// a place on the map and not a stop. With more than [`MAX_FILE_STOPS`] on the line, they are
+/// taken for notes along the way, as planners write one per turn, and none is a stop.
+#[must_use]
+pub fn waypoint_stops(line: &Polyline, waypoints: &[LatLng]) -> Vec<(Meters, LatLng)> {
+    let length = line.length().get();
+    let mut stops: Vec<(Meters, LatLng)> = waypoints
+        .iter()
+        .filter_map(|&waypoint| {
+            let on_line = line.project(waypoint);
+            let along = on_line.along.get();
+            let inside = along > WAYPOINT_ON_LINE_M && along < length - WAYPOINT_ON_LINE_M;
+            (inside && on_line.lateral.get() <= WAYPOINT_ON_LINE_M)
+                .then_some((on_line.along, waypoint))
+        })
+        .take(MAX_FILE_STOPS + 1)
+        .collect();
+    if stops.len() > MAX_FILE_STOPS {
+        return Vec::new();
+    }
+    stops.sort_by(|a, b| a.0.get().total_cmp(&b.0.get()));
+    stops
+}
+
+/// Puts a stop maneuver at each distance along the line.
+#[must_use]
+pub fn with_stops_at(
+    mut maneuvers: Vec<Maneuver>,
+    stops: impl IntoIterator<Item = Meters>,
+) -> Vec<Maneuver> {
+    for at in stops {
+        let index = maneuvers.partition_point(|maneuver| maneuver.at.get() <= at.get());
+        maneuvers.insert(
+            index,
+            Maneuver {
+                at,
+                kind: ManeuverKind::Stop,
+                modifier: None,
+                street: None,
+            },
+        );
+    }
+    maneuvers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DrawnFile, infer_maneuvers, is_road_route};
+
+    /// Writes positions the way the route service does.
+    fn encode(positions: &[(f64, f64)]) -> String {
+        let mut out = String::new();
+        let (mut before_lat, mut before_lng) = (0_i64, 0_i64);
+        for &(lat, lng) in positions {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "test coordinates are small"
+            )]
+            let (lat, lng) = ((lat * 1e6).round() as i64, (lng * 1e6).round() as i64);
+            for step in [lat - before_lat, lng - before_lng] {
+                let mut value = if step < 0 { !(step << 1) } else { step << 1 };
+                while value >= 0x20 {
+                    push(&mut out, (0x20 | (value & 0x1f)) + 63);
+                    value >>= 5;
+                }
+                push(&mut out, value + 63);
+            }
+            (before_lat, before_lng) = (lat, lng);
+        }
+        out
+    }
+
+    fn push(out: &mut String, value: i64) {
+        let character = char::from(u8::try_from(value).unwrap());
+        // The shape goes into a JSON string.
+        if character == '\\' {
+            out.push('\\');
+        }
+        out.push(character);
+    }
+
+    const EIFFEL: (f64, f64) = (48.858_370, 2.294_481);
+    const INVALIDES: (f64, f64) = (48.860_000, 2.312_000);
+    const LOUVRE: (f64, f64) = (48.861_000, 2.336_000);
+    const NOTRE_DAME: (f64, f64) = (48.853_000, 2.349_900);
+
+    fn trip(legs: &[&[(f64, f64)]], summary: &str) -> String {
+        let legs: Vec<String> = legs
+            .iter()
+            .map(|leg| format!(r#"{{"shape":"{}"}}"#, encode(leg)))
+            .collect();
+        format!(r#"{{"legs":[{}],"summary":{{{summary}}}}}"#, legs.join(","))
+    }
+
+    fn answer(main: &str, others: &[String]) -> String {
+        let others: Vec<String> = others
+            .iter()
+            .map(|other| format!(r#"{{"trip":{other}}}"#))
+            .collect();
+        format!(r#"{{"trip":{main},"alternates":[{}]}}"#, others.join(","))
+    }
+
+    #[test]
+    fn each_route_of_the_answer_is_a_choice_and_the_preferred_one_comes_first() {
+        let main = trip(
+            &[&[EIFFEL, NOTRE_DAME]],
+            r#""time":600.5,"has_toll":true,"has_highway":false"#,
+        );
+        let other = trip(
+            &[&[EIFFEL, LOUVRE, NOTRE_DAME]],
+            r#""time":700,"has_highway":true"#,
+        );
+        let body = answer(&main, &[other]);
+        let choices = road_choices(body.as_bytes(), Some("Notre-Dame"), &[]).unwrap();
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].time, Seconds::new(600.5));
+        assert!(choices[0].has_toll && !choices[0].has_highway);
+        assert!(!choices[1].has_toll && choices[1].has_highway);
+        assert!(choices[1].line.length().get() > choices[0].line.length().get());
+        assert!(is_road_route(choices[1].gpx.as_bytes()));
+        assert_eq!(route_stops(choices[0].gpx.as_bytes()), []);
+        let file = DrawnFile::from_gpx(choices[0].gpx.as_bytes()).unwrap();
+        assert_eq!(file.lines[0].name.as_deref(), Some("Notre-Dame"));
+    }
+
+    #[test]
+    fn no_more_than_three_routes_are_read_and_a_broken_extra_one_is_left_out() {
+        let good = trip(&[&[EIFFEL, NOTRE_DAME]], "");
+        let others = [
+            r#"{"legs":[]}"#.to_owned(),
+            good.clone(),
+            good.clone(),
+            good.clone(),
+        ];
+        let body = answer(&good, &others);
+        let choices = road_choices(body.as_bytes(), None, &[]).unwrap();
+        assert_eq!(choices.len(), MAX_ROAD_CHOICES);
+        assert_eq!(choices[0].time, Seconds::new(0.0));
+    }
+
+    #[test]
+    fn an_answer_with_no_route_is_refused() {
+        assert!(matches!(
+            road_choices(br#"{"error":"no path"}"#, None, &[]),
+            Err(RouteError::UnknownFormat)
+        ));
+        assert!(matches!(
+            road_choices(b"nonsense", None, &[]),
+            Err(RouteError::Json(_))
+        ));
+    }
+
+    #[test]
+    fn where_the_legs_meet_is_a_stop_the_file_keeps() {
+        let main = trip(
+            &[
+                &[EIFFEL, INVALIDES],
+                &[INVALIDES, LOUVRE],
+                &[LOUVRE, NOTRE_DAME],
+            ],
+            "",
+        );
+        let names = [Some("Invalides <esplanade>".to_owned()), None];
+        let body = answer(&main, &[]);
+        let choices = road_choices(body.as_bytes(), Some("Notre-Dame"), &names).unwrap();
+        let gpx = choices[0].gpx.as_bytes();
+        let stops = route_stops(gpx);
+        assert_eq!(stops.len(), 2);
+        assert!((stops[1].lng() - LOUVRE.1).abs() < 1e-6);
+        let file = DrawnFile::from_gpx(gpx).unwrap();
+        assert_eq!(
+            file.waypoints[0].name.as_deref(),
+            Some("Invalides <esplanade>")
+        );
+
+        let line = &file.lines[0].line;
+        let maneuvers = with_stops(infer_maneuvers(line), line, &stops);
+        let found: Vec<f64> = maneuvers
+            .iter()
+            .filter(|maneuver| maneuver.kind == ManeuverKind::Stop)
+            .map(|maneuver| maneuver.at.get())
+            .collect();
+        assert_eq!(found.len(), 2);
+        assert!(found[0] > 0.0 && found[1] > found[0] && found[1] < line.length().get());
+        assert!(maneuvers.windows(2).all(|pair| pair[0].at <= pair[1].at));
+        assert_eq!(maneuvers.last().unwrap().kind, ManeuverKind::Arrive);
+    }
+
+    #[test]
+    fn a_stop_that_is_not_on_the_line_is_not_announced() {
+        let line = Polyline::new(vec![
+            LatLng::new(EIFFEL.0, EIFFEL.1).unwrap(),
+            LatLng::new(NOTRE_DAME.0, NOTRE_DAME.1).unwrap(),
+        ])
+        .unwrap();
+        let away = LatLng::new(LOUVRE.0, LOUVRE.1).unwrap();
+        let maneuvers = with_stops(infer_maneuvers(&line), &line, &[away]);
+        assert!(maneuvers.iter().all(|m| m.kind != ManeuverKind::Stop));
+    }
+
+    #[test]
+    fn a_file_that_is_not_xml_has_no_stops() {
+        assert_eq!(route_stops(b"{\"type\":\"dw-stop\"}"), []);
+    }
+
+    fn ordered(indexes: &[usize]) -> Vec<u8> {
+        let locations: Vec<String> = indexes
+            .iter()
+            .map(|index| format!(r#"{{"type":"break","original_index":{index}}}"#))
+            .collect();
+        format!(r#"{{"trip":{{"locations":[{}]}}}}"#, locations.join(",")).into_bytes()
+    }
+
+    #[test]
+    fn the_best_order_is_read_as_places_among_the_stops() {
+        assert_eq!(
+            stop_order(&ordered(&[0, 1, 3, 2, 4]), 3),
+            Some(vec![0, 2, 1])
+        );
+    }
+
+    #[test]
+    fn an_order_that_moves_the_ends_or_repeats_a_stop_is_refused() {
+        assert_eq!(stop_order(&ordered(&[1, 0, 2, 3]), 2), None);
+        assert_eq!(stop_order(&ordered(&[0, 1, 1, 3]), 2), None);
+        assert_eq!(stop_order(&ordered(&[0, 1, 2]), 2), None);
+        assert_eq!(stop_order(b"{}", 2), None);
+        assert_eq!(stop_order(b"not json", 2), None);
+    }
+
+    fn north_line() -> Polyline {
+        // About 1.1 km going north.
+        Polyline::new(vec![
+            LatLng::new(0.0, 0.0).unwrap(),
+            LatLng::new(0.005, 0.0).unwrap(),
+            LatLng::new(0.01, 0.0).unwrap(),
+        ])
+        .unwrap()
+    }
+
+    #[test]
+    fn named_points_on_the_line_are_stops_in_the_order_driven() {
+        let line = north_line();
+        let late = LatLng::new(0.008, 0.0001).unwrap();
+        let early = LatLng::new(0.002, 0.0).unwrap();
+        let away = LatLng::new(0.005, 0.01).unwrap();
+        let at_the_start = LatLng::new(0.0, 0.0).unwrap();
+
+        let stops = waypoint_stops(&line, &[late, away, early, at_the_start]);
+
+        let points: Vec<LatLng> = stops.iter().map(|stop| stop.1).collect();
+        assert_eq!(points, [early, late]);
+        let maneuvers = with_stops_at(infer_maneuvers(&line), stops.iter().map(|stop| stop.0));
+        let kinds = maneuvers.iter().filter(|m| m.kind == ManeuverKind::Stop);
+        assert_eq!(kinds.count(), 2);
+        assert!(
+            maneuvers
+                .windows(2)
+                .all(|pair| pair[0].at.get() <= pair[1].at.get())
+        );
+    }
+
+    #[test]
+    fn a_note_at_every_turn_is_not_a_stop() {
+        let line = north_line();
+        let notes: Vec<LatLng> = (1..=21)
+            .map(|step| LatLng::new(f64::from(step) * 0.0004, 0.0).unwrap())
+            .collect();
+
+        assert_eq!(waypoint_stops(&line, &notes), []);
+    }
+}

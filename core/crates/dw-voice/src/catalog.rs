@@ -66,6 +66,11 @@ impl Catalog {
     fn render_in(&self, prompt: &Prompt, locale: Locale) -> Result<String, VoiceError> {
         match prompt {
             Prompt::Status(status) => self.message(locale, status_key(*status), None),
+            Prompt::AverageZone { limit } => {
+                let mut args = FluentArgs::new();
+                args.set("limit", limit.to_string());
+                self.message(locale, "average-zone-limit", Some(&args))
+            }
             Prompt::Camera { distance } => {
                 let mut args = FluentArgs::new();
                 args.set("distance", self.distance(locale, *distance)?);
@@ -234,6 +239,7 @@ pub(crate) fn place_key(whereabouts: Whereabouts) -> &'static str {
 pub(crate) fn status_key(status: Status) -> &'static str {
     match status {
         Status::Arrived => "status-arrived",
+        Status::StopReached => "status-arrived-stop",
         Status::OffRoute => "status-off-route",
         Status::BackOnRoute => "status-back-on-route",
         Status::WrongWay => "status-wrong-way",
@@ -241,6 +247,9 @@ pub(crate) fn status_key(status: Status) -> &'static str {
         Status::MovingAway => "status-moving-away",
         Status::TakeBreak => "status-take-break",
         Status::DangerZone => "status-danger-zone",
+        Status::RedLight => "status-red-light",
+        Status::AverageZone => "status-average-zone",
+        Status::AverageZoneEnd => "status-average-zone-end",
     }
 }
 
@@ -337,6 +346,7 @@ mod tests {
         ];
         let mut prompts: Vec<Prompt> = [
             Status::Arrived,
+            Status::StopReached,
             Status::OffRoute,
             Status::BackOnRoute,
             Status::WrongWay,
@@ -344,10 +354,14 @@ mod tests {
             Status::MovingAway,
             Status::TakeBreak,
             Status::DangerZone,
+            Status::RedLight,
+            Status::AverageZone,
+            Status::AverageZoneEnd,
         ]
         .into_iter()
         .map(Prompt::Status)
         .collect();
+        prompts.push(Prompt::AverageZone { limit: 80 });
         for distance in distances.into_iter().flatten() {
             prompts.push(Prompt::Camera { distance });
             for whereabouts in [

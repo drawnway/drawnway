@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby, Seconds};
+use dw_route::ManeuverKind;
 use dw_route::Route;
 
 use crate::{Fix, RouteKind, Stage};
@@ -115,6 +116,9 @@ pub struct Trip {
     /// vehicle that gets somewhere from a receiver thrown forward and back.
     pub(crate) reached_along: Option<f64>,
     pub(crate) arrived: bool,
+    /// How far along the route each stop on the way is, and how many are behind.
+    pub(crate) stops: Vec<f64>,
+    pub(crate) next_stop: usize,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
     /// The speed shown, in meters per second, smoothed over the last readings.
@@ -147,7 +151,15 @@ pub struct Trip {
 impl Trip {
     #[must_use]
     pub fn new(route: Arc<Route>, kind: RouteKind) -> Self {
+        let stops = route
+            .maneuvers()
+            .iter()
+            .filter(|maneuver| maneuver.kind == ManeuverKind::Stop)
+            .map(|maneuver| maneuver.at.get())
+            .collect();
         Self {
+            stops,
+            next_stop: 0,
             route,
             kind,
             cursor: None,
@@ -206,6 +218,21 @@ impl Trip {
     #[must_use]
     pub fn deviation(&self) -> Deviation {
         self.deviation
+    }
+
+    /// The stops on the way still ahead.
+    #[must_use]
+    pub fn stops_left(&self) -> usize {
+        self.stops.len().saturating_sub(self.next_stop)
+    }
+
+    /// Takes over what was driven on `before`, for a drive that goes on along another route.
+    pub fn carry_from(&mut self, before: &Self) {
+        self.started_ms = before.started_ms;
+        self.latest_ms = before.latest_ms;
+        self.driven_m = before.driven_m;
+        self.top_speed_mps = before.top_speed_mps;
+        self.pace_mps = before.pace_mps;
     }
 
     #[must_use]

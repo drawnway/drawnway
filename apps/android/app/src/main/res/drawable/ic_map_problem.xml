@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A white edged red diamond with an exclamation mark, for a stretch a car cannot follow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <path
+        android:fillColor="#B3261E"
+        android:pathData="M13,1.5L24.5,13L13,24.5L1.5,13Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11.6,7h2.8l-0.5,8h-1.8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13,18m-1.6,0a1.6,1.6 0,1 1,3.2 0a1.6,1.6 0,1 1,-3.2 0" />
+</vector>

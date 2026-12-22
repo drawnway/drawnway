@@ -13,10 +13,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.drawnway.R
+import app.drawnway.UiState
 
 /**
  * Says something is on its way to the device. With no [share] the bar only shows work going
@@ -47,4 +50,14 @@ internal fun DownloadNote(
             }
         }
     }
+}
+
+/** What is being fetched for later use: a voice, a map. */
+@Composable
+internal fun Downloads(
+    state: UiState,
+    modifier: Modifier = Modifier,
+) {
+    if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, modifier)
+    state.mapDownload?.let { DownloadNote(stringResource(R.string.map_downloading), it, modifier) }
 }

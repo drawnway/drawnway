@@ -1,0 +1,219 @@
+package app.drawnway
+
+import android.util.Log
+import app.drawnway.core.Core
+import app.drawnway.core.CoreException
+import app.drawnway.core.NearbyPlace
+import app.drawnway.core.Point
+import app.drawnway.core.nearbyStillCovers
+import app.drawnway.core.parkingPlaces
+import app.drawnway.core.parkingQuery
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+
+private const val TAG = "Nearby"
+
+/** How long the answer about a route or a destination is good for. */
+private const val ANSWER_FRESH_MS = 7L * 24 * 60 * 60 * 1000
+
+/** What a list is asked about: a stretch of the loaded route, or the surroundings of a place. */
+internal data class NearbyAsk(
+    val target: NearbyTarget,
+    /** How far along the route the driver is, in meters. */
+    val fromM: Double,
+    val destination: Point?,
+)
+
+/** What the lists need from outside the core. */
+internal class NearbyOutside(
+    /** Sends a query to the map service. Null when it gave nothing. */
+    val ask: suspend (String) -> ByteArray?,
+    /** How much of the route is left to drive, in meters. Null before the first position. */
+    val remaining: () -> Double?,
+)
+
+/** The core, as far as this needs it. */
+internal class NearbyCore(
+    /** What to ask a map service. Null when there is nothing to ask about. */
+    val query: suspend (NearbyAsk) -> String?,
+    /** The places of an answer. Null when it is not one. */
+    val read: suspend (ByteArray, NearbyAsk) -> List<NearbyPlace>?,
+    /** Whether an answer asked from the first distance serves at the second, on a route of the third. */
+    val covers: suspend (Double, Double, Double) -> Boolean,
+)
+
+/** The core of the session. All of it runs on [on], the thread of the core. */
+internal fun nearbyCore(
+    core: () -> Core?,
+    on: CoroutineDispatcher,
+): NearbyCore =
+    NearbyCore(
+        query = { ask ->
+            withContext(on) {
+                if (ask.target == NearbyTarget.Destination) {
+                    ask.destination?.let(::parkingQuery)
+                } else {
+                    core()?.nearbyQuery(ask.target.kind, ask.fromM)
+                }
+            }
+        },
+        read = { answer, ask -> withContext(on) { readPlaces(core(), answer, ask) } },
+        covers = { asked, from, length -> withContext(on) { nearbyStillCovers(asked, from, length) } },
+    )
+
+private fun readPlaces(
+    core: Core?,
+    answer: ByteArray,
+    ask: NearbyAsk,
+): List<NearbyPlace>? =
+    try {
+        if (ask.target == NearbyTarget.Destination) {
+            ask.destination?.let { parkingPlaces(answer.direct(), it) }
+        } else {
+            core?.nearbyPlaces(answer.direct(), ask.target.kind, ask.fromM)
+        }
+    } catch (_: CoreException) {
+        null
+    }
+
+/**
+ * The places beside the route and the car parks at its end. A map service is asked only when
+ * the driver asks, one request at a time, and its answer is kept for a week.
+ */
+internal class Nearby(
+    private val state: MutableStateFlow<UiState>,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+    private val outside: NearbyOutside,
+    private val core: NearbyCore,
+    private val folder: File,
+    private val wallClock: () -> Long,
+) {
+    private var asking: Job? = null
+
+    /** Offers the categories. */
+    fun show() {
+        val route = state.value.route ?: return
+        asking?.cancel()
+        state.update { it.copy(nearby = NearbyState(route, open = true)) }
+    }
+
+    fun close() {
+        asking?.cancel()
+        state.update { it.copy(nearby = NearbyState()) }
+    }
+
+    /** Shows one place of the list on the map, with the list out of the way. */
+    fun focus(place: NearbyPlace) {
+        state.update { it.copy(nearby = it.nearby.copy(open = false, focus = place)) }
+    }
+
+    fun pick(target: NearbyTarget) {
+        val route = state.value.route ?: return
+        val current = state.value.nearby
+        if (asking?.isActive == true && current.route === route && current.target == target) return
+        asking?.cancel()
+        state.update { it.copy(nearby = NearbyState(route, open = true, target = target, asking = true)) }
+        asking =
+            scope.launch {
+                val found = find(route, target)
+                state.update {
+                    val now = it.nearby
+                    if (now.route !== route || now.target != target) return@update it
+                    it.copy(nearby = now.copy(places = found.orEmpty(), asking = false, failed = found == null))
+                }
+            }
+    }
+
+    /** Null when the list could not be had. Nothing is kept then. */
+    private suspend fun find(
+        route: LoadedRoute,
+        target: NearbyTarget,
+    ): List<NearbyPlace>? {
+        val driving = state.value.phase == Phase.Driving
+        val from = outside.remaining()?.takeIf { driving }?.let { (route.lengthMeters - it).coerceAtLeast(0.0) } ?: 0.0
+        val request = NearbyAsk(target, from, route.destination())
+        val kept = fileOf(route, request)
+        return kept?.let { fromDisk(it, route, request) } ?: fromService(kept, request)
+    }
+
+    private suspend fun fromDisk(
+        file: File,
+        route: LoadedRoute,
+        request: NearbyAsk,
+    ): List<NearbyPlace>? {
+        val old = withContext(io) { readKept(file) } ?: return null
+        val serves = request.target == NearbyTarget.Destination || core.covers(old.fromM, request.fromM, route.lengthMeters)
+        return if (serves) core.read(old.answer, request) else null
+    }
+
+    /** An answer that cannot be read is not kept. */
+    private suspend fun fromService(
+        kept: File?,
+        request: NearbyAsk,
+    ): List<NearbyPlace>? {
+        val answer = core.query(request)?.let { outside.ask(it) }
+        val places = answer?.let { core.read(it, request) }
+        if (kept != null && places != null) withContext(io) { write(kept, request.fromM, answer) }
+        return places
+    }
+
+    /** Where an answer is kept. Null for a route that is not in the library. */
+    private fun fileOf(
+        route: LoadedRoute,
+        request: NearbyAsk,
+    ): File? {
+        val name =
+            if (request.target == NearbyTarget.Destination) {
+                request.destination?.let { String.format(Locale.ROOT, "%.5f,%.5f", it.lat, it.lng) }
+            } else {
+                route.id?.let { if (route.reversed) "$it-back" else it }
+            }
+        return name?.let { File(folder, "$it.${request.target.name}") }
+    }
+
+    /** An answer on disk: a first line with where it was asked from, then the answer itself. */
+    private class Kept(
+        val fromM: Double,
+        val answer: ByteArray,
+    )
+
+    private fun readKept(file: File): Kept? =
+        try {
+            val fresh = file.isFile && wallClock() - file.lastModified() < ANSWER_FRESH_MS
+            if (fresh) keptOf(file.readBytes()) else null
+        } catch (e: IOException) {
+            Log.w(TAG, "A kept list cannot be read", e)
+            null
+        }
+
+    private fun keptOf(bytes: ByteArray): Kept? {
+        val end = bytes.indexOf('\n'.code.toByte())
+        val from = if (end > 0) bytes.decodeToString(0, end).toDoubleOrNull() else null
+        return from?.let { Kept(it, bytes.copyOfRange(end + 1, bytes.size)) }
+    }
+
+    private fun write(
+        file: File,
+        fromM: Double,
+        answer: ByteArray,
+    ) {
+        try {
+            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the lists")
+            val now = wallClock()
+            folder.listFiles()?.filter { now - it.lastModified() >= ANSWER_FRESH_MS }?.forEach { it.delete() }
+            file.writeBytes("$fromM\n".encodeToByteArray() + answer)
+            file.setLastModified(now)
+        } catch (e: IOException) {
+            Log.w(TAG, "A list cannot be kept", e)
+        }
+    }
+}

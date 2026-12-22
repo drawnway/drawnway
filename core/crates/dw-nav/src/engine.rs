@@ -29,6 +29,9 @@ const COURSE_STEP_M: f64 = 10.0;
 const AWAY_SHARE: f64 = 0.25;
 const AWAY_MIN_M: f64 = 200.0;
 
+/// How far past a stop a vehicle is still told it reached it: positions come a second apart.
+const STOP_PAST_M: f64 = 150.0;
+
 /// How far ahead of a position the vehicle is placed, at most: the time a map takes to glide
 /// to it at one position a second, and a distance no road vehicle passes in that time.
 const AHEAD_MAX_S: f64 = 1.0;
@@ -459,6 +462,9 @@ impl NavEngine {
             next_maneuver,
             confidence: Confidence::High,
         });
+        if on_route {
+            self.reach_stops(trip, along, events);
+        }
         if on_route && self.has_arrived(trip, along) {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
@@ -602,6 +608,20 @@ impl NavEngine {
             next += 1;
         }
         next
+    }
+
+    /// Reports each stop once, as the vehicle comes to it. One found well behind, as when
+    /// the route is joined beyond it, is passed over in silence.
+    fn reach_stops(&self, trip: &mut Trip, along: f64, events: &mut Vec<NavEvent>) {
+        while let Some(&at) = trip.stops.get(trip.next_stop) {
+            if along < at - self.config.arrival_m {
+                break;
+            }
+            trip.next_stop += 1;
+            if along <= at + STOP_PAST_M {
+                events.push(NavEvent::StopReached);
+            }
+        }
     }
 
     /// At the end of the line, having driven enough of it that a route which ends where it

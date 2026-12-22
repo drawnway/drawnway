@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:fillColor="#1B7F3B"
+        android:pathData="M15,1a14,14 0,1 0,0.01 0z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2" />
+    <!-- A bolt. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17,6l-8,11h5l-1,7l8,-11h-5z" />
+</vector>

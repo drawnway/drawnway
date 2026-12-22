@@ -88,13 +88,14 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-84 clips in metric, 89 in imperial, 132 with both.
+88 clips in metric, 93 in imperial, 136 with both.
 
 #### Sentences
 
 | Clip | Say |
 |---|---|
 | `status-arrived` | You have arrived at your destination |
+| `status-arrived-stop` | You have arrived at your stop |
 | `status-off-route` | You have left the route |
 | `status-back-on-route` | You are back on the route |
 | `status-wrong-way` | You are driving the route in the wrong direction |
@@ -102,6 +103,9 @@ may hold different words in different languages, as word order differs.
 | `status-moving-away` | You are moving away from the place |
 | `status-take-break` | You have been driving for a long time. Consider taking a break |
 | `status-danger-zone` | Speed check zone ahead |
+| `status-red-light` | Red light camera ahead |
+| `status-average-zone` | Average speed zone |
+| `status-average-zone-end` | End of the average speed zone |
 | `action-continue` | Continue straight |
 | `action-u-turn` | Make a U-turn |
 | `action-sharp-left` | Turn sharp left |
@@ -239,13 +243,14 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-84 clips in metric, 89 in imperial, 132 with both.
+88 clips in metric, 93 in imperial, 136 with both.
 
 #### Sentences
 
 | Clip | Say |
 |---|---|
 | `status-arrived` | Você chegou ao seu destino |
+| `status-arrived-stop` | Você chegou à sua parada |
 | `status-off-route` | Você saiu da rota |
 | `status-back-on-route` | Você voltou para a rota |
 | `status-wrong-way` | Você está percorrendo a rota no sentido contrário |
@@ -253,6 +258,9 @@ may hold different words in different languages, as word order differs.
 | `status-moving-away` | Você está se afastando do lugar |
 | `status-take-break` | Você está dirigindo há bastante tempo. Considere fazer uma pausa |
 | `status-danger-zone` | Zona de fiscalização de velocidade à frente |
+| `status-red-light` | Câmera de avanço de sinal à frente |
+| `status-average-zone` | Trecho de velocidade média |
+| `status-average-zone-end` | Fim do trecho de velocidade média |
 | `action-continue` | Siga em frente |
 | `action-u-turn` | Faça o retorno |
 | `action-sharp-left` | Vire acentuadamente à esquerda |
@@ -390,13 +398,14 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-84 clips in metric, 89 in imperial, 132 with both.
+88 clips in metric, 93 in imperial, 136 with both.
 
 #### Sentences
 
 | Clip | Say |
 |---|---|
 | `status-arrived` | Ha llegado a su destino |
+| `status-arrived-stop` | Ha llegado a su parada |
 | `status-off-route` | Ha salido de la ruta |
 | `status-back-on-route` | Ha vuelto a la ruta |
 | `status-wrong-way` | Está recorriendo la ruta en sentido contrario |
@@ -404,6 +413,9 @@ may hold different words in different languages, as word order differs.
 | `status-moving-away` | Se está alejando del lugar |
 | `status-take-break` | Lleva mucho tiempo conduciendo. Considere hacer una pausa |
 | `status-danger-zone` | Zona de control de velocidad más adelante |
+| `status-red-light` | Cámara de semáforo en rojo más adelante |
+| `status-average-zone` | Tramo de velocidad media |
+| `status-average-zone-end` | Fin del tramo de velocidad media |
 | `action-continue` | Continúe recto |
 | `action-u-turn` | Haga un cambio de sentido |
 | `action-sharp-left` | Gire cerradamente a la izquierda |
@@ -541,13 +553,14 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-81 clips in metric, 86 in imperial, 129 with both.
+85 clips in metric, 90 in imperial, 133 with both.
 
 #### Sentences
 
 | Clip | Say |
 |---|---|
 | `status-arrived` | 您已到达目的地 |
+| `status-arrived-stop` | 您已到达途经点 |
 | `status-off-route` | 您已偏离路线 |
 | `status-back-on-route` | 您已回到路线 |
 | `status-wrong-way` | 您正在逆向行驶 |
@@ -555,6 +568,9 @@ may hold different words in different languages, as word order differs.
 | `status-moving-away` | 您正在远离目的地 |
 | `status-take-break` | 您已连续驾驶较长时间，建议休息一下 |
 | `status-danger-zone` | 前方为测速路段 |
+| `status-red-light` | 前方有闯红灯摄像头 |
+| `status-average-zone` | 进入区间测速路段 |
+| `status-average-zone-end` | 区间测速路段结束 |
 | `action-continue` | 继续直行 |
 | `action-u-turn` | 掉头 |
 | `action-sharp-left` | 向左急转 |

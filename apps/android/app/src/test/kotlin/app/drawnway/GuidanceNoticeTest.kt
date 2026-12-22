@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.CameraAhead
+import app.drawnway.core.CameraKind
 import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
 import app.drawnway.core.NextTurn
@@ -33,6 +34,7 @@ class GuidanceNoticeTest {
         turnTowardDeg = turnTowardDeg,
         speeding = false,
         camera = null,
+        zone = null,
         ahead = null,
         offRoute = offRoute,
         offRouteByM = null,
@@ -76,10 +78,12 @@ class GuidanceNoticeTest {
 
     @Test
     fun aCameraAheadIsNamedWithItsDistanceWhereTheLawAllows() {
-        val near = fix(40.0).copy(camera = CameraAhead(distanceM = 301.0, limitKph = null))
+        val near = fix(40.0).copy(camera = CameraAhead(CameraKind.SPEED, distanceM = 301.0, limitKph = null))
         assertEquals(CameraNotice(shown(300.0)), notice(driving, near)?.camera)
-        val zone = fix(40.0).copy(camera = CameraAhead(distanceM = null, limitKph = null))
+        val zone = fix(40.0).copy(camera = CameraAhead(CameraKind.SPEED, distanceM = null, limitKph = null))
         assertEquals(CameraNotice(null), notice(driving, zone)?.camera)
+        val redLight = fix(40.0).copy(camera = CameraAhead(CameraKind.RED_LIGHT, distanceM = 301.0, limitKph = null))
+        assertEquals(CameraNotice(shown(300.0), redLight = true), notice(driving, redLight)?.camera)
     }
 
     @Test

@@ -30,6 +30,8 @@ private val FLOWS =
         R.string.privacy_files,
         R.string.privacy_tracker,
         R.string.privacy_plate,
+        R.string.privacy_nearby,
+        R.string.privacy_route_check,
     )
 
 /** Says what happens to the driver's data, and clears the trips kept on the device. */

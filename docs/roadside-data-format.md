@@ -1,0 +1,67 @@
+# Roadside data files
+
+Version 2, 2026-12-22.
+
+One file per Web Mercator tile at zoom 7. UTF-8 text, one point per line:
+
+```text
+kind,lat,lon,limit,country[,zone]
+```
+
+| Field | Rule |
+|---|---|
+| `kind` | One letter, see below. The app skips a line of a kind it does not know |
+| `lat`, `lon` | Decimal degrees, WGS 84 |
+| `limit` | km/h as a number, or with `mph`. Empty when unknown. 1 to 200 km/h |
+| `country` | Two letter ISO 3166-1 code |
+| `zone` | Only for `a` and `z`. 1 to 32 of `A-Z a-z 0-9 - _` |
+
+| Kind | Meaning | Since |
+|---|---|---|
+| `c` | Speed camera | 1 |
+| `s` | Traffic signal | 1 |
+| `r` | Red light camera | 2 |
+| `a` | Start of an average speed zone. `limit` is the average allowed | 2 |
+| `z` | End of an average speed zone | 2 |
+
+Version 2 only adds kinds. Apps that read version 1 skip the new lines.
+
+## Zones
+
+The start and the end of a zone carry the same `zone` value, in any tile. Write the OSM
+relation id. A zone enforced in both directions is two relations, so two ids. For a two way
+relation that is mapped once, write a second pair with start and end swapped and another id.
+The app pairs a start with an end that lies after it on the route, within 50 km. A start with
+no end on the route stops after 20 km. A line of kind `a` or `z` with no valid `zone` is skipped.
+
+## OSM filters
+
+The relations are described on
+[Relation:enforcement](https://wiki.openstreetmap.org/wiki/Relation:enforcement).
+
+```sh
+osmium tags-filter planet.osm.pbf \
+  n/highway=speed_camera n/highway=traffic_signals \
+  r/enforcement=traffic_signals r/enforcement=average_speed \
+  -o roadside.osm.pbf
+```
+
+`osmium tags-filter` also keeps the members of the relations it keeps.
+
+| Kind | Source |
+|---|---|
+| `r` | The `device` node of a relation with `type=enforcement` and `enforcement=traffic_signals`. Also a `highway=speed_camera` node tagged `enforcement=traffic_signals`, `camera:type=red_light` or `speed_camera=red_light` |
+| `c` | Any other `highway=speed_camera` node. A red light camera with its own `maxspeed` is written twice, as `c` and as `r` |
+| `a` | The `from` node of a relation with `enforcement=average_speed`. `limit` is the `maxspeed` of the relation |
+| `z` | The `to` node of the same relation |
+
+The wiki documents red light cameras through the relation. The three node tags are accepted
+because some mappers use them.
+
+A relation with no `from` or no `to` node is left out. The app does not read `section` or
+`device` members of an average speed relation.
+
+## Without the files
+
+When a file is missing the app asks an Overpass service about the route. That answer covers
+speed cameras, traffic signals and red light cameras. It has no average speed zones.

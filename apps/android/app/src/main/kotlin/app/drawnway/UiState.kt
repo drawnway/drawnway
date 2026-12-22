@@ -103,6 +103,8 @@ data class LoadedRoute(
     val reversed: Boolean = false,
     /** The named places stored in the file next to the line. */
     val places: List<Point> = emptyList(),
+    /** The stops on the way, in the order they are driven. */
+    val stops: List<PlacePin> = emptyList(),
     /** Its entry in the library. Null for a route that could not be kept. */
     val id: String? = null,
     /**
@@ -110,6 +112,8 @@ data class LoadedRoute(
      * then shows how far the place is and in which direction.
      */
     val toPlace: Point? = null,
+    /** A calculated road route, so its end is a destination. */
+    val calculated: Boolean = false,
 )
 
 /** Whether this device has small windows over other apps at all. Some with little memory do not. */
@@ -192,6 +196,8 @@ data class UiState(
     val note: Note? = null,
     /** A place with no address, shown on the map while no route is open. */
     val place: PlacePin? = null,
+    /** The places beside the route, while the driver looks for one. */
+    val nearby: NearbyState = NearbyState(),
     /** The places saved, newest first. */
     val places: List<PlacePin> = emptyList(),
     /** The saved places the driver goes to most, each by the id of its place. */
@@ -208,6 +214,10 @@ data class UiState(
     val recent: List<PlacePin> = emptyList(),
     /** Where the plate may not drive on the open route. */
     val plateNotice: PlateNotice? = null,
+    /** The road route being put together or driven, with its stops. */
+    val plan: RoadPlan = RoadPlan(),
+    /** What a check of the open route against the map found. */
+    val routeCheck: RouteCheckState = RouteCheckState(),
 ) {
     /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */
     internal fun keepingDriven(): UiState =
@@ -241,14 +251,25 @@ internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
 
 /** The state while a file is read, or null when a load or a trip is already under way. */
 internal fun UiState.loading(): UiState? =
-    if (phase == Phase.Loading || phase == Phase.Driving) null else copy(phase = Phase.Loading, problem = null, note = null)
+    if (phase == Phase.Loading ||
+        phase == Phase.Driving
+    ) {
+        null
+    } else {
+        copy(phase = Phase.Loading, problem = null, note = null, plan = RoadPlan())
+    }
 
 /** The route under the name its library entry has, when it has one. */
 internal fun LoadedRoute.named(entry: SavedRoute?): LoadedRoute = if (entry?.name == null) this else copy(name = entry.name)
 
 /** The state after the route was put away. A route being read or driven stays where it is. */
 internal fun UiState.withoutRoute(): UiState =
-    if (phase == Phase.Ready || phase == Phase.Arrived) copy(phase = Phase.Idle, route = null, problem = null) else this
+    if (phase == Phase.Ready || phase == Phase.Arrived) {
+        // What stands beside a route goes with it, or the next map shows the cameras of this one.
+        copy(phase = Phase.Idle, route = null, problem = null, plan = RoadPlan(), roadMarks = null)
+    } else {
+        this
+    }
 
 private fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle else Phase.Ready
 

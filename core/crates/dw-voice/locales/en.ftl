@@ -44,6 +44,7 @@ action-roundabout = { $exit ->
 action-arrive = you will arrive at your destination
 
 status-arrived = you have arrived at your destination
+status-arrived-stop = you have arrived at your stop
 status-off-route = you have left the route
 status-back-on-route = you are back on the route
 status-wrong-way = you are driving the route in the wrong direction
@@ -56,3 +57,7 @@ place-behind = the place is { $distance } behind you
 place-left = the place is { $distance } away, to your left
 camera-ahead = speed camera in { $distance }
 status-danger-zone = speed check zone ahead
+status-red-light = red light camera ahead
+status-average-zone = average speed zone
+status-average-zone-end = end of the average speed zone
+average-zone-limit = average speed zone, limit { $limit }

@@ -1,6 +1,5 @@
 package app.drawnway.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,20 +18,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +82,11 @@ internal class WelcomeState(
 @Composable
 internal fun rememberWelcome(): WelcomeState {
     val context = LocalContext.current.applicationContext
-    return remember(context) { WelcomeState(PreferenceStore(context), System::currentTimeMillis) }
+    return remember(context) {
+        val store = PreferenceStore(context)
+        store.settleTour(usedBefore(context.filesDir))
+        WelcomeState(store, System::currentTimeMillis)
+    }
 }
 
 /**
@@ -101,19 +99,31 @@ internal fun Welcome(
     welcome: WelcomeState,
     language: AppLanguage?,
     onLanguage: (AppLanguage?) -> Unit,
+    onOpenRoute: () -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize()) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier =
-                Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-        ) {
-            when (step) {
-                WelcomeStep.Terms -> Terms(language, onLanguage, welcome::accept)
-                WelcomeStep.Tour -> Tour(welcome::endTour)
+        when (step) {
+            WelcomeStep.Terms -> {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier =
+                        Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp),
+                ) {
+                    Terms(language, onLanguage, welcome::accept)
+                }
+            }
+
+            WelcomeStep.Tour -> {
+                Guide(
+                    onDone = welcome::endTour,
+                    onOpenRoute = {
+                        welcome.endTour()
+                        onOpenRoute()
+                    },
+                )
             }
         }
     }
@@ -139,29 +149,6 @@ private fun Terms(
 }
 
 private val TERMS = listOf(R.string.terms_attention, R.string.terms_signs, R.string.terms_warranty, R.string.terms_privacy)
-
-private val TOUR =
-    listOf(
-        R.string.tour_route_title to R.string.tour_route_text,
-        R.string.tour_drive_title to R.string.tour_drive_text,
-    )
-
-@Composable
-private fun Tour(onDone: () -> Unit) {
-    var page by rememberSaveable { mutableIntStateOf(0) }
-    val last = page >= TOUR.lastIndex
-    BackHandler(onBack = onDone)
-    val (title, text) = TOUR[page.coerceIn(0, TOUR.lastIndex)]
-    // The page changes in place, so a screen reader is told what it now says.
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        Title(stringResource(title))
-        Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
-    }
-    BigButton(stringResource(if (last) R.string.tour_done else R.string.tour_next)) { if (last) onDone() else page += 1 }
-    if (!last) {
-        TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tour_skip)) }
-    }
-}
 
 @Composable
 private fun Title(text: String) {

@@ -404,6 +404,7 @@ private fun Places(
     OtherRoutes(style, target.others)
     NearbyLayer(style, LocalNearbyPlaces.current)
     StopNumbersLayer(style, LocalStops.current)
+    AvoidedMarksLayer(style, LocalAvoided.current)
     val places = marked.places
     LaunchedEffect(style, places) {
         val loaded = style ?: return@LaunchedEffect

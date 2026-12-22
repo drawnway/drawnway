@@ -164,6 +164,7 @@ security issues privately, as described in [SECURITY.md](SECURITY.md).
 | Source code in this repository | [Apache-2.0](LICENSE) |
 | Logo and artwork in `docs/assets` | Apache-2.0, see the note below |
 | Map data | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL |
+| Default speed limits table (`core/crates/dw-route/data/default-limits.csv`) | Values from the OpenStreetMap wiki, [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), see [the note](docs/default-speed-limits.md) |
 | Driving map styles | [Apache License 2.0](LICENSE) |
 | Map tiles | [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org) |
 

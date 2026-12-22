@@ -46,7 +46,7 @@ pub use provider::{
     Camera, FoundPlace, RoadPoints, RoadTile, found_places, road_points, road_points_in_tiles,
     road_points_query, road_tiles,
 };
-pub use request::{RouteOptions, RouteStyle, road_route_request};
+pub use request::{MAX_AVOIDED, RouteOptions, RouteStyle, VehicleSize, road_route_request};
 pub use restrictions::{
     OutOfDateZone, RestrictionHit, RestrictionRules, RestrictionsError, RouteRestrictions,
     expected_duration_ms, plate_last_digit,

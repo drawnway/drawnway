@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import app.drawnway.Phase
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
@@ -32,8 +34,11 @@ internal const val PLACE_MOVE_MS = 600
 /** A place the map goes to, and what a long press on the map does. */
 data class PlaceTarget(
     val focus: Point? = null,
-    /** Null while a long press should do nothing, as during a trip. */
-    val onLongPress: ((Point) -> Unit)? = null,
+    /**
+     * Takes the place pressed and how many meters a finger covers on the map as it is zoomed.
+     * Null while a long press should do nothing, as during a trip.
+     */
+    val onLongPress: ((Point, Double) -> Unit)? = null,
     /** The place a trip heads straight for. A line is drawn from the vehicle to it. */
     val toward: Point? = null,
     /** The routes offered and not selected. */
@@ -42,6 +47,8 @@ data class PlaceTarget(
     val problems: List<RouteProblem> = emptyList(),
 )
 
+/** Half the width of a fingertip on the glass. */
+private val FINGER = 24.dp
 private const val TO_PLACE_SOURCE = "dw-to-place"
 internal const val TO_PLACE_LAYER = "dw-to-place-line"
 private const val TO_PLACE_WIDTH = 4f
@@ -115,10 +122,12 @@ internal fun PlaceOnMap(
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.lat, focus.lng), zoom), PLACE_MOVE_MS)
     }
     val onLongPress = target.onLongPress
+    val fingerPx = with(LocalDensity.current) { FINGER.toPx() }
     DisposableEffect(map, onLongPress) {
         val listener =
             MapLibreMap.OnMapLongClickListener { at ->
-                onLongPress?.invoke(Point(at.latitude, at.longitude))
+                val fingerM = map?.projection?.getMetersPerPixelAtLatitude(at.latitude)?.times(fingerPx) ?: 0.0
+                onLongPress?.invoke(Point(at.latitude, at.longitude), fingerM)
                 onLongPress != null
             }
         map?.addOnMapLongClickListener(listener)
@@ -146,7 +155,7 @@ internal fun placeTarget(
             picked ?: state.place?.point ?: toward.takeUnless { driving } ?: state.tracker.car
                 ?.point
                 ?.takeIf { state.phase == Phase.Idle },
-        onLongPress = pin.takeIf { state.phase == Phase.Idle },
+        onLongPress = pin.takeIf { state.phase == Phase.Idle }?.let { place -> { at, _ -> place(at) } },
         toward = toward.takeIf { driving },
         others = state.plan.otherLines(),
     )

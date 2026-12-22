@@ -52,6 +52,7 @@ import app.drawnway.Phase
 import app.drawnway.Problem
 import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.avoidedOnMap
 import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
 import app.drawnway.hint
@@ -94,7 +95,7 @@ fun DriveScreen(
     val lists = remember(state.trips, state.maps, hasRoute, state.tracker) { MenuLists(state.trips, state.maps, hasRoute, state.tracker) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places)
-    CompositionLocalProvider(*shown, LocalStops provides state.stopsOnMap()) {
+    CompositionLocalProvider(*shown, LocalStops provides state.stopsOnMap(), LocalAvoided provides state.avoidedOnMap()) {
         ModalNavigationDrawer(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
@@ -149,7 +150,7 @@ private fun Content(
                     line = state.shownLine(),
                     along = state.route?.along.orEmpty(),
                     places = state.pointsOnMap(),
-                    place = placeTarget(state, panel.places.pin),
+                    place = rememberAvoidingTarget(state, panel.places),
                     marks = state.roadMarks,
                     junction = junction.takeIf { showJunction },
                     drive = drive,

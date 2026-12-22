@@ -400,6 +400,15 @@
     <string name="plate_label">车牌号</string>
     <string name="plate_warnings">车牌限行提醒</string>
     <string name="plate_forget">忘记车牌</string>
+    <string name="large_vehicle">大型车辆</string>
+    <string name="large_vehicle_on">按大型车辆规划路线</string>
+    <string name="large_vehicle_height">高度（%1$s）</string>
+    <string name="large_vehicle_width">宽度（%1$s）</string>
+    <string name="large_vehicle_length">长度（%1$s）</string>
+    <string name="large_vehicle_weight">重量（%1$s）</string>
+    <string name="large_vehicle_range">%1$s 至 %2$s %3$s</string>
+    <string name="large_vehicle_missing">四项全部填写后才会生效。</string>
+    <string name="large_vehicle_note">计算的路线会避开 OpenStreetMap 已知的限制，数据可能不完整：请遵守道路标志。这四个数值会发送给路线服务。</string>
     <string name="plate_blocked">%2$s 前，您的车牌不能在%1$s行驶</string>
     <string name="plate_blocked_about">%2$s 前，您的车牌不能在%1$s大致范围内行驶</string>
     <string name="plate_rules_old">限行规则可能已过期</string>
@@ -484,6 +493,10 @@
     <string name="stop_move_up">上移 %1$s</string>
     <string name="stop_move_down">下移 %1$s</string>
     <string name="stop_remove">移除 %1$s</string>
+    <string name="avoid_road_title">避开这条路？</string>
+    <string name="avoid_road_confirm">避开这条路</string>
+    <string name="avoid_road_row">避开的道路 %1$d</string>
+    <string name="avoid_road_remove">移除避开的道路 %1$d</string>
     <string name="route_check">检查这条路线</string>
     <string name="route_checking">正在检查路线…</string>
     <string name="route_fixing">正在查找道路…</string>

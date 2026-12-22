@@ -106,7 +106,7 @@ internal val PREFERENCE_KEYS =
         KEY_AVOID_TOLLS,
         KEY_PLATE,
         KEY_PLATE_WARNINGS,
-    )
+    ) + LargeVehicle.KEYS
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
 internal val SPEED_ALERT_RANGE = 20..200
@@ -159,6 +159,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_AVOID_TOLLS, avoidTolls.toString())
         plate?.let { put(KEY_PLATE, it) }
         put(KEY_PLATE_WARNINGS, plateWarnings.toString())
+        putAll(largeVehicle.toValues())
     }
 
 /**
@@ -216,6 +217,7 @@ internal fun preferencesOf(
         avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
         plate = values.plate(kept.plate),
         plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
+        largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
     )
 }
 

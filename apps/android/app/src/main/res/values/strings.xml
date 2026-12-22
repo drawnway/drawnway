@@ -413,6 +413,15 @@
     <string name="plate_label">Licence plate</string>
     <string name="plate_warnings">Warn of plate restrictions</string>
     <string name="plate_forget">Forget plate</string>
+    <string name="large_vehicle">Large vehicle</string>
+    <string name="large_vehicle_on">Route for a large vehicle</string>
+    <string name="large_vehicle_height">Height (%1$s)</string>
+    <string name="large_vehicle_width">Width (%1$s)</string>
+    <string name="large_vehicle_length">Length (%1$s)</string>
+    <string name="large_vehicle_weight">Weight (%1$s)</string>
+    <string name="large_vehicle_range">From %1$s to %2$s %3$s</string>
+    <string name="large_vehicle_missing">Not in use until all four are filled in.</string>
+    <string name="large_vehicle_note">Calculated routes avoid the limits known to OpenStreetMap, which may be incomplete: follow the road signs. These four values are sent to the route service.</string>
     <string name="plate_blocked">Your plate cannot drive in %1$s until %2$s</string>
     <string name="plate_blocked_about">Your plate cannot drive in about the area of %1$s until %2$s</string>
     <string name="plate_rules_old">Restriction rules may be out of date</string>
@@ -499,6 +508,10 @@
     <string name="stop_move_up">Move %1$s up</string>
     <string name="stop_move_down">Move %1$s down</string>
     <string name="stop_remove">Remove %1$s</string>
+    <string name="avoid_road_title">Avoid this road?</string>
+    <string name="avoid_road_confirm">Avoid this road</string>
+    <string name="avoid_road_row">Avoided road %1$d</string>
+    <string name="avoid_road_remove">Remove avoided road %1$d</string>
     <string name="route_check">Check this route</string>
     <string name="route_checking">Checking the route…</string>
     <string name="route_fixing">Finding a way…</string>

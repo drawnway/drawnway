@@ -30,6 +30,10 @@ class RoadActions(
     val removeStop: (Int) -> Unit = {},
     /** Asks the route service for the order of the stops that makes the shortest trip. */
     val bestOrder: () -> Unit = {},
+    /** Asks for the way again, off the road at this spot. */
+    val avoid: (Point) -> Unit = {},
+    /** Lets the route through the avoided spot at an index again. */
+    val allow: (Int) -> Unit = {},
 )
 
 /** What the route service came back with. */
@@ -77,6 +81,8 @@ internal class RoadTrips(
             moveStop = { index, by -> movedStop(stopsNow(), index, by)?.let(::replan) },
             removeStop = { index -> withoutStop(stopsNow(), index)?.let(::replan) },
             bestOrder = { stopsNow().takeIf { it.size >= STOPS_TO_ORDER }?.let { replan(it, best = true) } },
+            avoid = { spot -> reroute { withAvoided(it, spot) } },
+            allow = { index -> reroute { withoutAvoided(it, index) } },
         )
 
     /** Asks for the road routes from where the driver is to [place]. */
@@ -102,6 +108,13 @@ internal class RoadTrips(
             .planNow()
             ?.stops
             .orEmpty()
+    }
+
+    /** Plans again with the avoided spots changed, unless [change] has nothing to change. */
+    private val reroute: ((List<Point>) -> List<Point>?) -> Unit = { change ->
+        val plan = state.value.planNow()
+        val avoided = plan?.let { change(it.avoided) }
+        if (plan != null && avoided != null) ask(plan.copy(avoided = avoided), found = ::take)
     }
 
     private fun replan(
@@ -179,7 +192,7 @@ internal class RoadTrips(
     ): Answer {
         val destination = plan.destination ?: return Answer.Failed(Problem.NoRoad)
         val from = here() ?: return Answer.Failed(Problem.NoLocation)
-        val request = requestFor(from, plan.stops, destination.point) ?: return Answer.Failed(Problem.NoRoad)
+        val request = requestFor(from, plan, destination.point) ?: return Answer.Failed(Problem.NoRoad)
         val answer = service.route(request, bestOrder = best)
         val bytes = answer.bytes
         return if (bytes == null) {
@@ -213,11 +226,11 @@ internal class RoadTrips(
     /** What to ask the route service, with the driver's choices. Null for a point off the Earth. */
     private fun requestFor(
         from: Point,
-        stops: List<PlacePin>,
+        plan: RoadPlan,
         to: Point,
     ): String? =
         try {
-            roadRouteRequest(from, stops.map { it.point }, to, state.value.preferences.routeOptions)
+            roadRouteRequest(from, plan.stops.map { it.point }, to, state.value.preferences.routeOptions, plan.avoided)
         } catch (_: CoreException) {
             null
         }

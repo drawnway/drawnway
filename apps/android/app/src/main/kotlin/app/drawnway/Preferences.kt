@@ -248,9 +248,11 @@ data class Preferences(
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */
     val plateWarnings: Boolean = true,
+    /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
+    val largeVehicle: LargeVehicle = LargeVehicle(),
 ) {
     /** What the core is told when a road route is asked for. */
-    val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls)
+    val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, vehicle = largeVehicle.size)
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */
     val watchedPlate: String? get() = plate.takeIf { plateWarnings }

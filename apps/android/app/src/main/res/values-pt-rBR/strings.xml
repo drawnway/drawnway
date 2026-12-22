@@ -414,6 +414,15 @@
     <string name="plate_label">Placa</string>
     <string name="plate_warnings">Avisar sobre restrição de placa (rodízio)</string>
     <string name="plate_forget">Esquecer placa</string>
+    <string name="large_vehicle">Veículo grande</string>
+    <string name="large_vehicle_on">Rota para veículo grande</string>
+    <string name="large_vehicle_height">Altura (%1$s)</string>
+    <string name="large_vehicle_width">Largura (%1$s)</string>
+    <string name="large_vehicle_length">Comprimento (%1$s)</string>
+    <string name="large_vehicle_weight">Peso (%1$s)</string>
+    <string name="large_vehicle_range">De %1$s a %2$s %3$s</string>
+    <string name="large_vehicle_missing">Sem efeito até os quatro campos serem preenchidos.</string>
+    <string name="large_vehicle_note">As rotas calculadas evitam os limites que o OpenStreetMap conhece, e eles podem estar incompletos: siga a sinalização. Estes quatro valores são enviados ao serviço de rotas.</string>
     <string name="plate_blocked">Sua placa não pode circular em %1$s até %2$s</string>
     <string name="plate_blocked_about">Sua placa não pode circular na área aproximada de %1$s até %2$s</string>
     <string name="plate_rules_old">As regras de restrição podem estar desatualizadas</string>
@@ -500,6 +509,10 @@
     <string name="stop_move_up">Mover %1$s para cima</string>
     <string name="stop_move_down">Mover %1$s para baixo</string>
     <string name="stop_remove">Remover %1$s</string>
+    <string name="avoid_road_title">Evitar esta via?</string>
+    <string name="avoid_road_confirm">Evitar esta via</string>
+    <string name="avoid_road_row">Via evitada %1$d</string>
+    <string name="avoid_road_remove">Remover via evitada %1$d</string>
     <string name="route_check">Verificar esta rota</string>
     <string name="route_checking">Verificando a rota…</string>
     <string name="route_fixing">Procurando um caminho…</string>

@@ -225,12 +225,24 @@ pub enum RouteStyle {
     FewerTurns,
 }
 
+/// The size of a large vehicle, in metres and metric tons.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct VehicleSize {
+    pub height_m: f64,
+    pub width_m: f64,
+    pub length_m: f64,
+    pub weight_t: f64,
+}
+
 /// The choices of the driver for a road route.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct RouteOptions {
     pub style: RouteStyle,
     pub avoid_highways: bool,
     pub avoid_tolls: bool,
+    /// Set for a large vehicle. A size out of range is left out, as if there were none.
+    #[uniffi(default = None)]
+    pub vehicle: Option<VehicleSize>,
 }
 
 impl From<RouteOptions> for dw_route::RouteOptions {
@@ -245,12 +257,21 @@ impl From<RouteOptions> for dw_route::RouteOptions {
             style,
             avoid_highways: options.avoid_highways,
             avoid_tolls: options.avoid_tolls,
+            vehicle: options.vehicle.and_then(|size| {
+                dw_route::VehicleSize::new(
+                    size.height_m,
+                    size.width_m,
+                    size.length_m,
+                    size.weight_t,
+                )
+            }),
         }
     }
 }
 
 /// The body to send the route service for a road route between two points, through `stops`
-/// in order. With no stops the answer can offer other routes too.
+/// in order, staying off the road nearest each of the `avoided` points. With no stops the
+/// answer can offer other routes too.
 ///
 /// # Errors
 /// [`CoreError::BadPlace`] when a point is not on Earth.
@@ -260,6 +281,7 @@ pub fn road_route_request(
     stops: Vec<Point>,
     to: Point,
     options: RouteOptions,
+    avoided: Vec<Point>,
 ) -> Result<String, CoreError> {
     let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
     if stops.len() > MAX_STOPS {
@@ -269,11 +291,16 @@ pub fn road_route_request(
         .into_iter()
         .map(place)
         .collect::<Result<Vec<_>, _>>()?;
+    let away = avoided
+        .into_iter()
+        .map(place)
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(dw_route::road_route_request(
         place(from)?,
         &through,
         place(to)?,
         options.into(),
+        &away,
     ))
 }
 
@@ -1248,21 +1275,26 @@ mod tests {
             style: RouteStyle::Shortest,
             avoid_highways: false,
             avoid_tolls: false,
+            vehicle: None,
         };
 
-        let body = road_route_request(here, Vec::new(), here, options).unwrap();
+        let body = road_route_request(here, Vec::new(), here, options, Vec::new()).unwrap();
 
         assert!(body.contains(r#""costing_options":{"auto":{"shortest":true}}"#));
         assert!(matches!(
-            road_route_request(here, vec![off], here, options),
+            road_route_request(here, vec![off], here, options, Vec::new()),
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
-            road_route_request(here, vec![here; MAX_STOPS + 1], here, options),
+            road_route_request(here, vec![here; MAX_STOPS + 1], here, options, Vec::new()),
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
-            road_route_request(here, Vec::new(), off, options),
+            road_route_request(here, Vec::new(), off, options, Vec::new()),
+            Err(CoreError::BadPlace)
+        ));
+        assert!(matches!(
+            road_route_request(here, Vec::new(), here, options, vec![off]),
             Err(CoreError::BadPlace)
         ));
     }

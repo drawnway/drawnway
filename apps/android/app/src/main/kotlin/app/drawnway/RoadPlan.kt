@@ -23,6 +23,8 @@ data class RoadPlan(
      * place there, so changing the stops five times does not leave five routes behind.
      */
     val draft: String? = null,
+    /** Spots whose road the route stays off. They last as long as the plan. */
+    val avoided: List<Point> = emptyList(),
 ) {
     internal val chosen: RoadChoice? get() = choices.getOrNull(selected)
 

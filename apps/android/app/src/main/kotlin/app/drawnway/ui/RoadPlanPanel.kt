@@ -40,6 +40,7 @@ import app.drawnway.RoadActions
 import app.drawnway.RoadPlan
 import app.drawnway.STOPS_TO_ORDER
 import app.drawnway.UiState
+import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
 import app.drawnway.placeText
 import app.drawnway.planNow
@@ -70,6 +71,7 @@ internal fun RoadPreview(
             Text(stringResource(R.string.cancel))
         }
     }
+    AvoidedRows(state.plan.avoided, state.findingRoad, actions)
 }
 
 @Composable
@@ -147,6 +149,7 @@ internal fun StopList(
     // Bounded, so that eight stops leave the start button in view.
     Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
         plan.stops.forEachIndexed { index, stop -> StopRow(stop, index, plan.stops.lastIndex, busy, actions) }
+        AvoidedRows(plan.avoided, busy, actions)
         if (plan.stops.size >= STOPS_TO_ORDER) {
             TextButton(onClick = actions.bestOrder, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
                 Text(stringResource(R.string.stop_best_order))
@@ -186,6 +189,25 @@ private fun StopRow(
             actions.moveStop(index, 1)
         }
         StopButton(R.drawable.ic_remove, stringResource(R.string.stop_remove, name), !busy) { actions.removeStop(index) }
+    }
+}
+
+/** The roads the route stays off, each to be let through again. */
+@Composable
+private fun AvoidedRows(
+    avoided: List<Point>,
+    busy: Boolean,
+    actions: RoadActions,
+) {
+    repeat(avoided.size) { index ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.avoid_road_row, index + 1),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            StopButton(R.drawable.ic_remove, stringResource(R.string.avoid_road_remove, index + 1), !busy) { actions.allow(index) }
+        }
     }
 }
 

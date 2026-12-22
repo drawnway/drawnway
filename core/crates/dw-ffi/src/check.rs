@@ -118,7 +118,13 @@ pub fn route_fix_request(
 ) -> Result<String, CoreError> {
     let line = driven(bytes, reversed)?.1;
     let (from, to) = dw_route::fix_anchors(&line, Meters::new(from_m), Meters::new(to_m));
-    Ok(dw_route::road_route_request(from, &[], to, options.into()))
+    Ok(dw_route::road_route_request(
+        from,
+        &[],
+        to,
+        options.into(),
+        &[],
+    ))
 }
 
 /// A new GPX route named `name`: the line with the stretch replaced by the way in the answer
@@ -208,6 +214,7 @@ mod tests {
             style: RouteStyle::Shortest,
             avoid_highways: false,
             avoid_tolls: false,
+            vehicle: None,
         };
 
         let body = route_fix_request(ROUTE, true, 200.0, 300.0, options).unwrap();

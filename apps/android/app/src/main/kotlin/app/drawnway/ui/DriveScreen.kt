@@ -56,6 +56,7 @@ import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
 import app.drawnway.markedPlaces
 import app.drawnway.placeText
+import app.drawnway.recentToOffer
 import app.drawnway.resumableRoute
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -330,7 +331,7 @@ private fun ColumnScope.IdlePanel(
         )
     }
     PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
-    PlaceEntry(state.places, actions.places)
+    PlaceEntry(state.places, recentToOffer(state.recent, state.places), actions.places)
 }
 
 /** The one line under the buttons: what went wrong, or that the voice is missing. */

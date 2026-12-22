@@ -249,6 +249,8 @@
     <string name="place_forget">Remove from saved places</string>
     <string name="place_name">Name of the place</string>
     <string name="saved_places">Saved places</string>
+    <string name="recent_places">Recent places</string>
+    <string name="recent_clear">Clear recent places</string>
     <string name="error_place_unread">The place you received could not be read.</string>
     <string name="error_places_full">No room for more saved places. Remove one first.</string>
     <string name="place_waits">The place you received opens when this route is closed.</string>

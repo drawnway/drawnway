@@ -12,6 +12,7 @@ import java.util.UUID
 
 private const val STORE = "places"
 private const val KEY = "saved"
+private const val KEY_RECENT = "recent"
 private const val FIELD = '\t'
 private const val FIELDS = 4
 private const val LINE = '\n'
@@ -147,9 +148,10 @@ internal class Places(
         val saved = decodePlaces(store.getString(KEY, null).orEmpty())
         val marks = PlaceMark.entries.mapNotNull { mark -> store.getString(mark.key, null)?.let { mark to it } }.toMap()
         // A mark is kept only with its place: one left behind would name nothing.
-        state.update {
-            it.copy(places = saved, marks = markedPlaces(saved, marks).associate { (mark, place) -> mark to place.id.orEmpty() })
-        }
+        val kept = markedPlaces(saved, marks)
+        val recent = decodeRecent(store.getString(KEY_RECENT, null).orEmpty())
+        state.update { it.copy(places = saved, marks = kept.associate { (mark, place) -> mark to place.id.orEmpty() }, recent = recent) }
+        publishPlaceShortcuts(appContext, kept)
     }
 
     /**
@@ -166,7 +168,9 @@ internal class Places(
         if (tooLongForAPlace(text)) return PlaceReadException.NotCoordinates()
         val language = if (typed) coreLanguage(state.value.languageTag()) else null
         return try {
-            val place = PlacePin(readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language))
+            val point = readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language)
+            // A place the driver saved is shown under the name it was given.
+            val place = savedAt(state.value.places, point) ?: PlacePin(point)
             put(place)
             if (go) headFor(place)
             null
@@ -185,9 +189,29 @@ internal class Places(
      * trip with no line: see [LoadedRoute.toPlace].
      */
     fun headFor(place: PlacePin) {
+        if (state.value.phase != Phase.Idle) return
+        val recent = recentWith(state.value.recent, place)
+        state.value.marks.entries
+            .firstOrNull { it.value == place.id }
+            ?.let { reportPlaceShortcutUsed(appContext, it.key) }
+        store.edit { putString(KEY_RECENT, encodeRecent(recent)) }
         state.update {
-            if (it.phase == Phase.Idle) it.copy(phase = Phase.Ready, route = routeTo(place), place = null, problem = null) else it
+            val ready =
+                if (it.phase ==
+                    Phase.Idle
+                ) {
+                    it.copy(phase = Phase.Ready, route = routeTo(place), place = null, problem = null)
+                } else {
+                    it
+                }
+            ready.copy(recent = recent)
         }
+    }
+
+    /** Forgets the places trips were started to. The saved ones stay. */
+    fun clearRecent() {
+        store.edit { remove(KEY_RECENT) }
+        state.update { it.copy(recent = emptyList()) }
     }
 
     /** Shows one of the saved places. */
@@ -235,6 +259,7 @@ internal class Places(
     private fun writeMarks(marks: Map<PlaceMark, String>) {
         store.edit { for (mark in PlaceMark.entries) putString(mark.key, marks[mark]) }
         state.update { it.copy(marks = marks) }
+        publishPlaceShortcuts(appContext, markedPlaces(state.value.places, marks))
     }
 
     /** Takes a place out of the saved ones, with its mark. It stays on screen if it is there. */

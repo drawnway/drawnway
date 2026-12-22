@@ -207,6 +207,32 @@ class PlacesTest {
     }
 
     @Test
+    fun theLastPlacesTripsWentToAreKeptNewestFirstAndOnce() {
+        val spots = List(MAX_RECENT + 2) { PlacePin(Point(1.0 + it, 2.0)) }
+        val all = spots.fold(emptyList<PlacePin>()) { recent, place -> recentWith(recent, place) }
+        assertEquals(spots.reversed().take(MAX_RECENT), all)
+        // Gone to again, a place moves to the front and is not there twice.
+        val again = recentWith(all, all.last())
+        assertEquals(MAX_RECENT, again.size)
+        assertEquals(all.last(), again.first())
+        // With and without an id or a name, the list comes back as it was written.
+        val mixed = listOf(lookout, PlacePin(Point(3.0, 4.0)), PlacePin(Point(5.0, 6.0), "Gate"))
+        assertEquals(mixed, decodeRecent(encodeRecent(mixed)))
+        assertEquals(emptyList<PlacePin>(), decodeRecent(""))
+        // A saved place is on the list of saved ones, not offered a second time.
+        assertEquals(listOf(mixed[1], mixed[2]), recentToOffer(mixed, listOf(lookout)))
+    }
+
+    @Test
+    fun aPointOfASavedPlaceIsThatPlaceAndTheShortcutToItReadsBack() {
+        assertEquals(lookout, savedAt(listOf(unnamed, lookout), Point(-17.7134001, 178.0650002)))
+        assertNull(savedAt(listOf(unnamed, lookout), Point(-17.7135, 178.065)))
+        val address = guidanceAddress(lookout.point)
+        assertEquals("google.navigation:q=-17.713400,178.065000", address)
+        assertTrue(asksForGuidance(address))
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())

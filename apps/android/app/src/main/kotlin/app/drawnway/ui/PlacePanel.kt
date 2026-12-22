@@ -63,6 +63,8 @@ class PlaceActions(
     val forget: (String) -> Unit,
     /** Marks a saved place as home or work, or takes the mark away with a null id. */
     val mark: (PlaceMark, String?) -> Unit,
+    /** Forgets the places trips were started to. */
+    val clearRecent: () -> Unit,
     val share: (PlacePin) -> Unit,
     val copy: (PlacePin) -> Unit,
     /** Hands the place to a map or navigation app the driver picks. */
@@ -146,16 +148,18 @@ private fun PlaceButton(
 @Composable
 internal fun PlaceEntry(
     saved: List<PlacePin>,
+    recent: List<PlacePin>,
     actions: PlaceActions,
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
     PlaceButton(R.string.place_find) { asking = true }
-    if (asking) PlaceDialog(saved, actions, onDone = { asking = false })
+    if (asking) PlaceDialog(saved, recent, actions, onDone = { asking = false })
 }
 
 @Composable
 private fun PlaceDialog(
     saved: List<PlacePin>,
+    recent: List<PlacePin>,
     actions: PlaceActions,
     onDone: () -> Unit,
 ) {
@@ -186,17 +190,20 @@ private fun PlaceDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                SavedPlaces(
-                    saved = saved,
-                    onOpen = { id ->
-                        actions.open(id)
-                        onDone()
-                    },
-                    onGo = { place ->
-                        actions.headFor(place)
-                        onDone()
-                    },
-                )
+                val go: (PlacePin) -> Unit = { place ->
+                    actions.headFor(place)
+                    onDone()
+                }
+                PlaceList(R.string.saved_places, saved, onGo = go) { place ->
+                    place.id?.let(actions.open)
+                    onDone()
+                }
+                // A recent place has no card of its own: the tap shows its point on the map.
+                PlaceList(R.string.recent_places, recent, onGo = go) { place ->
+                    actions.pin(place.point)
+                    onDone()
+                }
+                if (recent.isNotEmpty()) PlaceButton(R.string.recent_clear, actions.clearRecent)
             }
         },
         confirmButton = {
@@ -212,20 +219,20 @@ private fun PlaceDialog(
 }
 
 @Composable
-private fun SavedPlaces(
-    saved: List<PlacePin>,
-    onOpen: (String) -> Unit,
+private fun PlaceList(
+    @StringRes title: Int,
+    places: List<PlacePin>,
     onGo: (PlacePin) -> Unit,
+    onOpen: (PlacePin) -> Unit,
 ) {
-    if (saved.isEmpty()) return
+    if (places.isEmpty()) return
     Text(
-        text = stringResource(R.string.saved_places),
+        text = stringResource(title),
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 16.dp).semantics { heading() },
     )
-    for (place in saved) {
-        val id = place.id ?: continue
+    for (place in places) {
         val name = place.name ?: placeText(place.point)
         val goTo = stringResource(R.string.place_go_to, name)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -237,7 +244,7 @@ private fun SavedPlaces(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .clickable(role = Role.Button) { onOpen(id) }
+                        .clickable(role = Role.Button) { onOpen(place) }
                         .heightIn(min = 48.dp)
                         .padding(vertical = 12.dp),
             )

@@ -140,6 +140,8 @@ data class UiState(
     val places: List<PlacePin> = emptyList(),
     /** The saved places the driver goes to most, each by the id of its place. */
     val marks: Map<PlaceMark, String> = emptyMap(),
+    /** The last places a trip was started to, the newest first. Kept on the device only. */
+    val recent: List<PlacePin> = emptyList(),
 )
 
 /** How opening a route file ended. */

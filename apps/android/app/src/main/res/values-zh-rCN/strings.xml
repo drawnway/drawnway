@@ -244,6 +244,8 @@
     <string name="place_forget">从已保存的地点中移除</string>
     <string name="place_name">地点名称</string>
     <string name="saved_places">已保存的地点</string>
+    <string name="recent_places">最近的地点</string>
+    <string name="recent_clear">清除最近的地点</string>
     <string name="error_place_unread">无法读取收到的地点。</string>
     <string name="error_places_full">已保存的地点已满。请先移除一个。</string>
     <string name="place_waits">关闭这条路线后会打开收到的地点。</string>

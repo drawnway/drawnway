@@ -149,7 +149,7 @@
     <string name="volume_medium">中</string>
     <string name="volume_loud">大</string>
     <string name="speed_margin_none">一超过就提醒</string>
-    <string name="speed_margin_over">超过 %1$s 后提醒</string>
+    <string name="speed_margin_over">超出设定速度 %1$s 后提醒</string>
     <string name="vibrate">偏离路线、逆向行驶和到达时振动</string>
     <string name="received_route_title">打开收到的路线？</string>
     <string name="received_route_text">它会替换屏幕上的路线。</string>

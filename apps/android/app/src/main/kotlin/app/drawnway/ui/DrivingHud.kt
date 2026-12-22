@@ -143,8 +143,10 @@ internal fun DrivingPanel(
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
         )
     }
-    // Paused or with no signal, the time left is an old one: nobody is sent an arrival time from it.
-    TripButtons(trip.paused, current?.timeLeftS?.takeUnless { trip.paused || trip.signalLost }, actions)
+    // Paused, with no signal or before a position confirms the place again, the time left is an
+    // old one: nobody is sent an arrival time from it.
+    val stale = trip.paused || trip.signalLost || current?.confident != true
+    TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
 }
 
 /** What the panel needs to know of the trip besides the position. */

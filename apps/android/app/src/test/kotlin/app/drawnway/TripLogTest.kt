@@ -71,9 +71,11 @@ class TripLogTest {
     @Test
     fun clearingAlsoRemovesTheCopyAFailedWriteLeftBehind() {
         val file = File(folder.root, "trips.tsv")
-        val left = File(folder.root, "trips.tsv.new").apply { writeText(listOf(1, 1250.5, 300.0, true, "Home").joinToString("\t")) }
         val log = TripLog(file)
+        // Adding a trip uses that name and moves it away, so the leftover is made after it.
         log.add(trip(1))
+        val left = File(folder.root, "trips.tsv.new").apply { writeText(listOf(1, 1250.5, 300.0, true, "Home").joinToString("\t")) }
+        assertTrue(left.exists())
         assertTrue(log.clear().isEmpty())
         assertFalse(left.exists())
     }

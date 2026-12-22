@@ -664,3 +664,72 @@ fn a_break_in_the_trip_forgets_what_was_half_decided_before_it() {
     trip.forget_last_fix();
     assert_eq!(trip.deviation, Deviation::OffRoute);
 }
+
+fn straight() -> Arc<Route> {
+    let line = Polyline::new(vec![
+        LatLng::new(0.0, 0.0).unwrap(),
+        LatLng::new(0.0, 0.1).unwrap(),
+    ])
+    .unwrap();
+    route(line, &[])
+}
+
+#[test]
+fn one_wild_reading_after_a_break_does_not_become_the_top_speed() {
+    let route = straight();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    // The first reading is 180 km/h, the receiver then says the vehicle stands still.
+    let mut wild = fix_at(route.line(), 0.0, 0);
+    wild.speed = Some(Kph::from_meters_per_second(50.0));
+    engine.update(&mut trip, &wild, &mut events);
+    // A later reading on its own does not ride on the wild one either.
+    for (second, speed) in [(1_u64, 0.0), (2, 20.0), (3, 0.0)] {
+        let mut next = fix_at(route.line(), 0.0, second * 1_000);
+        next.speed = Some(Kph::from_meters_per_second(speed));
+        engine.update(&mut trip, &next, &mut events);
+    }
+    assert!(trip.top_speed_mps < 1.0, "{}", trip.top_speed_mps);
+}
+
+#[test]
+fn a_speed_shown_while_a_far_place_waits_to_be_believed_counts_for_the_top_speed() {
+    let route = straight();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for fix in fixes(route.line(), 0.0, 200.0, 0) {
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    let before = trip.top_speed_mps;
+    assert!(
+        (SPEED_MPS - 0.1..SPEED_MPS + 0.1).contains(&before),
+        "{before}"
+    );
+    // After a break, a place far ahead waits to be believed. Its speed is shown meanwhile.
+    trip.forget_last_fix();
+    for second in 1..=2_u64 {
+        let mut far = fix_at(route.line(), 8_000.0, 30_000 + second * 1_000);
+        far.speed = Some(Kph::from_meters_per_second(2.0 * SPEED_MPS));
+        engine.update(&mut trip, &far, &mut events);
+        assert_eq!(trip.cursor().unwrap().confidence, Confidence::Low);
+    }
+    assert!(trip.top_speed_mps > before + 1.0, "{}", trip.top_speed_mps);
+}
+
+#[test]
+fn a_trip_continued_announces_the_next_turn_anew_and_holds_no_believed_place() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for fix in fixes(route.line(), 0.0, 300.0, 0) {
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    trip.announced = Some((0, Stage::Now));
+    trip.rearm_announcement();
+    assert_eq!(trip.announced, None);
+    trip.forget_last_fix();
+    assert_eq!(trip.cursor().unwrap().confidence, Confidence::Low);
+}

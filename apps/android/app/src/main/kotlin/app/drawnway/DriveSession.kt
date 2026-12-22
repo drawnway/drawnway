@@ -25,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -115,8 +116,16 @@ internal class DriveSession(
         ).apply { forgetOldShared() }
     private val speech = TripSpeech()
 
+    /**
+     * For the end of a trip: the stop sent to the core and the line written to the history. The
+     * scope given to this class is cancelled when the service goes, which is right after a trip
+     * is ended from the notification, and work cancelled there is a trip missing from the history.
+     * This one is never cancelled: what runs in it is short and ends by itself.
+     */
+    private val lasting = CoroutineScope(SupervisorJob() + dispatchers.io)
+
     /** The trips driven. Its changes show up in [state]. */
-    val history = TripHistory(TripLog(File(application.filesDir, "trips.tsv")), scope, dispatchers.io, _state, wallClock)
+    val history = TripHistory(TripLog(File(application.filesDir, "trips.tsv")), lasting, dispatchers.io, _state, wallClock)
     private val alerts = TripAlerts(application)
 
     /** The parts of the map kept on the device. Used from the main thread. */
@@ -292,7 +301,7 @@ internal class DriveSession(
         wake.arm(null)
         forgetTrip()
         val now = clock()
-        onCore {
+        onCore(within = lasting) {
             stopTrip(now).also { update ->
                 // The core sums the trip up when it ends, so the totals are read after the stop,
                 // and only when this stop ended it: one that arrived is in the history already.
@@ -327,7 +336,9 @@ internal class DriveSession(
     }
 
     /** Applies a profile read from a backup, language included. */
-    fun restore(preferences: Preferences) {
+    fun restore(values: Map<String, String>) {
+        // A backup from before a choice existed leaves that choice as the driver has it now.
+        val preferences = preferencesOf(values, kept = _state.value.preferences)
         choose { preferences }
         syncLanguage()
     }
@@ -392,10 +403,11 @@ internal class DriveSession(
     @Suppress("TooGenericExceptionCaught")
     private fun onCore(
         completedSpeech: ULong? = null,
+        within: CoroutineScope = scope,
         call: Core.() -> Update?,
     ) {
         val trip = tripNumber.get()
-        scope.launch(dispatchers.core) {
+        within.launch(dispatchers.core) {
             val update =
                 try {
                     core?.call()
@@ -431,19 +443,26 @@ internal class DriveSession(
         }
         // An update that was queued before the driver stopped belongs to a trip that is over,
         // also when the next trip has started since: its arrival must not end that one.
-        if (_state.value.phase != Phase.Driving || trip != tripNumber.get()) return
+        // What the trip is, read once: by the time the main thread answers below, the next one may have started.
+        val driven = _state.value
+        if (driven.phase != Phase.Driving || trip != tripNumber.get()) return
         wake.arm(update.wakeAtMs)
         alerts.play(update.events, _state.value.preferences)
         val arrived = CoreEvent.ARRIVED in update.events
+        // Read and recorded before this coroutine waits for anything: the core sums up the trip
+        // that just arrived only until the next one starts.
+        val totals = if (arrived) core?.tripTotals() else null
+        totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
             preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
-                location.stop()
-                demo.stop()
+                // A trip started meanwhile has its own positions coming: they are not stopped.
+                if (trip == tripNumber.get()) {
+                    location.stop()
+                    demo.stop()
+                }
             }
         }
-        val totals = if (arrived) core?.tripTotals() else null
-        totals?.takeUnless { _state.value.demo }?.let { history.record(it, _state.value.route?.name) }
         synchronized(tripLock) {
             // Asked again under the lock: the trip may have ended, and the next one started,
             // while this coroutine waited for the main thread above.

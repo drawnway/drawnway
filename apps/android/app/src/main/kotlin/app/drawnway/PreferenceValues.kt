@@ -93,7 +93,11 @@ internal fun Preferences.toValues(): Map<String, String> =
  * Reads a profile from text that may come from a file: a value that is not one of the choices
  * falls back to the default, and the name is cleaned like one typed in the app.
  */
-internal fun preferencesOf(values: Map<String, String>): Preferences {
+internal fun preferencesOf(
+    values: Map<String, String>,
+    /** What a choice the values do not mention is left at. */
+    kept: Preferences = Preferences(),
+): Preferences {
     val defaults = Preferences()
     return Preferences(
         language = values[KEY_LANGUAGE]?.let { tag -> AppLanguage.entries.firstOrNull { it.tag == tag } },
@@ -110,7 +114,7 @@ internal fun preferencesOf(values: Map<String, String>): Preferences {
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",
-        overLockScreen = values[KEY_OVER_LOCK] != "false",
+        overLockScreen = values[KEY_OVER_LOCK]?.let { it != "false" } ?: kept.overLockScreen,
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
         vibrate = values[KEY_VIBRATE] != "false",
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,

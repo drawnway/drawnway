@@ -21,8 +21,11 @@ internal enum class VoiceNeed {
     /** A voice is installed. */
     Ready,
 
-    /** The engine has a voice for it that is not on the device yet. */
+    /** The engine has a voice for it that is not on the device yet, and fetches it by itself. */
     Download,
+
+    /** The voice data is missing and the engine waits for its installer, which the menu opens. */
+    Install,
 
     /** The engine has no voice for it at all, so there is nothing to wait for. */
     Unsupported,
@@ -38,7 +41,13 @@ internal fun voiceNeed(
 ): VoiceNeed =
     when {
         availability == TextToSpeech.LANG_NOT_SUPPORTED -> VoiceNeed.Unsupported
-        availability == TextToSpeech.LANG_MISSING_DATA || notInstalled -> VoiceNeed.Download
+
+        // Only a voice marked this way is one the engine is known to be fetching. Saying a download
+        // is going on for any missing data would show a note for one that never started.
+        notInstalled -> VoiceNeed.Download
+
+        availability == TextToSpeech.LANG_MISSING_DATA -> VoiceNeed.Install
+
         else -> VoiceNeed.Ready
     }
 

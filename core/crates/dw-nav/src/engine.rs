@@ -79,7 +79,7 @@ impl NavEngine {
         let Some((projection, jumped)) = projection else {
             // A good fix in a place not believed yet: the receiver works, the place waits.
             // Its speed is a reading of now all the same, so the one shown follows it.
-            let shown_speed = self.show_speed(trip, speed_mps);
+            let shown_speed = self.read_speed(trip, speed_mps);
             if let Some(cursor) = trip.cursor.as_mut() {
                 cursor.confidence = Confidence::Low;
                 cursor.speed = Kph::from_meters_per_second(shown_speed);
@@ -212,13 +212,7 @@ impl NavEngine {
             self.announce(trip, along, next_maneuver, speed_mps, events);
         }
 
-        // The first reading after a break is not smoothed, and one bad reading there must not
-        // become the top speed of the trip.
-        let smoothed = trip.shown_speed_mps.is_some();
-        let shown_speed = self.show_speed(trip, speed_mps);
-        if smoothed {
-            trip.top_speed_mps = trip.top_speed_mps.max(shown_speed);
-        }
+        let shown_speed = self.read_speed(trip, speed_mps);
         trip.started_ms.get_or_insert(fix.time_ms);
         trip.latest_ms = Some(fix.time_ms);
         match trip.furthest_along {
@@ -255,6 +249,18 @@ impl NavEngine {
     }
 
     /// Smooths the speed shown over the last readings and returns it.
+    /// Takes one speed reading: the speed to show, and the top speed of the trip with it.
+    fn read_speed(&self, trip: &mut Trip, speed_mps: f64) -> f64 {
+        let shown = self.show_speed(trip, speed_mps);
+        // One reading alone can be wrong, and the smoothing carries a wrong one into those
+        // after it. So the top speed is the highest that two readings in a row reached.
+        if let Some(last) = trip.last_speed_mps {
+            trip.top_speed_mps = trip.top_speed_mps.max(last.min(speed_mps));
+        }
+        trip.last_speed_mps = Some(speed_mps);
+        shown
+    }
+
     fn show_speed(&self, trip: &mut Trip, speed_mps: f64) -> f64 {
         let shown = trip.shown_speed_mps.map_or(speed_mps, |shown| {
             shown + self.config.speed_smoothing * (speed_mps - shown)

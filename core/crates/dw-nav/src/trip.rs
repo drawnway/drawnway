@@ -71,6 +71,9 @@ pub struct Trip {
     pub(crate) announced: Option<(usize, Stage)>,
     /// The speed shown, in meters per second, smoothed over the last readings.
     pub(crate) shown_speed_mps: Option<f64>,
+    /// The reading before this one, as the receiver gave it. The top speed is taken from two
+    /// readings in a row.
+    pub(crate) last_speed_mps: Option<f64>,
     /// The driver's usual speed while moving, in meters per second.
     pub(crate) pace_mps: Option<f64>,
     /// How far beside the route line the last position was, in meters.
@@ -107,6 +110,7 @@ impl Trip {
             arrived: false,
             announced: None,
             shown_speed_mps: None,
+            last_speed_mps: None,
             pace_mps: None,
             lateral_m: 0.0,
             top_speed_mps: 0.0,
@@ -190,6 +194,7 @@ impl Trip {
         self.last_fix = None;
         // The speed after the break is read anew, not smoothed with the one before it.
         self.shown_speed_mps = None;
+        self.last_speed_mps = None;
         // Counts started before the break are not finished by one fix after it.
         self.pending_jump = None;
         self.reversing_since_ms = None;
@@ -198,6 +203,17 @@ impl Trip {
             self.deviation = Deviation::OnRoute;
         }
         self.rejected_in_a_row = 0;
+        // The place held is from before the break. It stays for the screen, and nothing is
+        // said or judged from it until a position confirms it.
+        if let Some(cursor) = self.cursor.as_mut() {
+            cursor.confidence = Confidence::Low;
+        }
+    }
+
+    /// Lets the next maneuver be announced again from wherever the vehicle is, after guidance
+    /// went quiet and dropped what it was saying.
+    pub fn rearm_announcement(&mut self) {
+        self.announced = None;
     }
 
     /// The time since the first position of the trip.

@@ -11,7 +11,7 @@ use dw_app::{
     DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event, Input, Model, Settings,
     step,
 };
-use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
+use dw_geo::{Area, Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp, corridor_areas};
 use dw_nav::RouteKind;
 use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
 use dw_voice::Units as CoreUnits;
@@ -384,6 +384,73 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
 #[uniffi::export]
 pub fn route_info(bytes: &[u8]) -> Result<RouteInfo, CoreError> {
     read_route(bytes, false).map(|(_, info)| info)
+}
+
+/// A box on the map, as an offline map download takes it. It may cross the 180th meridian,
+/// where `west` is greater than `east`.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MapArea {
+    pub south: f64,
+    pub west: f64,
+    pub north: f64,
+    pub east: f64,
+}
+
+impl From<Area> for MapArea {
+    fn from(area: Area) -> Self {
+        Self {
+            south: area.south,
+            west: area.west,
+            north: area.north,
+            east: area.east,
+        }
+    }
+}
+
+impl From<MapArea> for Area {
+    fn from(area: MapArea) -> Self {
+        Self {
+            south: area.south,
+            west: area.west,
+            north: area.north,
+            east: area.east,
+        }
+    }
+}
+
+/// How many map tiles `area` needs at the zooms from `min_zoom` to `max_zoom`. A download is
+/// checked against the limits of the map server with it, before it starts.
+#[must_use]
+#[uniffi::export]
+pub fn area_tiles(area: MapArea, min_zoom: u8, max_zoom: u8) -> u64 {
+    Area::from(area).tile_count(min_zoom, max_zoom)
+}
+
+/// The surroundings of a route, `margin_m` to each side, as areas in the order they are
+/// driven. Each needs at most `max_tiles` tiles, so each is one download the map server
+/// allows. Points that are not places on Earth are left out.
+#[must_use]
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the bindings hand over an owned list"
+)]
+pub fn route_areas(
+    line: Vec<Point>,
+    margin_m: f64,
+    min_zoom: u8,
+    max_zoom: u8,
+    max_tiles: u64,
+) -> Vec<MapArea> {
+    let line: Vec<LatLng> = line
+        .iter()
+        .filter_map(|point| LatLng::new(point.lat, point.lng).ok())
+        .collect();
+    let margin = Meters::new(if margin_m.is_finite() { margin_m } else { 0.0 });
+    corridor_areas(&line, margin, min_zoom, max_zoom, max_tiles)
+        .into_iter()
+        .map(MapArea::from)
+        .collect()
 }
 
 /// The app core. One per process; every method is safe to call from any thread.

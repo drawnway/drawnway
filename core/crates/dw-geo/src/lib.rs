@@ -9,6 +9,7 @@ mod error;
 mod index;
 mod latlng;
 mod polyline;
+mod tiles;
 mod units;
 
 pub use encoded::{decode, encode};
@@ -16,4 +17,5 @@ pub use error::GeoError;
 pub use index::{Nearby, SegmentIndex};
 pub use latlng::LatLng;
 pub use polyline::{Polyline, Projection};
+pub use tiles::{Area, corridor_areas};
 pub use units::{Bearing, Kph, Meters, Seconds, Timestamp};

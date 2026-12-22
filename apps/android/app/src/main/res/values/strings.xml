@@ -250,6 +250,12 @@
     <string name="parked_name">Parked car</string>
     <string name="parked_go">Back to the parked car</string>
     <string name="parked_forget">Forget</string>
+    <string name="breaks">Breaks</string>
+    <string name="break_suggest">Suggest a break on long drives</string>
+    <plurals name="break_after_hours">
+        <item quantity="one">After %d hour</item>
+        <item quantity="other">After %d hours</item>
+    </plurals>
     <string name="place_forget">Remove from saved places</string>
     <string name="place_name">Name of the place</string>
     <string name="saved_places">Saved places</string>

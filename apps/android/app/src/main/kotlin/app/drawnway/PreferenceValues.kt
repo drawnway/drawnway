@@ -29,6 +29,10 @@ private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
 private const val KEY_OVER_LOCK = "over_lock_screen"
 private const val KEY_SPEED_MARGIN = "speed_margin_kph"
+private const val KEY_BREAK_AFTER = "break_after_min"
+
+/** Written in place of the minutes when no break is to be suggested. */
+private const val NEVER = "off"
 private const val KEY_VIBRATE = "vibrate"
 private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
@@ -54,6 +58,7 @@ internal val PREFERENCE_KEYS =
         KEY_SPEEDOMETER,
         KEY_OVER_LOCK,
         KEY_SPEED_MARGIN,
+        KEY_BREAK_AFTER,
         KEY_VIBRATE,
         KEY_VOLUME,
         KEY_NORTH_UP,
@@ -83,6 +88,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_SPEEDOMETER, speedometer.toString())
         put(KEY_OVER_LOCK, overLockScreen.toString())
         put(KEY_SPEED_MARGIN, speedMarginKph.toString())
+        put(KEY_BREAK_AFTER, breakAfterMin?.toString() ?: NEVER)
         put(KEY_VIBRATE, vibrate.toString())
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
@@ -116,6 +122,7 @@ internal fun preferencesOf(
         speedometer = values[KEY_SPEEDOMETER] != "false",
         overLockScreen = values[KEY_OVER_LOCK]?.let { it != "false" } ?: kept.overLockScreen,
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
+        breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], defaults.breakAfterMin),
         vibrate = values[KEY_VIBRATE] != "false",
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
         northUp = values[KEY_NORTH_UP] == "true",
@@ -157,3 +164,9 @@ internal fun steppedAlertKph(
         }
     return stepped.coerceIn(SPEED_ALERT_RANGE.first, SPEED_ALERT_RANGE.last)
 }
+
+/** The stored time before a break: one of the choices, never, or the default for anything else. */
+internal fun breakAfter(
+    stored: String?,
+    default: Int?,
+): Int? = if (stored == NEVER) null else stored?.toIntOrNull()?.takeIf { it in BREAKS_AFTER_MIN } ?: default

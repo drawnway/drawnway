@@ -119,6 +119,7 @@ fun Menu(
             ProfileHeader(preferences, units, onRename = { renaming = true })
             VoiceChoices(preferences, change)
             SpeedChoices(preferences, units, change)
+            BreakChoices(preferences, change)
             GroupTitle(stringResource(R.string.units))
             Column(Modifier.selectableGroup()) {
                 Choice(stringResource(R.string.language_system), preferences.units == null) { change { it.copy(units = null) } }

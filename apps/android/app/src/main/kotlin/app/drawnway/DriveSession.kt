@@ -192,6 +192,7 @@ internal class DriveSession(
             core?.setTalk(chosen.coreTalk(), clock())
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
             core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
+            core?.setBreakReminder(chosen.breakAfterMin?.toUShort(), clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
@@ -381,8 +382,13 @@ internal class DriveSession(
         }
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
-        if (after.speedAlertKph != before.speedAlertKph) {
-            clock().let { now -> onCore { setSpeedLimit(after.speedAlertKph?.toUShort(), now) } }
+        if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {
+            clock().let { now ->
+                onCore {
+                    setBreakReminder(after.breakAfterMin?.toUShort(), now)
+                    setSpeedLimit(after.speedAlertKph?.toUShort(), now)
+                }
+            }
         }
     }
 

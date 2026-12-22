@@ -13,11 +13,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.drawnway.BREAKS_AFTER_MIN
 import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
@@ -59,6 +61,30 @@ internal fun SpeedChoices(
         }
     }
 }
+
+/** The break suggested after a long time at the wheel: whether, and after how long. */
+@Composable
+internal fun BreakChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.breaks))
+    val after = preferences.breakAfterMin
+    SwitchRow(stringResource(R.string.break_suggest), after != null) { on ->
+        change { it.copy(breakAfterMin = if (on) Preferences().breakAfterMin else null) }
+    }
+    if (after != null) {
+        Column(Modifier.selectableGroup()) {
+            for (minutes in BREAKS_AFTER_MIN) {
+                val hours = minutes / MINUTES_IN_HOUR
+                val label = pluralStringResource(R.plurals.break_after_hours, hours, hours)
+                Choice(label, after == minutes) { change { it.copy(breakAfterMin = minutes) } }
+            }
+        }
+    }
+}
+
+private const val MINUTES_IN_HOUR = 60
 
 /** The warning speed with a button on each side to lower and raise it. */
 @Composable

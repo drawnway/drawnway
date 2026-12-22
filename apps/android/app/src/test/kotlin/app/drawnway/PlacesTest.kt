@@ -258,6 +258,16 @@ class PlacesTest {
     }
 
     @Test
+    fun theTimeBeforeABreakIsOneOfTheChoicesNeverOrTheDefault() {
+        assertEquals(60, breakAfter("60", default = 120))
+        assertNull(breakAfter("off", default = 120))
+        // Nothing stored, or a time that is not one of the choices, is the default.
+        assertEquals(120, breakAfter(null, default = 120))
+        assertEquals(120, breakAfter("7", default = 120))
+        assertEquals(120, breakAfter("soon", default = 120))
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())

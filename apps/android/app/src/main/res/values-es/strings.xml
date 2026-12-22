@@ -249,6 +249,13 @@
     <string name="parked_name">Coche aparcado</string>
     <string name="parked_go">Volver al coche aparcado</string>
     <string name="parked_forget">Olvidar</string>
+    <string name="breaks">Pausas</string>
+    <string name="break_suggest">Sugerir una pausa en viajes largos</string>
+    <plurals name="break_after_hours">
+        <item quantity="one">Después de %d hora</item>
+        <item quantity="many">Después de %d horas</item>
+        <item quantity="other">Después de %d horas</item>
+    </plurals>
     <string name="place_forget">Quitar de los lugares guardados</string>
     <string name="place_name">Nombre del lugar</string>
     <string name="saved_places">Lugares guardados</string>

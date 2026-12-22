@@ -90,6 +90,9 @@ private const val MEDIUM_GAIN = 0.65f
 /** The margins over the chosen speed a driver can pick, in km/h. The second is the default. */
 internal val SPEED_MARGINS_KPH = listOf(0, 3, 5, 10)
 
+/** The times at the wheel after which a break can be suggested, in minutes. */
+internal val BREAKS_AFTER_MIN = listOf(60, 120, 180)
+
 /** How much the voice says. Silence is the mute switch, which keeps this choice for later. */
 enum class TalkLevel(
     @StringRes val label: Int,
@@ -157,6 +160,8 @@ data class Preferences(
     val overLockScreen: Boolean = true,
     /** How far over the chosen speed the warning starts, in km/h. */
     val speedMarginKph: Int = SPEED_MARGINS_KPH[1],
+    /** After this long at the wheel with no stop a break is suggested. Null for never. */
+    val breakAfterMin: Int? = BREAKS_AFTER_MIN[1],
     /** A short vibration on leaving the route and on arriving. */
     val vibrate: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,

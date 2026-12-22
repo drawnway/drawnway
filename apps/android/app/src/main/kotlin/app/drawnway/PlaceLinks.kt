@@ -140,6 +140,7 @@ internal fun placeActions(
         close = places::close,
         save = places::save,
         forget = places::forget,
+        mark = places::mark,
         share = { share(placeShareText(it)) },
         // Under the name of the place when it is on the map kept, and as any other area when not.
         keepMap = { place ->

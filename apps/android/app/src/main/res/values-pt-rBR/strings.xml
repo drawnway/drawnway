@@ -239,6 +239,12 @@
     <string name="route_side">Rota: %1$s</string>
     <string name="back_to_route">de volta à rota</string>
     <string name="place_copy">Copiar</string>
+    <string name="place_home">Casa</string>
+    <string name="place_work">Trabalho</string>
+    <string name="place_set_home">Marcar como casa</string>
+    <string name="place_set_work">Marcar como trabalho</string>
+    <string name="place_unset_home">Não é mais casa</string>
+    <string name="place_unset_work">Não é mais trabalho</string>
     <string name="place_forget">Tirar dos lugares salvos</string>
     <string name="place_name">Nome do lugar</string>
     <string name="saved_places">Lugares salvos</string>

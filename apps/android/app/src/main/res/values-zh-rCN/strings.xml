@@ -235,6 +235,12 @@
     <string name="route_side">路线：%1$s</string>
     <string name="back_to_route">返回路线</string>
     <string name="place_copy">复制</string>
+    <string name="place_home">家</string>
+    <string name="place_work">公司</string>
+    <string name="place_set_home">设为家</string>
+    <string name="place_set_work">设为公司</string>
+    <string name="place_unset_home">不再设为家</string>
+    <string name="place_unset_work">不再设为公司</string>
     <string name="place_forget">从已保存的地点中移除</string>
     <string name="place_name">地点名称</string>
     <string name="saved_places">已保存的地点</string>

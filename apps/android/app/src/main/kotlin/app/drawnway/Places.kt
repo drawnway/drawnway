@@ -145,7 +145,11 @@ internal class Places(
 
     fun load() {
         val saved = decodePlaces(store.getString(KEY, null).orEmpty())
-        state.update { it.copy(places = saved) }
+        val marks = PlaceMark.entries.mapNotNull { mark -> store.getString(mark.key, null)?.let { mark to it } }.toMap()
+        // A mark is kept only with its place: one left behind would name nothing.
+        state.update {
+            it.copy(places = saved, marks = markedPlaces(saved, marks).associate { (mark, place) -> mark to place.id.orEmpty() })
+        }
     }
 
     /**
@@ -219,8 +223,23 @@ internal class Places(
         state.update { if (it.place?.point == place.point && it.place.id == place.id) it.copy(place = kept) else it }
     }
 
-    /** Takes a place out of the saved ones. It stays on screen if it is there. */
+    /** Marks a saved place as home or work, or takes the mark away with a null id. */
+    fun mark(
+        mark: PlaceMark,
+        id: String?,
+    ) {
+        if (id != null && state.value.places.none { it.id == id }) return
+        writeMarks(marksWith(state.value.marks, mark, id))
+    }
+
+    private fun writeMarks(marks: Map<PlaceMark, String>) {
+        store.edit { for (mark in PlaceMark.entries) putString(mark.key, marks[mark]) }
+        state.update { it.copy(marks = marks) }
+    }
+
+    /** Takes a place out of the saved ones, with its mark. It stays on screen if it is there. */
     fun forget(id: String) {
+        if (id in state.value.marks.values) writeMarks(state.value.marks.filterValues { it != id })
         write(state.value.places.filter { it.id != id })
         state.update { if (it.place?.id == id) it.copy(place = it.place.copy(id = null)) else it }
     }

@@ -193,6 +193,20 @@ class PlacesTest {
     }
 
     @Test
+    fun homeAndWorkAreTwoDifferentSavedPlaces() {
+        val home = marksWith(emptyMap(), PlaceMark.Home, "a1")
+        assertEquals(mapOf(PlaceMark.Home to "a1"), home)
+        // The same place as work stops being home: one mark for a place.
+        assertEquals(mapOf(PlaceMark.Work to "a1"), marksWith(home, PlaceMark.Work, "a1"))
+        val both = marksWith(home, PlaceMark.Work, "b2")
+        assertEquals(listOf(PlaceMark.Home to lookout, PlaceMark.Work to unnamed), markedPlaces(listOf(unnamed, lookout), both))
+        assertEquals(mapOf(PlaceMark.Work to "b2"), marksWith(both, PlaceMark.Home, null))
+        // A mark whose place was removed names nothing, and a place not saved has no id to match.
+        assertEquals(listOf(PlaceMark.Work to unnamed), markedPlaces(listOf(unnamed), both))
+        assertEquals(emptyList<Pair<PlaceMark, PlacePin>>(), markedPlaces(listOf(PlacePin(lookout.point)), both))
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())

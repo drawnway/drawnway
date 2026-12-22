@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.MAX_PLACE_TEXT
+import app.drawnway.PlaceMark
 import app.drawnway.PlacePin
 import app.drawnway.R
 import app.drawnway.core.PlaceReadException
@@ -60,6 +61,8 @@ class PlaceActions(
     /** Saves a place under a name. */
     val save: (PlacePin, String) -> Unit,
     val forget: (String) -> Unit,
+    /** Marks a saved place as home or work, or takes the mark away with a null id. */
+    val mark: (PlaceMark, String?) -> Unit,
     val share: (PlacePin) -> Unit,
     val copy: (PlacePin) -> Unit,
     /** Hands the place to a map or navigation app the driver picks. */
@@ -72,6 +75,7 @@ class PlaceActions(
 @Composable
 internal fun ColumnScope.PlacePanel(
     place: PlacePin,
+    marks: Map<PlaceMark, String>,
     actions: PlaceActions,
 ) {
     // Asked for this place: when another one takes the screen, the question goes with it.
@@ -82,7 +86,7 @@ internal fun ColumnScope.PlacePanel(
         modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PlaceCard(place, actions) { naming = true }
+        PlaceCard(place, marks, actions) { naming = true }
     }
     PlaceButton(R.string.close, actions.close)
     if (naming) {
@@ -102,6 +106,7 @@ internal fun ColumnScope.PlacePanel(
 @Composable
 private fun PlaceCard(
     place: PlacePin,
+    marks: Map<PlaceMark, String>,
     actions: PlaceActions,
     onName: () -> Unit,
 ) {
@@ -122,7 +127,10 @@ private fun PlaceCard(
         PlaceButton(R.string.place_copy) { actions.copy(place) }
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
         PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
-        place.id?.let { id -> PlaceButton(R.string.place_forget) { actions.forget(id) } }
+        place.id?.let { id ->
+            MarkButtons(id, marks, actions.mark)
+            PlaceButton(R.string.place_forget) { actions.forget(id) }
+        }
     }
 }
 

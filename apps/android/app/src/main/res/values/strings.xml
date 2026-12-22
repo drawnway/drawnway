@@ -240,6 +240,12 @@
     <string name="route_side">Route: %1$s</string>
     <string name="back_to_route">back to the route</string>
     <string name="place_copy">Copy</string>
+    <string name="place_home">Home</string>
+    <string name="place_work">Work</string>
+    <string name="place_set_home">Set as home</string>
+    <string name="place_set_work">Set as work</string>
+    <string name="place_unset_home">No longer home</string>
+    <string name="place_unset_work">No longer work</string>
     <string name="place_forget">Remove from saved places</string>
     <string name="place_name">Name of the place</string>
     <string name="saved_places">Saved places</string>

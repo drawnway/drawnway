@@ -283,7 +283,7 @@ internal class DriveSession(
         preferenceStore.tripMarker =
             _state.value.route
                 ?.takeIf { demoLine == null }
-                ?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
+                ?.let { route -> tripMarkerOf(route, wallClock()) }
         val now = clock()
         onCore { if (toPlace != null) startTripTo(toPlace, now) else startTrip(now) }
     }

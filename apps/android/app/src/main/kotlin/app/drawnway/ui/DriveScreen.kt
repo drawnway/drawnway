@@ -54,6 +54,7 @@ import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
+import app.drawnway.placeText
 import app.drawnway.resumableRoute
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -311,9 +312,10 @@ private fun ColumnScope.IdlePanel(
         PlacePanel(place, actions.places)
         return
     }
-    state.resumableRoute()?.let { trip ->
-        ResumeOffer(trip.name ?: stringResource(R.string.unnamed_route), actions.library.resume, actions.library.forgetTrip)
-    }
+    val toPlace = state.resumable?.place
+    val trip =
+        toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
+    if (trip != null) ResumeOffer(trip, actions.library.resume, actions.library.forgetTrip)
     if (state.saved.isNotEmpty()) {
         // The buttons below are measured first: on a short window the list
         // gets what is left, never the room of the buttons.

@@ -4,6 +4,8 @@ import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,6 +126,25 @@ class PlacesTest {
         assertTrue(asksForGuidance("Google.Navigation:q=48.85837,2.29448&mode=d"))
         assertFalse(asksForGuidance("geo:48.85837,2.29448"))
         assertFalse(asksForGuidance("48.85837, 2.29448 google.navigation:"))
+    }
+
+    @Test
+    fun aTripToAPlaceIsKeptWithItsPlaceAndTakenUpAsThatPlace() {
+        val marker = tripMarkerOf(routeTo(lookout), nowMillis = 5_000)!!
+        assertEquals(lookout.point, marker.place?.point)
+        assertEquals("Lookout", marker.place?.name)
+        // The route the place opens as is the one the marker asks for, and no other place is.
+        assertEquals(marker.resumeKey(), routeTo(marker.place!!).resumeKey())
+        assertNotEquals(marker.resumeKey(), routeTo(unnamed).resumeKey())
+
+        val kept = decodeTripPlace(encodeTripPlace(lookout.point), "Lookout")
+        assertEquals(PlacePin(lookout.point, "Lookout"), kept)
+        for (text in listOf(null, "", "48.1", "48.1,x", "98.0,2.0", "48.1,2.1,7.0")) {
+            assertNull(text, decodeTripPlace(text, "Lookout"))
+        }
+        // A route of the library keeps no place, and one that is in neither keeps nothing.
+        assertNull(tripMarkerOf(LoadedRoute("a", 10.0, 0, emptyList(), id = "r1"), 0)?.place)
+        assertNull(tripMarkerOf(LoadedRoute("a", 10.0, 0, emptyList()), 0))
     }
 
     @Test

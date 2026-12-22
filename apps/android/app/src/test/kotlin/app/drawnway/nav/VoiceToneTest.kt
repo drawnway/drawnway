@@ -33,11 +33,20 @@ class VoiceToneTest {
     @Test
     fun aWaveFileIsReadWithItsRateAndAnythingElseIsRefused() {
         val file = ByteArray(44 + 4)
+        // The whole header an engine writes: the sizes, the format chunk and the data chunk.
         "RIFF".encodeToByteArray().copyInto(file, 0)
+        file[4] = 40
         "WAVE".encodeToByteArray().copyInto(file, 8)
+        "fmt ".encodeToByteArray().copyInto(file, 12)
+        file[16] = 16
         file[20] = 1
         file[22] = 1
+        file[28] = 0x44
+        file[29] = 0xAC.toByte()
+        file[32] = 2
         file[34] = 16
+        "data".encodeToByteArray().copyInto(file, 36)
+        file[40] = 4
         file[24] = 0x22
         file[25] = 0x56
         file[44] = 0x34

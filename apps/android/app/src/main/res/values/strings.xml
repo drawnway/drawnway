@@ -257,6 +257,7 @@
         <item quantity="other">After %d hours</item>
     </plurals>
     <string name="buildings_3d">3D buildings</string>
+    <string name="trip_over_speed">Over your warning speed for %1$s</string>
     <string name="place_forget">Remove from saved places</string>
     <string name="place_name">Name of the place</string>
     <string name="saved_places">Saved places</string>

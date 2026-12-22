@@ -221,6 +221,8 @@ private fun SpeedReadout(
     }
 }
 
+private const val OVER_LIMIT_SHOWN_S = 10.0
+
 /** The end of a trip: that the driver arrived, and how far and how long the drive was. */
 @Composable
 internal fun ArrivedSummary(
@@ -243,6 +245,14 @@ internal fun ArrivedSummary(
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // A moment over the speed, as when overtaking, is not worth a line.
+        if (totals.overLimitS >= OVER_LIMIT_SHOWN_S) {
+            Text(
+                text = stringResource(R.string.trip_over_speed, rememberDurationText(totals.overLimitS)),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         val message = stringResource(R.string.trip_message, rememberDistanceText(totals.distanceM), rememberDurationText(totals.durationS))
         OutlinedButton(onClick = { share(message) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(R.string.share_trip), fontSize = 18.sp)

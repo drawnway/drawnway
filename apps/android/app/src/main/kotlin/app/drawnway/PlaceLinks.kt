@@ -15,6 +15,10 @@ import app.drawnway.ui.PlaceActions
 
 private const val TAG = "Places"
 private const val GEO = "geo"
+
+/** What a navigation button in another app sends: `google.navigation:q=lat,lng`. */
+private const val NAVIGATION = "google.navigation"
+private val PLACE_SCHEMES = setOf(GEO, NAVIGATION)
 private const val PLAIN_TEXT = "text/plain"
 
 /** A map this many degrees across or less shows one town and what is around it. */
@@ -28,7 +32,7 @@ internal fun placeTextOf(intent: Intent?): String? {
     // Reopened from the recent apps list, the system sends the old intent again.
     if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
     return handedText(
-        viewed = intent.dataString.takeIf { intent.action == Intent.ACTION_VIEW && intent.data?.scheme == GEO },
+        viewed = intent.dataString.takeIf { intent.action == Intent.ACTION_VIEW && intent.data?.scheme?.lowercase() in PLACE_SCHEMES },
         // Text with a style on it, as some apps share it, is not a String.
         shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT).takeIf { intent.action == Intent.ACTION_SEND && intent.type == PLAIN_TEXT },
     )
@@ -88,6 +92,9 @@ internal fun MapArea.middleWhenClose(): Point? {
     return if (close) Point((south + north) / 2, (west + east) / 2) else null
 }
 
+/** Whether the text is another app asking for guidance to a place, and not only showing one. */
+internal fun asksForGuidance(text: String): Boolean = text.startsWith("$NAVIGATION:", ignoreCase = true)
+
 /** Shows a place another app handed over, once no route is in its way. */
 @Composable
 internal fun HandedOverPlace(
@@ -104,14 +111,23 @@ internal fun HandedOverPlace(
             // Then the place is kept, and this runs again when that is over.
             phase == Phase.Idle -> {
                 if (places.free()) {
-                    if (places.show(text, typed = false) != null) places.unread()
+                    if (places.show(text, go = asksForGuidance(text), typed = false) != null) places.notShown(read = false)
                     onTaken()
                 }
             }
 
-            // A route is open or being driven. The place waits, and says so.
+            // A text that names no place changes nothing on screen, and is not kept to be
+            // read again.
+            !places.names(text) -> {
+                places.notShown(read = false)
+                onTaken()
+            }
+
+            // A place that was only waiting to be started for gives way, and this runs again
+            // with the screen free. A route from a file, or a trip under way, makes the place
+            // wait, and says so.
             else -> {
-                places.waits()
+                if (!places.makeRoom()) places.notShown(read = true)
             }
         }
     }
@@ -129,9 +145,12 @@ internal fun placeActions(
         show = places::show,
         pin = places::pin,
         open = places::open,
+        headFor = places::headFor,
         close = places::close,
         save = places::save,
         forget = places::forget,
+        mark = places::mark,
+        clearRecent = places::clearRecent,
         share = { share(placeShareText(it)) },
         // Under the name of the place when it is on the map kept, and as any other area when not.
         keepMap = { place ->

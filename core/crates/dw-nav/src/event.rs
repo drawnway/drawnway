@@ -1,4 +1,4 @@
-use dw_geo::Meters;
+use dw_geo::{Bearing, Meters};
 
 /// How far ahead of a maneuver an announcement is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -35,4 +35,39 @@ pub enum NavEvent {
     /// The driver is following the route backwards.
     WrongWay,
     Arrived,
+    /// On a trip straight to a place: the place is this far, on this side of the way the
+    /// vehicle moves. Reported once for each of a few distance marks, the first time it is passed.
+    PlaceAt {
+        distance: Meters,
+        side: Side,
+    },
+    /// On a trip straight to a place: the driver has moved well away from the nearest they
+    /// came to it. Reported once, and again only after they have come nearer than before.
+    MovingAway,
+}
+
+/// Where something is from a moving vehicle, in quarters: as much as a word can say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Side {
+    Ahead,
+    Right,
+    Behind,
+    Left,
+}
+
+impl Side {
+    /// The side `toward` is on for a vehicle moving along `course`.
+    #[must_use]
+    pub fn of(toward: Bearing, course: Bearing) -> Self {
+        let turn = (toward.degrees() - course.degrees()).rem_euclid(360.0);
+        if !(45.0..315.0).contains(&turn) {
+            Self::Ahead
+        } else if turn < 135.0 {
+            Self::Right
+        } else if turn < 225.0 {
+            Self::Behind
+        } else {
+            Self::Left
+        }
+    }
 }

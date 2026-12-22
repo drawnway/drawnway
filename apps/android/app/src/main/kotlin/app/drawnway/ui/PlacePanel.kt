@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -26,10 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.MAX_PLACE_TEXT
+import app.drawnway.PlaceMark
 import app.drawnway.PlacePin
 import app.drawnway.R
 import app.drawnway.core.PlaceReadException
@@ -52,9 +56,15 @@ class PlaceActions(
     /** Shows a saved place, by its id. */
     val open: (String) -> Unit,
     val close: () -> Unit,
+    /** Makes the place the destination of a trip, ready to start. */
+    val headFor: (PlacePin) -> Unit,
     /** Saves a place under a name. */
     val save: (PlacePin, String) -> Unit,
     val forget: (String) -> Unit,
+    /** Marks a saved place as home or work, or takes the mark away with a null id. */
+    val mark: (PlaceMark, String?) -> Unit,
+    /** Forgets the places trips were started to. */
+    val clearRecent: () -> Unit,
     val share: (PlacePin) -> Unit,
     val copy: (PlacePin) -> Unit,
     /** Hands the place to a map or navigation app the driver picks. */
@@ -67,6 +77,7 @@ class PlaceActions(
 @Composable
 internal fun ColumnScope.PlacePanel(
     place: PlacePin,
+    marks: Map<PlaceMark, String>,
     actions: PlaceActions,
 ) {
     // Asked for this place: when another one takes the screen, the question goes with it.
@@ -77,7 +88,7 @@ internal fun ColumnScope.PlacePanel(
         modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PlaceCard(place, actions) { naming = true }
+        PlaceCard(place, marks, actions) { naming = true }
     }
     PlaceButton(R.string.close, actions.close)
     if (naming) {
@@ -97,6 +108,7 @@ internal fun ColumnScope.PlacePanel(
 @Composable
 private fun PlaceCard(
     place: PlacePin,
+    marks: Map<PlaceMark, String>,
     actions: PlaceActions,
     onName: () -> Unit,
 ) {
@@ -108,15 +120,19 @@ private fun PlaceCard(
         modifier = Modifier.semantics { heading() },
     )
     SelectionContainer { Text(placeText(place.point), style = MaterialTheme.typography.bodyLarge) }
-    Button(onClick = { actions.openElsewhere(place) }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-        Text(stringResource(R.string.place_open_elsewhere), fontSize = 20.sp)
+    Button(onClick = { actions.headFor(place) }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+        Text(stringResource(R.string.place_go), fontSize = 20.sp)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlaceButton(R.string.place_open_elsewhere) { actions.openElsewhere(place) }
         PlaceButton(R.string.share) { actions.share(place) }
         PlaceButton(R.string.place_copy) { actions.copy(place) }
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
         PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
-        place.id?.let { id -> PlaceButton(R.string.place_forget) { actions.forget(id) } }
+        place.id?.let { id ->
+            MarkButtons(id, marks, actions.mark)
+            PlaceButton(R.string.place_forget) { actions.forget(id) }
+        }
     }
 }
 
@@ -132,16 +148,18 @@ private fun PlaceButton(
 @Composable
 internal fun PlaceEntry(
     saved: List<PlacePin>,
+    recent: List<PlacePin>,
     actions: PlaceActions,
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
     PlaceButton(R.string.place_find) { asking = true }
-    if (asking) PlaceDialog(saved, actions, onDone = { asking = false })
+    if (asking) PlaceDialog(saved, recent, actions, onDone = { asking = false })
 }
 
 @Composable
 private fun PlaceDialog(
     saved: List<PlacePin>,
+    recent: List<PlacePin>,
     actions: PlaceActions,
     onDone: () -> Unit,
 ) {
@@ -172,10 +190,20 @@ private fun PlaceDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                SavedPlaces(saved) { id ->
-                    actions.open(id)
+                val go: (PlacePin) -> Unit = { place ->
+                    actions.headFor(place)
                     onDone()
                 }
+                PlaceList(R.string.saved_places, saved, onGo = go) { place ->
+                    place.id?.let(actions.open)
+                    onDone()
+                }
+                // A recent place has no card of its own: the tap shows its point on the map.
+                PlaceList(R.string.recent_places, recent, onGo = go) { place ->
+                    actions.pin(place.point)
+                    onDone()
+                }
+                if (recent.isNotEmpty()) PlaceButton(R.string.recent_clear, actions.clearRecent)
             }
         },
         confirmButton = {
@@ -191,31 +219,40 @@ private fun PlaceDialog(
 }
 
 @Composable
-private fun SavedPlaces(
-    saved: List<PlacePin>,
-    onOpen: (String) -> Unit,
+private fun PlaceList(
+    @StringRes title: Int,
+    places: List<PlacePin>,
+    onGo: (PlacePin) -> Unit,
+    onOpen: (PlacePin) -> Unit,
 ) {
-    if (saved.isEmpty()) return
+    if (places.isEmpty()) return
     Text(
-        text = stringResource(R.string.saved_places),
+        text = stringResource(title),
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 16.dp).semantics { heading() },
     )
-    for (place in saved) {
-        val id = place.id ?: continue
-        Text(
-            text = place.name ?: placeText(place.point),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onOpen(id) }
-                    .heightIn(min = 48.dp)
-                    .padding(vertical = 12.dp),
-        )
+    for (place in places) {
+        val name = place.name ?: placeText(place.point)
+        val goTo = stringResource(R.string.place_go_to, name)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clickable(role = Role.Button) { onOpen(place) }
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 12.dp),
+            )
+            // One tap from the list to a trip, with no card in between.
+            TextButton(onClick = { onGo(place) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = goTo }) {
+                Text(stringResource(R.string.place_go))
+            }
+        }
     }
 }
 

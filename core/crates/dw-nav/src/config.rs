@@ -6,12 +6,20 @@ pub enum RouteKind {
     Drawn,
     /// A route calculated by a routing engine.
     Calculated,
+    /// A straight line to a place no road is known to reach. It is not a way to drive: the
+    /// driver finds the way, and the trip says how far the place is and in which direction.
+    /// Nobody is told they left such a line or follow it backwards.
+    Direct,
 }
 
 /// Every threshold of the engine, in one place. The defaults are starting values, to be tuned
 /// on recorded drives.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NavConfig {
+    /// On a trip straight to a place, the distances at which the driver is told how far the
+    /// place is and on which side, from the nearest mark up. Round numbers in the units the
+    /// driver hears.
+    pub place_marks_m: [f64; 5],
     /// A fix less accurate than this is ignored.
     pub max_accuracy_m: f64,
     /// A fix that implies a higher speed than this from the last good one is ignored.
@@ -73,6 +81,7 @@ pub struct NavConfig {
 impl Default for NavConfig {
     fn default() -> Self {
         Self {
+            place_marks_m: [200.0, 500.0, 1_000.0, 2_000.0, 5_000.0],
             max_accuracy_m: 50.0,
             max_speed_mps: 70.0,
             gate_reset_after: 2,
@@ -117,6 +126,8 @@ impl NavConfig {
                 self.calculated_off_route_m.max(2.0 * accuracy_m),
                 self.calculated_back_on_route_m,
             ),
+            // No distance from a straight line is far enough to have left it.
+            RouteKind::Direct => (f64::INFINITY, f64::INFINITY),
         }
     }
 }

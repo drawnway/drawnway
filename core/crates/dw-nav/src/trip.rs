@@ -61,6 +61,20 @@ pub struct Trip {
     pub(crate) cursor: Option<Cursor>,
     pub(crate) deviation: Deviation,
     pub(crate) last_fix: Option<Fix>,
+    /// On a trip straight to a place, where the vehicle was when distance was last added.
+    pub(crate) driven_from: Option<LatLng>,
+    /// Where the step the course is measured over began.
+    pub(crate) course_from: Option<LatLng>,
+    /// The way the vehicle moves over the ground, from its own positions.
+    pub(crate) course: Option<Bearing>,
+    /// The direction of the nearest point of the line from the last position.
+    pub(crate) back_toward: Option<Bearing>,
+    /// On a trip straight to a place, the smallest distance mark already passed.
+    pub(crate) mark_passed_m: Option<f64>,
+    /// On a trip straight to a place, the nearest the driver came to it.
+    pub(crate) closest_m: Option<f64>,
+    /// The driver was told they are moving away, and has not come nearer than before since.
+    pub(crate) told_moving_away: bool,
     pub(crate) rejected_in_a_row: u32,
     pub(crate) pending_jump: Option<PendingJump>,
     pub(crate) reversing_since_ms: Option<u64>,
@@ -91,6 +105,9 @@ pub struct Trip {
     pub(crate) furthest_along: Option<f64>,
     /// Buffers for the search around each fix, kept so that a fix allocates nothing.
     pub(crate) nearby: Nearby,
+    /// On a trip straight to a place: how far the place is from the last position, in
+    /// meters, and in which direction.
+    pub(crate) to_place: Option<(f64, Bearing)>,
 }
 
 impl Trip {
@@ -102,6 +119,13 @@ impl Trip {
             cursor: None,
             deviation: Deviation::OnRoute,
             last_fix: None,
+            driven_from: None,
+            course_from: None,
+            course: None,
+            back_toward: None,
+            mark_passed_m: None,
+            closest_m: None,
+            told_moving_away: false,
             rejected_in_a_row: 0,
             pending_jump: None,
             reversing_since_ms: None,
@@ -120,6 +144,7 @@ impl Trip {
             driven_m: 0.0,
             furthest_along: None,
             nearby: Nearby::default(),
+            to_place: None,
         }
     }
 
@@ -152,6 +177,10 @@ impl Trip {
     /// Distance left to the end of the route.
     #[must_use]
     pub fn remaining(&self) -> Meters {
+        // Straight to a place there is no line to measure along: it is as far as it is.
+        if let Some((left, _)) = self.to_place {
+            return Meters::new(left);
+        }
         let length = self.route.line().length();
         self.cursor.map_or(length, |cursor| {
             Meters::new((length.get() - cursor.along.get()).max(0.0))
@@ -166,6 +195,20 @@ impl Trip {
         let now_ms = self.latest_ms.unwrap_or(left.at_ms);
         let passed = millis_as_seconds(now_ms.saturating_sub(left.at_ms));
         Some(Seconds::new((left.seconds - passed).max(0.0)))
+    }
+
+    /// How far round to the right of the way the vehicle moves the thing to head for is, from
+    /// 0 up to 360 degrees: the place of a trip straight to it or, off the route, the nearest
+    /// point of the line. None on the route, and anywhere until the vehicle has moved enough
+    /// for its course to be known: before that, a side would be a guess.
+    #[must_use]
+    pub fn turn_toward(&self) -> Option<f64> {
+        let (toward, course) = match (self.to_place, self.deviation) {
+            (Some((_, toward)), _) => (toward, self.course?),
+            (None, Deviation::OffRoute) => (self.back_toward?, self.course?),
+            (None, Deviation::OnRoute | Deviation::Leaving { .. }) => return None,
+        };
+        Some((toward.degrees() - course.degrees()).rem_euclid(360.0))
     }
 
     /// How far from the route line the driver is, while off it.
@@ -192,6 +235,14 @@ impl Trip {
     /// as a jump before it is believed.
     pub fn forget_last_fix(&mut self) {
         self.last_fix = None;
+        // The way the vehicle moved before the break says nothing of the way it moves after,
+        // and a detour made meanwhile is not a move away from the place.
+        self.driven_from = None;
+        self.course_from = None;
+        self.course = None;
+        self.back_toward = None;
+        self.closest_m = None;
+        self.told_moving_away = false;
         // The speed after the break is read anew, not smoothed with the one before it.
         self.shown_speed_mps = None;
         self.last_speed_mps = None;

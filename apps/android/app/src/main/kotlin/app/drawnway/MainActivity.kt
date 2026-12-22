@@ -318,7 +318,10 @@ class MainActivity : ComponentActivity() {
             { marker ->
                 // The offer may have sat on the screen until the trip got too old to take up.
                 if (marker.freshAt(System.currentTimeMillis())) {
-                    if (session.open(RouteSource.Saved(marker.routeId, marker.reversed))) resuming = marker.resumeKey()
+                    // A place needs no file read: it is the destination again at once.
+                    val opening =
+                        marker.place?.let(session.places::headFor) ?: session.open(RouteSource.Saved(marker.routeId, marker.reversed))
+                    if (opening) resuming = marker.resumeKey()
                 } else {
                     session.forgetTrip()
                 }

@@ -3,6 +3,9 @@ package app.drawnway
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,6 +123,43 @@ class PlacesTest {
     }
 
     @Test
+    fun onlyARequestForGuidanceMakesThePlaceTheDestinationAtOnce() {
+        assertTrue(asksForGuidance("google.navigation:q=48.85837,2.29448"))
+        assertTrue(asksForGuidance("Google.Navigation:q=48.85837,2.29448&mode=d"))
+        assertFalse(asksForGuidance("geo:48.85837,2.29448"))
+        assertFalse(asksForGuidance("48.85837, 2.29448 google.navigation:"))
+    }
+
+    @Test
+    fun aTripToAPlaceIsKeptWithItsPlaceAndTakenUpAsThatPlace() {
+        val marker = tripMarkerOf(routeTo(lookout), nowMillis = 5_000)!!
+        assertEquals(lookout.point, marker.place?.point)
+        assertEquals("Lookout", marker.place?.name)
+        // The route the place opens as is the one the marker asks for, and no other place is.
+        assertEquals(marker.resumeKey(), routeTo(marker.place!!).resumeKey())
+        assertNotEquals(marker.resumeKey(), routeTo(unnamed).resumeKey())
+
+        val kept = decodeTripPlace(encodeTripPlace(lookout.point), "Lookout")
+        assertEquals(PlacePin(lookout.point, "Lookout"), kept)
+        for (text in listOf(null, "", "48.1", "48.1,x", "98.0,2.0", "48.1,2.1,7.0", "48.1,x,2.1", ",48.1,2.1")) {
+            assertNull(text, decodeTripPlace(text, "Lookout"))
+        }
+        // A route of the library keeps no place, and one that is in neither keeps nothing.
+        assertNull(tripMarkerOf(LoadedRoute("a", 10.0, 0, emptyList(), id = "r1"), 0)?.place)
+        assertNull(tripMarkerOf(LoadedRoute("a", 10.0, 0, emptyList()), 0))
+    }
+
+    @Test
+    fun aPlaceAsADestinationHasItsNameItsDotAndNoLine() {
+        val named = routeTo(lookout)
+        assertEquals("Lookout", named.name)
+        assertEquals(lookout.point, named.toPlace)
+        assertEquals(listOf(lookout.point), named.places)
+        assertTrue(named.line.isEmpty())
+        assertEquals("48.85837, 2.29448", routeTo(unnamed).name)
+    }
+
+    @Test
     fun aRestoreSaysWhetherAllSomeOrNoneOfThePlacesFit() {
         assertEquals(Kept.All, keptOf(before = 10, merged = 12))
         assertEquals(Kept.All, keptOf(before = MAX_PLACES, merged = MAX_PLACES))
@@ -150,6 +190,57 @@ class PlacesTest {
     fun aNameWithALineEndOfAnyKindComesBackWhole() {
         val odd = PlacePin(Point(1.0, 2.0), "A\rB\nC\tD", "id1")
         assertEquals(listOf(odd.copy(name = "A B C D")), decodePlaces(encodePlaces(listOf(odd))))
+    }
+
+    @Test
+    fun homeAndWorkAreTwoDifferentSavedPlaces() {
+        val home = marksWith(emptyMap(), PlaceMark.Home, "a1")
+        assertEquals(mapOf(PlaceMark.Home to "a1"), home)
+        // The same place as work stops being home: one mark for a place.
+        assertEquals(mapOf(PlaceMark.Work to "a1"), marksWith(home, PlaceMark.Work, "a1"))
+        val both = marksWith(home, PlaceMark.Work, "b2")
+        assertEquals(listOf(PlaceMark.Home to lookout, PlaceMark.Work to unnamed), markedPlaces(listOf(unnamed, lookout), both))
+        assertEquals(mapOf(PlaceMark.Work to "b2"), marksWith(both, PlaceMark.Home, null))
+        // A mark whose place was removed names nothing, and a place not saved has no id to match.
+        assertEquals(listOf(PlaceMark.Work to unnamed), markedPlaces(listOf(unnamed), both))
+        assertEquals(emptyList<Pair<PlaceMark, PlacePin>>(), markedPlaces(listOf(PlacePin(lookout.point)), both))
+    }
+
+    @Test
+    fun theLastPlacesTripsWentToAreKeptNewestFirstAndOnce() {
+        val spots = List(MAX_RECENT + 2) { PlacePin(Point(1.0 + it, 2.0)) }
+        val all = spots.fold(emptyList<PlacePin>()) { recent, place -> recentWith(recent, place) }
+        assertEquals(spots.reversed().take(MAX_RECENT), all)
+        // Gone to again, a place moves to the front and is not there twice.
+        val again = recentWith(all, all.last())
+        assertEquals(MAX_RECENT, again.size)
+        assertEquals(all.last(), again.first())
+        // With and without an id or a name, the list comes back as it was written.
+        val mixed = listOf(lookout, PlacePin(Point(3.0, 4.0)), PlacePin(Point(5.0, 6.0), "Gate"))
+        assertEquals(mixed, decodeRecent(encodeRecent(mixed)))
+        assertEquals(emptyList<PlacePin>(), decodeRecent(""))
+        // A saved place is on the list of saved ones, not offered a second time.
+        assertEquals(listOf(mixed[1], mixed[2]), recentToOffer(mixed, listOf(lookout)))
+    }
+
+    @Test
+    fun aPointOfASavedPlaceIsThatPlaceAndTheShortcutToItReadsBack() {
+        assertEquals(lookout, savedAt(listOf(unnamed, lookout), Point(-17.7134001, 178.0650002)))
+        assertNull(savedAt(listOf(unnamed, lookout), Point(-17.7135, 178.065)))
+        val address = guidanceAddress(lookout.point)
+        assertEquals("google.navigation:q=-17.713400,178.065000", address)
+        assertTrue(asksForGuidance(address))
+    }
+
+    @Test
+    fun onlyAPlaceNotStartedForOrArrivedAtGivesWayToAnother() {
+        val toPlace = UiState(phase = Phase.Ready, route = routeTo(lookout))
+        assertTrue(toPlace.holdsOnlyAPlace())
+        assertTrue(toPlace.copy(phase = Phase.Arrived).holdsOnlyAPlace())
+        // A trip under way is not interrupted, and a route from a file is not put away.
+        assertFalse(toPlace.copy(phase = Phase.Driving).holdsOnlyAPlace())
+        assertFalse(UiState(phase = Phase.Ready, route = LoadedRoute("a", 10.0, 0, emptyList())).holdsOnlyAPlace())
+        assertFalse(UiState().holdsOnlyAPlace())
     }
 
     @Test

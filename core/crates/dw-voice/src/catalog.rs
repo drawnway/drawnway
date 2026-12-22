@@ -4,7 +4,7 @@ use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
-use crate::{Action, Locale, Prompt, SpokenDistance, Status, VoiceError};
+use crate::{Action, Locale, Prompt, SpokenDistance, Status, VoiceError, Whereabouts};
 
 type Bundle = FluentBundle<FluentResource>;
 
@@ -66,6 +66,20 @@ impl Catalog {
     fn render_in(&self, prompt: &Prompt, locale: Locale) -> Result<String, VoiceError> {
         match prompt {
             Prompt::Status(status) => self.message(locale, status_key(*status), None),
+            Prompt::Place {
+                distance,
+                whereabouts,
+            } => {
+                let mut args = FluentArgs::new();
+                args.set("distance", self.distance(locale, *distance)?);
+                let key = match whereabouts {
+                    Whereabouts::Ahead => "place-ahead",
+                    Whereabouts::Right => "place-right",
+                    Whereabouts::Behind => "place-behind",
+                    Whereabouts::Left => "place-left",
+                };
+                self.message(locale, key, Some(&args))
+            }
             Prompt::Maneuver {
                 action,
                 distance,
@@ -203,6 +217,8 @@ fn status_key(status: Status) -> &'static str {
         Status::OffRoute => "status-off-route",
         Status::BackOnRoute => "status-back-on-route",
         Status::WrongWay => "status-wrong-way",
+        Status::NoRoadKnown => "status-no-road-known",
+        Status::MovingAway => "status-moving-away",
     }
 }
 
@@ -302,10 +318,25 @@ mod tests {
             Status::OffRoute,
             Status::BackOnRoute,
             Status::WrongWay,
+            Status::NoRoadKnown,
+            Status::MovingAway,
         ]
         .into_iter()
         .map(Prompt::Status)
         .collect();
+        for distance in distances.into_iter().flatten() {
+            for whereabouts in [
+                Whereabouts::Ahead,
+                Whereabouts::Right,
+                Whereabouts::Behind,
+                Whereabouts::Left,
+            ] {
+                prompts.push(Prompt::Place {
+                    distance,
+                    whereabouts,
+                });
+            }
+        }
         for action in actions {
             for distance in distances {
                 for street in [None, Some("Main Street".to_owned())] {

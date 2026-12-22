@@ -6,6 +6,7 @@ import android.content.res.Resources
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import app.drawnway.core.Point
 import java.util.Locale
 
 /** The shape of the marker that shows the vehicle on the map. */
@@ -172,12 +173,14 @@ data class TripMarker(
     val routeId: String,
     val reversed: Boolean,
     val startedAtMillis: Long,
+    /** The place of a trip straight to one. There is then no route, and [routeId] is empty. */
+    val place: PlacePin? = null,
 ) {
     /** A trip started long ago is over, whatever happened to the app. */
     fun freshAt(nowMillis: Long): Boolean = nowMillis - startedAtMillis in 0..RESUME_WINDOW_MS
 
     /** Names the route and the direction of the trip, to tell it from any other route that opens. */
-    fun resumeKey(): String = resumeKey(routeId, reversed)
+    fun resumeKey(): String = place?.let { placeKey(it.point) } ?: resumeKey(routeId, reversed)
 }
 
 internal fun resumeKey(
@@ -185,8 +188,29 @@ internal fun resumeKey(
     reversed: Boolean,
 ): String = "$routeId/$reversed"
 
+/** The key of a trip straight to a place: the place itself, which is all such a trip has. */
+private fun placeKey(place: Point): String = "place:${placeText(place)}"
+
+/** The place of a trip as the text it is kept in, and back. Null for a text that is not one. */
+internal fun encodeTripPlace(place: Point): String = "${place.lat},${place.lng}"
+
+internal fun decodeTripPlace(
+    text: String?,
+    name: String?,
+): PlacePin? {
+    // Two fields, both numbers. A text with a field that is not one names no place.
+    val fields = text?.split(',')?.takeIf { it.size == 2 } ?: return null
+    val lat = fields[0].toDoubleOrNull() ?: return null
+    val lng = fields[1].toDoubleOrNull() ?: return null
+    val onEarth = lat in -MAX_TRIP_LAT..MAX_TRIP_LAT && lng in -MAX_TRIP_LNG..MAX_TRIP_LNG
+    return if (onEarth) PlacePin(Point(lat, lng), name?.ifBlank { null }) else null
+}
+
+private const val MAX_TRIP_LAT = 90.0
+private const val MAX_TRIP_LNG = 180.0
+
 /** Null for a route that is not in the library, which no trip can be taken up on. */
-internal fun LoadedRoute.resumeKey(): String? = id?.let { resumeKey(it, reversed) }
+internal fun LoadedRoute.resumeKey(): String? = toPlace?.let(::placeKey) ?: id?.let { resumeKey(it, reversed) }
 
 private const val RESUME_WINDOW_MS = 12 * 60 * 60 * 1000L
 
@@ -279,16 +303,20 @@ class PreferenceStore(
     internal var tripMarker: TripMarker?
         get() {
             val id = store.getString(KEY_TRIP_ROUTE, null) ?: return null
-            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0))
+            val place = decodeTripPlace(store.getString(KEY_TRIP_PLACE, null), store.getString(KEY_TRIP_PLACE_NAME, null))
+            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0), place)
         }
         set(value) {
             store.edit {
                 if (value == null) {
                     remove(KEY_TRIP_ROUTE).remove(KEY_TRIP_REVERSED).remove(KEY_TRIP_STARTED)
+                    remove(KEY_TRIP_PLACE).remove(KEY_TRIP_PLACE_NAME)
                 } else {
                     putString(KEY_TRIP_ROUTE, value.routeId)
                     putBoolean(KEY_TRIP_REVERSED, value.reversed)
                     putLong(KEY_TRIP_STARTED, value.startedAtMillis)
+                    putString(KEY_TRIP_PLACE, value.place?.point?.let(::encodeTripPlace))
+                    putString(KEY_TRIP_PLACE_NAME, value.place?.name)
                 }
             }
         }
@@ -307,6 +335,8 @@ class PreferenceStore(
         const val KEY_TRIP_ROUTE = "trip_route"
         const val KEY_TRIP_REVERSED = "trip_reversed"
         const val KEY_TRIP_STARTED = "trip_started"
+        const val KEY_TRIP_PLACE = "trip_place"
+        const val KEY_TRIP_PLACE_NAME = "trip_place_name"
         const val KEY_LANGUAGE_HANDED_OVER = "language_handed_over"
     }
 }
@@ -323,3 +353,18 @@ fun languageOverride(language: AppLanguage?): Configuration? {
 
 internal fun Context.withLocales(locales: LocaleList): Context =
     createConfigurationContext(Configuration(resources.configuration).apply { setLocales(locales) })
+
+/**
+ * What is kept of a trip that starts, to take it up again: the route by its entry in the
+ * library, or the place of a trip straight to one. Null for a route that is in neither.
+ */
+internal fun tripMarkerOf(
+    route: LoadedRoute,
+    nowMillis: Long,
+): TripMarker? {
+    val place = route.toPlace?.let { PlacePin(it, route.name) }
+    return when {
+        place != null -> TripMarker(routeId = "", reversed = false, startedAtMillis = nowMillis, place = place)
+        else -> route.id?.let { TripMarker(it, route.reversed, nowMillis) }
+    }
+}

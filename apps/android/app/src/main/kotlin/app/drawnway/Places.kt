@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.content.Context
+import android.os.LocaleList
 import androidx.core.content.edit
 import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
@@ -12,6 +13,7 @@ import java.util.UUID
 
 private const val STORE = "places"
 private const val KEY = "saved"
+private const val KEY_RECENT = "recent"
 private const val FIELD = '\t'
 private const val FIELDS = 4
 private const val LINE = '\n'
@@ -93,6 +95,17 @@ internal fun mergePlaces(
     return saved + added
 }
 
+/** A place as the destination of a trip: its name, its dot on the map and no line. */
+internal fun routeTo(place: PlacePin): LoadedRoute =
+    LoadedRoute(
+        name = place.name ?: placeText(place.point),
+        lengthMeters = 0.0,
+        turns = 0,
+        line = emptyList(),
+        places = listOf(place.point),
+        toPlace = place.point,
+    )
+
 /** How much of what a backup holds was put back. */
 enum class Kept { All, Some, None }
 
@@ -128,13 +141,20 @@ internal class Places(
     private val state: MutableStateFlow<UiState>,
     private val near: () -> Point? = { null },
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** Runs what talks to the launcher off the main thread. */
+    private val background: (() -> Unit) -> Unit = { it() },
 ) {
     private val appContext = context.applicationContext
     private val store by lazy { appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE) }
 
     fun load() {
         val saved = decodePlaces(store.getString(KEY, null).orEmpty())
-        state.update { it.copy(places = saved) }
+        val marks = PlaceMark.entries.mapNotNull { mark -> store.getString(mark.key, null)?.let { mark to it } }.toMap()
+        // A mark is kept only with its place: one left behind would name nothing.
+        val kept = markedPlaces(saved, marks)
+        val recent = decodeRecent(store.getString(KEY_RECENT, null).orEmpty())
+        state.update { it.copy(places = saved, marks = kept.associate { (mark, place) -> mark to place.id.orEmpty() }, recent = recent) }
+        publish(kept)
     }
 
     /**
@@ -143,13 +163,19 @@ internal class Places(
      */
     fun show(
         text: String,
+        /** Make it the destination at once, as an app that asks for guidance means. */
+        go: Boolean = false,
         /** Typed here, and so in the language of the app. A text from another app is not. */
         typed: Boolean = true,
     ): PlaceReadException? {
         if (tooLongForAPlace(text)) return PlaceReadException.NotCoordinates()
         val language = if (typed) coreLanguage(state.value.languageTag()) else null
         return try {
-            pin(readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language))
+            val point = readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language)
+            // A place the driver saved is shown under the name it was given.
+            val place = savedAt(state.value.places, point) ?: PlacePin(point)
+            put(place)
+            if (go) headFor(place)
             null
         } catch (refused: PlaceReadException) {
             refused
@@ -160,6 +186,49 @@ internal class Places(
     fun free(): Boolean = state.value.phase == Phase.Idle
 
     fun pin(point: Point) = put(PlacePin(point))
+
+    /**
+     * Makes the place the destination, ready to start for. No road is known to it, so it is a
+     * trip with no line: see [LoadedRoute.toPlace].
+     */
+    fun headFor(place: PlacePin): Boolean {
+        var ready = false
+        state.update {
+            ready = it.phase == Phase.Idle
+            if (ready) it.copy(phase = Phase.Ready, route = routeTo(place), place = null, problem = null) else it
+        }
+        return ready
+    }
+
+    /**
+     * Puts away a place that is only waiting to be started for, or was arrived at, so that
+     * another one can take the screen. Answers whether there is room now. A route from a file
+     * and a trip under way stay.
+     */
+    fun makeRoom(): Boolean {
+        state.update { if (it.holdsOnlyAPlace()) it.withoutRoute() else it }
+        return state.value.phase == Phase.Idle
+    }
+
+    /** Remembers the place of a trip that starts, as the newest of the recent ones. */
+    fun wentTo(route: LoadedRoute) {
+        val point = route.toPlace ?: return
+        val place = savedAt(state.value.places, point) ?: PlacePin(point, route.name.takeIf { it != placeText(point) })
+        val recent = recentWith(state.value.recent, place)
+        store.edit { putString(KEY_RECENT, encodeRecent(recent)) }
+        state.update { it.copy(recent = recent) }
+        val mark =
+            state.value.marks.entries
+                .firstOrNull { it.value == place.id }
+                ?.key ?: return
+        background { reportPlaceShortcutUsed(appContext, mark) }
+    }
+
+    /** Forgets the places trips were started to. The saved ones stay. */
+    fun clearRecent() {
+        store.edit { remove(KEY_RECENT) }
+        state.update { it.copy(recent = emptyList()) }
+    }
 
     /** Shows one of the saved places. */
     fun open(id: String) {
@@ -194,8 +263,30 @@ internal class Places(
         state.update { if (it.place?.point == place.point && it.place.id == place.id) it.copy(place = kept) else it }
     }
 
-    /** Takes a place out of the saved ones. It stays on screen if it is there. */
+    /** Marks a saved place as home or work, or takes the mark away with a null id. */
+    fun mark(
+        mark: PlaceMark,
+        id: String?,
+    ) {
+        if (id != null && state.value.places.none { it.id == id }) return
+        writeMarks(marksWith(state.value.marks, mark, id))
+    }
+
+    /** Puts home and work on the icon of the app, in its language: after a change of either. */
+    fun publish(marked: List<Pair<PlaceMark, PlacePin>> = markedPlaces(state.value.places, state.value.marks)) {
+        val labels = appContext.withLocales(LocaleList.forLanguageTags(state.value.languageTag()))
+        background { publishPlaceShortcuts(appContext, labels, marked) }
+    }
+
+    private fun writeMarks(marks: Map<PlaceMark, String>) {
+        store.edit { for (mark in PlaceMark.entries) putString(mark.key, marks[mark]) }
+        state.update { it.copy(marks = marks) }
+        publish(markedPlaces(state.value.places, marks))
+    }
+
+    /** Takes a place out of the saved ones, with its mark. It stays on screen if it is there. */
     fun forget(id: String) {
+        if (id in state.value.marks.values) writeMarks(state.value.marks.filterValues { it != id })
         write(state.value.places.filter { it.id != id })
         state.update { if (it.place?.id == id) it.copy(place = it.place.copy(id = null)) else it }
     }
@@ -211,13 +302,25 @@ internal class Places(
         return keptOf(before, all.size)
     }
 
-    /** Says that a place another app handed over has to wait for the route to be closed. */
-    fun waits() {
-        state.update { it.copy(note = Note.PlaceWaits) }
-    }
+    /**
+     * Whether a text from another app names a place. Asked before what is on screen gives way
+     * to it: a text that names none must not cost the driver the destination they have.
+     */
+    fun names(text: String): Boolean =
+        !tooLongForAPlace(text) &&
+            try {
+                readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), null)
+                true
+            } catch (_: PlaceReadException) {
+                false
+            }
 
-    fun unread() {
-        state.update { it.copy(problem = Problem.PlaceUnread) }
+    /**
+     * Says that a place another app handed over was not shown: it was [read] and has to wait
+     * for the route to be closed, or it could not be read at all.
+     */
+    fun notShown(read: Boolean) {
+        state.update { if (read) it.copy(note = Note.PlaceWaits) else it.copy(problem = Problem.PlaceUnread) }
     }
 
     private fun write(places: List<PlacePin>) {

@@ -15,5 +15,6 @@ pub use distance::{SpokenDistance, Units};
 pub use error::VoiceError;
 pub use locale::Locale;
 pub use prompt::{
-    Action, Cue, Priority, Prompt, Status, Verbosity, maneuver_prompt, status_prompt,
+    Action, Cue, Priority, Prompt, Status, Verbosity, Whereabouts, maneuver_prompt, place_prompt,
+    status_prompt,
 };

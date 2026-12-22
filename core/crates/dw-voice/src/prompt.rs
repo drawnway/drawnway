@@ -53,6 +53,19 @@ pub enum Status {
     OffRoute,
     BackOnRoute,
     WrongWay,
+    /// A trip to a place no road is known to reach: there will be no turns to announce.
+    NoRoadKnown,
+    /// On such a trip, the driver is getting farther from the place.
+    MovingAway,
+}
+
+/// Where a place is from the moving vehicle. One sentence each in the language files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Whereabouts {
+    Ahead,
+    Right,
+    Behind,
+    Left,
 }
 
 /// How urgent a prompt is, for the queue that plays them.
@@ -73,6 +86,11 @@ pub enum Prompt {
         street: Option<String>,
     },
     Status(Status),
+    /// How far the place of a trip straight to it is, and on which side.
+    Place {
+        distance: SpokenDistance,
+        whereabouts: Whereabouts,
+    },
 }
 
 impl Prompt {
@@ -80,8 +98,12 @@ impl Prompt {
     pub fn priority(&self) -> Priority {
         match self {
             Self::Maneuver { distance: None, .. }
-            | Self::Status(Status::OffRoute | Status::WrongWay) => Priority::High,
-            Self::Maneuver { .. } | Self::Status(Status::Arrived | Status::BackOnRoute) => {
+            | Self::Status(Status::OffRoute | Status::WrongWay | Status::MovingAway) => {
+                Priority::High
+            }
+            Self::Maneuver { .. }
+            | Self::Place { .. }
+            | Self::Status(Status::Arrived | Status::BackOnRoute | Status::NoRoadKnown) => {
                 Priority::Normal
             }
         }
@@ -128,6 +150,24 @@ pub fn maneuver_prompt(
 pub fn status_prompt(status: Status, verbosity: Verbosity) -> Option<Prompt> {
     match verbosity {
         Verbosity::Full | Verbosity::Less => Some(Prompt::Status(status)),
+        Verbosity::AlertsOnly | Verbosity::Mute => None,
+    }
+}
+
+/// The prompt that says where the place of a trip is, or nothing when navigation prompts
+/// are off.
+#[must_use]
+pub fn place_prompt(
+    distance: Meters,
+    whereabouts: Whereabouts,
+    verbosity: Verbosity,
+    units: Units,
+) -> Option<Prompt> {
+    match verbosity {
+        Verbosity::Full | Verbosity::Less => Some(Prompt::Place {
+            distance: SpokenDistance::round(distance, units),
+            whereabouts,
+        }),
         Verbosity::AlertsOnly | Verbosity::Mute => None,
     }
 }

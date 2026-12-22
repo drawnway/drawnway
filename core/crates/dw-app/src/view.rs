@@ -84,6 +84,11 @@ pub struct DriveView {
     pub speeding: bool,
     /// False while the position is uncertain. The screen should then avoid precise claims.
     pub confident: bool,
+    /// How far round to the right of the way the vehicle moves the thing to head for is, from
+    /// 0 up to 360 degrees. On a trip straight to a place that is the place: `remaining` is
+    /// then how far it is in a straight line, and there is no route line to be on or off.
+    /// Off a route it is the nearest point of the line, `off_route_by` away.
+    pub turn_toward: Option<f64>,
 }
 
 impl DriveView {
@@ -118,6 +123,7 @@ impl DriveView {
             off_route: trip.deviation() == Deviation::OffRoute,
             off_route_by: trip.off_route_by(),
             confident: cursor.confidence == Confidence::High,
+            turn_toward: trip.turn_toward(),
         })
     }
 }
@@ -136,6 +142,15 @@ pub struct TripSummary {
 }
 
 impl TripSummary {
+    /// A trip that was stopped before its first position.
+    pub(crate) const NOTHING_DRIVEN: Self = Self {
+        distance: Meters::ZERO,
+        duration: Seconds::ZERO,
+        average_speed: Kph::ZERO,
+        top_speed: Kph::ZERO,
+        arrived: false,
+    };
+
     pub(crate) fn of(trip: &Trip, arrived: bool) -> Self {
         let (distance, duration) = (trip.driven(), trip.elapsed());
         let average_mps = if duration.get() > 0.0 {

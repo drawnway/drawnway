@@ -41,7 +41,7 @@ private val SIGN_SIZE = 64.dp
  * is skipped while the text on it has not changed, which is most GPS fixes.
  */
 @Composable
-fun TurnBanner(
+internal fun TurnBanner(
     sign: Sign,
     distanceText: String,
     street: String?,
@@ -51,19 +51,18 @@ fun TurnBanner(
     modifier: Modifier = Modifier,
     /** How far away the route is, already written, while off it. */
     offRouteBy: String? = null,
+    /** While off the route, how far round to the right the nearest point of it is. */
+    backToRoute: Toward? = null,
 ) {
     val hud = LocalHudColors.current
     val background = if (offRoute) hud.warning else hud.surface
     val foreground = if (offRoute) hud.onWarning else hud.onSurface
     val secondary = if (offRoute) hud.onWarning else hud.secondary
-    val where =
-        when {
-            offRoute && offRouteBy != null -> stringResource(R.string.off_route_by, offRouteBy)
-            offRoute -> stringResource(R.string.off_route)
-            sign == Sign.ARRIVE -> stringResource(R.string.then_arrive)
-            else -> street
-        }
-    val spoken = listOfNotNull(stringResource(signLabel(sign)), distanceText, where).joinToString(", ")
+    // Off the route the next turn is not the news: the way back to the line is.
+    val back = backToRoute?.takeIf { offRoute && offRouteBy != null }
+    val text = bannerText(sign, distanceText, street, OffRoute(offRouteBy, back).takeIf { offRoute })
+    val spoken = text.spoken
+    val where = text.where
     val repeat = stringResource(R.string.repeat_instruction)
     Surface(
         onClick = onRepeat,
@@ -86,15 +85,59 @@ fun TurnBanner(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            SignIcon(sign, foreground, Modifier.size(SIGN_SIZE))
+            val icon = Modifier.size(SIGN_SIZE)
+            if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
             Column {
-                Text(distanceText, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 if (where != null) {
                     Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
+}
+
+/** What the banner says: the large line, the line under it, and both for a screen reader. */
+private class BannerText(
+    val large: String,
+    val where: String?,
+    val spoken: String,
+)
+
+/** Off the route: how far away it is, already written, and how far round to the right. */
+private class OffRoute(
+    val by: String?,
+    val back: Toward?,
+)
+
+/**
+ * The words of the banner. On the route: the distance to the turn and where it leads. Off it,
+ * with the way back known: how far the line is, and on which side for a screen reader.
+ */
+@Composable
+private fun bannerText(
+    sign: Sign,
+    distanceText: String,
+    street: String?,
+    off: OffRoute?,
+): BannerText {
+    if (off?.by != null && off.back != null) {
+        val side = stringResource(R.string.route_side, stringResource(off.back.side.label))
+        val back = stringResource(R.string.back_to_route)
+        return BannerText(off.by, back, "$side, ${off.by}, $back")
+    }
+    val where =
+        when {
+            off?.by != null -> stringResource(R.string.off_route_by, off.by)
+            off != null -> stringResource(R.string.off_route)
+            sign == Sign.ARRIVE -> stringResource(R.string.then_arrive)
+            else -> street
+        }
+    return BannerText(
+        distanceText,
+        where,
+        listOfNotNull(stringResource(signLabel(sign)), distanceText, where).distinct().joinToString(", "),
+    )
 }
 
 /** What the sign means, for a screen reader: the drawing alone says nothing to it. */

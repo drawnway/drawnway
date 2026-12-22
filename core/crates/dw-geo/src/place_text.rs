@@ -11,6 +11,8 @@ use crate::plus_code;
 /// Longer texts are not read. A shared message with a name and a map link is under this.
 const MAX_CHARS: usize = 512;
 const GEO_SCHEME: &str = "geo:";
+/// What another app sends to ask for guidance to a place: `google.navigation:q=lat,lng`.
+const NAVIGATION_SCHEME: &str = "google.navigation:";
 const MINUTES_PER_DEGREE: f64 = 60.0;
 const SECONDS_PER_DEGREE: f64 = 3_600.0;
 
@@ -57,6 +59,13 @@ pub fn parse_place(text: &str, near: Option<LatLng>, west_o: bool) -> Result<Lat
         && scheme.eq_ignore_ascii_case(GEO_SCHEME)
     {
         return geo_address(text.get(GEO_SCHEME.len()..).unwrap_or_default());
+    }
+    if let Some(scheme) = text.get(..NAVIGATION_SCHEME.len())
+        && scheme.eq_ignore_ascii_case(NAVIGATION_SCHEME)
+    {
+        // An address in words is not coordinates, and nothing here can look one up.
+        let asked = asked_place(text.get(NAVIGATION_SCHEME.len()..).unwrap_or_default());
+        return written(&asked.ok_or(PlaceError::NotCoordinates)?, false);
     }
     if text.contains("https://") || text.contains("http://") {
         return linked_in(text);
@@ -161,13 +170,48 @@ fn viewed(path: &str) -> Option<(&str, &str)> {
     parts.next().zip(parts.next())
 }
 
-/// A value from a link with its comma and its spaces written out.
+/// A value from the query of a link as it read before it was put there: each `%` with two
+/// hex digits is the byte they name, and a `+` is a space. A `%` with anything else after it
+/// stays as it is, and bytes that are no text become the replacement character, which no
+/// place is written with.
 fn unescaped(value: &str) -> String {
-    value
-        .replace("%2C", ",")
-        .replace("%2c", ",")
-        .replace("%20", " ")
-        .replace('+', " ")
+    let bytes = value.as_bytes();
+    let mut plain = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let named = bytes
+            .get(at + 1..at + 3)
+            .filter(|pair| byte == b'%' && pair.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|pair| std::str::from_utf8(pair).ok())
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        if let Some(named) = named {
+            plain.push(named);
+            at += 3;
+        } else {
+            plain.push(if byte == b'+' { b' ' } else { byte });
+            at += 1;
+        }
+    }
+    String::from_utf8_lossy(&plain).into_owned()
+}
+
+/// The place a query asks for in `q=`, without the name some apps add in brackets. The
+/// query is split before anything is unescaped, and the brackets are looked for after, so
+/// a name sent escaped is taken off like one sent as it is.
+fn asked_place(query: &str) -> Option<String> {
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("q="))
+        .map(unescaped)
+        .map(|value| {
+            value
+                .split('(')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        })
+        .filter(|value| !value.is_empty())
 }
 
 /// `geo:lat,lng`, with an optional height, parameters and query. Map apps also write
@@ -191,12 +235,8 @@ fn geo_address(rest: &str) -> Result<LatLng, PlaceError> {
     let nowhere = [lat, lng]
         .iter()
         .all(|degrees| degrees.abs() < f64::MIN_POSITIVE);
-    let asked = query
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("q="))
-        .map(|value| value.split('(').next().unwrap_or_default())
-        .filter(|value| !value.is_empty());
-    match asked.map(|value| written(&unescaped(value), false)) {
+    let asked = asked_place(query);
+    match asked.as_deref().map(|value| written(value, false)) {
         Some(Ok(place)) => Ok(place),
         // A name in the query leaves the numbers before it, unless they are the zeros that
         // stand for no place at all.
@@ -676,6 +716,43 @@ mod tests {
         }
         close("17°42.804'S 178°3.9'E", -(17.0 + 42.804 / 60.0), 178.065);
         close("-0°30' 0°30'", -0.5, 0.5);
+    }
+
+    #[test]
+    fn a_request_for_guidance_from_another_app_names_its_place() {
+        let tower = LatLng::new(48.85837, 2.29448).unwrap();
+        for text in [
+            "google.navigation:q=48.85837,2.29448",
+            "google.navigation:q=48.85837,2.29448&mode=d",
+            "google.navigation:q=48.85837%2C2.29448%28Tower%29",
+            "google.navigation:q=48%2E85837%2c2%2e29448%28Tower%29",
+            "google.navigation:q=48.85837%2C2.29448%20%28Tour%20Eiffel%20%C3%A0%20Paris%29",
+            "google.navigation:q=48.85837,2.29448(Tower)",
+            "GOOGLE.NAVIGATION:q=48.85837%2C2.29448(Tower)",
+            "google.navigation:mode=w&q=48.85837,+2.29448",
+        ] {
+            assert_eq!(parse_place(text, None, false), Ok(tower), "{text}");
+        }
+        // An address in words would need a search, which there is none of here.
+        for text in [
+            "google.navigation:q=Champ+de+Mars,+Paris",
+            // A percent sign with no byte after it, and bytes that are no text, name no place.
+            "google.navigation:q=48.85837%2C2.29448%",
+            "google.navigation:q=48.85837%ZZ2.29448",
+            "google.navigation:q=%FF%FE48.85837,2.29448",
+            "google.navigation:",
+            "google.navigation:mode=d",
+        ] {
+            assert_eq!(
+                parse_place(text, None, false),
+                Err(PlaceError::NotCoordinates),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_place("google.navigation:q=98.0,2.0", None, false),
+            Err(PlaceError::OutOfRange)
+        );
     }
 
     #[test]

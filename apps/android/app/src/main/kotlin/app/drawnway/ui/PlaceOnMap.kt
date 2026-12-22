@@ -3,22 +3,95 @@ package app.drawnway.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.toArgb
+import app.drawnway.Phase
+import app.drawnway.UiState
+import app.drawnway.core.DriveState
 import app.drawnway.core.Point
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point as GeoPoint
 
 /** Close enough to see the streets around a place. A closer view is left as it is. */
-private const val PLACE_ZOOM = 15.0
-private const val MOVE_MS = 600
+internal const val PLACE_ZOOM = 15.0
+internal const val PLACE_MOVE_MS = 600
 
 /** A place the map goes to, and what a long press on the map does. */
 data class PlaceTarget(
     val focus: Point? = null,
     /** Null while a long press should do nothing, as during a trip. */
     val onLongPress: ((Point) -> Unit)? = null,
+    /** The place a trip heads straight for. A line is drawn from the vehicle to it. */
+    val toward: Point? = null,
 )
+
+private const val TO_PLACE_SOURCE = "dw-to-place"
+private const val TO_PLACE_WIDTH = 4f
+private const val GLOBE = 360.0
+private const val HALF_GLOBE = 180.0
+private const val DASH = 1.5f
+
+/** The straight line to a place: dashed, since it is a direction and not a way to drive. */
+internal fun addToPlaceLayer(style: Style) {
+    style.addSource(GeoJsonSource(TO_PLACE_SOURCE))
+    style.addLayer(
+        LineLayer("dw-to-place-line", TO_PLACE_SOURCE).withProperties(
+            PropertyFactory.lineColor(RouteGreen.toArgb()),
+            PropertyFactory.lineWidth(TO_PLACE_WIDTH),
+            PropertyFactory.lineDasharray(arrayOf(DASH, DASH)),
+        ),
+    )
+}
+
+/** Keeps the line from the vehicle to the place of the trip, and clears it with no such trip. */
+@Composable
+internal fun ToPlaceLine(
+    style: Style?,
+    drive: StateFlow<DriveState?>,
+    place: Point?,
+) {
+    LaunchedEffect(style, drive, place) {
+        val source = style?.getSourceAs<GeoJsonSource>(TO_PLACE_SOURCE) ?: return@LaunchedEffect
+        if (place == null) {
+            source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+            return@LaunchedEffect
+        }
+        drive.map { it?.position }.distinctUntilChanged().collect { from -> source.setGeoJson(toPlaceGeoJson(from, place)) }
+    }
+}
+
+/** The line from the vehicle to the place, or nothing before the vehicle is found. */
+internal fun toPlaceGeoJson(
+    from: Point?,
+    place: Point,
+): FeatureCollection {
+    if (from == null || from == place) return FeatureCollection.fromFeatures(emptyList())
+    // The short way round: across the line where east meets west, the place is written a
+    // turn of the globe on, or the line would be drawn the long way over the whole map.
+    val east =
+        place.lng + (
+            if (place.lng - from.lng > HALF_GLOBE) {
+                -GLOBE
+            } else if (from.lng - place.lng > HALF_GLOBE) {
+                GLOBE
+            } else {
+                0.0
+            }
+        )
+    val ends = listOf(GeoPoint.fromLngLat(from.lng, from.lat), GeoPoint.fromLngLat(east, place.lat))
+    return FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(ends)))
+}
 
 /** Brings the place into view, and reports a long press as the point under the finger. */
 @Composable
@@ -31,7 +104,7 @@ internal fun PlaceOnMap(
     LaunchedEffect(map, style, focus) {
         if (map == null || style == null || focus == null) return@LaunchedEffect
         val zoom = maxOf(map.cameraPosition.zoom, PLACE_ZOOM)
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.lat, focus.lng), zoom), MOVE_MS)
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.lat, focus.lng), zoom), PLACE_MOVE_MS)
     }
     val onLongPress = target.onLongPress
     DisposableEffect(map, onLongPress) {
@@ -43,4 +116,20 @@ internal fun PlaceOnMap(
         map?.addOnMapLongClickListener(listener)
         onDispose { map?.removeOnMapLongClickListener(listener) }
     }
+}
+
+/** What the map does about places: where it looks, what a long press does, where a trip heads. */
+internal fun placeTarget(
+    state: UiState,
+    pin: (Point) -> Unit,
+): PlaceTarget {
+    val toward = state.route?.toPlace
+    val driving = state.phase == Phase.Driving
+    return PlaceTarget(
+        // On the way there the camera follows the vehicle: a look at the place would take the
+        // map away from the driver whenever the style is loaded again, as at nightfall.
+        focus = state.place?.point ?: toward.takeUnless { driving },
+        onLongPress = pin.takeIf { state.phase == Phase.Idle },
+        toward = toward.takeIf { driving },
+    )
 }

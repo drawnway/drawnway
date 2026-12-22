@@ -54,6 +54,9 @@ import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.deviceCountry
+import app.drawnway.markedPlaces
+import app.drawnway.placeText
+import app.drawnway.recentToOffer
 import app.drawnway.resumableRoute
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -81,7 +84,8 @@ fun DriveScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val units = state.preferences.unitsIn(deviceCountry())
-    val hasRoute = state.route != null
+    // The map of a route is cut along its line. A place to head for has none.
+    val hasRoute = state.route?.line?.isNotEmpty() == true
     val lists = remember(state.trips, state.maps, hasRoute) { MenuLists(state.trips, state.maps, hasRoute) }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     CompositionLocalProvider(LocalUnits provides units) {
@@ -136,7 +140,7 @@ private fun Content(
                 line = state.route?.line.orEmpty(),
                 along = state.route?.along.orEmpty(),
                 places = state.route?.places ?: listOfNotNull(state.place?.point),
-                place = PlaceTarget(state.place?.point, panel.places.pin.takeIf { state.phase == Phase.Idle }),
+                place = placeTarget(state, panel.places.pin),
                 drive = drive,
                 onArea = panel.menu.mapMoved,
                 shape = state.preferences.shape,
@@ -151,7 +155,7 @@ private fun Content(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
             ) {
-                if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat)
+                if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
                 // Beside the menu button outside a trip, under the banner during one.
                 val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
                 if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, beside)
@@ -174,10 +178,18 @@ private fun Content(
 private fun DriveBanner(
     drive: StateFlow<DriveState?>,
     onRepeat: () -> Unit,
+    toPlace: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val current = drive.collectAsStateWithLifecycle().value
-    val next = current?.next ?: return
+    val current = drive.collectAsStateWithLifecycle().value ?: return
+    // The same value until the arrow moves a step or the side changes, so that the banners
+    // are not redrawn on every fix.
+    val turn = current.turnTowardDeg?.toFloat()?.let(::toward)
+    if (toPlace) {
+        PlaceBanner(turn, rememberDistanceText(current.remainingM), modifier)
+        return
+    }
+    val next = current.next ?: return
     val distanceText = rememberDistanceText(next.distanceM)
     val away = current.offRouteByM?.let { rememberDistanceText(it) }
     TurnBanner(
@@ -188,6 +200,7 @@ private fun DriveBanner(
         onRepeat = onRepeat,
         modifier = modifier,
         offRouteBy = away,
+        backToRoute = turn,
     )
 }
 
@@ -258,14 +271,14 @@ private fun Panel(
                         RouteSummary(route, rememberDistanceText(route.lengthMeters))
                     }
                     PrimaryButton(stringResource(R.string.start), actions.start)
-                    OtherStarts(onChooseAnother = library.close, onDemo = actions.demo)
+                    OtherStarts(onChooseAnother = library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
                 }
 
                 Phase.Driving -> {
                     DrivingPanel(
                         drive = drive,
                         preferences = state.preferences,
-                        trip = TripView(state.paused, route?.lengthMeters, state.signalLost, state.demo),
+                        trip = TripView(state.paused, route?.lengthMeters?.takeIf { route.toPlace == null }, state.signalLost, state.demo),
                         onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
                         actions = actions.trip,
                     )
@@ -301,12 +314,14 @@ private fun ColumnScope.IdlePanel(
     actions: PanelActions,
 ) {
     state.place?.let { place ->
-        PlacePanel(place, actions.places)
+        PlacePanel(place, state.marks, actions.places)
         return
     }
-    state.resumableRoute()?.let { trip ->
-        ResumeOffer(trip.name ?: stringResource(R.string.unnamed_route), actions.library.resume, actions.library.forgetTrip)
-    }
+    val toPlace = state.resumable?.place
+    val trip =
+        toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
+    if (trip != null) ResumeOffer(trip, actions.library.resume, actions.library.forgetTrip)
+    MarkedPlaces(markedPlaces(state.places, state.marks), actions.places.headFor)
     if (state.saved.isNotEmpty()) {
         // The buttons below are measured first: on a short window the list
         // gets what is left, never the room of the buttons.
@@ -319,7 +334,7 @@ private fun ColumnScope.IdlePanel(
         )
     }
     PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
-    PlaceEntry(state.places, actions.places)
+    PlaceEntry(state.places, recentToOffer(state.recent, state.places), actions.places)
 }
 
 /** The one line under the buttons: what went wrong, or that the voice is missing. */
@@ -367,12 +382,14 @@ private fun RouteSummary(
 ) {
     val turns = pluralStringResource(R.plurals.turns, route.turns, route.turns)
     val reversed = if (route.reversed) " · ${stringResource(R.string.reversed)}" else ""
+    // A place has no length and no turns to count: what is known of the way is that no road is.
+    val about = if (route.toPlace != null) stringResource(R.string.no_road_known) else "$length · $turns$reversed"
     Column {
         if (route.name != null) {
             Text(route.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            "$length · $turns$reversed",
+            about,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -393,14 +410,16 @@ private fun PrimaryButton(
 @Composable
 private fun OtherStarts(
     onChooseAnother: () -> Unit,
-    onDemo: () -> Unit,
+    onDemo: (() -> Unit)?,
 ) {
     Row {
         TextButton(onClick = onChooseAnother, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
             Text(stringResource(R.string.choose_another))
         }
-        TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.demo_drive))
+        if (onDemo != null) {
+            TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.demo_drive))
+            }
         }
     }
 }

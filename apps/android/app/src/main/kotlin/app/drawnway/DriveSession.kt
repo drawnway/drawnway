@@ -130,7 +130,17 @@ internal class DriveSession(
 
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
-    val places = Places(application, _state, near = { maps.visible?.middleWhenClose() })
+
+    /** One lane for what the places publish, so that the last change is the one that stays. */
+    private val placeWork = dispatchers.io.limitedParallelism(1)
+
+    val places =
+        Places(
+            application,
+            _state,
+            near = { maps.visible?.middleWhenClose() },
+            background = { work -> lasting.launch(placeWork) { work() } },
+        )
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -229,10 +239,12 @@ internal class DriveSession(
             _state.update { it.copy(problem = Problem.Other) }
             return
         }
+        val toPlace = _state.value.route?.toPlace
+        // A place with no road known to it has no line a demo could drive.
         val demoLine =
             _state.value.route
                 ?.line
-                ?.takeIf { demoNext }
+                ?.takeIf { demoNext && toPlace == null }
         demoNext = false
         val listening =
             if (demoLine != null) {
@@ -281,9 +293,10 @@ internal class DriveSession(
         preferenceStore.tripMarker =
             _state.value.route
                 ?.takeIf { demoLine == null }
-                ?.let { route -> route.id?.let { TripMarker(it, route.reversed, wallClock()) } }
+                ?.let { route -> tripMarkerOf(route, wallClock()) }
+        _state.value.route?.let(places::wentTo)
         val now = clock()
-        onCore { startTrip(now) }
+        onCore { if (toPlace != null) startTripTo(toPlace, now) else startTrip(now) }
     }
 
     fun stop() {
@@ -381,6 +394,7 @@ internal class DriveSession(
      */
     fun syncLanguage() {
         val tag = _state.value.languageTag()
+        places.publish()
         // The region can change with the language, and the units follow it unless one was chosen.
         if (_state.value.preferences.units == null) {
             val units = _state.value.preferences.coreUnits()

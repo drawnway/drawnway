@@ -25,6 +25,16 @@ pub struct SegmentIndex {
 }
 
 impl SegmentIndex {
+    /// An index with no grid: every query scans the line. For a line of a few segments, where
+    /// a grid over its whole length would cost more to build than it ever saves.
+    #[must_use]
+    pub fn scanning() -> Self {
+        Self {
+            cells: HashMap::new(),
+            scan_only: true,
+        }
+    }
+
     /// Indexes every segment of `line`.
     #[must_use]
     pub fn build(line: &Polyline) -> Self {

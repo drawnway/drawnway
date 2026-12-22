@@ -96,6 +96,11 @@ data class LoadedRoute(
     val places: List<Point> = emptyList(),
     /** Its entry in the library. Null for a route that could not be kept. */
     val id: String? = null,
+    /**
+     * A place to head straight for, with no line to follow: no road is known to it. The trip
+     * then shows how far the place is and in which direction.
+     */
+    val toPlace: Point? = null,
 )
 
 /**
@@ -133,6 +138,10 @@ data class UiState(
     val place: PlacePin? = null,
     /** The places saved, newest first. */
     val places: List<PlacePin> = emptyList(),
+    /** The saved places the driver goes to most, each by the id of its place. */
+    val marks: Map<PlaceMark, String> = emptyMap(),
+    /** The last places a trip was started to, the newest first. Kept on the device only. */
+    val recent: List<PlacePin> = emptyList(),
 )
 
 /** How opening a route file ended. */

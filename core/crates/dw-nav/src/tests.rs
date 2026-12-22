@@ -813,7 +813,8 @@ fn straight_to_a_place_the_trip_ends_within_reach_and_counts_what_was_driven() {
         (length - 2.0 * NavConfig::default().arrival_m..=length).contains(&driven),
         "{driven} of {length}"
     );
-    assert!(trip.time_left().is_some());
+    // The way there is not known, so no time left is made up for it.
+    assert!(trip.time_left().is_none());
 }
 
 #[test]

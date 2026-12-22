@@ -119,8 +119,7 @@ impl NavEngine {
         trip.started_ms.get_or_insert(fix.time_ms);
         trip.latest_ms = Some(fix.time_ms);
         trip.to_place = Some((left, toward));
-        // Farther than at the start, the time left is for all of that distance.
-        self.estimate_time_left(trip, fix, length - left, speed_mps);
+        // No time left is given: the way there is not known, so neither is how long it is.
         // The vehicle points the way it moves: the course it made over the ground, since not
         // every receiver reports a heading and some report north when they have none. Standing
         // still it keeps the way it pointed, and before any move it faces the place.

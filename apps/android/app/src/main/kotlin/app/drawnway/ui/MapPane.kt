@@ -143,7 +143,7 @@ fun MapPane(
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     ReportArea(map, sizePx, onArea)
     RouteLine(style, line, computeDispatcher)
-    Places(map, style, places, place)
+    Places(map, style, places, place, drive)
     TraveledPart(style, drive, line, along, computeDispatcher)
 
     // Following starts with the first position, so the route stays framed until then. Reading
@@ -307,8 +307,10 @@ private fun Places(
     style: Style?,
     places: List<Point>,
     target: PlaceTarget,
+    drive: StateFlow<DriveState?>,
 ) {
     PlaceOnMap(map, style, target)
+    ToPlaceLine(style, drive, target.toward)
     LaunchedEffect(style, places) {
         val loaded = style ?: return@LaunchedEffect
         val features = places.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
@@ -352,6 +354,7 @@ private fun addRouteLayers(style: Style) {
         ),
     )
     addNearLayer(style, LINE_WIDTH)
+    addToPlaceLayer(style)
     style.addSource(GeoJsonSource(PLACES_SOURCE))
     style.addLayer(
         CircleLayer("dw-places", PLACES_SOURCE).withProperties(

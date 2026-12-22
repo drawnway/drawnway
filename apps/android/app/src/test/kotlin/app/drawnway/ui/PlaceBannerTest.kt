@@ -1,7 +1,10 @@
 package app.drawnway.ui
 
+import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.maplibre.geojson.LineString
 
 class PlaceBannerTest {
     @Test
@@ -33,6 +36,21 @@ class PlaceBannerTest {
         assertEquals(90f, arrowStep(91.9f), TINY)
         assertEquals(95f, arrowStep(93f), TINY)
         assertEquals(0f, arrowStep(359f), TINY)
+    }
+
+    @Test
+    fun theLineToThePlaceStartsAtTheVehicleAndIsNotDrawnBeforeItIsFound() {
+        val place = Point(lat = 48.85837, lng = 2.29448)
+        assertTrue(toPlaceGeoJson(null, place).features().orEmpty().isEmpty())
+        assertTrue(toPlaceGeoJson(place, place).features().orEmpty().isEmpty())
+        val line =
+            toPlaceGeoJson(Point(lat = 48.8616, lng = 2.2893), place)
+                .features()
+                .orEmpty()
+                .single()
+                .geometry() as LineString
+        assertEquals(listOf(2.2893, 2.29448), line.coordinates().map { it.longitude() })
+        assertEquals(listOf(48.8616, 48.85837), line.coordinates().map { it.latitude() })
     }
 
     private companion object {

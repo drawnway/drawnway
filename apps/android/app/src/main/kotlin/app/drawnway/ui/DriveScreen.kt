@@ -137,7 +137,7 @@ private fun Content(
                 line = state.route?.line.orEmpty(),
                 along = state.route?.along.orEmpty(),
                 places = state.route?.places ?: listOfNotNull(state.place?.point),
-                place = PlaceTarget(state.place?.point, panel.places.pin.takeIf { state.phase == Phase.Idle }),
+                place = placeTarget(state, panel.places.pin),
                 drive = drive,
                 onArea = panel.menu.mapMoved,
                 shape = state.preferences.shape,

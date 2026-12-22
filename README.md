@@ -170,10 +170,6 @@ security issues privately, as described in [SECURITY.md](SECURITY.md).
 The name Drawnway and its logo identify this project. Forks are welcome under the license;
 please use a different name and logo for a modified app you distribute.
 
-## History and credits
+## Credits
 
-The first Drawnway app was a hard fork of [OsmAnd](https://github.com/osmandapp/OsmAnd). It is
-archived, read-only, at
-[drawnway/drawnway-android](https://github.com/drawnway/drawnway-android), and none of its code
-is used here. [PROJECT.md](PROJECT.md) keeps the plan and audit of that first app. See
-[AUTHORS.md](AUTHORS.md) for credits.
+Drawnway is written from scratch. See [AUTHORS.md](AUTHORS.md) for credits.

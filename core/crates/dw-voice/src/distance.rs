@@ -130,7 +130,7 @@ mod tests {
             (123_456.0, SpokenDistance::KilometerTenths(1_230)),
             (f64::NAN, SpokenDistance::Meters(10)),
             (-5.0, SpokenDistance::Meters(10)),
-            (f64::INFINITY, SpokenDistance::KilometerTenths(99_990)),
+            (f64::INFINITY, SpokenDistance::KilometerTenths(1_000_000)),
         ];
         for (meters, expected) in cases {
             assert_eq!(
@@ -147,7 +147,7 @@ mod tests {
             (0.0, SpokenDistance::Feet(10)),
             (f64::NAN, SpokenDistance::Feet(10)),
             (-5.0, SpokenDistance::Feet(10)),
-            (f64::INFINITY, SpokenDistance::MileTenths(62_130)),
+            (f64::INFINITY, SpokenDistance::MileTenths(621_370)),
             // 95 ft and 975 ft, each from just under to just over.
             (28.9, SpokenDistance::Feet(90)),
             (29.0, SpokenDistance::Feet(100)),

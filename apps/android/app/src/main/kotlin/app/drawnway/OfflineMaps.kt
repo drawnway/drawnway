@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.offline.OfflineRegion
 import org.maplibre.android.offline.OfflineRegionError
@@ -33,10 +34,9 @@ internal const val MAX_TILES_PER_DOWNLOAD = 3_000L
 private const val MAX_BYTES_PER_DOWNLOAD = 50L * 1024 * 1024
 
 /**
- * A download is stopped this far before the limit. The map library reports each tile after it
- * arrived and has more on their way by then, so stopping at the limit itself would pass it.
- * This is room for what is on its way, not a promise: the library gives no way to refuse a
- * request before it is made, and nothing here bounds the size of one tile.
+ * A download is stopped this far before the limit, by what the map library says it brought. It
+ * says so after the fact, so this alone is no promise. The promise is [DownloadBudget], which
+ * counts the bytes as they come in and cuts the download at the limit itself.
  */
 private const val BYTES_ON_THEIR_WAY = 10L * 1024 * 1024
 
@@ -142,8 +142,11 @@ internal class OfflineMaps(
     private val ownStyle by lazy {
         if (styleSource.startsWith(ASSET)) appContext.assets.open(styleSource.removePrefix(ASSET)).use { it.readBytes() } else null
     }
+    private val budget = DownloadBudget()
     private val manager by lazy {
         MapLibre.getInstance(appContext)
+        // From here on every request of the map goes through the client that counts.
+        HttpRequestUtil.setOkHttpClient(mapClient(budget))
         // The map server asks every app to say who it is. The map library already does: its
         // requests carry the app's name, version and package as the User-Agent.
         OfflineManager.getInstance(appContext)
@@ -351,6 +354,7 @@ internal class OfflineMaps(
         brought = 0
         // Noted at the start too: an app closed under a download has no later moment to note.
         store.edit { putLong(LAST_ENDED, clock()) }
+        budget.open(MAX_BYTES_PER_DOWNLOAD)
         watch(region)
         region.setObserver(
             object : OfflineRegion.OfflineRegionObserver {
@@ -359,6 +363,8 @@ internal class OfflineMaps(
                 override fun onError(error: OfflineRegionError) {
                     // The library tries again by itself. Only the reason is logged: the message holds a URL.
                     Log.w(TAG, "A map download reported ${error.reason}")
+                    // Not this one: the requests are refused because the download took all it may.
+                    if (budget.spent()) abandon(region, Problem.MapTooLarge)
                 }
 
                 override fun mapboxTileCountLimitExceeded(limit: Long) = abandon(region, Problem.MapTooLarge)
@@ -416,6 +422,7 @@ internal class OfflineMaps(
     private fun stop(region: OfflineRegion) {
         watch?.cancel()
         watch = null
+        budget.close()
         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
         region.setObserver(null)
     }

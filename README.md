@@ -80,10 +80,16 @@ and the routes can be saved to one backup file and restored.
 The map can be kept on the device: the area on screen, or the surroundings of the route that is
 open, one part per tap. A kept area draws with no network. Downloads follow the limits of the
 public map server (see [Map](#map)).
+A place with no address can be found by its coordinates: typed or pasted as decimal degrees,
+as degrees, minutes and seconds, as a plus code, or as a link from a map site, opened from a
+`geo:` link, shared as text from another app, or pressed on the map. The text is read on the
+device. A place can be saved with a name, copied, shared, handed to another app, and have the
+map around it kept for when there is no network. Saved places go into the backup.
 The first start asks you to agree to short safety terms, then shows a tour of two screens that
 the menu can show again. A privacy page in the menu says where each kind of data goes.
 
-Not there yet: address search, calculated routes, and offline search and routing.
+Not there yet: guidance to a place, address search, calculated routes, and offline search and
+routing.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).

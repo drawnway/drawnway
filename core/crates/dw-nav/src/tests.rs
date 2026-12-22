@@ -775,10 +775,11 @@ fn straight_to_a_place_the_distance_and_the_direction_are_those_of_the_place() {
     let mut trip = Trip::new(straight, RouteKind::Direct);
     assert_eq!(trip.turn_toward(), None);
 
-    // At the start the place is a kilometer to the east, and the vehicle is taken to face it.
+    // At the start the place is a kilometer to the east. Which way the vehicle faces is not
+    // known before it moves, so no side is given.
     run(&mut trip, &[fix_at(&found, 0.0, 0)]);
     assert!((trip.remaining().get() - 1_000.0).abs() < 1.0);
-    assert_eq!(trip.turn_toward(), Some(0.0));
+    assert_eq!(trip.turn_toward(), None);
 
     // Up north the place is farther than it was, and the trip says so.
     let corner = fix_at(&found, 600.0, 60_000);
@@ -965,4 +966,87 @@ fn off_the_route_the_driver_is_shown_the_way_back_to_the_line() {
     run(&mut trip, &fixes(&beside, 510.0, 900.0, 60_000));
     assert_eq!(trip.deviation(), Deviation::OffRoute);
     assert!((trip.turn_toward().unwrap() - 270.0).abs() < 2.0);
+
+    // Back on the line but driving it the wrong way, the nearest point of the line is under
+    // the vehicle: there is no way to show, whatever the trip makes of the driver.
+    let wrong_way = line(&[(0.0, 900.0), (0.0, -400.0)]);
+    run(&mut trip, &fixes(&wrong_way, 910.0, 1_200.0, 100_000));
+    assert_eq!(trip.turn_toward(), None);
+}
+
+#[test]
+fn straight_to_a_place_a_break_forgets_the_way_the_vehicle_moved() {
+    let straight = route(line(&[(1_000.0, 0.0)]), &[]);
+    let away = line(&[(-3_000.0, 0.0)]);
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    // Moving west, the place is behind.
+    let before = run_all(&mut trip, &fixes(&away, 0.0, 100.0, 0));
+    assert!((trip.turn_toward().unwrap() - 180.0).abs() < 1.0);
+    assert_eq!(before, Vec::<NavEvent>::new());
+
+    // A pause, and the driver is found 900 m farther: a detour made meanwhile is not a move
+    // away from the place, and the old course says nothing of the new one.
+    trip.forget_last_fix();
+    let after = run_all(&mut trip, &[fix_at(&away, 1_000.0, 600_000)]);
+    assert_eq!(trip.turn_toward(), None);
+    assert!(!after.contains(&NavEvent::MovingAway), "{after:?}");
+    // Going on away from there is news, counted from where the driver was found.
+    let on = run_all(&mut trip, &fixes(&away, 1_012.0, 2_000.0, 601_000));
+    assert_eq!(
+        on.iter()
+            .filter(|event| matches!(event, NavEvent::MovingAway))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn straight_to_a_place_what_is_crawled_in_a_queue_is_driven_too() {
+    let straight = route(line(&[(5_000.0, 0.0)]), &[]);
+    let way = line(&[(5_000.0, 0.0)]);
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    run(&mut trip, &fixes(&way, 0.0, 120.0, 0));
+    let before = trip.driven().get();
+    // A hundred meters at a meter a second: under the speed at which a heading counts.
+    let crawl: Vec<Fix> = (1..=100_u32)
+        .map(|second| Fix {
+            speed: Some(Kph::from_meters_per_second(1.0)),
+            ..fix_at(
+                &way,
+                120.0 + f64::from(second),
+                11_000 + u64::from(second) * 1_000,
+            )
+        })
+        .collect();
+    run(&mut trip, &crawl);
+    assert!((trip.driven().get() - before).abs() < 1e-6);
+    // Moving again, the crawl is counted with the next step.
+    run(&mut trip, &[fix_at(&way, 232.0, 112_000)]);
+    assert!((trip.driven().get() - before - 112.0).abs() < 0.5);
+}
+
+#[test]
+fn straight_to_a_place_the_marks_are_those_of_the_configuration() {
+    let straight = route(line(&[(1_000.0, 0.0)]), &[]);
+    let way = line(&[(1_000.0, 0.0)]);
+    let engine = NavEngine::new(NavConfig {
+        place_marks_m: [160.934, 402.336, 804.672, 1_609.344, 4_828.032],
+        ..NavConfig::default()
+    });
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    let mut events = Vec::new();
+    for fix in fixes(&way, 0.0, 900.0, 0) {
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    let told: Vec<f64> = events
+        .iter()
+        .filter_map(|event| match event {
+            NavEvent::PlaceAt { distance, .. } => Some(distance.get().round()),
+            _ => None,
+        })
+        .collect();
+    // Half a mile, a quarter and a tenth, each at the first fix under it.
+    assert_eq!(told.len(), 3, "{told:?}");
+    assert!(told[0] <= 805.0 && told[0] > 805.0 - SPEED_MPS);
+    assert!(told[2] <= 161.0 && told[2] > 161.0 - SPEED_MPS);
 }

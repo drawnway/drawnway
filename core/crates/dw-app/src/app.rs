@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip};
-use dw_route::{Route, SegmentTable};
+use dw_route::Route;
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
     maneuver_prompt, place_prompt, status_prompt,
@@ -166,7 +166,10 @@ impl Model {
     pub fn new(settings: Settings) -> Result<Self, VoiceError> {
         Ok(Self {
             catalog: Catalog::new()?,
-            engine: NavEngine::new(NavConfig::default()),
+            engine: NavEngine::new(NavConfig {
+                place_marks_m: place_marks(settings.units),
+                ..NavConfig::default()
+            }),
             settings,
             trip: None,
             heading_to: None,
@@ -207,7 +210,12 @@ impl Model {
     /// Whether the trip is paused by the driver.
     #[must_use]
     pub fn is_paused(&self) -> bool {
-        self.trip.is_some() && self.paused
+        self.active() && self.paused
+    }
+
+    /// Whether a trip is under way, one that still waits for its first position included.
+    const fn active(&self) -> bool {
+        self.trip.is_some() || self.heading_to.is_some()
     }
 
     /// What the last trip came to. Absent before the first trip ends and while one runs.
@@ -219,7 +227,7 @@ impl Model {
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
     #[must_use]
     pub fn wake_at_ms(&self) -> Option<u64> {
-        (self.trip.is_some() && !self.paused && !self.signal_lost)
+        (self.active() && !self.paused && !self.signal_lost)
             .then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS))
     }
 
@@ -267,7 +275,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             }
         }
         Input::PauseTrip => {
-            if model.trip.is_some() && !model.paused {
+            if model.active() && !model.paused {
                 model.paused = true;
                 model.speeding = false;
                 model.speech.clear(&mut output.effects);
@@ -275,13 +283,15 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             }
         }
         Input::ResumeTrip => {
-            if let Some(trip) = model.trip.as_mut().filter(|_| model.paused) {
+            if model.active() && model.paused {
                 model.paused = false;
-                // The vehicle may be anywhere by now: the next position is judged on its own,
-                // and the wait for it starts here.
-                trip.forget_last_fix();
-                // The pause dropped what was being said, so the next turn is announced again.
-                trip.rearm_announcement();
+                if let Some(trip) = model.trip.as_mut() {
+                    // The vehicle may be anywhere by now: the next position is judged on its
+                    // own, and the wait for it starts here.
+                    trip.forget_last_fix();
+                    // The pause dropped what was being said, so the next turn is announced again.
+                    trip.rearm_announcement();
+                }
                 if model.signal_lost {
                     // The wait for a position starts over, and whoever heard the signal was
                     // lost hears that too.
@@ -298,6 +308,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetUnits(units) => {
             if model.settings.units != units {
                 model.settings.units = units;
+                model.engine.set_place_marks(place_marks(units));
                 // What is being said or waiting names distances in the units before.
                 model.speech.clear(&mut output.effects);
             }
@@ -312,7 +323,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::Tick => {
             let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
-            let watching = model.trip.is_some() && !model.paused && !model.signal_lost;
+            let watching = model.active() && !model.paused && !model.signal_lost;
             if watching && silent_ms >= SIGNAL_LIMIT_MS {
                 model.signal_lost = true;
                 // The speed shown is no longer the speed driven.
@@ -378,12 +389,22 @@ fn trip_to(from: LatLng, place: LatLng) -> Option<Trip> {
         from
     };
     let line = Polyline::new(vec![from, place]).ok()?;
-    let route = Route::new(line, Vec::new(), SegmentTable::default()).ok()?;
-    Some(Trip::new(Arc::new(route), RouteKind::Direct))
+    Some(Trip::new(Arc::new(Route::bare(line)), RouteKind::Direct))
+}
+
+/// The distances at which a trip to a place says how far the place is: round numbers in the
+/// units the driver hears. In miles: a tenth, a quarter, a half, one and three.
+const fn place_marks(units: Units) -> [f64; 5] {
+    match units {
+        Units::Metric => [200.0, 500.0, 1_000.0, 2_000.0, 5_000.0],
+        Units::Imperial => [160.934, 402.336, 804.672, 1_609.344, 4_828.032],
+    }
 }
 
 fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
-    if let Some(place) = model.heading_to.take() {
+    // The trip begins at the first position good enough to be believed, as any other fix.
+    let believed = fix.accuracy.get() <= model.engine.config().max_accuracy_m;
+    if believed && let Some(place) = model.heading_to.take() {
         model.trip = trip_to(fix.position, place);
         if model.trip.is_none() {
             // No line could be drawn from this position. The trip waits for the next one.
@@ -407,25 +428,16 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         output.events.push(Event::SignalBack);
     }
 
-    for &event in &nav_events {
-        let (prompt, app_event) = react(trip, event, model.settings);
+    // What each thing means is read off the trip first, so that saying it can use the model.
+    let settings = model.settings;
+    let reactions: Vec<_> = nav_events
+        .iter()
+        .map(|&event| react(trip, event, settings))
+        .collect();
+    for (prompt, app_event) in reactions {
         output.events.extend(app_event);
-        let Some(prompt) = prompt else {
-            continue;
-        };
-        let locale = model.settings.spoken_locale();
-        // A prompt that cannot be built is skipped and counted: silence is better than a
-        // wrong sentence, and the count says a prompt file is broken.
-        match model.catalog.render(&prompt, locale) {
-            Ok(text) => model.speech.say(
-                text,
-                locale,
-                prompt.priority(),
-                now.mono_ms,
-                &mut model.effect_ids,
-                &mut output.effects,
-            ),
-            Err(_) => model.unrendered_prompts += 1,
+        if let Some(prompt) = prompt {
+            say(model, &prompt, now, output);
         }
     }
     if nav_events.contains(&NavEvent::Arrived) {
@@ -498,6 +510,8 @@ fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
 /// Queues a prompt in the language chosen. One that cannot be built is skipped and counted:
 /// silence is better than a wrong sentence, and the count says a prompt file is broken.
 fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) {
+    // A prompt that cannot be built is skipped and counted: silence is better than a wrong
+    // sentence, and the count says a prompt file is broken.
     let locale = model.settings.spoken_locale();
     match model.catalog.render(prompt, locale) {
         Ok(text) => model.speech.say(

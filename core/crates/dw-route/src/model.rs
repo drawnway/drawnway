@@ -165,6 +165,18 @@ impl Route {
         })
     }
 
+    /// A bare line with no turns, searched by scanning it: the straight way to a place, which
+    /// can be long and is never looked up the way a drawn route is.
+    #[must_use]
+    pub fn bare(line: Polyline) -> Self {
+        Self {
+            line,
+            index: SegmentIndex::scanning(),
+            maneuvers: Vec::new(),
+            attrs: SegmentTable::default(),
+        }
+    }
+
     #[must_use]
     pub fn line(&self) -> &Polyline {
         &self.line

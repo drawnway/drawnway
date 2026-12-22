@@ -1,4 +1,4 @@
-use dw_geo::{Kph, Meters, Projection};
+use dw_geo::{Bearing, Kph, Meters, Projection};
 use dw_route::ManeuverKind;
 
 use crate::matcher::{Expected, Match, match_fix};
@@ -23,10 +23,6 @@ const FAR_REACH: f64 = 2.5;
 /// are within the error of a position.
 const COURSE_STEP_M: f64 = 10.0;
 
-/// On a trip straight to a place, the distances at which the driver is told how far the place
-/// is and on which side, from the nearest mark up.
-const PLACE_MARKS_M: [f64; 5] = [200.0, 500.0, 1_000.0, 2_000.0, 5_000.0];
-
 /// The driver is told they are moving away once they are this much farther from the place
 /// than the nearest they came to it: this share of that distance, and never less than
 /// [`AWAY_MIN_M`], so that a way round a block or a lake is not taken for a mistake.
@@ -37,6 +33,17 @@ impl NavEngine {
     #[must_use]
     pub fn new(config: NavConfig) -> Self {
         Self { config }
+    }
+
+    #[must_use]
+    pub const fn config(&self) -> &NavConfig {
+        &self.config
+    }
+
+    /// Changes the distances at which a trip to a place says how far the place is, when the
+    /// driver changes the units they hear.
+    pub const fn set_place_marks(&mut self, marks_m: [f64; 5]) {
+        self.config.place_marks_m = marks_m;
     }
 
     /// Feeds one fix to the trip and appends what happened to `events`.
@@ -124,9 +131,12 @@ impl NavEngine {
         let left = fix.position.distance_to(place).get();
         let toward = fix.position.bearing_to(place);
         let moving = speed_mps >= self.config.min_heading_speed_mps;
-        // A receiver standing still drifts. Only a moving vehicle adds distance.
-        if moving && let Some(last) = trip.last_fix {
-            trip.driven_m += last.position.distance_to(fix.position).get();
+        // A receiver standing still drifts. Only a moving vehicle adds distance, and then all
+        // of it since it last did: what was crawled in a queue is driven too.
+        let from = *trip.driven_from.get_or_insert(fix.position);
+        if moving {
+            trip.driven_m += from.distance_to(fix.position).get();
+            trip.driven_from = Some(fix.position);
         }
         trip.last_fix = Some(*fix);
         let shown_speed = self.read_speed(trip, speed_mps);
@@ -151,33 +161,48 @@ impl NavEngine {
             events.push(NavEvent::Arrived);
             return;
         }
+        self.tell_of_place(trip, left, toward, moving, events);
+    }
+
+    /// What a trip to a place says on the way: how far the place is and on which side as each
+    /// mark is passed, once for each mark, and that the driver is moving away from it.
+    fn tell_of_place(
+        &self,
+        trip: &mut Trip,
+        left: f64,
+        toward: Bearing,
+        moving: bool,
+        events: &mut Vec<NavEvent>,
+    ) {
         let closest = trip.closest_m.map_or(left, |closest| closest.min(left));
         if trip.closest_m.is_some_and(|before| left < before) {
             trip.told_moving_away = false;
         }
         trip.closest_m = Some(closest);
-        // A side is known only for a vehicle that moves: standing still it would be a guess.
-        if !moving {
-            return;
-        }
-        let mark = PLACE_MARKS_M
+        let mark = self
+            .config
+            .place_marks_m
             .iter()
             .copied()
             .find(|&mark| left <= mark)
             .unwrap_or(f64::INFINITY);
-        match trip.mark_passed_m {
+        // A side is known only for a vehicle that moves and has a course: standing still, or
+        // before the first steps, it would be a guess. The mark waits until it is known.
+        let course = trip.course.filter(|_| moving);
+        match (trip.mark_passed_m, course) {
             // The trip has just said what it is: the marks already behind are not news.
-            None => trip.mark_passed_m = Some(mark),
-            Some(passed) if mark < passed => {
+            (None, _) => trip.mark_passed_m = Some(mark),
+            (Some(passed), Some(course)) if mark < passed => {
                 trip.mark_passed_m = Some(mark);
                 events.push(NavEvent::PlaceAt {
                     distance: Meters::new(left),
-                    side: Side::of(toward, bearing),
+                    side: Side::of(toward, course),
                 });
             }
-            Some(_) => {}
+            (Some(_), _) => {}
         }
-        if !trip.told_moving_away && left - closest > AWAY_MIN_M.max(closest * AWAY_SHARE) {
+        let away = left - closest > AWAY_MIN_M.max(closest * AWAY_SHARE);
+        if moving && away && !trip.told_moving_away {
             trip.told_moving_away = true;
             events.push(NavEvent::MovingAway);
         }
@@ -187,8 +212,14 @@ impl NavEngine {
     /// [`COURSE_STEP_M`]. It comes from the positions and not from the receiver: not every
     /// receiver reports a heading, and some report north when they have none.
     fn track_course(trip: &mut Trip, fix: &Fix, moving: bool) {
+        if !moving {
+            // A step starts where the vehicle last stood or crawled: one begun before a long
+            // queue would give the way across the queue, not the way the vehicle moves now.
+            trip.course_from = Some(fix.position);
+            return;
+        }
         let from = *trip.course_from.get_or_insert(fix.position);
-        if moving && from.distance_to(fix.position).get() >= COURSE_STEP_M {
+        if from.distance_to(fix.position).get() >= COURSE_STEP_M {
             trip.course_from = Some(fix.position);
             trip.course = Some(from.bearing_to(fix.position));
         }
@@ -263,6 +294,10 @@ impl NavEngine {
         // Kept from what was seen, also while a jump is pending: the distance shown off the
         // route is the one the route was left by.
         trip.lateral_m = lateral;
+        if lateral < return_at {
+            // On the line, the nearest point of it is where the vehicle is: no way to show.
+            trip.back_toward = None;
+        }
         trip.deviation = match trip.deviation {
             Deviation::OnRoute | Deviation::Leaving { .. } if lateral <= leave_at => {
                 Deviation::OnRoute

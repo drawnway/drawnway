@@ -36,7 +36,7 @@ pub enum NavEvent {
     WrongWay,
     Arrived,
     /// On a trip straight to a place: the place is this far, on this side of the way the
-    /// vehicle moves. Reported once each time the distance falls under one of a few marks.
+    /// vehicle moves. Reported once for each of a few distance marks, the first time it is passed.
     PlaceAt {
         distance: Meters,
         side: Side,

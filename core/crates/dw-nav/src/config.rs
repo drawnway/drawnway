@@ -16,6 +16,10 @@ pub enum RouteKind {
 /// on recorded drives.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NavConfig {
+    /// On a trip straight to a place, the distances at which the driver is told how far the
+    /// place is and on which side, from the nearest mark up. Round numbers in the units the
+    /// driver hears.
+    pub place_marks_m: [f64; 5],
     /// A fix less accurate than this is ignored.
     pub max_accuracy_m: f64,
     /// A fix that implies a higher speed than this from the last good one is ignored.
@@ -77,6 +81,7 @@ pub struct NavConfig {
 impl Default for NavConfig {
     fn default() -> Self {
         Self {
+            place_marks_m: [200.0, 500.0, 1_000.0, 2_000.0, 5_000.0],
             max_accuracy_m: 50.0,
             max_speed_mps: 70.0,
             gate_reset_after: 2,

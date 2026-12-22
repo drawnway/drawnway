@@ -1054,8 +1054,8 @@ mod tests {
         // 300 m beside the line and never told so: the place is 583 m away, to the south east.
         assert!(!first.off_route);
         assert!((first.remaining_m - 583.1).abs() < 1.0, "{first:?}");
-        // Before any move the vehicle is taken to face the place.
-        assert_eq!(first.turn_toward_deg, Some(0.0), "{first:?}");
+        // Before any move the way the vehicle faces is not known, so no side is given.
+        assert_eq!(first.turn_toward_deg, None, "{first:?}");
         assert!(first.next.is_none());
         assert_eq!(events, vec![CoreEvent::Arrived]);
     }

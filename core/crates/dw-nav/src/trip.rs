@@ -61,6 +61,8 @@ pub struct Trip {
     pub(crate) cursor: Option<Cursor>,
     pub(crate) deviation: Deviation,
     pub(crate) last_fix: Option<Fix>,
+    /// On a trip straight to a place, where the vehicle was when distance was last added.
+    pub(crate) driven_from: Option<LatLng>,
     /// Where the step the course is measured over began.
     pub(crate) course_from: Option<LatLng>,
     /// The way the vehicle moves over the ground, from its own positions.
@@ -117,6 +119,7 @@ impl Trip {
             cursor: None,
             deviation: Deviation::OnRoute,
             last_fix: None,
+            driven_from: None,
             course_from: None,
             course: None,
             back_toward: None,
@@ -196,12 +199,12 @@ impl Trip {
 
     /// How far round to the right of the way the vehicle moves the thing to head for is, from
     /// 0 up to 360 degrees: the place of a trip straight to it or, off the route, the nearest
-    /// point of the line. None on the route, and off it until the vehicle has moved enough for
-    /// its course to be known. A trip to a place starts out facing the place.
+    /// point of the line. None on the route, and anywhere until the vehicle has moved enough
+    /// for its course to be known: before that, a side would be a guess.
     #[must_use]
     pub fn turn_toward(&self) -> Option<f64> {
         let (toward, course) = match (self.to_place, self.deviation) {
-            (Some((_, toward)), _) => (toward, self.course.unwrap_or(toward)),
+            (Some((_, toward)), _) => (toward, self.course?),
             (None, Deviation::OffRoute) => (self.back_toward?, self.course?),
             (None, Deviation::OnRoute | Deviation::Leaving { .. }) => return None,
         };
@@ -232,6 +235,14 @@ impl Trip {
     /// as a jump before it is believed.
     pub fn forget_last_fix(&mut self) {
         self.last_fix = None;
+        // The way the vehicle moved before the break says nothing of the way it moves after,
+        // and a detour made meanwhile is not a move away from the place.
+        self.driven_from = None;
+        self.course_from = None;
+        self.course = None;
+        self.back_toward = None;
+        self.closest_m = None;
+        self.told_moving_away = false;
         // The speed after the break is read anew, not smoothed with the one before it.
         self.shown_speed_mps = None;
         self.last_speed_mps = None;

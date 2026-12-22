@@ -868,6 +868,65 @@ fn place() -> LatLng {
 }
 
 #[test]
+fn a_trip_to_a_place_that_waits_for_a_position_is_a_trip_all_the_same() {
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::StartTripTo { place: place() }, 0);
+    assert!(drive.model.wake_at_ms().is_some());
+    // No position ever comes: the driver is told, as on any trip.
+    drive.send(Input::Tick, 60_000);
+    assert!(
+        drive.events.contains(&Event::SignalLost),
+        "{:?}",
+        drive.events
+    );
+
+    // It can be paused and taken up before the first position too.
+    drive.send(Input::PauseTrip, 61_000);
+    assert!(drive.model.is_paused());
+    assert_eq!(drive.model.wake_at_ms(), None);
+    drive.send(Input::ResumeTrip, 62_000);
+    assert!(!drive.model.is_paused());
+    assert!(drive.events.contains(&Event::TripPaused));
+    assert!(drive.events.contains(&Event::TripResumed));
+    assert!(drive.events.contains(&Event::SignalBack));
+}
+
+#[test]
+fn a_trip_to_a_place_begins_at_the_first_position_good_enough_to_believe() {
+    let found = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::StartTripTo { place: place() }, 0);
+    // A position that could be a kilometer off is not where the trip starts.
+    let vague = Fix {
+        position: found.point_at(Meters::new(0.0)),
+        accuracy: Meters::new(1_000.0),
+        speed: None,
+        bearing: None,
+        time_ms: 1_000,
+    };
+    drive.send(Input::Location(vague), 1_000);
+    assert!(drive.model.drive_view().is_none());
+    drive.along(&found, 0.0, 50.0, 2_000);
+    assert!(drive.model.drive_view().is_some());
+}
+
+#[test]
+fn in_miles_the_place_is_told_at_round_distances_in_miles() {
+    let found = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetUnits(Units::Imperial), 0);
+    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.along(&found, 0.0, found.length().get(), 0);
+    // A quarter of a mile and a tenth, in place of 500 and 200 meters.
+    assert_eq!(drive.spoken.len(), 4, "{:?}", drive.spoken);
+    assert!(
+        drive.spoken.iter().all(|said| !said.contains("meters")),
+        "{:?}",
+        drive.spoken
+    );
+}
+
+#[test]
 fn a_trip_straight_to_a_place_says_what_it_is_then_how_far_the_place_is_and_the_arrival() {
     let drive = to_a_place(Locale::En, Verbosity::Full);
     assert_eq!(

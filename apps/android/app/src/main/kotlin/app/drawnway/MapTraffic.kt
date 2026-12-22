@@ -70,18 +70,23 @@ internal class DownloadBudget {
 }
 
 /**
- * An answer from the network, read only as far as the download may. What the system took off
- * the wire before the app read it, a few kilobytes per connection, is beyond any app's reach.
+ * An answer from the network, read only as far as the download it began under may. It stays
+ * under that download's allowance to its end: the map library stops a download a moment after
+ * it is told to, so an answer can still be arriving when the count is closed, or when the next
+ * download has opened its own. What the system took off the wire before the app read it, a few
+ * kilobytes per connection, is beyond any app's reach.
  */
 internal class CountedSource(
     source: Source,
-    private val budget: DownloadBudget,
+    budget: DownloadBudget,
 ) : ForwardingSource(source) {
+    private val allowance = budget.current
+
     override fun read(
         sink: Buffer,
         byteCount: Long,
     ): Long {
-        val allowance = budget.current ?: return super.read(sink, byteCount)
+        if (allowance == null) return super.read(sink, byteCount)
         val granted = allowance.reserve(byteCount)
         if (granted <= 0) throw IOException(SPENT)
         val read =

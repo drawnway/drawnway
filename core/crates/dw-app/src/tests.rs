@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dw_geo::{Kph, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
-use dw_voice::{Locale, Verbosity};
+use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, Sign, step};
 
@@ -57,6 +57,7 @@ fn model(locale: Locale) -> Model {
     Model::new(Settings {
         locale: Some(locale),
         verbosity: Verbosity::Full,
+        units: Units::Metric,
     })
     .unwrap()
 }
@@ -382,4 +383,31 @@ fn the_language_can_change_mid_drive() {
         ]
     );
     assert_eq!(drive.model.settings().locale, Some(Locale::Es));
+}
+
+#[test]
+fn changing_the_units_stops_a_prompt_that_names_the_old_ones() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    // Slow enough that the prompt is still playing when the units change.
+    drive.speech_ms = 60_000;
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let now = drive.along(route.line(), 1_650.0, 1_760.0, 0);
+    assert_eq!(
+        drive.spoken,
+        vec!["In 300 meters, turn left onto Main Street"]
+    );
+
+    drive.send(Input::SetUnits(Units::Imperial), now);
+    assert_eq!(drive.cancelled.len(), 1);
+
+    // The same units again change nothing, so nothing is stopped.
+    drive.send(Input::SetUnits(Units::Imperial), now + 1);
+    assert_eq!(drive.cancelled.len(), 1);
 }

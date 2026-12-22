@@ -20,6 +20,7 @@ enum class Problem {
     NoGps,
     LocationOff,
     NavigationStart,
+    NameTaken,
 
     /** A change to the saved routes failed. It goes away when one works. */
     Library,
@@ -46,6 +47,10 @@ data class LoadedRoute(
     val lengthMeters: Double,
     val turns: Int,
     val line: List<Point>,
+    /** How far along the route each point of [line] is, in meters, as the core measured it. */
+    val along: List<Double> = emptyList(),
+    /** Driven from the end of the file to its start. */
+    val reversed: Boolean = false,
 )
 
 /**

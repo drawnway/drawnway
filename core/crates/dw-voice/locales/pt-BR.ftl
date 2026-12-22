@@ -4,6 +4,15 @@ distance-kilometers = { $n ->
    *[other] { $n } quilômetros
 }
 distance-kilometers-decimal = { $n } quilômetros
+distance-feet = { $n } pés
+distance-miles = { $n ->
+    [one] { $n } milha
+   *[other] { $n } milhas
+}
+distance-miles-decimal = { $whole ->
+    [0] { $n } milha
+   *[other] { $n } milhas
+}
 
 announce-ahead = em { $distance }, { $action }
 announce-ahead-onto = em { $distance }, { $action } em { $street }

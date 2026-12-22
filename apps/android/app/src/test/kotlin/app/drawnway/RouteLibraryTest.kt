@@ -75,9 +75,55 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aNumberedNameStaysInsideTheLimitAndFollowsTheRuleOfRename() {
+        val long = "a".repeat(120)
+        val numbered = uniqueName(long, listOf(long))
+        assertEquals(120, numbered?.length)
+        assertEquals(numbered, cleanName(numbered.orEmpty()))
+        assertEquals("${"a".repeat(116)} (2)", numbered)
+        // Rename calls these two equal, so import must too.
+        assertEquals("\u0130stanbul (2)", uniqueName("\u0130stanbul", listOf("i\u0307stanbul", "\u0130STANBUL")))
+        assertEquals("Home (3)", uniqueName("Home", listOf("HOME", "home (2)")))
+    }
+
+    @Test
     fun aNameOfOnlySpacesClearsTheName() {
         assertNull(cleanName(" \t "))
         assertEquals(120, cleanName("a".repeat(500))?.length)
+    }
+
+    @Test
+    fun aSecondRouteWithANameAlreadyThereGetsANumber() {
+        library.add("one".toByteArray(), route("Loop"), nowMillis = 10)
+        library.add("two".toByteArray(), route("loop"), nowMillis = 20)
+        val saved = library.add("three".toByteArray(), route("Loop"), nowMillis = 30)
+        assertEquals(listOf("Loop (3)", "loop (2)", "Loop"), saved.map { it.name })
+    }
+
+    @Test
+    fun renamingToANameAnotherRouteHasIsRefusedAndChangesNothing() {
+        library.add("one".toByteArray(), route("Loop"), nowMillis = 10)
+        val id = library.add("two".toByteArray(), route("Other"), nowMillis = 20).first().id
+        assertThrows(NameTakenException::class.java) { library.rename(id, " LOOP ") }
+        assertEquals(listOf("Other", "Loop"), library.list().map { it.name })
+    }
+
+    @Test
+    fun aRouteCanKeepItsOwnNameOnRename() {
+        val id = library.add("one".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        assertEquals(listOf("loop"), library.rename(id, "loop").map { it.name })
+    }
+
+    @Test
+    fun aSharedFileIsNamedAfterTheRouteWithNothingAPathCouldUse() {
+        assertEquals("Sunday drive", shareName("  Sunday   drive "))
+        assertEquals("etc passwd", shareName("../etc/passwd"))
+        assertEquals("route", shareName("///"))
+        assertEquals("route", shareName(null))
+        // Vowel signs and accents written as their own character stay with their letter.
+        assertEquals("\u0e01\u0e34\u0e19", shareName("\u0e01\u0e34\u0e19"))
+        assertEquals("Sa\u0303o", shareName("Sa\u0303o"))
+        assertEquals(60, shareName("a".repeat(200)).length)
     }
 
     @Test

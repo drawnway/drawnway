@@ -44,6 +44,29 @@ impl DrawnFile {
     }
 }
 
+/// The usual file extension for a route file this crate reads, so a copy handed to another
+/// app gets a name that app recognizes. It tells the formats apart the way
+/// [`DrawnFile::from_bytes`] does, and answers `gpx` for XML it cannot name.
+#[must_use]
+pub fn file_extension(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(ZIP_MAGIC) {
+        return "kmz";
+    }
+    let text = bytes.strip_prefix(UTF8_BOM).unwrap_or(bytes);
+    match text.iter().find(|byte| !byte.is_ascii_whitespace()) {
+        Some(b'<') => with_document(bytes, |document| {
+            Ok(match document.root_element().tag_name().name() {
+                "kml" => "kml",
+                "TrainingCenterDatabase" => "tcx",
+                _ => "gpx",
+            })
+        })
+        .unwrap_or("gpx"),
+        Some(b'{') => "geojson",
+        _ => "itn",
+    }
+}
+
 /// Takes the KML out of a KMZ archive. The main document is `doc.kml` by convention; another
 /// KML file is taken when there is none. What comes out is bounded like any other file, so an
 /// archive cannot expand into more memory than a plain file may use.
@@ -106,6 +129,44 @@ mod tests {
             writer.write_all(content.as_bytes()).unwrap();
         }
         writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn names_the_extension_of_each_format() {
+        assert_eq!(file_extension(b"PK\x03\x04rest"), "kmz");
+        assert_eq!(
+            file_extension(b"\xEF\xBB\xBF<?xml version=\"1.0\"?>\n<gpx></gpx>"),
+            "gpx"
+        );
+        assert_eq!(
+            file_extension(b"<?xml version=\"1.0\"?><kml xmlns=\"x\"/>"),
+            "kml"
+        );
+        assert_eq!(file_extension(b"<TrainingCenterDatabase/>"), "tcx");
+        assert_eq!(file_extension(b"  {\"type\":\"Feature\"}"), "geojson");
+        assert_eq!(file_extension(b"-4665000|-2356000|Start|4|"), "itn");
+        assert_eq!(file_extension(b""), "itn");
+    }
+
+    #[test]
+    fn the_extension_comes_from_the_root_element_and_not_from_text_that_looks_like_one() {
+        assert_eq!(
+            file_extension(b"<!-- from <kml> --><gpx><desc><![CDATA[<kml]]></desc></gpx>"),
+            "gpx"
+        );
+        assert_eq!(
+            file_extension(br#"<k:kml xmlns:k="http://www.opengis.net/kml/2.2"/>"#),
+            "kml"
+        );
+        assert_eq!(
+            file_extension(br#"<t:TrainingCenterDatabase xmlns:t="x"/>"#),
+            "tcx"
+        );
+        let late = format!("<!--{}--><kml/>", "x".repeat(8_000));
+        assert_eq!(file_extension(late.as_bytes()), "kml");
+        let spaced = format!("{}{{}}", " ".repeat(8_000));
+        assert_eq!(file_extension(spaced.as_bytes()), "geojson");
+        assert_eq!(file_extension(b"<gpx><unclosed>"), "gpx");
     }
 
     #[test]

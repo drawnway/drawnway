@@ -83,8 +83,9 @@ internal class RouteLibrary(
             val current = readIndex()
             val known = current.firstOrNull { it.id == id }
             if (known == null) File(folder, id).writeAtomically(bytes)
-            // The name of a known entry is the user's, also when they cleared it.
-            val name = if (known == null) route.name else known.name
+            // The name of a known entry is the user's, also when they cleared it. Two routes with
+            // one name cannot be told apart in the list, so a new one gets a number.
+            val name = if (known == null) uniqueName(route.name, current.mapNotNull { it.name }) else known.name
             val entry = SavedRoute(id, name, route.lengthMeters, route.turns, nowMillis)
             write(listOf(entry) + current.filterNot { it.id == id })
         }
@@ -99,6 +100,7 @@ internal class RouteLibrary(
         }
     }
 
+    /** @throws NameTakenException when another route already has the name. */
     @Throws(IOException::class)
     fun rename(
         id: String,
@@ -106,7 +108,9 @@ internal class RouteLibrary(
     ): List<SavedRoute> =
         synchronized(CHANGES) {
             val clean = cleanName(name)
-            write(readIndex().map { if (it.id == id) it.copy(name = clean) else it })
+            val current = readIndex()
+            if (clean != null && current.any { it.id != id && it.name.equals(clean, ignoreCase = true) }) throw NameTakenException()
+            write(current.map { if (it.id == id) it.copy(name = clean) else it })
         }
 
     @Throws(IOException::class)
@@ -145,6 +149,25 @@ internal class RouteLibrary(
             SavedRoute(id, name.ifEmpty { null }, length, turns, added)
         }
     }
+}
+
+/** Another route already has the name asked for. */
+internal class NameTakenException : IOException("name taken")
+
+/** [name], or [name] with the first free number after it when a route in [taken] has it. */
+internal fun uniqueName(
+    name: String?,
+    taken: Collection<String>,
+): String? {
+    if (name == null) return null
+    // The rule rename uses: lowercasing both sides would tell apart names it calls equal.
+    val free = { candidate: String -> taken.none { it.equals(candidate, ignoreCase = true) } }
+    if (free(name)) return name
+    // The number fits inside the limit, or renaming to the same name would cut it off.
+    return generateSequence(2) { it + 1 }
+        .map { " ($it)" }
+        .map { number -> name.take(MAX_NAME_CHARS - number.length).trimEnd() + number }
+        .first(free)
 }
 
 /** A name fit for one line of the index and of the list: no control characters, bounded. */

@@ -1,8 +1,10 @@
 package app.drawnway
 
+import app.drawnway.core.DistanceUnit
 import app.drawnway.core.DriveState
 import app.drawnway.core.NextTurn
 import app.drawnway.core.Point
+import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -30,24 +32,24 @@ class GuidanceNoticeTest {
 
     @Test
     fun waitingForGpsUntilTheFirstFix() {
-        assertEquals(GuidanceNotice(R.string.waiting_for_gps), guidanceNotice(driving, null))
+        assertEquals(GuidanceNotice(R.string.waiting_for_gps), guidanceNotice(driving, null, ::tens))
     }
 
     @Test
     fun aDeviationTakesPrecedenceOverTheUpcomingTurn() {
-        assertEquals(GuidanceNotice(R.string.off_route), guidanceNotice(driving, fix(40.0, offRoute = true)))
+        assertEquals(GuidanceNotice(R.string.off_route), guidanceNotice(driving, fix(40.0, offRoute = true), ::tens))
     }
 
     @Test
     fun aFixWithoutATurnShowsTheRemainingDistance() {
-        val notice = guidanceNotice(driving, fix(30.0).copy(next = null))
-        assertEquals(GuidanceNotice(R.string.navigation_active, 900), notice)
+        val notice = guidanceNotice(driving, fix(30.0).copy(next = null), ::tens)
+        assertEquals(GuidanceNotice(R.string.navigation_active, tens(900.0, Preferences())), notice)
     }
 
     @Test
     fun noNoticeOutsideAnActiveTripEvenWithAStaleFix() {
         for (phase in Phase.entries.filterNot { it == Phase.Driving || it == Phase.Arrived }) {
-            assertNull(guidanceNotice(UiState(phase), fix(30.0)))
+            assertNull(guidanceNotice(UiState(phase), fix(30.0), ::tens))
         }
     }
 
@@ -77,7 +79,7 @@ class GuidanceNoticeTest {
             val state = MutableStateFlow(driving)
             val fixes = MutableStateFlow<DriveState?>(null)
             val notices = mutableListOf<GuidanceNotice>()
-            val collector = launch { guidanceNotices(state, fixes).toList(notices) }
+            val collector = launch { guidanceNotices(state, fixes, ::tens).toList(notices) }
             testScheduler.runCurrent()
             for (distance in listOf(82.0, 81.0, 70.0)) {
                 fixes.value = fix(distance)
@@ -88,8 +90,8 @@ class GuidanceNoticeTest {
             assertEquals(
                 listOf(
                     GuidanceNotice(R.string.waiting_for_gps),
-                    GuidanceNotice(R.string.sign_left, 80),
-                    GuidanceNotice(R.string.sign_left, 70),
+                    GuidanceNotice(R.string.sign_left, tens(80.0, Preferences())),
+                    GuidanceNotice(R.string.sign_left, tens(70.0, Preferences())),
                     GuidanceNotice(R.string.arrived),
                 ),
                 notices,
@@ -101,7 +103,7 @@ class GuidanceNoticeTest {
         runTest {
             val state = MutableStateFlow(driving)
             val notices = mutableListOf<GuidanceNotice>()
-            val collector = launch { guidanceNotices(state, MutableStateFlow(null)).toList(notices) }
+            val collector = launch { guidanceNotices(state, MutableStateFlow(null), ::tens).toList(notices) }
             testScheduler.runCurrent()
             state.value = driving.copy(phase = Phase.Ready)
             collector.join()
@@ -115,3 +117,9 @@ class GuidanceNoticeTest {
             assertEquals(emptyList<GuidanceNotice>(), notices)
         }
 }
+
+/** Stands in for the core's rounding, which the JVM tests cannot load: whole tens of meters. */
+private fun tens(
+    meters: Double,
+    @Suppress("UNUSED_PARAMETER") preferences: Preferences,
+): ShownDistance = ShownDistance(amount = Math.round(meters / 10) * 10.0, decimals = 0u, unit = DistanceUnit.METERS)

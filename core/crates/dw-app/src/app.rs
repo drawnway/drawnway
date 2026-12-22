@@ -4,7 +4,8 @@ use dw_geo::Timestamp;
 use dw_nav::{Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
 use dw_route::Route;
 use dw_voice::{
-    Catalog, Cue, Locale, Prompt, Status, Verbosity, VoiceError, maneuver_prompt, status_prompt,
+    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, maneuver_prompt,
+    status_prompt,
 };
 
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
@@ -23,6 +24,7 @@ pub enum Input {
     Location(Fix),
     SetLocale(Locale),
     SetVerbosity(Verbosity),
+    SetUnits(Units),
     /// The platform's answer to an effect.
     EffectResult {
         id: EffectId,
@@ -56,6 +58,7 @@ pub struct Output {
 pub struct Settings {
     pub locale: Option<Locale>,
     pub verbosity: Verbosity,
+    pub units: Units,
 }
 
 impl Settings {
@@ -146,6 +149,13 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
+        Input::SetUnits(units) => {
+            if model.settings.units != units {
+                model.settings.units = units;
+                // What is being said or waiting names distances in the units before.
+                model.speech.clear(&mut output.effects);
+            }
+        }
         Input::SetVerbosity(verbosity) => {
             model.settings.verbosity = verbosity;
             if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {
@@ -180,7 +190,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     model.engine.update(trip, fix, &mut nav_events);
 
     for &event in &nav_events {
-        let (prompt, app_event) = react(trip, event, model.settings.verbosity);
+        let (prompt, app_event) = react(trip, event, model.settings);
         output.events.extend(app_event);
         let Some(prompt) = prompt else {
             continue;
@@ -207,7 +217,8 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
 }
 
 /// What to say and what to tell the screen about one thing the engine reported.
-fn react(trip: &Trip, event: NavEvent, verbosity: Verbosity) -> (Option<Prompt>, Option<Event>) {
+fn react(trip: &Trip, event: NavEvent, settings: Settings) -> (Option<Prompt>, Option<Event>) {
+    let verbosity = settings.verbosity;
     let status = |status, event| (status_prompt(status, verbosity), Some(event));
     match event {
         NavEvent::Announce {
@@ -224,7 +235,7 @@ fn react(trip: &Trip, event: NavEvent, verbosity: Verbosity) -> (Option<Prompt>,
                 .route()
                 .maneuvers()
                 .get(maneuver)
-                .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity));
+                .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity, settings.units));
             (prompt, None)
         }
         NavEvent::ManeuverPassed { .. } => (None, None),

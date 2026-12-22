@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.LocaleList
 import androidx.core.app.NotificationCompat
-import app.drawnway.ui.formatRounded
+import app.drawnway.ui.formatShown
 
 private const val CHANNEL_ID = "navigation"
 internal const val NOTIFICATION_ID = 1
@@ -42,7 +42,7 @@ internal class NavigationNotification(
     }
 
     fun build(): Notification {
-        val distance = notice.meters?.let { formatRounded(it, localized.resources.configuration.locales[0]) }
+        val distance = notice.distance?.let { formatShown(it, localized.resources.configuration.locales[0]) }
         val detail = if (notice.title == R.string.navigation_active) localized.getString(R.string.remaining, distance) else distance
         return NotificationCompat
             .Builder(localized, CHANNEL_ID)

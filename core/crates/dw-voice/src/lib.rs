@@ -11,7 +11,7 @@ mod locale;
 mod prompt;
 
 pub use catalog::Catalog;
-pub use distance::SpokenDistance;
+pub use distance::{SpokenDistance, Units};
 pub use error::VoiceError;
 pub use locale::Locale;
 pub use prompt::{

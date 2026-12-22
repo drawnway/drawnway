@@ -14,6 +14,8 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.DriveState
 import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
+import app.drawnway.core.Talk
+import app.drawnway.core.Units
 import app.drawnway.core.Update
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
@@ -22,6 +24,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -42,9 +46,15 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 private const val TAG = "DriveSession"
 
+/** Matches the path in `res/xml/shared_files.xml`. */
+private const val SHARED_FOLDER = "shared"
+
 /** The core refuses larger files too; this avoids reading them into memory first. */
 private const val MAX_ROUTE_BYTES = 16 * 1024 * 1024
 private const val READ_CHUNK_BYTES = 64 * 1024
+
+/** How long another app may take to hand over a file. */
+private const val PROVIDER_LIMIT_MS = 30_000L
 private const val UNKNOWN_ACCURACY_M = 50.0
 private const val NANOS_PER_MILLI = 1_000_000
 
@@ -82,13 +92,21 @@ internal class DriveSession(
     /** Keeps the phase and the position in step when the screen reads both. */
     private val tripLock = Any()
 
-    /** The language the core was last told to speak. Main thread only. */
+    /** The language the core was last told to speak. Written on the main thread, read by the speech engine's. */
+    @Volatile
     private var spokenTag = Locale.getDefault().toLanguageTag()
 
     private val location = LocationSource(application)
 
     /** The routes kept in the app. Its changes show up in [state]. */
-    val shelf = RouteShelf(RouteLibrary(File(application.filesDir, "routes")), scope, dispatchers.io, _state)
+    val shelf =
+        RouteShelf(
+            RouteLibrary(File(application.filesDir, "routes")),
+            scope,
+            dispatchers.io,
+            _state,
+            File(application.cacheDir, SHARED_FOLDER),
+        ).apply { forgetOldShared() }
     private val speech = TripSpeech()
     private val speaker =
         Speaker(
@@ -98,6 +116,9 @@ internal class DriveSession(
                 onCore(completedSpeech = id) { speechFinished(id, succeeded, now) }
             },
             onVoiceMissing = { _state.update { it.copy(voiceMissing = true) } },
+            // A prompt in the language chosen now proves it has a voice. One that was still
+            // playing in the language before it proves nothing.
+            onVoiceHeard = { tag -> if (tag == spokenTag) _state.update { if (it.voiceMissing) it.copy(voiceMissing = false) else it } },
         )
 
     /** Touched on the core thread only, which is why it needs no lock. */
@@ -112,7 +133,12 @@ internal class DriveSession(
         scope.launch(dispatchers.core) {
             core = createCore(tag)
             coreReady = core != null
+            // No trip runs yet, so these answer with nothing to do.
+            val chosen = _state.value.preferences
+            core?.setUnits(chosen.coreUnits(), clock())
+            core?.setTalk(chosen.coreTalk(), clock())
         }
+        speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
         shelf.load()
     }
 
@@ -190,10 +216,6 @@ internal class DriveSession(
         onCore { stopTrip(now) }
     }
 
-    fun chooseShape(shape: VehicleShape) = save { it.copy(shape = shape) }
-
-    fun chooseColor(color: VehicleColor) = save { it.copy(color = color) }
-
     /**
      * Stores the language and tells the core, which speaks the next prompt in it. The screen
      * text changes when the activity is recreated with the new language.
@@ -201,6 +223,16 @@ internal class DriveSession(
     fun chooseLanguage(language: AppLanguage?) {
         save { it.copy(language = language) }
         syncLanguage()
+    }
+
+    /** Applies a change to what the menu holds. The voice follows it at once, mid trip too. */
+    fun choose(change: (Preferences) -> Preferences) {
+        val before = _state.value.preferences
+        save(change)
+        val after = _state.value.preferences
+        speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
+        if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
+        if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
     }
 
     /**
@@ -215,6 +247,12 @@ internal class DriveSession(
                     .getSystem()
                     .configuration.locales[0]
                     .toLanguageTag()
+        // The region can change with the language, and the units follow it unless one was chosen.
+        if (_state.value.preferences.units == null) {
+            val units = _state.value.preferences.coreUnits()
+            val at = clock()
+            onCore { setUnits(units, at) }
+        }
         if (tag == spokenTag) return
         spokenTag = tag
         _state.update { it.copy(voiceMissing = false) }
@@ -293,7 +331,8 @@ internal class DriveSession(
     private suspend fun loadRoute(source: RouteSource): RouteLoad =
         try {
             val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
-            val bytes = saved?.second ?: application.contentResolver.readCapped((source as RouteSource.Picked).uri)
+            val reversed = (source as? RouteSource.Saved)?.reversed == true
+            val bytes = saved?.second ?: readFromProvider((source as RouteSource.Picked).uri)
             // The bindings pass the file to Rust without copying it, which needs a direct buffer.
             val buffer =
                 ByteBuffer.allocateDirect(bytes.size).apply {
@@ -302,13 +341,14 @@ internal class DriveSession(
                 }
             val route =
                 withContext(dispatchers.core) {
-                    core?.loadRoute(buffer)?.let { loaded ->
+                    core?.loadRoute(buffer, reversed)?.let { loaded ->
                         LoadedRoute(
                             name = loaded.name,
                             lengthMeters = loaded.lengthM,
-                            // The first and last maneuvers are the departure and the arrival.
-                            turns = (loaded.maneuverCount.toInt() - 2).coerceAtLeast(0),
+                            turns = loaded.turns.toInt(),
                             line = loaded.geometry,
+                            along = loaded.geometryAlongM,
+                            reversed = reversed,
                         )
                     }
                 }
@@ -326,6 +366,22 @@ internal class DriveSession(
         } catch (e: SecurityException) {
             rejected(e)
         }
+
+    /**
+     * Reads a file another app serves. That app is not trusted: it may fail in any way, or
+     * never answer, and neither may crash this app or leave the screen waiting forever.
+     */
+    private suspend fun readFromProvider(uri: Uri): ByteArray {
+        val reading = scope.async(dispatchers.io) { application.contentResolver.readGuarded(uri) }
+        // The wait ends on time even when the read itself is stuck inside the other app.
+        val read = withTimeoutOrNull(PROVIDER_LIMIT_MS) { reading.await() }
+        reading.cancel()
+        return when (read) {
+            is ProviderRead.Done -> read.bytes
+            is ProviderRead.Failed -> throw read.error
+            null -> throw IOException("the provider did not answer")
+        }
+    }
 
     override fun close() {
         location.stop()
@@ -348,10 +404,22 @@ internal sealed interface RouteSource {
 
     data class Saved(
         val id: String,
+        /** Driven from the end of the file to its start. */
+        val reversed: Boolean = false,
     ) : RouteSource
 }
 
 private class FileTooLargeException : IOException("file too large")
+
+private sealed interface ProviderRead {
+    class Done(
+        val bytes: ByteArray,
+    ) : ProviderRead
+
+    class Failed(
+        val error: Exception,
+    ) : ProviderRead
+}
 
 /**
  * Only the class and the core's kind of problem are logged: the message of these can hold
@@ -362,6 +430,21 @@ private fun rejected(cause: Exception): RouteLoad {
     Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
     return RouteLoad.BadFile(if (cause is FileTooLargeException) Problem.FileTooLarge else fileProblem(problem))
 }
+
+// Any exception of the other app's provider reaches this call, whatever its type.
+@Suppress("TooGenericExceptionCaught")
+private suspend fun ContentResolver.readGuarded(uri: Uri): ProviderRead =
+    try {
+        ProviderRead.Done(readCapped(uri))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        ProviderRead.Failed(e)
+    } catch (e: SecurityException) {
+        ProviderRead.Failed(e)
+    } catch (e: RuntimeException) {
+        ProviderRead.Failed(IOException("the provider failed (${e.javaClass.simpleName})"))
+    }
 
 private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
     val stream = openInputStream(uri) ?: throw IOException("no stream")
@@ -381,6 +464,16 @@ private suspend fun ContentResolver.readCapped(uri: Uri): ByteArray {
 }
 
 private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()
+
+private fun Preferences.coreUnits(): Units = if (unitsIn(deviceCountry()) == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
+
+private fun Preferences.coreTalk(): Talk =
+    when {
+        muted -> Talk.MUTE
+        talk == TalkLevel.Full -> Talk.FULL
+        talk == TalkLevel.Less -> Talk.LESS
+        else -> Talk.ALERTS_ONLY
+    }
 
 /** The core picks the closest language it speaks; English when there is none. */
 internal fun coreLanguage(tag: String): Language =

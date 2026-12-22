@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use dw_app::Sign as CoreSign;
 use dw_app::{Effect, EffectId, EffectResult, Event, Input, Model, Settings, step};
-use dw_geo::{Bearing, Kph, LatLng, Meters, Timestamp};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::RouteKind;
-use dw_route::{DrawnFile, Route, RouteError, SegmentTable, infer_maneuvers};
-use dw_voice::{Locale, Verbosity};
+use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
+use dw_voice::Units as CoreUnits;
+use dw_voice::{Locale, SpokenDistance, Verbosity};
 
 uniffi::setup_scaffolding!();
 
@@ -97,10 +98,14 @@ pub struct Point {
 pub struct RouteInfo {
     pub name: Option<String>,
     pub length_m: f64,
-    pub maneuver_count: u32,
+    /// The maneuvers between leaving and arriving.
+    pub turns: u32,
     /// The line to draw on the map, without the points a screen cannot show. It crosses the
     /// interface once per route. Guidance follows the full line, which stays in the core.
     pub geometry: Vec<Point>,
+    /// How far along the full line each point of `geometry` is, in meters. A remaining
+    /// distance is placed on the drawn line with it.
+    pub geometry_along_m: Vec<f64>,
 }
 
 /// One reading from the device's location provider.
@@ -123,6 +128,66 @@ pub enum Language {
     PortugueseBrazil,
     Spanish,
     ChineseSimplified,
+}
+
+/// The units distances are spoken and shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Units {
+    Metric,
+    /// Feet and miles.
+    Imperial,
+}
+
+impl From<Units> for CoreUnits {
+    fn from(units: Units) -> Self {
+        match units {
+            Units::Metric => Self::Metric,
+            Units::Imperial => Self::Imperial,
+        }
+    }
+}
+
+/// The unit a rounded distance is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DistanceUnit {
+    Meters,
+    Kilometers,
+    Feet,
+    Miles,
+}
+
+/// A distance as the screen writes it: the same rounding the voice uses.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct ShownDistance {
+    pub amount: f64,
+    /// How many decimal places `amount` is written with.
+    pub decimals: u8,
+    pub unit: DistanceUnit,
+}
+
+/// The usual file extension of a route file the core accepted, for a copy handed to another app.
+#[uniffi::export]
+#[must_use]
+pub fn route_file_extension(bytes: &[u8]) -> String {
+    file_extension(bytes).to_owned()
+}
+
+/// Rounds a distance for the screen. It needs no core, so a list can call it for every row.
+#[uniffi::export]
+#[must_use]
+pub fn shown_distance(meters: f64, units: Units) -> ShownDistance {
+    let rounded = SpokenDistance::round(Meters::new(meters), units.into());
+    let (amount, unit) = match rounded {
+        SpokenDistance::Meters(n) => (f64::from(n), DistanceUnit::Meters),
+        SpokenDistance::KilometerTenths(n) => (f64::from(n) / 10.0, DistanceUnit::Kilometers),
+        SpokenDistance::Feet(n) => (f64::from(n), DistanceUnit::Feet),
+        SpokenDistance::MileTenths(n) => (f64::from(n) / 10.0, DistanceUnit::Miles),
+    };
+    ShownDistance {
+        amount,
+        decimals: rounded.decimals(),
+        unit,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -241,6 +306,7 @@ impl Core {
         let settings = Settings {
             locale: Some(Locale::negotiate(language_tag)),
             verbosity: Verbosity::Full,
+            units: CoreUnits::Metric,
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -250,27 +316,40 @@ impl Core {
         }))
     }
 
-    /// Reads a route file (GPX, KML, KMZ, TCX, `GeoJSON` or ITN) and keeps its first line as the route to follow. Parsing is the slow
-    /// part and runs before the core is locked, so position updates are never held up by it.
-    /// Call it from a background thread.
+    /// Reads a route file (GPX, KML, KMZ, TCX, `GeoJSON` or ITN) and keeps its first line as
+    /// the route to follow. Parsing is the slow part and runs before the core is locked, so
+    /// position updates are never held up by it. Call it from a background thread.
+    ///
+    /// With `reversed` the line is followed from its end to its start, with the turns found
+    /// again for that direction.
     ///
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
-    pub fn load_route(&self, bytes: &[u8]) -> Result<RouteInfo, CoreError> {
+    pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
         let file = DrawnFile::from_bytes(bytes)?;
         let drawn = file.lines.into_iter().next().ok_or(RouteError::NoLine)?;
-        let maneuvers = infer_maneuvers(&drawn.line);
-        let route = Route::new(drawn.line, maneuvers, SegmentTable::default())?;
+        let line = if reversed {
+            let backwards = drawn.line.points().iter().rev().copied().collect();
+            Polyline::new(backwards).map_err(RouteError::Geometry)?
+        } else {
+            drawn.line
+        };
+        let maneuvers = infer_maneuvers(&line);
+        let route = Route::new(line, maneuvers, SegmentTable::default())?;
+        // The first and last maneuvers are the departure and the arrival.
+        let turns = route.maneuvers().len().saturating_sub(2);
+        let (geometry, geometry_along_m) = route
+            .line()
+            .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
+            .into_iter()
+            .map(|(point, along)| (Point::from(point), along.get()))
+            .unzip();
         let info = RouteInfo {
             name: drawn.name,
             length_m: route.line().length().get(),
-            maneuver_count: u32::try_from(route.maneuvers().len()).unwrap_or(u32::MAX),
-            geometry: route
-                .line()
-                .simplified(Meters::new(DRAWN_TOLERANCE_M))
-                .into_iter()
-                .map(Point::from)
-                .collect(),
+            turns: u32::try_from(turns).unwrap_or(u32::MAX),
+            geometry,
+            geometry_along_m,
         };
         // The previous route can be large: it is freed after the lock is released.
         let previous = self.lock().route.replace(Arc::new(route));
@@ -342,6 +421,11 @@ impl Core {
             Language::ChineseSimplified => Locale::ZhCn,
         };
         advance(&mut self.lock(), Input::SetLocale(locale), now_ms)
+    }
+
+    /// The units the voice speaks distances in. The screen asks [`shown_distance`] itself.
+    pub fn set_units(&self, units: Units, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetUnits(units.into()), now_ms)
     }
 
     pub fn set_talk(&self, talk: Talk, now_ms: u64) -> Update {
@@ -476,16 +560,129 @@ mod tests {
     }
 
     #[test]
+    fn a_reversed_route_runs_from_the_end_of_the_file_to_its_start() {
+        let core = Core::new("en").unwrap();
+        let forward = core.load_route(&gpx(), false).unwrap();
+        let backward = core.load_route(&gpx(), true).unwrap();
+        assert_eq!(backward.geometry.first(), forward.geometry.last());
+        assert_eq!(backward.geometry.last(), forward.geometry.first());
+        assert_eq!(backward.turns, forward.turns);
+        assert!((backward.length_m - forward.length_m).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_screen_gets_the_distance_the_voice_says() {
+        let shown = |meters, units| shown_distance(meters, units);
+        let near = shown(289.0, Units::Metric);
+        assert_eq!(
+            (near.amount, near.decimals, near.unit),
+            (300.0, 0, DistanceUnit::Meters)
+        );
+        let far = shown(14_340.0, Units::Metric);
+        assert_eq!(
+            (far.amount, far.decimals, far.unit),
+            (14.3, 1, DistanceUnit::Kilometers)
+        );
+        let feet = shown(100.0, Units::Imperial);
+        assert_eq!(
+            (feet.amount, feet.decimals, feet.unit),
+            (350.0, 0, DistanceUnit::Feet)
+        );
+        let miles = shown(200_000.0, Units::Imperial);
+        assert_eq!(
+            (miles.amount, miles.decimals, miles.unit),
+            (124.0, 0, DistanceUnit::Miles)
+        );
+    }
+
+    #[test]
+    fn a_reversed_route_announces_the_turn_of_its_own_direction() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), true).unwrap();
+        core.start_trip(0).unwrap();
+        let degree = 111_195.0;
+        let mut spoken = Vec::new();
+        // South along the short leg, from its far end towards the corner.
+        for second in 0..=28_u32 {
+            let fix = LocationFix {
+                lat: (300.0 - f64::from(second) * 10.0) / degree,
+                lng: 1_000.0 / degree,
+                accuracy_m: 5.0,
+                speed_mps: Some(10.0),
+                bearing_deg: Some(180.0),
+                time_ms: u64::from(second) * 1_000,
+            };
+            let update = core.location(fix, u64::from(second) * 1_000);
+            for effect in update.effects {
+                if let CoreEffect::Speak { id, text, .. } = effect {
+                    spoken.push(text);
+                    core.speech_finished(id, true, u64::from(second) * 1_000);
+                }
+            }
+        }
+        // The file turns left at this corner. Driven backwards it is a right turn.
+        assert!(
+            spoken.iter().any(|text| text.contains("right")),
+            "{spoken:?}"
+        );
+        assert!(
+            !spoken.iter().any(|text| text.contains("left")),
+            "{spoken:?}"
+        );
+    }
+
+    #[test]
+    fn the_voice_follows_the_units_chosen() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+        core.set_units(Units::Imperial, 0);
+        core.start_trip(0).unwrap();
+        let degree = 111_195.0;
+        let mut spoken = Vec::new();
+        for second in 0..=95_u32 {
+            let fix = LocationFix {
+                lat: 0.0,
+                lng: f64::from(second) * 10.0 / degree,
+                accuracy_m: 5.0,
+                speed_mps: Some(10.0),
+                bearing_deg: Some(90.0),
+                time_ms: u64::from(second) * 1_000,
+            };
+            let update = core.location(fix, u64::from(second) * 1_000);
+            for effect in update.effects {
+                if let CoreEffect::Speak { id, text, .. } = effect {
+                    spoken.push(text);
+                    core.speech_finished(id, true, u64::from(second) * 1_000);
+                }
+            }
+        }
+        assert!(
+            spoken
+                .iter()
+                .any(|text| text.contains("feet") || text.contains("mile")),
+            "{spoken:?}"
+        );
+        assert!(
+            !spoken.iter().any(|text| text.contains("meters")),
+            "{spoken:?}"
+        );
+    }
+
+    #[test]
     fn a_route_is_loaded_driven_and_spoken_through_the_interface() {
         let core = Core::new("pt_BR").unwrap();
         assert!(matches!(core.start_trip(0), Err(CoreError::NoRoute)));
 
-        let info = core.load_route(&gpx()).unwrap();
+        let info = core.load_route(&gpx(), false).unwrap();
         assert_eq!(info.name.as_deref(), Some("Test drive"));
         assert!((info.length_m - 1_300.0).abs() < 1.0);
-        assert_eq!(info.maneuver_count, 3);
+        assert_eq!(info.turns, 1);
         // Two straight stretches: the map needs their three ends, guidance keeps all 131.
         assert_eq!(info.geometry.len(), 3);
+        // Each point drawn says how far along the full line it is.
+        assert_eq!(info.geometry_along_m.len(), 3);
+        assert_eq!(info.geometry_along_m.first(), Some(&0.0));
+        assert_eq!(info.geometry_along_m.last(), Some(&info.length_m));
 
         let started = core.start_trip(0).unwrap();
         assert_eq!(started.events, vec![CoreEvent::TripStarted]);
@@ -548,14 +745,14 @@ mod tests {
     fn bad_input_is_an_error_or_is_ignored_and_never_a_panic() {
         let core = Core::new("xx").unwrap();
         assert!(matches!(
-            core.load_route(b"not a route"),
+            core.load_route(b"not a route", false),
             Err(CoreError::BadRouteFile {
                 problem: RouteFileProblem::NotRouteFile,
                 ..
             })
         ));
         assert!(matches!(
-            core.load_route(b"<gpx/>"),
+            core.load_route(b"<gpx/>", false),
             Err(CoreError::BadRouteFile {
                 problem: RouteFileProblem::NoLine,
                 ..

@@ -7,9 +7,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 private const val TAG = "RouteShelf"
+private val LIBRARY_PROBLEMS = setOf(Problem.Library, Problem.NameTaken)
 
 /**
  * Runs the library's file work off the main thread and publishes the list after each change.
@@ -21,6 +24,8 @@ internal class RouteShelf(
     private val scope: CoroutineScope,
     io: CoroutineDispatcher,
     private val state: MutableStateFlow<UiState>,
+    /** Where the copies handed to other apps are kept. The file provider serves this folder. */
+    private val shared: File,
 ) {
     private val files = io.limitedParallelism(1)
 
@@ -31,7 +36,17 @@ internal class RouteShelf(
         name: String,
     ) = change { rename(id, name) }
 
-    fun delete(id: String) = change { delete(id) }
+    fun delete(id: String) = change { delete(id).also { forgetShared { it.name.startsWith(id) } } }
+
+    /** Removes the shared copies that [gone] picks. Each copy sits in a folder of its own. */
+    private fun forgetShared(gone: (File) -> Boolean) {
+        shared.listFiles()?.filter(gone)?.forEach(File::deleteRecursively)
+    }
+
+    /** Removes the copies old enough that the app they were handed to has read them. */
+    fun forgetOldShared(nowMillis: Long = System.currentTimeMillis()) {
+        scope.launch(files) { forgetShared { nowMillis - it.lastModified() > SHARED_KEPT_MS } }
+    }
 
     /** The file of a saved route with the entry that names it, or null when it is gone. */
     suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =
@@ -60,16 +75,59 @@ internal class RouteShelf(
             }
         }
 
+    /**
+     * Writes a copy of a saved route under a name another app recognizes, and returns it. Null
+     * when the route is gone or the copy cannot be written.
+     *
+     * Each copy gets a folder of its own, so two routes with the same name never share a file
+     * and a copy still waiting to be read is not replaced by the next one.
+     */
+    suspend fun export(
+        id: String,
+        extensionOf: (ByteArray) -> String,
+    ): File? =
+        withContext(files) {
+            val (entry, bytes) = open(id) ?: return@withContext null
+            try {
+                forgetShared { System.currentTimeMillis() - it.lastModified() > SHARED_KEPT_MS }
+                val folder = File(shared, "$id-${UUID.randomUUID()}")
+                if (!folder.mkdirs()) throw IOException("could not make the folder of the shared copy")
+                File(folder, "${shareName(entry.name)}.${extensionOf(bytes)}").apply { writeBytes(bytes) }
+            } catch (e: IOException) {
+                Log.w(TAG, "The route could not be copied for sharing (${e.javaClass.simpleName})")
+                null
+            }
+        }
+
     private fun change(work: RouteLibrary.() -> List<SavedRoute>) {
         scope.launch(files) {
             try {
                 val saved = library.work()
                 // A change that works takes away the message of the one that failed, and only it.
-                state.update { it.copy(saved = saved, problem = it.problem.takeUnless { shown -> shown == Problem.Library }) }
+                state.update { it.copy(saved = saved, problem = it.problem.takeUnless { shown -> shown in LIBRARY_PROBLEMS }) }
+            } catch (_: NameTakenException) {
+                state.update { it.copy(problem = Problem.NameTaken) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route library could not be changed (${e.javaClass.simpleName})")
                 state.update { it.copy(problem = Problem.Library) }
             }
         }
     }
+}
+
+private const val SHARE_NAME_MAX = 60
+
+/** How long a shared copy stays: long enough for a chat app to send it, also when it waits for a network. */
+private const val SHARED_KEPT_MS = 24 * 60 * 60 * 1000L
+private val SPACES = Regex(" +")
+
+/** Accents and vowel signs written as their own character, as Thai, Hindi and decomposed Latin do. */
+private fun Char.isCombining() =
+    category == CharCategory.NON_SPACING_MARK || category == CharCategory.COMBINING_SPACING_MARK || category == CharCategory.ENCLOSING_MARK
+
+/** A file name made of the route's name: letters, digits, spaces, dashes and underscores only. */
+internal fun shareName(name: String?): String {
+    val kept = name.orEmpty().map { if (it.isLetterOrDigit() || it.isCombining() || it in " -_") it else ' ' }.joinToString("")
+    val short = kept.trim().replace(SPACES, " ").take(SHARE_NAME_MAX)
+    return short.trim().ifEmpty { "route" }
 }

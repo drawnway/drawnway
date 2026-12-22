@@ -1026,6 +1026,34 @@ fn straight_to_a_place_what_is_crawled_in_a_queue_is_driven_too() {
 }
 
 #[test]
+fn straight_to_a_place_a_jump_after_positions_were_refused_is_not_driven() {
+    let straight = route(line(&[(5_000.0, 0.0)]), &[]);
+    let way = line(&[(5_000.0, 0.0)]);
+    let mut trip = Trip::new(straight, RouteKind::Direct);
+    run(&mut trip, &fixes(&way, 0.0, 120.0, 0));
+    let before = trip.driven().get();
+    // Positions too vague to believe, until the one before them is no longer measured from.
+    let vague: Vec<Fix> = (1..=4_u32)
+        .map(|second| Fix {
+            accuracy: Meters::new(500.0),
+            ..fix_at(&way, 120.0, 12_000 + u64::from(second) * 1_000)
+        })
+        .collect();
+    run(&mut trip, &vague);
+    // Two kilometers on a moment later: nobody drove that, so none of it is counted.
+    run(&mut trip, &[fix_at(&way, 2_120.0, 17_000)]);
+    assert!(
+        (trip.driven().get() - before).abs() < 1.0,
+        "{}",
+        trip.driven().get() - before
+    );
+    // What is driven from there is counted as before.
+    run(&mut trip, &fixes(&way, 2_130.0, 2_200.0, 18_000));
+    let after = trip.driven().get() - before;
+    assert!((60.0..=90.0).contains(&after), "{after}");
+}
+
+#[test]
 fn straight_to_a_place_the_marks_are_those_of_the_configuration() {
     let straight = route(line(&[(1_000.0, 0.0)]), &[]);
     let way = line(&[(1_000.0, 0.0)]);

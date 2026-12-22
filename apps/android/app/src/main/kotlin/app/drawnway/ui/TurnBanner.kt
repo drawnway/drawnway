@@ -41,7 +41,7 @@ private val SIGN_SIZE = 64.dp
  * is skipped while the text on it has not changed, which is most GPS fixes.
  */
 @Composable
-fun TurnBanner(
+internal fun TurnBanner(
     sign: Sign,
     distanceText: String,
     street: String?,
@@ -52,7 +52,7 @@ fun TurnBanner(
     /** How far away the route is, already written, while off it. */
     offRouteBy: String? = null,
     /** While off the route, how far round to the right the nearest point of it is. */
-    backToRoute: Float? = null,
+    backToRoute: Toward? = null,
 ) {
     val hud = LocalHudColors.current
     val background = if (offRoute) hud.warning else hud.surface
@@ -86,7 +86,7 @@ fun TurnBanner(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             val icon = Modifier.size(SIGN_SIZE)
-            if (back != null) TowardArrow(back, foreground, icon) else SignIcon(sign, foreground, icon)
+            if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
             Column {
                 Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 if (where != null) {
@@ -107,7 +107,7 @@ private class BannerText(
 /** Off the route: how far away it is, already written, and how far round to the right. */
 private class OffRoute(
     val by: String?,
-    val back: Float?,
+    val back: Toward?,
 )
 
 /**
@@ -122,7 +122,7 @@ private fun bannerText(
     off: OffRoute?,
 ): BannerText {
     if (off?.by != null && off.back != null) {
-        val side = stringResource(R.string.route_side, stringResource(sideOf(off.back).label))
+        val side = stringResource(R.string.route_side, stringResource(off.back.side.label))
         val back = stringResource(R.string.back_to_route)
         return BannerText(off.by, back, "$side, ${off.by}, $back")
     }

@@ -61,8 +61,12 @@ impl NavEngine {
             trip.rejected_in_a_row += 1;
             if trip.rejected_in_a_row > self.config.gate_reset_after {
                 // Several rejections in a row mean the reference is the bad one. Drop it so
-                // the next fix is judged on its own.
+                // the next fix is judged on its own, and nothing is measured from where the
+                // vehicle was before: the step to the next position is not a step driven.
                 trip.last_fix = None;
+                trip.driven_from = None;
+                trip.course_from = None;
+                trip.course = None;
             }
             if let Some(cursor) = trip.cursor.as_mut() {
                 cursor.confidence = Confidence::Low;

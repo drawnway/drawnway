@@ -150,6 +150,16 @@ pub struct TripSummary {
 }
 
 impl TripSummary {
+    /// A trip that was stopped before its first position.
+    pub(crate) const NOTHING_DRIVEN: Self = Self {
+        distance: Meters::ZERO,
+        duration: Seconds::ZERO,
+        average_speed: Kph::ZERO,
+        top_speed: Kph::ZERO,
+        over_limit: Seconds::ZERO,
+        arrived: false,
+    };
+
     pub(crate) fn of(trip: &Trip, arrived: bool, over_limit: Seconds) -> Self {
         let (distance, duration) = (trip.driven(), trip.elapsed());
         let average_mps = if duration.get() > 0.0 {

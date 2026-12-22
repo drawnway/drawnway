@@ -131,12 +131,16 @@ internal class DriveSession(
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
     val parked = ParkedCar(application, _state)
+
+    /** One lane for what the places publish, so that the last change is the one that stays. */
+    private val placeWork = dispatchers.io.limitedParallelism(1)
+
     val places =
         Places(
             application,
             _state,
             near = { maps.visible?.middleWhenClose() },
-            background = { work -> lasting.launch { work() } },
+            background = { work -> lasting.launch(placeWork) { work() } },
         )
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */

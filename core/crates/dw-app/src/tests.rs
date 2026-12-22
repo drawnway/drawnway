@@ -1002,6 +1002,10 @@ fn a_trip_to_a_place_stopped_before_any_position_is_stopped_all_the_same() {
     drive.send(Input::StartTripTo { place: place() }, 0);
     drive.send(Input::StopTrip, 1_000);
     assert_eq!(drive.events, vec![Event::TripStarted, Event::TripStopped]);
+    // It is summed up like any trip that ended: nothing driven, and not arrived.
+    let summary = drive.model.summary().unwrap();
+    assert_eq!(summary.distance, Meters::ZERO);
+    assert!(!summary.arrived);
     // The place is forgotten: a position that comes later starts nothing.
     drive.along(&line(&[(0.0, 100.0)]), 0.0, 50.0, 2_000);
     assert!(drive.model.drive_view().is_none());

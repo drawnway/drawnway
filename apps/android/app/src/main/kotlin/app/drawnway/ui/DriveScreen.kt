@@ -183,8 +183,9 @@ private fun DriveBanner(
     modifier: Modifier = Modifier,
 ) {
     val current = drive.collectAsStateWithLifecycle().value ?: return
-    // In the steps the arrow moves by, so that the banners are not redrawn on every fix.
-    val turn = current.turnTowardDeg?.toFloat()?.let(::arrowStep)
+    // The same value until the arrow moves a step or the side changes, so that the banners
+    // are not redrawn on every fix.
+    val turn = current.turnTowardDeg?.toFloat()?.let(::toward)
     if (toPlace) {
         PlaceBanner(turn, rememberDistanceText(current.remainingM), modifier)
         return

@@ -205,8 +205,10 @@ internal fun decodeTripPlace(
     text: String?,
     name: String?,
 ): PlacePin? {
-    val parts = text?.split(',')?.mapNotNull(String::toDoubleOrNull)?.takeIf { it.size == 2 } ?: return null
-    val (lat, lng) = parts
+    // Two fields, both numbers. A text with a field that is not one names no place.
+    val fields = text?.split(',')?.takeIf { it.size == 2 } ?: return null
+    val lat = fields[0].toDoubleOrNull() ?: return null
+    val lng = fields[1].toDoubleOrNull() ?: return null
     val onEarth = lat in -MAX_TRIP_LAT..MAX_TRIP_LAT && lng in -MAX_TRIP_LNG..MAX_TRIP_LNG
     return if (onEarth) PlacePin(Point(lat, lng), name?.ifBlank { null }) else null
 }

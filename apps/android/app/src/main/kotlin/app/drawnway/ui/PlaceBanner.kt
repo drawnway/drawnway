@@ -50,6 +50,18 @@ internal enum class Side(
 
 internal fun sideOf(turnDeg: Float): Side = Side.entries[((turnDeg + HALF_QUARTER) / QUARTER_TURN).toInt() % Side.entries.size]
 
+/**
+ * Where the thing to head for is, as a banner shows it. The arrow moves in steps, so that a
+ * banner is not redrawn on every position. The side is read from the angle itself: read from
+ * the step, it would be named a little before the vehicle has turned that far.
+ */
+internal data class Toward(
+    val arrowDeg: Float,
+    val side: Side,
+)
+
+internal fun toward(turnDeg: Float): Toward = Toward(arrowStep(turnDeg), sideOf(turnDeg))
+
 /** The turn as the arrow shows it: the nearest step. */
 internal fun arrowStep(turnDeg: Float): Float = (turnDeg / ARROW_STEP_DEG).roundToInt() * ARROW_STEP_DEG % FULL_TURN
 
@@ -60,13 +72,13 @@ internal fun arrowStep(turnDeg: Float): Float = (turnDeg / ARROW_STEP_DEG).round
 @Composable
 internal fun PlaceBanner(
     /** Null until the vehicle has moved enough for the way it faces to be known. */
-    turnDeg: Float?,
+    toward: Toward?,
     distanceText: String,
     modifier: Modifier = Modifier,
 ) {
     val hud = LocalHudColors.current
     val straight = stringResource(R.string.straight_line)
-    val side = turnDeg?.let { stringResource(sideOf(it).label) }
+    val side = toward?.let { stringResource(it.side.label) }
     val spoken = listOfNotNull(side, distanceText, straight).joinToString(", ")
     Surface(
         color = hud.surface,
@@ -80,7 +92,7 @@ internal fun PlaceBanner(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            if (turnDeg != null) TowardArrow(turnDeg, hud.onSurface, Modifier.size(64.dp))
+            if (toward != null) TowardArrow(toward.arrowDeg, hud.onSurface, Modifier.size(64.dp))
             Column {
                 Text(distanceText, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(straight, fontSize = 20.sp, color = hud.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)

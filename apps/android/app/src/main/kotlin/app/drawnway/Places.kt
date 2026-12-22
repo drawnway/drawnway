@@ -302,13 +302,25 @@ internal class Places(
         return keptOf(before, all.size)
     }
 
-    /** Says that a place another app handed over has to wait for the route to be closed. */
-    fun waits() {
-        state.update { it.copy(note = Note.PlaceWaits) }
-    }
+    /**
+     * Whether a text from another app names a place. Asked before what is on screen gives way
+     * to it: a text that names none must not cost the driver the destination they have.
+     */
+    fun names(text: String): Boolean =
+        !tooLongForAPlace(text) &&
+            try {
+                readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), null)
+                true
+            } catch (_: PlaceReadException) {
+                false
+            }
 
-    fun unread() {
-        state.update { it.copy(problem = Problem.PlaceUnread) }
+    /**
+     * Says that a place another app handed over was not shown: it was [read] and has to wait
+     * for the route to be closed, or it could not be read at all.
+     */
+    fun notShown(read: Boolean) {
+        state.update { if (read) it.copy(note = Note.PlaceWaits) else it.copy(problem = Problem.PlaceUnread) }
     }
 
     private fun write(places: List<PlacePin>) {

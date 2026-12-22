@@ -65,7 +65,7 @@ pub fn parse_place(text: &str, near: Option<LatLng>, west_o: bool) -> Result<Lat
     {
         // An address in words is not coordinates, and nothing here can look one up.
         let asked = asked_place(text.get(NAVIGATION_SCHEME.len()..).unwrap_or_default());
-        return written(&unescaped(asked.ok_or(PlaceError::NotCoordinates)?), false);
+        return written(&asked.ok_or(PlaceError::NotCoordinates)?, false);
     }
     if text.contains("https://") || text.contains("http://") {
         return linked_in(text);
@@ -176,15 +176,27 @@ fn unescaped(value: &str) -> String {
         .replace("%2C", ",")
         .replace("%2c", ",")
         .replace("%20", " ")
+        .replace("%28", "(")
+        .replace("%29", ")")
         .replace('+', " ")
 }
 
-/// The place a query asks for in `q=`, without the name some apps add in brackets.
-fn asked_place(query: &str) -> Option<&str> {
+/// The place a query asks for in `q=`, without the name some apps add in brackets. The
+/// query is split before anything is unescaped, and the brackets are looked for after, so
+/// a name sent escaped is taken off like one sent as it is.
+fn asked_place(query: &str) -> Option<String> {
     query
         .split('&')
         .find_map(|pair| pair.strip_prefix("q="))
-        .map(|value| value.split('(').next().unwrap_or_default())
+        .map(unescaped)
+        .map(|value| {
+            value
+                .split('(')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        })
         .filter(|value| !value.is_empty())
 }
 
@@ -210,7 +222,7 @@ fn geo_address(rest: &str) -> Result<LatLng, PlaceError> {
         .iter()
         .all(|degrees| degrees.abs() < f64::MIN_POSITIVE);
     let asked = asked_place(query);
-    match asked.map(|value| written(&unescaped(value), false)) {
+    match asked.as_deref().map(|value| written(value, false)) {
         Some(Ok(place)) => Ok(place),
         // A name in the query leaves the numbers before it, unless they are the zeros that
         // stand for no place at all.
@@ -698,6 +710,8 @@ mod tests {
         for text in [
             "google.navigation:q=48.85837,2.29448",
             "google.navigation:q=48.85837,2.29448&mode=d",
+            "google.navigation:q=48.85837%2C2.29448%28Tower%29",
+            "google.navigation:q=48.85837,2.29448(Tower)",
             "GOOGLE.NAVIGATION:q=48.85837%2C2.29448(Tower)",
             "google.navigation:mode=w&q=48.85837,+2.29448",
         ] {

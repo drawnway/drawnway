@@ -29,6 +29,9 @@ class PlaceBannerTest {
         assertEquals(90f, arrowStep(91.9f), TINY)
         assertEquals(95f, arrowStep(93f), TINY)
         assertEquals(0f, arrowStep(359f), TINY)
+        // The side is that of the angle, not of the step the arrow is drawn at.
+        assertEquals(Toward(45f, Side.Ahead), toward(43f))
+        assertEquals(Toward(45f, Side.Right), toward(46f))
     }
 
     @Test
@@ -44,6 +47,21 @@ class PlaceBannerTest {
                 .geometry() as LineString
         assertEquals(listOf(2.2893, 2.29448), line.coordinates().map { it.longitude() })
         assertEquals(listOf(48.8616, 48.85837), line.coordinates().map { it.latitude() })
+    }
+
+    @Test
+    fun acrossTheLineWhereEastMeetsWestTheLineToThePlaceGoesTheShortWay() {
+        fun ends(
+            from: Double,
+            to: Double,
+        ): List<Double> {
+            val line = toPlaceGeoJson(Point(lat = -17.0, lng = from), Point(lat = -17.1, lng = to)).features().orEmpty().single()
+            return (line.geometry() as LineString).coordinates().map { it.longitude() }
+        }
+        assertEquals(listOf(179.9, 180.2), ends(179.9, -179.8).map { Math.round(it * 10) / 10.0 })
+        assertEquals(listOf(-179.9, -180.2), ends(-179.9, 179.8).map { Math.round(it * 10) / 10.0 })
+        // Half the globe apart or less, the place is where it is written.
+        assertEquals(listOf(-90.0, 90.0), ends(-90.0, 90.0))
     }
 
     private companion object {

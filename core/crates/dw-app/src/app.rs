@@ -271,6 +271,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 output.events.push(Event::TripStopped);
             } else if waited {
                 // Stopped before any position came: a trip all the same, with nothing driven.
+                model.summary = Some(TripSummary::NOTHING_DRIVEN);
                 output.events.push(Event::TripStopped);
             }
         }

@@ -141,7 +141,7 @@ class PlacesTest {
 
         val kept = decodeTripPlace(encodeTripPlace(lookout.point), "Lookout")
         assertEquals(PlacePin(lookout.point, "Lookout"), kept)
-        for (text in listOf(null, "", "48.1", "48.1,x", "98.0,2.0", "48.1,2.1,7.0")) {
+        for (text in listOf(null, "", "48.1", "48.1,x", "98.0,2.0", "48.1,2.1,7.0", "48.1,x,2.1", ",48.1,2.1")) {
             assertNull(text, decodeTripPlace(text, "Lookout"))
         }
         // A route of the library keeps no place, and one that is in neither keeps nothing.

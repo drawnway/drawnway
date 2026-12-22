@@ -111,16 +111,23 @@ internal fun HandedOverPlace(
             // Then the place is kept, and this runs again when that is over.
             phase == Phase.Idle -> {
                 if (places.free()) {
-                    if (places.show(text, go = asksForGuidance(text), typed = false) != null) places.unread()
+                    if (places.show(text, go = asksForGuidance(text), typed = false) != null) places.notShown(read = false)
                     onTaken()
                 }
+            }
+
+            // A text that names no place changes nothing on screen, and is not kept to be
+            // read again.
+            !places.names(text) -> {
+                places.notShown(read = false)
+                onTaken()
             }
 
             // A place that was only waiting to be started for gives way, and this runs again
             // with the screen free. A route from a file, or a trip under way, makes the place
             // wait, and says so.
             else -> {
-                if (!places.makeRoom()) places.waits()
+                if (!places.makeRoom()) places.notShown(read = true)
             }
         }
     }

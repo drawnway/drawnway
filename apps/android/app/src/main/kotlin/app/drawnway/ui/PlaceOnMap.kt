@@ -38,6 +38,8 @@ data class PlaceTarget(
 
 private const val TO_PLACE_SOURCE = "dw-to-place"
 private const val TO_PLACE_WIDTH = 4f
+private const val GLOBE = 360.0
+private const val HALF_GLOBE = 180.0
 private const val DASH = 1.5f
 
 /** The straight line to a place: dashed, since it is a direction and not a way to drive. */
@@ -75,7 +77,19 @@ internal fun toPlaceGeoJson(
     place: Point,
 ): FeatureCollection {
     if (from == null || from == place) return FeatureCollection.fromFeatures(emptyList())
-    val ends = listOf(GeoPoint.fromLngLat(from.lng, from.lat), GeoPoint.fromLngLat(place.lng, place.lat))
+    // The short way round: across the line where east meets west, the place is written a
+    // turn of the globe on, or the line would be drawn the long way over the whole map.
+    val east =
+        place.lng + (
+            if (place.lng - from.lng > HALF_GLOBE) {
+                -GLOBE
+            } else if (from.lng - place.lng > HALF_GLOBE) {
+                GLOBE
+            } else {
+                0.0
+            }
+        )
+    val ends = listOf(GeoPoint.fromLngLat(from.lng, from.lat), GeoPoint.fromLngLat(east, place.lat))
     return FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(ends)))
 }
 

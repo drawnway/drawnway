@@ -132,43 +132,43 @@ private fun Content(
     val styleUrl = if (LocalDarkTheme.current) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
     val saving = state.preferences.saveBattery || rememberPowerSaving()
     val topInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    // The panel sits under the map, not over it, so the map credits stay readable and a route
-    // fitted to the map is never hidden behind the panel.
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            MapPane(
-                styleUrl = styleUrl,
-                line = state.route?.line.orEmpty(),
-                along = state.route?.along.orEmpty(),
-                places = state.pointsOnMap(),
-                place = placeTarget(state, panel.places.pin),
-                drive = drive,
-                onArea = panel.menu.mapMoved,
-                shape = state.preferences.shape,
-                color = state.preferences.color,
-                modifier = Modifier.fillMaxSize(),
-                saving = saving,
-                follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels, state.preferences.buildings),
-            )
-            val driving = state.phase == Phase.Driving
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
-            ) {
-                if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
-                // Beside the menu button outside a trip, under the banner during one.
-                val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
-                if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, beside)
-                state.mapDownload?.let { DownloadNote(stringResource(R.string.map_downloading), it, beside) }
+    MapAndPanel(
+        map = { room ->
+            Box(room) {
+                MapPane(
+                    styleUrl = styleUrl,
+                    line = state.route?.line.orEmpty(),
+                    along = state.route?.along.orEmpty(),
+                    places = state.pointsOnMap(),
+                    place = placeTarget(state, panel.places.pin),
+                    drive = drive,
+                    onArea = panel.menu.mapMoved,
+                    shape = state.preferences.shape,
+                    color = state.preferences.color,
+                    modifier = Modifier.fillMaxSize(),
+                    saving = saving,
+                    follow = FollowChoice(state.preferences.northUp, state.preferences.zoom.levels, state.preferences.buildings),
+                )
+                val driving = state.phase == Phase.Driving
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
+                ) {
+                    if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
+                    // Beside the menu button outside a trip, under the banner during one.
+                    val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
+                    if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, beside)
+                    state.mapDownload?.let { DownloadNote(stringResource(R.string.map_downloading), it, beside) }
+                }
+                if (!driving) {
+                    // While driving the banner owns the top edge, and the menu is not for a moving car.
+                    MenuButton(onOpenMenu, Modifier.align(Alignment.TopStart).windowInsetsPadding(topInsets).padding(12.dp))
+                }
             }
-            if (!driving) {
-                // While driving the banner owns the top edge, and the menu is not for a moving car.
-                MenuButton(onOpenMenu, Modifier.align(Alignment.TopStart).windowInsetsPadding(topInsets).padding(12.dp))
-            }
-        }
-        Panel(state, drive, panel)
-    }
+        },
+        panel = { room -> Panel(state, drive, panel, room) },
+    )
 }
 
 /**
@@ -249,12 +249,12 @@ private fun Panel(
     modifier: Modifier = Modifier,
 ) {
     val library = actions.library
-    Surface(shadowElevation = 8.dp, modifier = modifier.fillMaxWidth()) {
+    Surface(shadowElevation = 8.dp, modifier = modifier) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier =
                 Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(LocalPanelBeside.current)))
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             val route = state.route

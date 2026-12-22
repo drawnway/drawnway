@@ -4,9 +4,14 @@ import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -169,7 +174,12 @@ fun MapPane(
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        if (credited) MapCredit(Modifier.align(Alignment.BottomEnd))
+        if (credited) {
+            // Beside the panel the map reaches the bottom of the window, where the system draws.
+            val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+            val corner = Modifier.align(Alignment.BottomEnd)
+            MapCredit(if (LocalPanelBeside.current) corner.windowInsetsPadding(bottom) else corner)
+        }
 
         if (following) {
             // With north at the top the map does not turn, so the vehicle does. Read where it is

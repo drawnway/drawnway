@@ -1,0 +1,77 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** A window lower than this has no room for a panel under the map: a phone on its side. */
+private const val LOW_WINDOW_DP = 480f
+
+/** A window at least this wide has room for both side by side, as a tablet or an open foldable. */
+private const val WIDE_WINDOW_DP = 840f
+private const val PANEL_MIN_DP = 320f
+private const val PANEL_MAX_DP = 420f
+private const val PANEL_SHARE = 0.4f
+
+/** Whether the panel stands beside the map. What is in it may then use the whole height. */
+internal val LocalPanelBeside = staticCompositionLocalOf { false }
+
+/**
+ * Whether the panel goes beside the map in a window of this size, in dp. Under the map it
+ * would leave a low window with no map at all, and a wide one with a panel stretched thin.
+ * A window too narrow for both keeps the panel under the map whatever its height.
+ */
+internal fun panelBeside(
+    widthDp: Float,
+    heightDp: Float,
+): Boolean = widthDp >= 2 * PANEL_MIN_DP && (heightDp < LOW_WINDOW_DP || widthDp >= WIDE_WINDOW_DP)
+
+/**
+ * The edges of the window the panel keeps clear of. Under the map it reaches both sides and the
+ * bottom. Beside the map it reaches the top too, and its inner side is the map's to mind.
+ */
+internal fun panelInsets(beside: Boolean): WindowInsetsSides =
+    if (beside) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+
+/** How wide the panel beside the map is: a share of the window, within what its buttons need. */
+internal fun panelWidthDp(widthDp: Float): Float = (widthDp * PANEL_SHARE).coerceIn(PANEL_MIN_DP, PANEL_MAX_DP)
+
+/**
+ * The map with its panel: under it on an upright phone, beside it where the window is low or
+ * wide. Each is handed the room it gets.
+ */
+@Composable
+internal fun MapAndPanel(
+    map: @Composable (Modifier) -> Unit,
+    panel: @Composable (Modifier) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val beside = panelBeside(maxWidth.value, maxHeight.value)
+        val panelWidth = panelWidthDp(maxWidth.value).dp
+        CompositionLocalProvider(LocalPanelBeside provides beside) {
+            if (beside) {
+                Row(Modifier.fillMaxSize()) {
+                    map(Modifier.weight(1f).fillMaxHeight())
+                    panel(Modifier.width(panelWidth).fillMaxHeight())
+                }
+            } else {
+                // The panel sits under the map, not over it, so the map credits stay readable
+                // and a route fitted to the map is never hidden behind the panel.
+                Column(Modifier.fillMaxSize()) {
+                    map(Modifier.weight(1f).fillMaxWidth())
+                    panel(Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}

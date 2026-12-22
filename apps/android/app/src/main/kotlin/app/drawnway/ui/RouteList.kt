@@ -124,7 +124,9 @@ internal fun SavedRoutes(
         if (searchable) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
         val windowPixels = LocalWindowInfo.current.containerSize.height
         val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
-        LazyColumn(Modifier.heightIn(max = minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE))) {
+        // Beside the map the panel has the whole height: the list takes what the buttons leave.
+        val most = if (LocalPanelBeside.current) windowHeight else minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE)
+        LazyColumn(Modifier.heightIn(max = most)) {
             items(shown, key = SavedRoute::id) { route ->
                 SavedRouteRow(
                     route = route,

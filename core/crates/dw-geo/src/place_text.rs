@@ -170,15 +170,29 @@ fn viewed(path: &str) -> Option<(&str, &str)> {
     parts.next().zip(parts.next())
 }
 
-/// A value from a link with its comma and its spaces written out.
+/// A value from the query of a link as it read before it was put there: each `%` with two
+/// hex digits is the byte they name, and a `+` is a space. A `%` with anything else after it
+/// stays as it is, and bytes that are no text become the replacement character, which no
+/// place is written with.
 fn unescaped(value: &str) -> String {
-    value
-        .replace("%2C", ",")
-        .replace("%2c", ",")
-        .replace("%20", " ")
-        .replace("%28", "(")
-        .replace("%29", ")")
-        .replace('+', " ")
+    let bytes = value.as_bytes();
+    let mut plain = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let named = bytes
+            .get(at + 1..at + 3)
+            .filter(|pair| byte == b'%' && pair.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|pair| std::str::from_utf8(pair).ok())
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        if let Some(named) = named {
+            plain.push(named);
+            at += 3;
+        } else {
+            plain.push(if byte == b'+' { b' ' } else { byte });
+            at += 1;
+        }
+    }
+    String::from_utf8_lossy(&plain).into_owned()
 }
 
 /// The place a query asks for in `q=`, without the name some apps add in brackets. The
@@ -711,6 +725,8 @@ mod tests {
             "google.navigation:q=48.85837,2.29448",
             "google.navigation:q=48.85837,2.29448&mode=d",
             "google.navigation:q=48.85837%2C2.29448%28Tower%29",
+            "google.navigation:q=48%2E85837%2c2%2e29448%28Tower%29",
+            "google.navigation:q=48.85837%2C2.29448%20%28Tour%20Eiffel%20%C3%A0%20Paris%29",
             "google.navigation:q=48.85837,2.29448(Tower)",
             "GOOGLE.NAVIGATION:q=48.85837%2C2.29448(Tower)",
             "google.navigation:mode=w&q=48.85837,+2.29448",
@@ -720,6 +736,10 @@ mod tests {
         // An address in words would need a search, which there is none of here.
         for text in [
             "google.navigation:q=Champ+de+Mars,+Paris",
+            // A percent sign with no byte after it, and bytes that are no text, name no place.
+            "google.navigation:q=48.85837%2C2.29448%",
+            "google.navigation:q=48.85837%ZZ2.29448",
+            "google.navigation:q=%FF%FE48.85837,2.29448",
             "google.navigation:",
             "google.navigation:mode=d",
         ] {

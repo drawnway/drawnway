@@ -260,6 +260,20 @@ impl Polyline {
             })
     }
 
+    /// The direction of travel around a distance from the start, taken across `half` to each
+    /// side of it. A line recorded from a receiver is jagged in steps of a few meters, and
+    /// the direction of one such step is not the way the road goes.
+    #[must_use]
+    pub fn bearing_around(&self, along: Meters, half: Meters) -> Bearing {
+        let from = self.point_at(Meters::new(along.get() - half.get()));
+        let to = self.point_at(Meters::new(along.get() + half.get()));
+        if from == to {
+            self.bearing_at(along)
+        } else {
+            from.bearing_to(to)
+        }
+    }
+
     /// The part of the line between two distances from the start, both clamped to the line.
     ///
     /// # Errors

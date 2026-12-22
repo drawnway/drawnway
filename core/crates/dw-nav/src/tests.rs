@@ -1134,3 +1134,149 @@ fn nothing_is_estimated_for_a_vehicle_that_stood_still_or_had_left_the_route() {
     let mut fresh = Trip::new(Arc::clone(&route), RouteKind::Drawn);
     assert!(!engine.coast(&mut fresh, 5_000));
 }
+
+/// A fix beside `path`: `lateral` meters to the right of the point `along` it.
+fn fix_beside(path: &Polyline, along: f64, lateral: f64, speed_mps: f64, time_ms: u64) -> Fix {
+    let on = path.point_at(Meters::new(along));
+    let right = Bearing::new(path.bearing_at(Meters::new(along)).degrees() + 90.0);
+    Fix {
+        position: on.destination(right, Meters::new(lateral)),
+        accuracy: Meters::new(8.0),
+        speed: Some(Kph::from_meters_per_second(speed_mps)),
+        bearing: None,
+        time_ms,
+    }
+}
+
+#[test]
+fn a_road_driven_both_ways_entered_on_the_way_back_is_followed_on_the_way_back() {
+    // North for a kilometer and back south along the same road.
+    let path = line(&[(0.0, 1_000.0), (0.0, -1_000.0)]);
+    let route = route(path.clone(), &[(0.0, ManeuverKind::Depart)]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    // The driver starts standing on the way back, 300 m before its end. With no heading the
+    // way out is as good, and it comes first.
+    let start = 1_700.0;
+    let standing = Fix {
+        speed: Some(Kph::ZERO),
+        bearing: None,
+        ..fix_at(&path, start, 0)
+    };
+    engine.update(&mut trip, &standing, &mut events);
+    assert!(trip.cursor().unwrap().along.get() < 1_000.0);
+    // Driving south, the way out stays near and is against the heading every time.
+    for step in 1..=6_u32 {
+        let along = start + f64::from(step) * SPEED_MPS;
+        let fix = fix_at(&path, along, u64::from(step) * 1_000);
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    let along = trip.cursor().unwrap().along.get();
+    assert!(along > 1_000.0, "{along}");
+    assert!(!events.contains(&NavEvent::WrongWay), "{events:?}");
+}
+
+#[test]
+fn a_receiver_drifting_at_a_corner_neither_moves_the_vehicle_nor_drops_the_corner() {
+    let path = line(&[(0.0, 500.0), (500.0, 0.0)]);
+    let turns = [(0.0, ManeuverKind::Depart), (500.0, ManeuverKind::Turn)];
+    let route = route(path.clone(), &turns);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for fix in fixes(&path, 400.0, 490.0, 0) {
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    let stopped_at = trip.cursor().unwrap().along.get();
+    let turn = trip.cursor().unwrap().next_maneuver;
+    // Waiting before the corner, positions land around the vehicle, within what the
+    // receiver says it may be wrong by: the vehicle stays where it stopped.
+    let mut time_ms = 60_000;
+    for drift in [6.0, -5.0, 7.0, -7.0] {
+        time_ms += 1_000;
+        let fix = fix_beside(&path, stopped_at + drift, 3.0, 0.2, time_ms);
+        engine.update(&mut trip, &fix, &mut events);
+        let along = trip.cursor().unwrap().along.get();
+        assert!((along - stopped_at).abs() < 0.01, "{along}");
+    }
+    // One position is thrown past the corner. The corner is still ahead.
+    let thrown = fix_beside(&path, 512.0, 0.0, 0.2, time_ms + 1_000);
+    engine.update(&mut trip, &thrown, &mut events);
+    assert_eq!(trip.cursor().unwrap().next_maneuver, turn);
+    let passed = NavEvent::ManeuverPassed { index: turn };
+    assert!(!events.contains(&passed), "{events:?}");
+    // Driving on through the corner passes it as before.
+    for fix in fixes(&path, 495.0, 560.0, 120_000) {
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    assert!(events.contains(&passed));
+}
+
+#[test]
+fn a_receiver_drifting_near_the_end_of_the_route_does_not_arrive() {
+    let path = line(&[(0.0, 200.0)]);
+    let ends = [(0.0, ManeuverKind::Depart), (200.0, ManeuverKind::Arrive)];
+    let route = route(path.clone(), &ends);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    // Parked 25 m before the end, with positions thrown 30 m forward and back for a minute.
+    for step in 0..60_u32 {
+        let along = if step.is_multiple_of(2) { 160.0 } else { 190.0 };
+        let fix = fix_beside(&path, along, 2.0, 0.3, u64::from(step) * 1_000);
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    assert!(!events.contains(&NavEvent::Arrived), "{events:?}");
+}
+
+#[test]
+fn positions_a_receiver_is_unsure_of_do_not_take_a_drawn_route_for_left() {
+    let path = line(&[(0.0, 2_000.0)]);
+    let route = route(path.clone(), &[(0.0, ManeuverKind::Depart)]);
+    let engine = NavEngine::new(NavConfig::default());
+    let left_the_route = |accuracy: f64, lateral: f64| {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        let mut events = Vec::new();
+        for fix in fixes(&path, 0.0, 150.0, 0) {
+            engine.update(&mut trip, &fix, &mut events);
+        }
+        for step in 0..4_u32 {
+            let along = 165.0 + f64::from(step) * SPEED_MPS;
+            let time_ms = 60_000 + u64::from(step) * 1_000;
+            let fix = Fix {
+                accuracy: Meters::new(accuracy),
+                bearing: Some(path.bearing_at(Meters::new(along))),
+                ..fix_beside(&path, along, lateral, SPEED_MPS, time_ms)
+            };
+            engine.update(&mut trip, &fix, &mut events);
+        }
+        let left = |event: &NavEvent| matches!(event, NavEvent::OffRoute { .. });
+        events.iter().any(left)
+    };
+    // Between tall buildings: 60 m to the side, and the receiver says it may be 40 m wrong.
+    assert!(!left_the_route(40.0, 60.0));
+    // Sure of itself and 60 m to the side, the driver has left the line.
+    assert!(left_the_route(5.0, 60.0));
+}
+
+#[test]
+fn the_direction_shown_on_a_jagged_recorded_line_is_the_way_the_road_goes() {
+    // North, in steps of 2 m thrown a meter to each side, as a recorded track is.
+    let side = |step: u32| if step.is_multiple_of(2) { 1.0 } else { -1.0 };
+    let jagged: Vec<(f64, f64)> = (0..200).map(|step| (side(step), 2.0)).collect();
+    let path = line(&jagged);
+    let route = route(path.clone(), &[(0.0, ManeuverKind::Depart)]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for fix in fixes(&path, 50.0, 200.0, 0) {
+        engine.update(&mut trip, &fix, &mut events);
+        let shown = trip.cursor().unwrap().bearing;
+        assert!(
+            shown.difference(Bearing::new(0.0)) < 8.0,
+            "{}",
+            shown.degrees()
+        );
+    }
+}

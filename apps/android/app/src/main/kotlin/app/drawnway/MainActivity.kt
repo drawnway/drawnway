@@ -51,6 +51,7 @@ import app.drawnway.ui.TripActions
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.WelcomeStep
 import app.drawnway.ui.floatingTrip
+import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberWelcome
 import kotlinx.coroutines.launch
@@ -259,7 +260,7 @@ class MainActivity : ComponentActivity() {
             val resume = resumeAction(session, state, startTrip)
             val menu = menuActions(session, welcome::learn)
             val library = remember(session, resume) { libraryActions(session, resume) }
-            DrivingWindow(state.phase == Phase.Driving, state.preferences.overLockScreen)
+            DrivingWindow(state)
             val trip =
                 remember(service, session) {
                     TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText)
@@ -389,10 +390,11 @@ class MainActivity : ComponentActivity() {
 
     /** While driving: the screen stays on, and back leaves the trip running instead of ending it. */
     @Composable
-    private fun DrivingWindow(
-        driving: Boolean,
-        overLockScreen: Boolean,
-    ) {
+    private fun DrivingWindow(state: UiState) {
+        val driving = state.phase == Phase.Driving
+        val overLockScreen = state.preferences.overLockScreen
+        // A paused trip has nothing to show in a small window.
+        val floating = !state.paused && state.preferences.floatingWindow
         DisposableEffect(driving) {
             if (driving) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
@@ -402,7 +404,7 @@ class MainActivity : ComponentActivity() {
             showOverLock(driving && overLockScreen)
             onDispose { showOverLock(false) }
         }
-        BackHandler(enabled = driving) { moveTaskToBack(true) }
+        BackHandler(enabled = driving) { leaveTrip(floating) }
     }
 }
 

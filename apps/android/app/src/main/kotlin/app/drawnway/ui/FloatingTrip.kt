@@ -40,6 +40,22 @@ private val WINDOW_SHAPE = Rational(2, 1)
 private val WINDOW_SIGN = 44.dp
 
 /**
+ * Leaves the app with the trip still running: into the small window when [floating], and to
+ * the back as any other app when not, or when the system refuses the window.
+ */
+internal fun ComponentActivity.leaveTrip(floating: Boolean) {
+    val inWindow =
+        floating &&
+            try {
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(WINDOW_SHAPE).build())
+            } catch (_: IllegalStateException) {
+                // The device has no such window, or the app is not on screen to be moved into one.
+                false
+            }
+    if (!inWindow) moveTaskToBack(true)
+}
+
+/**
  * Keeps the trip in a small window over other apps when the driver leaves this one, and says
  * whether the app is in that window now. With [wanted] false the app leaves as any other.
  */

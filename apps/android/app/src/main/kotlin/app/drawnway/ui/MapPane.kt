@@ -174,12 +174,7 @@ fun MapPane(
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        if (credited) {
-            // Beside the panel the map reaches the bottom of the window, where the system draws.
-            val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-            val corner = Modifier.align(Alignment.BottomEnd)
-            MapCredit(if (LocalPanelBeside.current) corner.windowInsetsPadding(bottom) else corner)
-        }
+        if (credited) MapCredit(Modifier.align(Alignment.BottomEnd))
 
         if (following) {
             // With north at the top the map does not turn, so the vehicle does. Read where it is
@@ -220,11 +215,14 @@ private fun RouteLine(
 /** Who the map data is from, always readable over the map. */
 @Composable
 private fun MapCredit(modifier: Modifier = Modifier) {
+    // Beside the panel the map reaches the bottom of the window, where the system draws.
+    val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+    val placed = if (LocalPanelBeside.current) modifier.windowInsetsPadding(bottom) else modifier
     Text(
         stringResource(R.string.map_credit),
         style = MaterialTheme.typography.labelSmall,
         color = Navy,
-        modifier = modifier.padding(4.dp).background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        modifier = placed.padding(4.dp).background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
     )
 }
 

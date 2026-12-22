@@ -116,7 +116,7 @@ private fun AlertSpeed(
 
 /** Light or dark, and the switch that trades a smooth map for battery. */
 @Composable
-internal fun AppearanceChoices(
+internal fun MapChoices(
     preferences: Preferences,
     change: ((Preferences) -> Preferences) -> Unit,
 ) {
@@ -134,6 +134,15 @@ internal fun AppearanceChoices(
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
     SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
+}
+
+/** How the app behaves around the trip: the screen, the battery, what it shows besides the map. */
+@Composable
+internal fun ScreenChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.settings_screen))
     SwitchRow(stringResource(R.string.battery_saver), preferences.saveBattery) { on -> change { it.copy(saveBattery = on) } }
     SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
     SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }

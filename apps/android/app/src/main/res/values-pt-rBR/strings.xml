@@ -325,4 +325,11 @@
     <string name="music_pause">Pausar música</string>
     <string name="music_next">Próxima faixa</string>
     <string name="map_sources">Fontes dos dados do mapa</string>
+    <string name="settings_general">Geral</string>
+    <string name="settings_map">Mapa</string>
+    <string name="settings_voice">Voz e som</string>
+    <string name="settings_vehicle">Veículo</string>
+    <string name="settings_driving">Direção</string>
+    <string name="settings_screen">Tela e bateria</string>
+    <string name="back">Voltar</string>
 </resources>

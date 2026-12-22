@@ -324,4 +324,11 @@
     <string name="music_pause">Pause music</string>
     <string name="music_next">Next track</string>
     <string name="map_sources">Map data sources</string>
+    <string name="settings_general">General</string>
+    <string name="settings_map">Map</string>
+    <string name="settings_voice">Voice and sound</string>
+    <string name="settings_vehicle">Vehicle</string>
+    <string name="settings_driving">Driving</string>
+    <string name="settings_screen">Screen and battery</string>
+    <string name="back">Back</string>
 </resources>

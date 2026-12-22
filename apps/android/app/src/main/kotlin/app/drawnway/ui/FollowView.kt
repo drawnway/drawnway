@@ -15,9 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 
 private const val SLOW_KPH = 30.0
 private const val FAST_KPH = 100.0
-private const val SLOW_ZOOM = 17.0
-private const val FAST_ZOOM = 15.0
-private const val SLOW_TILT = 45.0
+private const val SLOW_ZOOM = 17.5
+private const val FAST_ZOOM = 15.5
+private const val SLOW_TILT = 50.0
 private const val FAST_TILT = 60.0
 private const val MIN_GLIDE_MS = 300L
 private const val MAX_GLIDE_MS = 2_000L

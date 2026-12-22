@@ -60,14 +60,14 @@ class HudFormatTest {
 
     @Test
     fun theCameraSitsCloseInTownAndHigherOnAFastRoad() {
-        assertEquals(FollowView(zoom = 17.0, tilt = 45.0), followView(0.0, flat = false))
-        assertEquals(FollowView(zoom = 16.0, tilt = 52.5), followView(65.0, flat = false))
-        assertEquals(FollowView(zoom = 15.0, tilt = 60.0), followView(180.0, flat = false))
-        assertEquals(FollowView(zoom = 15.0, tilt = 0.0), followView(120.0, flat = true))
-        assertEquals(FollowView(zoom = 17.0, tilt = 45.0), followView(Double.NaN, flat = false))
+        assertEquals(FollowView(zoom = 17.5, tilt = 50.0), followView(0.0, flat = false))
+        assertEquals(FollowView(zoom = 16.5, tilt = 55.0), followView(65.0, flat = false))
+        assertEquals(FollowView(zoom = 15.5, tilt = 60.0), followView(180.0, flat = false))
+        assertEquals(FollowView(zoom = 15.5, tilt = 0.0), followView(120.0, flat = true))
+        assertEquals(FollowView(zoom = 17.5, tilt = 50.0), followView(Double.NaN, flat = false))
         // The driver's choice moves the camera in or out, at every speed.
-        assertEquals(FollowView(zoom = 18.0, tilt = 45.0), followView(0.0, flat = false, closer = 1.0))
-        assertEquals(FollowView(zoom = 14.0, tilt = 60.0), followView(180.0, flat = false, closer = -1.0))
+        assertEquals(FollowView(zoom = 18.5, tilt = 50.0), followView(0.0, flat = false, closer = 1.0))
+        assertEquals(FollowView(zoom = 14.5, tilt = 60.0), followView(180.0, flat = false, closer = -1.0))
     }
 
     @Test

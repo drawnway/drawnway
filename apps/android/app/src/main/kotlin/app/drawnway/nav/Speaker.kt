@@ -14,6 +14,7 @@ import android.os.Message
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -28,6 +29,9 @@ private const val RECONNECT_AFTER_MS = 15_000L
 /** How long a prompt may take before the engine is taken for dead: a base, plus time per character. */
 private const val PROMPT_LIMIT_BASE_MS = 10_000L
 private const val PROMPT_LIMIT_PER_CHAR_MS = 250L
+
+/** Not a number, so the end of a sample is never reported to the core as the end of a prompt. */
+private const val SAMPLE_ID = "sample"
 
 /** A request that arrived before the speech engine was ready. */
 private data class Pending(
@@ -82,6 +86,18 @@ class Speaker(
      */
     @Volatile
     var onPhoneSpeaker = false
+
+    /**
+     * The voice the driver picked among those the engine has for a language, by the engine's
+     * name for it. Null, or a name of another language, leaves the engine's own choice.
+     */
+    @Volatile
+    var voiceName: String? = null
+        set(value) {
+            field = value
+            // The next prompt sets the language again, and the voice with it.
+            engineTag = null
+        }
 
     /** How loud prompts are, from 0 to 1 of the volume the phone is set to. */
     @Volatile
@@ -376,8 +392,21 @@ class Speaker(
         if (languageTag == engineTag) return true
         val result = engine.setLanguage(Locale.forLanguageTag(languageTag))
         val usable = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-        if (usable) engineTag = languageTag
+        if (usable) {
+            engineTag = languageTag
+            val wanted = voiceName
+            if (wanted != null) engine.offlineVoices(languageTag).firstOrNull { it.name == wanted }?.let { engine.voice = it }
+        }
         return usable
+    }
+
+    /** Says [text] in the voice chosen, so the driver hears what was picked. Not a prompt of a trip. */
+    fun sample(
+        text: String,
+        languageTag: String,
+    ) {
+        if (!synchronized(lock) { ready } || !useLanguage(languageTag)) return
+        engine.speak(text, TextToSpeech.QUEUE_ADD, spoken(volume), SAMPLE_ID)
     }
 
     /** Stops the current utterance, if any. Only one utterance plays at a time, so it takes no id. */

@@ -67,8 +67,22 @@
     <string name="language_system">Igual ao do aparelho</string>
     <string name="vehicle_icon">Veículo no mapa</string>
     <string name="vehicle_arrow">Seta</string>
-    <string name="vehicle_car">Carro</string>
     <string name="vehicle_motorcycle">Moto</string>
+    <string name="vehicle_offroad">Jipe</string>
+    <string name="vehicle_sports">Esportivo</string>
+    <string name="vehicle_hatch">Hatch</string>
+    <string name="vehicle_car">Sedã</string>
+    <string name="vehicle_pickup">Picape</string>
+    <string name="vehicle_van">Van</string>
+    <string name="vehicle_scooter">Scooter</string>
+    <string name="vehicle_bicycle">Bicicleta</string>
+    <string name="vehicle_theme">Decoração</string>
+    <string name="theme_none">Nenhuma</string>
+    <string name="theme_holidays">Festas de fim de ano</string>
+    <string name="theme_lunar_new_year">Ano Novo Lunar</string>
+    <string name="theme_carnival">Carnaval</string>
+    <string name="theme_diwali">Diwali</string>
+    <string name="theme_halloween">Halloween</string>
     <string name="vehicle_color">Cor</string>
     <string name="color_white">Branco</string>
     <string name="color_red">Vermelho</string>
@@ -86,6 +100,29 @@
     <string name="talk_less">Menos avisos</string>
     <string name="talk_alerts">Só alertas</string>
     <string name="mute">Silenciar a voz</string>
+    <string name="voice_choice">Voz para ouvir</string>
+    <string name="voice_numbered">Voz %1$d</string>
+    <string name="voice_named">%1$s</string>
+    <string name="voice_named_download">%1$s, baixa ao escolher</string>
+    <string name="voice_low">%1$s, homem</string>
+    <string name="voice_high">%1$s, mulher</string>
+    <string-array name="voice_names_low">
+        <item>Bruno</item>
+        <item>Rafael</item>
+        <item>Thiago</item>
+        <item>Lucas</item>
+        <item>Pedro</item>
+        <item>Mateus</item>
+    </string-array>
+    <string-array name="voice_names_high">
+        <item>Ana</item>
+        <item>Beatriz</item>
+        <item>Camila</item>
+        <item>Juliana</item>
+        <item>Larissa</item>
+        <item>Marina</item>
+    </string-array>
+    <string name="voice_sample">Em 300 metros, vire à direita.</string>
     <string name="unmute">Ligar a voz</string>
     <string name="voice_muted">Voz silenciada</string>
     <string name="voice_output">A voz toca em</string>

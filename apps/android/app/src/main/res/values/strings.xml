@@ -68,9 +68,23 @@
     <string name="language_system">Same as the device</string>
     <string name="vehicle_icon">Vehicle on the map</string>
     <string name="vehicle_arrow">Arrow</string>
-    <string name="vehicle_car">Car</string>
     <string name="vehicle_suv" translatable="false">SUV</string>
     <string name="vehicle_motorcycle">Motorcycle</string>
+    <string name="vehicle_offroad">Off-road</string>
+    <string name="vehicle_sports">Sports car</string>
+    <string name="vehicle_hatch">Hatchback</string>
+    <string name="vehicle_car">Sedan</string>
+    <string name="vehicle_pickup">Pickup</string>
+    <string name="vehicle_van">Van</string>
+    <string name="vehicle_scooter">Scooter</string>
+    <string name="vehicle_bicycle">Bicycle</string>
+    <string name="vehicle_theme">Decoration</string>
+    <string name="theme_none">None</string>
+    <string name="theme_holidays">Year-end holidays</string>
+    <string name="theme_lunar_new_year">Lunar New Year</string>
+    <string name="theme_carnival">Carnival</string>
+    <string name="theme_diwali">Diwali</string>
+    <string name="theme_halloween">Halloween</string>
     <string name="vehicle_color">Color</string>
     <string name="color_white">White</string>
     <string name="color_red">Red</string>
@@ -88,6 +102,29 @@
     <string name="talk_less">Fewer prompts</string>
     <string name="talk_alerts">Alerts only</string>
     <string name="mute">Mute the voice</string>
+    <string name="voice_choice">Voice to hear</string>
+    <string name="voice_numbered">Voice %1$d</string>
+    <string name="voice_named">%1$s</string>
+    <string name="voice_named_download">%1$s, downloads when picked</string>
+    <string name="voice_low">%1$s, man</string>
+    <string name="voice_high">%1$s, woman</string>
+    <string-array name="voice_names_low">
+        <item>James</item>
+        <item>Oliver</item>
+        <item>Henry</item>
+        <item>Lucas</item>
+        <item>Ethan</item>
+        <item>Noah</item>
+    </string-array>
+    <string-array name="voice_names_high">
+        <item>Emma</item>
+        <item>Olivia</item>
+        <item>Grace</item>
+        <item>Sophie</item>
+        <item>Alice</item>
+        <item>Chloe</item>
+    </string-array>
+    <string name="voice_sample">In 300 meters, turn right.</string>
     <string name="unmute">Turn the voice on</string>
     <string name="voice_muted">Voice muted</string>
     <string name="voice_output">Voice plays on</string>

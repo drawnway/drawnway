@@ -386,6 +386,8 @@ class MainActivity : ComponentActivity() {
                 chooseLanguage = session::chooseLanguage,
                 change = session::choose,
                 installVoice = ::installVoice,
+                voices = session.voiceChoices,
+                sampleVoice = session.sampleVoice,
                 saveBackup = { save.launch(BACKUP_NAME) },
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },

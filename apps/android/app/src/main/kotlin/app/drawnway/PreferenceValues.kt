@@ -13,6 +13,7 @@ internal const val KEY_VERSION = "settings_version"
 private const val KEY_LANGUAGE = "language"
 private const val KEY_SHAPE = "vehicle_shape"
 private const val KEY_COLOR = "vehicle_color"
+private const val KEY_DECORATION = "vehicle_decoration"
 private const val KEY_UNITS = "units"
 private const val KEY_TALK = "talk"
 private const val KEY_MUTED = "muted"
@@ -21,6 +22,8 @@ private const val KEY_MUTED = "muted"
 internal val BOOLEAN_KEYS = setOf(KEY_MUTED)
 private const val KEY_OUTPUT = "voice_output"
 private const val KEY_PROFILE_NAME = "profile_name"
+private const val KEY_VOICE_NAME = "voice_name"
+private const val VOICE_NAME_LIMIT = 80
 private const val KEY_THEME = "theme"
 private const val KEY_ORDER = "route_order"
 private const val KEY_SAVE_BATTERY = "save_battery"
@@ -50,11 +53,13 @@ internal val PREFERENCE_KEYS =
         KEY_LANGUAGE,
         KEY_SHAPE,
         KEY_COLOR,
+        KEY_DECORATION,
         KEY_UNITS,
         KEY_TALK,
         KEY_MUTED,
         KEY_OUTPUT,
         KEY_PROFILE_NAME,
+        KEY_VOICE_NAME,
         KEY_THEME,
         KEY_ORDER,
         KEY_SAVE_BATTERY,
@@ -85,11 +90,13 @@ internal fun Preferences.toValues(): Map<String, String> =
         language?.let { put(KEY_LANGUAGE, it.tag) }
         put(KEY_SHAPE, shape.name)
         put(KEY_COLOR, color.name)
+        put(KEY_DECORATION, decoration.name)
         units?.let { put(KEY_UNITS, it.name) }
         put(KEY_TALK, talk.name)
         put(KEY_MUTED, muted.toString())
         put(KEY_OUTPUT, output.name)
         profileName?.let { put(KEY_PROFILE_NAME, it) }
+        voiceName?.let { put(KEY_VOICE_NAME, it) }
         put(KEY_THEME, theme.name)
         put(KEY_ORDER, order.name)
         put(KEY_SAVE_BATTERY, saveBattery.toString())
@@ -124,11 +131,14 @@ internal fun preferencesOf(
         language = values[KEY_LANGUAGE]?.let { tag -> AppLanguage.entries.firstOrNull { it.tag == tag } },
         shape = values.choice<VehicleShape>(KEY_SHAPE) ?: defaults.shape,
         color = values.choice<VehicleColor>(KEY_COLOR) ?: defaults.color,
+        decoration = values.choice<VehicleTheme>(KEY_DECORATION) ?: defaults.decoration,
         units = values.choice<UnitSystem>(KEY_UNITS),
         talk = values.choice<TalkLevel>(KEY_TALK) ?: defaults.talk,
         muted = values[KEY_MUTED] == "true",
         output = values.choice<VoiceOutput>(KEY_OUTPUT) ?: defaults.output,
         profileName = values[KEY_PROFILE_NAME]?.let(::cleanName)?.let(::shortName),
+        // A name that matches no voice of the engine is ignored where it is used.
+        voiceName = values[KEY_VOICE_NAME]?.takeIf { it.isNotBlank() && it.length <= VOICE_NAME_LIMIT },
         theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
         order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
         saveBattery = values[KEY_SAVE_BATTERY] == "true",

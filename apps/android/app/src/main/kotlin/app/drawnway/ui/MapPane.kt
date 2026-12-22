@@ -47,8 +47,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
-import app.drawnway.VehicleColor
-import app.drawnway.VehicleShape
+import app.drawnway.VehicleLook
 import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
@@ -85,7 +84,7 @@ internal const val ROUTE_LINE_LAYER = "dw-route-line"
 /** How far down the map the vehicle sits while driving: more road ahead than behind. */
 private const val VEHICLE_HEIGHT_FRACTION = 0.68f
 private const val FIT_ANIMATION_MS = 600
-private val VEHICLE_SIZE = 84.dp
+private val VEHICLE_SIZE = 100.dp
 private val FIT_PADDING = 64.dp
 private const val CASING_WIDTH = 10f
 private const val LINE_WIDTH = 6f
@@ -107,8 +106,7 @@ fun MapPane(
     line: List<Point>,
     along: List<Double>,
     drive: StateFlow<DriveState?>,
-    shape: VehicleShape,
-    color: VehicleColor,
+    look: VehicleLook,
     modifier: Modifier = Modifier,
     /** Told the part of the map on screen each time the map comes to rest. */
     onArea: (MapArea) -> Unit = {},
@@ -187,7 +185,7 @@ fun MapPane(
             // With north at the top the map does not turn, so the vehicle does. Read where it is
             // drawn, so a new position turns the picture without building the screen again.
             val heading = remember(drive) { drive.map { it?.bearingDeg?.toFloat() ?: 0f } }.collectAsStateWithLifecycle(0f)
-            rememberVehicleBitmap(shape, color, vehiclePx)?.let { picture ->
+            rememberVehicleBitmap(look, vehiclePx)?.let { picture ->
                 Image(
                     bitmap = picture,
                     contentDescription = null,

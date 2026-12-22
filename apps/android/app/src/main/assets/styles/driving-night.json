@@ -22,7 +22,12 @@
       "source": "basemap",
       "source-layer": "landcover",
       "minzoom": 0,
-      "filter": ["in", "class", "wood", "grass"],
+      "filter": [
+        "in",
+        "class",
+        "wood",
+        "grass"
+      ],
       "paint": {
         "fill-color": "#1e3431"
       }
@@ -33,7 +38,12 @@
       "source": "basemap",
       "source-layer": "landuse",
       "minzoom": 9,
-      "filter": ["in", "class", "park", "recreation_ground"],
+      "filter": [
+        "in",
+        "class",
+        "park",
+        "recreation_ground"
+      ],
       "paint": {
         "fill-color": "#1e3431"
       }
@@ -59,6 +69,299 @@
       }
     },
     {
+      "id": "service-roads-edge",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "service",
+          "track"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#0f1720",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          0.9,
+          18,
+          6
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.4,
+          16,
+          1.2,
+          18,
+          1.8
+        ]
+      }
+    },
+    {
+      "id": "local-roads-edge",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "minor"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#0f1720",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          0.8,
+          15,
+          3,
+          18,
+          9
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.4,
+          16,
+          1.2,
+          18,
+          1.8
+        ]
+      }
+    },
+    {
+      "id": "connecting-roads-edge",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "secondary",
+          "tertiary"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#0f1720",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          0.8,
+          14,
+          3.5,
+          18,
+          12
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.4,
+          16,
+          1.2,
+          18,
+          1.8
+        ]
+      }
+    },
+    {
+      "id": "primary-roads-edge",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "primary"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#0f1720",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.85,
+          14,
+          5,
+          18,
+          15
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.4,
+          16,
+          1.2,
+          18,
+          1.8
+        ]
+      }
+    },
+    {
+      "id": "highways-edge",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "motorway",
+          "trunk"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#0f1720",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
+          4,
+          1,
+          11,
+          2.4,
+          14,
+          6.5,
+          18,
+          18
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.4,
+          16,
+          1.2,
+          18,
+          1.8
+        ]
+      }
+    },
+    {
       "id": "service-roads",
       "type": "line",
       "source": "basemap",
@@ -66,19 +369,33 @@
       "minzoom": 14,
       "filter": [
         "all",
-        ["==", "$type", "LineString"],
-        ["in", "class", "service", "track"]
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "service",
+          "track"
+        ]
       ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#495464",
+        "line-color": "#3f4a5a",
         "line-width": [
           "interpolate",
-          ["exponential", 1.35],
-          ["zoom"],
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
           14,
           0.9,
           18,
@@ -94,19 +411,32 @@
       "minzoom": 11,
       "filter": [
         "all",
-        ["==", "$type", "LineString"],
-        ["in", "class", "minor"]
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "minor"
+        ]
       ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#495464",
+        "line-color": "#465263",
         "line-width": [
           "interpolate",
-          ["exponential", 1.35],
-          ["zoom"],
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
           11,
           0.8,
           15,
@@ -124,19 +454,33 @@
       "minzoom": 8,
       "filter": [
         "all",
-        ["==", "$type", "LineString"],
-        ["in", "class", "secondary", "tertiary"]
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "secondary",
+          "tertiary"
+        ]
       ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#627185",
+        "line-color": "#5a6779",
         "line-width": [
           "interpolate",
-          ["exponential", 1.35],
-          ["zoom"],
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
           8,
           0.8,
           14,
@@ -154,19 +498,32 @@
       "minzoom": 6,
       "filter": [
         "all",
-        ["==", "$type", "LineString"],
-        ["in", "class", "primary"]
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "primary"
+        ]
       ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#927958",
+        "line-color": "#8a7350",
         "line-width": [
           "interpolate",
-          ["exponential", 1.35],
-          ["zoom"],
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
           6,
           0.85,
           14,
@@ -184,19 +541,33 @@
       "minzoom": 4,
       "filter": [
         "all",
-        ["==", "$type", "LineString"],
-        ["in", "class", "motorway", "trunk"]
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "class",
+          "motorway",
+          "trunk"
+        ]
       ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#b0936a",
+        "line-color": "#a88a5f",
         "line-width": [
           "interpolate",
-          ["exponential", 1.35],
-          ["zoom"],
+          [
+            "exponential",
+            1.35
+          ],
+          [
+            "zoom"
+          ],
           4,
           1,
           11,
@@ -209,6 +580,79 @@
       }
     },
     {
+      "id": "one-way",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "minzoom": 16,
+      "filter": [
+        "all",
+        [
+          "==",
+          "$type",
+          "LineString"
+        ],
+        [
+          "in",
+          "oneway",
+          1,
+          -1
+        ],
+        [
+          "in",
+          "class",
+          "motorway",
+          "trunk",
+          "primary",
+          "secondary",
+          "tertiary",
+          "minor",
+          "service"
+        ]
+      ],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 110,
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "oneway"
+            ],
+            -1
+          ],
+          "←",
+          "→"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          16,
+          15,
+          19,
+          24
+        ],
+        "text-keep-upright": false,
+        "text-rotation-alignment": "map",
+        "text-allow-overlap": false,
+        "text-padding": 12
+      },
+      "paint": {
+        "text-color": "#9aa6b2",
+        "text-opacity": 0.9
+      }
+    },
+    {
       "id": "road-names",
       "type": "symbol",
       "source": "basemap",
@@ -216,20 +660,53 @@
       "minzoom": 13,
       "filter": [
         "all",
-        ["has", "name"],
-        ["in", "class", "motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"]
+        [
+          "has",
+          "name"
+        ],
+        [
+          "in",
+          "class",
+          "motorway",
+          "trunk",
+          "primary",
+          "secondary",
+          "tertiary",
+          "minor",
+          "service"
+        ]
       ],
       "layout": {
-        "text-font": ["Noto Sans Regular"],
-        "text-field": ["get", "name"],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "get",
+          "name"
+        ],
         "symbol-placement": "line",
-        "text-size": 12,
-        "symbol-spacing": 320
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          12,
+          16,
+          15,
+          19,
+          18
+        ],
+        "symbol-spacing": 280,
+        "text-letter-spacing": 0.02
       },
       "paint": {
-        "text-color": "#d5dce1",
+        "text-color": "#dbe2e7",
         "text-halo-color": "#15202c",
-        "text-halo-width": 1.6
+        "text-halo-width": 2
       }
     },
     {
@@ -239,21 +716,44 @@
       "source-layer": "place",
       "filter": [
         "all",
-        ["has", "name"],
-        ["in", "class", "country", "state", "city", "town", "village"]
+        [
+          "has",
+          "name"
+        ],
+        [
+          "in",
+          "class",
+          "country",
+          "state",
+          "city",
+          "town",
+          "village"
+        ]
       ],
       "layout": {
-        "text-font": ["Noto Sans Regular"],
-        "text-field": ["get", "name"],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-field": [
+          "get",
+          "name"
+        ],
         "symbol-sort-key": [
           "coalesce",
-          ["get", "rank"],
+          [
+            "get",
+            "rank"
+          ],
           20
         ],
         "text-size": [
           "interpolate",
-          ["linear"],
-          ["zoom"],
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
           3,
           12,
           13,
@@ -261,9 +761,9 @@
         ]
       },
       "paint": {
-        "text-color": "#d5dce1",
+        "text-color": "#dbe2e7",
         "text-halo-color": "#15202c",
-        "text-halo-width": 1.6
+        "text-halo-width": 2
       }
     }
   ]

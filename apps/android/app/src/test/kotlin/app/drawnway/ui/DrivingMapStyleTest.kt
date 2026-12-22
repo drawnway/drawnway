@@ -5,6 +5,7 @@ import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -21,11 +22,27 @@ class DrivingMapStyleTest {
         val streets = listOf("service-roads", "local-roads", "connecting-roads", "primary-roads", "highways")
         val visibleCounts = mapOf(4 to 1, 6 to 2, 8 to 3, 11 to 4, 14 to 5)
         for (style in styles) {
-            val roads = style.layers().filter { it.get("source-layer")?.asString == "transportation" }
+            val roads = style.layers().filter { it.get("id").asString in streets }
             for ((zoom, count) in visibleCounts) {
                 val visible = roads.filter { it.get("minzoom").asInt <= zoom }
                 assertEquals(streets.takeLast(count), visible.map { it.get("id").asString })
             }
+        }
+    }
+
+    @Test
+    fun everyRoadHasAnEdgeUnderAllRoadsAndOneWayStreetsShowTheirDirectionUpClose() {
+        for (style in styles) {
+            val ids = style.layers().map { it.get("id").asString }
+            val roads = ids.filter { it.endsWith("-roads") || it == "highways" }
+            // An edge drawn over a road would cut a line across every crossing.
+            assertEquals(roads.map { "$it-edge" }, ids.filter { it.endsWith("-edge") })
+            assertTrue(ids.indexOf(roads.last() + "-edge") < ids.indexOf(roads.first()))
+            val oneWay = style.layers().single { it.get("id").asString == "one-way" }
+            assertEquals(16, oneWay.get("minzoom").asInt)
+            // The arrow lies along the street, whichever way the map is turned.
+            assertFalse(oneWay.getAsJsonObject("layout").get("text-keep-upright").asBoolean)
+            assertTrue(ids.indexOf("one-way") < ids.indexOf("road-names"))
         }
     }
 

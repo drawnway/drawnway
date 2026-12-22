@@ -1,0 +1,47 @@
+package app.drawnway.nav
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.sin
+
+class VoiceToneTest {
+    private val rate = 22_050
+
+    /** A voiced sound: a tone with overtones, as a vowel is. */
+    private fun vowel(hz: Double): ShortArray =
+        ShortArray(rate) { index ->
+            val turn = 2 * PI * hz * index / rate
+            (8_000 * (sin(turn) + 0.5 * sin(2 * turn) + 0.25 * sin(3 * turn))).toInt().toShort()
+        }
+
+    @Test
+    fun aLowVoiceAndAHighVoiceAreToldApart() {
+        assertEquals(120.0, pitchHz(vowel(120.0), rate)!!, 4.0)
+        assertEquals(215.0, pitchHz(vowel(215.0), rate)!!, 6.0)
+        assertEquals(VoiceTone.Low, toneOf(vowel(120.0), rate))
+        assertEquals(VoiceTone.High, toneOf(vowel(215.0), rate))
+    }
+
+    @Test
+    fun silenceAndTooShortASoundHaveNoPitch() {
+        assertNull(toneOf(ShortArray(rate), rate))
+        assertNull(toneOf(vowel(120.0).copyOf(1_000), rate))
+    }
+
+    @Test
+    fun aWaveFileIsReadWithItsRateAndAnythingElseIsRefused() {
+        val file = ByteArray(44 + 4)
+        file[24] = 0x22
+        file[25] = 0x56
+        file[44] = 0x34
+        file[45] = 0x12
+        file[46] = 0xFF.toByte()
+        file[47] = 0xFF.toByte()
+        val wave = readWave(file)!!
+        assertEquals(22_050, wave.rate)
+        assertEquals(listOf<Short>(0x1234, -1), wave.samples.toList())
+        assertNull(readWave(ByteArray(10)))
+    }
+}

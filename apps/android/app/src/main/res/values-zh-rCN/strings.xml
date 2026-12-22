@@ -67,8 +67,22 @@
     <string name="language_system">跟随设备</string>
     <string name="vehicle_icon">地图上的车辆</string>
     <string name="vehicle_arrow">箭头</string>
-    <string name="vehicle_car">汽车</string>
     <string name="vehicle_motorcycle">摩托车</string>
+    <string name="vehicle_offroad">越野车</string>
+    <string name="vehicle_sports">跑车</string>
+    <string name="vehicle_hatch">两厢车</string>
+    <string name="vehicle_car">轿车</string>
+    <string name="vehicle_pickup">皮卡</string>
+    <string name="vehicle_van">面包车</string>
+    <string name="vehicle_scooter">踏板车</string>
+    <string name="vehicle_bicycle">自行车</string>
+    <string name="vehicle_theme">装饰</string>
+    <string name="theme_none">无</string>
+    <string name="theme_holidays">年末节日</string>
+    <string name="theme_lunar_new_year">农历新年</string>
+    <string name="theme_carnival">狂欢节</string>
+    <string name="theme_diwali">排灯节</string>
+    <string name="theme_halloween">万圣节</string>
     <string name="vehicle_color">颜色</string>
     <string name="color_white">白色</string>
     <string name="color_red">红色</string>
@@ -86,6 +100,29 @@
     <string name="talk_less">较少提示</string>
     <string name="talk_alerts">仅警报</string>
     <string name="mute">语音静音</string>
+    <string name="voice_choice">播报声音</string>
+    <string name="voice_numbered">声音 %1$d</string>
+    <string name="voice_named">%1$s</string>
+    <string name="voice_named_download">%1$s，选择后下载</string>
+    <string name="voice_low">%1$s，男声</string>
+    <string name="voice_high">%1$s，女声</string>
+    <string-array name="voice_names_low">
+        <item>志强</item>
+        <item>建国</item>
+        <item>浩然</item>
+        <item>子轩</item>
+        <item>伟</item>
+        <item>磊</item>
+    </string-array>
+    <string-array name="voice_names_high">
+        <item>晓雯</item>
+        <item>婷婷</item>
+        <item>雨欣</item>
+        <item>思琪</item>
+        <item>丽</item>
+        <item>静</item>
+    </string-array>
+    <string name="voice_sample">前方 300 米右转。</string>
     <string name="unmute">开启语音</string>
     <string name="voice_muted">语音已静音</string>
     <string name="voice_output">语音播放位置</string>

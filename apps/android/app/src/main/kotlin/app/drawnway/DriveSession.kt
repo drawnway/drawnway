@@ -21,7 +21,9 @@ import app.drawnway.core.Update
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
+import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
+import app.drawnway.nav.VoiceOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -186,6 +188,13 @@ internal class DriveSession(
     @Volatile
     private var coreReady = false
 
+    /** The voices the driver can pick from, in the language spoken now. Asks the engine: not for the main thread. */
+    val voiceChoices: suspend () -> List<VoiceOption> = { voiceCatalog.list(coreLanguage(voice.spoken).spokenTag()) }
+    private val voiceCatalog = VoiceCatalog(application)
+
+    /** Says a line in the voice picked, so the driver hears it. */
+    val sampleVoice: (String) -> Unit = { text -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag()) }
+
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
     init {
@@ -210,6 +219,7 @@ internal class DriveSession(
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
         speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
         speaker.volume = initialPreferences.volume.gain
+        speaker.voiceName = initialPreferences.voiceName
         shelf.load()
         history.load()
     }
@@ -427,6 +437,7 @@ internal class DriveSession(
         val after = _state.value.preferences
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         speaker.volume = after.volume.gain
+        if (after.voiceName != before.voiceName) speaker.voiceName = after.voiceName
         if (after.speedMarginKph != before.speedMarginKph) {
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }

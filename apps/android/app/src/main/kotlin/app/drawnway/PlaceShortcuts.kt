@@ -17,6 +17,8 @@ private const val TAG = "PlaceShortcuts"
  */
 internal fun publishPlaceShortcuts(
     context: Context,
+    /** The context the words come from: the language chosen in the app, not that of the device. */
+    labels: Context,
     marked: List<Pair<PlaceMark, PlacePin>>,
 ) {
     val shortcuts =
@@ -24,13 +26,20 @@ internal fun publishPlaceShortcuts(
             val open = Intent(Intent.ACTION_VIEW, guidanceAddress(place.point).toUri(), context, MainActivity::class.java)
             ShortcutInfoCompat
                 .Builder(context, mark.key)
-                .setShortLabel(context.getString(mark.label()))
+                .setShortLabel(labels.getString(mark.label()))
                 .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
                 .setIntent(open)
                 .build()
         }
+    // A shortcut the driver pinned to the home screen outlives the list here. One whose mark
+    // was taken away is switched off, or it would go on leading to the old place.
+    val unmarked = PlaceMark.entries.filter { mark -> marked.none { it.first == mark } }.map(PlaceMark::key)
     try {
+        ShortcutManagerCompat.enableShortcuts(context, shortcuts)
         ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+        if (unmarked.isNotEmpty()) {
+            ShortcutManagerCompat.disableShortcuts(context, unmarked, labels.getString(R.string.place_shortcut_gone))
+        }
     } catch (locked: IllegalStateException) {
         // Before the first unlock after a restart the launcher takes none. The next change sets them.
         Log.w(TAG, "The shortcuts to home and work were not set", locked)

@@ -155,7 +155,7 @@ private fun Content(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(12.dp),
             ) {
-                if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat)
+                if (driving && !state.paused) DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
                 // Beside the menu button outside a trip, under the banner during one.
                 val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
                 if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, beside)
@@ -178,15 +178,17 @@ private fun Content(
 private fun DriveBanner(
     drive: StateFlow<DriveState?>,
     onRepeat: () -> Unit,
+    toPlace: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val current = drive.collectAsStateWithLifecycle().value
-    val turn = current?.turnTowardDeg?.toFloat()
-    if (turn != null && !current.offRoute) {
+    val current = drive.collectAsStateWithLifecycle().value ?: return
+    // In the steps the arrow moves by, so that the banners are not redrawn on every fix.
+    val turn = current.turnTowardDeg?.toFloat()?.let(::arrowStep)
+    if (toPlace) {
         PlaceBanner(turn, rememberDistanceText(current.remainingM), modifier)
         return
     }
-    val next = current?.next ?: return
+    val next = current.next ?: return
     val distanceText = rememberDistanceText(next.distanceM)
     val away = current.offRouteByM?.let { rememberDistanceText(it) }
     TurnBanner(

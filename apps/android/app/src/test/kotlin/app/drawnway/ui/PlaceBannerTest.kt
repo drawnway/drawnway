@@ -1,7 +1,12 @@
 package app.drawnway.ui
 
+import app.drawnway.Phase
+import app.drawnway.PlacePin
+import app.drawnway.UiState
 import app.drawnway.core.Point
+import app.drawnway.routeTo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.maplibre.geojson.LineString
@@ -43,5 +48,19 @@ class PlaceBannerTest {
 
     private companion object {
         const val TINY = 0.001f
+    }
+
+    @Test
+    fun onTheWayToAPlaceTheMapStaysWithTheVehicle() {
+        val place = Point(48.85837, 2.29448)
+        val ready = UiState(phase = Phase.Ready, route = routeTo(PlacePin(place)))
+        // Before the start and after the arrival the map looks at the place.
+        assertEquals(place, placeTarget(ready) {}.focus)
+        assertEquals(place, placeTarget(ready.copy(phase = Phase.Arrived)) {}.focus)
+        assertNull(placeTarget(ready) {}.toward)
+        // Under way it does not: the camera follows the vehicle, and the line leads to the place.
+        val driving = placeTarget(ready.copy(phase = Phase.Driving)) {}
+        assertNull(driving.focus)
+        assertEquals(place, driving.toward)
     }
 }

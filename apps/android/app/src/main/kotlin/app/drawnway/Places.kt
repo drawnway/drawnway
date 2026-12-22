@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.content.Context
+import android.os.LocaleList
 import androidx.core.content.edit
 import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
@@ -140,6 +141,8 @@ internal class Places(
     private val state: MutableStateFlow<UiState>,
     private val near: () -> Point? = { null },
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** Runs what talks to the launcher off the main thread. */
+    private val background: (() -> Unit) -> Unit = { it() },
 ) {
     private val appContext = context.applicationContext
     private val store by lazy { appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE) }
@@ -151,7 +154,7 @@ internal class Places(
         val kept = markedPlaces(saved, marks)
         val recent = decodeRecent(store.getString(KEY_RECENT, null).orEmpty())
         state.update { it.copy(places = saved, marks = kept.associate { (mark, place) -> mark to place.id.orEmpty() }, recent = recent) }
-        publishPlaceShortcuts(appContext, kept)
+        publish(kept)
     }
 
     /**
@@ -188,24 +191,37 @@ internal class Places(
      * Makes the place the destination, ready to start for. No road is known to it, so it is a
      * trip with no line: see [LoadedRoute.toPlace].
      */
-    fun headFor(place: PlacePin) {
-        if (state.value.phase != Phase.Idle) return
-        val recent = recentWith(state.value.recent, place)
-        state.value.marks.entries
-            .firstOrNull { it.value == place.id }
-            ?.let { reportPlaceShortcutUsed(appContext, it.key) }
-        store.edit { putString(KEY_RECENT, encodeRecent(recent)) }
+    fun headFor(place: PlacePin): Boolean {
+        var ready = false
         state.update {
-            val ready =
-                if (it.phase ==
-                    Phase.Idle
-                ) {
-                    it.copy(phase = Phase.Ready, route = routeTo(place), place = null, problem = null)
-                } else {
-                    it
-                }
-            ready.copy(recent = recent)
+            ready = it.phase == Phase.Idle
+            if (ready) it.copy(phase = Phase.Ready, route = routeTo(place), place = null, problem = null) else it
         }
+        return ready
+    }
+
+    /**
+     * Puts away a place that is only waiting to be started for, or was arrived at, so that
+     * another one can take the screen. Answers whether there is room now. A route from a file
+     * and a trip under way stay.
+     */
+    fun makeRoom(): Boolean {
+        state.update { if (it.holdsOnlyAPlace()) it.withoutRoute() else it }
+        return state.value.phase == Phase.Idle
+    }
+
+    /** Remembers the place of a trip that starts, as the newest of the recent ones. */
+    fun wentTo(route: LoadedRoute) {
+        val point = route.toPlace ?: return
+        val place = savedAt(state.value.places, point) ?: PlacePin(point, route.name.takeIf { it != placeText(point) })
+        val recent = recentWith(state.value.recent, place)
+        store.edit { putString(KEY_RECENT, encodeRecent(recent)) }
+        state.update { it.copy(recent = recent) }
+        val mark =
+            state.value.marks.entries
+                .firstOrNull { it.value == place.id }
+                ?.key ?: return
+        background { reportPlaceShortcutUsed(appContext, mark) }
     }
 
     /** Forgets the places trips were started to. The saved ones stay. */
@@ -256,10 +272,16 @@ internal class Places(
         writeMarks(marksWith(state.value.marks, mark, id))
     }
 
+    /** Puts home and work on the icon of the app, in its language: after a change of either. */
+    fun publish(marked: List<Pair<PlaceMark, PlacePin>> = markedPlaces(state.value.places, state.value.marks)) {
+        val labels = appContext.withLocales(LocaleList.forLanguageTags(state.value.languageTag()))
+        background { publishPlaceShortcuts(appContext, labels, marked) }
+    }
+
     private fun writeMarks(marks: Map<PlaceMark, String>) {
         store.edit { for (mark in PlaceMark.entries) putString(mark.key, marks[mark]) }
         state.update { it.copy(marks = marks) }
-        publishPlaceShortcuts(appContext, markedPlaces(state.value.places, marks))
+        publish(markedPlaces(state.value.places, marks))
     }
 
     /** Takes a place out of the saved ones, with its mark. It stays on screen if it is there. */

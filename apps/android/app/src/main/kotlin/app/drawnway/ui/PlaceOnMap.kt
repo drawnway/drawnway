@@ -110,9 +110,12 @@ internal fun placeTarget(
     pin: (Point) -> Unit,
 ): PlaceTarget {
     val toward = state.route?.toPlace
+    val driving = state.phase == Phase.Driving
     return PlaceTarget(
-        focus = state.place?.point ?: toward,
+        // On the way there the camera follows the vehicle: a look at the place would take the
+        // map away from the driver whenever the style is loaded again, as at nightfall.
+        focus = state.place?.point ?: toward.takeUnless { driving },
         onLongPress = pin.takeIf { state.phase == Phase.Idle },
-        toward = toward.takeIf { state.phase == Phase.Driving },
+        toward = toward.takeIf { driving },
     )
 }

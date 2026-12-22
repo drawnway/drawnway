@@ -238,14 +238,19 @@ private fun FitRoute(
     val fitPadding = with(LocalDensity.current) { FIT_PADDING.roundToPx() }
     LaunchedEffect(map, style, bounds, following) {
         val ready = map ?: return@LaunchedEffect
-        val framed = bounds ?: return@LaunchedEffect
         if (style == null || following) return@LaunchedEffect
+        // Undone whatever is framed next: a trip to a place has no line, and its map must not
+        // stay tilted, turned and off centre when it ends.
+        val flat =
+            CameraPosition
+                .Builder(ready.cameraPosition)
+                .padding(0.0, 0.0, 0.0, 0.0)
+                .tilt(0.0)
+                .bearing(0.0)
+                .build()
+        ready.moveCamera(CameraUpdateFactory.newCameraPosition(flat))
+        val framed = bounds ?: return@LaunchedEffect
         val edges = intArrayOf(fitPadding, fitPadding, fitPadding, fitPadding)
-        ready.moveCamera(
-            CameraUpdateFactory.newCameraPosition(
-                CameraPosition.Builder(ready.cameraPosition).padding(0.0, 0.0, 0.0, 0.0).build(),
-            ),
-        )
         ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { position ->
             ready.animateCamera(CameraUpdateFactory.newCameraPosition(position), FIT_ANIMATION_MS)
         }

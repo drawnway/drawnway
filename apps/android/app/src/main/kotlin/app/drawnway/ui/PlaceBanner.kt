@@ -59,13 +59,15 @@ internal fun arrowStep(turnDeg: Float): Float = (turnDeg / ARROW_STEP_DEG).round
  */
 @Composable
 internal fun PlaceBanner(
-    turnDeg: Float,
+    /** Null until the vehicle has moved enough for the way it faces to be known. */
+    turnDeg: Float?,
     distanceText: String,
     modifier: Modifier = Modifier,
 ) {
     val hud = LocalHudColors.current
     val straight = stringResource(R.string.straight_line)
-    val spoken = listOf(stringResource(sideOf(turnDeg).label), distanceText, straight).joinToString(", ")
+    val side = turnDeg?.let { stringResource(sideOf(it).label) }
+    val spoken = listOfNotNull(side, distanceText, straight).joinToString(", ")
     Surface(
         color = hud.surface,
         contentColor = hud.onSurface,
@@ -78,7 +80,7 @@ internal fun PlaceBanner(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            TowardArrow(turnDeg, hud.onSurface, Modifier.size(64.dp))
+            if (turnDeg != null) TowardArrow(turnDeg, hud.onSurface, Modifier.size(64.dp))
             Column {
                 Text(distanceText, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(straight, fontSize = 20.sp, color = hud.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)

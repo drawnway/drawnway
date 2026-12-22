@@ -123,7 +123,8 @@ private fun bannerText(
 ): BannerText {
     if (off?.by != null && off.back != null) {
         val side = stringResource(R.string.route_side, stringResource(sideOf(off.back).label))
-        return BannerText(off.by, stringResource(R.string.back_to_route), "$side, ${off.by}")
+        val back = stringResource(R.string.back_to_route)
+        return BannerText(off.by, back, "$side, ${off.by}, $back")
     }
     val where =
         when {

@@ -233,6 +233,17 @@ class PlacesTest {
     }
 
     @Test
+    fun onlyAPlaceNotStartedForOrArrivedAtGivesWayToAnother() {
+        val toPlace = UiState(phase = Phase.Ready, route = routeTo(lookout))
+        assertTrue(toPlace.holdsOnlyAPlace())
+        assertTrue(toPlace.copy(phase = Phase.Arrived).holdsOnlyAPlace())
+        // A trip under way is not interrupted, and a route from a file is not put away.
+        assertFalse(toPlace.copy(phase = Phase.Driving).holdsOnlyAPlace())
+        assertFalse(UiState(phase = Phase.Ready, route = LoadedRoute("a", 10.0, 0, emptyList())).holdsOnlyAPlace())
+        assertFalse(UiState().holdsOnlyAPlace())
+    }
+
+    @Test
     fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
         val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
         assertEquals(Point(47.25, 8.375), town.middleWhenClose())

@@ -43,3 +43,6 @@ internal fun samePlace(
 
 /** A point as the request for guidance to it that this app reads, as other navigation apps do. */
 internal fun guidanceAddress(point: Point): String = String.format(Locale.ROOT, "google.navigation:q=%.6f,%.6f", point.lat, point.lng)
+
+/** Whether all that is open is a place to go to, not started for or arrived at: it can give way. */
+internal fun UiState.holdsOnlyAPlace(): Boolean = route?.toPlace != null && (phase == Phase.Ready || phase == Phase.Arrived)

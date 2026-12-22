@@ -130,7 +130,13 @@ internal class DriveSession(
 
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
-    val places = Places(application, _state, near = { maps.visible?.middleWhenClose() })
+    val places =
+        Places(
+            application,
+            _state,
+            near = { maps.visible?.middleWhenClose() },
+            background = { work -> lasting.launch { work() } },
+        )
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -284,6 +290,7 @@ internal class DriveSession(
             _state.value.route
                 ?.takeIf { demoLine == null }
                 ?.let { route -> tripMarkerOf(route, wallClock()) }
+        _state.value.route?.let(places::wentTo)
         val now = clock()
         onCore { if (toPlace != null) startTripTo(toPlace, now) else startTrip(now) }
     }
@@ -383,6 +390,7 @@ internal class DriveSession(
      */
     fun syncLanguage() {
         val tag = _state.value.languageTag()
+        places.publish()
         // The region can change with the language, and the units follow it unless one was chosen.
         if (_state.value.preferences.units == null) {
             val units = _state.value.preferences.coreUnits()

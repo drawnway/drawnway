@@ -23,7 +23,7 @@ internal val BOOLEAN_KEYS = setOf(KEY_MUTED)
 private const val KEY_OUTPUT = "voice_output"
 private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_VOICE_NAME = "voice_name"
-private const val VOICE_NAME_LIMIT = 80
+private const val VOICE_NAME_LIMIT = 256
 private const val KEY_THEME = "theme"
 private const val KEY_ORDER = "route_order"
 private const val KEY_SAVE_BATTERY = "save_battery"
@@ -100,7 +100,9 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_MUTED, muted.toString())
         put(KEY_OUTPUT, output.name)
         profileName?.let { put(KEY_PROFILE_NAME, it) }
-        voiceName?.let { put(KEY_VOICE_NAME, it) }
+        // Written also when it is the voice of the system, so a backup that says so is told
+        // from an older one that knows of no voice.
+        put(KEY_VOICE_NAME, voiceName.orEmpty())
         put(KEY_THEME, theme.name)
         put(KEY_ORDER, order.name)
         put(KEY_SAVE_BATTERY, saveBattery.toString())
@@ -137,14 +139,14 @@ internal fun preferencesOf(
         language = values[KEY_LANGUAGE]?.let { tag -> AppLanguage.entries.firstOrNull { it.tag == tag } },
         shape = values.choice<VehicleShape>(KEY_SHAPE) ?: defaults.shape,
         color = values.choice<VehicleColor>(KEY_COLOR) ?: defaults.color,
-        decoration = values.choice<VehicleTheme>(KEY_DECORATION) ?: defaults.decoration,
+        decoration = values.choice<VehicleTheme>(KEY_DECORATION) ?: kept.decoration,
         units = values.choice<UnitSystem>(KEY_UNITS),
         talk = values.choice<TalkLevel>(KEY_TALK) ?: defaults.talk,
         muted = values[KEY_MUTED] == "true",
         output = values.choice<VoiceOutput>(KEY_OUTPUT) ?: defaults.output,
         profileName = values[KEY_PROFILE_NAME]?.let(::cleanName)?.let(::shortName),
         // A name that matches no voice of the engine is ignored where it is used.
-        voiceName = values[KEY_VOICE_NAME]?.takeIf { it.isNotBlank() && it.length <= VOICE_NAME_LIMIT },
+        voiceName = values.voiceName(kept.voiceName),
         theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
         order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
@@ -214,3 +216,9 @@ internal fun breakAfter(
     stored: String?,
     default: Int?,
 ): Int? = if (stored == NEVER) null else stored?.toIntOrNull()?.takeIf { it in BREAKS_AFTER_MIN } ?: default
+
+/** The voice picked. Values that say nothing of a voice leave [kept], and an empty name is the voice of the system. */
+private fun Map<String, String>.voiceName(kept: String?): String? {
+    val name = this[KEY_VOICE_NAME] ?: return kept
+    return name.takeIf { it.isNotBlank() && it.length <= VOICE_NAME_LIMIT }
+}

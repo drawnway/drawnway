@@ -148,7 +148,7 @@ class Speaker(
                 waiting = null
                 if (next != null) {
                     // Keep this handoff ordered with stop(): it may already have removed the request.
-                    if (started) play(next.id, next.text, next.languageTag) else onFinished(next.id, false)
+                    if (started) play(next.id.toString(), next.text, next.languageTag) else onFinished(next.id, false)
                 }
             }
         }
@@ -214,7 +214,15 @@ class Speaker(
     ) {
         release(utteranceId)
         if (succeeded) spoken?.takeIf { it.first == utteranceId }?.let { onVoiceHeard(it.second) }
-        utteranceId.toULongOrNull()?.let { onFinished(it, succeeded) }
+        report(utteranceId, succeeded)
+    }
+
+    /** Tells the core how a prompt of its own ended. The sample of a voice is not one. */
+    private fun report(
+        utterance: String,
+        succeeded: Boolean,
+    ) {
+        utterance.toULongOrNull()?.let { onFinished(it, succeeded) }
     }
 
     fun speak(
@@ -254,27 +262,35 @@ class Speaker(
         when (decision) {
             Decision.Reject -> onFinished(id, false)
             Decision.Wait -> Unit
-            Decision.Play -> play(id, text, languageTag)
+            Decision.Play -> play(id.toString(), text, languageTag)
         }
     }
 
     private fun play(
-        id: ULong,
+        utterance: String,
         text: String,
         languageTag: String,
     ) {
+        // Under the lock a sample is let in under, so none slips in between its check and here.
+        if (!synchronized(lock) { begin(utterance, text, languageTag) }) report(utterance, false)
+    }
+
+    /** Starts [utterance]. False when it could not be, with nothing left to end. Called with [lock] held. */
+    private fun begin(
+        utterance: String,
+        text: String,
+        languageTag: String,
+    ): Boolean {
         if (!useLanguage(languageTag)) {
             // A dead engine refuses every language too, and has no list of voices to give.
             if (engine.voices == null) {
-                synchronized(lock) { failed = true }
+                failed = true
             } else {
                 // A voice of another language would read this text as nonsense. Stay silent.
                 onVoiceMissing(languageTag)
             }
-            onFinished(id, false)
-            return
+            return false
         }
-        val utterance = id.toString()
         spoken = utterance to languageTag
         // Each timeout carries its utterance as the token, so the end of one prompt never
         // takes away the timeout of the next.
@@ -302,10 +318,10 @@ class Speaker(
             }
         if (asked != TextToSpeech.SUCCESS) {
             // The engine is gone. The next prompt starts a new one.
-            synchronized(lock) { failed = true }
+            failed = true
             release(utterance)
-            onFinished(id, false)
         }
+        return asked == TextToSpeech.SUCCESS
     }
 
     /** The speaker of the phone, where this Android version lets a player be sent to it. */
@@ -329,7 +345,7 @@ class Speaker(
             }
         }
         audio.abandonAudioFocusRequest(focus)
-        utterance.toULongOrNull()?.let { onFinished(it, false) }
+        report(utterance, false)
     }
 
     /**
@@ -395,18 +411,30 @@ class Speaker(
         if (usable) {
             engineTag = languageTag
             val wanted = voiceName
-            if (wanted != null) engine.offlineVoices(languageTag).firstOrNull { it.name == wanted }?.let { engine.voice = it }
+            val voice = wanted?.let { name -> engine.offlineVoices(languageTag).firstOrNull { it.name == name } }
+            // A voice the engine refuses leaves the one of the language, which still guides.
+            if (voice != null && engine.setVoice(voice) != TextToSpeech.SUCCESS) {
+                Log.w(TAG, "The engine refused the voice picked and speaks in its own")
+            }
+            // Another voice was picked while this one was being set, and this call may have
+            // set its own after that one: the next prompt sets the voice again.
+            if (voiceName != wanted) engineTag = null
         }
         return usable
     }
 
-    /** Says [text] in the voice chosen, so the driver hears what was picked. Not a prompt of a trip. */
+    /**
+     * Says [text] in the voice chosen, so the driver hears what was picked. It goes where the
+     * prompts of a trip go, and never over one: a prompt being said is not interrupted, and
+     * one that comes takes the place of the sample.
+     */
     fun sample(
         text: String,
         languageTag: String,
     ) {
-        if (!synchronized(lock) { ready } || !useLanguage(languageTag)) return
-        engine.speak(text, TextToSpeech.QUEUE_ADD, spoken(volume), SAMPLE_ID)
+        // Checked and started in one step: a prompt that starts meanwhile waits for the lock
+        // and then takes the place of the sample, never the other way around.
+        synchronized(lock) { if (ready && playing.get() == null) begin(SAMPLE_ID, text, languageTag) }
     }
 
     /** Stops the current utterance, if any. Only one utterance plays at a time, so it takes no id. */

@@ -108,6 +108,9 @@ pub struct Trip {
     pub(crate) reversing_since_ms: Option<u64>,
     pub(crate) wrong_way_reported: bool,
     pub(crate) progress_m: f64,
+    /// The furthest place on the route a believed position reached, for telling a slow
+    /// vehicle that gets somewhere from a receiver thrown forward and back.
+    pub(crate) reached_along: Option<f64>,
     pub(crate) arrived: bool,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
@@ -163,6 +166,7 @@ impl Trip {
             reversing_since_ms: None,
             wrong_way_reported: false,
             progress_m: 0.0,
+            reached_along: None,
             arrived: false,
             announced: None,
             shown_speed_mps: None,

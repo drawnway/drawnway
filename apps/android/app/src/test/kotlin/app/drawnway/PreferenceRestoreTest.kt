@@ -32,4 +32,17 @@ class PreferenceRestoreTest {
         assertEquals(180, held.breakAfterMin)
         assertFalse(held.buildings)
     }
+
+    @Test
+    fun aBackupFromBeforeVoicesAndDecorationsLeavesThemAndANewerOneDecidesThem() {
+        val chosen = Preferences(voiceName = "pt-br-x-afs-local", decoration = VehicleTheme.Holidays)
+        val older = preferencesOf(emptyMap(), kept = chosen)
+        assertEquals("pt-br-x-afs-local", older.voiceName)
+        assertEquals(VehicleTheme.Holidays, older.decoration)
+        // The voice of the system is written down too, so it is told from no choice at all.
+        val reset = preferencesOf(Preferences().toValues(), kept = chosen)
+        assertNull(reset.voiceName)
+        assertEquals(VehicleTheme.None, reset.decoration)
+        assertEquals(chosen, preferencesOf(chosen.toValues()))
+    }
 }

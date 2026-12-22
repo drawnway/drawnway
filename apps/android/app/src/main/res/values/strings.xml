@@ -124,7 +124,7 @@
         <item>Alice</item>
         <item>Chloe</item>
     </string-array>
-    <string name="voice_sample">In 300 meters, turn right.</string>
+    <string name="voice_sample">This is the voice you picked.</string>
     <string name="unmute">Turn the voice on</string>
     <string name="voice_muted">Voice muted</string>
     <string name="voice_output">Voice plays on</string>

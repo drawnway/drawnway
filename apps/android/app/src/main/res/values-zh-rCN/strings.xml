@@ -122,7 +122,7 @@
         <item>丽</item>
         <item>静</item>
     </string-array>
-    <string name="voice_sample">前方 300 米右转。</string>
+    <string name="voice_sample">这是你选择的语音。</string>
     <string name="unmute">开启语音</string>
     <string name="voice_muted">语音已静音</string>
     <string name="voice_output">语音播放位置</string>

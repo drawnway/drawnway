@@ -122,7 +122,7 @@
         <item>Valeria</item>
         <item>Paula</item>
     </string-array>
-    <string name="voice_sample">En 300 metros, gira a la derecha.</string>
+    <string name="voice_sample">Esta es la voz que elegiste.</string>
     <string name="unmute">Activar la voz</string>
     <string name="voice_muted">Voz silenciada</string>
     <string name="voice_output">La voz suena en</string>

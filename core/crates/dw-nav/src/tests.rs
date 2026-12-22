@@ -1228,6 +1228,15 @@ fn a_receiver_drifting_near_the_end_of_the_route_does_not_arrive() {
         engine.update(&mut trip, &fix, &mut events);
     }
     assert!(!events.contains(&NavEvent::Arrived), "{events:?}");
+
+    // Stopped at 150 m, thrown to either side of it by more than the progress an arrival needs.
+    let mut stopped = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let mut events = Vec::new();
+    for (step, along) in [120.0, 180.0, 120.0, 180.0].into_iter().enumerate() {
+        let fix = fix_beside(&path, along, 2.0, 0.3, step as u64 * 1_000);
+        engine.update(&mut stopped, &fix, &mut events);
+    }
+    assert!(!events.contains(&NavEvent::Arrived), "{events:?}");
 }
 
 #[test]
@@ -1279,4 +1288,35 @@ fn the_direction_shown_on_a_jagged_recorded_line_is_the_way_the_road_goes() {
             shown.degrees()
         );
     }
+}
+
+#[test]
+fn a_vehicle_crawling_the_whole_route_arrives() {
+    let path = line(&[(0.0, 200.0)]);
+    let ends = [(0.0, ManeuverKind::Depart), (200.0, ManeuverKind::Arrive)];
+    let route = route(path.clone(), &ends);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    // One meter a second, below the speed at which a heading is trusted, all the way.
+    for step in 0..=200_u32 {
+        let fix = fix_beside(&path, f64::from(step), 0.0, 1.0, u64::from(step) * 1_000);
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    assert!(events.contains(&NavEvent::Arrived), "{events:?}");
+}
+
+#[test]
+fn a_vehicle_going_back_along_the_line_is_not_estimated_forward() {
+    let route = straight();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    run(&mut trip, &fixes(route.line(), 400.0, 500.0, 0));
+    for (step, along) in [490.0, 480.0, 470.0].into_iter().enumerate() {
+        let mut back = fix_at(route.line(), along, 20_000 + step as u64 * 1_000);
+        back.bearing = None;
+        run(&mut trip, &[back]);
+    }
+    assert!(!engine.coast(&mut trip, 3_000));
+    assert_eq!(trip.estimate(), None);
 }

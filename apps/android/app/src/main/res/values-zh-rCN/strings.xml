@@ -268,4 +268,6 @@
     <string name="error_place_unread">无法读取收到的地点。</string>
     <string name="error_places_full">已保存的地点已满。请先移除一个。</string>
     <string name="place_waits">关闭这条路线后会打开收到的地点。</string>
+    <string name="keep_driven">保存这条路线</string>
+    <string name="driven_kept">已保存到我的路线</string>
 </resources>

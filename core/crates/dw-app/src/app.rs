@@ -10,6 +10,7 @@ use dw_voice::{
 
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
+use crate::track::DrivenTrack;
 use crate::view::{DriveView, TripSummary};
 
 /// Closer than this, a repeated instruction names no distance: it is "now".
@@ -187,6 +188,9 @@ pub struct Model {
     over_limit_ms: u64,
     /// What the last trip came to, until the next one starts.
     summary: Option<TripSummary>,
+    /// The way driven on a trip straight to a place, until the next trip starts. A trip on a
+    /// route has its line already.
+    driven: DrivenTrack,
     speech: SpeechQueue,
     effect_ids: EffectIds,
     stale_results: u64,
@@ -224,6 +228,7 @@ impl Model {
             stale_results: 0,
             unrendered_prompts: 0,
             nav_events: Vec::new(),
+            driven: DrivenTrack::default(),
         })
     }
 
@@ -272,6 +277,13 @@ impl Model {
     #[must_use]
     pub fn summary(&self) -> Option<TripSummary> {
         self.summary
+    }
+
+    /// The way driven on the last trip straight to a place, as a route file to follow again.
+    /// Absent after a trip on a route, and when the vehicle did not move.
+    #[must_use]
+    pub fn driven_gpx(&self) -> Option<String> {
+        self.driven.to_gpx()
     }
 
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
@@ -440,6 +452,7 @@ fn begin(
     model.trip = trip;
     model.heading_to = heading_to;
     model.summary = None;
+    model.driven.clear();
     model.signal_lost = false;
     model.paused = false;
     model.speeding = false;
@@ -493,6 +506,10 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         return;
     }
     model.last_position_ms = now.mono_ms;
+    let direct = trip.kind() == RouteKind::Direct;
+    if direct {
+        model.driven.record(fix.position);
+    }
     if model.signal_lost {
         model.signal_lost = false;
         output.events.push(Event::SignalBack);
@@ -511,6 +528,9 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         }
     }
     if nav_events.contains(&NavEvent::Arrived) {
+        if direct {
+            model.driven.finish(fix.position);
+        }
         count_over_limit(model, now);
         let over = model.over_limit();
         model.summary = model

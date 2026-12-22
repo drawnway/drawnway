@@ -103,6 +103,33 @@ data class LoadedRoute(
     val toPlace: Point? = null,
 )
 
+/** The way driven on a trip straight to a place, which has no line of its own to drive again. */
+enum class DrivenWay {
+    /** Nothing to keep: the trip followed a route, or none has ended. */
+    None,
+    Offered,
+    Keeping,
+    Kept,
+}
+
+/** The answer to keeping the way driven. One that could not be kept can be asked for again. */
+internal fun UiState.keptDriven(kept: Boolean): UiState =
+    when {
+        driven != DrivenWay.Keeping -> this
+        kept -> copy(driven = DrivenWay.Kept)
+        else -> copy(driven = DrivenWay.Offered, problem = Problem.Other)
+    }
+
+/** The trip ended at its place. Only one that followed no route has a way worth keeping. */
+private fun UiState.arrived(totals: TripTotals?) =
+    copy(
+        phase = Phase.Arrived,
+        signalLost = false,
+        breakDue = false,
+        totals = totals,
+        driven = if (route?.toPlace != null) DrivenWay.Offered else DrivenWay.None,
+    )
+
 /**
  * Everything the screen shows except the position. The position changes every second and has
  * its own flow, so a new fix does not rebuild this and redraw the whole screen.
@@ -127,6 +154,8 @@ data class UiState(
     val demo: Boolean = false,
     /** What the trip that just ended came to. */
     val totals: TripTotals? = null,
+    /** Whether the way just driven to a place can be kept as a route, or was. */
+    val driven: DrivenWay = DrivenWay.None,
     /** The trips driven, newest first. */
     val trips: List<TripEntry> = emptyList(),
     /** The parts of the map kept on the device, newest first. */
@@ -215,7 +244,7 @@ internal fun UiState.afterUpdate(
         }
     val next =
         when {
-            CoreEvent.ARRIVED in events -> copy(phase = Phase.Arrived, signalLost = false, breakDue = false, totals = totals)
+            CoreEvent.ARRIVED in events -> arrived(totals)
             lost != signalLost || due != breakDue -> copy(signalLost = lost, breakDue = due)
             else -> this
         }

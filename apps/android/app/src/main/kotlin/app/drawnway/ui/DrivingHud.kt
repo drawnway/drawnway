@@ -33,14 +33,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.DrivenWay
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.core.DriveState
@@ -236,6 +239,32 @@ private fun SpeedReadout(
 }
 
 private const val OVER_LIMIT_SHOWN_S = 10.0
+
+/** After a trip straight to a place: the way driven can be kept, to be followed line by line next time. */
+@Composable
+internal fun KeepDriven(
+    driven: DrivenWay,
+    keep: () -> Unit,
+) {
+    if (driven == DrivenWay.None) return
+    if (driven == DrivenWay.Kept) {
+        Text(
+            text = stringResource(R.string.driven_kept),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    } else {
+        // Shown without its action while the file is written, so a second tap keeps no second copy.
+        OutlinedButton(
+            onClick = keep,
+            enabled = driven == DrivenWay.Offered,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+            Text(stringResource(R.string.keep_driven), fontSize = 18.sp)
+        }
+    }
+}
 
 /** The end of a trip: that the driver arrived, and how far and how long the drive was. */
 @Composable

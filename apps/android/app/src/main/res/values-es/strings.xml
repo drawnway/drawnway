@@ -276,4 +276,6 @@
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>
     <string name="error_places_full">No hay espacio para más lugares guardados. Quita uno antes.</string>
     <string name="place_waits">El lugar recibido se abre cuando se cierre esta ruta.</string>
+    <string name="keep_driven">Guardar esta ruta</string>
+    <string name="driven_kept">Guardada en tus rutas</string>
 </resources>

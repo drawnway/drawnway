@@ -231,6 +231,8 @@ class LibraryActions(
     val rename: (String, String) -> Unit,
     val delete: (String) -> Unit,
     val close: () -> Unit,
+    /** Keeps the way just driven to a place as a route. */
+    val keepDriven: () -> Unit,
 )
 
 /** The text of [meters], written again only when the rounded distance changes. */
@@ -287,6 +289,7 @@ private fun Panel(
 
                 Phase.Arrived -> {
                     ArrivedSummary(state.totals, actions.trip.share)
+                    KeepDriven(state.driven, library.keepDriven)
                     PrimaryButton(stringResource(R.string.choose_another), library.close)
                 }
             }

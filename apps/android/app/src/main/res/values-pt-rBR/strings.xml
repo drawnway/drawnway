@@ -276,4 +276,6 @@
     <string name="error_place_unread">Não foi possível ler o lugar recebido.</string>
     <string name="error_places_full">Não há espaço para mais lugares salvos. Remova um antes.</string>
     <string name="place_waits">O lugar recebido abre quando esta rota for fechada.</string>
+    <string name="keep_driven">Salvar esta rota</string>
+    <string name="driven_kept">Salva nas suas rotas</string>
 </resources>

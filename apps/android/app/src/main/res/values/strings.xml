@@ -275,4 +275,6 @@
     <string name="error_place_unread">The place you received could not be read.</string>
     <string name="error_places_full">No room for more saved places. Remove one first.</string>
     <string name="place_waits">The place you received opens when this route is closed.</string>
+    <string name="keep_driven">Save this route</string>
+    <string name="driven_kept">Saved to your routes</string>
 </resources>

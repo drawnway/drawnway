@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
         rename = session.shelf::rename,
         delete = session.shelf::delete,
         close = session::closeRoute,
+        keepDriven = session::keepDriven,
     )
 
     /**

@@ -656,6 +656,12 @@ impl Core {
         advance(&mut self.lock(), Input::Tick, now_ms)
     }
 
+    /// The way driven on the last trip straight to a place, as a GPX file that can be kept as
+    /// a route. Absent after a trip on a route, and when the vehicle did not move.
+    pub fn driven_route_gpx(&self) -> Option<Vec<u8>> {
+        self.lock().model.driven_gpx().map(String::into_bytes)
+    }
+
     /// What the last trip came to. Absent before a trip ends and while one runs.
     pub fn trip_totals(&self) -> Option<TripTotals> {
         self.lock().model.summary().map(|summary| TripTotals {

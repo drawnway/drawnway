@@ -207,7 +207,7 @@ internal class DriveSession(
         history.load()
     }
 
-    fun isLocationEnabled(): Boolean = location.isEnabled()
+    val locationEnabled: Boolean get() = location.isEnabled()
 
     fun hasLocationPermission(): Boolean = location.hasPermission()
 
@@ -362,6 +362,16 @@ internal class DriveSession(
     fun forgetTrip() {
         preferenceStore.tripMarker = null
         _state.update { if (it.resumable == null) it else it.copy(resumable = null) }
+    }
+
+    /** Keeps the way just driven to a place as a route of the library, under the name of the place. */
+    fun keepDriven() {
+        val before = _state.getAndUpdate { if (it.driven == DrivenWay.Offered) it.copy(driven = DrivenWay.Keeping) else it }
+        if (before.driven != DrivenWay.Offered) return
+        scope.launch(dispatchers.core) {
+            val kept = core?.drivenRouteGpx()?.let { loader.restore(it, before.route?.name) } == true
+            _state.update { it.keptDriven(kept) }
+        }
     }
 
     /** Applies a profile read from a backup, language included. */

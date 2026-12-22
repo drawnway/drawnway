@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.CoreEvent
+import app.drawnway.core.Point
 import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.Update
 import org.junit.Assert.assertEquals
@@ -190,5 +191,24 @@ class UiStateTest {
         val arrived = blind.afterUpdate(update(CoreEvent.SIGNAL_BACK, CoreEvent.BREAK_SUGGESTED, CoreEvent.ARRIVED))
         assertEquals(Phase.Arrived, arrived.phase)
         assertFalse(arrived.breakDue)
+    }
+
+    @Test
+    fun onlyAWayDrivenStraightToAPlaceIsOfferedToBeKept() {
+        val onRoute = UiState(phase = Phase.Driving, route = route)
+        assertEquals(DrivenWay.None, onRoute.afterUpdate(update(CoreEvent.ARRIVED)).driven)
+
+        val toPlace = onRoute.copy(route = route.copy(toPlace = Point(48.0, 2.0)))
+        val arrived = toPlace.afterUpdate(update(CoreEvent.ARRIVED))
+        assertEquals(DrivenWay.Offered, arrived.driven)
+
+        // An answer nobody waits for changes nothing.
+        assertSame(arrived, arrived.keptDriven(true))
+        val keeping = arrived.copy(driven = DrivenWay.Keeping)
+        assertEquals(DrivenWay.Kept, keeping.keptDriven(true).driven)
+        // One that failed says so and can be asked for again.
+        val failed = keeping.keptDriven(false)
+        assertEquals(DrivenWay.Offered, failed.driven)
+        assertEquals(Problem.Other, failed.problem)
     }
 }

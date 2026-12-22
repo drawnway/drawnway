@@ -1055,6 +1055,41 @@ fn a_driver_found_on_the_very_place_arrives_at_once() {
 }
 
 #[test]
+fn the_way_driven_to_a_place_can_be_kept_as_a_route() {
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::StartTripTo { place: place() }, 0);
+    assert_eq!(drive.model.driven_gpx(), None);
+    // Driven along a road that bends, not the straight line the trip shows.
+    let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    drive.along(&road, 0.0, 1_100.0, 0);
+    assert!(drive.events.contains(&Event::Arrived), "{:?}", drive.events);
+
+    let gpx = drive.model.driven_gpx().unwrap();
+    let file = dw_route::DrawnFile::from_gpx(gpx.as_bytes()).unwrap();
+    let kept = &file.lines.first().unwrap().line;
+    assert!(kept.points().last().unwrap().distance_to(place()).get() < 30.0);
+    // The bends are in it: the way is the road's length, not the 500 m straight to the place.
+    assert!(kept.length().get() > 1_000.0, "{}", kept.length().get());
+
+    // The next trip starts with nothing driven yet.
+    drive.send(Input::StartTripTo { place: place() }, 900_000);
+    assert_eq!(drive.model.driven_gpx(), None);
+}
+
+#[test]
+fn a_trip_on_a_route_leaves_no_way_to_keep() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    drive.along(route.line(), 0.0, 300.0, 0);
+    assert_eq!(drive.model.driven_gpx(), None);
+}
+
+#[test]
 fn a_trip_that_was_stopped_arrived_nowhere() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));

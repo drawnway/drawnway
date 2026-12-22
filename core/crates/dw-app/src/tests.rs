@@ -2164,7 +2164,7 @@ fn bump_alerts(path: Polyline, bumps: &[f64]) -> crate::alerts::RoadAlerts {
 
 fn bump_at(alerts: &mut crate::alerts::RoadAlerts, along: f64) -> Option<bool> {
     let speed = Kph::from_meters_per_second(SPEED_MPS);
-    let [_, bump] = alerts.advance_hazards(Meters::new(along), speed);
+    let [_, bump] = alerts.advance_hazards(Meters::new(along), speed, |_| true);
     bump.map(|bump| bump.spoken)
 }
 
@@ -2218,6 +2218,69 @@ fn the_same_points_handed_over_again_are_not_told_twice() {
 
     assert_eq!(hazards_told(&drive), 2);
     assert_eq!(drive.spoken, ["Speed bump ahead", "Level crossing ahead"]);
+}
+
+#[test]
+fn bumps_a_few_meters_apart_are_each_told() {
+    let mut alerts = bump_alerts(line(&[(2_000.0, 0.0)]), &[500.0, 515.0]);
+
+    assert_eq!(bump_at(&mut alerts, 450.0), Some(true));
+    assert_eq!(bump_at(&mut alerts, 500.0), None);
+    assert_eq!(bump_at(&mut alerts, 510.0), Some(false));
+}
+
+#[test]
+fn a_camera_beyond_the_side_of_the_road_is_not_of_the_route() {
+    let route = Route::bare(line(&[(2_000.0, 0.0)]));
+    let degree = 111_195.0;
+    let points = dw_route::RoadPoints {
+        cameras: vec![dw_route::Camera {
+            position: LatLng::new(34.0 / degree, 1_000.0 / degree).unwrap(),
+            limit_kph: None,
+        }],
+        countries: vec!["BR".to_owned()],
+        ..dw_route::RoadPoints::default()
+    };
+    let mut alerts = crate::alerts::RoadAlerts::on_route(&route, &points);
+
+    let speed = Kph::from_meters_per_second(SPEED_MPS);
+    assert_eq!(alerts.advance(Meters::new(900.0), speed), [None, None]);
+}
+
+#[test]
+fn a_point_new_to_the_list_before_the_one_told_of_is_still_told_and_that_one_is_not_again() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(hazards(&[], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 1_060.0, 1_000);
+    assert_eq!(hazards_told(&drive), 1);
+
+    drive.send(Input::SetRoadPoints(hazards(&[], &[1_100.0, 1_200.0])), now);
+    drive.along(&path, 1_070.0, 1_500.0, now + 1_000);
+
+    assert_eq!(hazards_told(&drive), 2);
+}
+
+#[test]
+fn a_hazard_ahead_is_told_when_its_switch_is_turned_on_before_it() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(
+        Input::SetHazardAlerts(crate::HazardKind::LevelCrossing, false),
+        0,
+    );
+    drive.send(Input::SetRoadPoints(hazards(&[], &[1_200.0])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let now = drive.along(&path, 0.0, 1_100.0, 1_000);
+    assert_eq!(hazards_told(&drive), 0);
+
+    drive.send(
+        Input::SetHazardAlerts(crate::HazardKind::LevelCrossing, true),
+        now,
+    );
+    drive.along(&path, 1_110.0, 1_150.0, now + 1_000);
+
+    assert_eq!(hazards_told(&drive), 1);
+    assert_eq!(drive.spoken, ["Level crossing ahead"]);
 }
 
 /// Cobbles from 600 m to 900 m and dirt from 1.2 km to 1.6 km.

@@ -240,6 +240,10 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         return Err(RouteError::TooComplex { limit: MAX_EDGES });
     }
     let admins = list("admins").map_or(&[][..], Vec::as_slice);
+    // A service that tells no surface at all was not heard on them: no rough stretch found
+    // there is not a road known to be smooth, and the route is asked about again.
+    let told_surface = |edge: &Value| edge.get("surface").is_some_and(Value::is_string);
+    let surfaces_known = edges.is_empty() || edges.iter().any(told_surface);
     let edges: Vec<Edge> = edges
         .iter()
         .map(|edge| Edge {
@@ -267,7 +271,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
     Ok(RoadLimits {
         stretches: stretches_of(limits, end),
         rough: rough_stretches(surfaces, end),
-        surfaces_known: true,
+        surfaces_known,
         length: line.length(),
     })
 }
@@ -652,6 +656,14 @@ mod tests {
         });
 
         assert_eq!(rough(&limits), [(0.0, 250.0, SurfaceKind::Unpaved)]);
+    }
+
+    #[test]
+    fn an_answer_that_tells_no_surface_at_all_leaves_them_unknown() {
+        let line = east(0.01);
+
+        assert!(!read(&line, &[SIGNED], |_| Some(0)).surfaces_known());
+        assert!(read(&line, &[SIGNED, SMOOTH], |_| Some(0)).surfaces_known());
     }
 
     #[test]

@@ -169,6 +169,10 @@ struct Queue {
     next: usize,
     /// Whether the driver was told of that one.
     told: bool,
+    /// This far past a point it is behind the driver.
+    retire_m: f64,
+    /// Where the point is that the driver was told of in the list this one took the place of.
+    carried: Option<f64>,
 }
 
 impl Queue {
@@ -179,6 +183,7 @@ impl Queue {
         found: impl Iterator<Item = (LatLng, Option<u16>)>,
         beside_m: f64,
         same_place_m: f64,
+        retire_m: f64,
     ) -> Self {
         // The index of the route answers for the segments near a point, where a search of
         // the whole line for each of thousands of points is felt on a long route.
@@ -186,6 +191,8 @@ impl Queue {
         let mut spots: Vec<Spot> = Vec::new();
         for (position, limit_kph) in found {
             route.near(position, Meters::new(beside_m), &mut nearby);
+            // With nothing that close the nearest place comes back, however far.
+            nearby.hits.retain(|hit| hit.lateral.get() <= beside_m);
             // One spot for each pass of the route by the point: the closest of each.
             let mut pass: Option<(f64, f64)> = None;
             let mut closest = f64::INFINITY;
@@ -222,6 +229,8 @@ impl Queue {
             spots,
             next: 0,
             told: false,
+            retire_m,
+            carried: None,
         }
     }
 
@@ -230,12 +239,18 @@ impl Queue {
         while self
             .spots
             .get(self.next)
-            .is_some_and(|spot| spot.along + PASSED_M < along)
+            .is_some_and(|spot| spot.along + self.retire_m < along)
         {
             self.next += 1;
             self.told = false;
         }
         let spot = *self.spots.get(self.next)?;
+        if self
+            .carried
+            .is_some_and(|told| (spot.along - told).abs() <= SAME_SPOT_M)
+        {
+            self.told = true;
+        }
         // One just crossed, as when a trip starts past it, is not ahead.
         let behind = spot.along + BEHIND_M < along;
         if self.told || behind || spot.along - along > warn_distance {
@@ -250,16 +265,10 @@ impl Queue {
     }
 
     /// Takes over what the driver was told from the list this one replaces, so the same
-    /// points handed over again during a trip are not told twice.
+    /// points handed over again during a trip are not told twice. A point new to this list
+    /// and before that one is still told.
     fn carry_on(&mut self, before: &Self) {
-        let Some(told) = before.told_of() else {
-            return;
-        };
-        let same = |spot: &Spot| (spot.along - told.along).abs() <= SAME_SPOT_M;
-        if let Some(at) = self.spots.iter().position(same) {
-            self.next = at;
-            self.told = true;
-        }
+        self.carried = before.told_of().map(|told| told.along).or(before.carried);
     }
 }
 
@@ -283,19 +292,25 @@ impl RoadAlerts {
         } else {
             let found = points.cameras.iter();
             let found = found.map(|c: &Camera| (c.position, c.limit_kph));
-            Queue::on_route(route, found, BESIDE_ROUTE_M, SAME_PLACE_M)
+            Queue::on_route(route, found, BESIDE_ROUTE_M, SAME_PLACE_M, PASSED_M)
         };
         // Where only a stretch of speed checks may be named, a red light camera is a place.
-        let places = |positions: &[LatLng], beside_m, same_place_m| {
+        let places = |positions: &[LatLng], beside_m, same_place_m, retire_m| {
             let found = positions.iter().map(|&position| (position, None));
-            Queue::on_route(route, found, beside_m, same_place_m)
+            Queue::on_route(route, found, beside_m, same_place_m, retire_m)
         };
         Self {
             speed,
-            red_light: places(shown_red_lights(points), BESIDE_ROUTE_M, SAME_PLACE_M),
-            bumps: places(&points.bumps, HAZARD_REACH_M, SAME_BUMP_M),
+            red_light: places(
+                shown_red_lights(points),
+                BESIDE_ROUTE_M,
+                SAME_PLACE_M,
+                PASSED_M,
+            ),
+            // The next bump of a street may be a few meters on: one is behind as soon as it is.
+            bumps: places(&points.bumps, HAZARD_REACH_M, SAME_BUMP_M, BEHIND_M),
             // The tracks of one crossing are one place to the driver.
-            crossings: places(&points.crossings, HAZARD_REACH_M, SAME_PLACE_M),
+            crossings: places(&points.crossings, HAZARD_REACH_M, SAME_PLACE_M, PASSED_M),
             last_bump: None,
             rule,
         }
@@ -348,19 +363,25 @@ impl RoadAlerts {
     }
 
     /// Moves on to where the driver is now. Answers with the bumps and crossings to tell them
-    /// of, once for each: at most one of each kind, the crossing first.
+    /// of, once for each: at most one of each kind, the crossing first. A kind not `wanted`
+    /// is left as it is, so one ahead is told when its switch is turned on.
     pub(crate) fn advance_hazards(
         &mut self,
         along: Meters,
         speed: Kph,
+        wanted: impl Fn(HazardKind) -> bool,
     ) -> [Option<HazardAlert>; 2] {
         let along = along.get();
         let kind = HazardKind::LevelCrossing;
-        let crossing = self.crossings.advance(along, kind.warn_distance(speed));
-        let crossing = crossing.map(|_| HazardAlert { kind, spoken: true });
+        let warn = kind.warn_distance(speed);
+        let crossing = wanted(kind).then(|| self.crossings.advance(along, warn));
+        let crossing = crossing
+            .flatten()
+            .map(|_| HazardAlert { kind, spoken: true });
         let kind = HazardKind::SpeedBump;
-        let bump = self.bumps.advance(along, kind.warn_distance(speed));
-        let bump = bump.map(|spot| {
+        let warn = kind.warn_distance(speed);
+        let bump = wanted(kind).then(|| self.bumps.advance(along, warn));
+        let bump = bump.flatten().map(|spot| {
             let before = self.last_bump.replace(spot.along);
             let spoken = before.is_none_or(|before| spot.along - before > BUMP_RUN_M);
             HazardAlert { kind, spoken }

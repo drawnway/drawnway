@@ -867,9 +867,11 @@ fn watch_surface(model: &mut Model, now: Timestamp, output: &mut Output) {
     let Some(cursor) = cursor_on_route(model) else {
         return;
     };
+    // With the switch off nothing is marked as told, so a stretch ahead is told when it goes on.
     let kind = model
         .road_limits
         .as_deref()
+        .filter(|_| model.settings.rough_alerts)
         .and_then(|limits| model.rough.advance(limits, cursor.along, cursor.speed));
     if let Some(kind) = kind {
         tell_hazard(model, kind, true, now, output);
@@ -882,17 +884,17 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
     let Some(cursor) = cursor_on_route(model) else {
         return;
     };
+    let settings = model.settings;
     let (cameras, hazards) = model
         .alerts
         .as_mut()
         .map(|alerts| {
             (
                 alerts.advance(cursor.along, cursor.speed),
-                alerts.advance_hazards(cursor.along, cursor.speed),
+                alerts.advance_hazards(cursor.along, cursor.speed, |kind| settings.warns(kind)),
             )
         })
         .unzip();
-    let settings = model.settings;
     for camera in cameras.into_iter().flatten().flatten() {
         if !settings.wants(camera.kind) {
             continue;
@@ -908,7 +910,7 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
     for hazard in hazards.into_iter().flatten().flatten() {
         let said = tell_hazard(model, hazard.kind, hazard.spoken, now, output);
-        // A sentence that lost its turn to an instruction leaves the run unspoken of.
+        // A sentence not said now may never be: the next bump of the run is spoken of too.
         let unsaid = hazard.kind == HazardKind::SpeedBump && hazard.spoken && !said;
         if unsaid && let Some(alerts) = model.alerts.as_mut() {
             alerts.bump_unsaid();
@@ -1081,7 +1083,7 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
 /// Queues a prompt in the language chosen. One that cannot be built is skipped and counted:
 /// silence is better than a wrong sentence, and the count says a prompt file is broken.
 ///
-/// False when the sentence will not be heard: something as urgent is already waiting.
+/// True when the sentence is said now. One left waiting may never be heard.
 fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) -> bool {
     // A prompt that cannot be built is skipped and counted: silence is better than a wrong
     // sentence, and the count says a prompt file is broken.

@@ -117,7 +117,7 @@ mod tests {
             .count();
         let matched = vec![r#"{"type":"matched","edge_index":0}"#; points];
         format!(
-            r#"{{"edges":[{{"speed_limit":50,"use":"road"}}],"matched_points":[{}]}}"#,
+            r#"{{"edges":[{{"speed_limit":50,"surface":"paved_smooth","use":"road"}}],"matched_points":[{}]}}"#,
             matched.join(",")
         )
         .into_bytes()

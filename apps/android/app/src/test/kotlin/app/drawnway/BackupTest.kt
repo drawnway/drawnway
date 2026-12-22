@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.Point
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -59,6 +60,15 @@ class BackupTest {
         val routes = items.drop(1).map { it as BackupItem.Route }
         assertEquals(listOf("Coast road", null), routes.map { it.name })
         assertArrayEquals("second".toByteArray(), routes[1].bytes)
+    }
+
+    @Test
+    fun aBackupGivesBackTheSavedPlaces() {
+        val well = PlacePin(Point(-17.7134, 178.065), "Well", "a1")
+        val read = items(backup { places(listOf(well, PlacePin(Point(1.0, 2.0)))) }).filterIsInstance<BackupItem.Places>()
+        assertEquals(listOf(well), read.single().places)
+        // Places that are not places are no item at all, so they do not count as restored.
+        assertEquals(0, items(zip("places.tsv" to "not a place".toByteArray())).size)
     }
 
     @Test

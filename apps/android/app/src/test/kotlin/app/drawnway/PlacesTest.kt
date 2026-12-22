@@ -1,0 +1,169 @@
+package app.drawnway
+
+import app.drawnway.core.MapArea
+import app.drawnway.core.Point
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlacesTest {
+    private val lookout = PlacePin(Point(-17.7134, 178.065), "Lookout", "a1")
+    private val unnamed = PlacePin(Point(48.85837, 2.29448), null, "b2")
+
+    @Test
+    fun savedPlacesAreReadBackAsTheyWereWritten() {
+        assertEquals(listOf(lookout, unnamed), decodePlaces(encodePlaces(listOf(lookout, unnamed))))
+        assertEquals(emptyList<PlacePin>(), decodePlaces(""))
+    }
+
+    @Test
+    fun aPlaceThatIsOnlyLookedAtIsNotWrittenAmongTheSavedOnes() {
+        assertEquals(listOf(lookout), decodePlaces(encodePlaces(listOf(PlacePin(Point(1.0, 2.0)), lookout))))
+    }
+
+    @Test
+    fun aNameCannotBreakTheLineItIsStoredOn() {
+        val odd = lookout.copy(name = listOf("two", "lines").joinToString(System.lineSeparator()) + Char(9) + "tab")
+        val read = decodePlaces(encodePlaces(listOf(odd, unnamed)))
+        assertEquals(2, read.size)
+        assertEquals(unnamed, read.last())
+        assertTrue(
+            read
+                .first()
+                .name
+                .orEmpty()
+                .startsWith("two"),
+        )
+    }
+
+    @Test
+    fun aLineThatIsNotAPlaceIsLeftOut() {
+        val text = listOf("a1", "north", "2.0", "name").joinToString(Char(9).toString())
+        assertEquals(emptyList<PlacePin>(), decodePlaces(text))
+        assertEquals(emptyList<PlacePin>(), decodePlaces("only one field"))
+    }
+
+    @Test
+    fun aPlaceFromAFileThatIsNotOnEarthOrHasNoEndIsLeftOut() {
+        val tab = Char(9).toString()
+        assertEquals(emptyList<PlacePin>(), decodePlaces(listOf("a1", "91.0", "2.0", "name").joinToString(tab)))
+        assertEquals(emptyList<PlacePin>(), decodePlaces(listOf("a1", "1.0", "-180.5", "name").joinToString(tab)))
+        assertEquals(emptyList<PlacePin>(), decodePlaces(listOf("x".repeat(65), "1.0", "2.0", "name").joinToString(tab)))
+        val long = decodePlaces(listOf("a1", "1.0", "2.0", "n".repeat(500)).joinToString(tab)).single()
+        assertEquals(80, long.name?.length)
+    }
+
+    @Test
+    fun aRestoredPlaceIsAddedOnceAndTheSavedOnesStayAsTheyAre() {
+        val renamed = lookout.copy(name = "Renamed since")
+        val twin = unnamed.copy(id = "other-device")
+        val fresh = PlacePin(Point(1.0, 2.0), "Well", "c3")
+        val merged = mergePlaces(listOf(renamed, unnamed), listOf(lookout, twin, fresh, fresh, PlacePin(Point(3.0, 4.0))))
+        assertEquals(listOf(renamed, unnamed, fresh), merged)
+    }
+
+    @Test
+    fun aPlaceIsWrittenTheSameInEveryLanguageOfTheDevice() {
+        val point = Point(-17.7134, 178.065)
+        assertEquals("-17.71340, 178.06500", placeText(point))
+        assertEquals("geo:-17.713400,178.065000", geoAddress(point))
+        assertEquals("https://www.openstreetmap.org/?mlat=-17.71340&mlon=178.06500#map=16/-17.71340/178.06500", placeLink(point))
+    }
+
+    @Test
+    fun aSharedPlaceCarriesItsNameWhereItIsAndALink() {
+        val lines = placeShareText(lookout).lines()
+        assertEquals(listOf("Lookout", "-17.71340, 178.06500"), lines.take(2))
+        assertTrue(lines.last().startsWith("https://"))
+        assertEquals(2, placeShareText(unnamed).lines().size)
+    }
+
+    @Test
+    fun aTextIsNeverHandedOnWithHalfACharacter() {
+        val face = String(Character.toChars(FACE))
+        assertEquals("ab", wholeText("ab" + face, 3))
+        assertEquals("ab" + face, wholeText("ab" + face, 4))
+        // Half of one on its own, as a careless sender can write it.
+        assertEquals("ab", wholeText("a" + face.first() + "b" + face.last(), 10))
+        assertEquals("", wholeText(face.take(1), 10))
+    }
+
+    @Test
+    fun whatAnIntentBringsIsReadWholeOrNotAtAll() {
+        assertEquals("geo:1,2", handedText("geo:1,2", "other"))
+        assertEquals("1, 2", handedText(null, StringBuilder("1, 2")))
+        assertEquals(null, handedText(null, "   "))
+        assertEquals(null, handedText(null, null))
+        // A text too long is kept as one that reads as no place, never as its beginning.
+        assertEquals(UNREADABLE, handedText(null, "1".repeat(MAX_PLACE_TEXT * 2)))
+        assertEquals(MAX_PLACE_TEXT, handedText(null, "1".repeat(MAX_PLACE_TEXT))?.length)
+    }
+
+    @Test
+    fun aNewPlaceIsRefusedWhenThereIsNoRoomAndARenameIsNot() {
+        val full = List(MAX_PLACES) { PlacePin(Point(1.0, it / 1000.0), null, "id$it") }
+        assertEquals(null, withSaved(full, PlacePin(Point(2.0, 2.0), "New", "new")))
+        val renamed = full.last().copy(name = "Renamed")
+        val all = withSaved(full, renamed)
+        assertEquals(MAX_PLACES, all?.size)
+        assertEquals(renamed, all?.first())
+        assertEquals(listOf(lookout, unnamed), withSaved(listOf(unnamed), lookout))
+    }
+
+    @Test
+    fun aRestoreThatDoesNotFitKeepsWhatWasSavedBefore() {
+        val saved = List(MAX_PLACES - 1) { PlacePin(Point(1.0, it / 1000.0), null, "id$it") }
+        val merged = mergePlaces(saved, listOf(lookout, unnamed))
+        // One more than fits: the caller sees it, and cuts from the end, where the new ones are.
+        assertEquals(MAX_PLACES + 1, merged.size)
+        assertEquals(saved + lookout, merged.take(MAX_PLACES))
+    }
+
+    @Test
+    fun aRestoreSaysWhetherAllSomeOrNoneOfThePlacesFit() {
+        assertEquals(Kept.All, keptOf(before = 10, merged = 12))
+        assertEquals(Kept.All, keptOf(before = MAX_PLACES, merged = MAX_PLACES))
+        // Two new ones and room for one: a part was put back, and it is said as a part.
+        assertEquals(Kept.Some, keptOf(before = MAX_PLACES - 1, merged = MAX_PLACES + 1))
+        assertEquals(Kept.None, keptOf(before = MAX_PLACES, merged = MAX_PLACES + 2))
+
+        assertEquals(Note.BackupRestored, restoreNote(listOf(Kept.All, Kept.All)))
+        assertEquals(Note.BackupRestoredPartly, restoreNote(listOf(Kept.Some)))
+        assertEquals(Note.BackupRestoredPartly, restoreNote(listOf(Kept.All, Kept.None)))
+        assertEquals(null, restoreNote(listOf(Kept.None, Kept.None)))
+        assertEquals(null, restoreNote(emptyList()))
+    }
+
+    @Test
+    fun aTextTooLongIsRefusedWholeAndNeverReadUpToACut() {
+        // The end of this text is past the limit. Cut, it would read as the place at its start.
+        val long = "1,2" + " ".repeat(MAX_PLACE_TEXT) + "3,4"
+        assertTrue(tooLongForAPlace(long))
+        assertEquals(UNREADABLE, handedText(viewed = null, shared = long))
+        // Spaces around a text are not part of it.
+        val padded = " ".repeat(MAX_PLACE_TEXT) + "1,2" + " ".repeat(MAX_PLACE_TEXT)
+        assertTrue(!tooLongForAPlace(padded))
+        assertEquals("1,2", handedText(viewed = null, shared = padded))
+    }
+
+    @Test
+    fun aNameWithALineEndOfAnyKindComesBackWhole() {
+        val odd = PlacePin(Point(1.0, 2.0), "A\rB\nC\tD", "id1")
+        assertEquals(listOf(odd.copy(name = "A B C D")), decodePlaces(encodePlaces(listOf(odd))))
+    }
+
+    @Test
+    fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
+        val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
+        assertEquals(Point(47.25, 8.375), town.middleWhenClose())
+        assertEquals(null, MapArea(south = 40.0, west = 0.0, north = 50.0, east = 10.0).middleWhenClose())
+        // An area written across the 180th meridian has no middle to trust.
+        assertEquals(null, MapArea(south = 0.0, west = 179.9, north = 0.5, east = -179.9).middleWhenClose())
+        assertTrue(town.holds(Point(47.2, 8.5)))
+        assertTrue(!town.holds(Point(47.2, 9.0)))
+    }
+
+    private companion object {
+        const val FACE = 0x1F600
+    }
+}

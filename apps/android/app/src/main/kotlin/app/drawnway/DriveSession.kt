@@ -130,6 +130,7 @@ internal class DriveSession(
 
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
+    val places = Places(application, _state, near = { maps.visible?.middleWhenClose() })
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -141,7 +142,10 @@ internal class DriveSession(
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
 
-    val backups = Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore)
+    val backups =
+        Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore) {
+            places.restore(it)
+        }
     private val speaker =
         Speaker(
             application,
@@ -167,6 +171,7 @@ internal class DriveSession(
 
     init {
         maps.load()
+        places.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -203,7 +208,8 @@ internal class DriveSession(
         if (before.loading() == null) return false
         scope.launch(dispatchers.io) {
             val load = loader.load(source)
-            _state.update { it.afterRouteLoad(load) }
+            // A route that opens takes the screen from a place that was being looked at.
+            _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
         }
         return true
     }
@@ -374,13 +380,7 @@ internal class DriveSession(
      * which is also what happens when the device language changes while the app is open.
      */
     fun syncLanguage() {
-        val tag =
-            _state.value.preferences.language
-                ?.tag
-                ?: Resources
-                    .getSystem()
-                    .configuration.locales[0]
-                    .toLanguageTag()
+        val tag = _state.value.languageTag()
         // The region can change with the language, and the units follow it unless one was chosen.
         if (_state.value.preferences.units == null) {
             val units = _state.value.preferences.coreUnits()
@@ -522,6 +522,14 @@ private fun Preferences.coreTalk(): Talk =
         talk == TalkLevel.Less -> Talk.LESS
         else -> Talk.ALERTS_ONLY
     }
+
+/** The language the screen shows: the one chosen in the app, or the one of the device. */
+internal fun UiState.languageTag(): String =
+    preferences.language?.tag
+        ?: Resources
+            .getSystem()
+            .configuration.locales[0]
+            .toLanguageTag()
 
 /** The core picks the closest language it speaks; English when there is none. */
 internal fun coreLanguage(tag: String): Language =

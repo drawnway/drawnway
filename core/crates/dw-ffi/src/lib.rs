@@ -11,7 +11,10 @@ use dw_app::{
     DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event, Input, Model, Settings,
     step,
 };
-use dw_geo::{Area, Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp, corridor_areas};
+use dw_geo::{
+    Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
+    parse_place,
+};
 use dw_nav::RouteKind;
 use dw_route::{DrawnFile, Route, RouteError, SegmentTable, file_extension, infer_maneuvers};
 use dw_voice::Units as CoreUnits;
@@ -427,6 +430,65 @@ pub fn is_night(lat: f64, lng: f64, unix_ms: i64) -> bool {
     LatLng::new(lat, lng).is_ok_and(|place| dw_geo::is_night(place, unix_ms))
 }
 
+/// Why a text is not a place, so the screen can say what to change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+pub enum PlaceReadError {
+    #[error("no text to read")]
+    Empty,
+    /// Too long, or not coordinates at all: an address, a name, numbers that do not pair up.
+    #[error("the text is not coordinates")]
+    NotCoordinates,
+    /// It reads as two different places, and the app does not guess which.
+    #[error("the text can be read as more than one place")]
+    Ambiguous,
+    #[error("the coordinates are not on Earth")]
+    OutOfRange,
+    /// A short plus code, with no position known to tell which of its places is meant.
+    #[error("a short plus code needs a known place nearby")]
+    NeedsPlaceNearby,
+}
+
+impl From<PlaceError> for PlaceReadError {
+    fn from(error: PlaceError) -> Self {
+        match error {
+            PlaceError::Empty => Self::Empty,
+            PlaceError::TooLong | PlaceError::NotCoordinates => Self::NotCoordinates,
+            PlaceError::Ambiguous => Self::Ambiguous,
+            PlaceError::OutOfRange => Self::OutOfRange,
+            PlaceError::NeedsPlaceNearby => Self::NeedsPlaceNearby,
+        }
+    }
+}
+
+/// The place a typed or pasted text names: coordinates in decimal degrees, with minutes and
+/// seconds, as a `geo:` address or as a plus code. Read on the device, with no network. `near`
+/// is where the driver is, for a short plus code. `language` is the one the text was written
+/// in, when that is known: the language of the app for what the driver typed, and none for a
+/// text that came from somebody else.
+///
+/// # Errors
+/// A [`PlaceReadError`] when the text is not one place. Nothing is guessed.
+#[uniffi::export]
+pub fn read_place(
+    text: &str,
+    near: Option<Point>,
+    language: Option<Language>,
+) -> Result<Point, PlaceReadError> {
+    let near = near.and_then(|point| LatLng::new(point.lat, point.lng).ok());
+    // The letter O is west (oeste) in these languages. In others it can be east, so there,
+    // and where the language of the writer is not known, a text with it is refused as having
+    // two readings.
+    let west_o = matches!(
+        language,
+        Some(Language::PortugueseBrazil | Language::Spanish)
+    );
+    let place = parse_place(text, near, west_o)?;
+    Ok(Point {
+        lat: place.lat(),
+        lng: place.lng(),
+    })
+}
+
 /// The surroundings of a route, cut into the downloads that keep its map.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RouteAreas {
@@ -770,6 +832,40 @@ mod tests {
         }
         format!("<gpx><trk><name>Test drive</name><trkseg>{points}</trkseg></trk></gpx>")
             .into_bytes()
+    }
+
+    #[test]
+    fn a_typed_place_is_read_or_refused_with_its_reason() {
+        let found = read_place("17°42.804'S 178°3.9'E", None, Some(Language::English)).unwrap();
+        assert!((found.lat + 17.7134).abs() < 1e-6 && (found.lng - 178.065).abs() < 1e-6);
+        assert_eq!(
+            read_place("Main Street 12", None, Some(Language::English)),
+            Err(PlaceReadError::NotCoordinates)
+        );
+        assert_eq!(
+            read_place("1,2,3,4", None, Some(Language::English)),
+            Err(PlaceReadError::Ambiguous)
+        );
+        assert_eq!(
+            read_place("9G8F+6X", None, Some(Language::English)),
+            Err(PlaceReadError::NeedsPlaceNearby)
+        );
+        let near = Point {
+            lat: 47.4,
+            lng: 8.6,
+        };
+        assert!(read_place("9G8F+6X", Some(near), Some(Language::English)).is_ok());
+        assert_eq!(
+            read_place("8.05 S 34.9 O", None, Some(Language::English)),
+            Err(PlaceReadError::Ambiguous)
+        );
+        // A text from somebody else says nothing of the language it was written in.
+        assert!(matches!(
+            read_place("8.05 S 34.9 O", None, None),
+            Err(PlaceReadError::Ambiguous)
+        ));
+        let west = read_place("8.05 S 34.9 O", None, Some(Language::PortugueseBrazil)).unwrap();
+        assert!((west.lng + 34.9).abs() < 1e-6);
     }
 
     #[test]

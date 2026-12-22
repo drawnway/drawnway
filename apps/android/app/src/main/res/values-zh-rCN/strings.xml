@@ -133,7 +133,7 @@
     <string name="backup_saved">备份已保存。</string>
     <string name="backup_restored">备份已恢复。</string>
     <string name="backup_saved_partly">备份只保存了最新的路线。路线太多，一个文件放不下。</string>
-    <string name="backup_restored_partly">备份已恢复。其中有些路线无法读取，已跳过。</string>
+    <string name="backup_restored_partly">备份已恢复。其中有些内容无法读取或放不下，已跳过。</string>
     <string name="error_backup">无法保存或读取备份。请换一个文件再试。</string>
     <string name="resume_trip">继续行程？</string>
     <string name="resume_continue">继续</string>
@@ -214,4 +214,21 @@
     <string name="privacy_map">地图来自 OpenFreeMap 服务器。和任何网站一样，它能看到您的网络地址和您查看的区域。下载路线沿途的地图时，它能看到该路线沿途的区域。已下载的地图无需任何请求。</string>
     <string name="privacy_voice">提示由此设备的语音引擎播报。</string>
     <string name="privacy_files">路线、行程和设置都保存在此设备上。备份只会保存到您选择的文件。</string>
+    <string name="place">地点</string>
+    <string name="place_find">按坐标查找地点</string>
+    <string name="place_hint">坐标、Plus Code 或地图链接</string>
+    <string name="place_example">例如：-17.7134, 178.065</string>
+    <string name="place_show">在地图上显示</string>
+    <string name="place_error_not">这不是坐标。请先输入纬度，再输入经度。</string>
+    <string name="place_error_ambiguous">这可以读成两个地点。小数请用点，两个数字之间用逗号。</string>
+    <string name="place_error_range">这些坐标不在地球上。纬度最大为 90，经度最大为 180。</string>
+    <string name="place_error_short_code">这是短 Plus Code。请使用加号前有八个字符的完整代码。</string>
+    <string name="place_open_elsewhere">在其他应用中打开</string>
+    <string name="place_copy">复制</string>
+    <string name="place_forget">从已保存的地点中移除</string>
+    <string name="place_name">地点名称</string>
+    <string name="saved_places">已保存的地点</string>
+    <string name="error_place_unread">无法读取收到的地点。</string>
+    <string name="error_places_full">已保存的地点已满。请先移除一个。</string>
+    <string name="place_waits">关闭这条路线后会打开收到的地点。</string>
 </resources>

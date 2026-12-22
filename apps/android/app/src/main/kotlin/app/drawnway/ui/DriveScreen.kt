@@ -72,6 +72,7 @@ fun DriveScreen(
     onOpenRoute: () -> Unit,
     library: LibraryActions,
     menu: MenuActions,
+    places: PlaceActions,
     onStart: () -> Unit,
     onDemo: () -> Unit,
     trip: TripActions,
@@ -98,7 +99,7 @@ fun DriveScreen(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
-                panel = PanelActions(onOpenRoute, library, menu, onStart, onDemo, trip),
+                panel = PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, trip),
             )
         }
     }
@@ -109,6 +110,7 @@ private class PanelActions(
     val openRoute: () -> Unit,
     val library: LibraryActions,
     val menu: MenuActions,
+    val places: PlaceActions,
     val start: () -> Unit,
     /** Starts with the route driving itself. */
     val demo: () -> Unit,
@@ -133,7 +135,8 @@ private fun Content(
                 styleUrl = styleUrl,
                 line = state.route?.line.orEmpty(),
                 along = state.route?.along.orEmpty(),
-                places = state.route?.places.orEmpty(),
+                places = state.route?.places ?: listOfNotNull(state.place?.point),
+                place = PlaceTarget(state.place?.point, panel.places.pin.takeIf { state.phase == Phase.Idle }),
                 drive = drive,
                 onArea = panel.menu.mapMoved,
                 shape = state.preferences.shape,
@@ -297,6 +300,10 @@ private fun ColumnScope.IdlePanel(
     state: UiState,
     actions: PanelActions,
 ) {
+    state.place?.let { place ->
+        PlacePanel(place, actions.places)
+        return
+    }
     state.resumableRoute()?.let { trip ->
         ResumeOffer(trip.name ?: stringResource(R.string.unnamed_route), actions.library.resume, actions.library.forgetTrip)
     }
@@ -312,6 +319,7 @@ private fun ColumnScope.IdlePanel(
         )
     }
     PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
+    PlaceEntry(state.places, actions.places)
 }
 
 /** The one line under the buttons: what went wrong, or that the voice is missing. */
@@ -336,6 +344,8 @@ private fun statusText(state: UiState): String? {
             Problem.MapTooLarge -> R.string.error_map_too_large
             Problem.MapDownload -> R.string.error_map_download
             Problem.MapWait -> R.string.error_map_wait
+            Problem.PlaceUnread -> R.string.error_place_unread
+            Problem.PlacesFull -> R.string.error_places_full
             Problem.Other -> R.string.error_generic
             null -> quietText(state)
         }

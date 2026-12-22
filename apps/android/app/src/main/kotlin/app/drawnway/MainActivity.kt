@@ -75,8 +75,12 @@ class MainActivity : ComponentActivity() {
     /** A route file another app handed over, waiting for the session to open it. */
     private var handedOver by mutableStateOf<Uri?>(null)
 
+    /** A place another app handed over, as text, waiting to be shown. */
+    private var handedPlace by mutableStateOf<String?>(null)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        placeTextOf(intent)?.let { handedPlace = it }
         // Coming back from the launcher brings no file, and must not drop one that waits.
         routeFileOf(intent)?.let { handedOver = it }
     }
@@ -84,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_HANDED_OVER, handedOver?.toString())
+        outState.putString(KEY_HANDED_PLACE, handedPlace)
     }
 
     /** Hands a copy of a saved route to the app the user picks, as it was imported or as GPX. */
@@ -109,7 +114,10 @@ class MainActivity : ComponentActivity() {
 
     private fun shareText(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, getString(R.string.share)))
+        // This app takes shared text too, and it is the one sharing.
+        val chooser =
+            Intent.createChooser(send, getString(R.string.share)).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
+        startActivity(chooser)
     }
 
     /** Opens the screen of the speech engine where a voice is downloaded. */
@@ -180,6 +188,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Only a fresh start reads the intent. A rebuilt screen keeps the file still waiting.
         handedOver = if (savedInstanceState == null) routeFileOf(intent) else savedInstanceState.getString(KEY_HANDED_OVER)?.let(Uri::parse)
+        handedPlace = if (savedInstanceState == null) placeTextOf(intent) else savedInstanceState.getString(KEY_HANDED_PLACE)
         enableEdgeToEdge()
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
@@ -216,6 +225,7 @@ class MainActivity : ComponentActivity() {
                 return@DrawnwayTheme
             }
             HandedOverFile(session, state.phase, state.route != null)
+            HandedOverPlace(handedPlace, state.phase, session.places) { handedPlace = null }
             val picker =
                 rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) session.open(RouteSource.Picked(uri))
@@ -243,6 +253,7 @@ class MainActivity : ComponentActivity() {
                 onOpenRoute = { picker.launch(arrayOf("*/*")) },
                 library = library,
                 menu = menu,
+                places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
                 onStart = startTrip,
                 onDemo = {
                     session.demoNext = true
@@ -388,6 +399,7 @@ private fun Activity.showOverLock(show: Boolean) {
 private const val TAG = "MainActivity"
 private const val BACKUP_NAME = "drawnway-backup.zip"
 private const val KEY_HANDED_OVER = "handed_over"
+private const val KEY_HANDED_PLACE = "handed_place"
 
 /**
  * The file in an intent that opens or shares one with this app, or null. Only content

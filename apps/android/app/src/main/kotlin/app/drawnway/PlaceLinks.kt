@@ -1,0 +1,156 @@
+package app.drawnway
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.util.Log
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.net.toUri
+import app.drawnway.core.MapArea
+import app.drawnway.core.Point
+import app.drawnway.ui.PlaceActions
+
+private const val TAG = "Places"
+private const val GEO = "geo"
+private const val PLAIN_TEXT = "text/plain"
+
+/** A map this many degrees across or less shows one town and what is around it. */
+private const val MAX_NEAR_SPAN_DEG = 1.0
+
+/**
+ * The place in an intent from another app, as the text the core reads: a `geo:` address a map
+ * app opens, or a line of text shared from a chat. Null when the intent brings neither.
+ */
+internal fun placeTextOf(intent: Intent?): String? {
+    // Reopened from the recent apps list, the system sends the old intent again.
+    if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+    return handedText(
+        viewed = intent.dataString.takeIf { intent.action == Intent.ACTION_VIEW && intent.data?.scheme == GEO },
+        // Text with a style on it, as some apps share it, is not a String.
+        shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT).takeIf { intent.action == Intent.ACTION_SEND && intent.type == PLAIN_TEXT },
+    )
+}
+
+/** Of what an intent brought, the text to read as a place: whole characters only, and never a cut one. */
+internal fun handedText(
+    viewed: String?,
+    shared: CharSequence?,
+): String? =
+    (viewed ?: shared)
+        ?.trim()
+        // What is kept of a text too long names no place, so it is refused when it is read.
+        ?.let { if (tooLongForAPlace(it)) UNREADABLE else wholeText(it, MAX_PLACE_TEXT) }
+        ?.ifBlank { null }
+
+/**
+ * Whether a text is longer than is ever read as a place. Such a text is refused whole and
+ * never cut: the beginning of it could read as a place the text never named.
+ */
+internal fun tooLongForAPlace(text: CharSequence): Boolean = text.trim().length > MAX_PLACE_TEXT
+
+/** Stands for a text too long to keep: it reads as no place. */
+internal const val UNREADABLE = "?"
+
+/**
+ * A text from outside as the core can take it: no longer than `max`, and with no half of a
+ * character that is written in two. A text cut in the middle of one cannot be handed to the core.
+ */
+internal fun wholeText(
+    text: CharSequence,
+    max: Int,
+): String =
+    buildString {
+        val cut = text.take(max)
+        var at = 0
+        while (at < cut.length) {
+            val one = cut[at]
+            val pair = one.isHighSurrogate() && at + 1 < cut.length && cut[at + 1].isLowSurrogate()
+            if (pair) {
+                append(one).append(cut[at + 1])
+            } else if (!one.isSurrogate()) {
+                append(one)
+            }
+            at += if (pair) 2 else 1
+        }
+    }
+
+internal fun MapArea.holds(point: Point): Boolean = point.lat in south..north && point.lng in west..east
+
+/**
+ * Where a short plus code is taken to be: the middle of the map on screen, when the map is
+ * close enough for that to say which town is meant. A map of a whole country says nothing.
+ */
+internal fun MapArea.middleWhenClose(): Point? {
+    val close = north - south in 0.0..MAX_NEAR_SPAN_DEG && east - west in 0.0..MAX_NEAR_SPAN_DEG
+    return if (close) Point((south + north) / 2, (west + east) / 2) else null
+}
+
+/** Shows a place another app handed over, once no route is in its way. */
+@Composable
+internal fun HandedOverPlace(
+    text: String?,
+    phase: Phase,
+    places: Places,
+    onTaken: () -> Unit,
+) {
+    LaunchedEffect(text, phase) {
+        when {
+            text == null || phase == Phase.Loading -> {}
+
+            // A route file that came in the same intent may have begun to open a moment ago.
+            // Then the place is kept, and this runs again when that is over.
+            phase == Phase.Idle -> {
+                if (places.free()) {
+                    if (places.show(text, typed = false) != null) places.unread()
+                    onTaken()
+                }
+            }
+
+            // A route is open or being driven. The place waits, and says so.
+            else -> {
+                places.waits()
+            }
+        }
+    }
+}
+
+/** What the screen can do with a place, with the parts only an activity can do. */
+internal fun placeActions(
+    activity: Activity,
+    session: DriveSession,
+    share: (String) -> Unit,
+    areaName: () -> String,
+): PlaceActions {
+    val places = session.places
+    return PlaceActions(
+        show = places::show,
+        pin = places::pin,
+        open = places::open,
+        close = places::close,
+        save = places::save,
+        forget = places::forget,
+        share = { share(placeShareText(it)) },
+        // Under the name of the place when it is on the map kept, and as any other area when not.
+        keepMap = { place ->
+            val shown = session.maps.visible?.holds(place.point) == true
+            session.maps.downloadVisible(if (shown) place.name ?: placeText(place.point) else areaName())
+        },
+        copy = { place ->
+            val clip = ClipData.newPlainText(place.name ?: activity.getString(R.string.place), placeText(place.point))
+            activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+        },
+        openElsewhere = { place ->
+            val view = Intent(Intent.ACTION_VIEW, geoAddress(place.point).toUri())
+            // This app opens such addresses too, and it is the one being left.
+            val chooser = Intent.createChooser(view, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(activity.componentName))
+            try {
+                activity.startActivity(chooser)
+            } catch (_: ActivityNotFoundException) {
+                Log.i(TAG, "No app on this device opens a place")
+            }
+        },
+    )
+}

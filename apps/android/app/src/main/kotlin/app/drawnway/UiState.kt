@@ -40,6 +40,10 @@ enum class Problem {
 
     /** A map download was asked for while one runs, or right after one. */
     MapWait,
+
+    /** What another app handed over as a place is not one the app can read. */
+    PlaceUnread,
+    PlacesFull,
     Other,
     ;
 
@@ -62,6 +66,9 @@ enum class Note {
 
     /** The same, for a route too long to keep whole: its map ends before it does. */
     MapKeptPartly,
+
+    /** A place another app handed over cannot show while a route is open. */
+    PlaceWaits,
 }
 
 /** What the core found wrong with a file, as the problem the panel names. */
@@ -122,6 +129,10 @@ data class UiState(
     /** A trip the app was closed under, offered again. */
     val resumable: TripMarker? = null,
     val note: Note? = null,
+    /** A place with no address, shown on the map while no route is open. */
+    val place: PlacePin? = null,
+    /** The places saved, newest first. */
+    val places: List<PlacePin> = emptyList(),
 )
 
 /** How opening a route file ended. */

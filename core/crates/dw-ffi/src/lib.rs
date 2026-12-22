@@ -298,6 +298,8 @@ pub enum CoreEvent {
     SpeedOk,
     /// The driver has been at the wheel for the time they chose.
     BreakSuggested,
+    /// The vehicle stood long enough to be the break that was suggested.
+    BreakTaken,
 }
 
 /// What a trip came to, for the screen shown when it ends.
@@ -311,6 +313,8 @@ pub struct TripTotals {
     /// Seconds driven over the speed the driver chose to be warned at.
     pub over_limit_s: f64,
     pub arrived: bool,
+    /// Where the vehicle was when the trip arrived. Absent for a trip that was stopped.
+    pub arrived_at: Option<Point>,
 }
 
 /// Work the platform must do.
@@ -661,6 +665,7 @@ impl Core {
             top_kph: summary.top_speed.get(),
             over_limit_s: summary.over_limit.get(),
             arrived: summary.arrived,
+            arrived_at: summary.arrived_at.map(Point::from),
         })
     }
 
@@ -831,6 +836,7 @@ impl From<Event> for CoreEvent {
             Event::SignalBack => Self::SignalBack,
             Event::Speeding => Self::Speeding,
             Event::BreakSuggested => Self::BreakSuggested,
+            Event::BreakTaken => Self::BreakTaken,
             Event::SpeedOk => Self::SpeedOk,
         }
     }

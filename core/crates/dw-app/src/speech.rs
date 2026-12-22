@@ -52,12 +52,15 @@ impl SpeechQueue {
         effects.push(Effect::Cancel(id));
     }
 
-    /// Says the text now, after the current utterance, or never.
-    /// Whether nothing is being said. Speech that can wait asks before it queues.
-    pub(crate) const fn is_idle(&self) -> bool {
-        self.speaking.is_none()
+    /// Whether something is being said at `now_ms`. Speech that can wait asks before it
+    /// queues. An utterance the platform never answered for stops counting after the time
+    /// `say` gives it, so one lost answer cannot hold back what waits for a quiet moment.
+    pub(crate) fn is_busy(&self, now_ms: u64) -> bool {
+        self.speaking
+            .is_some_and(|current| now_ms.saturating_sub(current.started_ms) <= SPEAKING_LIMIT_MS)
     }
 
+    /// Says the text now, after the current utterance, or never.
     pub(crate) fn say(
         &mut self,
         text: String,

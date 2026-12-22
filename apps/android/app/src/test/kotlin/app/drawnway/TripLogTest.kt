@@ -114,4 +114,23 @@ class TripLogTest {
         assertTrue(lines[3], lines[3].endsWith(",no,$q$q"))
         assertEquals(1, tripsCsv(emptyList(), ZoneOffset.UTC).trim().lines().size)
     }
+
+    @Test
+    fun eachExportOfTheHistoryIsAFileOfItsOwnThatIsNeverWrittenOver() {
+        val cache = folder.newFolder("cache")
+        val first = sharedTripsFile(cache)
+        val second = sharedTripsFile(cache)
+        // Two exports, two folders right under the shared copies, which are cleared by age.
+        assertFalse(first == second)
+        assertEquals(File(cache, "shared"), first.parentFile?.parentFile)
+        assertEquals(SHARED_TRIPS_NAME, first.name)
+
+        writeNew(first, "one")
+        writeNew(second, "two")
+        // The app handed the first file still reads what it was sent.
+        assertEquals("one", first.readText())
+        // A file handed out is not written again: whoever holds it would read the new text.
+        assertThrows(IOException::class.java) { writeNew(first, "three") }
+        assertEquals("one", first.readText())
+    }
 }

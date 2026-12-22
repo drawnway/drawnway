@@ -1047,7 +1047,27 @@ fn a_driver_found_on_the_very_place_arrives_at_once() {
     };
     drive.send(Input::Location(fix), 1_000);
     assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
-    assert!(drive.model.summary().is_some());
+    // The trip is gone with its view, and the summary still says where the vehicle was left.
+    let summary = drive.model.summary().unwrap();
+    assert!(summary.arrived);
+    assert_eq!(summary.arrived_at, Some(place()));
+    assert!(drive.model.drive_view().is_none());
+}
+
+#[test]
+fn a_trip_that_was_stopped_arrived_nowhere() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
+    drive.send(Input::StopTrip, now_ms);
+    let summary = drive.model.summary().unwrap();
+    assert!(!summary.arrived);
+    assert_eq!(summary.arrived_at, None);
 }
 
 #[test]
@@ -1226,6 +1246,89 @@ fn a_gap_with_no_position_adds_little_to_the_time_over_the_chosen_speed() {
     drive.send(Input::StopTrip, now_ms + 10 * MINUTE_MS);
     let over = drive.model.summary().unwrap().over_limit.get();
     assert!((20.0..=45.0).contains(&over), "{over}");
+}
+
+/// A trip driven for half a minute over a chosen speed of 20 km/h, and when it got there.
+fn half_a_minute_too_fast() -> (Drive, u64) {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetSpeedTolerance(0), 0);
+    drive.send(Input::SetSpeedLimit(Some(20)), 0);
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now_ms = drive.along(route.line(), 0.0, 300.0, 0);
+    // `along` answers with the time of the position after the last one it sent.
+    (drive, now_ms - 1_000)
+}
+
+#[test]
+fn the_time_since_the_last_position_is_counted_whatever_ends_the_count() {
+    let over = |drive: &Drive| drive.model.summary().unwrap().over_limit.get();
+    // Stopped ten seconds after the last position: those seconds were driven too.
+    let (mut stopped, last_ms) = half_a_minute_too_fast();
+    stopped.send(Input::StopTrip, last_ms + 10_000);
+    let counted = over(&stopped);
+    assert!((39.0..=41.0).contains(&counted), "{counted}");
+
+    // The same when the trip is paused first, which forgets the speed.
+    let (mut paused, last_ms) = half_a_minute_too_fast();
+    paused.send(Input::PauseTrip, last_ms + 10_000);
+    paused.send(Input::StopTrip, last_ms + 60_000);
+    assert!((over(&paused) - counted).abs() < 0.001, "{}", over(&paused));
+
+    // And when the signal is found lost first, which forgets it too.
+    let (mut lost, last_ms) = half_a_minute_too_fast();
+    lost.send(Input::Tick, last_ms + 10_000);
+    assert!(lost.events.contains(&Event::SignalLost));
+    lost.send(Input::StopTrip, last_ms + 10_000);
+    assert!((over(&lost) - counted).abs() < 0.001, "{}", over(&lost));
+}
+
+#[test]
+fn a_break_taken_with_the_trip_left_on_is_reported_once() {
+    let taken = |drive: &Drive| {
+        drive
+            .events
+            .iter()
+            .filter(|&&event| event == Event::BreakTaken)
+            .count()
+    };
+    let (mut drive, road) = long_drive(Some(60));
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_000);
+    // A rest nobody was asked for answers no suggestion: there is nothing to take back.
+    at.stand(&mut drive, &road, 900);
+    at.drive(&mut drive, &road, 3_620);
+    assert!(drive.events.contains(&Event::BreakSuggested));
+    assert_eq!(taken(&drive), 0);
+    // The driver stops for a quarter of an hour without touching the phone, and drives on.
+    at.stand(&mut drive, &road, 900);
+    assert_eq!(taken(&drive), 0);
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(taken(&drive), 1);
+    // A second rest right after it has no suggestion left to answer.
+    at.stand(&mut drive, &road, 900);
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(taken(&drive), 1);
+}
+
+#[test]
+fn speech_the_platform_never_answered_for_does_not_hold_the_break_back() {
+    let (mut drive, road) = long_drive(Some(60));
+    let mut at = Clock::default();
+    at.drive(&mut drive, &road, 3_590);
+    // A sentence starts just before the hour is up and its end is never reported.
+    drive.speech_ms = u64::MAX / 2;
+    drive.send(Input::RepeatPrompt, at.now_ms);
+    at.drive(&mut drive, &road, 15);
+    assert_eq!(breaks(&drive), 0, "{:?}", drive.spoken);
+    // Once it has had the time any sentence gets, the suggestion is made over it.
+    at.drive(&mut drive, &road, 60);
+    assert_eq!(breaks(&drive), 1, "{:?}", drive.spoken);
+    assert!(drive.events.contains(&Event::BreakSuggested));
 }
 
 #[test]

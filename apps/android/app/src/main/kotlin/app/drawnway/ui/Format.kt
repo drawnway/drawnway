@@ -92,6 +92,26 @@ internal fun shownDuration(seconds: Double): ShownDuration {
     return ShownDuration(minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
 }
 
+/**
+ * A length of time that has passed, as the screen shows it: never more than it was, where the
+ * time still to drive is rounded up. Under a minute it is told in [seconds].
+ */
+internal data class ShownElapsed(
+    val hours: Int,
+    val minutes: Int,
+    val seconds: Int,
+)
+
+internal fun shownElapsed(seconds: Double): ShownElapsed {
+    val whole = if (seconds.isFinite()) seconds.coerceAtLeast(0.0).toLong() else 0L
+    val minutes = whole / SECONDS_PER_MINUTE.toLong()
+    return ShownElapsed(
+        hours = (minutes / MINUTES_PER_HOUR).toInt(),
+        minutes = (minutes % MINUTES_PER_HOUR).toInt(),
+        seconds = (whole % SECONDS_PER_MINUTE.toLong()).toInt(),
+    )
+}
+
 /** How much of a route of [lengthM] is behind the driver, from 0 to 1. */
 internal fun tripShare(
     lengthM: Double,

@@ -100,6 +100,8 @@ pub enum Event {
     SignalBack,
     /// The driver has been at the wheel for the time they chose: a break is suggested.
     BreakSuggested,
+    /// The vehicle stood long enough to be the break that was suggested: it is asked no more.
+    BreakTaken,
     /// The driver went over the speed limit in force.
     Speeding,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
@@ -170,6 +172,9 @@ pub struct Model {
     /// When the vehicle was last seen moving, to tell a break from a short stop. It outlives
     /// a trip: a new destination is not a rest.
     moved_at_ms: Option<u64>,
+    /// When a break was suggested, until one is seen: a rest after it is told to the screen,
+    /// which may still be asking for it.
+    break_asked_ms: Option<u64>,
     signal_lost: bool,
     /// The driver asked for silence until they resume. Positions are not followed meanwhile.
     paused: bool,
@@ -206,6 +211,7 @@ impl Model {
             last_position_ms: 0,
             driving_since_ms: 0,
             moved_at_ms: None,
+            break_asked_ms: None,
             paused: false,
             signal_lost: false,
             speeding: false,
@@ -312,7 +318,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let waited = model.heading_to.take().is_some();
             count_over_limit(model, now);
             if let Some(trip) = model.trip.take() {
-                model.summary = Some(TripSummary::of(&trip, false, model.over_limit()));
+                model.summary = Some(TripSummary::of(&trip, None, model.over_limit()));
                 output.events.push(Event::TripStopped);
             } else if waited {
                 // Stopped before any position came: a trip all the same, with nothing driven.
@@ -320,7 +326,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 output.events.push(Event::TripStopped);
             }
         }
-        Input::PauseTrip => pause(model, &mut output),
+        Input::PauseTrip => pause(model, now, &mut output),
         Input::ResumeTrip => resume(model, now, &mut output),
         Input::RepeatPrompt => say_maneuver(model, 0, now, &mut output),
         Input::SayWhatFollows => say_maneuver(model, 1, now, &mut output),
@@ -351,7 +357,9 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let watching = model.active() && !model.paused && !model.signal_lost;
             if watching && silent_ms >= SIGNAL_LIMIT_MS {
                 model.signal_lost = true;
-                // The speed shown is no longer the speed driven.
+                // The speed shown is no longer the speed driven. What was driven over the
+                // chosen speed up to here is counted first, or a stop would find nothing.
+                count_over_limit(model, now);
                 model.speeding = false;
                 if let Some(trip) = model.trip.as_mut() {
                     trip.forget_last_fix();
@@ -386,9 +394,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 }
 
 /// Guidance goes quiet until the driver takes the trip up again.
-fn pause(model: &mut Model, output: &mut Output) {
+fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
     if model.active() && !model.paused {
         model.paused = true;
+        // Counted before it is forgotten: the time since the last position was driven too.
+        count_over_limit(model, now);
         model.speeding = false;
         model.speech.clear(&mut output.effects);
         output.events.push(Event::TripPaused);
@@ -433,6 +443,7 @@ fn begin(
     model.signal_lost = false;
     model.paused = false;
     model.speeding = false;
+    model.break_asked_ms = None;
     model.over_limit_ms = 0;
     model.speed_counted_ms = now.mono_ms;
     model.last_position_ms = now.mono_ms;
@@ -505,7 +516,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         model.summary = model
             .trip
             .take()
-            .map(|trip| TripSummary::of(&trip, true, over));
+            .map(|trip| TripSummary::of(&trip, Some(fix.position), over));
     }
     model.nav_events = nav_events;
     judge_speed(model, now, output);
@@ -534,6 +545,9 @@ fn suggest_break(model: &mut Model, now: Timestamp, output: &mut Output) {
     model.moved_at_ms = Some(now.mono_ms);
     if rested {
         model.driving_since_ms = now.mono_ms;
+        if model.break_asked_ms.take().is_some() {
+            output.events.push(Event::BreakTaken);
+        }
     }
     let Some(minutes) = model.settings.break_after_min else {
         return;
@@ -543,10 +557,11 @@ fn suggest_break(model: &mut Model, now: Timestamp, output: &mut Output) {
         .saturating_add(u64::from(minutes) * MINUTE_MS);
     // With the voice off there is nothing to wait for: the screen says it.
     let prompt = status_prompt(Status::TakeBreak, model.settings.verbosity);
-    if now.mono_ms < due || (prompt.is_some() && !model.speech.is_idle()) {
+    if now.mono_ms < due || (prompt.is_some() && model.speech.is_busy(now.mono_ms)) {
         return;
     }
     model.driving_since_ms = now.mono_ms;
+    model.break_asked_ms = Some(now.mono_ms);
     output.events.push(Event::BreakSuggested);
     if let Some(prompt) = prompt {
         say(model, &prompt, now, output);

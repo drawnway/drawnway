@@ -14,10 +14,10 @@ private const val KEY = "at"
 private const val LEFT_AFTER_M = 300.0
 
 /**
- * Where the vehicle is left by a trip that arrived: at the position of the arrival or, when
- * the arrival came with none, as it does from the core, at the one before it. A demo leaves
- * the vehicle nowhere, so what was kept stays. An arrival with no position at all says the
- * vehicle moved and not where to, so nothing is kept.
+ * Where the vehicle is left by a trip that arrived: at the position the core took for the
+ * arrival, which it keeps in the sum of the trip, or, should that be missing, at the last one
+ * shown. A demo leaves the vehicle nowhere, so what was kept stays. An arrival with no
+ * position at all says the vehicle moved and not where to, so nothing is kept.
  */
 internal fun parkedAfterArrival(
     kept: Point?,
@@ -60,9 +60,9 @@ internal class ParkedCar(
     /** A trip arrived: where it ended is where the vehicle is left. */
     fun arrived(
         demo: Boolean,
-        at: DriveState?,
-        before: DriveState?,
-    ) = keep(parkedAfterArrival(state.value.parked, demo, at?.position, before?.position))
+        at: Point?,
+        before: Point?,
+    ) = keep(parkedAfterArrival(state.value.parked, demo, at, before))
 
     /** A trip was stopped on the way, after [drivenM] and on its way to [goingTo]. */
     fun stopped(

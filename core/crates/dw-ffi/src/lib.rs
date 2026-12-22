@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use dw_app::Sign as CoreSign;
 use dw_app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
-    Input, Model, Settings, step,
+    Input, Model, Settings, shown_cameras, step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
@@ -17,8 +17,8 @@ use dw_geo::{
 };
 use dw_nav::RouteKind;
 use dw_route::{
-    DrawnFile, Route, RouteError, SegmentTable, file_extension, found_places as read_found_places,
-    infer_maneuvers,
+    DrawnFile, RoadPoints, Route, RouteError, SegmentTable, file_extension,
+    found_places as read_found_places, infer_maneuvers, road_points, road_points_query,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -320,6 +320,26 @@ pub struct DriveState {
     /// 0 up to 360 degrees. On a trip straight to a place that is the place, `remaining_m`
     /// away in a straight line. Off a route it is the nearest point of the line.
     pub turn_toward_deg: Option<f64>,
+    /// The speed camera the driver was told of, until it is behind them.
+    pub camera: Option<CameraAhead>,
+}
+
+/// A speed camera coming up on the route.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct CameraAhead {
+    /// How far it is, in meters. Absent where the law lets only a stretch be named.
+    pub distance_m: Option<f64>,
+    /// The speed it enforces, in km/h, when the map says it.
+    pub limit_kph: Option<u16>,
+}
+
+/// What the map draws beside the loaded route.
+#[derive(Debug, Clone, PartialEq, Default, uniffi::Record)]
+pub struct RoadMarks {
+    /// Speed cameras. Empty where the law does not let their place be shown.
+    pub cameras: Vec<Point>,
+    /// Traffic lights.
+    pub signals: Vec<Point>,
 }
 
 /// Something that happened once.
@@ -339,6 +359,8 @@ pub enum CoreEvent {
     /// The driver went over the speed limit in force.
     Speeding,
     SpeedOk,
+    /// A speed camera, or a stretch where speed is checked, is coming up.
+    CameraAhead,
     /// The driver has been at the wheel for the time they chose.
     BreakSuggested,
     /// The vehicle stood long enough to be the break that was suggested.
@@ -396,6 +418,8 @@ const DRAWN_TOLERANCE_M: f64 = 1.0;
 struct State {
     model: Model,
     route: Option<Arc<Route>>,
+    /// What the map knows beside the loaded route. It goes with the route.
+    beside: Option<Arc<RoadPoints>>,
 }
 
 /// Reads a route file into the route to follow and what the screen shows of it.
@@ -615,12 +639,17 @@ impl Core {
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
             speed_limit_kph: None,
             break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
+            camera_alerts: true,
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
         })?;
         Ok(Arc::new(Self {
-            state: Mutex::new(State { model, route: None }),
+            state: Mutex::new(State {
+                model,
+                route: None,
+                beside: None,
+            }),
         }))
     }
 
@@ -636,7 +665,12 @@ impl Core {
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
         let (route, info) = read_route(bytes, reversed)?;
         // The previous route can be large: it is freed after the lock is released.
-        let previous = self.lock().route.replace(Arc::new(route));
+        let previous = {
+            let mut state = self.lock();
+            // What was beside the route before says nothing of this one.
+            state.beside = None;
+            state.route.replace(Arc::new(route))
+        };
         drop(previous);
         Ok(info)
     }
@@ -648,14 +682,68 @@ impl Core {
     pub fn start_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
         let mut state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
-        Ok(advance(
+        let started = advance(
             &mut state,
             Input::StartTrip {
                 route,
                 kind: RouteKind::Drawn,
             },
             now_ms,
-        ))
+        );
+        if let Some(beside) = state.beside.clone() {
+            // Nothing is said or shown from this alone: the answer of the start stands.
+            step(
+                &mut state.model,
+                Input::SetRoadPoints(beside),
+                Timestamp::new(now_ms),
+            );
+        }
+        Ok(started)
+    }
+
+    /// What to ask the map service for the speed cameras and traffic lights beside the
+    /// loaded route. Absent with no route loaded.
+    #[must_use]
+    pub fn road_points_query(&self) -> Option<String> {
+        let state = self.lock();
+        state
+            .route
+            .as_ref()
+            .map(|route| road_points_query(route.line()))
+    }
+
+    /// Takes the answer to [`Self::road_points_query`] for the loaded route: from here on the
+    /// driver is told of its speed cameras, also on a trip under way. Answers with what the
+    /// map draws.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when the answer is not one of the map service.
+    pub fn set_road_points(&self, answer: &[u8], now_ms: u64) -> Result<RoadMarks, CoreError> {
+        let points = Arc::new(road_points(answer)?);
+        let point = |position: LatLng| Point {
+            lat: position.lat(),
+            lng: position.lng(),
+        };
+        let marks = RoadMarks {
+            cameras: shown_cameras(&points)
+                .iter()
+                .map(|camera| point(camera.position))
+                .collect(),
+            signals: points.signals.iter().copied().map(point).collect(),
+        };
+        let mut state = self.lock();
+        state.beside = Some(Arc::clone(&points));
+        step(
+            &mut state.model,
+            Input::SetRoadPoints(points),
+            Timestamp::new(now_ms),
+        );
+        Ok(marks)
+    }
+
+    /// Whether the driver is told of speed cameras.
+    pub fn set_camera_alerts(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetCameraAlerts(on), now_ms)
     }
 
     /// Starts a trip straight to a place no road is known to reach. It begins where the
@@ -841,6 +929,10 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         speeding: view.speeding,
         confident: view.confident,
         turn_toward_deg: view.turn_toward,
+        camera: view.camera.map(|camera| CameraAhead {
+            distance_m: camera.distance.map(Meters::get),
+            limit_kph: camera.limit_kph,
+        }),
     });
     Update {
         events,
@@ -900,6 +992,7 @@ impl From<Event> for CoreEvent {
             Event::BreakSuggested => Self::BreakSuggested,
             Event::BreakTaken => Self::BreakTaken,
             Event::SpeedOk => Self::SpeedOk,
+            Event::CameraAhead => Self::CameraAhead,
         }
     }
 }

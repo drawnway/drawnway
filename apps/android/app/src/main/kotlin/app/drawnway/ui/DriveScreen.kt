@@ -143,6 +143,7 @@ private fun Content(
                     along = state.route?.along.orEmpty(),
                     places = state.pointsOnMap(),
                     place = placeTarget(state, panel.places.pin),
+                    marks = state.roadMarks,
                     drive = drive,
                     onArea = panel.menu.mapMoved,
                     look = state.preferences.look,

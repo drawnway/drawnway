@@ -38,3 +38,5 @@ place-ahead = 地点在前方{ $distance }
 place-right = 地点在您右侧{ $distance }
 place-behind = 地点在您后方{ $distance }
 place-left = 地点在您左侧{ $distance }
+camera-ahead = 前方{ $distance }有测速摄像头
+status-danger-zone = 前方为测速路段

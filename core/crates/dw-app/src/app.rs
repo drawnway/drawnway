@@ -1,13 +1,17 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
-use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip};
-use dw_route::{ManeuverKind, Route};
+use dw_nav::{
+    Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
+};
+use dw_route::{ManeuverKind, RoadPoints, Route};
 use dw_voice::{
-    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
+    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts, camera_prompt,
     maneuver_prompt, place_prompt, status_prompt,
 };
 
+use crate::alerts::CameraAhead;
+use crate::alerts::RoadAlerts;
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::SpeechQueue;
 use crate::track::DrivenTrack;
@@ -82,6 +86,11 @@ pub enum Input {
     SetSpeedTolerance(u8),
     /// The time at the wheel after which a break is suggested, in minutes. None turns it off.
     SetBreakReminder(Option<u16>),
+    /// What the map knows beside the route of the trip under way: its speed cameras. It
+    /// lasts until the trip ends. Without a trip on a route it is dropped.
+    SetRoadPoints(Arc<RoadPoints>),
+    /// Whether the driver is told of speed cameras.
+    SetCameraAlerts(bool),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -113,6 +122,8 @@ pub enum Event {
     BreakTaken,
     /// The driver went over the speed limit in force.
     Speeding,
+    /// A speed camera, or a stretch where speed is checked, is coming up.
+    CameraAhead,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
     /// chose, less a little so the warning does not flicker.
     SpeedOk,
@@ -144,6 +155,8 @@ pub struct Settings {
     /// The time runs across trips, and a stop of ten minutes starts it over. The suggestion
     /// is spoken and reported as an event, so a muted voice still leaves it on the screen.
     pub break_after_min: Option<u16>,
+    /// Whether the driver is told of speed cameras, where the law allows it.
+    pub camera_alerts: bool,
 }
 
 impl Default for Settings {
@@ -155,6 +168,7 @@ impl Default for Settings {
             speed_limit_kph: None,
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
             break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
+            camera_alerts: true,
         }
     }
 }
@@ -172,6 +186,8 @@ pub struct Model {
     engine: NavEngine,
     settings: Settings,
     trip: Option<Trip>,
+    /// The speed cameras along the route of the trip, once the map has told of them.
+    alerts: Option<RoadAlerts>,
     /// The place of a trip straight to it that waits for its first position.
     heading_to: Option<LatLng>,
     /// When the last position of the trip arrived, or when the trip started.
@@ -221,6 +237,7 @@ impl Model {
             }),
             settings,
             trip: None,
+            alerts: None,
             heading_to: None,
             last_position_ms: 0,
             driving_since_ms: 0,
@@ -270,7 +287,16 @@ impl Model {
         let mut view = self.trip.as_ref().and_then(DriveView::of)?;
         view.confident &= !self.signal_lost;
         view.speeding = self.speeding;
+        view.camera = self.camera_ahead();
         Some(view)
+    }
+
+    fn camera_ahead(&self) -> Option<CameraAhead> {
+        let along = self.trip.as_ref()?.cursor()?.along;
+        self.alerts
+            .as_ref()
+            .filter(|_| self.settings.camera_alerts)?
+            .ahead(along)
     }
 
     /// Whether the trip is paused by the driver.
@@ -392,6 +418,14 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let (least, most) = BREAK_AFTER_RANGE_MIN;
             model.settings.break_after_min = minutes.map(|minutes| minutes.clamp(least, most));
         }
+        Input::SetRoadPoints(points) => {
+            model.alerts = model
+                .trip
+                .as_ref()
+                .filter(|trip| trip.kind() != RouteKind::Direct)
+                .map(|trip| RoadAlerts::on_route(trip.route(), &points));
+        }
+        Input::SetCameraAlerts(on) => model.settings.camera_alerts = on,
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
@@ -503,6 +537,7 @@ fn begin(
 ) {
     model.speech.clear(&mut output.effects);
     model.trip = trip;
+    model.alerts = None;
     model.heading_to = heading_to;
     model.summary = None;
     model.driven.clear();
@@ -601,7 +636,35 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     }
     model.nav_events = nav_events;
     judge_speed(model, now, output);
+    warn_of_camera(model, now, output);
     suggest_break(model, now, output);
+}
+
+/// Tells the driver of the next speed camera once, when it is near enough to matter. Off the
+/// route nothing is said: the camera is on a road the driver is not on.
+fn warn_of_camera(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let Some(cursor) = model
+        .trip
+        .as_ref()
+        .filter(|trip| trip.deviation() != Deviation::OffRoute)
+        .and_then(Trip::cursor)
+        .copied()
+    else {
+        return;
+    };
+    let Some(camera) = model
+        .alerts
+        .as_mut()
+        .and_then(|alerts| alerts.advance(cursor.along, cursor.speed))
+        .filter(|_| model.settings.camera_alerts)
+    else {
+        return;
+    };
+    output.events.push(Event::CameraAhead);
+    let settings = model.settings;
+    if let Some(prompt) = camera_prompt(camera.distance, settings.verbosity, settings.units) {
+        say(model, &prompt, now, output);
+    }
 }
 
 /// Suggests a break once the driver has been at the wheel for the time they chose, and again

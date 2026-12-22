@@ -24,6 +24,7 @@ private val FLOWS =
         R.string.privacy_position,
         R.string.privacy_map,
         R.string.privacy_search,
+        R.string.privacy_roadside,
         R.string.privacy_voice,
         R.string.privacy_files,
     )

@@ -53,3 +53,5 @@ place-ahead = o lugar está a { $distance }, à frente
 place-right = o lugar está a { $distance }, à sua direita
 place-behind = o lugar está a { $distance }, atrás de você
 place-left = o lugar está a { $distance }, à sua esquerda
+camera-ahead = radar a { $distance }
+status-danger-zone = zona de fiscalização de velocidade à frente

@@ -42,6 +42,8 @@ private const val KEY_BREAK_AFTER = "break_after_min"
 /** Written in place of the minutes when no break is to be suggested. */
 private const val NEVER = "off"
 private const val KEY_VIBRATE = "vibrate"
+private const val KEY_ROAD_MARKS = "road_marks"
+private const val KEY_CAMERA_ALERTS = "camera_alerts"
 private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
 private const val KEY_ZOOM = "map_zoom"
@@ -75,6 +77,8 @@ internal val PREFERENCE_KEYS =
         KEY_SPEED_MARGIN,
         KEY_BREAK_AFTER,
         KEY_VIBRATE,
+        KEY_ROAD_MARKS,
+        KEY_CAMERA_ALERTS,
         KEY_VOLUME,
         KEY_NORTH_UP,
         KEY_ZOOM,
@@ -112,6 +116,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_SPEED_MARGIN, speedMarginKph.toString())
         put(KEY_BREAK_AFTER, breakAfterMin?.toString() ?: NEVER)
         put(KEY_VIBRATE, vibrate.toString())
+        put(KEY_ROAD_MARKS, roadMarks.toString())
+        put(KEY_CAMERA_ALERTS, cameraAlerts.toString())
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
         put(KEY_ZOOM, zoom.name)
@@ -154,6 +160,8 @@ internal fun preferencesOf(
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
         breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], kept.breakAfterMin),
         vibrate = values[KEY_VIBRATE] != "false",
+        roadMarks = values[KEY_ROAD_MARKS] != "false",
+        cameraAlerts = values[KEY_CAMERA_ALERTS] != "false",
         volume = values.choice<VoiceVolume>(KEY_VOLUME) ?: defaults.volume,
         northUp = values[KEY_NORTH_UP] == "true",
         zoom = values.choice<MapZoom>(KEY_ZOOM) ?: defaults.zoom,

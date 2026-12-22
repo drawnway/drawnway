@@ -59,6 +59,8 @@ pub enum Status {
     MovingAway,
     /// The driver has been at the wheel a long time without a stop.
     TakeBreak,
+    /// A stretch where speed is checked lies ahead. Said where the law lets no more be said.
+    DangerZone,
 }
 
 /// Where a place is from the moving vehicle. One sentence each in the language files.
@@ -93,6 +95,10 @@ pub enum Prompt {
         distance: SpokenDistance,
         whereabouts: Whereabouts,
     },
+    /// A speed camera this far ahead on the route.
+    Camera {
+        distance: SpokenDistance,
+    },
 }
 
 impl Prompt {
@@ -105,8 +111,13 @@ impl Prompt {
             }
             Self::Maneuver { .. }
             | Self::Place { .. }
+            | Self::Camera { .. }
             | Self::Status(
-                Status::Arrived | Status::BackOnRoute | Status::NoRoadKnown | Status::TakeBreak,
+                Status::Arrived
+                | Status::BackOnRoute
+                | Status::NoRoadKnown
+                | Status::TakeBreak
+                | Status::DangerZone,
             ) => Priority::Normal,
         }
     }
@@ -171,6 +182,25 @@ pub fn place_prompt(
             whereabouts,
         }),
         Verbosity::AlertsOnly | Verbosity::Mute => None,
+    }
+}
+
+/// The prompt for a speed camera ahead, or for a stretch where speed is checked when no
+/// distance may be given. These are alerts: only a muted voice keeps them back.
+#[must_use]
+pub fn camera_prompt(
+    distance: Option<Meters>,
+    verbosity: Verbosity,
+    units: Units,
+) -> Option<Prompt> {
+    match verbosity {
+        Verbosity::Mute => None,
+        Verbosity::Full | Verbosity::Less | Verbosity::AlertsOnly => Some(distance.map_or(
+            Prompt::Status(Status::DangerZone),
+            |distance| Prompt::Camera {
+                distance: SpokenDistance::round(distance, units),
+            },
+        )),
     }
 }
 

@@ -66,6 +66,11 @@ impl Catalog {
     fn render_in(&self, prompt: &Prompt, locale: Locale) -> Result<String, VoiceError> {
         match prompt {
             Prompt::Status(status) => self.message(locale, status_key(*status), None),
+            Prompt::Camera { distance } => {
+                let mut args = FluentArgs::new();
+                args.set("distance", self.distance(locale, *distance)?);
+                self.message(locale, "camera-ahead", Some(&args))
+            }
             Prompt::Place {
                 distance,
                 whereabouts,
@@ -220,6 +225,7 @@ fn status_key(status: Status) -> &'static str {
         Status::NoRoadKnown => "status-no-road-known",
         Status::MovingAway => "status-moving-away",
         Status::TakeBreak => "status-take-break",
+        Status::DangerZone => "status-danger-zone",
     }
 }
 
@@ -322,11 +328,13 @@ mod tests {
             Status::NoRoadKnown,
             Status::MovingAway,
             Status::TakeBreak,
+            Status::DangerZone,
         ]
         .into_iter()
         .map(Prompt::Status)
         .collect();
         for distance in distances.into_iter().flatten() {
+            prompts.push(Prompt::Camera { distance });
             for whereabouts in [
                 Whereabouts::Ahead,
                 Whereabouts::Right,

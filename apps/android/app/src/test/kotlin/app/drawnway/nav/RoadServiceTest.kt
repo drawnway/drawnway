@@ -41,6 +41,7 @@ class RoadServiceTest {
         RoadService(
             searchUrl = "https://search.invalid/api/",
             routeUrl = "https://route.invalid/route",
+            pointsUrl = "https://points.invalid/api",
             agent = "Drawnway/test",
             io = Dispatchers.Unconfined,
             clock = { now },
@@ -92,6 +93,16 @@ class RoadServiceTest {
             now += 61_000
             assertNull(service.places("a", null, "en").problem)
             assertEquals(2, asked.size)
+        }
+
+    @Test
+    fun aServiceThatRefusesDoesNotHoldTheOthersBack() =
+        runTest {
+            code = 429
+            assertEquals(RoadProblem.Refused, service.places("a", null, "en").problem)
+            code = 200
+            assertNull(service.route(masp, park).problem)
+            assertNull(service.beside("query").problem)
         }
 
     @Test

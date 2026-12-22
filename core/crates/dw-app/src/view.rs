@@ -1,3 +1,4 @@
+use crate::alerts::CameraAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{Confidence, Deviation, Trip};
 use dw_route::{ManeuverKind, Modifier};
@@ -89,6 +90,8 @@ pub struct DriveView {
     /// then how far it is in a straight line, and there is no route line to be on or off.
     /// Off a route it is the nearest point of the line, `off_route_by` away.
     pub turn_toward: Option<f64>,
+    /// The speed camera the driver was told of, until it is behind them.
+    pub camera: Option<CameraAhead>,
 }
 
 impl DriveView {
@@ -134,6 +137,7 @@ impl DriveView {
             off_route_by: trip.off_route_by(),
             confident: cursor.confidence == Confidence::High,
             turn_toward: trip.turn_toward(),
+            camera: None,
         })
     }
 }

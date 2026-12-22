@@ -205,6 +205,10 @@ data class Preferences(
     val breakAfterMin: Int? = BREAKS_AFTER_MIN[1],
     /** A short vibration on leaving the route and on arriving. */
     val vibrate: Boolean = true,
+    /** Speed cameras and traffic lights beside the route are asked of the map service and drawn. */
+    val roadMarks: Boolean = true,
+    /** The driver is told of a speed camera ahead, where the law of the country allows it. */
+    val cameraAlerts: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
     /** North stays at the top of the map while driving, instead of the way ahead. */
     val northUp: Boolean = false,

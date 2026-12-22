@@ -338,4 +338,9 @@
     <string name="place_route">Ruta por carretera</string>
     <string name="error_no_road">Ninguna calle lleva desde aquí hasta ese lugar</string>
     <string name="error_road_service">El servicio de búsqueda y de rutas no respondió. Inténtalo de nuevo en un minuto</string>
+    <string name="camera_alerts">Avisar de radares</string>
+    <string name="road_marks">Mostrar radares y semáforos en el mapa</string>
+    <string name="camera_ahead">Radar</string>
+    <string name="camera_zone">Zona de control de velocidad</string>
+    <string name="privacy_roadside">Con radares y semáforos activados, abrir una ruta envía su línea una vez al servicio Overpass de Private.coffee, que usa datos de OpenStreetMap. La respuesta se guarda en este dispositivo junto con la ruta. Los radares no se avisan donde la ley lo prohíbe.</string>
 </resources>

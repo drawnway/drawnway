@@ -330,4 +330,9 @@
     <string name="place_route">按道路规划路线</string>
     <string name="error_no_road">从这里没有道路通往该地点</string>
     <string name="error_road_service">搜索和路线服务没有响应，请一分钟后再试</string>
+    <string name="camera_alerts">测速摄像头提醒</string>
+    <string name="road_marks">在地图上显示测速摄像头和红绿灯</string>
+    <string name="camera_ahead">测速摄像头</string>
+    <string name="camera_zone">测速路段</string>
+    <string name="privacy_roadside">开启测速摄像头和红绿灯后，打开路线时会将路线线条发送一次给 Private.coffee 的 Overpass 服务（使用 OpenStreetMap 数据）。结果会与路线一起保存在此设备上。在法律禁止的地区不会提醒测速摄像头。</string>
 </resources>

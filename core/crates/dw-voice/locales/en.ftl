@@ -54,3 +54,5 @@ place-ahead = the place is { $distance } ahead
 place-right = the place is { $distance } away, to your right
 place-behind = the place is { $distance } behind you
 place-left = the place is { $distance } away, to your left
+camera-ahead = speed camera in { $distance }
+status-danger-zone = speed check zone ahead

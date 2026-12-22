@@ -51,6 +51,7 @@ import app.drawnway.VehicleLook
 import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
+import app.drawnway.core.RoadMarks
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -114,6 +115,8 @@ fun MapPane(
     places: List<Point> = emptyList(),
     /** A place to bring into view, and what a long press on the map does. */
     place: PlaceTarget = PlaceTarget(),
+    /** The speed cameras and traffic lights beside the route. */
+    marks: RoadMarks? = null,
     /** Draw less to use less battery: fewer frames and a flat map. */
     saving: Boolean = false,
     follow: FollowChoice = FollowChoice(),
@@ -153,7 +156,7 @@ fun MapPane(
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     ReportArea(map, sizePx, onArea)
     Route(style, drive, line, along, computeDispatcher)
-    Places(map, style, places, place, drive)
+    Places(map, style, Marked(places, marks), place, drive)
     Buildings(style, drive, follow.buildings, saving)
 
     // Following starts with the first position, so the route stays framed until then. Reading
@@ -368,6 +371,12 @@ private fun FollowCamera(
     }
 }
 
+/** The points drawn on the map that are not the route: its named places and what stands beside it. */
+private class Marked(
+    val places: List<Point>,
+    val beside: RoadMarks?,
+)
+
 /**
  * The named places of the file, or the one place being looked at. There are few of them, so
  * they are written where they are read.
@@ -376,12 +385,14 @@ private fun FollowCamera(
 private fun Places(
     map: MapLibreMap?,
     style: Style?,
-    places: List<Point>,
+    marked: Marked,
     target: PlaceTarget,
     drive: StateFlow<DriveState?>,
 ) {
     PlaceOnMap(map, style, target)
     ToPlaceLine(style, drive, target.toward)
+    RoadMarksLayer(style, marked.beside)
+    val places = marked.places
     LaunchedEffect(style, places) {
         val loaded = style ?: return@LaunchedEffect
         val features = places.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }

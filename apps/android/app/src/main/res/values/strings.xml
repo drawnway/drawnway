@@ -337,4 +337,9 @@
     <string name="place_route">Route by road</string>
     <string name="error_no_road">No road leads from here to this place</string>
     <string name="error_road_service">The search and route service did not answer. Try again in a minute</string>
+    <string name="camera_alerts">Warn of speed cameras</string>
+    <string name="road_marks">Show cameras and traffic lights on the map</string>
+    <string name="camera_ahead">Speed camera</string>
+    <string name="camera_zone">Speed check zone</string>
+    <string name="privacy_roadside">With cameras and traffic lights on, opening a route sends its line once to the Private.coffee Overpass service, which runs on OpenStreetMap data. The answer is kept on this device with the route. Speed cameras are not announced where the law forbids it.</string>
 </resources>

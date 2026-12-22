@@ -155,21 +155,49 @@ internal class DriveSession(
             background = { work -> lasting.launch(placeWork) { work() } },
         )
 
+    private val roadService =
+        RoadService(
+            BuildConfig.PLACE_SEARCH_URL,
+            BuildConfig.ROAD_ROUTE_URL,
+            BuildConfig.ROAD_POINTS_URL,
+            agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
+            io = dispatchers.io,
+            clock = { clock().toLong() },
+        )
+
     /** Places by name and the way to them along the roads, from free public services. */
     val roads =
         Roads(
             _state,
             scope,
-            RoadService(
-                BuildConfig.PLACE_SEARCH_URL,
-                BuildConfig.ROAD_ROUTE_URL,
-                agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
-                io = dispatchers.io,
-                clock = { clock().toLong() },
-            ),
+            roadService,
             near = { maps.visible?.middleWhenClose() },
             here = { herePoint(application) },
             open = ::open,
+        )
+
+    /** The speed cameras and traffic lights beside the open route. */
+    private val roadside =
+        Roadside(
+            _state,
+            scope,
+            dispatchers.io,
+            ask = { query -> roadService.beside(query).bytes },
+            core =
+                RoadsideCore(
+                    query = { withContext(dispatchers.core) { core?.roadPointsQuery() } },
+                    take = { answer ->
+                        withContext(dispatchers.core) {
+                            try {
+                                core?.setRoadPoints(answer.direct(), clock())
+                            } catch (_: CoreException) {
+                                null
+                            }
+                        }
+                    },
+                ),
+            File(application.filesDir, "roadside"),
+            wallClock,
         )
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
@@ -233,6 +261,7 @@ internal class DriveSession(
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
             core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
             core?.setBreakReminder(chosen.breakAfterMin?.toUShort(), clock())
+            core?.setCameraAlerts(chosen.cameraAlerts, clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
@@ -260,6 +289,7 @@ internal class DriveSession(
             val load = loader.load(source)
             // A route that opens takes the screen from a place that was being looked at.
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
+            if (load is RouteLoad.Loaded) roadside.refresh()
         }
         return true
     }
@@ -460,6 +490,8 @@ internal class DriveSession(
         if (after.speedMarginKph != before.speedMarginKph) {
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }
+        if (after.cameraAlerts != before.cameraAlerts) clock().let { now -> onCore { setCameraAlerts(after.cameraAlerts, now) } }
+        if (after.roadMarks != before.roadMarks) roadside.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {

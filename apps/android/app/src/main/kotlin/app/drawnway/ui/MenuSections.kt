@@ -40,6 +40,8 @@ internal fun SpeedChoices(
 ) {
     GroupTitle(stringResource(R.string.speed))
     SwitchRow(stringResource(R.string.speedometer), preferences.speedometer) { on -> change { it.copy(speedometer = on) } }
+    SwitchRow(stringResource(R.string.camera_alerts), preferences.cameraAlerts) { on -> change { it.copy(cameraAlerts = on) } }
+    SwitchRow(stringResource(R.string.road_marks), preferences.roadMarks) { on -> change { it.copy(roadMarks = on) } }
     val alert = preferences.speedAlertKph
     SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->
         change { it.copy(speedAlertKph = if (on) FIRST_ALERT_KPH else null) }

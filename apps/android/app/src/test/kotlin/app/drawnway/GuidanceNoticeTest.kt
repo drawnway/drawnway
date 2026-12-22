@@ -31,6 +31,7 @@ class GuidanceNoticeTest {
         next = NextTurn(Sign.LEFT, null, null, distance).takeIf { turnTowardDeg == null },
         turnTowardDeg = turnTowardDeg,
         speeding = false,
+        camera = null,
         offRoute = offRoute,
         offRouteByM = null,
         confident = true,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
+import app.drawnway.core.RoadMarks
 import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.TripTotals
 import app.drawnway.core.Update
@@ -197,6 +198,8 @@ data class UiState(
     val parked: Point? = null,
     /** A road route to a place was asked for and has not come yet. */
     val findingRoad: Boolean = false,
+    /** The speed cameras and traffic lights beside the open route, once the map told of them. */
+    val roadMarks: RoadMarks? = null,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
 ) {

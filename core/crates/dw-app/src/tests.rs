@@ -61,6 +61,7 @@ fn model(locale: Locale) -> Model {
         speed_limit_kph: None,
         speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
         break_after_min: None,
+        camera_alerts: true,
     })
     .unwrap()
 }
@@ -1701,4 +1702,86 @@ fn past_the_last_turn_what_follows_is_the_arrival_itself() {
         assert_eq!(drive.spoken.len(), before + 1, "{:?}", drive.spoken);
         assert!(drive.spoken.last().unwrap().contains("arrive"));
     }
+}
+
+fn camera_at(east_m: f64, countries: &[&str]) -> Arc<dw_route::RoadPoints> {
+    let degree = 111_195.0;
+    Arc::new(dw_route::RoadPoints {
+        cameras: vec![dw_route::Camera {
+            // Ten metres beside the road.
+            position: LatLng::new(10.0 / degree, east_m / degree).unwrap(),
+            limit_kph: Some(50),
+        }],
+        signals: Vec::new(),
+        countries: countries.iter().map(|&code| code.to_owned()).collect(),
+    })
+}
+
+/// A trip on the route, with no position yet.
+fn started(verbosity: Verbosity) -> Drive {
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(Input::SetVerbosity(verbosity), 0);
+    drive.send(
+        Input::StartTrip {
+            route: route(),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    drive
+}
+
+fn drive_past_a_camera(countries: &[&str], verbosity: Verbosity) -> Drive {
+    let mut drive = started(verbosity);
+    drive.send(Input::SetRoadPoints(camera_at(1_000.0, countries)), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    drive.along(&path, 0.0, 1_500.0, 1_000);
+    drive
+}
+
+#[test]
+fn a_speed_camera_on_the_route_is_told_once_with_its_distance() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(camera_at(1_000.0, &["BR"])), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 600.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().camera.is_none());
+    let at = drive.along(&path, 600.0, 800.0, at);
+    let ahead = drive.model.drive_view().unwrap().camera.unwrap();
+    assert_eq!(ahead.limit_kph, Some(50));
+    assert!((ahead.distance.unwrap().get() - 200.0).abs() < 15.0);
+    drive.along(&path, 800.0, 1_500.0, at);
+    assert!(drive.model.drive_view().unwrap().camera.is_none());
+    let told = drive
+        .events
+        .iter()
+        .filter(|&&event| event == Event::CameraAhead);
+    assert_eq!(told.count(), 1);
+    assert_eq!(drive.spoken, ["Speed camera in 300 meters"]);
+}
+
+#[test]
+fn where_the_law_forbids_it_no_camera_is_told_and_where_it_asks_for_a_zone_only_that() {
+    let silent = drive_past_a_camera(&["BR", "DE"], Verbosity::AlertsOnly);
+    assert!(!silent.events.contains(&Event::CameraAhead));
+    assert_eq!(silent.spoken, Vec::<String>::new());
+
+    let zone = drive_past_a_camera(&["FR"], Verbosity::AlertsOnly);
+    assert_eq!(zone.spoken, ["Speed check zone ahead"]);
+    assert_eq!(crate::shown_cameras(&camera_at(1_000.0, &["FR"])), []);
+    assert_eq!(crate::shown_cameras(&camera_at(1_000.0, &["BR"])).len(), 1);
+}
+
+#[test]
+fn camera_alerts_can_be_switched_off_and_a_muted_voice_still_shows_them() {
+    let mut off = started(Verbosity::Full);
+    off.send(Input::SetCameraAlerts(false), 0);
+    off.send(Input::SetRoadPoints(camera_at(1_000.0, &[])), 0);
+    off.along(&line(&[(2_000.0, 0.0)]), 0.0, 900.0, 1_000);
+    assert!(!off.events.contains(&Event::CameraAhead));
+    assert!(off.model.drive_view().unwrap().camera.is_none());
+
+    let muted = drive_past_a_camera(&[], Verbosity::Mute);
+    assert!(muted.events.contains(&Event::CameraAhead));
+    assert_eq!(muted.spoken, Vec::<String>::new());
 }

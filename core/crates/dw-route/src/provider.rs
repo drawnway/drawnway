@@ -1,7 +1,9 @@
 //! Answers of the services a route or a place is asked from, read into this crate's own
 //! types. What a service calls things stays in here.
 
-use dw_geo::LatLng;
+use std::fmt::Write as _;
+
+use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::xml::{check_size, clean_name, push_line};
@@ -19,6 +21,38 @@ const MORE_CHUNKS: u8 = 0x20;
 const FIRST_CHAR: u8 = 63;
 /// A coordinate fits in seven chunks of five bits. More is not a coordinate.
 const MAX_CHUNKS: u32 = 7;
+
+/// The query for things beside a road names the road in this many positions at most.
+const MAX_QUERY_POINTS: usize = 300;
+/// How close to the line a thing has to be to be asked for. The line asked with is a
+/// simplified one, so the distance it was simplified by is added.
+const QUERY_REACH_M: f64 = 35.0;
+/// The first try at how far the line asked with may stray from the route.
+const QUERY_TOLERANCE_M: f64 = 10.0;
+/// More cameras or signals than this along one route is not an answer to keep whole.
+const MAX_ROAD_POINTS: usize = 5_000;
+/// A speed limit above this is not one of a road.
+const MAX_LIMIT_KPH: f64 = 200.0;
+const KPH_PER_MPH: f64 = 1.609_344;
+
+/// A speed camera beside the road.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Camera {
+    pub position: LatLng,
+    /// The speed it enforces, in km/h, when the map says it.
+    pub limit_kph: Option<u16>,
+}
+
+/// What the map knows beside a route that the driver is told of or shown.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RoadPoints {
+    pub cameras: Vec<Camera>,
+    /// Traffic lights.
+    pub signals: Vec<LatLng>,
+    /// The countries the route starts and ends in, as two-letter codes in capitals. What may
+    /// be said about a camera depends on the law there.
+    pub countries: Vec<String>,
+}
 
 /// A place a search found.
 #[derive(Debug, Clone, PartialEq)]
@@ -153,6 +187,104 @@ pub fn found_places(bytes: &[u8]) -> Result<Vec<FoundPlace>, RouteError> {
         .filter_map(found_place)
         .take(MAX_PLACES)
         .collect())
+}
+
+/// The Overpass query for the speed cameras and traffic lights beside `line`, and for the
+/// countries it starts and ends in. One request for a whole route: the line is named in few
+/// positions, however many the route has.
+#[must_use]
+pub fn road_points_query(line: &Polyline) -> String {
+    let mut tolerance = QUERY_TOLERANCE_M;
+    let mut points = line.simplified(Meters::new(tolerance));
+    // A long route is asked with a rougher line and a wider reach, never with more positions.
+    while points.len() > MAX_QUERY_POINTS && tolerance < 5_000.0 {
+        tolerance *= 2.0;
+        points = line.simplified(Meters::new(tolerance));
+    }
+    points.truncate(MAX_QUERY_POINTS);
+    let reach = QUERY_REACH_M + tolerance;
+    let mut around = String::new();
+    for point in &points {
+        // Writing to a String cannot fail.
+        let _ = write!(around, ",{:.5},{:.5}", point.lat(), point.lng());
+    }
+    let mut query = format!(
+        "[out:json][timeout:25];(node(around:{reach:.0}{around})[highway=speed_camera];\
+         node(around:{reach:.0}{around})[highway=traffic_signals];);out body {MAX_ROAD_POINTS};"
+    );
+    for end in [points.first(), points.last()].into_iter().flatten() {
+        let _ = write!(
+            query,
+            "is_in({:.5},{:.5});area._[\"ISO3166-1\"][admin_level=2];out tags;",
+            end.lat(),
+            end.lng()
+        );
+    }
+    query
+}
+
+/// Reads the answer to [`road_points_query`].
+///
+/// # Errors
+/// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not such an
+/// answer, and the size errors of any file.
+pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
+    check_size(bytes)?;
+    let answer: Value =
+        serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
+    let elements = answer
+        .get("elements")
+        .and_then(Value::as_array)
+        .ok_or(RouteError::UnknownFormat)?;
+    let mut found = RoadPoints::default();
+    for element in elements {
+        let tag = |key: &str| element.get("tags")?.get(key)?.as_str();
+        let position = || {
+            let lat = element.get("lat")?.as_f64()?;
+            let lng = element.get("lon")?.as_f64()?;
+            LatLng::new(lat, lng).ok()
+        };
+        match (tag("highway"), tag("ISO3166-1")) {
+            (Some("speed_camera"), _) if found.cameras.len() < MAX_ROAD_POINTS => {
+                found.cameras.extend(position().map(|position| Camera {
+                    position,
+                    limit_kph: tag("maxspeed").and_then(limit_kph),
+                }));
+            }
+            (Some("traffic_signals"), _) if found.signals.len() < MAX_ROAD_POINTS => {
+                found.signals.extend(position());
+            }
+            (_, Some(code)) if is_country_code(code) => {
+                let code = code.to_ascii_uppercase();
+                if !found.countries.contains(&code) {
+                    found.countries.push(code);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(found)
+}
+
+fn is_country_code(code: &str) -> bool {
+    code.len() == 2 && code.bytes().all(|byte| byte.is_ascii_alphabetic())
+}
+
+/// A speed limit as the map writes it: a number in km/h, or one followed by `mph`.
+fn limit_kph(text: &str) -> Option<u16> {
+    let text = text.trim();
+    let (number, factor) = text
+        .strip_suffix("mph")
+        .map_or((text, 1.0), |miles| (miles.trim_end(), KPH_PER_MPH));
+    let kph = number.parse::<f64>().ok()? * factor;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked to be between 1 and 200 just before"
+    )]
+    (1.0..=MAX_LIMIT_KPH)
+        .contains(&kph)
+        .then(|| kph.round() as u16)
 }
 
 fn found_place(feature: &Value) -> Option<FoundPlace> {
@@ -299,5 +431,45 @@ mod tests {
             Err(RouteError::UnknownFormat)
         ));
         assert!(matches!(found_places(b"nope"), Err(RouteError::Json(_))));
+    }
+
+    #[test]
+    fn cameras_signals_and_countries_are_read() {
+        let answer = br#"{"elements":[
+            {"type":"node","id":1,"lat":-23.56,"lon":-46.65,"tags":{"highway":"speed_camera","maxspeed":"50"}},
+            {"type":"node","id":2,"lat":51.5,"lon":-0.1,"tags":{"highway":"speed_camera","maxspeed":"30 mph"}},
+            {"type":"node","id":3,"lat":-23.57,"lon":-46.66,"tags":{"highway":"speed_camera","maxspeed":"signals"}},
+            {"type":"node","id":4,"lat":-23.58,"lon":-46.66,"tags":{"highway":"traffic_signals"}},
+            {"type":"node","id":5,"lat":95.0,"lon":0.0,"tags":{"highway":"traffic_signals"}},
+            {"type":"area","id":6,"tags":{"ISO3166-1":"br","admin_level":"2"}},
+            {"type":"area","id":7,"tags":{"ISO3166-1":"BR"}},
+            {"type":"area","id":8,"tags":{"ISO3166-1":"Brazil"}}
+        ]}"#;
+        let found = road_points(answer).unwrap();
+        let limits: Vec<_> = found
+            .cameras
+            .iter()
+            .map(|camera| camera.limit_kph)
+            .collect();
+        assert_eq!(limits, [Some(50), Some(48), None]);
+        assert_eq!(found.signals.len(), 1);
+        assert_eq!(found.countries, ["BR"]);
+        assert!(matches!(road_points(b"{}"), Err(RouteError::UnknownFormat)));
+    }
+
+    #[test]
+    fn a_long_route_is_asked_for_in_few_positions() {
+        // A zigzag of 20,000 corners, 100 m apart.
+        let points: Vec<LatLng> = (0..20_000)
+            .map(|step| {
+                let lat = f64::from(step % 2) * 0.001;
+                LatLng::new(lat, f64::from(step) * 0.001).unwrap()
+            })
+            .collect();
+        let query = road_points_query(&Polyline::new(points).unwrap());
+        let positions = query.split("[highway=speed_camera]").next().unwrap();
+        assert!(positions.matches(',').count() <= 2 * MAX_QUERY_POINTS);
+        assert!(query.contains("[highway=traffic_signals]"));
+        assert_eq!(query.matches("is_in(").count(), 2);
     }
 }

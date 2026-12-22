@@ -4,6 +4,7 @@
 //! time, and returns what happened and what the platform must do. It performs no I/O and reads
 //! no clock, so a drive can be recorded and replayed with the same result on any machine.
 
+mod alerts;
 mod app;
 mod effect;
 mod speech;
@@ -12,6 +13,7 @@ mod tests;
 mod track;
 mod view;
 
+pub use alerts::{CameraAhead, CameraRule, shown_cameras};
 pub use app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Event, Input, Model, Output, Settings,
     step,

@@ -7,6 +7,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,6 +23,9 @@ private const val BETWEEN_REQUESTS_MS = 1_100L
 /** After a service refuses the app, it is left alone for this long. */
 private const val REFUSED_FOR_MS = 60_000L
 private const val TIMEOUT_S = 12L
+
+/** What stands beside a whole route takes the map service longer, and nobody waits on it. */
+private const val BESIDE_TIMEOUT_S = 40L
 
 /** An answer larger than this is not a list of places or a route. */
 private const val MAX_ANSWER_BYTES = 4L * 1024 * 1024
@@ -70,6 +74,7 @@ internal fun routeRequest(
 internal class RoadService(
     private val searchUrl: String,
     private val routeUrl: String,
+    private val pointsUrl: String,
     /** Says which app is asking, as the services require. */
     private val agent: String,
     private val io: CoroutineDispatcher,
@@ -80,9 +85,9 @@ internal class RoadService(
             .callTimeout(TIMEOUT_S, TimeUnit.SECONDS)
             .build(),
 ) {
-    private val gate = Mutex()
-    private var lastAt = 0L
-    private var refusedUntil = 0L
+    private val search = Lane()
+    private val routing = Lane()
+    private val points = Lane(BESIDE_TIMEOUT_S)
 
     suspend fun places(
         text: String,
@@ -101,7 +106,7 @@ internal class RoadService(
             url.addQueryParameter("lat", String.format(Locale.ROOT, "%.2f", near.lat))
             url.addQueryParameter("lon", String.format(Locale.ROOT, "%.2f", near.lng))
         }
-        return ask(Request.Builder().url(url.build()))
+        return ask(search, Request.Builder().url(url.build()))
     }
 
     suspend fun route(
@@ -110,6 +115,7 @@ internal class RoadService(
     ): RoadAnswer {
         val body = routeRequest(from, to).toRequestBody("application/json".toMediaType())
         return ask(
+            routing,
             Request
                 .Builder()
                 .url(routeUrl)
@@ -118,24 +124,36 @@ internal class RoadService(
         )
     }
 
-    private suspend fun ask(request: Request.Builder): RoadAnswer =
-        gate.withLock {
-            if (clock() < refusedUntil) return@withLock RoadAnswer(problem = RoadProblem.Refused)
-            val wait = lastAt + BETWEEN_REQUESTS_MS - clock()
+    /** Asks the map service what stands beside a route: one request for the whole of it. */
+    suspend fun beside(query: String): RoadAnswer {
+        val body = FormBody.Builder().add("data", query).build()
+        return ask(points, Request.Builder().url(pointsUrl).post(body))
+    }
+
+    private suspend fun ask(
+        lane: Lane,
+        request: Request.Builder,
+    ): RoadAnswer =
+        lane.gate.withLock {
+            if (clock() < lane.refusedUntil) return@withLock RoadAnswer(problem = RoadProblem.Refused)
+            val wait = lane.lastAt + BETWEEN_REQUESTS_MS - clock()
             if (wait > 0) delay(wait)
-            lastAt = clock()
+            lane.lastAt = clock()
             try {
-                runInterruptible(io) { send(request.header("User-Agent", agent).build()) }
+                runInterruptible(io) { send(lane, request.header("User-Agent", agent).build()) }
             } catch (_: IOException) {
                 RoadAnswer(problem = RoadProblem.Unreachable)
             }
         }
 
-    private fun send(request: Request): RoadAnswer =
-        client.newCall(request).execute().use { response ->
+    private fun send(
+        lane: Lane,
+        request: Request,
+    ): RoadAnswer =
+        client.newCall(request).also { it.timeout().timeout(lane.timeoutS, TimeUnit.SECONDS) }.execute().use { response ->
             when {
                 response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
-                    refusedUntil = clock() + REFUSED_FOR_MS
+                    lane.refusedUntil = clock() + REFUSED_FOR_MS
                     RoadAnswer(problem = RoadProblem.Refused)
                 }
 
@@ -151,4 +169,16 @@ internal class RoadService(
                 }
             }
         }
+}
+
+/**
+ * The requests to one service. Each service has its own limit, so a slow answer from one
+ * does not hold the others back, and one that refuses the app is the only one left alone.
+ */
+private class Lane(
+    val timeoutS: Long = TIMEOUT_S,
+) {
+    val gate = Mutex()
+    var lastAt = 0L
+    var refusedUntil = 0L
 }

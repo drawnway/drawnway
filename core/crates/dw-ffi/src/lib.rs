@@ -426,6 +426,14 @@ pub fn area_tiles(area: MapArea, min_zoom: u8, max_zoom: u8) -> u64 {
     Area::from(area).tile_count(min_zoom, max_zoom)
 }
 
+/// Whether it is night at a place, at `unix_ms` milliseconds since 1970 UTC. The screen and
+/// the map go dark with it. A point that is not a place on Earth counts as day.
+#[must_use]
+#[uniffi::export]
+pub fn is_night(lat: f64, lng: f64, unix_ms: i64) -> bool {
+    LatLng::new(lat, lng).is_ok_and(|place| dw_geo::is_night(place, unix_ms))
+}
+
 /// The surroundings of a route, `margin_m` to each side, as areas in the order they are
 /// driven. Each needs at most `max_tiles` tiles, so each is one download the map server
 /// allows. Points that are not places on Earth are left out.

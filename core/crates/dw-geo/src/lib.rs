@@ -9,6 +9,7 @@ mod error;
 mod index;
 mod latlng;
 mod polyline;
+mod sun;
 mod tiles;
 mod units;
 
@@ -17,5 +18,6 @@ pub use error::GeoError;
 pub use index::{Nearby, SegmentIndex};
 pub use latlng::LatLng;
 pub use polyline::{Polyline, Projection};
+pub use sun::{is_night, sun_elevation_deg};
 pub use tiles::{Area, corridor_areas};
 pub use units::{Bearing, Kph, Meters, Seconds, Timestamp};

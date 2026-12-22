@@ -136,5 +136,6 @@ internal fun AppearanceChoices(
     SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
     SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }
     SwitchRow(stringResource(R.string.floating_window), preferences.floatingWindow) { on -> change { it.copy(floatingWindow = on) } }
+    SwitchRow(stringResource(R.string.music_buttons), preferences.musicButtons) { on -> change { it.copy(musicButtons = on) } }
     SwitchRow(stringResource(R.string.hints), preferences.hints) { on -> change { it.copy(hints = on) } }
 }

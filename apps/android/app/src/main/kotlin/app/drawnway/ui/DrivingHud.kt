@@ -164,6 +164,7 @@ internal fun DrivingPanel(
     // old one: nobody is sent an arrival time from it.
     val stale = trip.paused || trip.signalLost || current?.confident != true
     TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
+    MediaRow(preferences.musicButtons)
 }
 
 /** What the panel needs to know of the trip besides the position. */

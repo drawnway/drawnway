@@ -282,4 +282,8 @@
     <string name="hint_small_window">Leave the app during a trip and the next turn stays in a small window.</string>
     <string name="hints">Show tips</string>
     <string name="hint_seen">Got it</string>
+    <string name="music_buttons">Music buttons on the trip screen</string>
+    <string name="music_play">Play music</string>
+    <string name="music_pause">Pause music</string>
+    <string name="music_next">Next track</string>
 </resources>

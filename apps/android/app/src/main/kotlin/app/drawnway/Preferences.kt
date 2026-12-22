@@ -162,6 +162,8 @@ data class Preferences(
     val overLockScreen: Boolean = true,
     /** The next turn stays in a small window over other apps when the driver leaves this one. */
     val floatingWindow: Boolean = true,
+    /** Whether the trip screen has buttons for the music another app plays. */
+    val musicButtons: Boolean = true,
     /** Whether tips are shown, each one once. */
     val hints: Boolean = true,
     val hintsSeen: Set<Hint> = emptySet(),

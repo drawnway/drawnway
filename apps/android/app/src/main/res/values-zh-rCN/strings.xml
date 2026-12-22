@@ -275,4 +275,8 @@
     <string name="hint_small_window">行程中离开应用，下一个转弯会显示在小窗口中。</string>
     <string name="hints">显示提示</string>
     <string name="hint_seen">知道了</string>
+    <string name="music_buttons">行程界面上的音乐按钮</string>
+    <string name="music_play">播放音乐</string>
+    <string name="music_pause">暂停音乐</string>
+    <string name="music_next">下一首</string>
 </resources>

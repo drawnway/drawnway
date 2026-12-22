@@ -31,6 +31,7 @@ private const val KEY_SPEEDOMETER = "speedometer"
 private const val KEY_OVER_LOCK = "over_lock_screen"
 private const val KEY_FLOATING = "floating_window"
 private const val KEY_HINTS = "hints"
+private const val KEY_MUSIC_BUTTONS = "music_buttons"
 private const val KEY_HINTS_SEEN = "hints_seen"
 private const val KEY_SPEED_MARGIN = "speed_margin_kph"
 private const val KEY_BREAK_AFTER = "break_after_min"
@@ -64,6 +65,7 @@ internal val PREFERENCE_KEYS =
         KEY_OVER_LOCK,
         KEY_FLOATING,
         KEY_HINTS,
+        KEY_MUSIC_BUTTONS,
         KEY_HINTS_SEEN,
         KEY_SPEED_MARGIN,
         KEY_BREAK_AFTER,
@@ -98,6 +100,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_OVER_LOCK, overLockScreen.toString())
         put(KEY_FLOATING, floatingWindow.toString())
         put(KEY_HINTS, hints.toString())
+        put(KEY_MUSIC_BUTTONS, musicButtons.toString())
         put(KEY_HINTS_SEEN, hintsSeen.stored())
         put(KEY_SPEED_MARGIN, speedMarginKph.toString())
         put(KEY_BREAK_AFTER, breakAfterMin?.toString() ?: NEVER)
@@ -136,6 +139,7 @@ internal fun preferencesOf(
         overLockScreen = values.switch(KEY_OVER_LOCK, kept.overLockScreen),
         floatingWindow = values.switch(KEY_FLOATING, kept.floatingWindow),
         hints = values.switch(KEY_HINTS, kept.hints),
+        musicButtons = values.switch(KEY_MUSIC_BUTTONS, kept.musicButtons),
         hintsSeen = values[KEY_HINTS_SEEN]?.let(::hintsOf) ?: kept.hintsSeen,
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
         breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], kept.breakAfterMin),

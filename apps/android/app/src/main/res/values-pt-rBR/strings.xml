@@ -283,4 +283,8 @@
     <string name="hint_small_window">Saia do app durante a viagem e a próxima manobra fica em uma janela pequena.</string>
     <string name="hints">Mostrar dicas</string>
     <string name="hint_seen">Entendi</string>
+    <string name="music_buttons">Botões de música na tela da viagem</string>
+    <string name="music_play">Tocar música</string>
+    <string name="music_pause">Pausar música</string>
+    <string name="music_next">Próxima faixa</string>
 </resources>

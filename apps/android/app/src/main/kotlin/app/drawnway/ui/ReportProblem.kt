@@ -35,6 +35,7 @@ import app.drawnway.core.mapNoteRequest
 import app.drawnway.nav.NoteSending
 import app.drawnway.nav.NoteService
 import app.drawnway.placeText
+import app.drawnway.wholeText
 import kotlinx.coroutines.launch
 
 @get:StringRes
@@ -107,7 +108,9 @@ private fun ReportDialog(
     var kind by rememberSaveable { mutableStateOf(MapNoteKind.ROAD_MISSING) }
     var text by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<NoteSending?>(null) }
+    // Kept past a dialog made again while a note was on its way: nobody heard what became of it.
+    var underWay by rememberSaveable { mutableStateOf(false) }
+    var result by remember { mutableStateOf(if (underWay) NoteSending.Answered(MapNoteOutcome.UNREADABLE) else null as NoteSending?) }
     val scope = rememberCoroutineScope()
     val service = remember { NoteService("Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})") }
     val sent = result == NoteSending.Answered(MapNoteOutcome.SENT)
@@ -132,10 +135,12 @@ private fun ReportDialog(
                         val note = mapNoteRequest(kind, text, spot)
                         if (note != null) {
                             sending = true
+                            underWay = true
                             result = null
                             scope.launch {
                                 result = service.send(note)
                                 sending = false
+                                underWay = false
                             }
                         }
                     },
@@ -175,7 +180,7 @@ private fun ReportForm(
     }
     OutlinedTextField(
         value = text,
-        onValueChange = { onText(it.take(max)) },
+        onValueChange = { onText(wholeText(it, max)) },
         enabled = editable,
         label = { Text(stringResource(R.string.report_text)) },
         minLines = 2,

@@ -510,9 +510,18 @@ private const val KEY_HANDED_PLACE = "handed_place"
 private fun routeFileOf(intent: Intent?): Uri? {
     val uri =
         when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            else -> null
+            Intent.ACTION_VIEW -> {
+                intent.data
+            }
+
+            Intent.ACTION_SEND -> {
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: sharedRouteLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))?.let(Uri::parse)
+            }
+
+            else -> {
+                null
+            }
         }
     // Reopened from the recent apps list, the system sends the old intent again: its file was
     // taken the first time and the permission to read it is gone.

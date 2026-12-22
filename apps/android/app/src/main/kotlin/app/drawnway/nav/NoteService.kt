@@ -6,15 +6,15 @@ import app.drawnway.core.mapNoteOutcome
 import app.drawnway.direct
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.runInterruptible
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 private const val NOTE_TIMEOUT_S = 20L
@@ -35,7 +35,7 @@ internal fun noteClient(): OkHttpClient =
 
 /** What became of a note. */
 internal sealed interface NoteSending {
-    /** No answer came. */
+    /** The server was never reached, so there is no note. */
     data object NoConnection : NoteSending
 
     data class Answered(
@@ -59,20 +59,18 @@ internal class NoteService(
                 .header("User-Agent", agent)
                 .post(note.body.toRequestBody(FORM))
                 .build()
-        val call = client.newCall(request)
-        val cancel = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
         return try {
-            runInterruptible(io) { answer(call) }
-        } catch (_: IOException) {
+            client.newCall(request).answered(io, ::sending)
+        } catch (_: UnknownHostException) {
             NoteSending.NoConnection
-        } finally {
-            cancel?.dispose()
+        } catch (_: ConnectException) {
+            NoteSending.NoConnection
+        } catch (_: IOException) {
+            // The note may have arrived and only its answer been lost.
+            NoteSending.Answered(MapNoteOutcome.UNREADABLE)
         }
     }
 
-    private fun answer(call: Call): NoteSending =
-        call.execute().use { response ->
-            val bytes = response.peekBody(MAX_NOTE_ANSWER_BYTES).bytes()
-            NoteSending.Answered(read(response.code.toUShort(), bytes))
-        }
+    private fun sending(response: Response): NoteSending =
+        NoteSending.Answered(read(response.code.toUShort(), response.peekBody(MAX_NOTE_ANSWER_BYTES).bytes()))
 }

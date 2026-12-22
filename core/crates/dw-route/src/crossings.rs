@@ -241,11 +241,18 @@ fn count(span: Span, junctions: &[Junction<'_, '_>], lights: &[f64], off_road: f
     let (mut found, mut seen, mut untold) = (0_u32, 0_u32, 0_u32);
     let mut last: Option<f64> = None;
     for junction in junctions {
-        if !inside.contains(&junction.at) || junction.before.others.is_empty() {
+        // No roads listed is no junction, unless the list is there and could not be read.
+        let alone = junction.before.others.is_empty();
+        if !inside.contains(&junction.at) || (alone && junction.before.tells_others()) {
             continue;
         }
         seen += 1;
-        match passing(junction, span.backwards) {
+        let passing = if alone {
+            Passing::Untold
+        } else {
+            passing(junction, span.backwards)
+        };
+        match passing {
             Passing::Untold => untold += 1,
             Passing::Unprotected if !is_lit(lights, junction.at) => {
                 if last.is_none_or(|before| junction.at - before > SAME_PLACE_M) {
@@ -451,8 +458,13 @@ mod tests {
             let untold = vec![json!({"driveability": "both", "road_class": "primary"})];
             *first = edge(200.0, 0.0, "residential", untold, false);
         }
-        let answer = answer(&lines, &edges, 200.0, NOWHERE);
-        assert_eq!(crossing_counts(&answer, &lines), [None]);
+        let untold = answer(&lines, &edges, 200.0, NOWHERE);
+        assert_eq!(crossing_counts(&untold, &lines), [None]);
+
+        // The same when the list of roads itself cannot be read.
+        edges[0]["end_node"]["intersecting_edges"] = json!("?");
+        let unreadable = answer(&lines, &edges, 200.0, NOWHERE);
+        assert_eq!(crossing_counts(&unreadable, &lines), [None]);
     }
 
     #[test]

@@ -7,6 +7,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::avoid_street::{AvoidedStreet, known};
+use dw_app::HazardKind as AppHazardKind;
 use dw_app::Sign as CoreSign;
 use dw_app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
@@ -257,6 +258,7 @@ pub fn road_leg_request(
     to: Point,
     options: RouteOptions,
     avoided: Vec<Point>,
+    streets: Vec<AvoidedStreet>,
 ) -> Result<String, CoreError> {
     let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
     let away = avoided
@@ -268,6 +270,7 @@ pub fn road_leg_request(
         place(to)?,
         options.into(),
         &away,
+        &known(streets)?,
     ))
 }
 
@@ -1089,20 +1092,20 @@ impl Core {
 
     /// Whether the driver is told of speed bumps.
     pub fn set_bump_alerts(&self, on: bool, now_ms: u64) -> Update {
-        let input = Input::SetHazardAlerts(dw_app::HazardKind::SpeedBump, on);
+        let input = Input::SetHazardAlerts(AppHazardKind::SpeedBump, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
     /// Whether the driver is told of level crossings.
     pub fn set_crossing_alerts(&self, on: bool, now_ms: u64) -> Update {
-        let input = Input::SetHazardAlerts(dw_app::HazardKind::LevelCrossing, on);
+        let input = Input::SetHazardAlerts(AppHazardKind::LevelCrossing, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
     /// Whether the driver is told of rough surfaces: unpaved roads and cobbles.
     pub fn set_rough_alerts(&self, on: bool, now_ms: u64) -> Update {
         // Either kind turns the one switch.
-        let input = Input::SetHazardAlerts(dw_app::HazardKind::Unpaved, on);
+        let input = Input::SetHazardAlerts(AppHazardKind::Unpaved, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
@@ -1309,10 +1312,10 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         }),
         hazard: view.hazard.map(|hazard| HazardAhead {
             kind: match hazard.kind {
-                dw_app::HazardKind::SpeedBump => HazardKind::SpeedBump,
-                dw_app::HazardKind::LevelCrossing => HazardKind::LevelCrossing,
-                dw_app::HazardKind::Unpaved => HazardKind::Unpaved,
-                dw_app::HazardKind::RoughPaving => HazardKind::RoughPaving,
+                AppHazardKind::SpeedBump => HazardKind::SpeedBump,
+                AppHazardKind::LevelCrossing => HazardKind::LevelCrossing,
+                AppHazardKind::Unpaved => HazardKind::Unpaved,
+                AppHazardKind::RoughPaving => HazardKind::RoughPaving,
             },
             distance_m: hazard.distance.get(),
         }),

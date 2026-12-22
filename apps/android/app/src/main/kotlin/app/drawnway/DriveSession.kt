@@ -293,6 +293,7 @@ internal class DriveSession(
                 roadService,
                 options = { state.value.preferences.routeOptions },
                 kept = { state.value.keptAvoided.map { it.point } },
+                streets = { state.value.keptStreets },
                 compute = dispatchers.compute,
             ),
             open = { gpx -> open(RouteSource.Fetched(gpx)) },
@@ -308,7 +309,10 @@ internal class DriveSession(
                 { core },
                 dispatchers.core,
                 clock,
-                choices = { WayBackChoices(state.value.preferences.routeOptions, state.value.keptAvoided.map { it.point }) },
+                choices = {
+                    val now = state.value
+                    WayBackChoices(now.preferences.routeOptions, now.keptAvoided.map { it.point }, now.keptStreets)
+                },
                 handOn = { update -> onCore { update } },
             ),
             roadService::route,
@@ -549,6 +553,8 @@ internal class DriveSession(
             _state.update { it.copy(problem = whyNotListening(location.hasPermission(), location.isEnabled())) }
             return
         }
+        // A demo and a drive with no route are no trips to take up again, and leave the one offered as it is.
+        val ownTrip = !free && demoLine == null
         synchronized(tripLock) {
             tripNumber.incrementAndGet()
             _state.update {
@@ -563,14 +569,13 @@ internal class DriveSession(
                         freeDrive = free,
                         driven = DrivenWay.None,
                         totals = null,
-                        resumable = null,
+                        resumable = it.resumable.takeUnless { ownTrip },
                     )
             }
             _drive.value = null
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
-        // A demo is not a trip to take up again.
-        preferenceStore.tripMarker = route?.takeIf { demoLine == null }?.let { tripMarkerOf(it, wallClock()) }
+        if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
         route?.let(places::wentTo)
         val now = clock()
         onCore { startOfTrip(free, toPlace, takenUpNext, now) }
@@ -584,13 +589,15 @@ internal class DriveSession(
         var cut: String? = null
         var goingTo: Point? = null
         var driving = false
+        var demoed = false
         var lastSeen: Point? = null
         var free = false
         val trip = tripNumber.get()
         synchronized(tripLock) {
             val onTrip = _state.value.phase == Phase.Driving
             // A demo is not a trip driven, so it stays out of the history.
-            driving = onTrip && !_state.value.demo
+            demoed = onTrip && _state.value.demo
+            driving = onTrip && !demoed
             if (onTrip) {
                 cut = _state.value.route?.name
                 goingTo = _state.value.route?.toPlace
@@ -603,7 +610,7 @@ internal class DriveSession(
         location.stop()
         demo.stop()
         wake.arm(null)
-        forgetTrip()
+        if (!demoed && !free) forgetTrip()
         // Ends the reading of what was around, and takes its marks off the map.
         if (free) roadside.refresh()
         val now = clock()
@@ -806,7 +813,7 @@ internal class DriveSession(
         if (arrived) {
             arrivalKept = trip
             parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position)
-            preferenceStore.tripMarker = null
+            if (!driven.demo) preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
                 // A trip started meanwhile has its own positions coming: they are not stopped.
                 if (trip == tripNumber.get()) {

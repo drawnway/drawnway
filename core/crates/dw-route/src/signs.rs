@@ -175,7 +175,8 @@ pub(crate) fn road_signs(edges: &[Value], points: &[(f64, &Value)], length: f64)
             continue;
         };
         let whole = Meters::new(at.round());
-        if from.roundabout {
+        // Where the line leaves the roundabout, the roads told are the rest of the ring.
+        if from.roundabout && to.roundabout {
             circle = circle.map(|(entry, passed)| {
                 let passed = passed
                     .zip(exits_at(from))
@@ -593,7 +594,8 @@ mod tests {
         facts(vec![
             road_named(&["In"]),
             ring(first_node),
-            ring(&json!([])),
+            // Where the line leaves, the answer lists the rest of the roundabout as another road.
+            ring(&json!([{"begin_heading": 80, "driveability": "forward", "use": "road"}])),
             road_named(&["Out"]),
         ])
     }

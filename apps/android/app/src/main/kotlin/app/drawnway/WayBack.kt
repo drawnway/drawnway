@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.util.Log
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.Point
@@ -73,12 +74,16 @@ internal class WayBack(
     private suspend fun answerToTap(): WayBackShown {
         val body = core.request() ?: return WayBackShown()
         val answer = route(body)
-        val bytes = answer.bytes
-        return if (bytes == null) {
-            val problem = if (answer.problem == RoadProblem.Unreachable) WayBackProblem.NoConnection else WayBackProblem.NoWay
-            WayBackShown(problem = problem)
-        } else {
-            WayBackShown(path = core.take(bytes))
+        val path = answer.bytes?.let { core.take(it) }.orEmpty()
+        return when {
+            path.isNotEmpty() -> WayBackShown(path = path)
+
+            // Back on the route, or stopped, while the answer was on its way: nobody waits for it.
+            core.request() == null -> WayBackShown()
+
+            answer.problem == RoadProblem.Unreachable -> WayBackShown(problem = WayBackProblem.NoConnection)
+
+            else -> WayBackShown(problem = WayBackProblem.NoWay)
         }
     }
 }
@@ -88,6 +93,8 @@ internal class WayBackChoices(
     val options: RouteOptions,
     /** The roads the driver keeps every calculated route off, the nearest first. */
     val avoided: List<Point>,
+    /** The streets kept off by name. */
+    val streets: List<AvoidedStreet>,
 )
 
 internal fun nativeWayBackCore(
@@ -101,7 +108,7 @@ internal fun nativeWayBackCore(
     WayBackCore(
         request = {
             val chosen = choices()
-            withContext(thread) { quietly { core()?.wayBackRequest(chosen.options, chosen.avoided) } }
+            withContext(thread) { quietly { core()?.wayBackRequest(chosen.options, chosen.avoided, chosen.streets) } }
         },
         take = { bytes ->
             val taken = withContext(thread) { quietly { core()?.takeWayBack(bytes.direct(), clock()) } }

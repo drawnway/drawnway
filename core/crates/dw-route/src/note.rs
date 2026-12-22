@@ -103,11 +103,14 @@ fn encode_into(out: &mut String, value: &str) {
 ///
 /// # Errors
 /// [`NoteError::TooMany`] for status 429, [`NoteError::Refused`] for any other status that is
-/// not a success, [`NoteError::Unreadable`] when a success does not name a note.
+/// not a success, [`NoteError::Unreadable`] when a success does not name a note or the server
+/// failed, since the note may have been created.
 pub fn read_note_answer(status: u16, answer: &[u8]) -> Result<u64, NoteError> {
     match status {
         200..=299 => {}
         429 => return Err(NoteError::TooMany),
+        // Something between here and the server gave up: the note may be there.
+        500..=599 => return Err(NoteError::Unreadable),
         _ => return Err(NoteError::Refused(status)),
     }
     if answer.len() > MAX_ANSWER_BYTES {
@@ -164,6 +167,7 @@ mod tests {
         assert_eq!(read_note_answer(200, created), Ok(12));
         assert_eq!(read_note_answer(429, created), Err(NoteError::TooMany));
         assert_eq!(read_note_answer(403, b""), Err(NoteError::Refused(403)));
+        assert_eq!(read_note_answer(504, b""), Err(NoteError::Unreadable));
         assert_eq!(read_note_answer(200, b"<html>"), Err(NoteError::Unreadable));
         assert_eq!(read_note_answer(200, b"{}"), Err(NoteError::Unreadable));
         let huge = vec![b' '; MAX_ANSWER_BYTES + 1];

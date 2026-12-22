@@ -6,6 +6,7 @@ use dw_geo::LatLng;
 use dw_nav::Trip;
 use dw_route::way_back_request;
 
+use crate::avoid_street::{AvoidedStreet, known};
 use crate::{Core, CoreError, Point, RouteOptions, Update, advance, road_leg};
 
 /// What came of the answer of the route service.
@@ -28,11 +29,13 @@ impl Core {
         &self,
         options: RouteOptions,
         avoided: Vec<Point>,
+        streets: Vec<AvoidedStreet>,
     ) -> Result<Option<String>, CoreError> {
         let mut away = avoided
             .into_iter()
             .map(|point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace))
             .collect::<Result<Vec<_>, _>>()?;
+        let streets = known(streets)?;
         let ask = {
             let state = self.lock();
             let trip = state.model.trip().filter(|_| !state.model.is_paused());
@@ -47,24 +50,32 @@ impl Core {
                 (ask.to, ask.to_heading),
                 options.into(),
                 &away,
+                &streets,
             )
         }))
     }
 
-    /// Takes the answer of the route service and gives the path to draw, none when the driver
+    /// Takes the answer of the route service and gives the path to draw: the one held, which is
+    /// an earlier one when the driver is no longer where this one starts. None when the driver
     /// is back on the line, stopped, or somewhere else by now.
     ///
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the answer holds no line.
     pub fn take_way_back(&self, answer: &[u8], now_ms: u64) -> Result<WayBackAnswer, CoreError> {
-        let path = road_leg(answer)?;
-        let line = path
+        let line = road_leg(answer)?
             .iter()
             .map(|point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace))
             .collect::<Result<Vec<_>, _>>()?;
-        let update = advance(&mut self.lock(), Input::SetWayBack(line), now_ms);
-        let held = update.drive.as_ref().is_some_and(|drive| drive.way_back);
-        let path = if held { path } else { Vec::new() };
+        let mut state = self.lock();
+        let update = advance(&mut state, Input::SetWayBack(line), now_ms);
+        let held = state.model.trip().and_then(Trip::way_back_path);
+        let path = held
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .map(Point::from)
+            .collect();
+        drop(state);
         Ok(WayBackAnswer { path, update })
     }
 }
@@ -109,7 +120,11 @@ mod tests {
         for step in 0..=10_u32 {
             go(u64::from(step) + 1, 0.0, 0.0001 * f64::from(step));
         }
-        assert_eq!(core.way_back_request(options(), Vec::new()).unwrap(), None);
+        assert_eq!(
+            core.way_back_request(options(), Vec::new(), Vec::new())
+                .unwrap(),
+            None
+        );
         assert_eq!(core.take_way_back(ANSWER, 11_500).unwrap().path, []);
         let before = core.lock().route.clone().unwrap();
 
@@ -119,7 +134,9 @@ mod tests {
             last = go(u64::from(step) + 11, 0.0001 * f64::from(step), lng).drive;
         }
         assert!(last.unwrap().off_route);
-        let asked = core.way_back_request(options(), Vec::new()).unwrap();
+        let asked = core
+            .way_back_request(options(), Vec::new(), Vec::new())
+            .unwrap();
         assert!(asked.unwrap().contains(r#""heading_tolerance""#));
         assert_eq!(core.take_way_back(ANSWER, 22_000).unwrap().path.len(), 3);
         assert!(go(23, 0.001, 0.002).drive.unwrap().way_back);

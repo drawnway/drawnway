@@ -1,6 +1,7 @@
 package app.drawnway
 
 import android.util.Log
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.CoreException
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
@@ -79,12 +80,14 @@ internal fun roadLegs(
     options: () -> RouteOptions,
     /** The roads the driver keeps every calculated route off. */
     kept: () -> List<Point>,
+    streets: () -> List<AvoidedStreet>,
     compute: CoroutineDispatcher,
 ): suspend (Point, Point) -> List<Point>? =
     { from, to ->
         try {
             val avoided = spotsToAvoid(emptyList(), kept(), listOf(from, to))
-            val answer = service.route(roadLegRequest(from, to, options(), avoided))
+            val away = streetsNear(streets(), emptyList(), listOf(from, to))
+            val answer = service.route(roadLegRequest(from, to, options(), avoided, away))
             answer.bytes?.let { bytes -> withContext(compute) { roadLeg(bytes.direct()) } }?.takeIf { it.size >= 2 }
         } catch (e: CoreException) {
             // The class only: the message can hold the points asked about.

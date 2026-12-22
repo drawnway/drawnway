@@ -288,6 +288,21 @@ fn a_paused_drive_follows_nothing_and_picks_up_again() {
 }
 
 #[test]
+fn the_way_moved_during_a_pause_is_not_driven() {
+    let mut drive = Drive::new(cameras(&[]));
+    drive.east(0.0, 100.0);
+    drive.send(Input::PauseTrip);
+    // Half an hour on a ferry: a vehicle could have driven that far in the time.
+    drive.second += 1_800;
+    drive.send(Input::ResumeTrip);
+    drive.east(10_000.0, 10_100.0);
+    drive.send(Input::StopTrip);
+
+    let driven = drive.model.summary().unwrap().distance.get();
+    assert!((driven - 200.0).abs() < 1.0, "{driven}");
+}
+
+#[test]
 fn the_speed_the_driver_chose_is_warned_of() {
     let mut drive = Drive::new(Arc::new(RoadPoints::default()));
     drive.send(Input::SetSpeedLimit(Some(20)));

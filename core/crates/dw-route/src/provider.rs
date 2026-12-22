@@ -482,8 +482,6 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
 }
 
 impl RoadPoints {
-    /// Keeps a row of a roadside file. False for one that names no camera, whose country
-    /// then says nothing.
     /// Whether a row of this kind would be kept. False for a kind not known.
     fn has_room(&self, kind: Option<&str>) -> bool {
         let held = match kind {
@@ -499,6 +497,8 @@ impl RoadPoints {
         held < MAX_ROAD_POINTS
     }
 
+    /// Keeps a row of a roadside file. False for one that names no camera, whose country
+    /// then says nothing.
     fn keep_row(
         &mut self,
         kind: Option<&str>,

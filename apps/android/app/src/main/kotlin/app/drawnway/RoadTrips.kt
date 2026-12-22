@@ -6,6 +6,7 @@ import app.drawnway.core.Point
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -67,6 +68,7 @@ internal class RoadTrips(
     private val counts = CrossingCounts(state, scope, service)
     private val streets = Streets(service)
     private val asker = RoadAsk(state, service, streets, here)
+    private var asking: Job? = null
 
     val actions =
         RoadActions(
@@ -74,7 +76,8 @@ internal class RoadTrips(
             go = { openChosen(state.value.plan) },
             cancel = {
                 counts.stop()
-                state.update { it.copy(plan = RoadPlan()) }
+                if (state.value.findingRoad) asking?.cancel()
+                state.update { it.copy(plan = RoadPlan(), findingRoad = false) }
             },
             findStop = {
                 state.update { now ->
@@ -226,23 +229,24 @@ internal class RoadTrips(
         counts.stop()
         state.update { it.copy(findingRoad = true, problem = null) }
         val before = state.value
-        scope.launch {
-            val answer = asker.routes(wanted, best, street)
-            state.update { it.copy(findingRoad = false) }
-            // The driver moved on to something else meanwhile: the answer is to an old question.
-            if (!state.value.stillAsking(before)) return@launch
-            when (answer) {
-                is PlanAnswer.Failed -> {
-                    state.update { it.copy(problem = answer.problem) }
-                }
+        asking =
+            scope.launch {
+                val answer = asker.routes(wanted, best, street)
+                state.update { it.copy(findingRoad = false) }
+                // The driver moved on to something else meanwhile: the answer is to an old question.
+                if (!state.value.stillAsking(before)) return@launch
+                when (answer) {
+                    is PlanAnswer.Failed -> {
+                        state.update { it.copy(problem = answer.problem) }
+                    }
 
-                is PlanAnswer.Routes -> {
-                    // What was counted before was of other routes.
-                    val asked = wanted.copy(stops = answer.stops, streets = answer.streets)
-                    found(asked.copy(choices = answer.choices, selected = 0, unlit = emptyList()))
+                    is PlanAnswer.Routes -> {
+                        // What was counted before was of other routes.
+                        val asked = wanted.copy(stops = answer.stops, streets = answer.streets)
+                        found(asked.copy(choices = answer.choices, selected = 0, unlit = emptyList()))
+                    }
                 }
             }
-        }
     }
 
     private fun UiState.stillAsking(before: UiState): Boolean =

@@ -12,6 +12,11 @@ import kotlinx.coroutines.withContext
 private const val LINK_SCHEME = "drawnway"
 private const val LINK_HOST = "route"
 
+private val LINK_IN_TEXT = Regex("$LINK_SCHEME://$LINK_HOST[^\\s]*")
+
+/** The route link in a text shared from a chat, where a link of the app's own cannot be tapped. */
+internal fun sharedRouteLink(text: CharSequence?): String? = text?.let { LINK_IN_TEXT.find(it)?.value }
+
 internal fun isRouteLink(
     scheme: String?,
     host: String?,
@@ -34,7 +39,7 @@ internal fun handed(uri: Uri): Handed =
         Handed.Route(RouteSource.Picked(uri))
     } else {
         try {
-            Handed.Route(RouteSource.Fetched(readRouteLink(uri.toString()).gpx))
+            Handed.Route(RouteSource.Fetched(readRouteLink(uri.toString().let { wholeText(it, it.length) }).gpx))
         } catch (_: RouteLinkException.NewerVersion) {
             Handed.Unread(Problem.LinkNewer)
         } catch (_: RouteLinkException) {

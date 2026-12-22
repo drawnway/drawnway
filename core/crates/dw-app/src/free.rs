@@ -132,6 +132,8 @@ pub struct FreeDrive {
     /// Where the vehicle was when those points were read.
     read_at: Option<LatLng>,
     last: Option<Fix>,
+    /// The vehicle was followed from the position before: nothing hid where it went since.
+    followed: bool,
     /// The way the vehicle moves. None standing still or when the receiver does not say:
     /// nothing new is told then.
     heading: Option<Bearing>,
@@ -172,7 +174,7 @@ impl FreeDrive {
     pub fn moved(&mut self, fix: &Fix, now_ms: u64, slowest: f64, fastest: f64) {
         let speed = fix.speed.map_or(0.0, Kph::meters_per_second);
         let moving = speed >= slowest;
-        if let Some(last) = self.last.filter(|_| moving) {
+        if let Some(last) = self.last.filter(|_| moving && self.followed) {
             let step = last.position.distance_to(fix.position).get();
             let seconds = seconds_of(fix.time_ms.saturating_sub(last.time_ms));
             // A step no vehicle makes is the receiver jumping, not distance driven.
@@ -188,17 +190,19 @@ impl FreeDrive {
         self.first_ms.get_or_insert(now_ms);
         self.last_ms = now_ms;
         self.last = Some(*fix);
+        self.followed = true;
     }
 
     /// The vehicle is not followed for a while: the signal went or the drive was paused.
     pub fn lose_sight(&mut self) {
+        self.followed = false;
         self.heading = None;
         self.seen.clear();
     }
 
     /// The speed at the last position, while it is still followed.
     pub fn speed(&self) -> Option<Kph> {
-        self.last.and_then(|fix| fix.speed)
+        self.last.filter(|_| self.followed)?.speed
     }
 
     pub fn position(&self) -> Option<LatLng> {

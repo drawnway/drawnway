@@ -14,6 +14,8 @@ use crate::{RouteError, request::MAX_EXCLUDED};
 
 /// The most streets one route stays off.
 pub const MAX_AVOIDED_STREETS: usize = 10;
+/// Those of one route together with those kept for every route.
+const MAX_STREETS_ASKED: usize = 2 * MAX_AVOIDED_STREETS;
 
 /// The most streets a search shows.
 const MAX_STREETS_SHOWN: usize = 8;
@@ -110,7 +112,7 @@ pub(crate) fn points_to_avoid(
     let straight = Polyline::new(way.to_vec()).ok();
     let mut points: Vec<(f64, LatLng)> = streets
         .iter()
-        .take(MAX_AVOIDED_STREETS)
+        .take(MAX_STREETS_ASKED)
         .flat_map(|street| {
             let missed = street.missed.iter().map(|point| (true, *point));
             missed.chain(street.points.iter().map(|point| (false, *point)))
@@ -134,28 +136,34 @@ pub(crate) fn points_to_avoid(
 /// `shape` are the positions of that leg.
 pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretch> {
     let maneuvers = leg.get("maneuvers").and_then(Value::as_array);
-    maneuvers
-        .into_iter()
-        .flatten()
-        .flat_map(|maneuver| {
-            let index = |key: &str| {
-                let index = maneuver.get(key).and_then(Value::as_u64)?;
-                usize::try_from(index).ok()
-            };
-            let part = index("begin_shape_index")
-                .zip(index("end_shape_index"))
-                .and_then(|(begin, end)| shape.get(begin..=end))
-                .unwrap_or_default();
-            // The road can have another name where it is entered than it has further on.
-            let first = part.get(..2).and_then(|start| middle(start.to_vec()));
-            [
-                (names(maneuver, "begin_street_names"), first),
-                (names(maneuver, "street_names"), middle(part.to_vec())),
-            ]
-        })
-        .filter_map(|(names, at)| Some(NamedStretch { names, at: at? }))
-        .filter(|stretch| !stretch.names.is_empty())
-        .collect()
+    let mut stretches = Vec::new();
+    // The parts follow one another. One that goes back is read for nothing, and could be made
+    // to read the whole shape again for every row.
+    let mut reached = 0;
+    for maneuver in maneuvers.into_iter().flatten() {
+        let index = |key: &str| {
+            let index = maneuver.get(key).and_then(Value::as_u64)?;
+            usize::try_from(index).ok()
+        };
+        let span = index("begin_shape_index").zip(index("end_shape_index"));
+        let Some((begin, end)) = span.filter(|(begin, _)| *begin >= reached) else {
+            continue;
+        };
+        let Some(part) = shape.get(begin..=end) else {
+            continue;
+        };
+        reached = end;
+        // The road can have another name where it is entered than it has further on.
+        let first = part.get(..2).unwrap_or_default();
+        for (key, part) in [("begin_street_names", first), ("street_names", part)] {
+            let names = names(maneuver, key);
+            if names.is_empty() {
+                continue;
+            }
+            stretches.extend(middle(part.to_vec()).map(|at| NamedStretch { names, at }));
+        }
+    }
+    stretches
 }
 
 fn names(maneuver: &Value, key: &str) -> Vec<String> {
@@ -292,5 +300,10 @@ mod tests {
         let other_town = [street("High Street", &[at(1.0, 1.0)])];
         assert_eq!(still_along(&stretches, &other_town), []);
         assert_eq!(stretches_of_leg(&json!({}), &shape), []);
+
+        // Rows that go over the same part again are not read.
+        let row = json!({"street_names": ["Ring"], "begin_shape_index": 0, "end_shape_index": 3});
+        let again = json!({"maneuvers": [row, row, row]});
+        assert_eq!(stretches_of_leg(&again, &shape).len(), 1);
     }
 }

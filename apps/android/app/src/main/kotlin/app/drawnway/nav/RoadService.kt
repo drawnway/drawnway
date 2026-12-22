@@ -2,11 +2,7 @@ package app.drawnway.nav
 
 import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
@@ -17,6 +13,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -232,40 +229,32 @@ internal class RoadService(
             lane.lastAt = clock()
             val call = client.newCall(request.header("User-Agent", agent).build())
             call.timeout().timeout(timeoutS, TimeUnit.SECONDS)
-            // A read from the network is not stopped by an interrupt: without this a request nobody
-            // waits for any more would hold the service's turn until it times out.
-            val stop = currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
             try {
-                runInterruptible(io) { send(lane, call) }
+                call.answered(io) { read(lane, it) }
             } catch (_: IOException) {
-                currentCoroutineContext().ensureActive()
                 RoadAnswer(problem = RoadProblem.Unreachable)
-            } finally {
-                stop.dispose()
             }
         }
 
-    private fun send(
+    private fun read(
         lane: Lane,
-        call: Call,
+        response: Response,
     ): RoadAnswer =
-        call.execute().use { response ->
-            when {
-                response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
-                    lane.refusedUntil = clock() + REFUSED_FOR_MS
-                    RoadAnswer(problem = RoadProblem.Refused)
-                }
+        when {
+            response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
+                lane.refusedUntil = clock() + REFUSED_FOR_MS
+                RoadAnswer(problem = RoadProblem.Refused)
+            }
 
-                !response.isSuccessful -> {
-                    RoadAnswer(problem = RoadProblem.Nothing)
-                }
+            !response.isSuccessful -> {
+                RoadAnswer(problem = RoadProblem.Nothing)
+            }
 
-                else -> {
-                    val source = response.body?.source()
-                    // One byte more than allowed is asked for, to tell a large answer from a full one.
-                    val small = source != null && !source.request(MAX_ANSWER_BYTES + 1)
-                    if (source != null && small) RoadAnswer(source.readByteArray()) else RoadAnswer(problem = RoadProblem.Nothing)
-                }
+            else -> {
+                val source = response.body?.source()
+                // One byte more than allowed is asked for, to tell a large answer from a full one.
+                val small = source != null && !source.request(MAX_ANSWER_BYTES + 1)
+                if (source != null && small) RoadAnswer(source.readByteArray()) else RoadAnswer(problem = RoadProblem.Nothing)
             }
         }
 }

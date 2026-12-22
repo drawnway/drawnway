@@ -12,7 +12,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 /** Nothing here reaches the network: an interceptor answers before a connection is made. */
 class NoteServiceTest {
@@ -63,10 +64,20 @@ class NoteServiceTest {
     fun aFailedConnectionIsToldAndNotTriedAgain() =
         runTest {
             val service =
-                NoteService("Test/1", StandardTestDispatcher(testScheduler), client { throw IOException("offline") }) { _, _ ->
+                NoteService("Test/1", StandardTestDispatcher(testScheduler), client { throw UnknownHostException("offline") }) { _, _ ->
                     MapNoteOutcome.SENT
                 }
             assertEquals(NoteSending.NoConnection, service.send(note))
             assertEquals(1, asked.size)
+        }
+
+    @Test
+    fun aNoteWhoseAnswerWasLostMayBeThereAlready() =
+        runTest {
+            val service =
+                NoteService("Test/1", StandardTestDispatcher(testScheduler), client { throw SocketTimeoutException("timeout") }) { _, _ ->
+                    MapNoteOutcome.SENT
+                }
+            assertEquals(NoteSending.Answered(MapNoteOutcome.UNREADABLE), service.send(note))
         }
 }

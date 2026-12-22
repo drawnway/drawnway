@@ -121,6 +121,12 @@ impl Trip {
         true
     }
 
+    /// The path back that is held, to be drawn.
+    #[must_use]
+    pub fn way_back_path(&self) -> Option<&[LatLng]> {
+        self.way_back.as_ref().map(|way| way.path.points())
+    }
+
     #[must_use]
     pub fn has_way_back(&self) -> bool {
         self.way_back.is_some()
@@ -296,8 +302,12 @@ mod tests {
     #[test]
     fn a_path_for_another_place_or_on_the_route_is_refused() {
         let (route, mut trip, _) = off_the_line();
+        assert!(trip.take_way_back(path()));
+        let held = trip.way_back_path().map(<[LatLng]>::to_vec);
+        assert!(held.is_some());
         assert!(!trip.take_way_back(vec![at(2_000.0, 500.0), at(2_100.0, 500.0)]));
         assert!(!trip.take_way_back(vec![at(380.0, 80.0)]));
+        assert_eq!(trip.way_back_path(), held.as_deref());
         let mut fresh = Trip::new(route, RouteKind::Drawn);
         assert!(!fresh.take_way_back(path()));
     }

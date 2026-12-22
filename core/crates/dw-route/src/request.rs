@@ -165,14 +165,20 @@ pub fn road_route_request(
         .chain(stops.iter().copied())
         .chain(std::iter::once(to))
         .collect();
-    let mut away: Vec<LatLng> = avoided.iter().take(MAX_AVOIDED).copied().collect();
-    away.extend(points_to_avoid(streets, &way, MAX_EXCLUDED - away.len()));
+    let away = away_from(avoided, streets, &way);
     let extras = Extras {
         others,
         names: !streets.is_empty(),
         facing: (None, None),
     };
     request(from, stops, to, options, &away, extras)
+}
+
+/// The `avoided` spots, then the stretches of the `streets` in the `way`, as many as fit.
+fn away_from(avoided: &[LatLng], streets: &[AvoidedStreet], way: &[LatLng]) -> Vec<LatLng> {
+    let mut away: Vec<LatLng> = avoided.iter().take(MAX_AVOIDED).copied().collect();
+    away.extend(points_to_avoid(streets, way, MAX_EXCLUDED - away.len()));
+    away
 }
 
 /// The body of a request for one leg of a line the driver draws. As [`road_route_request`]
@@ -183,8 +189,10 @@ pub fn road_leg_request(
     to: LatLng,
     options: RouteOptions,
     avoided: &[LatLng],
+    streets: &[AvoidedStreet],
 ) -> String {
-    request(from, &[], to, options, avoided, Extras::default())
+    let away = away_from(avoided, streets, &[from, to]);
+    request(from, &[], to, options, &away, Extras::default())
 }
 
 /// The body of the one request for a way back to a drawn line: from where the driver is,
@@ -196,12 +204,14 @@ pub fn way_back_request(
     (to, to_heading): (LatLng, Bearing),
     options: RouteOptions,
     avoided: &[LatLng],
+    streets: &[AvoidedStreet],
 ) -> String {
     let extras = Extras {
         facing: (heading, Some(to_heading)),
         ..Extras::default()
     };
-    request(from, &[], to, options, avoided, extras)
+    let away = away_from(avoided, streets, &[from, to]);
+    request(from, &[], to, options, &away, extras)
 }
 
 /// What a request asks for besides the way itself.
@@ -336,12 +346,13 @@ mod tests {
             (to, Bearing::new(180.0)),
             options,
             &[],
+            &[],
         );
         assert!(body.contains(r#""lon":-46.655881,"heading":90,"heading_tolerance":60}"#));
         assert!(body.contains(r#""lon":2.294481,"heading":180,"heading_tolerance":60}"#));
         assert!(!body.contains("alternates"));
 
-        let still = way_back_request((from, None), (to, Bearing::new(0.0)), options, &[]);
+        let still = way_back_request((from, None), (to, Bearing::new(0.0)), options, &[], &[]);
         assert!(still.contains(r#""lon":-46.655881}"#));
     }
 
@@ -351,7 +362,7 @@ mod tests {
         let to = LatLng::new(48.858_37, 2.294_481).unwrap();
         let options = RouteOptions::default();
 
-        let leg = road_leg_request(from, to, options, &[]);
+        let leg = road_leg_request(from, to, options, &[], &[]);
         let route = road_route_request(from, &[], to, options, &[], &[]);
 
         assert_eq!(leg, route.replace(r#","alternates":2"#, ""));

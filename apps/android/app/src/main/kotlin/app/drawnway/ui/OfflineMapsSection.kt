@@ -1,6 +1,7 @@
 package app.drawnway.ui
 
 import android.text.format.Formatter
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -77,13 +78,21 @@ internal fun OfflineMapsSection(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
         ) {
-            Text(
-                text = "$name · ${Formatter.formatShortFileSize(context, map.bytes)}",
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "$name · ${Formatter.formatShortFileSize(context, map.bytes)}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!map.current) {
+                    Text(
+                        text = stringResource(R.string.offline_outdated),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             TextButton(
                 onClick = { leaving = map },
                 modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = delete },

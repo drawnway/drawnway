@@ -196,6 +196,7 @@
     <string name="map_kept">The map along this route is already on this device.</string>
     <string name="map_kept_partly">This route is too long to keep whole. Its map is on this device as far as it can be kept.</string>
     <string name="offline_delete_ask">Delete %1$s from this device?</string>
+    <string name="offline_outdated">Made for an older map. Download it again.</string>
     <string name="error_map_wait">One map download at a time. Wait a moment and try again.</string>
     <string name="theme_daylight">By daylight</string>
     <string name="terms_title">Before you drive</string>
@@ -207,7 +208,7 @@
     <string name="tour_route_title">Bring your own route</string>
     <string name="tour_route_text">Open a route file or pick a saved route. Drawnway follows that line exactly and never swaps it for another.</string>
     <string name="tour_drive_title">Drive with voice</string>
-    <string name="tour_drive_text">Turns are spoken. If you leave the line, Drawnway warns you and guides you back to it. Try a demo drive first, with the phone still.</string>
+    <string name="tour_drive_text">Turns are spoken. If you leave the line, Drawnway warns you and shows how far from it you are. Try a demo drive first, with the phone still.</string>
     <string name="tour_next">Next</string>
     <string name="tour_done">Done</string>
     <string name="tour_skip">Skip</string>
@@ -215,7 +216,7 @@
     <string name="privacy">Privacy</string>
     <string name="privacy_none">No account, no ads, no analytics.</string>
     <string name="privacy_position">Your position is used on this device to guide you. It is not sent anywhere.</string>
-    <string name="privacy_map">The map comes from the OpenFreeMap server. Like any website, it sees your network address and the area you look at. A downloaded map needs no request.</string>
+    <string name="privacy_map">The map comes from the OpenFreeMap server. Like any website, it sees your network address and the area you look at. When you download the map along a route, it sees the areas along that route. A downloaded map needs no request.</string>
     <string name="privacy_voice">Prompts are spoken by the speech engine of this device.</string>
     <string name="privacy_files">Routes, trips and settings are kept on this device. A backup goes only to the file you choose.</string>
 </resources>

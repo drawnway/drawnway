@@ -179,8 +179,8 @@ pub struct Corridor {
 
 /// The surroundings of a line, `margin` to each side, cut into boxes in the order the line is
 /// driven. Each box needs at most `max_tiles` tiles at the zooms from `min_zoom` to `max_zoom`,
-/// unless the margin around one point alone already needs more, which leaves that box over the
-/// budget.
+/// unless the margin around one point, or around two points a step apart, already needs more.
+/// Such a box is left over the budget, so the boxes never leave a stretch of the line out.
 ///
 /// The work and the answer are bounded whatever the line. A zoom range [`Area::tile_count`]
 /// cannot count gives no boxes.
@@ -221,9 +221,9 @@ pub fn corridor_areas(
                     }
                     // The next box starts back at the last point, so the stretch between the
                     // two is covered with any margin. A budget too small for two points a
-                    // step apart leaves the box at this point alone.
-                    let linked = previous.map_or(here, |last| last.joined(here));
-                    Some(if fits(&linked) { linked } else { here })
+                    // step apart leaves that box over it: a line with a hole in its map is
+                    // worse than a box the caller can see is too large.
+                    Some(previous.map_or(here, |last| last.joined(here)))
                 }
             }
         };
@@ -464,5 +464,22 @@ mod tests {
         for pair in areas.windows(2) {
             assert!(pair[1].west <= pair[0].east + 1e-9, "{pair:?}");
         }
+    }
+
+    #[test]
+    fn a_budget_too_small_for_two_points_a_step_apart_still_leaves_no_gap() {
+        let line = [at(0.0, 0.0), at(0.0, 0.01)];
+        // One tile at zoom 22 is a few meters: no two points of the line share one.
+        let corridor = corridor_areas(&line, Meters::new(0.0), 22, 22, 1);
+        assert!(corridor.complete);
+        assert!(corridor.areas.len() > 2);
+        for pair in corridor.areas.windows(2) {
+            assert!(pair[1].west <= pair[0].east + 1e-9, "{pair:?}");
+        }
+        let (first, last) = (
+            corridor.areas.first().unwrap(),
+            corridor.areas.last().unwrap(),
+        );
+        assert!(first.west <= 1e-9 && last.east >= 0.01 - 1e-9);
     }
 }

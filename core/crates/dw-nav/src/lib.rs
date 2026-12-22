@@ -17,7 +17,7 @@ mod trip;
 mod way_back;
 
 pub use config::{NavConfig, RouteKind};
-pub use engine::NavEngine;
+pub use engine::{COURSE_STEP_M, NavEngine};
 pub use event::{NavEvent, Side, Stage};
 pub use fix::Fix;
 pub use junction::{

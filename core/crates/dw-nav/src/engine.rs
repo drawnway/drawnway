@@ -33,7 +33,7 @@ const FAR_REACH: f64 = 2.5;
 
 /// The way the vehicle moves is measured over steps of at least this length: shorter ones
 /// are within the error of a position.
-const COURSE_STEP_M: f64 = 10.0;
+pub const COURSE_STEP_M: f64 = 10.0;
 
 /// The driver is told they are moving away once they are this much farther from the place
 /// than the nearest they came to it: this share of that distance, and never less than

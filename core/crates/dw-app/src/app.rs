@@ -1033,15 +1033,14 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
 /// A position of a drive with no route.
 fn on_free_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
     let config = model.engine.config();
-    let (slowest, fastest) = (config.min_heading_speed_mps, config.max_speed_mps);
     let Some(free) = model.free.as_mut() else {
         return;
     };
-    free.moved(fix, now.mono_ms, slowest, fastest);
+    free.moved(fix, now.mono_ms, config);
     model.last_position_ms = now.mono_ms;
     let moving = fix
         .speed
-        .is_some_and(|speed| speed.meters_per_second() >= slowest);
+        .is_some_and(|speed| speed.meters_per_second() >= config.min_heading_speed_mps);
     model.driven.record(fix.position, fix.accuracy, moving);
     if model.signal_lost {
         model.signal_lost = false;

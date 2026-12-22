@@ -142,6 +142,25 @@ fn a_camera_behind_beside_or_across_the_way_is_not_told_of() {
 }
 
 #[test]
+fn a_receiver_that_always_says_north_does_not_hide_which_way_the_vehicle_goes() {
+    // One camera ahead of a drive east, and one north of its start.
+    let north = LatLng::destination(start(), Bearing::new(0.0), Meters::new(120.0));
+    let mut drive = Drive::new(cameras(&[at(600.0, 0.0), north]));
+
+    let mut east = 0.0;
+    while east <= 400.0 {
+        drive.fix(at(east, 0.0), SPEED_MPS, Some(0.0));
+        east += SPEED_MPS;
+    }
+
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+    let view = drive.model.drive_view().unwrap();
+    let distance = view.camera.unwrap().distance.unwrap().get();
+    assert!((distance - 200.0).abs() < 5.0, "{distance}");
+    assert!((view.bearing.degrees() - EAST).abs() < 1.0);
+}
+
+#[test]
 fn a_vehicle_heading_the_other_way_is_not_told_of_the_camera() {
     let mut drive = Drive::new(cameras(&[at(300.0, 0.0)]));
 

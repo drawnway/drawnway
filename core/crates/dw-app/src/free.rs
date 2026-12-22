@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
-use dw_nav::Fix;
+use dw_nav::{COURSE_STEP_M, Fix, NavConfig};
 use dw_route::{HAZARD_REACH_M, RoadPoints};
 
 use crate::alerts::{
@@ -134,8 +134,12 @@ pub struct FreeDrive {
     last: Option<Fix>,
     /// The vehicle was followed from the position before: nothing hid where it went since.
     followed: bool,
-    /// The way the vehicle moves. None standing still or when the receiver does not say:
-    /// nothing new is told then.
+    /// Where the step that `over_ground` is measured over began.
+    step_from: Option<LatLng>,
+    /// The way the positions themselves went over the last whole step.
+    over_ground: Option<Bearing>,
+    /// The way the vehicle moves. None standing still and before the positions say it: nothing
+    /// new is told then.
     heading: Option<Bearing>,
     /// The last way it was seen to move, for the screen to point the vehicle.
     course: Option<Bearing>,
@@ -169,11 +173,11 @@ impl FreeDrive {
         (!near).then_some(position)
     }
 
-    /// Takes a position already judged accurate enough. `slowest` and `fastest` are the
-    /// speeds, in meters per second, between which a vehicle is taken to be moving.
-    pub fn moved(&mut self, fix: &Fix, now_ms: u64, slowest: f64, fastest: f64) {
+    /// Takes a position already judged accurate enough.
+    pub fn moved(&mut self, fix: &Fix, now_ms: u64, config: &NavConfig) {
+        let fastest = config.max_speed_mps;
         let speed = fix.speed.map_or(0.0, Kph::meters_per_second);
-        let moving = speed >= slowest;
+        let moving = speed >= config.min_heading_speed_mps;
         if let Some(last) = self.last.filter(|_| moving && self.followed) {
             let step = last.position.distance_to(fix.position).get();
             let seconds = seconds_of(fix.time_ms.saturating_sub(last.time_ms));
@@ -185,18 +189,43 @@ impl FreeDrive {
         if speed <= fastest {
             self.top_mps = self.top_mps.max(speed);
         }
-        self.heading = fix.bearing.filter(|_| moving);
-        self.course = self.heading.or(self.course);
+        self.track_ground(fix.position, moving);
+        // Some receivers report north when they have no heading, and only the positions tell on
+        // them: until these say which way the vehicle goes, its heading is good for drawing only.
+        self.heading = self.over_ground.filter(|_| moving).map(|way| {
+            fix.bearing
+                .filter(|heading| heading.difference(way) <= config.heading_course_degrees)
+                .unwrap_or(way)
+        });
+        self.course = self
+            .heading
+            .or_else(|| fix.bearing.filter(|_| moving))
+            .or(self.course);
         self.first_ms.get_or_insert(now_ms);
         self.last_ms = now_ms;
         self.last = Some(*fix);
         self.followed = true;
     }
 
+    fn track_ground(&mut self, position: LatLng, moving: bool) {
+        if !moving {
+            // A step begun before a queue would give the way across the queue.
+            self.step_from = Some(position);
+            return;
+        }
+        let from = *self.step_from.get_or_insert(position);
+        if from.distance_to(position).get() >= COURSE_STEP_M {
+            self.step_from = Some(position);
+            self.over_ground = Some(from.bearing_to(position));
+        }
+    }
+
     /// The vehicle is not followed for a while: the signal went or the drive was paused.
     pub fn lose_sight(&mut self) {
         self.followed = false;
         self.heading = None;
+        self.step_from = None;
+        self.over_ground = None;
         self.seen.clear();
     }
 

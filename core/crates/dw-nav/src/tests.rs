@@ -533,3 +533,45 @@ fn the_speed_shown_moves_smoothly_and_the_trip_keeps_its_totals() {
     assert!((trip.driven().get() - 210.0).abs() < 1.0);
     assert!((trip.elapsed().get() - 21.0).abs() < 1e-9);
 }
+
+#[test]
+fn bad_fixes_do_not_reset_the_time_driven_and_wandering_adds_no_distance() {
+    let route = l_route();
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    run(&mut trip, &fixes(route.line(), 0.0, 200.0, 0));
+    assert!((trip.driven().get() - 200.0).abs() < 1.0);
+    let left = trip.time_left().unwrap().get();
+
+    // Standing at a light, the position wanders a few meters back and forth.
+    let wander: Vec<Fix> = (0..20)
+        .map(|step| {
+            let along = if step % 2 == 0 { 196.0 } else { 200.0 };
+            let mut fix = fix_at(route.line(), along, 21_000 + step * 1_000);
+            fix.speed = Some(Kph::from_meters_per_second(0.0));
+            fix
+        })
+        .collect();
+    run(&mut trip, &wander);
+    assert!(
+        (trip.driven().get() - 200.0).abs() < 1.0,
+        "{:?}",
+        trip.driven()
+    );
+
+    // Three fixes too vague to use, as in a garage: the engine drops its reference fix.
+    let vague: Vec<Fix> = (0..3)
+        .map(|step| {
+            let mut fix = fix_at(route.line(), 200.0, 41_000 + step * 1_000);
+            fix.accuracy = Meters::new(80.0);
+            fix
+        })
+        .collect();
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for fix in &vague {
+        assert!(!engine.update(&mut trip, fix, &mut events));
+    }
+    // The clock of the trip is the last fix that was used, 40 s in.
+    assert!((trip.elapsed().get() - 40.0).abs() < 0.001);
+    assert!(trip.time_left().unwrap().get() < left);
+}

@@ -20,6 +20,9 @@ private const val TABLE_MAX_BYTES = 256 * 1024
 private const val TABLE_MAX_LINES = 2 * BACKUP_MAX_ROUTES
 private const val CHUNK_BYTES = 64 * 1024
 
+/** All a backup may unpack to, whatever its entries are called. A zip of a few bytes can claim far more. */
+private const val BACKUP_MAX_BYTES = 512L * 1024 * 1024
+
 /** One thing read from a backup. */
 internal sealed interface BackupItem {
     class Settings(
@@ -82,6 +85,7 @@ internal class BackupReader(
     private val zip = ZipInputStream(input)
     private var names = emptyMap<Int, String>()
     private var seen = 0
+    private var unpacked = 0L
 
     /** The next item, or null at the end. Throws when the file is not a backup this app reads. */
     @Throws(IOException::class)
@@ -95,33 +99,49 @@ internal class BackupReader(
         return item
     }
 
+    /** Reads the entry the zip is at, inside the size left for the whole backup. */
+    private fun take(limit: Int): ByteArray {
+        val room = minOf(limit.toLong(), BACKUP_MAX_BYTES - unpacked).toInt()
+        return zip.readCapped(room).also { unpacked += it.size }
+    }
+
     private fun read(name: String): BackupItem? {
         seen += 1
         if (seen > MAX_ENTRIES) throw IOException("too many entries")
         val number = routeNumber(name)
         return when {
             name == SETTINGS_ENTRY -> {
-                val values = table(zip.readCapped(TABLE_MAX_BYTES))
-                if (versionOf(values) > SETTINGS_VERSION) throw IOException("backup from a newer version")
+                val values = settingsOf(take(TABLE_MAX_BYTES))
                 BackupItem.Settings(values.filterKeys { it in PREFERENCE_KEYS })
             }
 
             name == NAMES_ENTRY -> {
-                names = table(zip.readCapped(TABLE_MAX_BYTES)).mapNotNull { (key, value) -> key.toIntOrNull()?.let { it to value } }.toMap()
+                names = table(take(TABLE_MAX_BYTES)).mapNotNull { (key, value) -> key.toIntOrNull()?.let { it to value } }.toMap()
                 null
             }
 
             number != null -> {
-                BackupItem.Route(names[number]?.let(::cleanName), zip.readCapped(MAX_ROUTE_BYTES))
+                BackupItem.Route(names[number]?.let(::cleanName), take(MAX_ROUTE_BYTES))
             }
 
             else -> {
+                // Read to its end here, inside the limit: moving on would unpack it without one.
+                take(MAX_ROUTE_BYTES)
                 null
             }
         }
     }
 
     override fun close() = zip.close()
+}
+
+/** The choices of a backup, refused when this version of the app cannot tell what they mean. */
+private fun settingsOf(bytes: ByteArray): Map<String, String> {
+    val values = table(bytes)
+    // No version means the entry is damaged: restoring it would reset every choice.
+    val version = values[KEY_VERSION]?.toIntOrNull() ?: throw IOException("settings without a version")
+    if (version > SETTINGS_VERSION) throw IOException("backup from a newer version")
+    return values
 }
 
 private fun routeNumber(entry: String): Int? =

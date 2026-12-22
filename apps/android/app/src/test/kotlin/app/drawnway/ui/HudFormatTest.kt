@@ -24,8 +24,8 @@ class HudFormatTest {
         // 2026-12-21 17:05 UTC, which is 14:05 in São Paulo, with 25 minutes left.
         val now = 1_797_872_700_000L
         val minute = arrivalMinute(now, 25 * 60.0)
-        assertEquals("14:30", formatClock(minute, zone, Locale.forLanguageTag("pt-BR"), twentyFourHours = true))
-        assertEquals("2:30 PM", formatClock(minute, zone, Locale.US, twentyFourHours = false).replace('\u202f', ' '))
+        assertEquals("14:30", formatClock(minute, zone, Locale.forLanguageTag("pt-BR"), "HH:mm"))
+        assertEquals("2:30 PM", formatClock(minute, zone, Locale.US, "h:mm a").replace('\u202f', ' '))
     }
 
     @Test

@@ -168,7 +168,8 @@ impl Model {
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
     #[must_use]
     pub fn wake_at_ms(&self) -> Option<u64> {
-        (self.trip.is_some() && !self.signal_lost).then(|| self.last_position_ms + SIGNAL_LIMIT_MS)
+        (self.trip.is_some() && !self.signal_lost)
+            .then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS))
     }
 
     /// How many answers arrived for effects that were no longer waiting for one. They are
@@ -224,6 +225,8 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
             if model.trip.is_some() && !model.signal_lost && silent_ms >= SIGNAL_LIMIT_MS {
                 model.signal_lost = true;
+                // The speed shown is no longer the speed driven.
+                model.speeding = false;
                 output.events.push(Event::SignalLost);
             }
         }
@@ -257,14 +260,19 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     let Some(trip) = model.trip.as_mut() else {
         return;
     };
+    let mut nav_events = std::mem::take(&mut model.nav_events);
+    nav_events.clear();
+    if !model.engine.update(trip, fix, &mut nav_events) {
+        // A position the engine refused says nothing about where the driver is: the wait
+        // for a usable one goes on, and the speed is not judged again from the old one.
+        model.nav_events = nav_events;
+        return;
+    }
     model.last_position_ms = now.mono_ms;
     if model.signal_lost {
         model.signal_lost = false;
         output.events.push(Event::SignalBack);
     }
-    let mut nav_events = std::mem::take(&mut model.nav_events);
-    nav_events.clear();
-    model.engine.update(trip, fix, &mut nav_events);
 
     for &event in &nav_events {
         let (prompt, app_event) = react(trip, event, model.settings);

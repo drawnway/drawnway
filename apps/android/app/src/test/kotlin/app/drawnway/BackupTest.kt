@@ -71,6 +71,25 @@ class BackupTest {
     }
 
     @Test
+    fun anEntryTheAppDoesNotKnowCannotUnpackWithoutALimit() {
+        val bytes = zip("padding.bin" to ByteArray(MAX_ROUTE_BYTES + 1), "routes/0" to "kept".toByteArray())
+        assertThrows(IOException::class.java) { items(bytes) }
+    }
+
+    @Test
+    fun aBackupWithMoreEntriesThanRoutesFitIsRefused() {
+        val entries = Array(BACKUP_MAX_ROUTES + 17) { "extra/$it" to ByteArray(0) }
+        assertThrows(IOException::class.java) { items(zip(*entries)) }
+    }
+
+    @Test
+    fun choicesWithoutAVersionAreDamagedAndNotRestoredAsDefaults() {
+        for (damaged in listOf("", "theme\tDark", "$KEY_VERSION\tnot a number")) {
+            assertThrows(IOException::class.java) { items(zip("settings.tsv" to damaged.toByteArray())) }
+        }
+    }
+
+    @Test
     fun aFileThatIsNotABackupHasNothingInIt() {
         assertEquals(emptyList<BackupItem>(), items("not a zip".toByteArray()))
     }

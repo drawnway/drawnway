@@ -59,11 +59,13 @@ def check_languages() -> list[str]:
 def check_literals() -> list[str]:
     problems = []
     for source in sorted((APP / "kotlin").rglob("*.kt")):
-        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), start=1):
-            for match in LITERAL.finditer(line):
-                fixed = FILLED.sub("", match.group(1))
-                if sum(character.isalpha() for character in fixed) >= 2:
-                    problems.append(f"{source.relative_to(APP)}:{number}: text not in the string resources: {match.group(1)!r}")
+        text = source.read_text(encoding="utf-8")
+        # The whole file at once: the text is often on the line after the call.
+        for match in LITERAL.finditer(text):
+            fixed = FILLED.sub("", match.group(1))
+            if sum(character.isalpha() for character in fixed) >= 2:
+                number = text.count("\n", 0, match.start(1)) + 1
+                problems.append(f"{source.relative_to(APP)}:{number}: text not in the string resources: {match.group(1)!r}")
     return problems
 
 

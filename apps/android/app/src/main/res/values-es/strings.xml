@@ -134,6 +134,8 @@
     <string name="backup_restore">Restaurar una copia de seguridad</string>
     <string name="backup_saved">Copia de seguridad guardada.</string>
     <string name="backup_restored">Copia de seguridad restaurada.</string>
+    <string name="backup_saved_partly">Copia guardada solo con las rutas más recientes. Son demasiadas para un archivo.</string>
+    <string name="backup_restored_partly">Copia restaurada. Algunas rutas no se pudieron leer y quedaron fuera.</string>
     <string name="error_backup">No se pudo guardar o leer la copia de seguridad. Prueba con otro archivo.</string>
     <string name="resume_trip">¿Continuar el viaje?</string>
     <string name="resume_continue">Continuar</string>

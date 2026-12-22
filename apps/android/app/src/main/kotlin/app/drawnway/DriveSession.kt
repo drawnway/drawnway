@@ -337,7 +337,9 @@ internal class DriveSession(
         // An update that was queued before the driver stopped belongs to a trip that is over.
         if (_state.value.phase != Phase.Driving) return
         wake.arm(update.wakeAtMs)
-        if (CoreEvent.SPEEDING in update.events && _state.value.preferences.speedSound) speedTone.play()
+        // Mute means no sound from the app at all. The speed still turns red.
+        val sounds = _state.value.preferences.let { it.speedSound && !it.muted }
+        if (CoreEvent.SPEEDING in update.events && sounds) speedTone.play()
         val arrived = CoreEvent.ARRIVED in update.events
         if (arrived) {
             preferenceStore.tripMarker = null

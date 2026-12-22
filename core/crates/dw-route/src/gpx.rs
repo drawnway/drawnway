@@ -68,6 +68,8 @@ fn write_name(out: &mut String, name: Option<&str>) {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
+            // XML 1.0 has no way to write these two, not even escaped.
+            '\u{FFFE}' | '\u{FFFF}' => {}
             other => out.push(other),
         }
     }
@@ -156,6 +158,13 @@ mod tests {
   <rte><rtept lat="1" lon="1"/><rtept lat="1" lon="1.01"/></rte>
   <trk><name>Single point</name><trkseg><trkpt lat="3" lon="3"/></trkseg></trk>
 </gpx>"#;
+
+    #[test]
+    fn a_name_is_written_without_what_xml_cannot_hold() {
+        let mut out = String::new();
+        write_name(&mut out, Some("A<b> & c\u{FFFE}\u{FFFF}]]>"));
+        assert_eq!(out, "<name>A&lt;b&gt; &amp; c]]&gt;</name>");
+    }
 
     #[test]
     fn reads_tracks_routes_and_waypoints() {

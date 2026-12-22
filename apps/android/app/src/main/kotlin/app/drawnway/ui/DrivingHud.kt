@@ -65,7 +65,8 @@ private fun rememberArrivalText(timeLeftSeconds: Double): String {
     val locale = LocalResources.current.configuration.locales[0]
     val twentyFourHours = DateFormat.is24HourFormat(context)
     val minute = arrivalMinute(System.currentTimeMillis(), timeLeftSeconds)
-    return remember(minute, locale, twentyFourHours) { formatClock(minute, ZoneId.systemDefault(), locale, twentyFourHours) }
+    val pattern = remember(locale, twentyFourHours) { DateFormat.getBestDateTimePattern(locale, if (twentyFourHours) "Hm" else "hm") }
+    return remember(minute, locale, pattern) { formatClock(minute, ZoneId.systemDefault(), locale, pattern) }
 }
 
 /**

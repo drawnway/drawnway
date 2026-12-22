@@ -54,6 +54,9 @@ internal class RouteShelf(
         scope.launch(files) { forgetShared { nowMillis - it.lastModified() > SHARED_KEPT_MS } }
     }
 
+    /** The file of a saved route alone, which reads nothing else of the library. */
+    suspend fun bytes(id: String): ByteArray? = withContext(files) { library.bytes(id) }
+
     /** The file of a saved route with the entry that names it, or null when it is gone. */
     suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =
         withContext(files) {

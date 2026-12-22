@@ -27,9 +27,12 @@ impl NavEngine {
     ///
     /// The order is fixed: check the fix, find the position on the route, update progress, then
     /// judge whether the driver is on the route from that new position.
-    pub fn update(&self, trip: &mut Trip, fix: &Fix, events: &mut Vec<NavEvent>) {
+    ///
+    /// Returns whether the fix was used. One that is too inaccurate, out of order or after
+    /// the arrival changes nothing, and tells the caller nothing new about where the driver is.
+    pub fn update(&self, trip: &mut Trip, fix: &Fix, events: &mut Vec<NavEvent>) -> bool {
         if trip.arrived {
-            return;
+            return false;
         }
         if !self.passes_gate(trip, fix) {
             trip.rejected_in_a_row += 1;
@@ -41,7 +44,7 @@ impl NavEngine {
             if let Some(cursor) = trip.cursor.as_mut() {
                 cursor.confidence = Confidence::Low;
             }
-            return;
+            return false;
         }
         trip.rejected_in_a_row = 0;
 
@@ -77,9 +80,11 @@ impl NavEngine {
             if let Some(cursor) = trip.cursor.as_mut() {
                 cursor.confidence = Confidence::Low;
             }
-            return;
+            // A good fix in a place not believed yet: the receiver works, the place waits.
+            return true;
         };
         self.advance(trip, fix, projection, jumped, speed_mps, events);
+        true
     }
 
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
@@ -201,6 +206,21 @@ impl NavEngine {
         });
         trip.shown_speed_mps = Some(shown_speed);
         trip.started_ms.get_or_insert(fix.time_ms);
+        trip.latest_ms = Some(fix.time_ms);
+        match trip.furthest_along {
+            Some(furthest) if !jumped => {
+                if on_route && along > furthest {
+                    trip.driven_m += along - furthest;
+                    trip.furthest_along = Some(along);
+                }
+            }
+            // The first position and the one after a jump are where the count starts from.
+            _ => trip.furthest_along = Some(along),
+        }
+        if jumped {
+            // The distance left changed at once, so the time held for it is wrong.
+            trip.time_left = None;
+        }
         self.estimate_time_left(trip, fix, along, speed_mps);
 
         trip.cursor = Some(Cursor {

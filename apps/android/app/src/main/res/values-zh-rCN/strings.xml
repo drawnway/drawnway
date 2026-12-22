@@ -132,6 +132,8 @@
     <string name="backup_restore">恢复备份</string>
     <string name="backup_saved">备份已保存。</string>
     <string name="backup_restored">备份已恢复。</string>
+    <string name="backup_saved_partly">备份只保存了最新的路线。路线太多，一个文件放不下。</string>
+    <string name="backup_restored_partly">备份已恢复。其中有些路线无法读取，已跳过。</string>
     <string name="error_backup">无法保存或读取备份。请换一个文件再试。</string>
     <string name="resume_trip">继续行程？</string>
     <string name="resume_continue">继续</string>

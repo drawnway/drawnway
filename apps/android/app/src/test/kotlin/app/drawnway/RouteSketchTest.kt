@@ -57,4 +57,13 @@ class RouteSketchTest {
         assertEquals(listOf("Álamo", "serra", null), routes.inOrder(RouteOrder.Name, collator).map { it.name })
         assertEquals(listOf(100.0, 500.0, 900.0), routes.inOrder(RouteOrder.Length, collator).map { it.lengthMeters })
     }
+
+    @Test
+    fun aLineAcrossThe180thMeridianKeepsItsShape() {
+        // One degree east along the equator, half a degree north at the end.
+        val sketch = sketchOf(listOf(Point(0.0, 179.5), Point(0.0, -179.9), Point(0.5, -179.5)))
+        assertEquals(0f, sketch[0], 0.001f)
+        assertEquals(0.6f, sketch[2], 0.001f)
+        assertEquals(1f, sketch[4], 0.001f)
+    }
 }

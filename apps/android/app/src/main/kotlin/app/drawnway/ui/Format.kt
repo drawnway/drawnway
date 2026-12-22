@@ -107,13 +107,13 @@ internal fun arrivalMinute(
 
 private const val MILLIS_PER_SECOND = 1_000L
 
-/** A time of day the way the device shows the time: "14:05", or "2:05 PM" on a 12 hour clock. */
+/**
+ * A time of day written with [pattern], which the caller asks the system for: it knows that a
+ * 12 hour clock reads "2:05 PM" in English and puts the day period first in Chinese.
+ */
 internal fun formatClock(
     minute: Long,
     zone: ZoneId,
     locale: Locale,
-    twentyFourHours: Boolean,
-): String {
-    val pattern = if (twentyFourHours) "HH:mm" else "h:mm a"
-    return DateTimeFormatter.ofPattern(pattern, locale).format(Instant.ofEpochSecond(minute * SECONDS_PER_MINUTE).atZone(zone))
-}
+    pattern: String,
+): String = DateTimeFormatter.ofPattern(pattern, locale).format(Instant.ofEpochSecond(minute * SECONDS_PER_MINUTE).atZone(zone))

@@ -310,7 +310,9 @@ private fun quietText(state: UiState): Int? =
         state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
         state.voiceMissing -> R.string.speech_unavailable
         state.note == Note.BackupSaved -> R.string.backup_saved
+        state.note == Note.BackupSavedPartly -> R.string.backup_saved_partly
         state.note == Note.BackupRestored -> R.string.backup_restored
+        state.note == Note.BackupRestoredPartly -> R.string.backup_restored_partly
         else -> null
     }
 

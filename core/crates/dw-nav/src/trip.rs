@@ -76,6 +76,12 @@ pub struct Trip {
     pub(crate) time_left: Option<TimeLeft>,
     /// The time of the first fix the trip accepted.
     pub(crate) started_ms: Option<u64>,
+    /// The time of the last fix the trip accepted. Unlike `last_fix` it is never dropped.
+    pub(crate) latest_ms: Option<u64>,
+    /// The distance driven forward along the route: only what went past `furthest_along`.
+    pub(crate) driven_m: f64,
+    /// The farthest place along the route reached since the last jump.
+    pub(crate) furthest_along: Option<f64>,
     /// Buffers for the search around each fix, kept so that a fix allocates nothing.
     pub(crate) nearby: Nearby,
 }
@@ -100,6 +106,9 @@ impl Trip {
             pace_mps: None,
             time_left: None,
             started_ms: None,
+            latest_ms: None,
+            driven_m: 0.0,
+            furthest_along: None,
             nearby: Nearby::default(),
         }
     }
@@ -144,24 +153,25 @@ impl Trip {
     #[must_use]
     pub fn time_left(&self) -> Option<Seconds> {
         let left = self.time_left?;
-        let now_ms = self.last_fix.map_or(left.at_ms, |fix| fix.time_ms);
+        let now_ms = self.latest_ms.unwrap_or(left.at_ms);
         let passed = millis_as_seconds(now_ms.saturating_sub(left.at_ms));
         Some(Seconds::new((left.seconds - passed).max(0.0)))
     }
 
-    /// The distance driven along the route so far.
+    /// The distance driven along the route so far. A position that wanders back and forth
+    /// while the vehicle stands still adds nothing, and neither does a jump.
     #[must_use]
     pub fn driven(&self) -> Meters {
-        Meters::new(self.progress_m)
+        Meters::new(self.driven_m)
     }
 
     /// The time since the first position of the trip.
     #[must_use]
     pub fn elapsed(&self) -> Seconds {
-        let (Some(started), Some(last)) = (self.started_ms, self.last_fix) else {
+        let (Some(started), Some(latest)) = (self.started_ms, self.latest_ms) else {
             return Seconds::ZERO;
         };
-        Seconds::new(millis_as_seconds(last.time_ms.saturating_sub(started)))
+        Seconds::new(millis_as_seconds(latest.saturating_sub(started)))
     }
 }
 

@@ -532,3 +532,38 @@ fn changing_the_units_stops_a_prompt_that_names_the_old_ones() {
     drive.send(Input::SetUnits(Units::Imperial), now + 1);
     assert_eq!(drive.cancelled.len(), 1);
 }
+
+#[test]
+fn positions_too_vague_to_use_do_not_count_as_a_signal() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    drive.send(Input::SetSpeedLimit(Some(30)), 0);
+    let now_ms = drive.along(route.line(), 0.0, 100.0, 0);
+    assert!(drive.model.drive_view().unwrap().speeding);
+    let said = drive.events.len();
+
+    // Twelve seconds of fixes with an 80 m circle of doubt, then the tick that was asked for.
+    for second in 0..12 {
+        let at = now_ms + second * 1_000;
+        let fix = Fix {
+            position: route.line().point_at(Meters::new(100.0)),
+            accuracy: Meters::new(80.0),
+            speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+            bearing: None,
+            time_ms: at,
+        };
+        drive.send(Input::Location(fix), at);
+    }
+    drive.send(Input::Tick, now_ms + 12_000);
+    assert_eq!(drive.events.get(said..), Some(&[Event::SignalLost][..]));
+    // The speed on the screen is old, so it is no longer called too fast.
+    assert!(!drive.model.drive_view().unwrap().speeding);
+
+    drive.along(route.line(), 110.0, 130.0, now_ms + 13_000);
+    assert_eq!(drive.events.get(said + 1), Some(&Event::SignalBack));
+}

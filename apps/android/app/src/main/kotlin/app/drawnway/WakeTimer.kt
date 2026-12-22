@@ -16,9 +16,10 @@ internal class WakeTimer(
     private val clock: () -> ULong,
     private val onWake: () -> Unit,
 ) {
-    @Volatile
     private var waiting: Job? = null
 
+    /** Called from the core's thread and the main one, so one call at a time. */
+    @Synchronized
     fun arm(atMs: ULong?) {
         waiting?.cancel()
         waiting =

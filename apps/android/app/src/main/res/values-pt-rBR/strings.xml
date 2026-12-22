@@ -134,6 +134,8 @@
     <string name="backup_restore">Restaurar um backup</string>
     <string name="backup_saved">Backup salvo.</string>
     <string name="backup_restored">Backup restaurado.</string>
+    <string name="backup_saved_partly">Backup salvo só com as rotas mais recentes. São rotas demais para um arquivo.</string>
+    <string name="backup_restored_partly">Backup restaurado. Algumas rotas não puderam ser lidas e ficaram de fora.</string>
     <string name="error_backup">Não foi possível salvar ou ler o backup. Tente com outro arquivo.</string>
     <string name="resume_trip">Continuar a viagem?</string>
     <string name="resume_continue">Continuar</string>

@@ -13,6 +13,11 @@ internal class Wave(
 
 private const val WAVE_HEADER = 44
 private const val RATE_AT = 24
+private const val FORMAT_AT = 20
+private const val CHANNELS_AT = 22
+private const val SAMPLE_BITS_AT = 34
+private const val PLAIN_SAMPLES = 1
+private const val SAMPLE_BITS = 16
 private const val BYTE = 0xFF
 private const val BITS = 8
 
@@ -35,7 +40,11 @@ private const val NEAR_BEST = 0.95
 /** Reads a 16 bit mono wave file, as speech engines write. Null when it is not one. */
 internal fun readWave(bytes: ByteArray): Wave? {
     if (bytes.size <= WAVE_HEADER) return null
-    val rate = (0 until Int.SIZE_BYTES).sumOf { (bytes[RATE_AT + it].toInt() and BYTE) shl (BITS * it) }
+    val named = bytes.decodeToString(0, 4) == "RIFF" && bytes.decodeToString(8, 12) == "WAVE"
+    val plainMono = bytes.short(FORMAT_AT) == PLAIN_SAMPLES && bytes.short(CHANNELS_AT) == 1
+    // Two channels or wider samples read as one would give a pitch that is not the voice's.
+    if (!named || !plainMono || bytes.short(SAMPLE_BITS_AT) != SAMPLE_BITS) return null
+    val rate = bytes.short(RATE_AT) or (bytes.short(RATE_AT + 2) shl (2 * BITS))
     if (rate <= 0) return null
     val samples =
         ShortArray((bytes.size - WAVE_HEADER) / 2) { index ->
@@ -44,6 +53,9 @@ internal fun readWave(bytes: ByteArray): Wave? {
         }
     return Wave(samples, rate)
 }
+
+/** The two bytes at [at], low byte first, as a number that is never negative. */
+private fun ByteArray.short(at: Int): Int = (this[at].toInt() and BYTE) or ((this[at + 1].toInt() and BYTE) shl BITS)
 
 /** Whether the speech in [samples] is in a low voice or a high one. Null when no pitch is heard in it. */
 internal fun toneOf(

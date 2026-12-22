@@ -6,6 +6,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
@@ -87,13 +89,17 @@ internal class VoiceCatalog(
         voice: Voice,
         finished: MutableMap<String, CompletableDeferred<Boolean>>,
     ): VoiceTone? {
-        val clip = File(context.cacheDir, "voice-listen.wav")
+        // The voice that stayed would be heard and kept under the name of this one.
+        if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return null
+        // A file of its own: a listing given up meanwhile deletes only what it wrote.
+        val clip = withContext(Dispatchers.IO) { File.createTempFile("voice-listen", ".wav", context.cacheDir) }
         val done = CompletableDeferred<Boolean>()
         finished[voice.name] = done
         try {
-            engine.voice = voice
             val asked = engine.synthesizeToFile(LISTEN_TEXT, Bundle(), clip, voice.name) == TextToSpeech.SUCCESS
             val written = asked && withTimeoutOrNull(LISTEN_LIMIT_MS) { done.await() } == true
+            // What was not written in time would hold up the voices listened to after it.
+            if (!written) engine.stop()
             val wave = if (written) runCatching { readWave(clip.readBytes()) }.getOrNull() else null
             val tone = wave?.let { toneOf(it.samples, it.rate) }
             if (tone != null) heard[voice.name] = tone

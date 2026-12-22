@@ -122,7 +122,7 @@
         <item>Larissa</item>
         <item>Marina</item>
     </string-array>
-    <string name="voice_sample">Em 300 metros, vire à direita.</string>
+    <string name="voice_sample">Esta é a voz que você escolheu.</string>
     <string name="unmute">Ligar a voz</string>
     <string name="voice_muted">Voz silenciada</string>
     <string name="voice_output">A voz toca em</string>

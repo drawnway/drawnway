@@ -396,11 +396,18 @@ impl NavEngine {
         };
         let next_maneuver =
             Self::next_maneuver(trip, projection, jumped, on_route, passed_m, events);
-        // Only a moving vehicle makes progress: a receiver drifting forward at the kerb
-        // near the end of the route has not driven to it.
-        if !jumped && on_route && moving && moved > 0.0 {
-            trip.progress_m += moved;
+        // A slow vehicle makes progress only past the furthest place it reached: a receiver
+        // thrown forward and back at the kerb near the end of the route has not driven to
+        // it, and a vehicle crawling the whole way there has.
+        let reached = trip.reached_along.filter(|_| !jumped);
+        if !jumped && on_route && moved > 0.0 {
+            trip.progress_m += if moving {
+                moved
+            } else {
+                reached.map_or(0.0, |reached| (along - reached).max(0.0))
+            };
         }
+        trip.reached_along = Some(reached.map_or(along, |reached| reached.max(along)));
         self.watch_direction(trip, fix, moved, jumped, speed_mps, events);
         if trip.deviation == Deviation::OnRoute {
             self.announce(trip, along, next_maneuver, speed_mps, events);
@@ -441,12 +448,12 @@ impl NavEngine {
         if on_route && self.has_arrived(trip, along) {
             trip.arrived = true;
             events.push(NavEvent::Arrived);
-        } else if trip.deviation == Deviation::OnRoute
-            && !jumped
-            && speed_mps >= self.config.min_heading_speed_mps
-        {
-            // Only a vehicle seen moving on the route is taken to go on along it.
+        } else if trip.deviation == Deviation::OnRoute && !jumped && moving && moved >= 0.0 {
+            // Only a vehicle seen moving forward on the route is taken to go on along it.
             trip.coast_from = Some(CoastFrom { along, speed_mps });
+        } else if moved < 0.0 {
+            // Going back along the line, it is not estimated forward from an earlier place.
+            trip.coast_from = None;
         }
     }
 
@@ -475,7 +482,7 @@ impl NavEngine {
         trip.estimate = Some(Estimate {
             along,
             position: line.point_at(along),
-            bearing: line.bearing_at(along),
+            bearing: line.bearing_around(along, Meters::new(self.config.bearing_half_m)),
         });
         reach < limit && from.speed_mps * fade >= self.config.coast_min_speed_mps
     }

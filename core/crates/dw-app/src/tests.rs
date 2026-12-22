@@ -1402,7 +1402,7 @@ fn the_trip_sums_up_how_long_it_was_driven_over_the_chosen_speed() {
 }
 
 #[test]
-fn past_the_last_turn_nothing_follows_the_arrival() {
+fn past_the_last_turn_what_follows_is_the_arrival_itself() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));
     let start = Input::StartTrip {
@@ -1412,7 +1412,15 @@ fn past_the_last_turn_nothing_follows_the_arrival() {
     drive.send(start, 0);
     // On the last stretch the next maneuver is the arrival, and there is none after it.
     let now_ms = drive.along(route.line(), 2_100.0, 2_200.0, 0);
+    // What was being said has ended, so the answer is not left waiting behind it.
+    if let Some((id, _)) = drive.playing.take() {
+        let result = EffectResult::SpeechDone;
+        drive.send(Input::EffectResult { id, result }, now_ms);
+    }
     let before = drive.spoken.len();
     drive.send(Input::SayWhatFollows, now_ms);
-    assert_eq!(drive.spoken.len(), before);
+    // The driver asked and is answered with what there is: the arrival, at its distance.
+    assert_eq!(drive.spoken.len(), before + 1, "{:?}", drive.spoken);
+    let said = drive.spoken.last().unwrap();
+    assert!(said.contains("arrive") && said.contains("meters"), "{said}");
 }

@@ -622,7 +622,8 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
 /// would be wrong, or unwanted.
 ///
 /// `ahead` counts maneuvers past the next one: with 1 the driver hears what follows it, at
-/// its own distance from here. With none that far ahead nothing is said.
+/// its own distance from here. With none that far ahead, as when the next one is the arrival,
+/// the next one is said: a driver who asks is answered, and silence would pass for a fault.
 fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Output) {
     let settings = model.settings;
     let known = !model.paused && !model.signal_lost;
@@ -633,10 +634,15 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
         .cursor()
         .filter(|cursor| trip.off_route_by().is_none() && cursor.confidence == Confidence::High)
         .and_then(|cursor| {
-            let maneuver = trip
-                .route()
-                .maneuvers()
-                .get(cursor.next_maneuver.checked_add(ahead)?)?;
+            let maneuvers = trip.route().maneuvers();
+            let asked = cursor
+                .next_maneuver
+                .checked_add(ahead)
+                .and_then(|index| maneuvers.get(index));
+            let (maneuver, ahead) = match asked {
+                Some(maneuver) => (maneuver, ahead),
+                None => (maneuvers.get(cursor.next_maneuver)?, 0),
+            };
             let left = if ahead == 0 {
                 trip.distance_to_next_maneuver()?
             } else {

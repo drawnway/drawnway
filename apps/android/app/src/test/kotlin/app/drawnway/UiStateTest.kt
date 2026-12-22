@@ -223,6 +223,11 @@ class UiStateTest {
         val failed = keeping.keptDriven(false)
         assertEquals(DrivenWay.Offered, failed.driven)
         assertEquals(Problem.Other, failed.problem)
+        // Asked again, the failure before it is not shown beside what the new try comes to.
+        val again = failed.keepingDriven()
+        assertEquals(DrivenWay.Keeping, again.driven)
+        assertNull(again.problem)
+        assertNull(again.keptDriven(true).problem)
         // With no way to give after all, the offer goes: asking again would fail the same.
         assertEquals(DrivenWay.None, keeping.keptDriven(null).driven)
     }

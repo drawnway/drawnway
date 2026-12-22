@@ -46,6 +46,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -108,6 +109,9 @@ internal class DriveSession(
     /** Set before a start to have the route drive itself that once, with no GPS. */
     @Volatile
     var demoNext = false
+
+    /** The next trip to a place is one taken up again after the app was closed on the way. Read once, by that trip. */
+    val takenUpNext = AtomicBoolean(false)
 
     /** The routes kept in the app. Its changes show up in [state]. */
     val shelf =
@@ -303,7 +307,7 @@ internal class DriveSession(
                 ?.let { route -> tripMarkerOf(route, wallClock()) }
         _state.value.route?.let(places::wentTo)
         val now = clock()
-        onCore { if (toPlace != null) startTripTo(toPlace, now) else startTrip(now) }
+        onCore { if (toPlace != null) startTripTo(toPlace, takenUpNext.getAndSet(false), now) else startTrip(now) }
     }
 
     fun stop() {
@@ -379,8 +383,11 @@ internal class DriveSession(
     /** Keeps the way just driven to a place as a route of the library, under the name of the place. */
     @Suppress("TooGenericExceptionCaught") // Native code may throw anything. See [onCore].
     fun keepDriven() {
-        val before = _state.getAndUpdate { if (it.driven == DrivenWay.Offered) it.copy(driven = DrivenWay.Keeping) else it }
+        val before = _state.getAndUpdate { it.keepingDriven() }
         if (before.driven != DrivenWay.Offered) return
+        // The answer belongs to this trip. One that comes after the next trip began says
+        // nothing about that one, whose own way may be waiting to be kept by then.
+        val trip = tripNumber.get()
         scope.launch(dispatchers.core) {
             val kept =
                 try {
@@ -392,7 +399,7 @@ internal class DriveSession(
                     Log.w(TAG, "The way driven could not be read (${e.javaClass.simpleName})")
                     false
                 }
-            _state.update { it.keptDriven(kept) }
+            synchronized(tripLock) { if (trip == tripNumber.get()) _state.update { it.keptDriven(kept) } }
         }
     }
 

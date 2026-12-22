@@ -257,7 +257,7 @@ private fun FloatingSign(
     val color = if (warn) hud.onWarning else hud.onSurface
     val distance = rememberDistanceText(view.meters)
     // Heard, the distance alone says nothing of which way: the sign is named before it.
-    val named = if (warn) R.string.back_to_route else view.sign?.let(::signLabel)
+    val named = if (warn) R.string.back_to_route else view.sign?.let(::signLabel) ?: view.toward?.side?.label
     val spoken = named?.let { "${stringResource(it)}, $distance" } ?: distance
     // The window is small and its number already large: it does not grow with the text size.
     val digits = with(LocalDensity.current) { WINDOW_DIGITS.toSp() }

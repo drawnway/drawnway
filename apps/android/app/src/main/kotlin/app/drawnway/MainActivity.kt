@@ -345,7 +345,12 @@ class MainActivity : ComponentActivity() {
             if (accepted == null || state.phase == Phase.Loading) return@LaunchedEffect
             resuming = null
             // Only that route starts by itself. Another one that got ready meanwhile waits for Start.
-            if (state.phase == Phase.Ready && state.route?.resumeKey() == accepted) start() else session.forgetTrip()
+            if (state.phase == Phase.Ready && state.route?.resumeKey() == accepted) {
+                session.takenUpNext.set(state.route.toPlace != null)
+                start()
+            } else {
+                session.forgetTrip()
+            }
         }
         return remember(session) {
             { marker ->

@@ -59,6 +59,9 @@ pub enum Input {
     /// replaced. The trip begins where the first position finds the driver.
     StartTripTo {
         place: LatLng,
+        /// The trip is one taken up again after the app was closed: the way to here was
+        /// driven unseen, so what is driven from here is not a whole way to keep.
+        taken_up: bool,
     },
     StopTrip,
     /// Stop guiding for a while without ending the trip: a stop for fuel or a detour the
@@ -341,8 +344,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StartTrip { route, kind } => {
             begin(model, Some(Trip::new(route, kind)), None, now, &mut output);
         }
-        Input::StartTripTo { place } => {
+        Input::StartTripTo { place, taken_up } => {
             begin(model, None, Some(place), now, &mut output);
+            if taken_up {
+                model.driven.break_off();
+            }
             // No turn will be announced on the way to such a place. Said once, so that the
             // silence that follows is not taken for a fault.
             if let Some(prompt) = status_prompt(Status::NoRoadKnown, model.settings.verbosity) {
@@ -395,6 +401,8 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let watching = model.active() && !model.paused && !model.signal_lost;
             if watching && silent_ms >= SIGNAL_LIMIT_MS {
                 model.signal_lost = true;
+                // Where the vehicle went meanwhile is not known to the way that is kept.
+                model.driven.lose_sight();
                 // The speed shown is no longer the speed driven. What was driven over the
                 // chosen speed up to here is counted first, or a stop would find nothing.
                 count_over_limit(model, now);
@@ -453,7 +461,7 @@ fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
         if let Some(trip) = model.trip.as_mut() {
             trip.end_estimate();
         }
-        model.driven.pause();
+        model.driven.lose_sight();
         // Counted before it is forgotten: the time since the last position was driven too.
         count_over_limit(model, now);
         model.speeding = false;

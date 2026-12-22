@@ -987,7 +987,13 @@ fn to_a_place(locale: Locale, verbosity: Verbosity) -> Drive {
     let found = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
     let mut drive = Drive::new(model(locale));
     drive.send(Input::SetVerbosity(verbosity), 0);
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     drive.along(&found, 0.0, found.length().get(), 0);
     drive
 }
@@ -1000,7 +1006,13 @@ fn place() -> LatLng {
 #[test]
 fn a_trip_to_a_place_that_waits_for_a_position_is_a_trip_all_the_same() {
     let mut drive = Drive::new(model(Locale::En));
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     assert!(drive.model.wake_at_ms().is_some());
     // No position ever comes: the driver is told, as on any trip.
     drive.send(Input::Tick, 60_000);
@@ -1025,7 +1037,13 @@ fn a_trip_to_a_place_that_waits_for_a_position_is_a_trip_all_the_same() {
 fn a_trip_to_a_place_begins_at_the_first_position_good_enough_to_believe() {
     let found = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
     let mut drive = Drive::new(model(Locale::En));
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     // A position that could be a kilometer off is not where the trip starts.
     let vague = Fix {
         position: found.point_at(Meters::new(0.0)),
@@ -1045,7 +1063,13 @@ fn in_miles_the_place_is_told_at_round_distances_in_miles() {
     let found = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
     let mut drive = Drive::new(model(Locale::En));
     drive.send(Input::SetUnits(Units::Imperial), 0);
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     drive.along(&found, 0.0, found.length().get(), 0);
     // A quarter of a mile and a tenth, in place of 500 and 200 meters.
     assert_eq!(drive.spoken.len(), 4, "{:?}", drive.spoken);
@@ -1094,7 +1118,13 @@ fn a_trip_straight_to_a_place_says_what_it_is_then_how_far_the_place_is_and_the_
 fn the_view_of_a_trip_straight_to_a_place_points_at_the_place() {
     let north = line(&[(0.0, 300.0)]);
     let mut drive = Drive::new(model(Locale::En));
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     // Until a position comes there is a trip and nothing to show of it.
     assert_eq!(drive.events, vec![Event::TripStarted]);
     assert!(drive.model.drive_view().is_none());
@@ -1121,7 +1151,13 @@ fn the_view_of_a_trip_straight_to_a_place_points_at_the_place() {
 #[test]
 fn a_trip_to_a_place_stopped_before_any_position_is_stopped_all_the_same() {
     let mut drive = Drive::new(model(Locale::En));
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     drive.send(Input::StopTrip, 1_000);
     assert_eq!(drive.events, vec![Event::TripStarted, Event::TripStopped]);
     // It is summed up like any trip that ended: nothing driven, and not arrived.
@@ -1136,7 +1172,13 @@ fn a_trip_to_a_place_stopped_before_any_position_is_stopped_all_the_same() {
 #[test]
 fn a_driver_found_on_the_very_place_arrives_at_once() {
     let mut drive = Drive::new(model(Locale::En));
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     let fix = Fix {
         position: place(),
         accuracy: Meters::new(5.0),
@@ -1156,7 +1198,13 @@ fn a_driver_found_on_the_very_place_arrives_at_once() {
 #[test]
 fn the_way_driven_to_a_place_can_be_kept_as_a_route() {
     let mut drive = Drive::new(model(Locale::En));
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     assert_eq!(drive.model.driven_gpx(), None);
     // Driven along a road that bends, not the straight line the trip shows.
     let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
@@ -1176,14 +1224,26 @@ fn the_way_driven_to_a_place_can_be_kept_as_a_route() {
     assert!(kept.length().get() > 1_000.0, "{}", kept.length().get());
 
     // The next trip starts with nothing driven yet.
-    drive.send(Input::StartTripTo { place: place() }, 900_000);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        900_000,
+    );
     assert_eq!(drive.model.driven_gpx(), None);
 }
 
 #[test]
 fn a_way_driven_in_part_while_paused_is_not_kept() {
     let mut drive = Drive::new(model(Locale::En));
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
     let now_ms = drive.along(&road, 0.0, 300.0, 0);
     // The driver pauses, takes the next 200 m unseen and goes on.
@@ -1196,11 +1256,51 @@ fn a_way_driven_in_part_while_paused_is_not_kept() {
 }
 
 #[test]
+fn a_way_with_the_signal_gone_for_a_stretch_is_not_kept() {
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTripTo {
+        place: place(),
+        taken_up: false,
+    };
+    drive.send(start, 0);
+    let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    let now_ms = drive.along(&road, 0.0, 300.0, 0);
+    // The signal goes and comes back 100 m on: too near for a gap, and nobody saw the way.
+    drive.send(Input::Tick, now_ms + 11_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+    drive.along(&road, 400.0, 1_100.0, now_ms + 20_000);
+    assert!(drive.events.contains(&Event::Arrived), "{:?}", drive.events);
+    assert!(!drive.model.has_driven_way());
+}
+
+#[test]
+fn a_trip_taken_up_again_has_no_whole_way_to_keep() {
+    let mut drive = Drive::new(model(Locale::En));
+    // The app was closed on the way: what was driven before is gone with it.
+    let start = Input::StartTripTo {
+        place: place(),
+        taken_up: true,
+    };
+    drive.send(start, 0);
+    let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    drive.along(&road, 0.0, 1_100.0, 0);
+    assert!(drive.events.contains(&Event::Arrived), "{:?}", drive.events);
+    assert!(!drive.model.has_driven_way());
+    assert_eq!(drive.model.driven_gpx(), None);
+}
+
+#[test]
 fn a_trip_on_a_route_leaves_no_way_to_keep() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));
     // Not even the way of a trip to a place driven just before it.
-    drive.send(Input::StartTripTo { place: place() }, 0);
+    drive.send(
+        Input::StartTripTo {
+            place: place(),
+            taken_up: false,
+        },
+        0,
+    );
     let road = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
     drive.along(&road, 0.0, 1_100.0, 0);
     assert!(drive.model.has_driven_way());

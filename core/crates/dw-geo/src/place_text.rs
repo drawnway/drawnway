@@ -8,8 +8,8 @@ use thiserror::Error;
 use crate::LatLng;
 use crate::plus_code;
 
-/// Longer texts are not read. A pair of coordinates written out in full is well under this.
-const MAX_CHARS: usize = 128;
+/// Longer texts are not read. A shared message with a name and a map link is under this.
+const MAX_CHARS: usize = 512;
 const GEO_SCHEME: &str = "geo:";
 const MINUTES_PER_DEGREE: f64 = 60.0;
 const SECONDS_PER_DEGREE: f64 = 3_600.0;
@@ -39,9 +39,13 @@ pub enum PlaceError {
 /// codes. Latitude comes first unless the letters say otherwise. `near` is where a short plus
 /// code is taken to be.
 ///
+/// The letter O is west in Portuguese, Spanish, French and Italian and east in German and
+/// Dutch. `west_o` says the writer's language is one of the first: without it a text with
+/// that letter has two readings and is refused.
+///
 /// # Errors
 /// A [`PlaceError`] that says why the text is not one place.
-pub fn parse_place(text: &str, near: Option<LatLng>) -> Result<LatLng, PlaceError> {
+pub fn parse_place(text: &str, near: Option<LatLng>, west_o: bool) -> Result<LatLng, PlaceError> {
     let text = text.trim();
     if text.is_empty() {
         return Err(PlaceError::Empty);
@@ -61,11 +65,23 @@ pub fn parse_place(text: &str, near: Option<LatLng>) -> Result<LatLng, PlaceErro
     if plus_code::looks_like(text) {
         return plus_code::decode(text, near);
     }
-    written(text)
+    // A plus code followed by the name of a town. A full code needs no town. A short one is
+    // near that town, which nothing here can look up, and not near where the reader is.
+    if let Some((code, _)) = text.split_once(char::is_whitespace)
+        && plus_code::looks_like(code)
+    {
+        return plus_code::decode(code, None);
+    }
+    written(text, west_o)
 }
 
-/// The names map sites give the place in the query of a link.
-const PLACE_KEYS: [&str; 6] = ["q", "query", "ll", "destination", "daddr", "center"];
+/// The names map sites give a place in the query of a link, the destination first. The
+/// middle of the view (`center`) is not one of them: it is where the map was, not a place.
+const PLACE_KEYS: [&str; 5] = ["destination", "daddr", "q", "query", "ll"];
+
+/// Of [`PLACE_KEYS`], the ones that name where to go. A link that names it in words is not
+/// read as some other point it also carries.
+const DESTINATION_KEYS: usize = 2;
 
 /// A link shared by a map app or site, when the place is written in it. Nothing is fetched,
 /// so a shortened link, which only its site can open, is refused.
@@ -79,26 +95,49 @@ fn linked(link: &str) -> Result<LatLng, PlaceError> {
             .find(|(name, _)| *name == key)
             .map(|(_, value)| value)
     };
-    let named = PLACE_KEYS
-        .iter()
-        .filter_map(|key| value(key))
-        .find_map(|value| written(&unescaped(value)).ok());
+    for (nth, key) in PLACE_KEYS.iter().enumerate() {
+        let Some(value) = value(key) else {
+            continue;
+        };
+        match written(&unescaped(value), false) {
+            Err(PlaceError::NotCoordinates) if nth >= DESTINATION_KEYS => {}
+            answer => return answer,
+        }
+    }
     // OpenStreetMap: a marker in the query, or the middle of the map after `#map=zoom/`.
     let marker = value("mlat").zip(value("mlon"));
     let middle = fragment.strip_prefix("map=").and_then(|map| {
         let mut parts = map.split('/').skip(1);
         parts.next().zip(parts.next())
     });
-    // Google Maps: `/@lat,lng,zoom` in the path.
-    let at = path.split_once("/@").and_then(|(_, at)| {
-        let mut parts = at.split(['/', ',']);
-        parts.next().zip(parts.next())
-    });
-    let plain = marker.or(middle).or(at).map(|(lat, lng)| {
-        let degrees = |text: &str| text.parse::<f64>().map_err(|_| PlaceError::NotCoordinates);
-        LatLng::new(degrees(lat)?, degrees(lng)?).map_err(|_| PlaceError::OutOfRange)
-    });
-    named.map_or_else(|| plain.unwrap_or(Err(PlaceError::NotCoordinates)), Ok)
+    let plain = marker
+        .or_else(|| pinned(path))
+        .or(middle)
+        .or_else(|| viewed(path));
+    let (lat, lng) = plain.ok_or(PlaceError::NotCoordinates)?;
+    let degrees = |text: &str| text.parse::<f64>().map_err(|_| PlaceError::NotCoordinates);
+    LatLng::new(degrees(lat)?, degrees(lng)?).map_err(|_| PlaceError::OutOfRange)
+}
+
+/// Google Maps: the pin of a place, written `!3d<lat>!4d<lng>` in the path.
+fn pinned(path: &str) -> Option<(&str, &str)> {
+    let number = |mark: &str| {
+        let (_, after) = path.split_once(mark)?;
+        after.split(['!', '/', '?']).next()
+    };
+    number("!3d").zip(number("!4d"))
+}
+
+/// Google Maps: `/@lat,lng,zoom` in the path, the middle of the view. It stands for the place
+/// only when the link shows nothing else: on a search or on directions it is just where the
+/// map happened to be.
+fn viewed(path: &str) -> Option<(&str, &str)> {
+    if ["/dir/", "/search/"].iter().any(|kind| path.contains(kind)) {
+        return None;
+    }
+    let (_, at) = path.split_once("/@")?;
+    let mut parts = at.split(['/', ',']);
+    parts.next().zip(parts.next())
 }
 
 /// A value from a link with its comma and its spaces written out.
@@ -111,17 +150,22 @@ fn unescaped(value: &str) -> String {
 }
 
 /// `geo:lat,lng`, with an optional height, parameters and query. Map apps also write
-/// `geo:0,0?q=lat,lng(name)` for a place they want shown with a name.
+/// `geo:0,0?q=lat,lng(name)` for a place they want shown with a name: the query is then the
+/// place, and the numbers before it only where the map should look.
 fn geo_address(rest: &str) -> Result<LatLng, PlaceError> {
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let mut numbers = path.split(';').next().unwrap_or_default().split(',');
-    let mut next = || {
-        numbers
-            .next()
-            .and_then(|number| number.trim().parse::<f64>().ok())
-            .ok_or(PlaceError::NotCoordinates)
+    let numbers: Vec<f64> = path
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .split(',')
+        .map(|number| number.trim().parse::<f64>())
+        .collect::<Result<_, _>>()
+        .map_err(|_| PlaceError::NotCoordinates)?;
+    // Latitude, longitude and maybe a height. More is something else, as decimal commas are.
+    let (&[lat, lng] | &[lat, lng, _]) = numbers.as_slice() else {
+        return Err(PlaceError::NotCoordinates);
     };
-    let (lat, lng) = (next()?, next()?);
     // Exactly zero and zero, as such an address is written. Not a place close to it.
     let nowhere = [lat, lng]
         .iter()
@@ -129,10 +173,17 @@ fn geo_address(rest: &str) -> Result<LatLng, PlaceError> {
     let asked = query
         .split('&')
         .find_map(|pair| pair.strip_prefix("q="))
-        .map(|value| value.split('(').next().unwrap_or_default());
-    match asked {
-        Some(value) if nowhere && !value.is_empty() => written(&unescaped(value)),
-        _ => LatLng::new(lat, lng).map_err(|_| PlaceError::OutOfRange),
+        .map(|value| value.split('(').next().unwrap_or_default())
+        .filter(|value| !value.is_empty());
+    match asked.map(|value| written(&unescaped(value), false)) {
+        Some(Ok(place)) => Ok(place),
+        // A name in the query leaves the numbers before it, unless they are the zeros that
+        // stand for no place at all.
+        Some(Err(PlaceError::NotCoordinates)) | None if !nowhere || asked.is_none() => {
+            LatLng::new(lat, lng).map_err(|_| PlaceError::OutOfRange)
+        }
+        Some(Err(error)) => Err(error),
+        None => Err(PlaceError::NotCoordinates),
     }
 }
 
@@ -149,7 +200,7 @@ enum Commas {
 
 /// Coordinates written out. A comma between digits can be a decimal mark or part two numbers,
 /// so each reading is tried, and the text is a place only when exactly one of them is.
-fn written(text: &str) -> Result<LatLng, PlaceError> {
+fn written(text: &str, west_o: bool) -> Result<LatLng, PlaceError> {
     let chars: Vec<char> = text.chars().collect();
     let tight = tight_commas(&chars);
     let readings: &[Commas] = match tight.len() {
@@ -159,14 +210,24 @@ fn written(text: &str) -> Result<LatLng, PlaceError> {
     };
     let mut found: Option<LatLng> = None;
     let mut out_of_range = false;
+    // The letter O is read as each side it can stand for, like the commas: a text that is
+    // a place either way, and not the same place, is refused.
+    let sides_of_o: &[Side] = if west_o {
+        &[Side::West]
+    } else {
+        &[Side::West, Side::East]
+    };
     for &reading in readings {
-        match read(&with_commas(&chars, &tight, reading)) {
-            Ok(place) if found.is_some_and(|other| other != place) => {
-                return Err(PlaceError::Ambiguous);
+        let chars = with_commas(&chars, &tight, reading);
+        for &side_of_o in sides_of_o {
+            match read(&chars, side_of_o) {
+                Ok(place) if found.is_some_and(|other| other != place) => {
+                    return Err(PlaceError::Ambiguous);
+                }
+                Ok(place) => found = Some(place),
+                Err(PlaceError::OutOfRange) => out_of_range = true,
+                Err(_) => {}
             }
-            Ok(place) => found = Some(place),
-            Err(PlaceError::OutOfRange) => out_of_range = true,
-            Err(_) => {}
         }
     }
     found.ok_or(if out_of_range {
@@ -212,13 +273,14 @@ enum Side {
 }
 
 impl Side {
-    /// The letters of the four languages the app speaks, and the usual ones of their neighbours.
+    /// The letters of the four languages the app speaks, and the usual ones of their
+    /// neighbours. The letter O is not here: it is west in some languages and east in others.
     const fn of(letter: char) -> Option<Self> {
         match letter {
             'N' | 'n' | '北' => Some(Self::North),
             'S' | 's' | '南' => Some(Self::South),
             'E' | 'e' | 'L' | 'l' | '东' | '東' => Some(Self::East),
-            'W' | 'w' | 'O' | 'o' | '西' => Some(Self::West),
+            'W' | 'w' | '西' => Some(Self::West),
             _ => None,
         }
     }
@@ -228,12 +290,33 @@ impl Side {
     }
 }
 
+/// What a number counts, when a mark right after it says so.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unit {
+    Degrees,
+    Minutes,
+    Seconds,
+}
+
+impl Unit {
+    const fn of(mark: char) -> Option<Self> {
+        match mark {
+            '°' | 'º' | '˚' | '度' => Some(Self::Degrees),
+            '\'' | '′' | '’' | '分' => Some(Self::Minutes),
+            '"' | '″' | '”' | '秒' => Some(Self::Seconds),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Number {
     value: f64,
     /// Whether it was written with a sign, and which.
     negative: Option<bool>,
     whole: bool,
+    /// The mark written right after it, if any.
+    unit: Option<Unit>,
 }
 
 #[derive(Clone, Copy)]
@@ -242,40 +325,19 @@ enum Token {
     Side(Side),
 }
 
-/// Marks of degrees, minutes and seconds, and what parts one number from the next. They add
-/// nothing the order of the numbers does not say.
-const fn is_filler(c: char) -> bool {
-    matches!(
-        c,
-        ' ' | '\t'
-            | ','
-            | '，'
-            | ';'
-            | '/'
-            | '°'
-            | 'º'
-            | '˚'
-            | '\''
-            | '′'
-            | '’'
-            | '"'
-            | '″'
-            | '”'
-            | '度'
-            | '分'
-            | '秒'
-            | '纬'
-            | '緯'
-            | '经'
-            | '經'
-    )
+/// What parts one number from the next, and the words for latitude and longitude. A mark of
+/// degrees, minutes or seconds that stands alone, away from a number, is passed over too.
+fn is_filler(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(c, ',' | '，' | ';' | '纬' | '緯' | '经' | '經')
+        || Unit::of(c).is_some()
 }
 
 const fn is_sign(c: char) -> bool {
     matches!(c, '-' | '+' | '−')
 }
 
-fn tokens(chars: &[char]) -> Result<Vec<Token>, PlaceError> {
+fn tokens(chars: &[char], side_of_o: Side) -> Result<Vec<Token>, PlaceError> {
     let mut found = Vec::new();
     let mut rest = chars.iter().copied().peekable();
     while let Some(c) = rest.next() {
@@ -284,6 +346,10 @@ fn tokens(chars: &[char]) -> Result<Vec<Token>, PlaceError> {
         }
         if let Some(side) = Side::of(c) {
             found.push(Token::Side(side));
+            continue;
+        }
+        if matches!(c, 'O' | 'o') {
+            found.push(Token::Side(side_of_o));
             continue;
         }
         let negative = is_sign(c).then_some(c != '+');
@@ -306,10 +372,15 @@ fn tokens(chars: &[char]) -> Result<Vec<Token>, PlaceError> {
             && digits.ends_with(|last: char| last.is_ascii_digit())
             && rest.peek() != Some(&'.');
         let value = digits.parse::<f64>().ok().filter(|_| complete);
+        let unit = rest.peek().copied().and_then(Unit::of);
+        if unit.is_some() {
+            rest.next();
+        }
         found.push(Token::Number(Number {
             value: value.ok_or(PlaceError::NotCoordinates)?,
             negative,
             whole,
+            unit,
         }));
     }
     Ok(found)
@@ -351,8 +422,8 @@ fn coordinate(
     Some(Written { side, parts })
 }
 
-fn read(chars: &[char]) -> Result<LatLng, PlaceError> {
-    let tokens = tokens(chars)?;
+fn read(chars: &[char], side_of_o: Side) -> Result<LatLng, PlaceError> {
+    let tokens = tokens(chars, side_of_o)?;
     let numbers = tokens
         .iter()
         .filter(|token| matches!(token, Token::Number(_)))
@@ -382,11 +453,19 @@ fn read(chars: &[char]) -> Result<LatLng, PlaceError> {
 }
 
 /// A coordinate in degrees, or `None` when it is not written the way one is: a sign next to a
-/// letter, a sign on minutes, sixty minutes or more, or a fraction anywhere but at the end.
+/// letter, a sign on minutes, sixty minutes or more, a fraction anywhere but at the end, or a
+/// mark that is not the one of its place, as seconds right after degrees.
 fn degrees(written: &Written) -> Option<f64> {
     let (last, before) = written.parts.split_last()?;
     let (first, smaller) = written.parts.split_first()?;
-    let well_formed = before.iter().all(|number| number.whole)
+    let units = [Unit::Degrees, Unit::Minutes, Unit::Seconds];
+    let marked_in_order = written
+        .parts
+        .iter()
+        .zip(units)
+        .all(|(number, unit)| number.unit.is_none_or(|mark| mark == unit));
+    let well_formed = marked_in_order
+        && before.iter().all(|number| number.whole)
         && smaller
             .iter()
             .all(|number| number.negative.is_none() && number.value < MINUTES_PER_DEGREE)
@@ -412,7 +491,8 @@ mod tests {
     use super::*;
 
     fn close(text: &str, lat: f64, lng: f64) {
-        let found = parse_place(text, None).unwrap_or_else(|error| panic!("{text}: {error}"));
+        let found =
+            parse_place(text, None, false).unwrap_or_else(|error| panic!("{text}: {error}"));
         assert!(
             (found.lat() - lat).abs() < 1e-6 && (found.lng() - lng).abs() < 1e-6,
             "{text} read as {found:?}, not {lat}, {lng}"
@@ -440,11 +520,131 @@ mod tests {
         }
         close("23,46", 23.0, 46.0);
         close("17,7134,178,065", 17.7134, 178.065);
-        close("41.3 N 2.1 O", 41.3, -2.1);
-        close("8.05 S 34.9 O", -8.05, -34.9);
         close("8.05 S 34.9 L", -8.05, 34.9);
+        close("-17.7134\n178.065", -17.7134, 178.065);
+        close("-17.7134\u{a0}178.065", -17.7134, 178.065);
         close("北纬39.9042 东经116.4074", 39.9042, 116.4074);
         close("南纬33.8688，东经151.2093", -33.8688, 151.2093);
+    }
+
+    #[test]
+    fn the_letter_o_is_west_only_when_the_language_of_the_writer_says_so() {
+        let west = |text| parse_place(text, None, true);
+        assert_eq!(
+            west("41.3 N 2.1 O"),
+            LatLng::new(41.3, -2.1).map_err(|_| PlaceError::OutOfRange)
+        );
+        assert_eq!(
+            west("8.05 S 34.9 O"),
+            LatLng::new(-8.05, -34.9).map_err(|_| PlaceError::OutOfRange)
+        );
+        // In German and Dutch the same letter is east: two places, so none.
+        for text in ["52.52 N 13.405 O", "O 13.405 N 52.52", "52,52 N 13,405 o"] {
+            assert_eq!(
+                parse_place(text, None, false),
+                Err(PlaceError::Ambiguous),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mark_that_is_not_the_one_of_its_place_is_refused() {
+        for text in [
+            // Seconds right after degrees: the minutes are missing, not zero by guess.
+            "17°48.24\"S 178°54\"E",
+            "30' 15'",
+            "17'42°S 178'3°E",
+            "17°42°S 178°3°E",
+            "22/12",
+        ] {
+            assert_eq!(
+                parse_place(text, None, false),
+                Err(PlaceError::NotCoordinates),
+                "{text}"
+            );
+        }
+        for text in [
+            "17°60'S 178°3'E",
+            "17°42'60\"S 178°3'54\"E",
+            "17 42 75 S 178 3 54 E",
+        ] {
+            assert_eq!(
+                parse_place(text, None, false),
+                Err(PlaceError::NotCoordinates),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_link_names_the_place_and_not_where_the_map_happened_to_be() {
+        close(
+            "https://www.google.com/maps/place/X/@48.8584,2.2919,17z/data=!3m1!4b1!4m6!3m5!8m2!3d48.8584!4d2.2945",
+            48.8584,
+            2.2945,
+        );
+        close(
+            "https://maps.apple.com/?daddr=48.1,2.1&ll=48.9,2.9",
+            48.1,
+            2.1,
+        );
+        close("https://maps.apple.com/?q=Lookout&ll=48.9,2.9", 48.9, 2.9);
+        for text in [
+            "https://www.google.com/maps/dir/A/B/@-17.55,178.63,12z",
+            "https://www.google.com/maps/search/pizza/@-17.55,178.63,12z",
+            "https://maps.apple.com/?daddr=Main+Street+12&ll=48.9,2.9",
+            "https://example.com/?q=pizza&center=-17.5,178.6",
+        ] {
+            assert_eq!(
+                parse_place(text, None, false),
+                Err(PlaceError::NotCoordinates),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_place(
+                "https://www.openstreetmap.org/?q=1,2,3,4#map=15/50/10",
+                None,
+                false
+            ),
+            Err(PlaceError::Ambiguous)
+        );
+        assert_eq!(
+            parse_place("https://maps.google.com/?q=95,10", None, false),
+            Err(PlaceError::OutOfRange)
+        );
+    }
+
+    #[test]
+    fn a_shared_place_with_a_long_name_is_read_back() {
+        let name = "n".repeat(80);
+        let link = "https://www.openstreetmap.org/?mlat=-17.71340&mlon=178.06500#map=16/-17.71340/178.06500";
+        close(
+            &format!("{name}\n-17.71340, 178.06500\n{link}"),
+            -17.7134,
+            178.065,
+        );
+        assert_eq!(
+            parse_place(&"1".repeat(513), None, false),
+            Err(PlaceError::TooLong)
+        );
+    }
+
+    #[test]
+    fn a_plus_code_with_the_name_of_a_town_is_read_when_it_is_whole() {
+        let whole = parse_place("8FVC9G8F+6X", None, false);
+        assert!(whole.is_ok());
+        assert_eq!(
+            parse_place("8FVC9G8F+6X Zürich, Schweiz", None, false),
+            whole
+        );
+        // The town is where a short code is near. Where the reader is says nothing about it.
+        let reader = LatLng::new(-17.7, 178.0).ok();
+        assert_eq!(
+            parse_place("9G8F+6X Zürich", reader, false),
+            Err(PlaceError::NeedsPlaceNearby)
+        );
     }
 
     #[test]
@@ -476,14 +676,17 @@ mod tests {
         close("geo:0,0", 0.0, 0.0);
         // A name to look up is not a place this can read.
         assert_eq!(
-            parse_place("geo:0,0?q=Main+Street+12", None),
+            parse_place("geo:0,0?q=Main+Street+12", None, false),
             Err(PlaceError::NotCoordinates)
         );
         assert_eq!(
-            parse_place("geo:north,178", None),
+            parse_place("geo:north,178", None, false),
             Err(PlaceError::NotCoordinates)
         );
-        assert_eq!(parse_place("geo:95,178", None), Err(PlaceError::OutOfRange));
+        assert_eq!(
+            parse_place("geo:95,178", None, false),
+            Err(PlaceError::OutOfRange)
+        );
     }
 
     #[test]
@@ -508,13 +711,17 @@ mod tests {
             "https://",
         ] {
             assert_eq!(
-                parse_place(text, None),
+                parse_place(text, None, false),
                 Err(PlaceError::NotCoordinates),
                 "{text}"
             );
         }
         assert_eq!(
-            parse_place("https://www.openstreetmap.org/?mlat=95&mlon=178", None),
+            parse_place(
+                "https://www.openstreetmap.org/?mlat=95&mlon=178",
+                None,
+                false
+            ),
             Err(PlaceError::OutOfRange)
         );
     }
@@ -523,10 +730,10 @@ mod tests {
     fn a_plus_code_is_read_and_a_short_one_needs_a_place_nearby() {
         close("8FVC9G8F+6X", 47.365_562_5, 8.524_937_5);
         let near = LatLng::new(47.4, 8.6).unwrap();
-        let found = parse_place("9G8F+6X", Some(near)).unwrap();
+        let found = parse_place("9G8F+6X", Some(near), false).unwrap();
         assert!((found.lat() - 47.365_562_5).abs() < 1e-9, "{found:?}");
         assert_eq!(
-            parse_place("9G8F+6X", None),
+            parse_place("9G8F+6X", None, false),
             Err(PlaceError::NeedsPlaceNearby)
         );
     }
@@ -560,10 +767,10 @@ mod tests {
             ("1,2,3,4", PlaceError::Ambiguous),
         ];
         for (text, why) in refused {
-            assert_eq!(parse_place(text, None), Err(why), "{text:?}");
+            assert_eq!(parse_place(text, None, false), Err(why), "{text:?}");
         }
         assert_eq!(
-            parse_place(&"1".repeat(MAX_CHARS + 1), None),
+            parse_place(&"1".repeat(MAX_CHARS + 1), None, false),
             Err(PlaceError::TooLong)
         );
     }
@@ -578,8 +785,14 @@ mod tests {
         for a in pieces {
             for b in pieces {
                 for c in pieces {
-                    let _ = parse_place(&format!("{a}{b}{c}"), None);
-                    let _ = parse_place(&format!("{a}1{b}2{c}3"), LatLng::new(1.0, 1.0).ok());
+                    let _ = parse_place(&format!("{a}{b}{c}"), None, false);
+                    for west_o in [false, true] {
+                        let _ = parse_place(
+                            &format!("{a}1{b}2{c}3"),
+                            LatLng::new(1.0, 1.0).ok(),
+                            west_o,
+                        );
+                    }
                 }
             }
         }

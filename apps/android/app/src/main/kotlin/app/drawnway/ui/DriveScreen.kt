@@ -345,6 +345,7 @@ private fun statusText(state: UiState): String? {
             Problem.MapDownload -> R.string.error_map_download
             Problem.MapWait -> R.string.error_map_wait
             Problem.PlaceUnread -> R.string.error_place_unread
+            Problem.PlacesFull -> R.string.error_places_full
             Problem.Other -> R.string.error_generic
             null -> quietText(state)
         }

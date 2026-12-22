@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -75,5 +76,50 @@ class PlacesTest {
         assertEquals(listOf("Lookout", "-17.71340, 178.06500"), lines.take(2))
         assertTrue(lines.last().startsWith("https://"))
         assertEquals(2, placeShareText(unnamed).lines().size)
+    }
+
+    @Test
+    fun aTextIsNeverHandedOnWithHalfACharacter() {
+        val face = String(Character.toChars(FACE))
+        assertEquals("ab", wholeText("ab" + face, 3))
+        assertEquals("ab" + face, wholeText("ab" + face, 4))
+        // Half of one on its own, as a careless sender can write it.
+        assertEquals("ab", wholeText("a" + face.first() + "b" + face.last(), 10))
+        assertEquals("", wholeText(face.take(1), 10))
+    }
+
+    @Test
+    fun whatAnIntentBringsIsReadWholeOrNotAtAll() {
+        assertEquals("geo:1,2", handedText("geo:1,2", "other"))
+        assertEquals("1, 2", handedText(null, StringBuilder("1, 2")))
+        assertEquals(null, handedText(null, "   "))
+        assertEquals(null, handedText(null, null))
+        assertEquals(MAX_PLACE_TEXT, handedText(null, "1".repeat(MAX_PLACE_TEXT * 2))?.length)
+    }
+
+    @Test
+    fun aNewPlaceIsRefusedWhenThereIsNoRoomAndARenameIsNot() {
+        val full = List(MAX_PLACES) { PlacePin(Point(1.0, it / 1000.0), null, "id$it") }
+        assertEquals(null, withSaved(full, PlacePin(Point(2.0, 2.0), "New", "new")))
+        val renamed = full.last().copy(name = "Renamed")
+        val all = withSaved(full, renamed)
+        assertEquals(MAX_PLACES, all?.size)
+        assertEquals(renamed, all?.first())
+        assertEquals(listOf(lookout, unnamed), withSaved(listOf(unnamed), lookout))
+    }
+
+    @Test
+    fun onlyAMapOfOneTownSaysWhereAShortCodeIs() {
+        val town = MapArea(south = 47.0, west = 8.0, north = 47.5, east = 8.75)
+        assertEquals(Point(47.25, 8.375), town.middleWhenClose())
+        assertEquals(null, MapArea(south = 40.0, west = 0.0, north = 50.0, east = 10.0).middleWhenClose())
+        // An area written across the 180th meridian has no middle to trust.
+        assertEquals(null, MapArea(south = 0.0, west = 179.9, north = 0.5, east = -179.9).middleWhenClose())
+        assertTrue(town.holds(Point(47.2, 8.5)))
+        assertTrue(!town.holds(Point(47.2, 9.0)))
+    }
+
+    private companion object {
+        const val FACE = 0x1F600
     }
 }

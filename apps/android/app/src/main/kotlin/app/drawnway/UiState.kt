@@ -43,6 +43,7 @@ enum class Problem {
 
     /** What another app handed over as a place is not one the app can read. */
     PlaceUnread,
+    PlacesFull,
     Other,
     ;
 

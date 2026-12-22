@@ -130,7 +130,7 @@ internal class DriveSession(
 
     /** The parts of the map kept on the device. Used from the main thread. */
     val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main, dispatchers.compute)
-    val places = Places(application, _state)
+    val places = Places(application, _state, near = { maps.visible?.middleWhenClose() })
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -380,13 +380,7 @@ internal class DriveSession(
      * which is also what happens when the device language changes while the app is open.
      */
     fun syncLanguage() {
-        val tag =
-            _state.value.preferences.language
-                ?.tag
-                ?: Resources
-                    .getSystem()
-                    .configuration.locales[0]
-                    .toLanguageTag()
+        val tag = _state.value.languageTag()
         // The region can change with the language, and the units follow it unless one was chosen.
         if (_state.value.preferences.units == null) {
             val units = _state.value.preferences.coreUnits()
@@ -528,6 +522,14 @@ private fun Preferences.coreTalk(): Talk =
         talk == TalkLevel.Less -> Talk.LESS
         else -> Talk.ALERTS_ONLY
     }
+
+/** The language the screen shows: the one chosen in the app, or the one of the device. */
+internal fun UiState.languageTag(): String =
+    preferences.language?.tag
+        ?: Resources
+            .getSystem()
+            .configuration.locales[0]
+            .toLanguageTag()
 
 /** The core picks the closest language it speaks; English when there is none. */
 internal fun coreLanguage(tag: String): Language =

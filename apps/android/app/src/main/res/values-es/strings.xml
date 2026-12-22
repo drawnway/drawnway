@@ -233,5 +233,6 @@
     <string name="place_name">Nombre del lugar</string>
     <string name="saved_places">Lugares guardados</string>
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>
+    <string name="error_places_full">No hay espacio para más lugares guardados. Quita uno antes.</string>
     <string name="place_waits">El lugar recibido se abre cuando se cierre esta ruta.</string>
 </resources>

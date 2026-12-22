@@ -149,7 +149,8 @@ fn nearest(found: Cell, near: LatLng, dropped: usize) -> Cell {
     } else if north - half > middle && cell.south + block < LAT_SPAN {
         cell.south += block;
     }
-    let east = near.lng() + LNG_SPAN / 2.0;
+    // The east edge of the world is its west edge, as in the digits of `near`.
+    let east = (near.lng() + LNG_SPAN / 2.0).rem_euclid(LNG_SPAN);
     let middle = cell.west + cell.width / 2.0;
     if east + half < middle {
         cell.west -= block;
@@ -241,6 +242,70 @@ mod tests {
             7.524_937_5,
         );
         assert_eq!(decode("9G8F+6X", None), Err(PlaceError::NeedsPlaceNearby));
+    }
+
+    #[test]
+    fn a_short_code_is_looked_for_in_the_block_next_door_too() {
+        // 9G8F+6X sits at .3655625 north and .5249375 east in its one degree block,
+        // 928F+6X at .0249375 east, X98F+6X at .9655625 north and .3749375 east.
+        // Just east of a block edge, the one in the block to the west is nearer.
+        close(
+            decode("9G8F+6X", Some(at(47.4, 8.01))).unwrap(),
+            47.365_562_5,
+            7.524_937_5,
+        );
+        close(
+            decode("9G8F+6X", Some(at(47.4, 8.03))).unwrap(),
+            47.365_562_5,
+            8.524_937_5,
+        );
+        // Just west of an edge, the one in the block to the east.
+        close(
+            decode("928F+6X", Some(at(47.4, 8.99))).unwrap(),
+            47.365_562_5,
+            9.024_937_5,
+        );
+        // And the same to the south.
+        close(
+            decode("X98F+6X", Some(at(47.01, 8.6))).unwrap(),
+            46.965_562_5,
+            8.374_937_5,
+        );
+    }
+
+    #[test]
+    fn a_short_code_is_found_across_the_180th_meridian_and_not_past_a_pole() {
+        close(
+            decode("928F+6X", Some(at(0.5, 179.99))).unwrap(),
+            0.365_562_5,
+            -179.975_062_5,
+        );
+        close(
+            decode("928F+6X", Some(at(0.5, 180.0))).unwrap(),
+            0.365_562_5,
+            -179.975_062_5,
+        );
+        close(
+            decode("9G8F+6X", Some(at(0.5, 180.0))).unwrap(),
+            0.365_562_5,
+            179.524_937_5,
+        );
+        close(
+            decode("9G8F+6X", Some(at(0.5, -179.99))).unwrap(),
+            0.365_562_5,
+            179.524_937_5,
+        );
+        // There is no block beyond a pole to look in.
+        close(
+            decode("9G8F+6X", Some(at(89.99, 8.6))).unwrap(),
+            89.365_562_5,
+            8.524_937_5,
+        );
+        close(
+            decode("X98F+6X", Some(at(-89.99, 8.6))).unwrap(),
+            -89.034_437_5,
+            8.374_937_5,
+        );
     }
 
     #[test]

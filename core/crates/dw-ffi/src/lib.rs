@@ -467,9 +467,16 @@ impl From<PlaceError> for PlaceReadError {
 /// # Errors
 /// A [`PlaceReadError`] when the text is not one place. Nothing is guessed.
 #[uniffi::export]
-pub fn read_place(text: &str, near: Option<Point>) -> Result<Point, PlaceReadError> {
+pub fn read_place(
+    text: &str,
+    near: Option<Point>,
+    language: Language,
+) -> Result<Point, PlaceReadError> {
     let near = near.and_then(|point| LatLng::new(point.lat, point.lng).ok());
-    let place = parse_place(text, near)?;
+    // The letter O is west (oeste) in these languages. In others it can be east, so there a
+    // text with it is refused as having two readings.
+    let west_o = matches!(language, Language::PortugueseBrazil | Language::Spanish);
+    let place = parse_place(text, near, west_o)?;
     Ok(Point {
         lat: place.lat(),
         lng: place.lng(),
@@ -823,22 +830,31 @@ mod tests {
 
     #[test]
     fn a_typed_place_is_read_or_refused_with_its_reason() {
-        let found = read_place("17°42.804'S 178°3.9'E", None).unwrap();
+        let found = read_place("17°42.804'S 178°3.9'E", None, Language::English).unwrap();
         assert!((found.lat + 17.7134).abs() < 1e-6 && (found.lng - 178.065).abs() < 1e-6);
         assert_eq!(
-            read_place("Main Street 12", None),
+            read_place("Main Street 12", None, Language::English),
             Err(PlaceReadError::NotCoordinates)
         );
-        assert_eq!(read_place("1,2,3,4", None), Err(PlaceReadError::Ambiguous));
         assert_eq!(
-            read_place("9G8F+6X", None),
+            read_place("1,2,3,4", None, Language::English),
+            Err(PlaceReadError::Ambiguous)
+        );
+        assert_eq!(
+            read_place("9G8F+6X", None, Language::English),
             Err(PlaceReadError::NeedsPlaceNearby)
         );
         let near = Point {
             lat: 47.4,
             lng: 8.6,
         };
-        assert!(read_place("9G8F+6X", Some(near)).is_ok());
+        assert!(read_place("9G8F+6X", Some(near), Language::English).is_ok());
+        assert_eq!(
+            read_place("8.05 S 34.9 O", None, Language::English),
+            Err(PlaceReadError::Ambiguous)
+        );
+        let west = read_place("8.05 S 34.9 O", None, Language::PortugueseBrazil).unwrap();
+        assert!((west.lng + 34.9).abs() < 1e-6);
     }
 
     #[test]

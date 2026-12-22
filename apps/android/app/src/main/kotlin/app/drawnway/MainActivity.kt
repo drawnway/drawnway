@@ -114,7 +114,10 @@ class MainActivity : ComponentActivity() {
 
     private fun shareText(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, getString(R.string.share)))
+        // This app takes shared text too, and it is the one sharing.
+        val chooser =
+            Intent.createChooser(send, getString(R.string.share)).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
+        startActivity(chooser)
     }
 
     /** Opens the screen of the speech engine where a voice is downloaded. */
@@ -250,7 +253,7 @@ class MainActivity : ComponentActivity() {
                 onOpenRoute = { picker.launch(arrayOf("*/*")) },
                 library = library,
                 menu = menu,
-                places = remember(session) { placeActions(this@MainActivity, session.places, ::shareText, session.maps::downloadVisible) },
+                places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
                 onStart = startTrip,
                 onDemo = {
                     session.demoNext = true

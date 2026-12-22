@@ -15,7 +15,12 @@ private const val KEY = "saved"
 private const val FIELD = '\t'
 private const val FIELDS = 4
 private const val LINE = '\n'
-private const val MAX_PLACES = 200
+internal const val MAX_PLACES = 200
+
+/** More than the core reads, on purpose: see [Places.show]. */
+internal const val MAX_PLACE_TEXT = 1_024
+
+private val PLACE_PROBLEMS = setOf(Problem.PlaceUnread, Problem.PlacesFull)
 private const val MAX_PLACE_NAME = 80
 private const val MAX_ID = 64
 private const val MAX_LAT = 90.0
@@ -86,15 +91,26 @@ internal fun mergePlaces(
     return (saved + added).take(MAX_PLACES)
 }
 
+/** The saved places with one more, or renamed. Null when it is new and there is no room for it. */
+internal fun withSaved(
+    saved: List<PlacePin>,
+    kept: PlacePin,
+): List<PlacePin>? {
+    val others = saved.filter { it.id != kept.id }
+    return if (others.size >= MAX_PLACES) null else listOf(kept) + others
+}
+
 /**
  * The place on screen and the places saved. A place is shown when no route is open: a route
  * the driver chose is never pushed aside by a place.
  *
  * Used from the main thread only.
  */
+
 internal class Places(
     context: Context,
     private val state: MutableStateFlow<UiState>,
+    private val near: () -> Point? = { null },
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
     private val appContext = context.applicationContext
@@ -105,14 +121,20 @@ internal class Places(
         state.update { it.copy(places = saved) }
     }
 
-    /** Shows the place a text names. Answers why not, or null when it is on screen. */
+    /**
+     * Shows the place a text names. Answers why not, or null when it was read. More than the
+     * core reads is passed on, so that a text too long is refused and not read up to a cut.
+     */
     fun show(text: String): PlaceReadException? =
         try {
-            pin(readPlace(text, null))
+            pin(readPlace(wholeText(text, MAX_PLACE_TEXT), near(), coreLanguage(state.value.languageTag())))
             null
         } catch (refused: PlaceReadException) {
             refused
         }
+
+    /** Whether a place can be shown now: only when no route is open or being opened. */
+    fun free(): Boolean = state.value.phase == Phase.Idle
 
     fun pin(point: Point) = put(PlacePin(point))
 
@@ -128,15 +150,25 @@ internal class Places(
     }
 
     fun close() {
-        state.update { it.copy(place = null) }
+        state.update { it.copy(place = null, problem = it.problem.takeUnless { problem -> problem in PLACE_PROBLEMS }) }
     }
 
-    /** Saves the place on screen under a name, or renames it when it is saved already. */
-    fun save(name: String) {
-        val place = state.value.place ?: return
-        val kept = place.copy(name = name.trim().take(MAX_PLACE_NAME).ifBlank { null }, id = place.id ?: newId())
-        write((listOf(kept) + state.value.places.filter { it.id != kept.id }).take(MAX_PLACES))
-        state.update { it.copy(place = kept) }
+    /**
+     * Saves a place under a name, or renames it when it is saved already. The place is the one
+     * the name was asked for, which may no longer be the one on screen.
+     */
+    fun save(
+        place: PlacePin,
+        name: String,
+    ) {
+        val kept = place.copy(name = wholeText(name.trim(), MAX_PLACE_NAME).ifBlank { null }, id = place.id ?: newId())
+        val all = withSaved(state.value.places, kept)
+        if (all == null) {
+            state.update { it.copy(problem = Problem.PlacesFull) }
+            return
+        }
+        write(all)
+        state.update { if (it.place?.point == place.point && it.place.id == place.id) it.copy(place = kept) else it }
     }
 
     /** Takes a place out of the saved ones. It stays on screen if it is there. */

@@ -25,7 +25,7 @@ private const val CHUNK_BYTES = 64 * 1024
 internal const val BACKUP_MAX_BYTES = 512L * 1024 * 1024
 
 /** What the routes of one backup may add up to, so that the reader's own limit lets all of them back in. */
-internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - 2 * TABLE_MAX_BYTES
+internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - 3 * TABLE_MAX_BYTES
 
 /** One thing read from a backup. */
 internal sealed interface BackupItem {

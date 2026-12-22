@@ -1,9 +1,11 @@
 package app.drawnway.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,20 +28,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.drawnway.MAX_PLACE_TEXT
 import app.drawnway.PlacePin
 import app.drawnway.R
 import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
 import app.drawnway.placeText
-
-/** No place written out is longer. The core refuses more. */
-private const val MAX_TYPED = 128
 
 /** What the screen can do with a place. One value, so it is passed down whole. */
 class PlaceActions(
@@ -50,25 +52,54 @@ class PlaceActions(
     /** Shows a saved place, by its id. */
     val open: (String) -> Unit,
     val close: () -> Unit,
-    /** Saves the place on screen under a name. */
-    val save: (String) -> Unit,
+    /** Saves a place under a name. */
+    val save: (PlacePin, String) -> Unit,
     val forget: (String) -> Unit,
     val share: (PlacePin) -> Unit,
     val copy: (PlacePin) -> Unit,
     /** Hands the place to a map or navigation app the driver picks. */
     val openElsewhere: (PlacePin) -> Unit,
-    /** Keeps the map around the place on the device, for when there is no network there. */
+    /** Keeps the map on screen on the device, under the name of the place when it is on it. */
     val keepMap: (PlacePin) -> Unit,
 )
 
 /** A place with no address, on the map: where it is and what can be done with it. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlacePanel(
+internal fun ColumnScope.PlacePanel(
     place: PlacePin,
     actions: PlaceActions,
 ) {
-    var naming by rememberSaveable { mutableStateOf(false) }
+    // Asked for this place: when another one takes the screen, the question goes with it.
+    var naming by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
+    BackHandler(onBack = actions.close)
+    // On a short window or with large type the card scrolls, and the way out stays in view.
+    Column(
+        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PlaceCard(place, actions) { naming = true }
+    }
+    PlaceButton(R.string.close, actions.close)
+    if (naming) {
+        NameDialog(
+            title = stringResource(R.string.place_name),
+            current = place.name.orEmpty(),
+            onDismiss = { naming = false },
+            onSave = { name ->
+                actions.save(place, name)
+                naming = false
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaceCard(
+    place: PlacePin,
+    actions: PlaceActions,
+    onName: () -> Unit,
+) {
     Text(
         text = place.name ?: stringResource(R.string.place),
         style = MaterialTheme.typography.headlineSmall,
@@ -84,20 +115,8 @@ internal fun PlacePanel(
         PlaceButton(R.string.share) { actions.share(place) }
         PlaceButton(R.string.place_copy) { actions.copy(place) }
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
-        PlaceButton(if (place.id == null) R.string.save else R.string.rename) { naming = true }
+        PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
         place.id?.let { id -> PlaceButton(R.string.place_forget) { actions.forget(id) } }
-        PlaceButton(R.string.close, actions.close)
-    }
-    if (naming) {
-        NameDialog(
-            title = stringResource(R.string.place_name),
-            current = place.name.orEmpty(),
-            onDismiss = { naming = false },
-            onSave = { name ->
-                actions.save(name)
-                naming = false
-            },
-        )
     }
 }
 
@@ -136,12 +155,19 @@ private fun PlaceDialog(
                 OutlinedTextField(
                     value = text,
                     onValueChange = {
-                        text = it.take(MAX_TYPED)
+                        // More than the core reads: a text too long is refused, never read up to a cut.
+                        text = it.take(MAX_PLACE_TEXT)
                         refused = null
                     },
                     label = { Text(stringResource(R.string.place_hint)) },
                     isError = refused != null,
-                    supportingText = { Text(stringResource(refused?.let(::problemText) ?: R.string.place_example)) },
+                    supportingText = {
+                        Text(
+                            text = stringResource(refused?.let(::problemText) ?: R.string.place_example),
+                            // Why the place was refused is said aloud too, not only shown.
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    },
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )

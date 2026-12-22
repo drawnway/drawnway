@@ -150,7 +150,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          ./gradlew --no-daemon -Pdw.abis=x86_64 :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt
+          ./gradlew --no-daemon -Pdw.abis=x86_64 :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt :app:checkNoPhoneHome
 
   dependencies:
     name: Licenses and advisories

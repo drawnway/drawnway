@@ -252,3 +252,62 @@ androidComponents {
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateCoreBindings, UniffiBindgenTask::outputDir)
     }
 }
+
+/**
+ * Libraries that report to their maker what the app or its user does: analytics, advertising,
+ * attribution and hosted crash reporting. Drawnway ships none, also not through another library.
+ */
+val phoneHomeGroups =
+    listOf(
+        "com.google.firebase",
+        "com.google.android.gms",
+        "com.google.android.datatransport",
+        "com.google.ads",
+        "com.facebook.android",
+        "com.crashlytics",
+        "io.sentry",
+        "com.bugsnag",
+        "com.datadoghq",
+        "com.newrelic",
+        "com.instabug",
+        "com.microsoft.appcenter",
+        "com.mixpanel",
+        "com.amplitude",
+        "com.segment",
+        "com.appsflyer",
+        "com.adjust",
+        "io.branch",
+        "com.onesignal",
+        "com.flurry",
+        "com.applovin",
+        "com.unity3d.ads",
+        "com.mapbox.mapboxsdk",
+        "com.mapbox.common",
+    )
+
+// Fails the build when one of them is in what the released app carries, however it got there.
+tasks.register("checkNoPhoneHome") {
+    group = "verification"
+    description = "Fails when the released app would carry a library that reports to its maker."
+    val root = configurations.named("releaseRuntimeClasspath").flatMap { it.incoming.resolutionResult.rootComponent }
+    // Read here, not in the action: the action is kept by the configuration cache, the script is not.
+    val unwanted = phoneHomeGroups.toList()
+    doLast {
+        val found = sortedSetOf<String>()
+        val seen = hashSetOf<Any>()
+        val queue = ArrayDeque<org.gradle.api.artifacts.result.ResolvedComponentResult>()
+        queue.add(root.get())
+        while (queue.isNotEmpty()) {
+            val component = queue.removeFirst()
+            if (!seen.add(component.id)) continue
+            val module = component.moduleVersion
+            if (module != null && unwanted.any { module.group == it || module.group.startsWith("$it.") }) found.add("${module.group}:${module.name}:${module.version}")
+            component.dependencies
+                .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
+                .forEach { queue.add(it.selected) }
+        }
+        if (found.isNotEmpty()) {
+            throw GradleException("Libraries that report to their maker are not shipped:\n" + found.joinToString("\n"))
+        }
+    }
+}

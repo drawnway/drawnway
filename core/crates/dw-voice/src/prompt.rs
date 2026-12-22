@@ -53,6 +53,8 @@ pub enum Status {
     OffRoute,
     BackOnRoute,
     WrongWay,
+    /// A trip to a place no road is known to reach: there will be no turns to announce.
+    NoRoadKnown,
 }
 
 /// How urgent a prompt is, for the queue that plays them.
@@ -81,7 +83,8 @@ impl Prompt {
         match self {
             Self::Maneuver { distance: None, .. }
             | Self::Status(Status::OffRoute | Status::WrongWay) => Priority::High,
-            Self::Maneuver { .. } | Self::Status(Status::Arrived | Status::BackOnRoute) => {
+            Self::Maneuver { .. }
+            | Self::Status(Status::Arrived | Status::BackOnRoute | Status::NoRoadKnown) => {
                 Priority::Normal
             }
         }

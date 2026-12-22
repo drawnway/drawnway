@@ -203,6 +203,7 @@ fn status_key(status: Status) -> &'static str {
         Status::OffRoute => "status-off-route",
         Status::BackOnRoute => "status-back-on-route",
         Status::WrongWay => "status-wrong-way",
+        Status::NoRoadKnown => "status-no-road-known",
     }
 }
 
@@ -302,6 +303,7 @@ mod tests {
             Status::OffRoute,
             Status::BackOnRoute,
             Status::WrongWay,
+            Status::NoRoadKnown,
         ]
         .into_iter()
         .map(Prompt::Status)

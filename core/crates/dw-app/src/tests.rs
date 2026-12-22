@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Kph, LatLng, Meters, Polyline, Timestamp};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
@@ -850,4 +850,84 @@ fn settings_nobody_chose_keep_the_margin_the_warning_always_had() {
         Settings::default().speed_tolerance_kph,
         crate::DEFAULT_SPEED_TOLERANCE_KPH
     );
+}
+
+/// A trip straight to a place 500 m to the east, reached by a way 300 m beside the line.
+fn to_a_place(locale: Locale, verbosity: Verbosity) -> Drive {
+    let straight =
+        Arc::new(Route::new(line(&[(500.0, 0.0)]), Vec::new(), SegmentTable::default()).unwrap());
+    let found = line(&[(0.0, 300.0), (500.0, 0.0), (0.0, -300.0)]);
+    let mut drive = Drive::new(model(locale));
+    drive.send(Input::SetVerbosity(verbosity), 0);
+    drive.send(
+        Input::StartTrip {
+            route: straight,
+            kind: RouteKind::Direct,
+        },
+        0,
+    );
+    drive.along(&found, 0.0, found.length().get(), 0);
+    drive
+}
+
+#[test]
+fn a_trip_straight_to_a_place_says_once_that_no_road_is_known_and_then_only_the_arrival() {
+    let drive = to_a_place(Locale::En, Verbosity::Full);
+    assert_eq!(
+        drive.spoken,
+        vec![
+            "No road to this place is known. Follow the direction and the distance on the screen",
+            "You have arrived at your destination",
+        ]
+    );
+    // 300 m from the line most of the way, and nobody was told they left a route.
+    assert_eq!(drive.events, vec![Event::TripStarted, Event::Arrived]);
+    assert_eq!(drive.model.unrendered_prompts(), 0);
+
+    let portuguese = to_a_place(Locale::PtBr, Verbosity::Less);
+    assert_eq!(portuguese.spoken.len(), 2);
+    assert!(
+        portuguese
+            .spoken
+            .first()
+            .unwrap()
+            .starts_with("Não há caminho conhecido")
+    );
+    assert_eq!(
+        to_a_place(Locale::En, Verbosity::Mute).spoken,
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_view_of_a_trip_straight_to_a_place_points_at_the_place() {
+    let straight =
+        Arc::new(Route::new(line(&[(500.0, 0.0)]), Vec::new(), SegmentTable::default()).unwrap());
+    let north = line(&[(0.0, 300.0)]);
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: straight,
+            kind: RouteKind::Direct,
+        },
+        0,
+    );
+    assert!(drive.model.drive_view().is_none());
+    drive.along(&north, 0.0, 300.0, 0);
+    let view = drive.model.drive_view().unwrap();
+    // 300 m north of the start: the place is 583 m away, to the south east.
+    assert!((view.remaining.get() - 583.1).abs() < 1.0, "{view:?}");
+    assert!(view.toward.unwrap().difference(Bearing::new(121.0)) < 1.0);
+    assert!(!view.off_route && view.next.is_none());
+    // A route that is a line to follow points at nothing.
+    let mut followed = Drive::new(model(Locale::En));
+    followed.send(
+        Input::StartTrip {
+            route: route(),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    followed.along(route().line(), 0.0, 50.0, 0);
+    assert_eq!(followed.model.drive_view().unwrap().toward, None);
 }

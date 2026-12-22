@@ -46,3 +46,4 @@ status-arrived = você chegou ao seu destino
 status-off-route = você saiu da rota
 status-back-on-route = você voltou para a rota
 status-wrong-way = você está percorrendo a rota no sentido contrário
+status-no-road-known = não há caminho conhecido até este lugar. Siga a direção e a distância na tela

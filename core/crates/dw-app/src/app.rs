@@ -243,6 +243,13 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.speeding = false;
             model.last_position_ms = now.mono_ms;
             output.events.push(Event::TripStarted);
+            // No turn will be announced on the way to such a place. Said once, so that the
+            // silence that follows is not taken for a fault.
+            if kind == RouteKind::Direct
+                && let Some(prompt) = status_prompt(Status::NoRoadKnown, model.settings.verbosity)
+            {
+                say(model, &prompt, now, &mut output);
+            }
         }
         Input::StopTrip => {
             // Arrival ends the trip before its final prompt has necessarily finished.
@@ -437,11 +444,16 @@ fn repeat_prompt(model: &mut Model, now: Timestamp, output: &mut Output) {
             };
             maneuver_prompt(maneuver, cue, settings.verbosity, settings.units)
         });
-    let Some(prompt) = prompt else {
-        return;
-    };
-    let locale = settings.spoken_locale();
-    match model.catalog.render(&prompt, locale) {
+    if let Some(prompt) = prompt {
+        say(model, &prompt, now, output);
+    }
+}
+
+/// Queues a prompt in the language chosen. One that cannot be built is skipped and counted:
+/// silence is better than a wrong sentence, and the count says a prompt file is broken.
+fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) {
+    let locale = model.settings.spoken_locale();
+    match model.catalog.render(prompt, locale) {
         Ok(text) => model.speech.say(
             text,
             locale,

@@ -17,10 +17,8 @@ import app.drawnway.core.LocationFix
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
-import app.drawnway.nav.Buzz
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.Speaker
-import app.drawnway.nav.SpeedTone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -105,8 +103,7 @@ internal class DriveSession(
             File(application.cacheDir, SHARED_FOLDER),
         ).apply { forgetOldShared() }
     private val speech = TripSpeech()
-    private val speedTone = SpeedTone()
-    private val buzz = Buzz(application)
+    private val alerts = TripAlerts(application)
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -373,7 +370,7 @@ internal class DriveSession(
         // An update that was queued before the driver stopped belongs to a trip that is over.
         if (_state.value.phase != Phase.Driving) return
         wake.arm(update.wakeAtMs)
-        alert(update.events)
+        alerts.play(update.events, _state.value.preferences)
         val arrived = CoreEvent.ARRIVED in update.events
         if (arrived) {
             preferenceStore.tripMarker = null
@@ -386,15 +383,6 @@ internal class DriveSession(
         }
     }
 
-    /** The sound and the vibration for what the driver should notice without looking. */
-    private fun alert(events: List<CoreEvent>) {
-        // Mute means no sound from the app at all. The speed still turns red.
-        val sounds = _state.value.preferences.let { it.speedSound && !it.muted }
-        if (CoreEvent.SPEEDING in events && sounds) speedTone.play()
-        val felt = CoreEvent.LEFT_ROUTE in events || CoreEvent.ARRIVED in events
-        if (felt && _state.value.preferences.vibrate) buzz.play()
-    }
-
     override fun close() {
         location.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then
@@ -403,7 +391,7 @@ internal class DriveSession(
             core?.close()
             core = null
             speaker.close()
-            speedTone.close()
+            alerts.close()
             (dispatchers.core as? AutoCloseable)?.close()
         }
     }

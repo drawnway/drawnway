@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Timestamp};
+use dw_geo::{Kph, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
@@ -913,7 +913,8 @@ fn the_view_of_a_trip_straight_to_a_place_points_at_the_place() {
     let view = drive.model.drive_view().unwrap();
     // 300 m north of the start: the place is 583 m away, to the south east.
     assert!((view.remaining.get() - 583.1).abs() < 1.0, "{view:?}");
-    assert!(view.toward.unwrap().difference(Bearing::new(121.0)) < 1.0);
+    // Driving north, that is a third of the way round to the right.
+    assert!((view.turn_toward.unwrap() - 121.0).abs() < 1.0, "{view:?}");
     assert!(!view.off_route && view.next.is_none());
     // A route that is a line to follow points at nothing.
     let mut followed = Drive::new(model(Locale::En));
@@ -925,7 +926,7 @@ fn the_view_of_a_trip_straight_to_a_place_points_at_the_place() {
         0,
     );
     followed.along(route().line(), 0.0, 50.0, 0);
-    assert_eq!(followed.model.drive_view().unwrap().toward, None);
+    assert_eq!(followed.model.drive_view().unwrap().turn_toward, None);
 }
 
 #[test]

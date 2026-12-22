@@ -19,8 +19,8 @@ const FAR_GAP: f64 = 2.0;
 /// reaches out to this many times the "prepare" distance. Without it the window is empty.
 const FAR_REACH: f64 = 2.5;
 
-/// On a trip straight to a place, the way the vehicle points is measured over steps of at
-/// least this length: shorter ones are within the error of a position.
+/// The way the vehicle moves is measured over steps of at least this length: shorter ones
+/// are within the error of a position.
 const COURSE_STEP_M: f64 = 10.0;
 
 /// On a trip straight to a place, the distances at which the driver is told how far the place
@@ -94,6 +94,8 @@ impl NavEngine {
         let seen = match matched {
             Match::Accepted(projection) | Match::Jump(projection) => projection,
         };
+        Self::track_course(trip, fix, speed_mps >= self.config.min_heading_speed_mps);
+        trip.back_toward = Some(fix.position.bearing_to(seen.point));
         self.judge_deviation(trip, fix, seen, speed_mps, events);
 
         let Some((projection, jumped)) = projection else {
@@ -132,17 +134,10 @@ impl NavEngine {
         trip.latest_ms = Some(fix.time_ms);
         trip.to_place = Some((left, toward));
         // No time left is given: the way there is not known, so neither is how long it is.
-        // The vehicle points the way it moves: the course it made over the ground, since not
-        // every receiver reports a heading and some report north when they have none. Standing
-        // still it keeps the way it pointed, and before any move it faces the place.
-        let from = *trip.course_from.get_or_insert(fix.position);
-        let course = (moving && from.distance_to(fix.position).get() >= COURSE_STEP_M).then(|| {
-            trip.course_from = Some(fix.position);
-            from.bearing_to(fix.position)
-        });
-        let bearing = course
-            .or_else(|| trip.cursor.map(|cursor| cursor.bearing))
-            .unwrap_or(toward);
+        // The vehicle points the way it moves. Standing still it keeps the way it pointed, and
+        // before any move it faces the place.
+        Self::track_course(trip, fix, moving);
+        let bearing = trip.course.unwrap_or(toward);
         trip.cursor = Some(Cursor {
             along: Meters::new((length - left).clamp(0.0, length)),
             snapped: fix.position,
@@ -185,6 +180,17 @@ impl NavEngine {
         if !trip.told_moving_away && left - closest > AWAY_MIN_M.max(closest * AWAY_SHARE) {
             trip.told_moving_away = true;
             events.push(NavEvent::MovingAway);
+        }
+    }
+
+    /// Keeps the course the vehicle made over the ground, measured over steps of at least
+    /// [`COURSE_STEP_M`]. It comes from the positions and not from the receiver: not every
+    /// receiver reports a heading, and some report north when they have none.
+    fn track_course(trip: &mut Trip, fix: &Fix, moving: bool) {
+        let from = *trip.course_from.get_or_insert(fix.position);
+        if moving && from.distance_to(fix.position).get() >= COURSE_STEP_M {
+            trip.course_from = Some(fix.position);
+            trip.course = Some(from.bearing_to(fix.position));
         }
     }
 

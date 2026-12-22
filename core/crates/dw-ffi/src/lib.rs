@@ -273,9 +273,10 @@ pub struct DriveState {
     /// How far away the route line is, in meters, while off it.
     pub off_route_by_m: Option<f64>,
     pub confident: bool,
-    /// On a trip straight to a place, the direction the place is in, in degrees from north.
-    /// `remaining_m` is then how far it is in a straight line.
-    pub toward_deg: Option<f64>,
+    /// How far round to the right of the way the vehicle moves the thing to head for is, from
+    /// 0 up to 360 degrees. On a trip straight to a place that is the place, `remaining_m`
+    /// away in a straight line. Off a route it is the nearest point of the line.
+    pub turn_toward_deg: Option<f64>,
 }
 
 /// Something that happened once.
@@ -749,7 +750,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         off_route_by_m: view.off_route_by.map(Meters::get),
         speeding: view.speeding,
         confident: view.confident,
-        toward_deg: view.toward.map(Bearing::degrees),
+        turn_toward_deg: view.turn_toward,
     });
     Update {
         events,
@@ -1042,7 +1043,8 @@ mod tests {
         // 300 m beside the line and never told so: the place is 583 m away, to the south east.
         assert!(!first.off_route);
         assert!((first.remaining_m - 583.1).abs() < 1.0, "{first:?}");
-        assert!((first.toward_deg.unwrap() - 121.0).abs() < 1.0, "{first:?}");
+        // Before any move the vehicle is taken to face the place.
+        assert_eq!(first.turn_toward_deg, Some(0.0), "{first:?}");
         assert!(first.next.is_none());
         assert_eq!(events, vec![CoreEvent::Arrived]);
     }

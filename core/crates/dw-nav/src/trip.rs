@@ -61,8 +61,12 @@ pub struct Trip {
     pub(crate) cursor: Option<Cursor>,
     pub(crate) deviation: Deviation,
     pub(crate) last_fix: Option<Fix>,
-    /// On a trip straight to a place, where the step the course is measured over began.
+    /// Where the step the course is measured over began.
     pub(crate) course_from: Option<LatLng>,
+    /// The way the vehicle moves over the ground, from its own positions.
+    pub(crate) course: Option<Bearing>,
+    /// The direction of the nearest point of the line from the last position.
+    pub(crate) back_toward: Option<Bearing>,
     /// On a trip straight to a place, the smallest distance mark already passed.
     pub(crate) mark_passed_m: Option<f64>,
     /// On a trip straight to a place, the nearest the driver came to it.
@@ -114,6 +118,8 @@ impl Trip {
             deviation: Deviation::OnRoute,
             last_fix: None,
             course_from: None,
+            course: None,
+            back_toward: None,
             mark_passed_m: None,
             closest_m: None,
             told_moving_away: false,
@@ -188,13 +194,21 @@ impl Trip {
         Some(Seconds::new((left.seconds - passed).max(0.0)))
     }
 
-    /// How far from the route line the driver is, while off it.
-    /// On a trip straight to a place, the direction the place is in from the last position.
+    /// How far round to the right of the way the vehicle moves the thing to head for is, from
+    /// 0 up to 360 degrees: the place of a trip straight to it or, off the route, the nearest
+    /// point of the line. None on the route, and off it until the vehicle has moved enough for
+    /// its course to be known. A trip to a place starts out facing the place.
     #[must_use]
-    pub fn toward(&self) -> Option<Bearing> {
-        self.to_place.map(|(_, toward)| toward)
+    pub fn turn_toward(&self) -> Option<f64> {
+        let (toward, course) = match (self.to_place, self.deviation) {
+            (Some((_, toward)), _) => (toward, self.course.unwrap_or(toward)),
+            (None, Deviation::OffRoute) => (self.back_toward?, self.course?),
+            (None, Deviation::OnRoute | Deviation::Leaving { .. }) => return None,
+        };
+        Some((toward.degrees() - course.degrees()).rem_euclid(360.0))
     }
 
+    /// How far from the route line the driver is, while off it.
     #[must_use]
     pub fn off_route_by(&self) -> Option<Meters> {
         (self.deviation == Deviation::OffRoute).then(|| Meters::new(self.lateral_m))

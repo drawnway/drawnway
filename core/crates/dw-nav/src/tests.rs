@@ -773,12 +773,12 @@ fn straight_to_a_place_the_distance_and_the_direction_are_those_of_the_place() {
     let (straight, found) = place_and_the_way_found();
     let place = *straight.line().points().last().unwrap();
     let mut trip = Trip::new(straight, RouteKind::Direct);
-    assert_eq!(trip.toward(), None);
+    assert_eq!(trip.turn_toward(), None);
 
-    // At the start the place is a kilometer to the east.
+    // At the start the place is a kilometer to the east, and the vehicle is taken to face it.
     run(&mut trip, &[fix_at(&found, 0.0, 0)]);
     assert!((trip.remaining().get() - 1_000.0).abs() < 1.0);
-    assert!(trip.toward().unwrap().difference(Bearing::new(90.0)) < 0.5);
+    assert_eq!(trip.turn_toward(), Some(0.0));
 
     // Up north the place is farther than it was, and the trip says so.
     let corner = fix_at(&found, 600.0, 60_000);
@@ -792,7 +792,8 @@ fn straight_to_a_place_the_distance_and_the_direction_are_those_of_the_place() {
     // Right above the place, it is due south.
     run(&mut trip, &[fix_at(&found, 1_600.0, 160_000)]);
     assert!((trip.remaining().get() - 600.0).abs() < 1.0);
-    assert!(trip.toward().unwrap().difference(Bearing::new(180.0)) < 0.5);
+    // It was reached driving east, so it is a quarter turn to the right.
+    assert!((trip.turn_toward().unwrap() - 90.0).abs() < 0.5);
     assert!(!trip.has_arrived());
 }
 
@@ -942,4 +943,26 @@ fn straight_to_a_place_moving_away_is_said_once_until_the_driver_comes_nearer() 
     assert_eq!(count(&returning), 0);
     let leaving = run_all(&mut trip, &fixes(&again, 0.0, 700.0, 200_000));
     assert_eq!(count(&leaving), 1);
+}
+
+#[test]
+fn off_the_route_the_driver_is_shown_the_way_back_to_the_line() {
+    // A line going north, and a driver who leaves it to the east and then drives north,
+    // 200 m beside it.
+    let route = route(line(&[(0.0, 2_000.0)]), &[]);
+    let beside = line(&[(0.0, 300.0), (200.0, 0.0), (0.0, 600.0)]);
+    let mut trip = Trip::new(route, RouteKind::Drawn);
+    run(&mut trip, &fixes(&beside, 0.0, 250.0, 0));
+    // On the line there is nothing to head for.
+    assert_eq!(trip.turn_toward(), None);
+
+    // Leaving it eastwards, the line is straight behind.
+    run(&mut trip, &fixes(&beside, 260.0, 500.0, 30_000));
+    assert_eq!(trip.deviation(), Deviation::OffRoute);
+    assert!((trip.turn_toward().unwrap() - 180.0).abs() < 2.0);
+
+    // Driving north beside it, the line is to the left.
+    run(&mut trip, &fixes(&beside, 510.0, 900.0, 60_000));
+    assert_eq!(trip.deviation(), Deviation::OffRoute);
+    assert!((trip.turn_toward().unwrap() - 270.0).abs() < 2.0);
 }

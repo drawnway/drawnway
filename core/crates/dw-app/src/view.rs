@@ -84,9 +84,11 @@ pub struct DriveView {
     pub speeding: bool,
     /// False while the position is uncertain. The screen should then avoid precise claims.
     pub confident: bool,
-    /// On a trip straight to a place, the direction the place is in. `remaining` is then how
-    /// far it is in a straight line, and there is no route line to be on or off.
-    pub toward: Option<Bearing>,
+    /// How far round to the right of the way the vehicle moves the thing to head for is, from
+    /// 0 up to 360 degrees. On a trip straight to a place that is the place: `remaining` is
+    /// then how far it is in a straight line, and there is no route line to be on or off.
+    /// Off a route it is the nearest point of the line, `off_route_by` away.
+    pub turn_toward: Option<f64>,
 }
 
 impl DriveView {
@@ -121,7 +123,7 @@ impl DriveView {
             off_route: trip.deviation() == Deviation::OffRoute,
             off_route_by: trip.off_route_by(),
             confident: cursor.confidence == Confidence::High,
-            toward: trip.toward(),
+            turn_toward: trip.turn_toward(),
         })
     }
 }

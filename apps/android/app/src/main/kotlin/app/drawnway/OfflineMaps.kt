@@ -35,8 +35,8 @@ private const val MAX_BYTES_PER_DOWNLOAD = 50L * 1024 * 1024
 
 /**
  * A download is stopped this far before the limit, by what the map library says it brought. It
- * says so after the fact, so this alone is no promise. The promise is [DownloadBudget], which
- * counts the bytes as they come in and cuts the download at the limit itself.
+ * says so after the fact, so this alone is no promise. The limit itself is held by
+ * [DownloadBudget], which stops the app reading from the network at that byte.
  */
 private const val BYTES_ON_THEIR_WAY = 10L * 1024 * 1024
 
@@ -422,8 +422,9 @@ internal class OfflineMaps(
     private fun stop(region: OfflineRegion) {
         watch?.cancel()
         watch = null
-        budget.close()
+        // The download is stopped first: its answers still arriving stay counted until then.
         region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+        budget.close()
         region.setObserver(null)
     }
 

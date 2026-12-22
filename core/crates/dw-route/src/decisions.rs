@@ -88,6 +88,8 @@ pub(crate) struct Road<'a> {
     pub(crate) roundabout: bool,
     /// The other roads at its end.
     pub(crate) others: &'a [Value],
+    /// The roads at its end are told in a form that cannot be read.
+    unreadable: bool,
 }
 
 impl Road<'_> {
@@ -105,10 +107,11 @@ impl Road<'_> {
     /// Whether the answer tells which way each road at its end leaves. One that cars may not
     /// take needs no direction.
     pub(crate) fn tells_others(&self) -> bool {
-        self.others.iter().all(|road| {
-            road.get("driveability").is_some()
-                && (!may_be_taken(road) || heading(road, "begin_heading").is_some())
-        })
+        !self.unreadable
+            && self.others.iter().all(|road| {
+                road.get("driveability").is_some()
+                    && (!may_be_taken(road) || heading(road, "begin_heading").is_some())
+            })
     }
 }
 
@@ -175,9 +178,11 @@ fn heading(road: &Value, key: &str) -> Option<f64> {
 }
 
 pub(crate) fn road(edge: &Value) -> Road<'_> {
-    let others = edge
+    // Left out by the service where no other road meets the line.
+    let told = edge
         .get("end_node")
-        .and_then(|node| node.get("intersecting_edges"))
+        .and_then(|node| node.get("intersecting_edges"));
+    let others = told
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
     let share = |key: &str| edge.get(key).and_then(Value::as_f64);
@@ -193,6 +198,7 @@ pub(crate) fn road(edge: &Value) -> Road<'_> {
         kind: Kind::of(edge),
         roundabout: edge.get("roundabout").and_then(Value::as_bool) == Some(true),
         others,
+        unreadable: told.is_some_and(|told| !told.is_array()),
     }
 }
 
@@ -671,6 +677,20 @@ mod tests {
         first["end_node"]["intersecting_edges"][0]["driveability"] = json!("none");
         let left = found(&[first, after]);
         assert_eq!(left[0].choice, Choice::Fork(Keep::Left));
+    }
+
+    #[test]
+    fn a_junction_told_in_a_form_that_cannot_be_read_is_not_judged() {
+        let mut first = edge(30, 30, "road", "secondary", &[]);
+        let after = edge(30, 30, "road", "secondary", &[]);
+        assert!(road(&first).tells_others());
+
+        // Left out where no other road meets the line.
+        first["end_node"] = json!({});
+        assert!(road(&first).tells_others());
+        first["end_node"] = json!({"intersecting_edges": "damaged"});
+        assert!(!road(&first).tells_others());
+        assert_eq!(found(&[first, after]), []);
     }
 
     #[test]

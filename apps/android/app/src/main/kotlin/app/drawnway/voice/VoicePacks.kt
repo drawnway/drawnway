@@ -87,8 +87,8 @@ class VoicePacks internal constructor(
         apply()
     }
 
-    /** The files that say [ids] in the voice in use. Null leaves the sentence to the speech engine. */
-    internal fun filesFor(ids: List<String>) = current?.filesFor(ids)
+    /** What the voice in use has of [ids]. Null leaves the sentence to the speech engine. */
+    internal fun recordedFor(ids: List<String>) = current?.recordedFor(ids)
 
     fun acceptTerms() {
         preferences.voicePackTermsAccepted = true

@@ -16,6 +16,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
+import app.drawnway.voice.Recorded
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -38,10 +39,25 @@ private data class Pending(
     val id: ULong,
     val text: String,
     val languageTag: String,
+    val recorded: Recorded?,
 )
 
 /** What [Speaker.speak] does with a request, decided under the lock and carried out after it. */
-private enum class Decision { Reject, Wait, Play }
+internal enum class Decision { Reject, Wait, Play }
+
+/** The speech engine, as a request finds it. */
+internal enum class EngineState { Ready, Starting, Failed }
+
+/** Clips of a whole sentence need no engine. Those of a part of it are for when there is none. */
+internal fun decide(
+    recorded: Recorded?,
+    engine: EngineState,
+): Decision =
+    when {
+        recorded?.whole == true || engine == EngineState.Ready -> Decision.Play
+        engine == EngineState.Starting -> Decision.Wait
+        else -> if (recorded != null) Decision.Play else Decision.Reject
+    }
 
 /**
  * Plays one utterance at a time with the system speech engine and reports when each one ends.
@@ -151,7 +167,11 @@ class Speaker(
                 waiting = null
                 if (next != null) {
                     // Keep this handoff ordered with stop(): it may already have removed the request.
-                    if (started) play(next.id.toString(), next.text, next.languageTag, null) else onFinished(next.id, false)
+                    if (started || next.recorded != null) {
+                        play(next.id.toString(), next.text, next.languageTag, next.recorded)
+                    } else {
+                        onFinished(next.id, false)
+                    }
                 }
             }
         }
@@ -228,44 +248,30 @@ class Speaker(
         utterance.toULongOrNull()?.let { onFinished(it, succeeded) }
     }
 
-    /** [recorded] says [text] in clips of a recorded voice, when its pack has all of them. */
+    /** [recorded] is what a recorded voice has of [text]. */
     fun speak(
         id: ULong,
         text: String,
         languageTag: String,
-        recorded: List<File>? = null,
+        recorded: Recorded? = null,
     ) {
         var superseded: ULong? = null
         val decision =
             synchronized(lock) {
-                when {
-                    // Clips need no engine. A request still waiting for it is older than this one.
-                    recorded != null -> {
-                        superseded = waiting?.id
-                        waiting = null
-                        Decision.Play
-                    }
-
-                    failed && SystemClock.elapsedRealtime() - connectedAtMs >= RECONNECT_AFTER_MS -> {
-                        // Before the new engine: it can report a failed start from its constructor.
-                        waiting = Pending(id, text, languageTag)
-                        reconnect()
-                        Decision.Wait
-                    }
-
-                    failed -> {
-                        Decision.Reject
-                    }
-
-                    !ready -> {
-                        // The engine is still starting. Keep only the newest request.
-                        superseded = waiting?.id
-                        waiting = Pending(id, text, languageTag)
-                        Decision.Wait
-                    }
-
-                    else -> {
-                        Decision.Play
+                val whole = recorded?.whole == true
+                val due = failed && SystemClock.elapsedRealtime() - connectedAtMs >= RECONNECT_AFTER_MS
+                if (due && !whole) {
+                    // Before the new engine: it can report a failed start from its constructor.
+                    waiting = Pending(id, text, languageTag, recorded)
+                    reconnect()
+                    Decision.Wait
+                } else {
+                    decide(recorded, engineState()).also {
+                        // A request still waiting for the engine is older than this one.
+                        if (it != Decision.Reject) {
+                            superseded = waiting?.id
+                            waiting = if (it == Decision.Wait) Pending(id, text, languageTag, recorded) else null
+                        }
                     }
                 }
             }
@@ -282,7 +288,7 @@ class Speaker(
         utterance: String,
         text: String,
         languageTag: String,
-        recorded: List<File>?,
+        recorded: Recorded?,
     ) {
         // Under the lock a sample is let in under, so none slips in between its check and here.
         if (!synchronized(lock) { begin(utterance, text, languageTag, recorded) }) report(utterance, false)
@@ -293,13 +299,34 @@ class Speaker(
         utterance: String,
         text: String,
         languageTag: String,
-        recorded: List<File>?,
+        recorded: Recorded?,
     ): Boolean {
         sequence.stop()
-        // Clips that cannot be played leave the whole sentence to the engine, when there is one.
-        return (recorded != null && beginClips(utterance, text, recorded)) ||
-            ((recorded == null || ready) && beginEngine(utterance, text, languageTag))
+        return when {
+            recorded == null -> {
+                beginEngine(utterance, text, languageTag)
+            }
+
+            // Clips that cannot be played leave the whole sentence to the engine, when there is one.
+            recorded.whole -> {
+                beginClips(utterance, text, recorded.files) || (ready && beginEngine(utterance, text, languageTag))
+            }
+
+            // The first instruction alone is better than silence, and worse than both.
+            else -> {
+                (engineState() == EngineState.Ready && beginEngine(utterance, text, languageTag)) ||
+                    beginClips(utterance, text, recorded.files)
+            }
+        }
     }
+
+    /** Called with [lock] held. */
+    private fun engineState() =
+        when {
+            failed -> EngineState.Failed
+            ready -> EngineState.Ready
+            else -> EngineState.Starting
+        }
 
     /** Called with [lock] held. */
     private fun beginClips(
@@ -487,7 +514,7 @@ class Speaker(
     fun sample(
         text: String,
         languageTag: String,
-        recorded: List<File>? = null,
+        recorded: Recorded? = null,
     ) {
         // Checked and started in one step: a prompt that starts meanwhile waits for the lock
         // and then takes the place of the sample, never the other way around.

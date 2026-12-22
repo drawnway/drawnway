@@ -131,6 +131,7 @@ internal fun AppearanceChoices(
         }
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
+    SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
     SwitchRow(stringResource(R.string.battery_saver), preferences.saveBattery) { on -> change { it.copy(saveBattery = on) } }
     SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
     SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }

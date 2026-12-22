@@ -256,6 +256,7 @@
         <item quantity="many">Depois de %d horas</item>
         <item quantity="other">Depois de %d horas</item>
     </plurals>
+    <string name="buildings_3d">Prédios em 3D</string>
     <string name="place_forget">Tirar dos lugares salvos</string>
     <string name="place_name">Nome do lugar</string>
     <string name="saved_places">Lugares salvos</string>

@@ -45,6 +45,10 @@ internal class NavigationNotification(
     fun build(): Notification {
         val distance = notice.distance?.let { formatShown(it, localized.resources.configuration.locales[0]) }
         val paused = notice.title == R.string.paused
+        val left =
+            notice.left?.let {
+                localized.getString(R.string.remaining, formatShown(it, localized.resources.configuration.locales[0]))
+            }
         val detail = if (notice.title == R.string.navigation_active) localized.getString(R.string.remaining, distance) else distance
         return NotificationCompat
             .Builder(localized, CHANNEL_ID)
@@ -52,6 +56,9 @@ internal class NavigationNotification(
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
+            // Shown in full on a locked screen: it names a turn and distances, never a place.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSubText(left)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setContentTitle(localized.getString(notice.title))

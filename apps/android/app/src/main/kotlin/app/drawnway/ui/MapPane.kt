@@ -142,9 +142,9 @@ fun MapPane(
 
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     ReportArea(map, sizePx, onArea)
-    RouteLine(style, line, computeDispatcher)
+    Route(style, drive, line, along, computeDispatcher)
     Places(map, style, places, place, drive)
-    TraveledPart(style, drive, line, along, computeDispatcher)
+    Buildings(style, drive, follow.buildings, saving)
 
     // Following starts with the first position, so the route stays framed until then. Reading
     // the flow through a derived state recomposes only when the answer changes, not every fix.
@@ -257,11 +257,26 @@ private fun FitRoute(
     }
 }
 
+/** The route as a line, and over it the part already driven. */
+@Composable
+private fun Route(
+    style: Style?,
+    drive: StateFlow<DriveState?>,
+    line: List<Point>,
+    along: List<Double>,
+    computeDispatcher: CoroutineDispatcher,
+) {
+    RouteLine(style, line, computeDispatcher)
+    TraveledPart(style, drive, line, along, computeDispatcher)
+}
+
 /** How the driver wants the map to follow: which way is up and how close. */
 @Immutable
 data class FollowChoice(
     val northUp: Boolean = false,
     val closer: Double = 0.0,
+    /** Buildings drawn with their height, where the map knows it. */
+    val buildings: Boolean = false,
 )
 
 /** Moves the camera with each position, without recomposing anything. */

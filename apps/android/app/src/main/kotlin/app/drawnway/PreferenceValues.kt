@@ -24,6 +24,7 @@ private const val KEY_PROFILE_NAME = "profile_name"
 private const val KEY_THEME = "theme"
 private const val KEY_ORDER = "route_order"
 private const val KEY_SAVE_BATTERY = "save_battery"
+private const val KEY_BUILDINGS = "buildings_3d"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
 private const val KEY_SPEED_SOUND = "speed_sound"
 private const val KEY_SPEEDOMETER = "speedometer"
@@ -53,6 +54,7 @@ internal val PREFERENCE_KEYS =
         KEY_THEME,
         KEY_ORDER,
         KEY_SAVE_BATTERY,
+        KEY_BUILDINGS,
         KEY_SPEED_ALERT,
         KEY_SPEED_SOUND,
         KEY_SPEEDOMETER,
@@ -83,6 +85,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_THEME, theme.name)
         put(KEY_ORDER, order.name)
         put(KEY_SAVE_BATTERY, saveBattery.toString())
+        put(KEY_BUILDINGS, buildings.toString())
         speedAlertKph?.let { put(KEY_SPEED_ALERT, it.toString()) }
         put(KEY_SPEED_SOUND, speedSound.toString())
         put(KEY_SPEEDOMETER, speedometer.toString())
@@ -117,6 +120,7 @@ internal fun preferencesOf(
         theme = values.choice<ThemeChoice>(KEY_THEME) ?: defaults.theme,
         order = values.choice<RouteOrder>(KEY_ORDER) ?: defaults.order,
         saveBattery = values[KEY_SAVE_BATTERY] == "true",
+        buildings = values[KEY_BUILDINGS] == "true",
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
         speedSound = values[KEY_SPEED_SOUND] != "false",
         speedometer = values[KEY_SPEEDOMETER] != "false",

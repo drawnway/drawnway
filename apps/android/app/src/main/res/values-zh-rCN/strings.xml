@@ -250,6 +250,7 @@
     <plurals name="break_after_hours">
         <item quantity="other">%d 小时后</item>
     </plurals>
+    <string name="buildings_3d">3D 建筑</string>
     <string name="place_forget">从已保存的地点中移除</string>
     <string name="place_name">地点名称</string>
     <string name="saved_places">已保存的地点</string>

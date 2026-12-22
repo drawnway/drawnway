@@ -104,8 +104,8 @@ class GuidanceNoticeTest {
             assertEquals(
                 listOf(
                     GuidanceNotice(R.string.waiting_for_gps),
-                    GuidanceNotice(R.string.sign_left, tens(80.0, Preferences())),
-                    GuidanceNotice(R.string.sign_left, tens(70.0, Preferences())),
+                    GuidanceNotice(R.string.sign_left, tens(80.0, Preferences()), tens(900.0, Preferences())),
+                    GuidanceNotice(R.string.sign_left, tens(70.0, Preferences()), tens(900.0, Preferences())),
                     GuidanceNotice(R.string.arrived),
                 ),
                 notices,

@@ -44,6 +44,7 @@ class BackupTest {
                 muted = true,
                 speedMarginKph = 10,
                 breakAfterMin = null,
+                buildings = true,
                 vibrate = false,
                 volume = VoiceVolume.Quiet,
                 northUp = true,

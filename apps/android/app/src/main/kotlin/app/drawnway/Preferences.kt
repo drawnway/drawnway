@@ -150,6 +150,8 @@ data class Preferences(
     val order: RouteOrder = RouteOrder.Newest,
     /** Fewer frames and a flat map while driving. The device's own battery saver does the same. */
     val saveBattery: Boolean = false,
+    /** Buildings drawn with their height on the map. Off unless asked for: it costs frames. */
+    val buildings: Boolean = false,
     /** The speed to warn above, in km/h. Null gives no warning. */
     val speedAlertKph: Int? = null,
     /** Whether going over that speed also makes a sound. */

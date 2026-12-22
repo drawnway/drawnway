@@ -17,6 +17,9 @@ private const val FIELDS = 4
 private const val LINE = '\n'
 private const val MAX_PLACES = 200
 private const val MAX_PLACE_NAME = 80
+private const val MAX_ID = 64
+private const val MAX_LAT = 90.0
+private const val MAX_LNG = 180.0
 
 /** A place with no address: a point that was typed, pasted, received or pressed on the map. */
 data class PlacePin(
@@ -37,7 +40,10 @@ internal fun encodePlaces(places: List<PlacePin>): String =
         listOf(place.id, place.point.lat, place.point.lng, name).joinToString(FIELD.toString())
     }
 
-/** What [encodePlaces] wrote, read back. A line that is not a place is left out. */
+/**
+ * What [encodePlaces] wrote, read back. The text can come from a backup file, so a line that is
+ * not a place on Earth is left out and every length is bounded.
+ */
 internal fun decodePlaces(text: String): List<PlacePin> =
     text
         .lineSequence()
@@ -49,8 +55,10 @@ private fun decodePlace(line: String): PlacePin? {
     val fields = line.split(FIELD, limit = FIELDS)
     if (fields.size != FIELDS) return null
     val (id, lat, lng, name) = fields
-    val point = lat.toDoubleOrNull()?.let { north -> lng.toDoubleOrNull()?.let { east -> Point(north, east) } }
-    return point?.takeIf { id.isNotBlank() }?.let { PlacePin(it, name.ifBlank { null }, id) }
+    val north = lat.toDoubleOrNull()?.takeIf { it in -MAX_LAT..MAX_LAT }
+    val east = lng.toDoubleOrNull()?.takeIf { it in -MAX_LNG..MAX_LNG }
+    val point = if (north != null && east != null) Point(north, east) else null
+    return point?.takeIf { id.isNotBlank() && id.length <= MAX_ID }?.let { PlacePin(it, name.take(MAX_PLACE_NAME).ifBlank { null }, id) }
 }
 
 /** A point as people read it. Five decimals are about a meter. */
@@ -66,6 +74,17 @@ internal fun placeLink(point: Point): String =
 /** What goes to another app when a place is shared: its name, where it is, and a link. */
 internal fun placeShareText(place: PlacePin): String =
     listOfNotNull(place.name, placeText(place.point), placeLink(place.point)).joinToString(LINE.toString())
+
+/** The saved places with those of a backup added, the ones already there left as they are. */
+internal fun mergePlaces(
+    saved: List<PlacePin>,
+    restored: List<PlacePin>,
+): List<PlacePin> {
+    val ids = saved.mapNotNullTo(HashSet(), PlacePin::id)
+    val known = saved.mapTo(HashSet()) { it.point to it.name }
+    val added = restored.filter { it.id != null && it.id !in ids && (it.point to it.name) !in known }.distinctBy(PlacePin::id)
+    return (saved + added).take(MAX_PLACES)
+}
 
 /**
  * The place on screen and the places saved. A place is shown when no route is open: a route
@@ -124,6 +143,11 @@ internal class Places(
     fun forget(id: String) {
         write(state.value.places.filter { it.id != id })
         state.update { if (it.place?.id == id) it.copy(place = it.place.copy(id = null)) else it }
+    }
+
+    /** Adds the places of a backup to the saved ones. One that is saved already is not added twice. */
+    fun restore(places: List<PlacePin>) {
+        write(mergePlaces(state.value.places, places))
     }
 
     /** Says that a place another app handed over has to wait for the route to be closed. */

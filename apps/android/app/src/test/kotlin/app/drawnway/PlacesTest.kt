@@ -43,6 +43,25 @@ class PlacesTest {
     }
 
     @Test
+    fun aPlaceFromAFileThatIsNotOnEarthOrHasNoEndIsLeftOut() {
+        val tab = Char(9).toString()
+        assertEquals(emptyList<PlacePin>(), decodePlaces(listOf("a1", "91.0", "2.0", "name").joinToString(tab)))
+        assertEquals(emptyList<PlacePin>(), decodePlaces(listOf("a1", "1.0", "-180.5", "name").joinToString(tab)))
+        assertEquals(emptyList<PlacePin>(), decodePlaces(listOf("x".repeat(65), "1.0", "2.0", "name").joinToString(tab)))
+        val long = decodePlaces(listOf("a1", "1.0", "2.0", "n".repeat(500)).joinToString(tab)).single()
+        assertEquals(80, long.name?.length)
+    }
+
+    @Test
+    fun aRestoredPlaceIsAddedOnceAndTheSavedOnesStayAsTheyAre() {
+        val renamed = lookout.copy(name = "Renamed since")
+        val twin = unnamed.copy(id = "other-device")
+        val fresh = PlacePin(Point(1.0, 2.0), "Well", "c3")
+        val merged = mergePlaces(listOf(renamed, unnamed), listOf(lookout, twin, fresh, fresh, PlacePin(Point(3.0, 4.0))))
+        assertEquals(listOf(renamed, unnamed, fresh), merged)
+    }
+
+    @Test
     fun aPlaceIsWrittenTheSameInEveryLanguageOfTheDevice() {
         val point = Point(-17.7134, 178.065)
         assertEquals("-17.71340, 178.06500", placeText(point))

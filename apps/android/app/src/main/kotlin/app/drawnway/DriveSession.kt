@@ -142,7 +142,10 @@ internal class DriveSession(
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
 
-    val backups = Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore)
+    val backups =
+        Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore) {
+            places.restore(it)
+        }
     private val speaker =
         Speaker(
             application,

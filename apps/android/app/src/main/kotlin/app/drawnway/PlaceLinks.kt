@@ -65,6 +65,7 @@ internal fun placeActions(
     activity: Activity,
     places: Places,
     share: (String) -> Unit,
+    keepMap: (String) -> Unit,
 ): PlaceActions =
     PlaceActions(
         show = places::show,
@@ -74,6 +75,7 @@ internal fun placeActions(
         save = places::save,
         forget = places::forget,
         share = { share(placeShareText(it)) },
+        keepMap = { keepMap(it.name ?: placeText(it.point)) },
         copy = { place ->
             val clip = ClipData.newPlainText(place.name ?: activity.getString(R.string.place), placeText(place.point))
             activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)

@@ -57,6 +57,8 @@ class PlaceActions(
     val copy: (PlacePin) -> Unit,
     /** Hands the place to a map or navigation app the driver picks. */
     val openElsewhere: (PlacePin) -> Unit,
+    /** Keeps the map around the place on the device, for when there is no network there. */
+    val keepMap: (PlacePin) -> Unit,
 )
 
 /** A place with no address, on the map: where it is and what can be done with it. */
@@ -81,6 +83,7 @@ internal fun PlacePanel(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PlaceButton(R.string.share) { actions.share(place) }
         PlaceButton(R.string.place_copy) { actions.copy(place) }
+        PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
         PlaceButton(if (place.id == null) R.string.save else R.string.rename) { naming = true }
         place.id?.let { id -> PlaceButton(R.string.place_forget) { actions.forget(id) } }
         PlaceButton(R.string.close, actions.close)

@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
                 onOpenRoute = { picker.launch(arrayOf("*/*")) },
                 library = library,
                 menu = menu,
-                places = remember(session) { placeActions(this@MainActivity, session.places, ::shareText) },
+                places = remember(session) { placeActions(this@MainActivity, session.places, ::shareText, session.maps::downloadVisible) },
                 onStart = startTrip,
                 onDemo = {
                     session.demoNext = true

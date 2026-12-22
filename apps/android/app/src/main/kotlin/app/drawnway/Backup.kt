@@ -11,6 +11,7 @@ import java.util.zip.ZipOutputStream
 
 private const val SETTINGS_ENTRY = "settings.tsv"
 private const val NAMES_ENTRY = "routes.tsv"
+private const val PLACES_ENTRY = "places.tsv"
 private const val ROUTE_PREFIX = "routes/"
 
 /** A backup holds at most this many routes, and a reader looks at no more entries than this. */
@@ -36,6 +37,10 @@ internal sealed interface BackupItem {
         val name: String?,
         val bytes: ByteArray,
     ) : BackupItem
+
+    class Places(
+        val places: List<PlacePin>,
+    ) : BackupItem
 }
 
 /**
@@ -49,6 +54,10 @@ internal class BackupWriter(
 
     @Throws(IOException::class)
     fun settings(values: Map<String, String>) = table(SETTINGS_ENTRY, values)
+
+    /** The saved places, as [encodePlaces] writes them. */
+    @Throws(IOException::class)
+    fun places(places: List<PlacePin>) = entry(PLACES_ENTRY, encodePlaces(places).toByteArray())
 
     /** The names by the number each route is written under. A route with no name has no line. */
     @Throws(IOException::class)
@@ -121,6 +130,10 @@ internal class BackupReader(
             name == NAMES_ENTRY -> {
                 names = table(take(TABLE_MAX_BYTES)).mapNotNull { (key, value) -> key.toIntOrNull()?.let { it to value } }.toMap()
                 null
+            }
+
+            name == PLACES_ENTRY -> {
+                decodePlaces(String(take(TABLE_MAX_BYTES), Charsets.UTF_8)).takeIf { it.isNotEmpty() }?.let(BackupItem::Places)
             }
 
             number != null -> {

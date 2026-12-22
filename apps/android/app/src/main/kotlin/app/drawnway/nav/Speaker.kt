@@ -42,6 +42,19 @@ private data class Pending(
     val recorded: Recorded?,
 )
 
+/** The clips of a part of a sentence the engine was asked for, in case it fails after taking it. */
+internal data class Spare(
+    val utterance: String,
+    val text: String,
+    val files: List<File>,
+)
+
+/** The clips to play in place of the prompt that [failed], unless it was stopped or another one plays now. */
+internal fun Spare?.insteadOf(
+    failed: String,
+    playing: String?,
+): Spare? = takeIf { it != null && it.utterance == failed && playing == failed }
+
 /** What [Speaker.speak] does with a request, decided under the lock and carried out after it. */
 internal enum class Decision { Reject, Wait, Play }
 
@@ -95,6 +108,7 @@ class Speaker(
     private var failed = false
     private var waiting: Pending? = null
     private var connectedAtMs = 0L
+    private var spare: Spare? = null
 
     /**
      * Plays on the phone's own speaker even when the car is connected. Sound goes where the
@@ -202,7 +216,7 @@ class Speaker(
                     }
 
                     @Deprecated("Replaced by the overload with an error code, which calls this one.")
-                    override fun onError(utteranceId: String) = finish(utteranceId, false)
+                    override fun onError(utteranceId: String) = fail(utteranceId)
 
                     // The core asked for the stop, so it is not waiting for an answer.
                     override fun onStop(
@@ -240,6 +254,17 @@ class Speaker(
         report(utteranceId, succeeded)
     }
 
+    /** The engine could not say a prompt it had taken: what there is of it in clips is said instead. */
+    private fun fail(utterance: String) {
+        val said =
+            synchronized(lock) {
+                val instead = spare.insteadOf(utterance, playing.get())
+                if (instead != null) spare = null
+                instead != null && beginClips(utterance, instead.text, instead.files)
+            }
+        if (!said) finish(utterance, false)
+    }
+
     /** Tells the core how a prompt of its own ended. The sample of a voice is not one. */
     private fun report(
         utterance: String,
@@ -266,7 +291,7 @@ class Speaker(
                     reconnect()
                     Decision.Wait
                 } else {
-                    decide(recorded, engineState()).also {
+                    decide(recorded, engineState).also {
                         // A request still waiting for the engine is older than this one.
                         if (it != Decision.Reject) {
                             superseded = waiting?.id
@@ -302,6 +327,7 @@ class Speaker(
         recorded: Recorded?,
     ): Boolean {
         sequence.stop()
+        spare = null
         return when {
             recorded == null -> {
                 beginEngine(utterance, text, languageTag)
@@ -314,19 +340,22 @@ class Speaker(
 
             // The first instruction alone is better than silence, and worse than both.
             else -> {
-                (engineState() == EngineState.Ready && beginEngine(utterance, text, languageTag)) ||
-                    beginClips(utterance, text, recorded.files)
+                val asked = engineState == EngineState.Ready && beginEngine(utterance, text, languageTag)
+                // The engine reports from its own thread, and waits for the lock held here.
+                if (asked) spare = Spare(utterance, text, recorded.files)
+                asked || beginClips(utterance, text, recorded.files)
             }
         }
     }
 
     /** Called with [lock] held. */
-    private fun engineState() =
-        when {
-            failed -> EngineState.Failed
-            ready -> EngineState.Ready
-            else -> EngineState.Starting
-        }
+    private val engineState
+        get() =
+            when {
+                failed -> EngineState.Failed
+                ready -> EngineState.Ready
+                else -> EngineState.Starting
+            }
 
     /** Called with [lock] held. */
     private fun beginClips(
@@ -452,13 +481,13 @@ class Speaker(
                 }
             }
         if (clipPlayer == null || speaker == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            finish(utterance, false)
+            fail(utterance)
             return true
         }
         val end = { succeeded: Boolean ->
             if (player.compareAndSet(clipPlayer, null)) {
                 clipPlayer.release()
-                finish(utterance, succeeded)
+                if (succeeded) finish(utterance, true) else fail(utterance)
             }
         }
         try {
@@ -528,6 +557,7 @@ class Speaker(
         val started =
             synchronized(lock) {
                 waiting = null
+                spare = null
                 ready
             }
         if (started) engine.stop()

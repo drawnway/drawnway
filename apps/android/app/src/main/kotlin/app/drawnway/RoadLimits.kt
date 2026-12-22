@@ -107,7 +107,8 @@ internal class RoadLimitsKeeper(
     ) {
         try {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the limits")
-            file.writeBytes(bytes)
+            // Cut short, a file could still read as the whole of a shorter one.
+            file.writeAtomically(bytes)
         } catch (e: IOException) {
             Log.w(TAG, "The limits cannot be kept", e)
         }

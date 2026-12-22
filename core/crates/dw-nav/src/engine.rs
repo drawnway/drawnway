@@ -108,7 +108,16 @@ impl NavEngine {
                 },
             )
         });
-        let matched = match_fix(&trip.route, fix, expected, &self.config, &mut trip.nearby);
+        Self::track_course(trip, fix, speed_mps >= self.config.min_heading_speed_mps);
+        let heading = self.trusted_heading(trip, fix);
+        let matched = match_fix(
+            &trip.route,
+            fix,
+            heading,
+            expected,
+            &self.config,
+            &mut trip.nearby,
+        );
         let projection = match matched {
             Match::Accepted(projection) => {
                 trip.pending_jump = None;
@@ -123,9 +132,8 @@ impl NavEngine {
         let seen = match matched {
             Match::Accepted(projection) | Match::Jump(projection) => projection,
         };
-        Self::track_course(trip, fix, speed_mps >= self.config.min_heading_speed_mps);
         trip.back_toward = Some(fix.position.bearing_to(seen.point));
-        self.judge_deviation(trip, fix, seen, speed_mps, events);
+        self.judge_deviation(trip, fix, seen, heading, events);
 
         let Some((projection, jumped)) = projection else {
             // A good fix in a place not believed yet: the receiver works, the place waits.
@@ -249,6 +257,40 @@ impl NavEngine {
         }
     }
 
+    /// The heading of the receiver, while the vehicle moves and its own positions do not say
+    /// otherwise. A receiver that reports north when it has no heading would else place the
+    /// vehicle on whichever stretch near it runs north, as where a ramp crosses over itself.
+    fn trusted_heading(&self, trip: &Trip, fix: &Fix) -> Option<Bearing> {
+        let moving = fix
+            .speed
+            .is_some_and(|speed| speed.meters_per_second() >= self.config.min_heading_speed_mps);
+        fix.bearing.filter(|heading| {
+            moving
+                && trip.course.is_none_or(|course| {
+                    heading.difference(course) <= self.config.heading_course_degrees
+                })
+        })
+    }
+
+    /// The maneuver so soon after another that both are told in one sentence: the driver has
+    /// no time to hear the second once the first is made.
+    #[must_use]
+    pub fn follows(&self, trip: &Trip, index: usize, speed_mps: f64) -> Option<usize> {
+        let maneuvers = trip.route.maneuvers();
+        let first = maneuvers.get(index)?;
+        let next = index.checked_add(1)?;
+        let second = maneuvers.get(next)?;
+        let told = |kind| {
+            !matches!(
+                kind,
+                ManeuverKind::Depart | ManeuverKind::Arrive | ManeuverKind::Stop
+            )
+        };
+        let gap = second.at.get() - first.at.get();
+        let within = self.config.then_m.max(self.config.then_seconds * speed_mps);
+        (told(first.kind) && told(second.kind) && gap <= within).then_some(next)
+    }
+
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
         let accuracy = fix.accuracy.get();
         if !accuracy.is_finite() || accuracy > self.config.max_accuracy_m {
@@ -336,7 +378,7 @@ impl NavEngine {
         trip: &mut Trip,
         fix: &Fix,
         seen: Projection,
-        speed_mps: f64,
+        heading: Option<Bearing>,
         events: &mut Vec<NavEvent>,
     ) {
         let (leave_at, return_at) = self
@@ -364,13 +406,10 @@ impl NavEngine {
             }
             Deviation::Leaving { fixes } => Deviation::Leaving { fixes: fixes + 1 },
             Deviation::OffRoute => {
-                let heading_fits = fix
-                    .bearing
-                    .filter(|_| speed_mps >= self.config.min_heading_speed_mps)
-                    .is_none_or(|heading| {
-                        heading.difference(trip.route.line().bearing_at(seen.along))
-                            <= self.config.back_on_route_heading_degrees
-                    });
+                let heading_fits = heading.is_none_or(|heading| {
+                    heading.difference(trip.route.line().bearing_at(seen.along))
+                        <= self.config.back_on_route_heading_degrees
+                });
                 if lateral < return_at && heading_fits {
                     events.push(NavEvent::BackOnRoute);
                     Deviation::OnRoute

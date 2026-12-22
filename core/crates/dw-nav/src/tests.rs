@@ -1476,3 +1476,91 @@ fn a_stop_far_behind_where_the_route_is_joined_is_passed_over_in_silence() {
     assert!(!events.contains(&NavEvent::StopReached));
     assert_eq!(trip.stops_left(), 0);
 }
+
+/// A ramp that climbs, turns back on itself and crosses over the road it came from.
+fn crossing_itself() -> Polyline {
+    line(&[
+        (0.0, 300.0),
+        (100.0, 0.0),
+        (0.0, -150.0),
+        (-300.0, 0.0),
+        (0.0, 300.0),
+    ])
+}
+
+#[test]
+fn a_receiver_that_always_says_north_does_not_move_the_vehicle_to_another_stretch() {
+    // Southward beside the first stretch, which runs north 30 m away.
+    let path = line(&[(0.0, 300.0), (30.0, 0.0), (0.0, -250.0), (200.0, 0.0)]);
+    let route = route(path, &[]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for (second, mut fix) in fixes(route.line(), 0.0, 700.0, 0).into_iter().enumerate() {
+        fix.bearing = Some(Bearing::new(0.0));
+        engine.update(&mut trip, &fix, &mut events);
+        let along = f64::from(u32::try_from(second).unwrap()) * SPEED_MPS;
+        let found = trip.cursor().unwrap().along.get();
+        assert!((found - along).abs() <= 35.0, "at {along} found {found}");
+    }
+}
+
+#[test]
+fn a_route_that_crosses_itself_is_followed_through_the_crossing() {
+    let route = route(crossing_itself(), &[]);
+    for heading in [None, Some(0.0)] {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        let engine = NavEngine::new(NavConfig::default());
+        let mut events = Vec::new();
+        for (second, mut fix) in fixes(route.line(), 0.0, 1_100.0, 0).into_iter().enumerate() {
+            fix.bearing = heading.map(Bearing::new);
+            engine.update(&mut trip, &fix, &mut events);
+            let along = f64::from(u32::try_from(second).unwrap()) * SPEED_MPS;
+            let found = trip.cursor().unwrap().along.get();
+            assert!((found - along).abs() <= 35.0, "at {along} found {found}");
+        }
+    }
+}
+
+#[test]
+fn a_turn_that_becomes_a_fork_during_the_drive_is_not_announced_again() {
+    let line = line(&[(1_000.0, 0.0)]);
+    let before = route(line.clone(), &[(500.0, ManeuverKind::Turn)]);
+    let after = route(line, &[(505.0, ManeuverKind::Fork)]);
+    let stages = |retold: bool| {
+        let mut trip = Trip::new(Arc::clone(&before), RouteKind::Drawn);
+        let mut events = run_all(&mut trip, &fixes(before.line(), 0.0, 400.0, 0));
+        if retold {
+            trip.retell(Arc::clone(&after));
+        }
+        events.extend(run_all(
+            &mut trip,
+            &fixes(before.line(), 410.0, 520.0, 41_000),
+        ));
+        announced(&events)
+            .into_iter()
+            .map(|(_, stage, _)| stage)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(stages(true), stages(false));
+}
+
+#[test]
+fn other_maneuvers_do_not_take_the_turn_from_a_vehicle_that_stands_just_past_it() {
+    let line = line(&[(1_000.0, 0.0)]);
+    let turn = (500.0, ManeuverKind::Turn);
+    let before = route(line.clone(), &[turn]);
+    let mut trip = Trip::new(Arc::clone(&before), RouteKind::Drawn);
+    run(&mut trip, &fixes(before.line(), 400.0, 490.0, 0));
+    let still = Fix {
+        speed: Some(Kph::from_meters_per_second(0.0)),
+        ..fix_at(before.line(), 503.0, 10_000)
+    };
+    run(&mut trip, &[still]);
+    assert_eq!(trip.cursor().unwrap().next_maneuver, 0);
+
+    trip.retell(route(line, &[turn, (800.0, ManeuverKind::Fork)]));
+
+    assert_eq!(trip.cursor().unwrap().next_maneuver, 0);
+}

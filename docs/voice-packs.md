@@ -88,7 +88,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-92 clips in metric, 97 in imperial, 140 with both.
+93 clips in metric, 98 in imperial, 141 with both.
 
 #### Sentences
 
@@ -134,6 +134,7 @@ may hold different words in different languages, as word order differs.
 | `action-roundabout-7` | at the roundabout, take exit 7 |
 | `action-roundabout-8` | at the roundabout, take exit 8 |
 | `announce-ahead-before` | in |
+| `announce-then-between` | then |
 | `camera-ahead-before` | speed camera in |
 | `place-ahead-before` | the place is |
 | `place-ahead-after` | ahead |
@@ -247,7 +248,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-92 clips in metric, 97 in imperial, 140 with both.
+93 clips in metric, 98 in imperial, 141 with both.
 
 #### Sentences
 
@@ -293,6 +294,7 @@ may hold different words in different languages, as word order differs.
 | `action-roundabout-7` | na rotatória, pegue a saída 7 |
 | `action-roundabout-8` | na rotatória, pegue a saída 8 |
 | `announce-ahead-before` | em |
+| `announce-then-between` | e depois |
 | `camera-ahead-before` | radar a |
 | `place-ahead-before` | o lugar está a |
 | `place-ahead-after` | à frente |
@@ -406,7 +408,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-92 clips in metric, 97 in imperial, 140 with both.
+93 clips in metric, 98 in imperial, 141 with both.
 
 #### Sentences
 
@@ -452,6 +454,7 @@ may hold different words in different languages, as word order differs.
 | `action-roundabout-7` | en la rotonda, tome la salida 7 |
 | `action-roundabout-8` | en la rotonda, tome la salida 8 |
 | `announce-ahead-before` | en |
+| `announce-then-between` | y luego |
 | `camera-ahead-before` | radar a |
 | `place-ahead-before` | el lugar está a |
 | `place-ahead-after` | al frente |
@@ -565,7 +568,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-89 clips in metric, 94 in imperial, 137 with both.
+90 clips in metric, 95 in imperial, 138 with both.
 
 #### Sentences
 
@@ -611,6 +614,7 @@ may hold different words in different languages, as word order differs.
 | `action-roundabout-7` | 在环岛从第7个出口驶出 |
 | `action-roundabout-8` | 在环岛从第8个出口驶出 |
 | `announce-ahead-between` | 后 |
+| `announce-then-between` | 然后 |
 | `camera-ahead-before` | 前方 |
 | `camera-ahead-after` | 有测速摄像头 |
 | `place-ahead-before` | 地点在前方 |

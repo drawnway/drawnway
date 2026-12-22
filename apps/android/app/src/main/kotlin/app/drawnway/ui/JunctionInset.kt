@@ -1,8 +1,10 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -18,87 +20,117 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import app.drawnway.core.JunctionView
 
-private val INSET_SIZE = 140.dp
-private val INSET_PADDING = 8.dp
+/** The share of the width it takes, which leaves the vehicle in the middle of the map in sight. */
+private const val WIDTH_SHARE = 0.56f
+private val MAX_WIDTH = 260.dp
+private const val SHAPE = 1.12f
 
-// Shares of the side of the picture.
-private const val NODE_HEIGHT = 0.58f
-private const val ARM_LENGTH = 0.44f
-private const val WAY_IN_END = 0.96f
-private const val OTHER_WIDTH = 0.085f
-private const val TAKEN_WIDTH = 0.13f
-private const val HEAD_LENGTH = 0.17f
-private const val HEAD_HALF_WIDTH = 0.14f
+/** The meters the height of the picture covers, and where on it the junction is. */
+private const val SHOWN_M = 130f
+private const val NODE_HEIGHT = 0.6f
+
+// Widths in meters, wider than the roads are, to be read at a glance.
+private const val MAJOR_M = 11f
+private const val MINOR_M = 8f
+private const val EDGE_M = 1.6f
+private const val ROUTE_M = 9f
+private const val HEAD_LENGTH_M = 19f
+private const val HEAD_HALF_WIDTH_M = 13f
+
+/** How much is left of the color of a road that only passes by. */
+private const val PASSING_BY = 0.28f
 
 /** The junction to draw, if any. Written by [JunctionQuery] beside the map, read by [JunctionInset]. */
 @Stable
-class JunctionState {
-    var view by mutableStateOf<JunctionView?>(null)
+internal class JunctionState {
+    var view by mutableStateOf<JunctionPicture?>(null)
 }
 
 /**
- * The roads of a hard junction seen from above, the way in at the bottom and the road to take
- * in the route color, wider and with an arrow, so color is not the only sign of it. It says
- * nothing the turn banner does not, so a screen reader skips it.
+ * A hard junction from above, close up, with the way in at the bottom. The way to take lies over
+ * the other roads, wider, outlined and with an arrow, so color is not the only sign of it. It
+ * says nothing the turn banner does not, so a screen reader skips it.
  */
 @Composable
 internal fun JunctionInset(
     junction: JunctionState,
+    clearColors: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val view = junction.view ?: return
     val hud = LocalHudColors.current
-    val route = LocalRouteColor.current
+    // It lies on navy in the day too, unlike the route on the map.
+    val route = routeColorOnNavy(clearColors)
     Surface(
         color = hud.surface,
         contentColor = hud.onSurface,
         shape = RoundedCornerShape(20.dp),
         shadowElevation = 6.dp,
-        modifier = modifier.clearAndSetSemantics { },
+        modifier =
+            modifier
+                .widthIn(max = MAX_WIDTH / WIDTH_SHARE)
+                .fillMaxWidth(WIDTH_SHARE)
+                .aspectRatio(SHAPE)
+                .clearAndSetSemantics { },
     ) {
-        Canvas(Modifier.size(INSET_SIZE).padding(INSET_PADDING)) {
-            drawJunction(view, route, hud.secondary)
+        Canvas(Modifier.fillMaxSize()) {
+            clipRect { drawJunction(view, JunctionColors(route, hud.secondary, lerp(hud.surface, hud.secondary, PASSING_BY), hud.surface)) }
         }
     }
 }
 
+private class JunctionColors(
+    val route: Color,
+    val road: Color,
+    val passing: Color,
+    val edge: Color,
+)
+
 private fun DrawScope.drawJunction(
-    view: JunctionView,
-    takenColor: Color,
-    otherColor: Color,
+    view: JunctionPicture,
+    colors: JunctionColors,
 ) {
-    val side = size.minDimension
+    val meter = size.height / SHOWN_M
     val node = Offset(size.width / 2, size.height * NODE_HEIGHT)
-    val ends =
-        view.branches.map { branch ->
-            val (x, y) = branchOffset(branch.turnDeg, side * ARM_LENGTH)
-            branch.taken to node + Offset(x, y)
-        }
-    // The others first, so the way to take lies over them where they are close.
-    ends.filterNot { it.first }.forEach { (_, end) ->
-        drawLine(otherColor, node, end, side * OTHER_WIDTH, StrokeCap.Round)
+
+    fun at(spot: Spot): Offset = node + Offset(spot.x, spot.y) * meter
+
+    fun line(
+        spots: List<Offset>,
+        color: Color,
+        width: Float,
+    ) {
+        val path = Path()
+        spots.forEachIndexed { index, spot -> if (index == 0) path.moveTo(spot.x, spot.y) else path.lineTo(spot.x, spot.y) }
+        drawPath(path, color, style = Stroke(width * meter, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
-    val end = ends.firstOrNull { it.first }?.second ?: return
-    val along = (end - node) / (end - node).getDistance()
-    val base = end - along * (side * HEAD_LENGTH)
-    val way =
-        Path().apply {
-            moveTo(node.x, size.height * WAY_IN_END)
-            lineTo(node.x, node.y)
-            lineTo(base.x, base.y)
-        }
-    drawPath(way, takenColor, style = Stroke(side * TAKEN_WIDTH, cap = StrokeCap.Butt, join = StrokeJoin.Round))
-    val across = Offset(-along.y, along.x) * (side * HEAD_HALF_WIDTH)
+    // Roads of one height run into each other. The outline of a higher one over them shows a bridge.
+    view.layers.forEach { layer ->
+        val drawn = layer.map { road -> Triple(road.line.map(::at), if (road.major) MAJOR_M else MINOR_M, road.joined) }
+        drawn.forEach { (spots, width) -> line(spots, colors.edge, width + 2 * EDGE_M) }
+        drawn.forEach { (spots, width, joined) -> line(spots, if (joined) colors.road else colors.passing, width) }
+    }
+    val way = view.route.map(::at)
+    val end = way.lastOrNull() ?: return
+    // The arrow points along the last stretch, not along the last few centimeters.
+    val from = way.lastOrNull { (end - it).getDistance() >= HEAD_LENGTH_M * meter / 2 } ?: return
+    val along = (end - from) / (end - from).getDistance()
+    val across = Offset(-along.y, along.x) * (HEAD_HALF_WIDTH_M * meter)
     val head =
         Path().apply {
-            moveTo(end.x, end.y)
-            lineTo(base.x + across.x, base.y + across.y)
-            lineTo(base.x - across.x, base.y - across.y)
+            val tip = end + along * (HEAD_LENGTH_M * meter)
+            moveTo(tip.x, tip.y)
+            lineTo(end.x + across.x, end.y + across.y)
+            lineTo(end.x - across.x, end.y - across.y)
             close()
         }
-    drawPath(head, takenColor)
+    line(way, colors.edge, ROUTE_M + 2 * EDGE_M)
+    drawPath(head, colors.edge, style = Stroke(2 * EDGE_M * meter, join = StrokeJoin.Round))
+    line(way, colors.route, ROUTE_M)
+    drawPath(head, colors.route)
 }

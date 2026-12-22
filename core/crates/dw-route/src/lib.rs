@@ -4,6 +4,7 @@
 //! Maneuvers are data, never sentences: text and speech are built elsewhere.
 
 mod check;
+mod decisions;
 mod drawn;
 mod enforcement;
 mod error;
@@ -30,6 +31,7 @@ pub use check::{
     ProblemKind, RouteCheck, RouteProblem, fix_anchors, read_route_check, route_check_request,
     splice_route,
 };
+pub use decisions::{Choice, Decision, Keep};
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use enforcement::ZoneGate;
 pub use error::RouteError;

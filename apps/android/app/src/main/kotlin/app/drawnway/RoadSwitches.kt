@@ -21,5 +21,5 @@ internal fun Core.setRoadAlerts(
 internal fun Preferences.roadAlertSwitches(): List<Boolean> =
     listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates)
 
-/** Whether the map service is asked about the roads of a route: for their limits or their surface. */
-internal fun Preferences.wantsRoadData(): Boolean = roadLimits || roughAlerts
+/** Whether the map service is asked about the roads of a route: for their limits, surface or junctions. */
+internal fun Preferences.wantsRoadData(): Boolean = roadLimits || roughAlerts || junctionView

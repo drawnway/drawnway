@@ -17,7 +17,7 @@ use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::speech::{SpeechQueue, Utterance};
 use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
-use crate::view::{DriveView, RoadLimit, TripSummary};
+use crate::view::{DriveView, RoadLimit, Sign, TripSummary};
 use crate::zones::{ZoneAhead, Zones};
 
 /// Closer than this, a repeated instruction names no distance: it is "now".
@@ -111,7 +111,11 @@ pub enum Input {
     SetHazardAlerts(HazardKind, bool),
     /// The speed limits along the route of the trip under way. They last until the trip
     /// ends or takes another route. Without a trip on a route they are dropped.
-    SetRoadLimits(Arc<RoadLimits>),
+    /// With the route they are of, which has what its junctions ask of the driver.
+    SetRoadLimits {
+        route: Arc<Route>,
+        limits: Arc<RoadLimits>,
+    },
     /// What of the limit of the road is shown.
     SetRoadLimitShown(RoadLimitShown),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
@@ -383,6 +387,7 @@ impl Model {
     #[must_use]
     pub fn drive_view(&self) -> Option<DriveView> {
         let mut view = self.trip.as_ref().and_then(DriveView::of)?;
+        self.look_past_next(&mut view);
         view.confident &= !self.signal_lost;
         view.speeding = self.speeding;
         view.camera = self.camera_ahead();
@@ -391,6 +396,26 @@ impl Model {
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.ahead = self.trip.as_ref().and_then(|trip| self.engine.ahead(trip));
         Some(view)
+    }
+
+    /// Adds to the next maneuver the one right after it, and whether its junction is one where
+    /// a wrong road is easily taken.
+    fn look_past_next(&self, view: &mut DriveView) {
+        let (Some(trip), Some(next)) = (self.trip.as_ref(), view.next.as_mut()) else {
+            return;
+        };
+        let Some(cursor) = trip.cursor() else { return };
+        let maneuvers = trip.route().maneuvers();
+        next.then = self
+            .engine
+            .follows(trip, cursor.next_maneuver, cursor.speed.meters_per_second())
+            .and_then(|index| maneuvers.get(index))
+            .map(|maneuver| Sign::of(maneuver.kind, maneuver.modifier));
+        next.tricky = self
+            .road_limits
+            .as_ref()
+            .zip(maneuvers.get(cursor.next_maneuver))
+            .and_then(|(limits, maneuver)| limits.is_decision(maneuver.at));
     }
 
     fn camera_ahead(&self) -> Option<CameraAhead> {
@@ -563,7 +588,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetRedLightAlerts(on) => model.settings.red_light_alerts = on,
         Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
         Input::SetHazardAlerts(kind, on) => model.settings.set_warns(kind, on),
-        Input::SetRoadLimits(limits) => take_road_limits(model, limits),
+        Input::SetRoadLimits { route, limits } => take_road_limits(model, route, limits),
         Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
@@ -633,13 +658,17 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
     model.zones = route.map_or_else(Zones::default, |route| Zones::on_route(route, points));
 }
 
-/// Keeps the limits for a trip along a route. A trip straight to a place has none.
-fn take_road_limits(model: &mut Model, limits: Arc<RoadLimits>) {
+/// Keeps the limits for a trip along a route, and tells its junctions from here on. A trip
+/// straight to a place has none.
+fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits>) {
     let on_route = model
         .trip
-        .as_ref()
-        .is_some_and(|trip| trip.kind() != RouteKind::Direct);
-    model.road_limits = on_route.then_some(limits);
+        .as_mut()
+        .filter(|trip| trip.kind() != RouteKind::Direct);
+    model.road_limits = on_route.map(|trip| {
+        trip.retell(route);
+        limits
+    });
 }
 
 /// Guidance goes quiet until the driver takes the trip up again.
@@ -800,9 +829,10 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
 
     // What each thing means is read off the trip first, so that saying it can use the model.
     let settings = model.settings;
+    let engine = model.engine;
     let reactions: Vec<_> = nav_events
         .iter()
-        .map(|&event| react(trip, event, settings))
+        .map(|&event| react(&engine, trip, event, settings))
         .collect();
     for (prompt, app_event) in reactions {
         output.events.extend(app_event);
@@ -1059,6 +1089,7 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
                 Some(maneuver) => (maneuver, ahead),
                 None => (maneuvers.get(cursor.next_maneuver)?, 0),
             };
+            let index = cursor.next_maneuver.checked_add(ahead)?;
             let left = if ahead == 0 {
                 trip.distance_to_next_maneuver()?
             } else {
@@ -1074,6 +1105,7 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
                 Cue::Prepare(left)
             };
             maneuver_prompt(maneuver, cue, settings.verbosity, settings.units)
+                .map(|prompt| with_what_follows(prompt, &model.engine, trip, index, true))
         });
     if let Some(prompt) = prompt {
         say(model, &prompt, now, output);
@@ -1109,8 +1141,34 @@ fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) 
     )
 }
 
+/// The prompt of the maneuver at `index` with the one that comes right after it, if any.
+fn with_what_follows(
+    prompt: Prompt,
+    engine: &NavEngine,
+    trip: &Trip,
+    index: usize,
+    joined: bool,
+) -> Prompt {
+    let speed_mps = trip
+        .cursor()
+        .map_or(0.0, |cursor| cursor.speed.meters_per_second());
+    let next = engine
+        .follows(trip, index, speed_mps)
+        .filter(|_| joined)
+        .and_then(|next| trip.route().maneuvers().get(next));
+    match next {
+        Some(next) => prompt.followed_by(next),
+        None => prompt,
+    }
+}
+
 /// What to say and what to tell the screen about one thing the engine reported.
-fn react(trip: &Trip, event: NavEvent, settings: Settings) -> (Option<Prompt>, Option<Event>) {
+fn react(
+    engine: &NavEngine,
+    trip: &Trip,
+    event: NavEvent,
+    settings: Settings,
+) -> (Option<Prompt>, Option<Event>) {
     let verbosity = settings.verbosity;
     let status = |status, event| (status_prompt(status, verbosity), Some(event));
     match event {
@@ -1129,7 +1187,12 @@ fn react(trip: &Trip, event: NavEvent, settings: Settings) -> (Option<Prompt>, O
                 .maneuvers()
                 .get(maneuver)
                 .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity, settings.units));
-            (prompt, None)
+            // Far ahead there is time to hear of each on its own.
+            let joined = stage != Stage::Far;
+            (
+                prompt.map(|prompt| with_what_follows(prompt, engine, trip, maneuver, joined)),
+                None,
+            )
         }
         NavEvent::ManeuverPassed { .. } => (None, None),
         NavEvent::OffRoute { .. } => status(Status::OffRoute, Event::LeftRoute),

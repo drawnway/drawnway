@@ -9,6 +9,7 @@ announce-ahead = { $distance }后{ $action }
 announce-ahead-onto = { $distance }后{ $action }，进入{ $street }
 announce-now = { $action }
 announce-now-onto = { $action }，进入{ $street }
+announce-then = { $said }，然后{ $action }
 
 action-continue = 继续直行
 action-u-turn = 掉头

@@ -34,6 +34,8 @@ pub struct NavConfig {
     pub heading_cost_m_per_degree: f64,
     /// Cost in meters of one meter away from where the driver was expected to be.
     pub continuity_cost: f64,
+    /// A heading of the receiver farther than this from the way its positions move is not used.
+    pub heading_course_degrees: f64,
     /// A candidate farther than this from the expected position is a jump, or twice the
     /// distance covered since the last fix if larger.
     pub jump_m: f64,
@@ -73,6 +75,9 @@ pub struct NavConfig {
     /// The driver is told to act at this distance, or this many seconds ahead if farther.
     pub now_m: f64,
     pub now_seconds: f64,
+    /// A maneuver this soon after another is told together with it.
+    pub then_m: f64,
+    pub then_seconds: f64,
     /// The driver has arrived within this distance of the end.
     pub arrival_m: f64,
     /// Arrival also needs this much progress along the route, so a loop cannot end at its start.
@@ -108,6 +113,7 @@ impl Default for NavConfig {
             min_heading_speed_mps: 2.0,
             heading_cost_m_per_degree: 0.5,
             continuity_cost: 0.05,
+            heading_course_degrees: 60.0,
             jump_m: 100.0,
             jump_confirmations: 3,
             first_match_tie_m: 15.0,
@@ -129,6 +135,8 @@ impl Default for NavConfig {
             prepare_seconds: 20.0,
             now_m: 40.0,
             now_seconds: 5.0,
+            then_m: 60.0,
+            then_seconds: 8.0,
             arrival_m: 30.0,
             arrival_min_progress_m: 50.0,
             speed_smoothing: 0.4,

@@ -5,13 +5,14 @@ import androidx.compose.runtime.LaunchedEffect
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.core.Sign
+import app.drawnway.core.junctionIsHard
 import app.drawnway.core.junctionShowDistanceM
-import app.drawnway.core.junctionView
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.LineString
@@ -24,7 +25,12 @@ private const val BASEMAP = "basemap"
 private const val ROADS_LAYER = "transportation"
 
 /** Roads a car turns into. Service ways and paths would make every driveway a junction. */
-private val DRIVABLE = setOf("motorway", "trunk", "primary", "secondary", "tertiary", "minor")
+private val DRIVABLE = listOf("motorway", "trunk", "primary", "secondary", "tertiary", "minor")
+
+private val IS_DRIVABLE: Expression =
+    Expression.any(*DRIVABLE.map { Expression.eq(Expression.get("class"), Expression.literal(it)) }.toTypedArray())
+
+private val MINOR = setOf("tertiary", "minor")
 
 /** The core refuses more than this, so more is not worth carrying. */
 private const val MAX_ROADS = 600
@@ -33,13 +39,15 @@ private const val MAX_ROADS = 600
 private const val LOOK_AGAIN_M = 50.0
 
 /** Two readings of where the turn is that differ by less than this are the same turn. */
-private const val SAME_TURN_M = 20.0
+private const val SAME_TURN_M = 2.0
 
 /** The next turn, as far along the route and as far ahead. */
 internal class TurnAhead(
     val alongM: Double,
     val distanceM: Double,
     val roundabout: Boolean,
+    /** Whether the core knows it for one where a wrong road is easily taken. Null when it does not know. */
+    val tricky: Boolean? = null,
 )
 
 /** The turn a picture may be shown for: on the route, near enough for this speed, and not the start or the end. */
@@ -51,7 +59,10 @@ internal fun turnAhead(
     val next = state?.takeUnless { it.offRoute }?.next ?: return null
     val plain = next.sign == Sign.ARRIVE || next.sign == Sign.STOP || next.sign == Sign.DEPART
     if (plain || next.distanceM > showWithinM(state.speedKph)) return null
-    return TurnAhead(lengthM - state.remainingM + next.distanceM, next.distanceM, next.sign == Sign.ROUNDABOUT)
+    val roundabout = next.sign == Sign.ROUNDABOUT
+    // The roads told by the map service do not say how a roundabout looks.
+    val tricky = next.tricky.takeUnless { roundabout }
+    return TurnAhead(lengthM - state.remainingM + next.distanceM, next.distanceM, roundabout, tricky)
 }
 
 /** Remembers which turn was looked at, so the map is asked a few times for a turn and not once per fix. */
@@ -98,34 +109,58 @@ internal fun JunctionQuery(
             // Passed, or not near any: the picture goes at once.
             if (turn == null || looks.isNew(turn)) target.view = null
             if (turn == null || !looks.isDue(turn)) return@collect
+            if (turn.tricky == false) return@collect looks.looked(turn, found = true)
             val window = routeWindow(line, along, turn.alongM) ?: return@collect
-            // The map is read on the main thread, as it must be. The core works off it.
-            val roads = mapRoads(loaded, window.line)
-            val view =
-                withContext(computeDispatcher) {
-                    if (roads.isEmpty()) null else junctionView(window.line, window.atM, roads, turn.roundabout)
-                }
+            // The map is read on the main thread, as it must be. The rest is done off it.
+            val features = roadFeatures(loaded)
+            val view = withContext(computeDispatcher) { pictureOf(window, mapRoads(features, window.line), turn) }
             looks.looked(turn, view != null)
             target.view = view
         }
     }
 }
 
+/** Null for a plain junction, and with no roads to show: the route alone says nothing the map does not. */
+private fun pictureOf(
+    window: RouteWindow,
+    roads: List<MapRoad>,
+    turn: TurnAhead,
+): JunctionPicture? {
+    if (roads.isEmpty()) return null
+    val hard = turn.tricky ?: junctionIsHard(window.line, window.atM, roads.map { it.line }, turn.roundabout)
+    return if (hard) junctionPicture(window, roads) else null
+}
+
+private fun roadFeatures(style: Style): List<Feature> =
+    style.getSourceAs<VectorSource>(BASEMAP)?.querySourceFeatures(arrayOf(ROADS_LAYER), IS_DRIVABLE).orEmpty()
+
 private fun mapRoads(
-    style: Style,
+    features: List<Feature>,
     around: List<Point>,
-): List<List<Point>> {
-    val source = style.getSourceAs<VectorSource>(BASEMAP) ?: return emptyList()
+): List<MapRoad> {
     val box = boxAround(around)
-    return source
-        .querySourceFeatures(arrayOf(ROADS_LAYER), null)
+    return features
         .asSequence()
-        .filter { it.getStringProperty("class") in DRIVABLE }
-        .flatMap { lines(it) }
-        .flatMap { line -> roadRuns(line.map { Point(lat = it.latitude(), lng = it.longitude()) }, box) }
-        .take(MAX_ROADS)
+        .flatMap { feature ->
+            val major = feature.getStringProperty("class") !in MINOR && !feature.isRamp()
+            lines(feature)
+                .flatMap { line -> roadRuns(line.map { Point(lat = it.latitude(), lng = it.longitude()) }, box) }
+                .map { MapRoad(it, major, feature.level()) }
+        }.take(MAX_ROADS)
         .toList()
 }
+
+private fun Feature.isRamp(): Boolean = hasNonNullValueForProperty("ramp") && getNumberProperty("ramp").toInt() == 1
+
+/** How far above the ground the road is, so that a bridge is drawn over what it crosses. */
+private fun Feature.level(): Int =
+    when {
+        hasNonNullValueForProperty("layer") -> getNumberProperty("layer").toInt()
+        !hasNonNullValueForProperty("brunnel") -> 0
+        getStringProperty("brunnel") == "bridge" -> 1
+        getStringProperty("brunnel") == "tunnel" -> -1
+        else -> 0
+    }
 
 private fun lines(feature: Feature): List<List<GeoPoint>> =
     when (val geometry = feature.geometry()) {

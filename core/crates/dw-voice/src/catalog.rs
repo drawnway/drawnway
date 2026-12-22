@@ -88,6 +88,7 @@ impl Catalog {
                 action,
                 distance,
                 street,
+                then,
             } => {
                 let mut args = FluentArgs::new();
                 args.set("action", self.action(locale, *action)?);
@@ -103,7 +104,14 @@ impl Catalog {
                     (false, true) => "announce-now-onto",
                     (false, false) => "announce-now",
                 };
-                self.message(locale, key, Some(&args))
+                let said = self.message(locale, key, Some(&args))?;
+                let Some(then) = then else {
+                    return Ok(said);
+                };
+                let mut args = FluentArgs::new();
+                args.set("said", said);
+                args.set("action", self.action(locale, *then)?);
+                self.message(locale, "announce-then", Some(&args))
             }
         }
     }
@@ -303,6 +311,7 @@ mod tests {
             action,
             distance: Some(distance),
             street: street.map(str::to_owned),
+            then: None,
         }
     }
 
@@ -391,6 +400,7 @@ mod tests {
                         action,
                         distance,
                         street,
+                        then: None,
                     });
                 }
             }
@@ -434,6 +444,7 @@ mod tests {
             action: Action::Roundabout { exit: 2 },
             distance: None,
             street: None,
+            then: None,
         };
         assert_eq!(
             catalog.render(&now, Locale::En).unwrap(),
@@ -529,6 +540,7 @@ mod tests {
             action: Action::Left,
             distance: None,
             street: Some(name),
+            then: None,
         };
         let text = catalog.render(&prompt, Locale::En).unwrap();
         assert!(text.starts_with("Turn left onto Rua a"));

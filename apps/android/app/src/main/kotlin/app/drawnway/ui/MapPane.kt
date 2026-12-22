@@ -102,7 +102,7 @@ private const val LINE_WIDTH = 6f
  * hold tens of thousands of points.
  */
 @Composable
-fun MapPane(
+internal fun MapPane(
     styleUrl: String,
     line: List<Point>,
     along: List<Double>,
@@ -135,7 +135,10 @@ fun MapPane(
     LaunchedEffect(mapView, saving) { mapView.setMaximumFps(frameCap(saving)) }
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
+    var styled by remember { mutableStateOf<StyleFrom?>(null) }
+    // A change from day to night starts the layers again in the same pass that asks for the new
+    // style. The old one must be gone by then: the map throws when it is touched after that.
+    val style = styled?.takeIf { it.url == styleUrl }?.style
     // A style with map tiles shows other people's data, and says whose it is.
     var credited by remember { mutableStateOf(false) }
     LaunchedEffect(mapView) {
@@ -148,11 +151,11 @@ fun MapPane(
 
     LaunchedEffect(map, styleUrl) {
         val ready = map ?: return@LaunchedEffect
-        style = null
+        styled = null
         val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
         credited = loaded.sources.isNotEmpty()
         addRouteLayers(loaded)
-        style = loaded
+        styled = StyleFrom(styleUrl, loaded)
     }
 
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
@@ -203,6 +206,12 @@ fun MapPane(
         }
     }
 }
+
+/** A loaded style and the address it was asked for by. */
+private class StyleFrom(
+    val url: String,
+    val style: Style,
+)
 
 /** Draws the route on the style once the line is ready, off the main thread. */
 @Composable

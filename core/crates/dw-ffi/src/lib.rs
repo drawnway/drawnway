@@ -411,6 +411,11 @@ pub struct NextTurn {
     pub roundabout_exit: Option<u8>,
     pub street: Option<String>,
     pub distance_m: f64,
+    /// What has to be done right after it, when there is no time to be told of it later.
+    pub then: Option<Sign>,
+    /// Whether a wrong road is easily taken there, by the roads that meet. Absent when that
+    /// is not known.
+    pub tricky: Option<bool>,
 }
 
 /// What the driving screen shows.
@@ -1202,6 +1207,8 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             roundabout_exit: next.roundabout_exit,
             street: next.street,
             distance_m: next.distance.get(),
+            then: next.then.map(Sign::from),
+            tricky: next.tricky,
         }),
         off_route: view.off_route,
         off_route_by_m: view.off_route_by.map(Meters::get),

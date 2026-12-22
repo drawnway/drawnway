@@ -34,6 +34,9 @@ const MILE_TENTHS: [u32; 21] = [
 
 const DISTANCE_MARK: char = '\u{1}';
 const ACTION_MARK: char = '\u{2}';
+/// Where the sentence before a joined one goes.
+const SAID_MARK: char = '\u{3}';
+const MARKS: [char; 3] = [DISTANCE_MARK, ACTION_MARK, SAID_MARK];
 
 const STATUSES: [Status; 16] = [
     Status::Arrived,
@@ -84,6 +87,7 @@ enum Part {
     Words(Clip),
     Distance,
     Action,
+    Said,
 }
 
 impl Catalog {
@@ -106,12 +110,12 @@ impl Catalog {
                 });
             }
         }
-        let leads = ["announce-ahead", "camera-ahead"];
+        let leads = ["announce-ahead", "announce-then", "camera-ahead"];
         for key in leads.into_iter().chain(WHEREABOUTS.map(place_key)) {
             let words = self.parts(locale, key).into_iter().flatten();
             clips.extend(words.filter_map(|part| match part {
                 Part::Words(clip) => Some(clip),
-                Part::Distance | Part::Action => None,
+                Part::Distance | Part::Action | Part::Said => None,
             }));
         }
         for distance in recorded_distances(units) {
@@ -129,24 +133,25 @@ impl Catalog {
     /// engine as a whole.
     #[must_use]
     pub fn clip_sequence(&self, prompt: &Prompt, locale: Locale) -> Option<Vec<String>> {
-        let (key, distance, action) = match prompt {
-            Prompt::Status(status) => (status_key(*status), None, None),
-            Prompt::Camera { distance } => ("camera-ahead", Some(*distance), None),
+        let (key, distance, action, then) = match prompt {
+            Prompt::Status(status) => (status_key(*status), None, None, None),
+            Prompt::Camera { distance } => ("camera-ahead", Some(*distance), None, None),
             Prompt::Place {
                 distance,
                 whereabouts,
-            } => (place_key(*whereabouts), Some(*distance), None),
+            } => (place_key(*whereabouts), Some(*distance), None, None),
             Prompt::Maneuver {
                 action,
                 distance,
                 street: None,
+                then,
             } => {
                 let key = if distance.is_some() {
                     "announce-ahead"
                 } else {
                     "announce-now"
                 };
-                (key, *distance, Some(*action))
+                (key, *distance, Some(*action), *then)
             }
             // No pack records street names, nor the numbers of speed limits.
             Prompt::Maneuver {
@@ -154,14 +159,32 @@ impl Catalog {
             }
             | Prompt::AverageZone { .. } => return None,
         };
-        self.parts(locale, key)?
-            .into_iter()
-            .map(|part| match part {
-                Part::Words(clip) => Some(clip.id),
-                Part::Distance => distance.and_then(distance_id),
-                Part::Action => action.and_then(action_id),
-            })
-            .collect()
+        let said = self.sequence(locale, key, distance, action, &[])?;
+        match then {
+            Some(then) => self.sequence(locale, "announce-then", None, Some(then), &said),
+            None => Some(said),
+        }
+    }
+
+    /// The clips of one message with its places filled.
+    fn sequence(
+        &self,
+        locale: Locale,
+        key: &str,
+        distance: Option<SpokenDistance>,
+        action: Option<Action>,
+        said: &[String],
+    ) -> Option<Vec<String>> {
+        let mut clips = Vec::new();
+        for part in self.parts(locale, key)? {
+            match part {
+                Part::Words(clip) => clips.push(clip.id),
+                Part::Distance => clips.push(distance.and_then(distance_id)?),
+                Part::Action => clips.push(action.and_then(action_id)?),
+                Part::Said => clips.extend_from_slice(said),
+            }
+        }
+        Some(clips)
     }
 
     /// Adds a sentence that is one clip as a whole.
@@ -183,18 +206,19 @@ impl Catalog {
         let mut args = FluentArgs::new();
         args.set("distance", DISTANCE_MARK.to_string());
         args.set("action", ACTION_MARK.to_string());
+        args.set("said", SAID_MARK.to_string());
         let text = self.text(locale, key, Some(&args))?;
-        let marks = text.matches([DISTANCE_MARK, ACTION_MARK]).count();
+        let marks = text.matches(MARKS).count();
         let mut parts = Vec::new();
         let mut passed = 0;
-        for piece in text.split_inclusive([DISTANCE_MARK, ACTION_MARK]) {
-            let (words, mark) = match piece.strip_suffix(DISTANCE_MARK) {
-                Some(words) => (words, Some(Part::Distance)),
-                None => piece
-                    .strip_suffix(ACTION_MARK)
-                    .map_or((piece, None), |words| (words, Some(Part::Action))),
+        for piece in text.split_inclusive(MARKS) {
+            let mark = match piece.chars().last() {
+                Some(DISTANCE_MARK) => Some(Part::Distance),
+                Some(ACTION_MARK) => Some(Part::Action),
+                Some(SAID_MARK) => Some(Part::Said),
+                _ => None,
             };
-            let words = words.trim_matches(is_pause);
+            let words = piece.trim_end_matches(MARKS).trim_matches(is_pause);
             if !words.is_empty() {
                 let id = match passed {
                     _ if marks == 0 => key.to_owned(),
@@ -284,6 +308,7 @@ mod tests {
             action,
             distance: Some(distance),
             street: street.map(str::to_owned),
+            then: None,
         }
     }
 
@@ -389,6 +414,7 @@ mod tests {
                         action,
                         distance: None,
                         street: None,
+                        then: None,
                     });
                     prompts.push(ahead(action, recorded_distances(units)[0], None));
                 }
@@ -411,11 +437,11 @@ mod tests {
     fn the_size_of_a_pack_is_known_for_each_language() {
         let catalog = catalog();
         let size = |locale, units| catalog.clips(locale, units).len();
-        assert_eq!(size(Locale::En, Units::Metric), 92);
-        assert_eq!(size(Locale::PtBr, Units::Metric), 92);
-        assert_eq!(size(Locale::Es, Units::Metric), 92);
-        assert_eq!(size(Locale::ZhCn, Units::Metric), 89);
-        assert_eq!(size(Locale::En, Units::Imperial), 97);
+        assert_eq!(size(Locale::En, Units::Metric), 93);
+        assert_eq!(size(Locale::PtBr, Units::Metric), 93);
+        assert_eq!(size(Locale::Es, Units::Metric), 93);
+        assert_eq!(size(Locale::ZhCn, Units::Metric), 90);
+        assert_eq!(size(Locale::En, Units::Imperial), 98);
     }
 
     #[test]
@@ -428,6 +454,30 @@ mod tests {
                     assert!(guide.contains(&row), "not in docs/voice-packs.md: {row}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_joined_sentence_is_played_from_its_clips() {
+        let catalog = Catalog::new().unwrap();
+        for locale in Locale::ALL {
+            let prompt = Prompt::Maneuver {
+                action: Action::Left,
+                distance: None,
+                street: None,
+                then: Some(Action::KeepRight),
+            };
+            let clips = catalog.clip_sequence(&prompt, locale).unwrap();
+            assert_eq!(clips.len(), 3, "{clips:?}");
+            let recorded: BTreeSet<String> = catalog
+                .clips(locale, Units::Metric)
+                .into_iter()
+                .map(|clip| clip.id)
+                .collect();
+            assert!(
+                clips.iter().all(|clip| recorded.contains(clip)),
+                "{clips:?}"
+            );
         }
     }
 }

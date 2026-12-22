@@ -4,10 +4,10 @@ import app.drawnway.core.Point
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.hypot
 
 /** How much of the route to each side of a turn is handed to the core with the map roads. */
-private const val WINDOW_M = 60.0
+private const val WINDOW_M = 90.0
 
 /** How far around that stretch map roads are collected. */
 private const val MARGIN_M = 60.0
@@ -89,11 +89,35 @@ internal fun roadRuns(
     return runs
 }
 
-/** Where a road at [turnDeg] from straight ahead ends on a picture, as a share of [radius] from the node. Up is negative. */
-internal fun branchOffset(
-    turnDeg: Double,
-    radius: Float,
-): Pair<Float, Float> {
-    val angle = turnDeg * PI / HALF_TURN_DEG
-    return (sin(angle) * radius).toFloat() to (-cos(angle) * radius).toFloat()
+/** Meters to the east and to the north of [from]. */
+internal fun metersFrom(
+    from: Point,
+    to: Point,
+): Pair<Double, Double> =
+    (to.lng - from.lng) * METERS_PER_DEGREE * cos(from.lat * PI / HALF_TURN_DEG) to (to.lat - from.lat) * METERS_PER_DEGREE
+
+/** [line] cut at [endM] along it. */
+internal fun lineUpTo(
+    line: List<Point>,
+    endM: Double,
+): List<Point> {
+    val kept = mutableListOf(line.first())
+    var left = endM
+    for ((from, to) in line.zipWithNext()) {
+        val (east, north) = metersFrom(from, to)
+        val length = hypot(east, north)
+        if (length >= left) {
+            val share = if (length > 0) left / length else 0.0
+            kept.add(Point(from.lat + (to.lat - from.lat) * share, from.lng + (to.lng - from.lng) * share))
+            return kept
+        }
+        left -= length
+        kept.add(to)
+    }
+    return kept
 }
+
+internal fun pointAlong(
+    line: List<Point>,
+    meters: Double,
+): Point? = if (line.isEmpty()) null else lineUpTo(line, meters.coerceAtLeast(0.0)).last()

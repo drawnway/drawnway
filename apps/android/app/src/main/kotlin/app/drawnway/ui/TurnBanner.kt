@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,6 +38,8 @@ import app.drawnway.R
 import app.drawnway.core.Sign
 
 private val SIGN_SIZE = 64.dp
+private const val LARGE_TEXT = 1.3f
+private val THEN_SIZE = 28.dp
 
 /**
  * The next maneuver: a sign, how far it is, and where it leads. It takes plain values, so it
@@ -55,6 +58,8 @@ internal fun TurnBanner(
     offRouteBy: String? = null,
     /** While off the route, how far round to the right the nearest point of it is. */
     backToRoute: Toward? = null,
+    /** What has to be done right after the turn, said and shown with it. */
+    then: Sign? = null,
 ) {
     val hud = LocalHudColors.current
     val background = if (offRoute) hud.warning else hud.surface
@@ -63,7 +68,10 @@ internal fun TurnBanner(
     // Off the route the next turn is not the news: the way back to the line is.
     val back = backToRoute?.takeIf { offRoute && offRouteBy != null }
     val text = bannerText(sign, distanceText, street, OffRoute(offRouteBy, back).takeIf { offRoute })
-    val spoken = text.spoken
+    val follow = then?.takeUnless { offRoute }
+    // Beside a distance in large text there is no room for a second sign.
+    val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
+    val spoken = listOfNotNull(text.spoken, follow?.let { thenText(it) }).joinToString(", ")
     val where = text.where
     val repeat = stringResource(R.string.repeat_instruction)
     val follows = stringResource(R.string.what_follows)
@@ -99,15 +107,44 @@ internal fun TurnBanner(
         ) {
             val icon = Modifier.size(SIGN_SIZE)
             if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 if (where != null) {
                     Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                if (largeText) ThenSign(follow, secondary, foreground, inRow = true)
             }
+            if (!largeText) ThenSign(follow, secondary, foreground, inRow = false)
         }
     }
 }
+
+/** The second of two maneuvers with no time between them, smaller than the first. */
+@Composable
+private fun ThenSign(
+    sign: Sign?,
+    labelColor: Color,
+    signColor: Color,
+    inRow: Boolean,
+) {
+    if (sign == null) return
+    val label = @Composable { Text(stringResource(R.string.then_label), fontSize = 16.sp, color = labelColor, maxLines = 1) }
+    val icon = @Composable { SignIcon(sign, signColor, Modifier.size(THEN_SIZE)) }
+    if (inRow) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            label()
+            icon()
+        }
+    } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            label()
+            icon()
+        }
+    }
+}
+
+@Composable
+private fun thenText(sign: Sign): String = stringResource(R.string.then_label) + " " + stringResource(signLabel(sign))
 
 /** What the banner says: the large line, the line under it, and both for a screen reader. */
 private class BannerText(

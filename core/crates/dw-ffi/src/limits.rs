@@ -1,5 +1,5 @@
-//! The speed limits and rough surfaces along the loaded route: asked of the map service once, and kept by the app
-//! as bytes only the core reads.
+//! The speed limits, rough surfaces and hard junctions along the loaded route: asked of the
+//! map service once, and kept by the app as bytes only the core reads.
 
 use std::sync::Arc;
 
@@ -12,19 +12,27 @@ use crate::{Core, CoreError, State, Update, advance};
 impl State {
     /// Hands the limits of the loaded route to a trip that follows that route.
     pub(crate) fn follow_limits(&mut self, now_ms: u64) {
-        let Some(limits) = self.limits.clone() else {
-            return;
-        };
-        let on_it = self
-            .model
+        if self
+            .route
+            .as_ref()
+            .is_some_and(|route| self.is_driving(route))
+        {
+            self.hand_limits(now_ms);
+        }
+    }
+
+    fn is_driving(&self, route: &Arc<Route>) -> bool {
+        self.model
             .trip()
-            .zip(self.route.as_ref())
-            .is_some_and(|(trip, route)| Arc::ptr_eq(trip.route(), route));
-        if on_it {
+            .is_some_and(|trip| Arc::ptr_eq(trip.route(), route))
+    }
+
+    fn hand_limits(&mut self, now_ms: u64) {
+        if let (Some(route), Some(limits)) = (self.route.clone(), self.limits.clone()) {
             // Nothing is said or shown from this alone.
             step(
                 &mut self.model,
-                Input::SetRoadLimits(limits),
+                Input::SetRoadLimits { route, limits },
                 Timestamp::new(now_ms),
             );
         }
@@ -36,16 +44,22 @@ impl Core {
         self.lock().route.clone().ok_or(CoreError::NoRoute)
     }
 
-    /// Keeps limits read for `route`, unless another route was loaded while they were read.
+    /// Keeps limits read for `route`, unless another route was loaded while they were read,
+    /// and adds the junctions they tell of to its maneuvers.
     fn keep_limits(&self, route: &Arc<Route>, limits: RoadLimits, now_ms: u64) {
+        let told = Arc::new(route.with_decisions(limits.decisions()));
         let mut state = self.lock();
         if state
             .route
             .as_ref()
             .is_some_and(|loaded| Arc::ptr_eq(loaded, route))
         {
+            let driving = state.is_driving(route);
+            state.route = Some(told);
             state.limits = Some(Arc::new(limits));
-            state.follow_limits(now_ms);
+            if driving {
+                state.hand_limits(now_ms);
+            }
         }
     }
 }
@@ -76,7 +90,7 @@ impl Core {
     }
 
     /// Takes limits kept from before for the loaded route. False when they were kept without
-    /// the surfaces of the road: they are in use, and the map service is still to be asked.
+    /// the surfaces or the junctions of the road: they are in use, and the map service is still to be asked.
     ///
     /// # Errors
     /// [`CoreError::NoRoute`] with no route loaded, and [`CoreError::BadRouteFile`] when what
@@ -84,7 +98,7 @@ impl Core {
     pub fn restore_road_limits(&self, kept: &[u8], now_ms: u64) -> Result<bool, CoreError> {
         let route = self.loaded_route()?;
         let limits = RoadLimits::from_bytes(kept, route.line())?;
-        let whole = limits.surfaces_known();
+        let whole = limits.is_whole();
         self.keep_limits(&route, limits, now_ms);
         Ok(whole)
     }
@@ -117,7 +131,7 @@ mod tests {
             .count();
         let matched = vec![r#"{"type":"matched","edge_index":0}"#; points];
         format!(
-            r#"{{"edges":[{{"speed_limit":50,"surface":"paved_smooth","use":"road"}}],"matched_points":[{}]}}"#,
+            r#"{{"edges":[{{"speed_limit":50,"surface":"paved_smooth","use":"road","begin_heading":90}}],"matched_points":[{}]}}"#,
             matched.join(",")
         )
         .into_bytes()

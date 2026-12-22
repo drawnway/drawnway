@@ -45,6 +45,7 @@
     <string name="arrived">您已到达</string>
     <string name="waiting_for_gps">正在等待 GPS…</string>
     <string name="remaining">剩余 %1$s</string>
+    <string name="then_label">然后</string>
     <string name="then_arrive">到达</string>
     <string name="sign_depart">出发</string>
     <string name="sign_straight">直行</string>
@@ -379,7 +380,7 @@
     <string name="zone_average">平均 %1$s</string>
     <string name="zone_over">超过限速</string>
     <string name="privacy_roadside">开启测速摄像头和红绿灯后，打开路线时会将路线线条发送一次给 Private.coffee 的 Overpass 服务（使用 OpenStreetMap 数据）。结果会与路线一起保存在此设备上。减速带和铁路道口仅来自为本应用发布的地图文件，且仅限这些文件覆盖的国家。在法律禁止的地区不会提醒测速摄像头。</string>
-    <string name="privacy_limits">开启道路限速或颠簸路面提醒后，打开路线时会将路线线条发送一次给路线服务，以读取道路的限速和路面类型。结果会与路线一起保存在此设备上。</string>
+    <string name="privacy_limits">开启道路限速、颠簸路面提醒或复杂路口图后，打开路线时会将路线线条发送一次给路线服务，以读取道路的限速、路面类型和路口。结果会与路线一起保存在此设备上。</string>
     <string name="tracker_title">定位我的车辆</string>
     <string name="tracker_address">Traccar 服务器地址</string>
     <string name="tracker_token">访问令牌</string>

@@ -170,12 +170,20 @@ private fun Content(
                     if (driving && !state.paused) {
                         DriveBanner(drive, panel.trip.repeat, toPlace = state.route?.toPlace != null)
                         RoadAlertCard(drive, Modifier.align(Alignment.Start))
-                        if (showJunction) JunctionInset(junction, Modifier.align(Alignment.End))
+                        if (showJunction) JunctionInset(junction, state.preferences.clearColors, Modifier.align(Alignment.End))
                     }
                     // Beside the menu button outside a trip, under the banner during one.
                     val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
                     Downloads(state, beside)
-                    NearbyOnMap(state, drive, panel.nearby, panel.places, panel.library.close, Modifier.align(Alignment.End))
+                    NearbyOnMap(
+                        state = state,
+                        drive = drive,
+                        actions = panel.nearby,
+                        open = panel.places,
+                        closeRoute = panel.library.close,
+                        modifier = Modifier.align(Alignment.End),
+                        offerAlong = !showJunction || junction.view == null,
+                    )
                 }
                 if (!driving) {
                     // While driving the banner owns the top edge, and the menu is not for a moving car.
@@ -218,6 +226,7 @@ private fun DriveBanner(
         modifier = modifier,
         offRouteBy = away,
         backToRoute = turn,
+        then = next.then,
     )
 }
 

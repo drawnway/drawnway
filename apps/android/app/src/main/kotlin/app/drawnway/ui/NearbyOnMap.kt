@@ -46,13 +46,15 @@ internal fun NearbyOnMap(
     open: PlaceActions,
     closeRoute: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False while the picture of a junction needs the room: with large text the button covers the vehicle. */
+    offerAlong: Boolean = true,
 ) {
     val route = state.route ?: return
     if (state.phase != Phase.Ready && state.phase != Phase.Driving) return
     val nearby = state.nearby.of(route)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End, modifier = modifier) {
         // A trip straight to a place has no line to look along.
-        if (route.toPlace == null) Chip(R.string.nearby_along, actions.show)
+        if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
         if (state.phase == Phase.Driving && state.preferences.offerParking && route.destination() != null) {
             ParkingOffer(drive) { actions.pick(NearbyTarget.Destination) }
         }

@@ -59,6 +59,8 @@ pub(crate) fn read(bytes: &[u8]) -> Result<DrawnFile, RouteError> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     #[test]
@@ -104,5 +106,18 @@ mod tests {
             read(b"0|0|Here|4|\n0|0|Here again|2|"),
             Err(RouteError::NoLine)
         ));
+    }
+
+    proptest! {
+        #[test]
+        fn never_panics_on_arbitrary_bytes(bytes in prop::collection::vec(any::<u8>(), 0..512)) {
+            let _ = read(&bytes);
+        }
+
+        #[test]
+        fn never_panics_on_arbitrary_fields(lng in ".{0,12}", lat in ".{0,12}", name in ".{0,12}") {
+            let itn = format!("{lng}|{lat}|{name}|4|\n2000000|1000000|End|2|\n");
+            let _ = read(itn.as_bytes());
+        }
     }
 }

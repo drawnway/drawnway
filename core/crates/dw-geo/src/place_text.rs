@@ -540,6 +540,8 @@ fn degrees(written: &Written) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn close(text: &str, lat: f64, lng: f64) {
@@ -948,6 +950,27 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn never_panics_on_arbitrary_text(text in ".{0,64}", west_o in any::<bool>()) {
+            let _ = parse_place(&text, None, west_o);
+            let _ = parse_place(&text, LatLng::new(48.85, 2.29).ok(), west_o);
+        }
+
+        #[test]
+        fn never_panics_on_what_looks_like_a_place(text in "[-+0-9.,;:°'\" NSEWO/@?=&a-z%]{0,48}") {
+            let _ = parse_place(&text, LatLng::new(-17.7, 178.0).ok(), false);
+        }
+
+        #[test]
+        fn what_is_found_is_a_place_on_earth(text in "[-+0-9., NSEW°]{0,32}") {
+            if let Ok(place) = parse_place(&text, None, false) {
+                prop_assert!((-90.0..=90.0).contains(&place.lat()));
+                prop_assert!((-180.0..=180.0).contains(&place.lng()));
             }
         }
     }

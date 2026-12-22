@@ -24,8 +24,8 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point as GeoPoint
 
 /** Close enough to see the streets around a place. A closer view is left as it is. */
-private const val PLACE_ZOOM = 15.0
-private const val MOVE_MS = 600
+internal const val PLACE_ZOOM = 15.0
+internal const val PLACE_MOVE_MS = 600
 
 /** A place the map goes to, and what a long press on the map does. */
 data class PlaceTarget(
@@ -104,7 +104,7 @@ internal fun PlaceOnMap(
     LaunchedEffect(map, style, focus) {
         if (map == null || style == null || focus == null) return@LaunchedEffect
         val zoom = maxOf(map.cameraPosition.zoom, PLACE_ZOOM)
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.lat, focus.lng), zoom), MOVE_MS)
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.lat, focus.lng), zoom), PLACE_MOVE_MS)
     }
     val onLongPress = target.onLongPress
     DisposableEffect(map, onLongPress) {

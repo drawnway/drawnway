@@ -150,7 +150,7 @@ fun MapPane(
     // the flow through a derived state recomposes only when the answer changes, not every fix.
     val driveState = drive.collectAsStateWithLifecycle()
     val following by remember(driveState) { derivedStateOf { driveState.value != null } }
-    FitRoute(map, style, line, following, computeDispatcher)
+    FitRoute(map, style, line, following, place.focus, computeDispatcher)
 
     val vehiclePx = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
     // Where the middle of the vehicle image lands, placed by the same rule as the image.
@@ -228,6 +228,8 @@ private fun FitRoute(
     style: Style?,
     line: List<Point>,
     following: Boolean,
+    /** A place to look at when there is no line to frame, as after a trip straight to one. */
+    focus: Point?,
     computeDispatcher: CoroutineDispatcher,
 ) {
     val bounds by produceState<LatLngBounds?>(null, line, computeDispatcher) {
@@ -236,7 +238,7 @@ private fun FitRoute(
         value = withContext(computeDispatcher) { routeBounds(line) }
     }
     val fitPadding = with(LocalDensity.current) { FIT_PADDING.roundToPx() }
-    LaunchedEffect(map, style, bounds, following) {
+    LaunchedEffect(map, style, bounds, following, focus) {
         val ready = map ?: return@LaunchedEffect
         if (style == null || following) return@LaunchedEffect
         // Undone whatever is framed next: a trip to a place has no line, and its map must not
@@ -247,9 +249,15 @@ private fun FitRoute(
                 .padding(0.0, 0.0, 0.0, 0.0)
                 .tilt(0.0)
                 .bearing(0.0)
-                .build()
-        ready.moveCamera(CameraUpdateFactory.newCameraPosition(flat))
-        val framed = bounds ?: return@LaunchedEffect
+        val framed = bounds
+        if (framed == null) {
+            // With no line the place is what to look at. Moved there in this same step: a
+            // move of its own, started a moment before, would be cut short by this one.
+            if (focus != null) flat.target(LatLng(focus.lat, focus.lng)).zoom(maxOf(ready.cameraPosition.zoom, PLACE_ZOOM))
+            ready.animateCamera(CameraUpdateFactory.newCameraPosition(flat.build()), PLACE_MOVE_MS)
+            return@LaunchedEffect
+        }
+        ready.moveCamera(CameraUpdateFactory.newCameraPosition(flat.build()))
         val edges = intArrayOf(fitPadding, fitPadding, fitPadding, fitPadding)
         ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { position ->
             ready.animateCamera(CameraUpdateFactory.newCameraPosition(position), FIT_ANIMATION_MS)

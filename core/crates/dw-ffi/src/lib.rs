@@ -597,25 +597,17 @@ impl Core {
         ))
     }
 
-    /// Starts a trip straight to a place no road is known to reach, from where the driver is.
-    /// The loaded route, if any, stays loaded. The trip says how far the place is and in
-    /// which direction, and ends within reach of it.
+    /// Starts a trip straight to a place no road is known to reach. It begins where the
+    /// first position finds the driver. The loaded route, if any, stays loaded. The trip says
+    /// how far the place is and in which direction, and ends within reach of it.
     ///
     /// # Errors
-    /// [`CoreError::BadPlace`] when either point is not on Earth, or both are the same point.
-    pub fn start_trip_to(&self, from: Point, to: Point, now_ms: u64) -> Result<Update, CoreError> {
-        let point =
-            |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
-        let line =
-            Polyline::new(vec![point(from)?, point(to)?]).map_err(|_| CoreError::BadPlace)?;
-        let route = Route::new(line, Vec::new(), SegmentTable::default())
-            .map_err(|_| CoreError::BadPlace)?;
+    /// [`CoreError::BadPlace`] when the point is not on Earth.
+    pub fn start_trip_to(&self, place: Point, now_ms: u64) -> Result<Update, CoreError> {
+        let place = LatLng::new(place.lat, place.lng).map_err(|_| CoreError::BadPlace)?;
         Ok(advance(
             &mut self.lock(),
-            Input::StartTrip {
-                route: Arc::new(route),
-                kind: RouteKind::Direct,
-            },
+            Input::StartTripTo { place },
             now_ms,
         ))
     }
@@ -1013,25 +1005,20 @@ mod tests {
     fn a_trip_straight_to_a_place_says_how_far_and_which_way_and_ends_there() {
         let core = Core::new("en").unwrap();
         let degree = 111_195.0;
-        let here = Point { lat: 0.0, lng: 0.0 };
         let place = Point {
             lat: 0.0,
             lng: 500.0 / degree,
         };
-        assert!(matches!(
-            core.start_trip_to(here, here, 0),
-            Err(CoreError::BadPlace)
-        ));
         let off_earth = Point {
             lat: 95.0,
             lng: 0.0,
         };
         assert!(matches!(
-            core.start_trip_to(here, off_earth, 0),
+            core.start_trip_to(off_earth, 0),
             Err(CoreError::BadPlace)
         ));
 
-        let started = core.start_trip_to(here, place, 0).unwrap();
+        let started = core.start_trip_to(place, 0).unwrap();
         assert_eq!(started.events, vec![CoreEvent::TripStarted]);
         let mut events = Vec::new();
         let mut first = None;

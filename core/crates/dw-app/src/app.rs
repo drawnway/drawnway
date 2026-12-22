@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use dw_geo::Timestamp;
+use dw_geo::{Bearing, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Confidence, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Stage, Trip};
-use dw_route::Route;
+use dw_route::{Route, SegmentTable};
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, maneuver_prompt,
     status_prompt,
@@ -38,6 +38,11 @@ pub enum Input {
     StartTrip {
         route: Arc<Route>,
         kind: RouteKind,
+    },
+    /// Start a trip straight to a place no road is known to reach. A trip in progress is
+    /// replaced. The trip begins where the first position finds the driver.
+    StartTripTo {
+        place: LatLng,
     },
     StopTrip,
     /// Stop guiding for a while without ending the trip: a stop for fuel or a detour the
@@ -135,6 +140,8 @@ pub struct Model {
     engine: NavEngine,
     settings: Settings,
     trip: Option<Trip>,
+    /// The place of a trip straight to it that waits for its first position.
+    heading_to: Option<LatLng>,
     /// When the last position of the trip arrived, or when the trip started.
     last_position_ms: u64,
     signal_lost: bool,
@@ -162,6 +169,7 @@ impl Model {
             engine: NavEngine::new(NavConfig::default()),
             settings,
             trip: None,
+            heading_to: None,
             last_position_ms: 0,
             paused: false,
             signal_lost: false,
@@ -235,19 +243,13 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     let mut output = Output::default();
     match input {
         Input::StartTrip { route, kind } => {
-            model.speech.clear(&mut output.effects);
-            model.trip = Some(Trip::new(route, kind));
-            model.summary = None;
-            model.signal_lost = false;
-            model.paused = false;
-            model.speeding = false;
-            model.last_position_ms = now.mono_ms;
-            output.events.push(Event::TripStarted);
+            begin(model, Some(Trip::new(route, kind)), None, now, &mut output);
+        }
+        Input::StartTripTo { place } => {
+            begin(model, None, Some(place), now, &mut output);
             // No turn will be announced on the way to such a place. Said once, so that the
             // silence that follows is not taken for a fault.
-            if kind == RouteKind::Direct
-                && let Some(prompt) = status_prompt(Status::NoRoadKnown, model.settings.verbosity)
-            {
+            if let Some(prompt) = status_prompt(Status::NoRoadKnown, model.settings.verbosity) {
                 say(model, &prompt, now, &mut output);
             }
         }
@@ -255,8 +257,12 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             // Arrival ends the trip before its final prompt has necessarily finished.
             model.speech.clear(&mut output.effects);
             model.paused = false;
+            let waited = model.heading_to.take().is_some();
             if let Some(trip) = model.trip.take() {
                 model.summary = Some(TripSummary::of(&trip, false));
+                output.events.push(Event::TripStopped);
+            } else if waited {
+                // Stopped before any position came: a trip all the same, with nothing driven.
                 output.events.push(Event::TripStopped);
             }
         }
@@ -343,7 +349,47 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     output
 }
 
+/// Starts a trip, in place of the one in progress: one along a route, or one that waits for
+/// the first position to know where it begins.
+fn begin(
+    model: &mut Model,
+    trip: Option<Trip>,
+    heading_to: Option<LatLng>,
+    now: Timestamp,
+    output: &mut Output,
+) {
+    model.speech.clear(&mut output.effects);
+    model.trip = trip;
+    model.heading_to = heading_to;
+    model.summary = None;
+    model.signal_lost = false;
+    model.paused = false;
+    model.speeding = false;
+    model.last_position_ms = now.mono_ms;
+    output.events.push(Event::TripStarted);
+}
+
+/// The trip straight to a place, from where the driver was found. A driver found on the
+/// very point is taken to be a step away, so that the trip exists and ends as any other.
+fn trip_to(from: LatLng, place: LatLng) -> Option<Trip> {
+    let from = if from == place {
+        place.destination(Bearing::new(0.0), Meters::new(1.0))
+    } else {
+        from
+    };
+    let line = Polyline::new(vec![from, place]).ok()?;
+    let route = Route::new(line, Vec::new(), SegmentTable::default()).ok()?;
+    Some(Trip::new(Arc::new(route), RouteKind::Direct))
+}
+
 fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
+    if let Some(place) = model.heading_to.take() {
+        model.trip = trip_to(fix.position, place);
+        if model.trip.is_none() {
+            // No line could be drawn from this position. The trip waits for the next one.
+            model.heading_to = Some(place);
+        }
+    }
     let Some(trip) = model.trip.as_mut().filter(|_| !model.paused) else {
         return;
     };

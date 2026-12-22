@@ -181,4 +181,5 @@
     <string name="demo_drive">Demo drive</string>
     <string name="search_routes">Search routes</string>
     <string name="search_none">No route with that name.</string>
+    <string name="speed_unknown">Speed not known</string>
 </resources>

@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +46,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -162,6 +164,9 @@ fun MapPane(
         if (credited) MapCredit(Modifier.align(Alignment.BottomEnd))
 
         if (following) {
+            // With north at the top the map does not turn, so the vehicle does. Read where it is
+            // drawn, so a new position turns the picture without building the screen again.
+            val heading = remember(drive) { drive.map { it?.bearingDeg?.toFloat() ?: 0f } }.collectAsStateWithLifecycle(0f)
             rememberVehicleBitmap(shape, color, vehiclePx)?.let { picture ->
                 Image(
                     bitmap = picture,
@@ -169,7 +174,8 @@ fun MapPane(
                     modifier =
                         Modifier
                             .size(VEHICLE_SIZE)
-                            .align(BiasAlignment(0f, 2 * VEHICLE_HEIGHT_FRACTION - 1)),
+                            .align(BiasAlignment(0f, 2 * VEHICLE_HEIGHT_FRACTION - 1))
+                            .graphicsLayer { rotationZ = if (follow.northUp) heading.value else 0f },
                 )
             }
         }

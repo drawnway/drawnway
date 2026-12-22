@@ -67,7 +67,7 @@ internal fun rememberDurationText(seconds: Double): String {
 
 /** The time of day the trip ends, written again only when its minute changes. */
 @Composable
-private fun rememberArrivalText(timeLeftSeconds: Double): String {
+internal fun rememberArrivalText(timeLeftSeconds: Double): String {
     val context = LocalContext.current
     val locale = LocalResources.current.configuration.locales[0]
     val twentyFourHours = DateFormat.is24HourFormat(context)
@@ -93,7 +93,11 @@ internal fun DrivingPanel(
         Text(stringResource(R.string.demo_drive), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (current != null && preferences.speedometer) SpeedReadout(speedKnown(current, trip.signalLost), current.speeding)
+        if (current != null &&
+            preferences.speedometer
+        ) {
+            SpeedReadout(speedKnown(current, trip.signalLost || trip.paused), current.speeding, trip.signalLost)
+        }
         Column(Modifier.weight(1f)) {
             when {
                 trip.paused -> {
@@ -127,53 +131,7 @@ internal fun DrivingPanel(
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
         )
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Paused, the first button is the way back, so it is the filled one.
-        if (trip.paused) {
-            Button(onClick = actions.resume, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                Text(stringResource(R.string.resume_continue), fontSize = 18.sp, maxLines = 1)
-            }
-        } else {
-            OutlinedButton(onClick = actions.pause, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                Text(stringResource(R.string.pause), fontSize = 18.sp, maxLines = 1)
-            }
-        }
-        // Ending a trip takes a second tap: the button sits where a thumb lands by accident.
-        var ending by rememberSaveable { mutableStateOf(false) }
-        OutlinedButton(onClick = { ending = true }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-            Text(stringResource(R.string.stop), fontSize = 18.sp, maxLines = 1)
-        }
-        if (ending) EndTripDialog(onEnd = actions.stop, onDismiss = { ending = false })
-        val timeLeft = current?.timeLeftS
-        if (timeLeft != null) ShareArrival(timeLeft, actions.share)
-    }
-}
-
-@Composable
-private fun EndTripDialog(
-    onEnd: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.end_trip_title)) },
-        confirmButton = { TextButton(onClick = onEnd, modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.stop)) } },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.keep_driving)) }
-        },
-    )
-}
-
-/** Sends the time the trip should end to whoever is waiting. */
-@Composable
-private fun ShareArrival(
-    timeLeftSeconds: Double,
-    share: (String) -> Unit,
-) {
-    val message = stringResource(R.string.arrival_message, rememberArrivalText(timeLeftSeconds))
-    FilledTonalIconButton(onClick = { share(message) }, modifier = Modifier.size(56.dp)) {
-        Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.share_arrival))
-    }
+    TripButtons(trip.paused, current?.timeLeftS, actions)
 }
 
 /** What the panel needs to know of the trip besides the position. */
@@ -224,12 +182,15 @@ private fun TripProgress(current: DriveState) {
 private fun SpeedReadout(
     speedKph: Double?,
     speeding: Boolean,
+    signalLost: Boolean,
 ) {
     val units = LocalUnits.current
     // A dash for a speed nobody knows: the last one read is not the speed now.
     val speed = speedKph?.let { shownSpeed(it, units).toString() } ?: "\u2013"
     val unit = speedUnit(units)
-    val spoken = if (speedKph == null) stringResource(R.string.signal_lost_title) else "$speed $unit"
+    // Only a lost signal is named as one. A pause or a position not believed yet is not.
+    val unknown = stringResource(if (signalLost) R.string.signal_lost_title else R.string.speed_unknown)
+    val spoken = if (speedKph == null) unknown else "$speed $unit"
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     Surface(
@@ -300,8 +261,8 @@ internal fun ResumeOffer(
 }
 
 /**
- * The speed to show, or null when it is not known now: with no signal, and while positions are
- * refused or not believed yet, the last speed read is an old one.
+ * The speed to show, or null when it is not known now: with no signal or a paused trip, and
+ * while positions are refused or not believed yet, the last speed read is an old one.
  */
 internal fun speedKnown(
     drive: DriveState,

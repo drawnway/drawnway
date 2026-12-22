@@ -180,4 +180,5 @@
     <string name="demo_drive">Viagem de demonstração</string>
     <string name="search_routes">Buscar rotas</string>
     <string name="search_none">Nenhuma rota com esse nome.</string>
+    <string name="speed_unknown">Velocidade desconhecida</string>
 </resources>

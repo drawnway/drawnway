@@ -301,7 +301,11 @@ tasks.register("checkNoPhoneHome") {
             val component = queue.removeFirst()
             if (!seen.add(component.id)) continue
             val module = component.moduleVersion
-            if (module != null && unwanted.any { module.group == it || module.group.startsWith("$it.") }) found.add("${module.group}:${module.name}:${module.version}")
+            if (module != null &&
+                unwanted.any { module.group == it || module.group.startsWith("$it.") }
+            ) {
+                found.add("${module.group}:${module.name}:${module.version}")
+            }
             component.dependencies
                 .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
                 .forEach { queue.add(it.selected) }

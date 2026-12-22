@@ -233,8 +233,12 @@ private fun SpeedReadout(
         modifier = Modifier.size(SPEED_SIZE).clearAndSetSemantics { contentDescription = spoken },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(speed, fontSize = with(density) { SPEED_DIGITS.toSp() }, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(unit, fontSize = with(density) { SPEED_UNIT.toSp() }, maxLines = 1)
+            // The circle does not grow with the text size of the system, so neither do the two
+            // lines in it, nor the room between them: a taller line would push the unit out.
+            val digits = with(density) { SPEED_DIGITS.toSp() }
+            val small = with(density) { SPEED_UNIT.toSp() }
+            Text(speed, fontSize = digits, lineHeight = digits, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(unit, fontSize = small, lineHeight = small, maxLines = 1)
         }
     }
 }

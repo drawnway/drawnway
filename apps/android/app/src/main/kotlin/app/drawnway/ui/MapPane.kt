@@ -3,6 +3,7 @@ package app.drawnway.ui
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +36,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -59,7 +63,9 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.AttributionDialogManager
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -119,7 +125,8 @@ fun MapPane(
     val mapView =
         remember {
             MapLibre.getInstance(context)
-            MapView(context).apply { onCreate(null) }
+            // The library's own button for the map sources is too small to hit. The credit does its job.
+            MapView(context, MapLibreMapOptions.createFromAttributes(context).attributionEnabled(false)).apply { onCreate(null) }
         }
     MapLifecycle(mapView)
     LaunchedEffect(mapView, saving) { mapView.setMaximumFps(frameCap(saving)) }
@@ -174,7 +181,7 @@ fun MapPane(
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        if (credited) MapCredit(Modifier.align(Alignment.BottomEnd))
+        if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd))
 
         if (following) {
             // With north at the top the map does not turn, so the vehicle does. Read where it is
@@ -212,19 +219,45 @@ private fun RouteLine(
     }
 }
 
-/** Who the map data is from, always readable over the map. */
+/**
+ * Who the map data is from, always readable over the map. A touch lists every source of the
+ * style with its link, in the library's own dialog, from a target large enough for a finger.
+ */
 @Composable
-private fun MapCredit(modifier: Modifier = Modifier) {
+private fun MapCredit(
+    map: MapLibreMap?,
+    modifier: Modifier = Modifier,
+) {
     // Beside the panel the map reaches the bottom of the window, where the system draws.
     val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
     val placed = if (LocalPanelBeside.current) modifier.windowInsetsPadding(bottom) else modifier
-    Text(
-        stringResource(R.string.map_credit),
-        style = MaterialTheme.typography.labelSmall,
-        color = Navy,
-        modifier = placed.padding(4.dp).background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-    )
+    val view = LocalView.current
+    val sources = remember(map, view) { map?.let { AttributionDialogManager(view.context, it) } }
+    // The dialog belongs to the screen it was opened on, and goes with it.
+    DisposableEffect(sources) { onDispose { sources?.onStop() } }
+    Box(
+        contentAlignment = Alignment.BottomEnd,
+        modifier =
+            placed
+                .sizeIn(minWidth = CREDIT_TARGET, minHeight = CREDIT_TARGET)
+                .clickable(enabled = sources != null, onClickLabel = stringResource(R.string.map_sources), role = Role.Button) {
+                    sources?.onClick(view)
+                },
+    ) {
+        Text(
+            stringResource(R.string.map_credit),
+            style = MaterialTheme.typography.labelSmall,
+            color = Navy,
+            modifier =
+                Modifier
+                    .padding(4.dp)
+                    .background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp),
+        )
+    }
 }
+
+private val CREDIT_TARGET = 48.dp
 
 /**
  * Outside a trip the whole route is in view, flat and north up. This also undoes the tilt,

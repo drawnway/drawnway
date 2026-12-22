@@ -520,7 +520,7 @@ internal class DriveSession(
     }
 
     fun start() {
-        if (_state.value.phase != if (freeNext) Phase.Idle else Phase.Ready) return
+        if (!_state.value.phase.canStart(freeNext)) return
         if (!coreReady) {
             _state.update { it.copy(problem = Problem.Other) }
             return

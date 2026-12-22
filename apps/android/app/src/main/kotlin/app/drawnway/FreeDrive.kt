@@ -1,5 +1,8 @@
 package app.drawnway
 
+/** Whether a trip can begin from here: along the route that is open, or a [free] drive with none. */
+internal fun Phase.canStart(free: Boolean): Boolean = this == if (free) Phase.Idle else Phase.Ready
+
 /** The state after the driver stopped a trip: back to the route it was on, or to the start with none. */
 internal fun UiState.stopped(): UiState =
     copy(

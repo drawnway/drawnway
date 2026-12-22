@@ -53,7 +53,11 @@ class NavigationService : Service() {
     /** Called from the visible activity, after the permission dialog has closed. */
     internal fun requestStart() {
         // A drive with no route starts from the start screen, every other one from an open route.
-        if (session.state.value.phase != if (session.freeNext) Phase.Idle else Phase.Ready) return
+        if (!session.state.value.phase
+                .canStart(session.freeNext)
+        ) {
+            return
+        }
         if (!session.hasLocationPermission()) {
             session.startFailed(Problem.NoLocation)
             return

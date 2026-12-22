@@ -12,6 +12,12 @@ class FreeDriveTest {
     private val free = UiState(phase = Phase.Driving, freeDrive = true)
 
     @Test
+    fun aFreeDriveStartsWithNoRouteOpenAndATripOnlyWithOne() {
+        assertEquals(listOf(Phase.Idle), Phase.entries.filter { it.canStart(free = true) })
+        assertEquals(listOf(Phase.Ready), Phase.entries.filter { it.canStart(free = false) })
+    }
+
+    @Test
     fun stoppingADriveWithNoRouteGoesBackToTheStart() {
         val stopped = free.copy(paused = true, signalLost = true).stopped()
 

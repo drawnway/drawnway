@@ -24,7 +24,7 @@ internal class Streets(
         val answer = service.streets(text.trim(), near)
         val bytes = answer.bytes ?: return PlaceSearch.Failed(answer.problem ?: RoadProblem.Nothing)
         return try {
-            PlaceSearch.Found(foundStreets(bytes.direct()))
+            PlaceSearch.Found(foundStreets(bytes.direct()).namedFirst(text))
         } catch (_: CoreException) {
             PlaceSearch.Failed(RoadProblem.Nothing)
         }
@@ -44,6 +44,13 @@ internal class Streets(
             }
         return AvoidedStreet(street.name, points.ifEmpty { listOf(street.point) }, emptyList())
     }
+}
+
+/** The streets with [text] in their name before the ones the service only takes for close to it. */
+internal fun List<FoundPlace>.namedFirst(text: String): List<FoundPlace> {
+    val wanted = searchKey(text)
+    val (named, others) = partition { wanted in searchKey(it.name) }
+    return named + others
 }
 
 /** Whether two entries are the same street: one name can be a street in many towns. */

@@ -257,7 +257,7 @@ internal fun List<SavedRoute>.named(query: String): List<SavedRoute> {
 }
 
 /** A name as the search compares it: no accents, one case, no space around it. */
-private fun searchKey(text: String): String =
+internal fun searchKey(text: String): String =
     Normalizer
         .normalize(text.trim(), Normalizer.Form.NFD)
         .filterNot { it.category == CharCategory.NON_SPACING_MARK }

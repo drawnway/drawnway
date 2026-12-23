@@ -2,46 +2,36 @@ package app.drawnway.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.drawnway.MAX_PLACE_TEXT
-import app.drawnway.PlaceLookup
 import app.drawnway.PlaceMark
 import app.drawnway.PlacePin
 import app.drawnway.PlaceSearch
@@ -60,13 +50,17 @@ class PlaceActions(
     /** Shows the point pressed on the map. */
     val pin: (Point) -> Unit,
     /** Looks for places by what they are called. Asks a service on the network. */
-    val find: suspend (String) -> PlaceSearch,
+    val find: suspend (text: String, here: Point?) -> PlaceSearch,
     /** Shows a place the search found. */
     val showFound: (FoundPlace) -> Unit,
     /** Asks for the way to the place along the roads and opens it as a route. */
     val routeTo: (PlacePin) -> Unit,
     /** Shows a saved place, by its id. */
     val open: (String) -> Unit,
+    /** Shows a place the device keeps, saved or driven to. */
+    val look: (PlacePin) -> Unit,
+    /** The address of a place, when the driver allows lookups and the service knows one. */
+    val addressOf: suspend (Point) -> String?,
     val close: () -> Unit,
     /** Makes the place the destination of a trip, ready to start. */
     val headFor: (PlacePin) -> Unit,
@@ -138,7 +132,13 @@ private fun PlaceCard(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { heading() },
     )
-    SelectionContainer { Text(placeText(place.point), style = MaterialTheme.typography.bodyLarge) }
+    val address by produceState<String?>(null, place.point) { value = actions.addressOf(place.point) }
+    SelectionContainer {
+        Column {
+            address?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            Text(placeText(place.point), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
     val routeTo = askingLocationFirst { actions.routeTo(place) }
     Button(onClick = routeTo, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(stringResource(R.string.place_route), fontSize = 20.sp)
@@ -168,142 +168,6 @@ private fun PlaceButton(
     TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(label)) }
 }
 
-/** The way to a place from the first screen: type or paste where it is, or pick a saved one. */
-@Composable
-internal fun PlaceEntry(
-    saved: List<PlacePin>,
-    recent: List<PlacePin>,
-    actions: PlaceActions,
-) {
-    var asking by rememberSaveable { mutableStateOf(false) }
-    PlaceButton(R.string.place_find) { asking = true }
-    if (asking) PlaceDialog(saved, recent, actions, onDone = { asking = false })
-}
-
-@Composable
-private fun PlaceDialog(
-    saved: List<PlacePin>,
-    recent: List<PlacePin>,
-    actions: PlaceActions,
-    onDone: () -> Unit,
-) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var refused by remember { mutableStateOf<PlaceReadException?>(null) }
-    val scope = rememberCoroutineScope()
-    val lookup = remember { PlaceLookup(scope) }
-    val type: (String) -> Unit = { typed ->
-        // A text too long is not taken at all: cut, it could read as another place.
-        val fits = typed.length <= MAX_PLACE_TEXT
-        if (fits) text = typed
-        lookup.clear()
-        refused = if (fits) null else PlaceReadException.NotCoordinates()
-    }
-    val find: (String) -> Unit = { query -> lookup.look { actions.find(query) } }
-    // What was heard is looked for at once. The driver still picks the place from the list.
-    val voice =
-        rememberVoiceInput { heard ->
-            type(heard)
-            find(heard)
-        }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text(stringResource(R.string.place_find)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                PlaceField(text, refused, voice) { typed ->
-                    voice?.stop()
-                    type(typed)
-                }
-                voice?.let { VoiceSearchStatus(it) }
-                FoundList(lookup.found, lookup.searching) { found ->
-                    actions.showFound(found)
-                    onDone()
-                }
-                KeptPlaces(saved, recent, actions, onDone)
-            }
-        },
-        confirmButton = {
-            SearchButton(enabled = !lookup.searching && text.isNotBlank()) {
-                voice?.stop()
-                // Coordinates are read on the device. Anything else is a name to look for.
-                if (actions.show(text) == null) onDone() else find(text)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-/** The saved and the recent places, to go to without typing. */
-@Composable
-private fun KeptPlaces(
-    saved: List<PlacePin>,
-    recent: List<PlacePin>,
-    actions: PlaceActions,
-    onDone: () -> Unit,
-) {
-    val go: (PlacePin) -> Unit = { place ->
-        actions.headFor(place)
-        onDone()
-    }
-    PlaceList(R.string.saved_places, saved, onGo = go) { place ->
-        place.id?.let(actions.open)
-        onDone()
-    }
-    // A recent place has no card of its own: the tap shows its point on the map.
-    PlaceList(R.string.recent_places, recent, onGo = go) { place ->
-        actions.pin(place.point)
-        onDone()
-    }
-    if (recent.isNotEmpty()) PlaceButton(R.string.recent_clear, actions.clearRecent)
-}
-
-@Composable
-private fun PlaceList(
-    @StringRes title: Int,
-    places: List<PlacePin>,
-    onGo: (PlacePin) -> Unit,
-    onOpen: (PlacePin) -> Unit,
-) {
-    if (places.isEmpty()) return
-    Text(
-        text = stringResource(title),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 16.dp).semantics { heading() },
-    )
-    for (place in places) {
-        val name = place.name ?: placeText(place.point)
-        val goTo = stringResource(R.string.place_go_to, name)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .clickable(role = Role.Button) { onOpen(place) }
-                        .heightIn(min = 48.dp)
-                        .padding(vertical = 12.dp),
-            )
-            // One tap from the list to a trip, with no card in between.
-            TextButton(onClick = { onGo(place) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = goTo }) {
-                Text(stringResource(R.string.place_go))
-            }
-        }
-    }
-}
-
-@StringRes
-private fun problemText(problem: PlaceReadException): Int =
-    when (problem) {
-        is PlaceReadException.Empty, is PlaceReadException.NotCoordinates -> R.string.place_error_not
-        is PlaceReadException.Ambiguous -> R.string.place_error_ambiguous
-        is PlaceReadException.OutOfRange -> R.string.place_error_range
-        is PlaceReadException.NeedsPlaceNearby -> R.string.place_error_short_code
-    }
-
 /** What the search found, to pick from, or why it found nothing. */
 @Composable
 internal fun FoundList(
@@ -326,57 +190,5 @@ internal fun FoundList(
         )
     }
     if (searching || search !is PlaceSearch.Found) return
-    for (found in search.places) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button) { onPick(found) }
-                .heightIn(min = 56.dp)
-                .padding(vertical = 8.dp),
-        ) {
-            Text(found.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (found.detail.isNotEmpty()) {
-                Text(
-                    found.detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchButton(
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    TextButton(enabled = enabled, onClick = onClick) { Text(stringResource(R.string.place_search)) }
-}
-
-@Composable
-private fun PlaceField(
-    text: String,
-    refused: PlaceReadException?,
-    voice: VoiceInput?,
-    onChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = text,
-        onValueChange = onChange,
-        label = { Text(stringResource(R.string.place_hint)) },
-        isError = refused != null,
-        supportingText = {
-            Text(
-                text = stringResource(refused?.let(::problemText) ?: R.string.place_example),
-                // Why the place was refused is said aloud too, not only shown.
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        },
-        trailingIcon = voice?.let { { MicButton(it) } },
-        maxLines = 3,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    for (found in search.places) ResultRow(found.name, found.detail, found.awayM, R.drawable.ic_pin) { onPick(found) }
 }

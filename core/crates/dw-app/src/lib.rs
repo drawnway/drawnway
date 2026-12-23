@@ -10,6 +10,7 @@ mod effect;
 mod free;
 #[cfg(test)]
 mod free_tests;
+mod notes;
 mod speech;
 mod surface;
 #[cfg(test)]

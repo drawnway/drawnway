@@ -162,6 +162,28 @@ internal class KeptAvoided(
             false
         }
 
+    /** The list as a backup keeps it. Null with nothing on it. */
+    fun backup(): String? =
+        state.value.refused.takeIf { it.isNotEmpty() }?.let { entries ->
+            try {
+                core.write(entries)
+            } catch (_: RefusedException) {
+                null
+            }
+        }
+
+    /** Adds the places of a backup to the list. Those already on it stay as they are. */
+    fun restore(text: String): Kept {
+        val now = state.value.refused
+        val added =
+            try {
+                core.read(text).filter { entry -> now.none { it.place == entry.place } }.map { it.copy(id = 0u) }
+            } catch (_: RefusedException) {
+                return Kept.None
+            }
+        return if (added.isEmpty() || save(now + added)) Kept.All else Kept.None
+    }
+
     /** Adds an entry, or switches the one that is there already back on. */
     private fun add(
         place: RefusedPlace,

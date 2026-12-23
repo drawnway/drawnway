@@ -113,13 +113,20 @@ internal class RouteLibrary(
 
     /** The original file, or null when it is gone. */
     fun bytes(id: String): ByteArray? {
-        val file = fileOf(id) ?: return null
+        val file = folder.route(id) ?: return null
         return try {
             file.readBytes()
         } catch (_: IOException) {
             null
         }
     }
+
+    /** Writes the file of a route again. It keeps its entry, so its name and what is beside it stay. */
+    @Throws(IOException::class)
+    fun rewrite(
+        id: String,
+        bytes: ByteArray,
+    ) = synchronized(CHANGES) { (folder.route(id) ?: throw IOException("the route is gone")).writeAtomically(bytes) }
 
     /** Keeps the corrected version of a route beside it. The route's own file is not touched. */
     @Throws(IOException::class)
@@ -164,7 +171,7 @@ internal class RouteLibrary(
         suffix: String,
         bytes: ByteArray,
     ) = synchronized(CHANGES) {
-        if (fileOf(id) == null) throw IOException("the route is gone")
+        if (folder.route(id) == null) throw IOException("the route is gone")
         File(folder, id + suffix).writeAtomically(bytes)
     }
 
@@ -172,7 +179,7 @@ internal class RouteLibrary(
         id: String,
         suffix: String,
     ): ByteArray? {
-        if (fileOf(id) == null) return null
+        if (folder.route(id) == null) return null
         return try {
             File(folder, id + suffix).takeIf(File::isFile)?.readBytes()
         } catch (_: IOException) {
@@ -198,7 +205,7 @@ internal class RouteLibrary(
         synchronized(CHANGES) {
             // The file goes first. If it cannot go, the entry stays and the delete can be tried
             // again. If the index write fails after it, the entry has no file and is not listed.
-            val file = fileOf(id)
+            val file = folder.route(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
             listOf(SKETCH_SUFFIX, FIXED_SUFFIX, FIXED_BACK_SUFFIX, ANSWERS_SUFFIX, ANSWERS_BACK_SUFFIX)
                 .flatMap { listOf(it, it + MARK_SUFFIX) }
@@ -213,7 +220,7 @@ internal class RouteLibrary(
         shape: List<Float>,
     ): List<SavedRoute> =
         synchronized(CHANGES) {
-            if (fileOf(id) != null) writeSketch(id, shape)
+            if (folder.route(id) != null) writeSketch(id, shape)
             readIndex()
         }
 
@@ -247,10 +254,6 @@ internal class RouteLibrary(
         } catch (_: IOException) {
             emptyList()
         }
-
-    /** Ids are hex digests, which also keeps a made-up id from naming a path outside the folder. */
-    private fun fileOf(id: String): File? =
-        if (id.length == ID_CHARS && id.all { it in HEX }) File(folder, id).takeIf(File::isFile) else null
 
     private fun write(routes: List<SavedRoute>): List<SavedRoute> {
         val lines =
@@ -350,3 +353,6 @@ internal fun searchKey(text: String): String =
         .normalize(text.trim(), Normalizer.Form.NFD)
         .filterNot { it.category == CharCategory.NON_SPACING_MARK }
         .lowercase(Locale.ROOT)
+
+/** The file of a route. Ids are hex digests, which also keeps a made-up id from naming a path outside the folder. */
+private fun File.route(id: String): File? = if (id.length == ID_CHARS && id.all { it in HEX }) File(this, id).takeIf(File::isFile) else null

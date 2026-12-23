@@ -38,8 +38,8 @@ data class TripEntry(
 )
 
 /**
- * The trips driven, newest first, in one small file in the app's private storage. They never
- * leave the device and are not part of a backup.
+ * The trips driven, newest first, in one small file in the app's private storage. They leave the
+ * device only in a backup or a table the driver saves.
  */
 internal class TripLog(
     private val file: File,
@@ -60,6 +60,17 @@ internal class TripLog(
     @Throws(IOException::class)
     fun add(entry: TripEntry): List<TripEntry> = synchronized(lock) { (listOf(entry) + read()).take(MAX_TRIPS).also(::write) }
 
+    /** Adds the trips of a backup, those already here once. */
+    @Throws(IOException::class)
+    fun merge(trips: List<TripEntry>): List<TripEntry> =
+        synchronized(lock) {
+            (read() + trips)
+                .distinctBy { it.endedAtMillis }
+                .sortedByDescending { it.endedAtMillis }
+                .take(MAX_TRIPS)
+                .also(::write)
+        }
+
     @Throws(IOException::class)
     fun clear(): List<TripEntry> =
         synchronized(lock) {
@@ -79,7 +90,7 @@ internal class TripLog(
         // Written beside the file and moved over it, so a crash half way leaves the old one.
         val next = File(file.parentFile, file.name + NEW_SUFFIX)
         try {
-            next.writeText(entries.joinToString("") { it.line() + "\n" })
+            next.writeText(encodeTrips(entries))
             if (!next.renameTo(file)) throw IOException("could not replace the trip history")
         } finally {
             // Gone after the move. After a failure it would keep trips the driver may clear.
@@ -87,6 +98,16 @@ internal class TripLog(
         }
     }
 }
+
+/** The trips as the text they are kept in, one per line, and back. A damaged line is left out. */
+internal fun encodeTrips(trips: List<TripEntry>): String = trips.joinToString("") { it.line() + "\n" }
+
+internal fun decodeTrips(text: String): List<TripEntry> =
+    text
+        .lineSequence()
+        .take(MAX_TRIPS)
+        .mapNotNull(::entryOf)
+        .toList()
 
 private fun TripEntry.line(): String {
     val shown = name.orEmpty().filterNot { it == '\t' || it == '\n' || it == '\r' }.take(MAX_NAME)
@@ -208,6 +229,8 @@ internal class TripHistory(
     private val inOrder = files.limitedParallelism(1)
 
     fun load() = change { list() }
+
+    fun restore(trips: List<TripEntry>) = change { merge(trips) }
 
     /** Adds a trip that just ended. One that barely moved is not kept. */
     fun record(

@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
         close = session::closeRoute,
         keepDriven = session::keepDriven,
         draw = session.drawing::start,
+        line = session.extras.actions,
         check =
             session.routeCheck.let { CheckActions(it::check, it::recalculate, it::keep, it::askAgain, it::show, it::focus) },
     )
@@ -380,6 +381,7 @@ class MainActivity : ComponentActivity() {
             onDemo = { startAs(true, false) },
             trip = trip,
             nearby = remember(session) { nearbyActions(session.nearby) },
+            onGoNow = goNowAction(session, state, startTrip),
             // Under the tour the app stays as it was, map and menu, but out of reach of a
             // screen reader too.
             modifier = if (tour == null) Modifier else Modifier.clearAndSetSemantics { },
@@ -456,6 +458,28 @@ class MainActivity : ComponentActivity() {
                 } else {
                     session.forgetTrip()
                 }
+            }
+        }
+    }
+
+    /** Opens the calculated route selected and starts on it, with no tap in between. */
+    @Composable
+    private fun goNowAction(
+        session: DriveSession,
+        state: UiState,
+        start: () -> Unit,
+    ): () -> Unit {
+        var going by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(going, state.phase) {
+            if (!going || state.phase == Phase.Loading) return@LaunchedEffect
+            going = false
+            // One that did not open says why, and nothing starts.
+            if (state.phase == Phase.Ready && state.route?.calculated == true) start()
+        }
+        return remember(session) {
+            {
+                session.roadTrips.actions.go()
+                going = session.state.value.phase == Phase.Loading
             }
         }
     }

@@ -32,6 +32,7 @@ internal fun ColumnScope.ReadyPanel(
         val room = if (LocalPanelPinned.current) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = room.fillMaxWidth()) {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
+            LineRows(route.notes, route.turns, actions.library.line)
             CheckedRouteRows(route, state, actions.places.roads, actions.library.check)
             RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
         }

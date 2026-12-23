@@ -41,27 +41,6 @@ private fun PlaceMark.unsetLabel(): Int =
         PlaceMark.Work -> R.string.place_unset_work
     }
 
-/** Home and work on the first screen: one tap makes the place the destination. */
-@Composable
-internal fun MarkedPlaces(
-    marked: List<Pair<PlaceMark, PlacePin>>,
-    onGo: (PlacePin) -> Unit,
-) {
-    if (marked.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        for ((mark, place) in marked) {
-            val name = stringResource(mark.label())
-            val goTo = stringResource(R.string.place_go_to, name)
-            FilledTonalButton(
-                onClick = { onGo(place) },
-                modifier = Modifier.weight(1f).heightIn(min = 56.dp).semantics { contentDescription = goTo },
-            ) {
-                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
 /** For a saved place: make it home or work, or stop it being so. */
 @Composable
 internal fun MarkButtons(

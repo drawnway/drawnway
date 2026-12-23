@@ -233,4 +233,17 @@ class KeptAvoidedTest {
         assertEquals(1, state.value.keptAvoided.size)
         assertEquals("0", texts[LIST_KEY])
     }
+
+    @Test
+    fun aBackupAddsWhatIsNotOnTheListYet() {
+        kept.keep(CONCORDE, "Concorde")
+        val text = requireNotNull(kept.backup())
+        kept.forget(CONCORDE)
+        assertNull(kept.backup())
+        kept.keep(EIFFEL, "Eiffel")
+        assertEquals(Kept.All, kept.restore(text))
+        assertEquals(Kept.All, kept.restore(text))
+        assertEquals(listOf("Eiffel", "Concorde"), state.value.refused.map { it.name })
+        assertEquals(Kept.None, kept.restore("damaged"))
+    }
 }

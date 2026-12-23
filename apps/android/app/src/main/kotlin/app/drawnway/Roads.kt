@@ -26,13 +26,30 @@ internal class Roads(
     /** Where the search is ranked around: what the map shows. */
     private val near: () -> Point?,
 ) {
-    suspend fun find(text: String): PlaceSearch {
+    /** The nearest to [here] come first. It stays on the device: the service is told only the region. */
+    suspend fun find(
+        text: String,
+        here: Point?,
+    ): PlaceSearch {
         val answer = service.places(text.trim(), near(), state.value.languageTag())
         val bytes = answer.bytes ?: return PlaceSearch.Failed(answer.problem ?: RoadProblem.Nothing)
         return try {
-            PlaceSearch.Found(foundPlaces(bytes.direct()))
+            PlaceSearch.Found(foundPlaces(bytes.direct(), here))
         } catch (_: CoreException) {
             PlaceSearch.Failed(RoadProblem.Nothing)
+        }
+    }
+
+    /** What stands at a place, as the map has it. Asked only where the driver allows lookups. */
+    suspend fun addressOf(place: Point): String? {
+        if (!state.value.preferences.onlineLookups) return null
+        val bytes = service.placeAt(place, state.value.languageTag()).bytes ?: return null
+        return try {
+            foundPlaces(bytes.direct(), null).firstOrNull()?.let { found ->
+                listOf(found.name, found.detail).filter(String::isNotBlank).joinToString(", ")
+            }
+        } catch (_: CoreException) {
+            null
         }
     }
 }

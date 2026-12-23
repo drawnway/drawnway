@@ -35,6 +35,16 @@ internal val BrandGreen = Color(0xFF22C55E)
 internal val RouteViolet = Color(0xFF5B21B6)
 internal val RouteVioletNight = Color(0xFFC4B5FD)
 
+/** The color of the route in the panels, and what lies under a row that stands for it. */
+@Composable
+internal fun routeColor(): Color = if (LocalDarkTheme.current) RouteVioletNight else RouteViolet
+
+@Composable
+internal fun routeTint(): Color = if (LocalDarkTheme.current) TintVioletNight else TintViolet
+
+private val TintViolet = Color(0xFFEDE9FE)
+private val TintVioletNight = Color(0xFF2E2358)
+
 /** What the route line lies in at night, apart from the roads. By day it is white. */
 private val CasingVioletNight = Color(0xFF2E1065)
 

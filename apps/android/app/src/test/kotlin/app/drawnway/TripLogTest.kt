@@ -151,4 +151,13 @@ class TripLogTest {
         // With nothing ever exported there is nothing to remove, and nothing fails.
         forgetSharedTrips(folder.newFolder("empty"))
     }
+
+    @Test
+    fun theTripsOfABackupJoinThoseHereOnceEach() {
+        val log = TripLog(File(folder.root, "trips.tsv"))
+        log.add(trip(5, name = "Here"))
+        val merged = log.merge(decodeTrips(encodeTrips(listOf(trip(9), trip(5, name = "There"), trip(1)))))
+        assertEquals(listOf(trip(9), trip(5, name = "Here"), trip(1)), merged)
+        assertEquals(merged, log.list())
+    }
 }

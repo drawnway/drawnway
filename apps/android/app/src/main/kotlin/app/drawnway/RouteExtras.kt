@@ -1,0 +1,126 @@
+package app.drawnway
+
+import android.util.Log
+import app.drawnway.core.CoreException
+import app.drawnway.core.Point
+import app.drawnway.core.RehearsalStop
+import app.drawnway.core.RouteNote
+import app.drawnway.core.Track
+import app.drawnway.core.routeOfTracks
+import app.drawnway.core.withRouteNote
+import app.drawnway.core.withoutRouteNote
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val TAG = "RouteExtras"
+
+/** A file that holds several lines, waiting for the driver to say which one to follow. */
+class TrackQuestion(
+    val tracks: List<Track>,
+    internal val bytes: ByteArray,
+)
+
+/** The hard junctions of a route, looked at one by one before leaving. */
+data class Rehearsal(
+    /** The loading of the route they belong to. */
+    val load: ULong,
+    val stops: List<RehearsalStop>,
+    val index: Int = 0,
+) {
+    val current: RehearsalStop? get() = stops.getOrNull(index)
+
+    /** One more or one less, or null past either end. */
+    internal fun moved(by: Int): Rehearsal? = copy(index = index + by).takeIf { it.current != null }
+}
+
+/** The rehearsal of the route on screen, before the trip. */
+internal fun UiState.rehearsing(): Rehearsal? = rehearsal?.takeIf { phase == Phase.Ready && it.load == route?.load }
+
+/** What the screen can ask about the line of a route beside driving it. */
+class LineActions(
+    /** Opens the line at an index of a file with several, or all of them joined with null. */
+    val openTrack: (Int?) -> Unit = {},
+    val dropTracks: () -> Unit = {},
+    /** Writes a note at a place of the open route. */
+    val addNote: (Point, String) -> Unit = { _, _ -> },
+    val removeNote: (RouteNote) -> Unit = {},
+    val rehearse: () -> Unit = {},
+    /** Moves the rehearsal by so many junctions. Past its end it is over. */
+    val rehearseNext: (Int) -> Unit = {},
+    val endRehearsal: () -> Unit = {},
+)
+
+/** The parts of a route file beside its line, and a look at its junctions. Used from the main thread. */
+internal class RouteExtras(
+    private val state: MutableStateFlow<UiState>,
+    private val scope: CoroutineScope,
+    private val shelf: RouteShelf,
+    private val open: (RouteSource) -> Boolean,
+    private val compute: CoroutineDispatcher,
+    /** The junctions of the route of a loading, read where the core lives. */
+    private val junctions: suspend (ULong) -> List<RehearsalStop>,
+) {
+    val actions =
+        LineActions(
+            openTrack = ::openTrack,
+            dropTracks = { state.update { it.copy(tracks = null) } },
+            addNote = { at, text -> rewrite { withRouteNote(it.direct(), at, text) } },
+            removeNote = { note -> rewrite { withoutRouteNote(it.direct(), note.point, note.text) } },
+            rehearse = ::rehearse,
+            rehearseNext = { by -> state.update { it.copy(rehearsal = it.rehearsal?.moved(by)) } },
+            endRehearsal = { state.update { it.copy(rehearsal = null) } },
+        )
+
+    private fun openTrack(index: Int?) {
+        val question = state.value.tracks ?: return
+        state.update { it.copy(tracks = null) }
+        scope.launch {
+            val file = changed { routeOfTracks(question.bytes.direct(), index?.toUInt()) }
+            if (file == null || !open(RouteSource.Fetched(file))) state.update { it.copy(problem = Problem.BadFile) }
+        }
+    }
+
+    /** Changes the file of the open route and opens it again. Its line keeps every point. */
+    private fun rewrite(change: (ByteArray) -> ByteArray?) {
+        val route = state.value.route ?: return
+        val id = route.id ?: return
+        scope.launch {
+            val kept = shelf.bytes(id)?.let { bytes -> changed { change(bytes) } }?.let { shelf.rewrite(id, it) } ?: false
+            // The driver may have opened another route or started by now.
+            val same = state.value.phase == Phase.Ready && state.value.route?.id == id
+            if (!kept) {
+                state.update { it.copy(problem = Problem.RouteNotKept) }
+            } else if (same) {
+                open(RouteSource.Saved(id, route.reversed, route.corrected))
+            }
+        }
+    }
+
+    private suspend fun changed(change: () -> ByteArray?): ByteArray? =
+        withContext(compute) {
+            try {
+                change()
+            } catch (e: CoreException) {
+                Log.w(TAG, "A route file was not changed (${e.javaClass.simpleName})")
+                null
+            }
+        }
+
+    private fun rehearse() {
+        val load = state.value.route?.load ?: return
+        scope.launch {
+            val stops =
+                try {
+                    junctions(load)
+                } catch (_: CoreException) {
+                    // Another route was opened meanwhile.
+                    return@launch
+                }
+            state.update { it.copy(rehearsal = Rehearsal(load, stops)) }
+        }
+    }
+}

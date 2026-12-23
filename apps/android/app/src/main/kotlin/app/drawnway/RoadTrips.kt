@@ -46,6 +46,8 @@ class RoadActions(
     val forgetStreet: (AvoidedStreet) -> Unit = {},
     /** Lets an entry of the list through for this trip, or avoids it again. The list is not changed. */
     val lift: (UInt, Boolean) -> Unit = { _, _ -> },
+    /** Changes what routes keep off, and asks for the way again with it. */
+    val prefer: ((Preferences) -> Preferences) -> Unit = {},
 )
 
 /**
@@ -68,6 +70,8 @@ internal class RoadTrips(
     private val drop: (String) -> Unit,
     /** The roads always avoided. */
     private val kept: KeptAvoided,
+    /** Changes the choices of the driver. */
+    private val choose: ((Preferences) -> Preferences) -> Unit,
     offRefused: OffRefused,
     compute: CoroutineDispatcher = Dispatchers.Default,
     /** The way the vehicle moves while it is off the route under way, so a new route leaves that way. */
@@ -128,6 +132,12 @@ internal class RoadTrips(
                 // A calculated route was asked for with the list, so it is asked for again.
                 val now = state.value
                 if (now.route?.calculated != false) now.planNow()?.takeIf { it.destination != null }?.let { ask(it, found = ::take) }
+            },
+            prefer = { change ->
+                if (!state.value.findingRoad) {
+                    choose(change)
+                    state.value.planNow()?.let { ask(it, found = ::take) }
+                }
             },
         )
 

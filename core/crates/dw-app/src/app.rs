@@ -5,16 +5,17 @@ use dw_nav::{
     Confidence, Cursor, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage,
     Trip, WayBackAsk, WayBackNext,
 };
-use dw_route::{Maneuver, ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
+use dw_route::{LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
 use dw_voice::{
-    Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts, alert_prompt,
-    camera_prompt, maneuver_prompt, place_prompt, status_prompt, zone_prompt,
+    Catalog, Cue, Locale, Priority, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
+    alert_prompt, camera_prompt, maneuver_prompt, place_prompt, status_prompt, zone_prompt,
 };
 
 use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
+use crate::notes::NotesAhead;
 use crate::speech::{SpeechQueue, Topic, Turn, Utterance};
 use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
@@ -42,6 +43,8 @@ pub const DEFAULT_SPEED_TOLERANCE_KPH: u8 = 3;
 
 /// The most a driver can ask to be let over the limit, in km/h.
 const MAX_SPEED_TOLERANCE_KPH: u8 = 30;
+/// The same as a share of the limit, in percent.
+const MAX_SPEED_TOLERANCE_PERCENT: u8 = 30;
 
 /// The time at the wheel after which a break is suggested, unless the driver chose another.
 pub const DEFAULT_BREAK_AFTER_MIN: u16 = 120;
@@ -109,6 +112,11 @@ pub enum Input {
     SetSpeedLimit(Option<u16>),
     /// How far over the limit the driver may be before the warning, in whole km/h.
     SetSpeedTolerance(u8),
+    /// The same as a share of the limit, in percent. The larger of the two counts.
+    SetSpeedTolerancePercent(u8),
+    /// The notes the driver wrote on the route of the trip under way, in the order they are
+    /// driven past. They last as long as the route does.
+    SetLineNotes(Vec<LineNote>),
     /// The time at the wheel after which a break is suggested, in minutes. None turns it off.
     SetBreakReminder(Option<u16>),
     /// What the map knows beside the route of the trip under way, such as its cameras. It
@@ -217,6 +225,8 @@ pub struct Settings {
     pub speed_limit_kph: Option<u16>,
     /// How far over that speed the driver may be before the warning, in km/h.
     pub speed_tolerance_kph: u8,
+    /// The same as a share of the limit, in percent. The larger of the two counts.
+    pub speed_tolerance_percent: u8,
     /// After this many minutes at the wheel with no stop, a break is suggested. None for never.
     /// The time runs across trips, and a stop of ten minutes starts it over. The suggestion
     /// is spoken and reported as an event, so a muted voice still leaves it on the screen.
@@ -258,6 +268,7 @@ impl Default for Settings {
             units: Units::default(),
             speed_limit_kph: None,
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
+            speed_tolerance_percent: 0,
             break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
             camera_alerts: true,
             red_light_alerts: true,
@@ -317,6 +328,8 @@ pub struct Model {
     /// Which rough stretch the driver was told of. It outlives a new set of limits for the
     /// same route, so nothing is said twice.
     rough: RoughWarning,
+    /// What the driver wrote on the same route.
+    notes: NotesAhead,
     /// The place of a trip straight to it that waits for its first position.
     heading_to: Option<LatLng>,
     /// The drive with no route under way. There is no trip then.
@@ -375,6 +388,7 @@ impl Model {
             zones: Zones::default(),
             road_limits: None,
             rough: RoughWarning::default(),
+            notes: NotesAhead::default(),
             heading_to: None,
             free: None,
             last_position_ms: 0,
@@ -503,6 +517,18 @@ impl Model {
 
     fn zone_ahead(&self) -> Option<ZoneAhead> {
         self.zones.current().filter(|_| self.settings.zone_alerts)
+    }
+
+    /// The limit the speed is held against while the driver wants to be warned: the one on the
+    /// signs of the road where the map has it, else the speed the driver chose.
+    fn limit_judged(&self) -> Option<f64> {
+        let chosen = f64::from(self.settings.speed_limit_kph?);
+        let signed = || {
+            let along = self.trip.as_ref()?.cursor()?.along;
+            let stretch = self.road_limits.as_ref()?.at(along, false)?;
+            Some(f64::from(stretch.kph))
+        };
+        Some(signed().unwrap_or(chosen))
     }
 
     fn road_limit(&self) -> Option<RoadLimit> {
@@ -676,6 +702,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
             judge_speed(model, now, &mut output);
         }
+        Input::SetSpeedTolerancePercent(percent) => {
+            model.settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
+            judge_speed(model, now, &mut output);
+        }
+        Input::SetLineNotes(notes) => model.notes = NotesAhead::new(notes),
         Input::SetBreakReminder(minutes) => {
             let (least, most) = BREAK_AFTER_RANGE_MIN;
             model.settings.break_after_min = minutes.map(|minutes| minutes.clamp(least, most));
@@ -935,6 +966,7 @@ fn begin(
     model.zones = Zones::default();
     model.road_limits = None;
     model.rough = RoughWarning::default();
+    model.notes = NotesAhead::default();
     model.heading_to = heading_to;
     model.free = None;
     model.summary = None;
@@ -988,6 +1020,7 @@ fn change_route(
     model.zones = Zones::default();
     model.road_limits = None;
     model.rough = RoughWarning::default();
+    model.notes = NotesAhead::default();
     model.coast_at_ms = None;
     model.trip = Some(trip);
 }
@@ -1080,6 +1113,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     judge_speed(model, now, output);
     watch_road(model, now, output);
     watch_surface(model, now, output);
+    watch_notes(model, now, output);
     suggest_break(model, now, output);
 }
 
@@ -1206,6 +1240,33 @@ fn watch_surface(model: &mut Model, now: Timestamp, output: &mut Output) {
     if let Some(kind) = kind {
         tell_hazard(model, kind, true, now, output);
     }
+}
+
+/// Reads out the notes written on the route as the vehicle comes near them.
+fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let Some(cursor) = cursor_on_route(model) else {
+        return;
+    };
+    let Some(text) = model.notes.advance(cursor.along, cursor.speed) else {
+        return;
+    };
+    let utterance = Utterance {
+        text,
+        locale: model.settings.spoken_locale(),
+        clips: Vec::new(),
+        topic: Topic::Other,
+        names_units: false,
+    };
+    if !model.speech.is_busy(now.mono_ms) {
+        remake_waiting_turn(model);
+    }
+    model.speech.say(
+        utterance,
+        Priority::Normal,
+        now.mono_ms,
+        &mut model.effect_ids,
+        &mut output.effects,
+    );
 }
 
 /// Tells the driver of the next camera, bump and crossing once, when it is near enough to
@@ -1412,10 +1473,10 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
             free.and_then(FreeDrive::speed)
         })
         .map(Kph::get);
-    let speeding = match (speed, model.settings.speed_limit_kph) {
+    let speeding = match (speed, model.limit_judged()) {
         (Some(speed), Some(limit)) => {
-            let limit = f64::from(limit);
-            let start = limit + f64::from(model.settings.speed_tolerance_kph);
+            let share = limit * f64::from(model.settings.speed_tolerance_percent) / 100.0;
+            let start = limit + f64::from(model.settings.speed_tolerance_kph).max(share);
             speed > start || (model.speeding && speed > start - SPEED_HYSTERESIS_KPH)
         }
         _ => false,

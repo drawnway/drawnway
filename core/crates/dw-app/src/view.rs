@@ -29,7 +29,9 @@ pub enum Sign {
 }
 
 impl Sign {
-    pub(crate) fn of(kind: ManeuverKind, modifier: Option<Modifier>) -> Self {
+    /// The sign for a maneuver, as the banner shows it.
+    #[must_use]
+    pub fn of(kind: ManeuverKind, modifier: Option<Modifier>) -> Self {
         match kind {
             ManeuverKind::Depart => Self::Depart,
             ManeuverKind::Continue => Self::Straight,

@@ -28,6 +28,7 @@ import app.drawnway.R
 import app.drawnway.RiddenVehicle
 import app.drawnway.RouteChoice
 import app.drawnway.SPEED_MARGINS_KPH
+import app.drawnway.SPEED_MARGINS_PERCENT
 import app.drawnway.ThemeChoice
 import app.drawnway.UnitSystem
 import app.drawnway.WayBackChoice
@@ -51,6 +52,7 @@ internal fun SpeedChoices(
         SwitchRow(stringResource(R.string.road_limit_estimates), preferences.roadLimitEstimates) { on ->
             change { it.copy(roadLimitEstimates = on) }
         }
+        SwitchRow(stringResource(R.string.limit_only_above), preferences.limitOnlyAbove) { on -> change { it.copy(limitOnlyAbove = on) } }
     }
     SwitchRow(stringResource(R.string.camera_alerts), preferences.cameraAlerts) { on -> change { it.copy(cameraAlerts = on) } }
     Note(stringResource(R.string.camera_law_note))
@@ -67,16 +69,35 @@ internal fun SpeedChoices(
     if (alert != null) {
         AlertSpeed(alert, units) { kph -> change { it.copy(speedAlertKph = kph) } }
         SwitchRow(stringResource(R.string.speed_sound), preferences.speedSound) { on -> change { it.copy(speedSound = on) } }
-        Column(Modifier.selectableGroup()) {
-            for (margin in SPEED_MARGINS_KPH) {
-                val over = "${shownSpeed(margin.toDouble(), units)} ${speedUnit(units)}"
-                val label =
-                    if (margin == 0) {
-                        stringResource(R.string.speed_margin_none)
-                    } else {
-                        stringResource(R.string.speed_margin_over, over)
-                    }
-                Choice(label, preferences.speedMarginKph == margin) { change { it.copy(speedMarginKph = margin) } }
+        Note(stringResource(R.string.speed_warning_sign_first))
+        MarginChoices(preferences, units, change)
+    }
+}
+
+/** How far over the limit the warning starts: in the unit of the speed, or as a share of the limit. */
+@Composable
+private fun MarginChoices(
+    preferences: Preferences,
+    units: UnitSystem,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    val percent = preferences.speedMarginPercent
+    Column(Modifier.selectableGroup()) {
+        for (margin in SPEED_MARGINS_KPH) {
+            val over = "${shownSpeed(margin.toDouble(), units)} ${speedUnit(units)}"
+            val label =
+                if (margin == 0) {
+                    stringResource(R.string.speed_margin_none)
+                } else {
+                    stringResource(R.string.speed_margin_over, over)
+                }
+            Choice(label, percent == 0 && preferences.speedMarginKph == margin) {
+                change { it.copy(speedMarginKph = margin, speedMarginPercent = 0) }
+            }
+        }
+        for (share in SPEED_MARGINS_PERCENT) {
+            Choice(stringResource(R.string.speed_margin_over, "$share%"), percent == share) {
+                change { it.copy(speedMarginPercent = share) }
             }
         }
     }
@@ -126,6 +147,11 @@ internal fun RoadRouteChoices(
         }
         SwitchRow(stringResource(R.string.route_avoid_tolls), preferences.avoidTolls) { on -> change { it.copy(avoidTolls = on) } }
     }
+    if (preferences.routeChoice == RouteChoice.Shortest || preferences.ridden == RiddenVehicle.Scooter) {
+        Note(stringResource(R.string.route_avoid_none))
+    }
+    SwitchRow(stringResource(R.string.route_avoid_ferries), preferences.avoidFerries) { on -> change { it.copy(avoidFerries = on) } }
+    SwitchRow(stringResource(R.string.route_avoid_unpaved), preferences.avoidUnpaved) { on -> change { it.copy(avoidUnpaved = on) } }
     SwitchRow(stringResource(R.string.road_unlit_counts), preferences.unlitCounts) { on -> change { it.copy(unlitCounts = on) } }
 }
 

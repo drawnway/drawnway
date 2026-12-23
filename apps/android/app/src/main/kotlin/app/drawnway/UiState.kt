@@ -8,6 +8,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadMarks
 import app.drawnway.core.RouteFileProblem
+import app.drawnway.core.RouteNote
 import app.drawnway.core.TripTotals
 import app.drawnway.core.Update
 
@@ -127,6 +128,8 @@ data class LoadedRoute(
     val corrected: Boolean = false,
     /** Which loading into the core this is. What is read for it is refused once another is loaded. */
     val load: ULong = 0uL,
+    /** What the driver wrote along the way, in the order it is driven past. */
+    val notes: List<RouteNote> = emptyList(),
 ) {
     /** Whether [other] is this same loading, though what is known of the route may have grown since. */
     internal fun isStill(other: LoadedRoute?): Boolean = this === other || (load != 0uL && load == other?.load)
@@ -214,6 +217,10 @@ data class UiState(
     val note: Note? = null,
     /** A place with no address, shown on the map while no route is open. */
     val place: PlacePin? = null,
+    /** The lines of a file just picked that holds several. */
+    val tracks: TrackQuestion? = null,
+    /** The hard junctions of the open route, while they are looked at. */
+    val rehearsal: Rehearsal? = null,
     /** The places beside the route, while the driver looks for one. */
     val nearby: NearbyState = NearbyState(),
     /** The places saved, newest first. */
@@ -269,6 +276,11 @@ internal sealed interface RouteLoad {
         val problem: Problem = Problem.BadFile,
     ) : RouteLoad
 
+    /** The file holds several lines, and the driver says which one. */
+    class WhichTrack(
+        val question: TrackQuestion,
+    ) : RouteLoad
+
     /** The core never started, so no file can be read, whatever it holds. */
     data object Unavailable : RouteLoad
 }
@@ -278,6 +290,7 @@ internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
     when (load) {
         is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = Problem.RouteNotKept.takeUnless { load.kept })
         is RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = load.problem)
+        is RouteLoad.WhichTrack -> copy(phase = phaseWithoutLoad(), tracks = load.question)
         RouteLoad.Unavailable -> copy(phase = phaseWithoutLoad(), problem = Problem.Other)
     }
 
@@ -288,7 +301,7 @@ internal fun UiState.loading(): UiState? =
     ) {
         null
     } else {
-        copy(phase = Phase.Loading, problem = null, note = null, plan = RoadPlan())
+        copy(phase = Phase.Loading, problem = null, note = null, tracks = null, rehearsal = null, plan = RoadPlan())
     }
 
 /** The route under the name its library entry has, when it has one. */

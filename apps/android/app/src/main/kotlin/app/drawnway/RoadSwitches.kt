@@ -35,3 +35,16 @@ internal fun Preferences.wantsRoadMarks(): Boolean = roadMarks
 
 /** What of the choices decides where cameras, lights, bumps and crossings come from, if at all. */
 internal fun Preferences.asksOfRoadside(): List<Boolean> = listOf(onlineLookups, wantsRoadMarks())
+
+/** What the two margins of the speed warning come from. */
+internal fun Preferences.speedMargin(): Pair<Int, Int> = speedMarginKph to speedMarginPercent
+
+/** A share of the limit takes the place of the margin in km/h: the core uses the larger of the two. */
+internal fun Core.setSpeedMargin(
+    chosen: Preferences,
+    nowMs: ULong,
+): Update {
+    val percent = chosen.speedMarginPercent
+    setSpeedTolerance((if (percent > 0) 0 else chosen.speedMarginKph).toUByte(), nowMs)
+    return setSpeedTolerancePercent(percent.toUByte(), nowMs)
+}

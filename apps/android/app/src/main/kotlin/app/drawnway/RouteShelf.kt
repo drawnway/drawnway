@@ -84,6 +84,22 @@ internal class RouteShelf(
     /** The file of a saved route alone, which reads nothing else of the library. */
     suspend fun bytes(id: String): ByteArray? = withContext(files) { library.bytes(id) }
 
+    /** Puts other bytes under a saved route: the same line, with something written beside it. */
+    suspend fun rewrite(
+        id: String,
+        bytes: ByteArray,
+    ): Boolean =
+        withContext(files) {
+            try {
+                library.rewrite(id, bytes)
+                forgetShared { it.name.startsWith(id) }
+                true
+            } catch (e: IOException) {
+                Log.w(TAG, "A route was not written again (${e.javaClass.simpleName})")
+                false
+            }
+        }
+
     suspend fun fixed(
         id: String,
         reversed: Boolean,

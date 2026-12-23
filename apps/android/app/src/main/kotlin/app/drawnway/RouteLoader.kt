@@ -9,6 +9,7 @@ import app.drawnway.core.RouteInfo
 import app.drawnway.core.broughtInRoute
 import app.drawnway.core.isRoadRouteFile
 import app.drawnway.core.routeInfo
+import app.drawnway.core.routeTracks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -46,6 +47,8 @@ internal class RouteLoader(
     suspend fun load(source: RouteSource): RouteLoad =
         try {
             val read = read(source)
+            val tracks = if (source is RouteSource.Picked) routeTracks(read.bytes.direct()) else emptyList()
+            if (tracks.isNotEmpty()) return RouteLoad.WhichTrack(TrackQuestion(tracks, read.bytes))
             val saved = read.entry
             val route = parse(read.bytes, (source as? RouteSource.Saved)?.reversed == true, read.corrected)
             if (route == null) {
@@ -164,6 +167,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         places = places.map { it.position },
         stops = stops.map { stop -> PlacePin(stop, places.firstOrNull { it.position == stop }?.name) },
         reversed = reversed,
+        notes = notes,
     )
 
 /** Where a route comes from when it is opened. */

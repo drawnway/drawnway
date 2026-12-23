@@ -202,4 +202,19 @@ class RouteLibraryTest {
         // Nothing typed keeps every route, the one with no name too.
         assertEquals(routes, routes.named("  "))
     }
+
+    @Test
+    fun aRouteWrittenAgainKeepsItsEntryAlsoWhenItsFirstFileIsOpenedAgain() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        library.rewrite(id, "way and a note".toByteArray())
+        assertArrayEquals("way and a note".toByteArray(), library.bytes(id))
+        assertEquals(listOf("Loop"), library.list().map { it.name })
+        library.add("way".toByteArray(), route("Loop"), nowMillis = 20)
+        assertArrayEquals("way and a note".toByteArray(), library.bytes(id))
+    }
+
+    @Test
+    fun aRouteThatIsGoneIsNotWrittenAgain() {
+        assertThrows(IOException::class.java) { library.rewrite("a".repeat(16), "way".toByteArray()) }
+    }
 }

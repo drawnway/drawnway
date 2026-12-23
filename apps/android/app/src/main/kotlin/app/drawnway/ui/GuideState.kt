@@ -13,11 +13,7 @@ internal enum class GuidePage(
     @param:StringRes val control: Int? = null,
 ) {
     Route(R.string.tour_route_title, R.string.tour_route_text),
-    Place(R.string.tour_place_title, R.string.tour_place_text, R.string.place_find),
-    Follow(R.string.tour_follow_title, R.string.tour_follow_text),
-    Alerts(R.string.tour_alerts_title, R.string.tour_alerts_text),
-    Offline(R.string.tour_offline_title, R.string.tour_offline_text, R.string.offline_keep_route),
-    Yours(R.string.tour_yours_title, R.string.tour_yours_text),
+    Place(R.string.tour_place_title, R.string.tour_place_text, R.string.search_where),
 }
 
 /** The step after [page], staying on the last one. */

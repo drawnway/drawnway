@@ -3,6 +3,7 @@ package app.drawnway.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -32,8 +33,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -41,6 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.BuildConfig
+import app.drawnway.LineActions
 import app.drawnway.LoadedRoute
 import app.drawnway.Note
 import app.drawnway.Phase
@@ -56,14 +65,19 @@ import app.drawnway.Problem
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.WayBackActions
+import app.drawnway.askingLocationFirst
 import app.drawnway.avoidedOnMap
 import app.drawnway.core.DriveState
+import app.drawnway.core.MapArea
+import app.drawnway.core.Point
 import app.drawnway.hint
 import app.drawnway.markedPlaces
+import app.drawnway.middle
 import app.drawnway.placeText
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
 import app.drawnway.recentToOffer
+import app.drawnway.rehearsing
 import app.drawnway.resumableRoute
 import app.drawnway.shownLine
 import app.drawnway.stopsOnMap
@@ -90,6 +104,7 @@ fun DriveScreen(
     onFreeDrive: () -> Unit,
     trip: TripActions,
     nearby: NearbyActions,
+    onGoNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -115,11 +130,17 @@ fun DriveScreen(
             },
             modifier = modifier,
         ) {
+            var searching by rememberSaveable { mutableStateOf(false) }
             Content(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
-                panel = PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, onFreeDrive, trip, nearby),
+                panel =
+                    PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, onFreeDrive, trip, nearby, onGoNow) {
+                        searching = true
+                    },
+                searching = searching,
+                onSearched = { searching = false },
             )
         }
     }
@@ -138,6 +159,10 @@ internal class PanelActions(
     val freeDrive: () -> Unit,
     val trip: TripActions,
     val nearby: NearbyActions,
+    /** Opens the calculated route selected and starts the trip. */
+    val goNow: () -> Unit,
+    /** Opens the search for a place. */
+    val search: () -> Unit,
 )
 
 @Composable
@@ -146,6 +171,38 @@ private fun Content(
     drive: StateFlow<DriveState?>,
     onOpenMenu: () -> Unit,
     panel: PanelActions,
+    searching: Boolean,
+    onSearched: () -> Unit,
+) {
+    val picking = remember { PickOnMap() }
+    var located by remember { mutableIntStateOf(0) }
+    // Only where it can lead somewhere: a trip or a route that opens takes the search away.
+    val searchShown = searching && state.phase == Phase.Idle
+    Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
+        MapWithPanel(state, drive, onOpenMenu, panel, picking, located) { located++ }
+    }
+    state.tracks?.let { TrackDialog(it, panel.library.line) }
+    if (searchShown) SearchScreen(state, panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
+}
+
+/** A place being picked by moving the map under a mark. */
+@Stable
+internal class PickOnMap {
+    var on by mutableStateOf(false)
+
+    /** The part of the map on screen when it last came to rest. */
+    var area: MapArea? = null
+}
+
+@Composable
+private fun MapWithPanel(
+    state: UiState,
+    drive: StateFlow<DriveState?>,
+    onOpenMenu: () -> Unit,
+    panel: PanelActions,
+    picking: PickOnMap,
+    located: Int,
+    onLocate: () -> Unit,
 ) {
     val styleUrl = if (LocalDarkTheme.current) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
     val saving = state.preferences.saveBattery || rememberPowerSaving()
@@ -162,11 +219,14 @@ private fun Content(
                     line = state.shownLine(),
                     along = state.route?.along.orEmpty(),
                     places = state.pointsOnMap(),
-                    place = rememberAvoidingTarget(state, panel.places),
+                    place = rememberAvoidingTarget(state, panel.places, panel.library.line).copy(locate = located),
                     marks = state.roadMarks,
                     junction = junction.takeIf { showJunction },
                     drive = drive,
-                    onArea = panel.menu.mapMoved,
+                    onArea = {
+                        picking.area = it
+                        panel.menu.mapMoved(it)
+                    },
                     look = state.preferences.look,
                     modifier = Modifier.fillMaxSize(),
                     saving = saving,
@@ -174,7 +234,6 @@ private fun Content(
                     coveredStart = banner.covered,
                     roadName = state.preferences.roadName,
                 )
-                val driving = state.phase == Phase.Driving
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,28 +243,11 @@ private fun Content(
                             .windowInsetsPadding(topInsets)
                             .padding(MAP_MARGIN)
                             .widthIn(max = banner.place.maxWidthDp?.dp ?: Dp.Unspecified),
-                ) {
-                    if (driving && !state.paused) DrivingCards(state, drive, panel.trip, junction.takeIf { showJunction })
-                    // Beside the menu button outside a trip, under the banner during one.
-                    val beside = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
-                    Downloads(state, beside)
-                    NearbyOnMap(
-                        state = state,
-                        drive = drive,
-                        actions = panel.nearby,
-                        open = panel.places,
-                        closeRoute = panel.library.close,
-                        modifier = Modifier.align(Alignment.End),
-                        offerAlong = !showJunction || junction.view == null,
-                    )
-                }
-                if (!driving) {
-                    // While driving the banner owns the top edge, and the menu is not for a moving car.
-                    MenuButton(onOpenMenu, Modifier.align(Alignment.TopStart).windowInsetsPadding(topInsets).padding(12.dp))
-                }
+                ) { OverMap(state, drive, panel, junction, showJunction) }
+                MapControls(state, panel, picking.on, onOpenMenu, onLocate)
             }
         },
-        panel = { room -> Panel(state, drive, panel, room) },
+        panel = { room -> Panel(state, drive, panel, picking, room) },
         keepMap = state.phase == Phase.Ready,
     )
 }
@@ -287,6 +329,8 @@ class LibraryActions(
     val check: CheckActions,
     /** Opens the screen where a route is drawn on the map. */
     val draw: () -> Unit = {},
+    /** The other lines of a file, the notes on a route and the look at its junctions. */
+    val line: LineActions = LineActions(),
 )
 
 /** The text of [meters], written again only when the rounded distance changes. */
@@ -302,6 +346,7 @@ private fun Panel(
     state: UiState,
     drive: StateFlow<DriveState?>,
     actions: PanelActions,
+    picking: PickOnMap,
     modifier: Modifier = Modifier,
 ) {
     Surface(shadowElevation = 8.dp, modifier = modifier) {
@@ -316,7 +361,7 @@ private fun Panel(
             state.hint()?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
             when (state.phase) {
                 Phase.Idle -> {
-                    IdlePanel(state, actions)
+                    if (picking.on) Picking(picking, actions.places.pin) else IdlePanel(state, actions)
                 }
 
                 Phase.Loading -> {
@@ -324,7 +369,8 @@ private fun Panel(
                 }
 
                 Phase.Ready -> {
-                    ReadyPanel(state.route, state, actions)
+                    val rehearsal = state.rehearsing()
+                    if (rehearsal == null) ReadyPanel(state.route, state, actions) else RehearsalPanel(rehearsal, actions.library.line)
                 }
 
                 Phase.Driving -> {
@@ -339,6 +385,9 @@ private fun Panel(
 
                 Phase.Arrived -> {
                     ArrivedSummary(state.totals, actions.trip.share)
+                    if (state.route?.line?.isNotEmpty() == true) {
+                        Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
+                    }
                     KeepDriven(state.driven, actions.library.keepDriven)
                     PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
                 }
@@ -372,14 +421,13 @@ private fun ColumnScope.IdlePanel(
         return
     }
     if (state.plan.choosing || state.plan.adding) {
-        RoadPlanning(state, actions.places)
+        RoadPlanning(state, actions.places, actions.goNow, actions.search)
         return
     }
     val toPlace = state.resumable?.place
     val trip =
         toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
     if (trip != null) ResumeOffer(trip, actions.library.resume, actions.library.forgetTrip)
-    MarkedPlaces(markedPlaces(state.places, state.marks), actions.places.headFor)
     state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
     TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
     if (state.saved.isNotEmpty()) {
@@ -395,14 +443,22 @@ private fun ColumnScope.IdlePanel(
         )
     }
     KeepDriven(state.driven, actions.library.keepDriven)
-    PrimaryButton(stringResource(R.string.open_route), actions.openRoute)
-    OutlinedButton(onClick = actions.freeDrive, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.just_drive))
-    }
-    OutlinedButton(onClick = actions.library.draw, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.draw_route))
-    }
-    PlaceEntry(state.places, recentToOffer(state.recent, state.places), actions.places)
+    OwnLineButtons(actions.openRoute, actions.library.draw)
+}
+
+@Composable
+private fun Picking(
+    picking: PickOnMap,
+    onPick: (Point) -> Unit,
+) {
+    BackHandler { picking.on = false }
+    PickPanel(
+        onUse = {
+            picking.area?.let { onPick(it.middle) }
+            picking.on = false
+        },
+        onCancel = { picking.on = false },
+    )
 }
 
 /** The one line under the buttons: what went wrong, or that the voice is missing. */

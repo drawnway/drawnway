@@ -18,12 +18,15 @@ mod itn;
 mod keep_off;
 mod kml;
 mod limits;
+mod line_notes;
 mod link;
 mod model;
 mod nearby;
 mod note;
 mod provider;
+mod reasons;
 mod refused;
+mod rehearsal;
 mod request;
 mod restrictions;
 mod road;
@@ -33,6 +36,7 @@ mod signs;
 mod street_part;
 mod tcx;
 mod tracker;
+mod tracks;
 mod xml;
 
 pub use avoid_street::{
@@ -54,6 +58,10 @@ pub use keep_off::{
     corrected_line, corrections, off_refused,
 };
 pub use limits::{RoadContext, default_limit};
+pub use line_notes::{
+    LineNote, MAX_LINE_NOTE_CHARS, MAX_LINE_NOTES, line_notes, notes_along, with_line_note,
+    without_line_note,
+};
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use model::{
     ExitSign, Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable,
@@ -66,13 +74,16 @@ pub use nearby::{
 };
 pub use note::{MAX_NOTE_CHARS, NoteError, NoteKind, NoteRequest, note_request, read_note_answer};
 pub use provider::{
-    Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_places, road_points,
-    road_points_around, road_points_in_tiles, road_points_query, road_tiles, road_tiles_around,
+    Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_near, found_places,
+    road_points, road_points_around, road_points_in_tiles, road_points_query, road_tiles,
+    road_tiles_around,
 };
+pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{
     MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedPlace,
     RefusedStreet, check_route,
 };
+pub use rehearsal::{MAX_REHEARSED, rehearsal};
 pub use request::{
     MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_leg_request,
     road_route_request, way_back_request,
@@ -90,3 +101,4 @@ pub use road_surface::{RoughStretch, SurfaceKind};
 pub use signs::RoadSigns;
 pub use street_part::{HouseNumber, StreetMap, street_map, street_query};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
+pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};

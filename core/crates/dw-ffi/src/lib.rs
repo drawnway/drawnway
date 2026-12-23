@@ -7,6 +7,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::avoid_street::{AvoidedStreet, known};
+use crate::file_parts::RouteNote;
 use dw_app::HazardKind as AppHazardKind;
 use dw_app::Sign as CoreSign;
 use dw_app::{
@@ -19,10 +20,10 @@ use dw_geo::{
 };
 use dw_nav::{RouteKind, Trip};
 use dw_route::{
-    DrawnFile, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable, file_extension,
-    found_places as read_found_places, infer_maneuvers, is_road_route, road_points,
-    road_points_in_tiles, road_points_query, road_tiles, route_stops, waypoint_stops, with_stops,
-    with_stops_at,
+    DrawnFile, LineNote, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable,
+    file_extension, found_near, infer_maneuvers, is_road_route, line_notes, notes_along,
+    road_points, road_points_in_tiles, road_points_query, road_tiles, route_stops, waypoint_stops,
+    with_stops, with_stops_at,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -34,6 +35,7 @@ mod avoid_street;
 mod check;
 mod coverage;
 mod crossings;
+mod file_parts;
 mod junction;
 mod limits;
 mod link;
@@ -147,6 +149,9 @@ pub struct RouteInfo {
     /// Which loading of a route this was, to say later which one something is about. Zero for
     /// a file that was only looked at.
     pub load: u64,
+    /// What the driver wrote along the way, in the order it is driven past.
+    #[uniffi(default = [])]
+    pub notes: Vec<RouteNote>,
 }
 
 /// A named place of a route file.
@@ -304,6 +309,10 @@ pub enum VehicleKind {
 
 /// The choices of the driver for a road route.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a switch of its own the driver sees"
+)]
 pub struct RouteOptions {
     pub style: RouteStyle,
     pub avoid_highways: bool,
@@ -313,6 +322,11 @@ pub struct RouteOptions {
     /// Set for a large vehicle. A size out of range is left out, as if there were none.
     #[uniffi(default = None)]
     pub vehicle: Option<VehicleSize>,
+    #[uniffi(default = false)]
+    pub avoid_ferries: bool,
+    /// There may then be no route at all, where only an unpaved road leads.
+    #[uniffi(default = false)]
+    pub avoid_unpaved: bool,
 }
 
 impl From<VehicleKind> for dw_route::VehicleKind {
@@ -344,6 +358,8 @@ impl From<RouteOptions> for dw_route::RouteOptions {
             style,
             avoid_highways: options.avoid_highways,
             avoid_tolls: options.avoid_tolls,
+            avoid_ferries: options.avoid_ferries,
+            avoid_unpaved: options.avoid_unpaved,
             vehicle_kind: options.vehicle_kind.into(),
             vehicle: options.vehicle.and_then(VehicleSize::checked),
         }
@@ -400,17 +416,26 @@ pub struct FoundPlace {
     /// Where it is, from the street outwards. Can be empty.
     pub detail: String,
     pub point: Point,
+    /// How far it is in a straight line from where the driver is, when that is known.
+    #[uniffi(default = None)]
+    pub away_m: Option<f64>,
 }
 
-/// The places in the answer of the place search, in the order the service ranked them.
+/// The places in the answer of the place search, the nearest to `near` first. With no such
+/// point they are in the order the service ranked them.
 ///
 /// # Errors
-/// [`CoreError::BadRouteFile`] when the answer is not a list of places.
+/// [`CoreError::BadRouteFile`] when the answer is not a list of places, and
+/// [`CoreError::BadPlace`] when `near` is not on Earth.
 #[uniffi::export]
-pub fn found_places(answer: &[u8]) -> Result<Vec<FoundPlace>, CoreError> {
-    Ok(read_found_places(answer)?
+pub fn found_places(answer: &[u8], near: Option<Point>) -> Result<Vec<FoundPlace>, CoreError> {
+    let near = near
+        .map(|near| LatLng::new(near.lat, near.lng).map_err(|_| CoreError::BadPlace))
+        .transpose()?;
+    Ok(found_near(answer, near)?
         .into_iter()
-        .map(|place| FoundPlace {
+        .map(|(place, away)| FoundPlace {
+            away_m: away.map(Meters::get),
             name: place.name,
             detail: place.detail,
             point: Point {
@@ -725,11 +750,19 @@ struct State {
     beside: Option<Arc<RoadPoints>>,
     /// The speed limits along the loaded route. They go with it.
     limits: Option<Arc<RoadLimits>>,
+    /// What the driver wrote on the loaded route.
+    notes: Vec<LineNote>,
 }
 
 /// Reads a route file into the route to follow and what the screen shows of it.
-fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreError> {
-    let file = DrawnFile::from_bytes(bytes)?;
+fn read_route(
+    bytes: &[u8],
+    reversed: bool,
+) -> Result<(Route, RouteInfo, Vec<LineNote>), CoreError> {
+    let mut file = DrawnFile::from_bytes(bytes)?;
+    // A note is a waypoint of the file too, and neither a place to mark nor a stop.
+    let written = line_notes(bytes);
+    file.waypoints.retain(|place| !written.contains(place));
     let named: Vec<LatLng> = file.waypoints.iter().map(|place| place.position).collect();
     let places = file
         .waypoints
@@ -747,6 +780,7 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
     } else {
         drawn.line
     };
+    let line_notes = notes_along(&line, &written);
     let mut stops = route_stops(bytes);
     if reversed {
         stops.reverse();
@@ -778,8 +812,16 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
         places,
         stops: stops.into_iter().map(Point::from).collect(),
         load: 0,
+        notes: line_notes
+            .iter()
+            .map(|note| RouteNote {
+                text: note.text.clone(),
+                point: note.position.into(),
+                at_m: note.at.get(),
+            })
+            .collect(),
     };
-    Ok((route, info))
+    Ok((route, info, line_notes))
 }
 
 /// What a route file holds, without making it the route to follow. A file from a backup is
@@ -789,7 +831,7 @@ fn read_route(bytes: &[u8], reversed: bool) -> Result<(Route, RouteInfo), CoreEr
 /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
 #[uniffi::export]
 pub fn route_info(bytes: &[u8]) -> Result<RouteInfo, CoreError> {
-    read_route(bytes, false).map(|(_, info)| info)
+    read_route(bytes, false).map(|(_, info, _)| info)
 }
 
 /// A box on the map, as an offline map download takes it. `west` greater than `east` means it
@@ -957,6 +999,7 @@ impl Core {
             verbosity: Verbosity::Full,
             units: CoreUnits::Metric,
             speed_tolerance_kph: DEFAULT_SPEED_TOLERANCE_KPH,
+            speed_tolerance_percent: 0,
             speed_limit_kph: None,
             break_after_min: Some(DEFAULT_BREAK_AFTER_MIN),
             camera_alerts: true,
@@ -979,6 +1022,7 @@ impl Core {
                 load: 0,
                 beside: None,
                 limits: None,
+                notes: Vec::new(),
             }),
         }))
     }
@@ -993,7 +1037,7 @@ impl Core {
     /// # Errors
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
-        let (route, mut info) = read_route(bytes, reversed)?;
+        let (route, mut info, notes) = read_route(bytes, reversed)?;
         // Turned around it is a line like any other: no service would answer with it.
         let kind = if !reversed && is_road_route(bytes) {
             RouteKind::Calculated
@@ -1006,6 +1050,7 @@ impl Core {
             // What was beside the route before says nothing of this one.
             state.beside = None;
             state.limits = None;
+            state.notes = notes;
             state.load += 1;
             state.kind = kind;
             info.load = state.load;
@@ -1265,6 +1310,15 @@ impl Core {
         advance(&mut self.lock(), Input::SetSpeedTolerance(kph), now_ms)
     }
 
+    /// The same as a share of the limit, in percent. The larger of the two counts.
+    pub fn set_speed_tolerance_percent(&self, percent: u8, now_ms: u64) -> Update {
+        advance(
+            &mut self.lock(),
+            Input::SetSpeedTolerancePercent(percent),
+            now_ms,
+        )
+    }
+
     /// After how many minutes at the wheel with no stop a break is suggested. Absent turns the
     /// suggestion off.
     pub fn set_break_reminder(&self, minutes: Option<u16>, now_ms: u64) -> Update {
@@ -1486,6 +1540,7 @@ impl Core {
             );
         }
         state.follow_limits(now_ms);
+        state.follow_notes(now_ms);
         Ok(started)
     }
 }
@@ -1520,6 +1575,8 @@ mod tests {
             style: RouteStyle::Shortest,
             avoid_highways: false,
             avoid_tolls: false,
+            avoid_ferries: false,
+            avoid_unpaved: false,
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
         };

@@ -124,6 +124,9 @@ private const val MEDIUM_GAIN = 0.65f
 /** The margins over the chosen speed a driver can pick, in km/h. The second is the default. */
 internal val SPEED_MARGINS_KPH = listOf(0, 3, 5, 10)
 
+/** The same as a share of the limit, in percent. None is on by itself. */
+internal val SPEED_MARGINS_PERCENT = listOf(5, 10, 20)
+
 /** The times at the wheel after which a break can be suggested, in minutes. */
 internal val BREAKS_AFTER_MIN = listOf(60, 120, 180)
 
@@ -240,6 +243,10 @@ data class Preferences(
     val hintsSeen: Set<Hint> = emptySet(),
     /** How far over the chosen speed the warning starts, in km/h. */
     val speedMarginKph: Int = SPEED_MARGINS_KPH[1],
+    /** The same as a share of the limit, in percent. Zero while the margin is one in km/h. */
+    val speedMarginPercent: Int = 0,
+    /** The limit of the road is shown only while the vehicle is over it. */
+    val limitOnlyAbove: Boolean = false,
     /** After this long at the wheel with no stop a break is suggested. Null for never. */
     val breakAfterMin: Int? = BREAKS_AFTER_MIN[1],
     /** A short vibration on leaving the route and on arriving. */
@@ -274,6 +281,8 @@ data class Preferences(
     val routeChoice: RouteChoice = RouteChoice.Comfortable,
     val avoidHighways: Boolean = false,
     val avoidTolls: Boolean = false,
+    val avoidFerries: Boolean = false,
+    val avoidUnpaved: Boolean = false,
     /** Each route offered says how many of its crossings and turns have no light. */
     val unlitCounts: Boolean = true,
     /** Whether route lines may be sent by the app itself to read about their roads. Off until the driver allows it. */
@@ -294,7 +303,17 @@ data class Preferences(
     val country: String = "",
 ) {
     /** What the core is told when a road route is asked for. */
-    val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, ridden.kind, largeVehicle.size)
+    val routeOptions: RouteOptions
+        get() =
+            RouteOptions(
+                routeChoice.style,
+                avoidHighways,
+                avoidTolls,
+                ridden.kind,
+                largeVehicle.size,
+                avoidFerries = avoidFerries,
+                avoidUnpaved = avoidUnpaved,
+            )
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */
     val watchedPlate: String? get() = plate.takeIf { plateWarnings }

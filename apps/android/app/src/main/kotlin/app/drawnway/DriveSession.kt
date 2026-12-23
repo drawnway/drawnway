@@ -247,6 +247,7 @@ internal class DriveSession(
             replace = swapRoute::take,
             drop = { id -> deleteRoute(id) },
             kept = avoidedRoads,
+            choose = ::choose,
             offRefused = offRefused,
             compute = dispatchers.compute,
             heading = { withContext(dispatchers.core) { core?.offRouteHeading() } },
@@ -320,6 +321,12 @@ internal class DriveSession(
             open = { open(it) },
         )
 
+    /** The other lines of a file, the notes on a route and the look at its junctions. */
+    internal val extras =
+        RouteExtras(_state, scope, shelf, open = { open(it) }, compute = dispatchers.compute) { load ->
+            withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() }
+        }
+
     /** The maps kept along whole routes. */
     private val routeKeeper =
         RouteKeeper(state, maps, scope, dispatchers.main, dispatchers.compute, online = application::isOnline)
@@ -359,10 +366,21 @@ internal class DriveSession(
             onCore { tick(now) }
         }
 
+    private val voiceStore = VoicePackStore(File(application.filesDir, "voices"), ::knownClipIds)
+
     val backups =
-        Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore) {
-            places.restore(it)
-        }
+        Backups(
+            application.contentResolver,
+            application.cacheDir,
+            scope,
+            dispatchers,
+            _state,
+            shelf,
+            loader,
+            ::restore,
+            addPlaces = { places.restore(it) },
+            BackupRest(avoidedRoads, history, voiceStore) { voicePacks.load() },
+        )
     private val speaker =
         Speaker(
             application,
@@ -394,7 +412,7 @@ internal class DriveSession(
     /** The recorded voices, and the one in use in place of the speech engine. */
     val voicePacks =
         VoicePacks(
-            VoicePackStore(File(application.filesDir, "voices"), ::knownClipIds),
+            voiceStore,
             preferenceStore,
             scope,
             dispatchers.io,
@@ -429,7 +447,7 @@ internal class DriveSession(
             core?.setUnits(chosen.coreUnits(), clock())
             core?.setTalk(chosen.coreTalk(), clock())
             core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
-            core?.setSpeedTolerance(chosen.speedMarginKph.toUByte(), clock())
+            core?.setSpeedMargin(chosen, clock())
             core?.setBreakReminder(chosen.breakAfterMin?.toUShort(), clock())
             core?.setRoadAlerts(chosen, clock())
         }
@@ -687,9 +705,7 @@ internal class DriveSession(
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         speaker.volume = after.volume.gain
         voiceFollows(before, after)
-        if (after.speedMarginKph != before.speedMarginKph) {
-            clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
-        }
+        if (after.speedMargin() != before.speedMargin()) clock().let { now -> onCore { setSpeedMargin(after, now) } }
         if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
         if (after.asksOfRoadside() != before.asksOfRoadside()) roadside.refresh()
         if (after.asksOfRoads() != before.asksOfRoads()) roadLimits.refresh()

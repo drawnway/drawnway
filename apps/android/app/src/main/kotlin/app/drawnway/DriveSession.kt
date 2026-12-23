@@ -660,8 +660,7 @@ internal class DriveSession(
     /** Applies a profile read from a backup, language included. */
     fun restore(values: Map<String, String>) {
         // A backup from before a choice existed leaves that choice as the driver has it now.
-        val preferences = preferencesOf(values, kept = _state.value.preferences)
-        choose { preferences }
+        choose { kept -> preferencesOf(values, kept).copy(country = kept.country) }
         syncLanguage()
     }
 
@@ -713,7 +712,8 @@ internal class DriveSession(
     fun syncLanguage() {
         val tag = _state.value.languageTag()
         places.publish()
-        // The region can change with the language, and the units follow it unless one was chosen.
+        // The country can change with the language of the device, and the units follow it unless one was chosen.
+        _state.update { it.copy(preferences = it.preferences.copy(country = deviceCountry(application))) }
         if (_state.value.preferences.units == null) {
             val units = _state.value.preferences.coreUnits()
             val at = clock()
@@ -872,7 +872,7 @@ private fun Core.startOfTrip(
 
 private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()
 
-private fun Preferences.coreUnits(): Units = if (unitsIn(deviceCountry()) == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
+private fun Preferences.coreUnits(): Units = if (unitsInUse == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
 
 private fun Preferences.coreTalk(): Talk =
     when {

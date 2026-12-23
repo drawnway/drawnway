@@ -1,8 +1,10 @@
 package app.drawnway
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
@@ -288,6 +290,8 @@ data class Preferences(
     val largeVehicle: LargeVehicle = LargeVehicle(),
     /** A road alert drops over other apps while the app is off screen during a trip. */
     val roadAlertPopups: Boolean = true,
+    /** The country the device is set to. Read from it each time, never saved with the choices. */
+    val country: String = "",
 ) {
     /** What the core is told when a road route is asked for. */
     val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, ridden.kind, largeVehicle.size)
@@ -301,8 +305,8 @@ data class Preferences(
     /** How the vehicle is drawn. */
     val look: VehicleLook get() = VehicleLook(shape, color, decoration)
 
-    /** The units in use: the chosen ones, or those of the device's region. */
-    fun unitsIn(country: String): UnitSystem = units ?: unitsOf(country)
+    /** The units in use: the chosen ones, or those of the device's country. */
+    val unitsInUse: UnitSystem get() = units ?: unitsOf(country)
 }
 
 /** A trip that was running, kept so it can be taken up again if the app is closed under it. */
@@ -360,10 +364,18 @@ private val MILE_COUNTRIES = setOf("US", "GB", "LR", "MM")
 internal fun unitsOf(country: String): UnitSystem =
     if (country.uppercase(Locale.ROOT) in MILE_COUNTRIES) UnitSystem.Imperial else UnitSystem.Metric
 
-/** The region the device is set to, as a country code. Empty when it has none. */
-internal fun deviceCountry(): String {
-    val locales = Resources.getSystem().configuration.locales
-    return locales[0].country
+/**
+ * The country the device is set to, as a code. Empty when it has none. From Android 13 a language
+ * chosen for this app alone also changes the system resources it sees, so the device is asked.
+ */
+internal fun deviceCountry(context: Context): String {
+    val locales =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(LocaleManager::class.java).systemLocales
+        } else {
+            Resources.getSystem().configuration.locales
+        }
+    return if (locales.isEmpty) "" else locales[0].country
 }
 
 /**
@@ -371,11 +383,11 @@ internal fun deviceCountry(): String {
  * the device.
  */
 class PreferenceStore(
-    context: Context,
+    private val context: Context,
 ) {
     private val store = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
 
-    fun read(): Preferences = preferencesOf(values())
+    fun read(): Preferences = preferencesOf(values()).copy(country = deviceCountry(context))
 
     /** Everything stored, as text. Older versions stored the mute switch as a boolean. */
     private fun values(): Map<String, String> =

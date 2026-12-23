@@ -34,7 +34,6 @@ import app.drawnway.RefusedListEditor
 import app.drawnway.RefusedMessage
 import app.drawnway.RefusedScreen
 import app.drawnway.UiState
-import app.drawnway.deviceCountry
 import kotlinx.coroutines.delay
 
 private const val APP_STATE = "app"
@@ -60,7 +59,7 @@ internal fun RefusedOr(
             if (open == null) {
                 kept.SaveableStateProvider(APP_STATE, app)
             } else {
-                CompositionLocalProvider(LocalUnits provides state.preferences.unitsIn(deviceCountry())) {
+                CompositionLocalProvider(LocalUnits provides state.preferences.unitsInUse) {
                     RefusedScreens(editor, open, state)
                 }
             }

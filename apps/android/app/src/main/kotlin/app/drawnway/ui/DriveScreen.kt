@@ -58,7 +58,6 @@ import app.drawnway.UiState
 import app.drawnway.WayBackActions
 import app.drawnway.avoidedOnMap
 import app.drawnway.core.DriveState
-import app.drawnway.deviceCountry
 import app.drawnway.hint
 import app.drawnway.markedPlaces
 import app.drawnway.placeText
@@ -95,10 +94,12 @@ fun DriveScreen(
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val units = state.preferences.unitsIn(deviceCountry())
+    val units = state.preferences.unitsInUse
     // The map of a route is cut along its line. A place to head for has none.
     val hasRoute = state.route?.line?.isNotEmpty() == true
     val lists = remember(state.trips, state.maps, hasRoute, state.tracker) { MenuLists(state.trips, state.maps, hasRoute, state.tracker) }
+    // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
+    BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)

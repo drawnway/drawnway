@@ -204,10 +204,10 @@ internal class DriveSession(
             core =
                 RoadsideCore(
                     tiles = { withContext(dispatchers.core) { core?.roadTiles().orEmpty() } },
-                    takeTiles = { files ->
+                    takeTiles = { load, files ->
                         withContext(dispatchers.core) {
                             try {
-                                core?.setRoadTiles(files, clock())
+                                core?.setRoadTiles(load, files, clock())
                             } catch (_: CoreException) {
                                 null
                             }
@@ -224,10 +224,10 @@ internal class DriveSession(
                             }
                         }
                     },
-                    take = { answer ->
+                    take = { load, answer ->
                         withContext(dispatchers.core) {
                             try {
-                                core?.setRoadPoints(answer.direct(), clock())
+                                core?.setRoadPoints(load, answer.direct(), clock())
                             } catch (_: CoreException) {
                                 null
                             }
@@ -282,6 +282,7 @@ internal class DriveSession(
             replace = swapRoute,
             drop = { id -> deleteRoute(id) },
             kept = avoidedRoads,
+            compute = dispatchers.compute,
         )
 
     /** The route the driver draws by tapping the map. */
@@ -503,9 +504,11 @@ internal class DriveSession(
             // A route that opens takes the screen from a place that was being looked at.
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
             if (load is RouteLoad.Loaded) {
-                roadside.refresh()
-                // Its state is the main thread's, as every other caller is there.
-                withContext(dispatchers.main) { roadLimits.refresh() }
+                // Their state is the main thread's, as every other caller is there.
+                withContext(dispatchers.main) {
+                    roadside.refresh()
+                    roadLimits.refresh()
+                }
             }
         }
         return true

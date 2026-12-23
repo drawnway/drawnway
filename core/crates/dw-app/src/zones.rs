@@ -108,10 +108,36 @@ impl Zones {
             .collect();
         stretches.sort_by(|a, b| a.start.total_cmp(&b.start));
         stretches.dedup_by(|later, earlier| later.start - earlier.start < SAME_PLACE_M);
+        // A zone with no end known is over where the next one starts, or it would hide it.
+        let mut next_start = f64::INFINITY;
+        for stretch in stretches.iter_mut().rev() {
+            if !stretch.has_end {
+                stretch.end = stretch.end.min(next_start);
+            }
+            next_start = stretch.start;
+        }
         Self {
             stretches,
             next: 0,
             entry: None,
+        }
+    }
+
+    /// Takes over the zone the driver is in from the list this one replaces, so a list handed
+    /// over again neither enters it a second time nor starts its average anew.
+    pub(crate) fn carry_on(&mut self, before: &Self) {
+        let Some((entry, inside)) = before.entry.zip(before.stretches.get(before.next)) else {
+            return;
+        };
+        // The end of an open zone is only where the app gives up: it does not tell two apart.
+        let same = |stretch: &Stretch| {
+            (stretch.start - inside.start).abs() < SAME_PLACE_M
+                && stretch.has_end == inside.has_end
+                && (!inside.has_end || (stretch.end - inside.end).abs() < SAME_PLACE_M)
+        };
+        if let Some(at) = self.stretches.iter().position(same) {
+            self.next = at;
+            self.entry = Some(entry);
         }
     }
 

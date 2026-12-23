@@ -55,8 +55,11 @@ internal class KeptList(
         regions { measure(it, load) }
     }
 
-    /** Hands over the parts in the store, each with what the app wrote on it. */
-    fun regions(then: (List<Pair<OfflineRegion, KeptMark?>>) -> Unit) {
+    /** Hands over the parts in the store, each with what the app wrote on it, or says [failed]. */
+    fun regions(
+        failed: () -> Unit = {},
+        then: (List<Pair<OfflineRegion, KeptMark?>>) -> Unit,
+    ) {
         manager().listOfflineRegions(
             object : OfflineManager.ListOfflineRegionsCallback {
                 override fun onList(offlineRegions: Array<OfflineRegion>?) =
@@ -64,16 +67,21 @@ internal class KeptList(
 
                 override fun onError(error: String) {
                     Log.w(TAG, "The kept maps could not be listed")
+                    failed()
                 }
             },
         )
     }
 
-    /** Removes the parts [pick] takes, and says when the store has answered for all of them. */
+    /**
+     * Removes the parts [pick] takes, and says when the store has answered for all of them.
+     * [failed] says the parts could not be listed, so none was removed.
+     */
     fun delete(
         then: () -> Unit = {},
+        failed: () -> Unit = {},
         pick: (Long, KeptMark?) -> Boolean,
-    ) = regions { found ->
+    ) = regions(failed) { found ->
         val leaving = found.filter { (region, mark) -> pick(region.id, mark) }
         var left = leaving.size
         if (left == 0) then()

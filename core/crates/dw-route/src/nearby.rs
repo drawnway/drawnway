@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::provider::query_points;
 use crate::xml::{check_size, clean_name};
-use crate::{DrawnFile, RouteError};
+use crate::{DrawnFile, RouteError, route_stops};
 
 /// How far from the line a place may be.
 const BESIDE_M: f64 = 150.0;
@@ -192,6 +192,19 @@ pub fn near_destination(remaining: Meters) -> bool {
 #[must_use]
 pub fn road_route_gpx(file: &DrawnFile) -> String {
     file.to_gpx().replacen(CREATOR, ROAD_CREATOR, 1)
+}
+
+/// The route file that takes the place of `original` with another line: its stops stay
+/// marked, and a road route is still known as one. Driven `reversed` it ends where it
+/// started, which is no destination.
+#[must_use]
+pub fn rewritten_gpx(file: &DrawnFile, original: &[u8], reversed: bool) -> String {
+    let gpx = file.to_gpx_with_stops(&route_stops(original));
+    if !reversed && is_road_route(original) {
+        gpx.replacen(CREATOR, ROAD_CREATOR, 1)
+    } else {
+        gpx
+    }
 }
 
 /// Whether a route file was written by [`road_route_gpx`].

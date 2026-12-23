@@ -41,11 +41,23 @@ struct Waiting {
     expires_ms: u64,
 }
 
+impl Waiting {
+    /// Whether it keeps its turn against a new prompt: it is still of use, and either more
+    /// urgent or about a turn when the new one is not. A turn counts as told once it is
+    /// queued, so one replaced by anything else would never be said.
+    fn holds_against(&self, utterance: &Utterance, priority: Priority, now_ms: u64) -> bool {
+        let turn_first = self.utterance.of_maneuver && !utterance.of_maneuver;
+        self.expires_ms >= now_ms
+            && (self.priority > priority || (self.priority == priority && turn_first))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct SpeechQueue {
     speaking: Option<Speaking>,
     /// One slot is enough: a newer prompt of the same or higher priority replaces the one
-    /// waiting, because it describes the road better.
+    /// waiting, because it describes the road better. Only a turn is not given up for
+    /// something that is not one.
     waiting: Option<Waiting>,
     /// Utterances this queue stopped. The platform still answers for each, and that answer
     /// is expected, not a sign of a platform bug.
@@ -94,7 +106,7 @@ impl SpeechQueue {
                 let waiting = self
                     .waiting
                     .take()
-                    .filter(|waiting| waiting.expires_ms >= now_ms && waiting.priority > priority);
+                    .filter(|waiting| waiting.holds_against(&utterance, priority, now_ms));
                 if let Some(first) = waiting {
                     self.start(first.utterance, first.priority, now_ms, ids, effects);
                     self.waiting = Some(Waiting {
@@ -110,7 +122,7 @@ impl SpeechQueue {
                 let replaces = self
                     .waiting
                     .as_ref()
-                    .is_none_or(|waiting| priority >= waiting.priority);
+                    .is_none_or(|waiting| !waiting.holds_against(&utterance, priority, now_ms));
                 if replaces {
                     let expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
                     self.waiting = Some(Waiting {
@@ -288,5 +300,46 @@ mod tests {
             late.as_slice(),
             [Effect::Cancel(_), Effect::Speak { .. }]
         ));
+    }
+
+    #[test]
+    fn a_turn_that_waits_is_not_given_up_for_an_alert_as_urgent() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        let mut effects = Vec::new();
+        let utterance = |text: &str, of_maneuver| Utterance {
+            text: text.to_owned(),
+            locale: Locale::En,
+            clips: Vec::new(),
+            of_maneuver,
+        };
+        let normal = Priority::Normal;
+        queue.say(utterance("first", false), normal, 0, &mut ids, &mut effects);
+        queue.say(utterance("turn", true), normal, 0, &mut ids, &mut effects);
+        queue.say(
+            utterance("camera", false),
+            normal,
+            0,
+            &mut ids,
+            &mut effects,
+        );
+        let waiting = |queue: &SpeechQueue| {
+            queue
+                .waiting
+                .as_ref()
+                .map(|waiting| waiting.utterance.text.clone())
+        };
+        assert_eq!(waiting(&queue).as_deref(), Some("turn"));
+
+        // Too old to be said, it holds nothing back.
+        let later = WAITING_EXPIRES_MS + 1;
+        queue.say(
+            utterance("zone", false),
+            normal,
+            later,
+            &mut ids,
+            &mut effects,
+        );
+        assert_eq!(waiting(&queue).as_deref(), Some("zone"));
     }
 }

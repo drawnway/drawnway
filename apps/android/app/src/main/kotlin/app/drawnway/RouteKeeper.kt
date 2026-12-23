@@ -60,7 +60,8 @@ internal class RouteKeeper(
                 if (maps.claimedFor(id)) scope.launch(main) { download(route, id, replace = true) }
             }
         }
-        maps.kept.delete(then) { _, mark -> mark?.route?.routeId == id }
+        val failed = { if (maps.claimedFor(id)) maps.fail(Problem.MapDownload) }
+        maps.kept.delete(then, failed) { _, mark -> mark?.route?.routeId == id }
     }
 
     /** Removes the map of a route that is gone from the library. */

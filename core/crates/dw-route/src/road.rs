@@ -25,7 +25,7 @@ pub const MAX_FILE_STOPS: usize = 20;
 const MAX_WAYPOINTS_READ: usize = 500;
 
 /// Marks a waypoint of a route file as a stop to announce.
-const STOP_TYPE: &str = "dw-stop";
+pub(crate) const STOP_TYPE: &str = "dw-stop";
 
 /// How near a point of the line a stop is taken to be. A stop is where two legs meet, so it
 /// is a point of the line, moved only by what writing it to a file rounds off.

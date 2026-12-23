@@ -5,7 +5,9 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -64,10 +66,11 @@ internal class RoadTrips(
     private val drop: (String) -> Unit,
     /** The roads always avoided. */
     private val kept: KeptAvoided,
+    compute: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val counts = CrossingCounts(state, scope, service)
     private val streets = Streets(service)
-    private val asker = RoadAsk(state, service, streets, here)
+    private val asker = RoadAsk(state, service, streets, here, compute)
     private var asking: Job? = null
 
     val actions =

@@ -2560,3 +2560,98 @@ fn a_turn_into_one_of_two_roads_is_told_with_the_side_to_keep_to() {
         drive.spoken
     );
 }
+
+#[test]
+fn off_the_route_no_camera_of_it_is_shown() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(camera_at(1_000.0, &["BR"])), 0);
+    let at = drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 800.0, 1_000);
+    assert!(drive.model.drive_view().unwrap().camera.is_some());
+
+    // Two hundred meters north of the line.
+    let north = 200.0 / 111_195.0;
+    let beside = Polyline::new(vec![
+        LatLng::new(north, 0.0).unwrap(),
+        LatLng::new(north, east(2_000.0).lng()).unwrap(),
+    ])
+    .unwrap();
+    drive.along(&beside, 810.0, 880.0, at);
+
+    let view = drive.model.drive_view().unwrap();
+    assert!(view.off_route);
+    assert_eq!(view.camera, None);
+}
+
+#[test]
+fn road_points_read_again_inside_a_zone_do_not_enter_it_twice() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(zone(500.0, Some(1_500.0))), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 900.0, 1_000);
+
+    drive.send(Input::SetRoadPoints(zone(500.0, Some(1_500.0))), at);
+
+    let inside = drive.model.drive_view().unwrap().zone.unwrap();
+    assert!(inside.average.is_some());
+    drive.along(&path, 900.0, 1_100.0, at);
+    let entered = drive
+        .events
+        .iter()
+        .filter(|&&event| event == Event::ZoneEntered);
+    assert_eq!(entered.count(), 1);
+}
+
+#[test]
+fn a_zone_with_no_end_gives_way_to_the_next_one() {
+    let gate = |at, limit_kph, id: &str| dw_route::ZoneGate {
+        position: east(at),
+        limit_kph: Some(limit_kph),
+        id: id.to_owned(),
+    };
+    let points = dw_route::RoadPoints {
+        zone_starts: vec![gate(100.0, 30, "a"), gate(500.0, 60, "b")],
+        zone_ends: vec![gate(1_500.0, 60, "b")],
+        ..dw_route::RoadPoints::default()
+    };
+    let route = Route::bare(line(&[(2_000.0, 0.0)]));
+    let mut zones = crate::zones::Zones::on_route(&route, &points);
+    let first = zones.advance(Meters::new(200.0), 0).entered.unwrap();
+    assert_eq!(first.limit_kph, Some(30));
+
+    let second = zones.advance(Meters::new(600.0), 40_000);
+
+    assert!(!second.left);
+    assert_eq!(second.entered.unwrap().limit_kph, Some(60));
+}
+
+#[test]
+fn the_arrival_is_said_over_a_turn_that_waits() {
+    let route = route();
+    let mut drive = started(Verbosity::Full);
+    let mut now = drive.along(route.line(), 0.0, 2_400.0, 1_000);
+    // From here on nothing finishes being said, so what is asked for waits.
+    drive.speech_ms = 100_000;
+    let mut along = 2_410.0;
+    while !drive.events.contains(&Event::Arrived) && along <= 2_500.0 {
+        // The first may be said at once, the second waits.
+        drive.send(Input::RepeatPrompt, now);
+        drive.send(Input::RepeatPrompt, now);
+        now = drive.along(route.line(), along, along, now);
+        along += 10.0;
+    }
+    assert!(drive.events.contains(&Event::Arrived));
+
+    let (id, _) = drive.playing.unwrap();
+    drive.send(
+        Input::EffectResult {
+            id,
+            result: EffectResult::SpeechDone,
+        },
+        now,
+    );
+
+    assert_eq!(
+        drive.spoken.last().map(String::as_str),
+        Some("You have arrived at your destination")
+    );
+}

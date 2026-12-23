@@ -60,9 +60,9 @@ class RoadsideTest {
             ),
             RoadsideCore(
                 tiles = { listOf(RoadTile(47u, 72u)) },
-                takeTiles = { files -> marks(files.sumOf { it.size }) },
+                takeTiles = { _, files -> marks(files.sumOf { it.size }) },
                 query = { "query" },
-                take = { bytes -> marks(bytes.size) },
+                take = { _, bytes -> marks(bytes.size) },
             ),
             folder = disk.root,
             wallClock = { now },

@@ -1,0 +1,70 @@
+package app.drawnway
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+
+/**
+ * Runs [call], which reaches into another app's provider. That app may fail in any way, or
+ * never answer: both end as an IOException. The wait ends after [limitMs] even when the thread
+ * is still stuck, and [call] is then no longer active. Any exception of that app reaches this
+ * call, whatever its type.
+ */
+@Suppress("TooGenericExceptionCaught")
+internal suspend fun <T> CoroutineScope.fromProvider(
+    dispatcher: CoroutineDispatcher,
+    limitMs: Long = PROVIDER_LIMIT_MS,
+    call: CoroutineScope.() -> T,
+): T {
+    // Not a child of the caller, which would wait for a stuck thread.
+    val asked =
+        async(dispatcher) {
+            try {
+                Result.success(call())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    try {
+        val answer = withTimeoutOrNull(limitMs) { asked.await() } ?: Result.failure(IOException("no answer in time"))
+        return answer.getOrElse { throw IOException("the provider failed (${it.javaClass.simpleName})", it) }
+    } finally {
+        asked.cancel()
+    }
+}
+
+/**
+ * A stream another app serves. A failure of any kind is an IOException, and so is a read once
+ * nobody waits for it, so that whoever reads it drops what was half read.
+ */
+internal class ProviderInput(
+    source: InputStream,
+    private val wanted: () -> Boolean,
+) : FilterInputStream(source) {
+    override fun read(): Int = guarded { super.read() }
+
+    override fun read(
+        bytes: ByteArray,
+        offset: Int,
+        length: Int,
+    ): Int = guarded { super.read(bytes, offset, length) }
+
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun guarded(read: () -> Int): Int {
+        val result =
+            try {
+                read()
+            } catch (e: RuntimeException) {
+                throw IOException("the provider failed (${e.javaClass.simpleName})", e)
+            }
+        if (!wanted()) throw IOException("nobody waits for this file")
+        return result
+    }
+}

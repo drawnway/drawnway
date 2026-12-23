@@ -35,12 +35,12 @@ private const val MISSED_WAIT_MS = 10L * 60 * 1000
 internal class RoadsideCore(
     /** The files of the roadside data the loaded route runs through. Empty with no route. */
     val tiles: suspend () -> List<RoadTile>,
-    /** Hands those files to the core. Null when they are not such files. */
-    val takeTiles: suspend (List<ByteArray>) -> RoadMarks?,
+    /** Hands those files to the core. Null when they are not such files, or another route was loaded. */
+    val takeTiles: suspend (load: ULong, files: List<ByteArray>) -> RoadMarks?,
     /** What to ask a map service about the loaded route. Null with no route. */
     val query: suspend () -> String?,
-    /** Hands the answer of a map service to the core. Null when it is not one. */
-    val take: suspend (ByteArray) -> RoadMarks?,
+    /** Hands the answer of a map service to the core. Null when it is not one, or another route was loaded. */
+    val take: suspend (load: ULong, answer: ByteArray) -> RoadMarks?,
     /** On a drive with no route, the files wanted for where the vehicle is. Null while what was read serves. */
     val around: suspend () -> AroundDue? = { null },
     /** Hands those files to the core, with the place they are for. Null when they are not such files. */
@@ -86,7 +86,7 @@ internal class Roadside(
         if (route == null || route.toPlace != null || !state.value.preferences.roadMarks) return
         loading =
             scope.launch {
-                val marks = fromFiles() ?: fromService(route.id)
+                val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
                 // A route opened meanwhile has marks of its own on the way.
                 state.update { if (it.route?.id == route.id) it.copy(roadMarks = marks) else it }
                 forget(route.id)
@@ -120,11 +120,11 @@ internal class Roadside(
     }
 
     /** Null when a file the route needs could not be had, new or old. */
-    private suspend fun fromFiles(): RoadMarks? {
+    private suspend fun fromFiles(load: ULong): RoadMarks? {
         val tiles = core.tiles()
         inUse = tiles.map(::nameOf).toSet()
         val files = tiles.map { tile -> fileOf(tile) ?: return null }
-        return if (files.isEmpty()) null else core.takeTiles(files)
+        return if (files.isEmpty()) null else core.takeTiles(load, files)
     }
 
     private suspend fun fileOf(tile: RoadTile): ByteArray? {
@@ -136,15 +136,18 @@ internal class Roadside(
         return fresh ?: old
     }
 
-    private suspend fun fromService(id: String?): RoadMarks? {
+    private suspend fun fromService(
+        load: ULong,
+        id: String?,
+    ): RoadMarks? {
         val kept = id?.let { File(folder, "$it.json") }
         val old = kept?.let { withContext(io) { read(it) } }
         val fresh = old != null && wallClock() - kept.lastModified() < ANSWER_FRESH_MS
         val asked = if (fresh) null else core.query()?.let { sources.ask(it) }
         // An answer that cannot be read is not kept, and what was kept before stays in use.
-        val marks = asked?.let { core.take(it) }
+        val marks = asked?.let { core.take(load, it) }
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }
-        return marks ?: old?.let { core.take(it) }
+        return marks ?: old?.let { core.take(load, it) }
     }
 
     private fun nameOf(tile: RoadTile) = "${tile.x}-${tile.y}.csv"

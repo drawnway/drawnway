@@ -4,7 +4,7 @@
 //! are those of the line as driven, the same ones the loaded route has.
 
 use dw_geo::{Meters, Polyline};
-use dw_route::{DrawnFile, RouteError};
+use dw_route::{DrawnFile, RouteError, rewritten_gpx};
 
 use crate::{CoreError, Point, RouteOptions};
 
@@ -129,7 +129,8 @@ pub fn route_fix_request(
 }
 
 /// A new GPX route named `name`: the line with the stretch replaced by the way in the answer
-/// to [`route_fix_request`]. The named places of the file are kept.
+/// to [`route_fix_request`]. The named places of the file are kept, with its stops and, driven
+/// as written, the mark of a calculated road route.
 ///
 /// # Errors
 /// [`CoreError::BadRouteFile`] when the file or the answer cannot be read.
@@ -151,16 +152,22 @@ pub fn route_fix(
         Meters::new(to_m),
         way.line.points(),
     )?;
+    // Stops are read in the order of the file, which is now the order driven.
+    if reversed {
+        file.waypoints.reverse();
+    }
     file.lines.truncate(1);
     if let Some(first) = file.lines.first_mut() {
         first.name = Some(name.to_owned());
         first.line = fixed;
     }
-    Ok(file.to_gpx().into_bytes())
+    Ok(rewritten_gpx(&file, bytes, reversed).into_bytes())
 }
 
 #[cfg(test)]
 mod tests {
+    use dw_route::{is_road_route, route_stops};
+
     use super::*;
     use crate::{RouteStyle, VehicleKind, route_info};
 
@@ -222,5 +229,25 @@ mod tests {
         let body = route_fix_request(ROUTE, true, 200.0, 300.0, options).unwrap();
 
         assert!(body.contains(r#""shortest":true"#));
+    }
+
+    #[test]
+    fn a_fix_keeps_the_stops_and_that_it_is_a_road_route() {
+        let original = br#"<gpx version="1.1" creator="Drawnway road route">
+<wpt lat="0" lon="0.002"><name>First</name><type>dw-stop</type></wpt>
+<wpt lat="0" lon="0.004"><name>Second</name><type>dw-stop</type></wpt>
+<trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.005"/></trkseg></trk></gpx>"#;
+
+        let fixed = route_fix(original, false, 200.0, 300.0, &way(), "Fixed").unwrap();
+
+        assert!(is_road_route(&fixed));
+        assert_eq!(route_stops(&fixed), route_stops(original));
+
+        let turned = route_fix(original, true, 200.0, 300.0, &way(), "Fixed").unwrap();
+
+        assert!(!is_road_route(&turned));
+        let mut backwards = route_stops(original);
+        backwards.reverse();
+        assert_eq!(route_stops(&turned), backwards);
     }
 }

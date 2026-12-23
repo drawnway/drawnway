@@ -10,6 +10,4 @@ build/
 *.keystore
 *.jks
 /CLAUDE.md
-/BACKLOG.md
-/BACKLOG-fork.md
 product/

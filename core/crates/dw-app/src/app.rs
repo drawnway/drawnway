@@ -415,7 +415,7 @@ impl Model {
         self.look_past_next(&mut view);
         view.confident &= !self.signal_lost;
         view.speeding = self.speeding;
-        view.camera = self.camera_ahead();
+        view.camera = self.camera_ahead().filter(|_| !view.off_route);
         view.hazard = self.hazard_ahead().filter(|_| !view.off_route);
         view.zone = self.zone_ahead().filter(|_| !view.off_route);
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
@@ -711,7 +711,11 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         }
         alerts
     });
-    model.zones = route.map_or_else(Zones::default, |route| Zones::on_route(route, points));
+    model.zones = route.map_or_else(Zones::default, |route| {
+        let mut zones = Zones::on_route(route, points);
+        zones.carry_on(&model.zones);
+        zones
+    });
     if let Some(trip) = model
         .trip
         .as_mut()
@@ -922,6 +926,13 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         .iter()
         .map(|&event| react(&engine, trip, event, settings))
         .collect();
+    // The place is reached: a turn still waiting to be said is about the way up to it.
+    if nav_events
+        .iter()
+        .any(|event| matches!(event, NavEvent::Arrived | NavEvent::StopReached))
+    {
+        model.speech.forget_maneuver();
+    }
     for (prompt, app_event) in reactions {
         output.events.extend(app_event);
         if let Some(prompt) = prompt {

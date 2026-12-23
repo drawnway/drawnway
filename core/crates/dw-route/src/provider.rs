@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-use dw_geo::{Bearing, LatLng, Meters, Polyline};
+use dw_geo::{Bearing, LatLng, Meters, Nearby, Polyline, SegmentIndex};
 use serde_json::Value;
 
 use crate::enforcement::{ZoneGate, red_light_devices, watches_red_light, zone_id};
@@ -32,6 +32,9 @@ const MAX_QUERY_POINTS: usize = 300;
 const QUERY_REACH_M: f64 = 35.0;
 /// The first try at how far the line asked with may stray from the route.
 const QUERY_TOLERANCE_M: f64 = 10.0;
+/// In how many places, evenly spaced, a route is asked which country it is in: enough to
+/// meet one only crossed, and few enough for a public server.
+const COUNTRY_SAMPLES: u32 = 8;
 /// A bump or a crossing is a point of the road itself, not a post beside it: one farther than
 /// this from the line is likely on a side street, and is neither drawn nor told of.
 pub const HAZARD_REACH_M: f64 = 15.0;
@@ -75,8 +78,8 @@ pub struct RoadPoints {
     pub bumps: Vec<LatLng>,
     /// Level crossings of a railway or a tram line.
     pub crossings: Vec<LatLng>,
-    /// The countries the route starts and ends in, as two-letter codes in capitals. What may
-    /// be said about a camera depends on the law there.
+    /// The countries the route was found in, as two-letter codes in capitals. What may be
+    /// said about a camera depends on the law there.
     pub countries: Vec<String>,
 }
 
@@ -242,8 +245,8 @@ pub(crate) fn query_points(line: &Polyline) -> (Vec<LatLng>, f64) {
 }
 
 /// The Overpass query for the speed cameras and traffic lights beside `line`, and for the
-/// countries it starts and ends in. One request for a whole route: the line is named in few
-/// positions, however many the route has.
+/// countries at its ends and at places evenly spaced between them. One request for a whole
+/// route: the line is named in few positions, however many the route has.
 #[must_use]
 pub fn road_points_query(line: &Polyline) -> String {
     let (points, tolerance) = query_points(line);
@@ -261,12 +264,15 @@ pub fn road_points_query(line: &Polyline) -> String {
          .beside out body {MAX_ROAD_POINTS};\
          rel(bn.beside:\"device\")[enforcement=traffic_signals];out body {MAX_ROAD_POINTS};"
     );
-    for end in [points.first(), points.last()].into_iter().flatten() {
+    let length = line.length().get();
+    for sample in 0..COUNTRY_SAMPLES {
+        let share = f64::from(sample) / f64::from(COUNTRY_SAMPLES - 1);
+        let at = line.point_at(Meters::new(length * share));
         let _ = write!(
             query,
             "is_in({:.5},{:.5});area._[\"ISO3166-1\"][admin_level=2];out tags;",
-            end.lat(),
-            end.lng()
+            at.lat(),
+            at.lng()
         );
     }
     query
@@ -351,6 +357,8 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
             near.insert((lat + north, lng + east));
         }
     }
+    let index = SegmentIndex::build(line);
+    let mut beside = Nearby::default();
     read_rows(tiles, |kind, position| {
         if !near.contains(&cell(position.lat(), position.lng())) {
             return false;
@@ -360,7 +368,8 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
         } else {
             QUERY_REACH_M
         };
-        line.project(position).lateral.get() <= reach
+        index.find(line, position, Meters::new(reach), &mut beside);
+        !beside.hits.is_empty()
     })
 }
 
@@ -390,7 +399,7 @@ pub fn road_points_around(tiles: &[&[u8]], position: LatLng) -> Result<RoadPoint
 /// The rows of the roadside files that `wanted` keeps.
 fn read_rows(
     tiles: &[&[u8]],
-    wanted: impl Fn(Option<&str>, LatLng) -> bool,
+    mut wanted: impl FnMut(Option<&str>, LatLng) -> bool,
 ) -> Result<RoadPoints, RouteError> {
     let mut found = RoadPoints::default();
     for tile in tiles {
@@ -425,11 +434,15 @@ fn read_rows(
 ///
 /// # Errors
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not such an
-/// answer, and the size errors of any file.
+/// answer or is only part of one, and the size errors of any file.
 pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
     check_size(bytes)?;
     let answer: Value =
         serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
+    // The service says in a remark that it gave up part way. Such an answer is not kept.
+    if answer.get("remark").is_some() {
+        return Err(RouteError::UnknownFormat);
+    }
     let elements = answer
         .get("elements")
         .and_then(Value::as_array)
@@ -763,7 +776,7 @@ mod tests {
         let positions = query.split("[highway=speed_camera]").next().unwrap();
         assert!(positions.matches(',').count() <= 2 * MAX_QUERY_POINTS);
         assert!(query.contains("[highway=traffic_signals]"));
-        assert_eq!(query.matches("is_in(").count(), 2);
+        assert_eq!(query.matches("is_in(").count(), 8);
     }
 
     /// Avenida Paulista, from the museum toward Consolação, in Sao Paulo.
@@ -827,5 +840,65 @@ mod tests {
             road_points_in_tiles(&[], &avenue()).unwrap(),
             RoadPoints::default()
         );
+    }
+
+    #[test]
+    fn an_answer_the_service_gave_up_on_part_way_is_refused() {
+        let answer = br#"{"elements":[{"type":"node","id":1,"lat":-23.56,"lon":-46.65,
+            "tags":{"highway":"speed_camera"}}],"remark":"runtime error: Query timed out"}"#;
+        assert!(matches!(
+            road_points(answer),
+            Err(RouteError::UnknownFormat)
+        ));
+    }
+
+    #[test]
+    fn a_country_only_crossed_on_the_way_is_asked_about() {
+        // From the Eiffel Tower to the Duomo of Milan by way of the Federal Palace in Bern.
+        let line = Polyline::new(vec![
+            LatLng::new(48.858_37, 2.294_48).unwrap(),
+            LatLng::new(46.946_59, 7.444_28).unwrap(),
+            LatLng::new(45.464_20, 9.191_90).unwrap(),
+        ])
+        .unwrap();
+        let query = road_points_query(&line);
+        let asked: Vec<f64> = query
+            .split("is_in(")
+            .skip(1)
+            .filter_map(|part| part.split(',').next()?.parse().ok())
+            .collect();
+        assert_eq!(asked.len(), 8);
+        assert!(
+            asked.iter().any(|lat| (46.0..47.5).contains(lat)),
+            "{asked:?}"
+        );
+        assert!((asked[0] - 48.858_37).abs() < 1e-4);
+        assert!((asked[7] - 45.464_20).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_tile_keeps_the_very_points_a_scan_of_the_whole_line_would() {
+        let line = avenue();
+        let spots: Vec<LatLng> = (0..40)
+            .flat_map(|north| (0..40).map(move |east| (north, east)))
+            .map(|(north, east)| {
+                LatLng::new(
+                    -23.5615 + f64::from(north) * 0.000_13,
+                    -46.6624 + f64::from(east) * 0.000_17,
+                )
+                .unwrap()
+            })
+            .collect();
+        let tile = spots.iter().fold(String::new(), |mut rows, spot| {
+            let _ = writeln!(rows, "b,{},{},,br", spot.lat(), spot.lng());
+            rows
+        });
+        let found = road_points_in_tiles(&[tile.as_bytes()], &line).unwrap();
+        let expected: Vec<LatLng> = spots
+            .into_iter()
+            .filter(|&spot| line.project(spot).lateral.get() <= HAZARD_REACH_M)
+            .collect();
+        assert!(expected.len() > 1);
+        assert_eq!(found.bumps, expected);
     }
 }

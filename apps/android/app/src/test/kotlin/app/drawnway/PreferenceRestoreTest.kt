@@ -8,6 +8,16 @@ import org.junit.Test
 
 class PreferenceRestoreTest {
     @Test
+    fun roadMarksAndAlertsTurnedOffStayOffWhenAnOlderBackupSaysNothingOfThem() {
+        val off = Preferences(roadMarks = false, cameraAlerts = false, redLightAlerts = false, zoneAlerts = false)
+        val restored = preferencesOf(emptyMap(), kept = off)
+        assertFalse(restored.roadMarks)
+        assertFalse(restored.cameraAlerts)
+        assertFalse(restored.redLightAlerts)
+        assertFalse(restored.zoneAlerts)
+    }
+
+    @Test
     fun aBackupFromBeforeAChoiceExistedLeavesItAsTheDriverHasIt() {
         val off = Preferences(overLockScreen = false)
         assertFalse(preferencesOf(emptyMap(), kept = off).overLockScreen)

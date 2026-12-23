@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use dw_geo::LatLng;
 use roxmltree::Node;
 
+use crate::road::STOP_TYPE;
 use crate::xml::{self, LocalName, elements, name_of, push_line};
 use crate::{DrawnFile, NamedPoint, RouteError};
 
@@ -26,6 +27,11 @@ impl DrawnFile {
     /// centimeter.
     #[must_use]
     pub fn to_gpx(&self) -> String {
+        self.to_gpx_with_stops(&[])
+    }
+
+    /// [`Self::to_gpx`] with the places at `stops` marked as stops of the route.
+    pub(crate) fn to_gpx_with_stops(&self, stops: &[LatLng]) -> String {
         let mut out = String::from(concat!(
             r#"<?xml version="1.0" encoding="UTF-8"?>"#,
             "\n",
@@ -37,6 +43,9 @@ impl DrawnFile {
             let (lat, lng) = (place.position.lat(), place.position.lng());
             let _ = write!(out, r#"<wpt lat="{lat:.7}" lon="{lng:.7}">"#);
             write_name(&mut out, place.name.as_deref());
+            if stops.contains(&place.position) {
+                let _ = write!(out, "<type>{STOP_TYPE}</type>");
+            }
             out.push_str("</wpt>\n");
         }
         for line in &self.lines {

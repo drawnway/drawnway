@@ -1019,14 +1019,22 @@ impl Core {
         route.map(|route| road_points_query(route.line()))
     }
 
-    /// Takes the answer to [`Self::road_points_query`] for the loaded route: from here on the
+    /// Takes the answer to [`Self::road_points_query`] for the route of a `load`: from here on the
     /// driver is told of its speed cameras, also on a trip under way. Answers with what the
     /// map draws.
     ///
     /// # Errors
-    /// [`CoreError::BadRouteFile`] when the answer is not one of the map service.
-    pub fn set_road_points(&self, answer: &[u8], now_ms: u64) -> Result<RoadMarks, CoreError> {
-        Ok(self.take_road_points(road_points(answer)?, now_ms))
+    /// [`CoreError::NoRoute`] with no route loaded, [`CoreError::OtherRoute`] when another was
+    /// loaded since, and [`CoreError::BadRouteFile`] when the answer is not one of the map
+    /// service.
+    pub fn set_road_points(
+        &self,
+        load: u64,
+        answer: &[u8],
+        now_ms: u64,
+    ) -> Result<RoadMarks, CoreError> {
+        self.route_of(load)?;
+        self.take_road_points(load, road_points(answer)?, now_ms)
     }
 
     /// The files of the roadside data the loaded route runs through. Empty with no route.
@@ -1045,29 +1053,26 @@ impl Core {
     }
 
     /// Takes the files [`Self::road_tiles`] named, as many of them as could be had, and keeps
-    /// what stands beside the loaded route. Answers with what the map draws, which is
-    /// nothing with no route loaded.
+    /// what stands beside the route of a `load`. Answers with what the map draws.
     ///
     /// # Errors
-    /// [`CoreError::BadRouteFile`] when a file is not one of the roadside data.
+    /// [`CoreError::NoRoute`] with no route loaded, [`CoreError::OtherRoute`] when another was
+    /// loaded since, and [`CoreError::BadRouteFile`] when a file is not one of the roadside
+    /// data.
     #[expect(
         clippy::needless_pass_by_value,
         reason = "the binding hands a list over by value"
     )]
-    pub fn set_road_tiles(&self, files: Vec<Vec<u8>>, now_ms: u64) -> Result<RoadMarks, CoreError> {
-        let Some(route) = self.lock().route.clone() else {
-            return Ok(RoadMarks {
-                cameras: Vec::new(),
-                red_lights: Vec::new(),
-                zones: Vec::new(),
-                signals: Vec::new(),
-                bumps: Vec::new(),
-                crossings: Vec::new(),
-            });
-        };
+    pub fn set_road_tiles(
+        &self,
+        load: u64,
+        files: Vec<Vec<u8>>,
+        now_ms: u64,
+    ) -> Result<RoadMarks, CoreError> {
+        let route = self.route_of(load)?;
         let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
         let points = road_points_in_tiles(&files, route.line())?;
-        Ok(self.take_road_points(points, now_ms))
+        self.take_road_points(load, points, now_ms)
     }
 
     /// Whether the driver is told of speed cameras.
@@ -1413,18 +1418,28 @@ impl From<Effect> for CoreEffect {
 }
 
 impl Core {
-    /// Keeps what stands beside the loaded route and answers with what the map draws.
-    fn take_road_points(&self, points: RoadPoints, now_ms: u64) -> RoadMarks {
+    /// Keeps what stands beside the route of a `load`, unless another was loaded while it was
+    /// read, and answers with what the map draws.
+    fn take_road_points(
+        &self,
+        load: u64,
+        points: RoadPoints,
+        now_ms: u64,
+    ) -> Result<RoadMarks, CoreError> {
         let points = Arc::new(points);
         let marks = RoadMarks::of(&points);
         let mut state = self.lock();
+        if state.load != load {
+            return Err(CoreError::OtherRoute);
+        }
         state.beside = Some(Arc::clone(&points));
         step(
             &mut state.model,
             Input::SetRoadPoints(points),
             Timestamp::new(now_ms),
         );
-        marks
+        drop(state);
+        Ok(marks)
     }
 
     /// Begins a trip along the loaded route, with what was read beside it.
@@ -1905,6 +1920,25 @@ mod tests {
         assert!(!resumed.paused);
         // No position yet, so there is no place to say an instruction from.
         assert_eq!(core.repeat_prompt(2_000).effects, vec![]);
+    }
+
+    #[test]
+    fn what_was_read_beside_the_route_before_is_not_taken_for_the_one_loaded_now() {
+        let core = Core::new("en").unwrap();
+        let before = core.load_route(&gpx(), false).unwrap().load;
+        let now = core.load_route(&gpx(), true).unwrap().load;
+        let answer = br#"{"elements":[]}"#;
+
+        assert!(matches!(
+            core.set_road_points(before, answer, 0),
+            Err(CoreError::OtherRoute)
+        ));
+        assert!(matches!(
+            core.set_road_tiles(before, Vec::new(), 0),
+            Err(CoreError::OtherRoute)
+        ));
+        assert!(core.set_road_points(now, answer, 0).is_ok());
+        assert!(core.set_road_tiles(now, Vec::new(), 0).is_ok());
     }
 
     #[test]

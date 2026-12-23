@@ -15,7 +15,7 @@ use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
-use crate::speech::{SpeechQueue, Topic, Utterance};
+use crate::speech::{SpeechQueue, Topic, Turn, Utterance};
 use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
 use crate::view::{DriveView, RoadLimit, Sign, TripSummary};
@@ -713,6 +713,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::EffectResult { id, result } => {
             let known = match result {
                 EffectResult::SpeechDone | EffectResult::SpeechFailed | EffectResult::Cancelled => {
+                    remake_waiting_turn(model);
                     model.speech.finished(
                         id,
                         now.mono_ms,
@@ -852,10 +853,11 @@ fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits
         .filter(|trip| trip.kind() != RouteKind::Direct);
     let speech = &mut model.speech;
     model.road_limits = on_route.map(|trip| {
-        let holds = engine.retell(trip, route);
-        // A sentence that waits its turn is about the maneuver as it was. It is made again
-        // with the next position.
-        if !holds && speech.forget_maneuver() {
+        // The sentence that waits is about a place in the list, and is made again when its turn
+        // comes. With another junction before it, its maneuver has another place.
+        let kept = speech.renumber(|index| trip.retold(index, &route));
+        engine.retell(trip, route);
+        if !kept {
             trip.announce_again();
         }
         trip.learn_limits(Arc::clone(&limits));
@@ -955,10 +957,7 @@ fn change_units(model: &mut Model, units: Units, now: Timestamp, output: &mut Ou
     }
     model.settings.units = units;
     model.engine.set_place_marks(place_marks(units));
-    // What is being said or waiting names distances in the units before.
-    model
-        .speech
-        .forget_distances(now.mono_ms, &mut model.effect_ids, &mut output.effects);
+    change_spoken_units(model, now, output);
 }
 
 fn change_route(
@@ -1095,14 +1094,18 @@ fn tell(
 ) {
     for (event, (prompt, app_event)) in events.iter().zip(reactions) {
         output.events.extend(app_event);
-        // Only the maneuver ahead is ever announced, so what waits is about the one just made.
-        if matches!(
-            event,
-            NavEvent::ManeuverPassed { .. }
-                | NavEvent::WayBackTurnPassed { .. }
-                | NavEvent::WayBackIgnored
-        ) {
-            model.speech.forget_maneuver();
+        // The maneuver is made. What waits may be about a later one, which the driver asked for.
+        match *event {
+            NavEvent::ManeuverPassed { index } => {
+                model.speech.forget_maneuvers_to(Turn::Route(index));
+            }
+            NavEvent::WayBackTurnPassed { index } => {
+                model.speech.forget_maneuvers_to(Turn::WayBack(index));
+            }
+            NavEvent::WayBackIgnored => {
+                model.speech.forget_maneuver();
+            }
+            _ => {}
         }
         if !tell_line(model, event, now) {
             continue;
@@ -1116,7 +1119,15 @@ fn tell(
             trip.announce_again();
         }
         if let Some(prompt) = prompt {
-            say(model, &prompt, now, output);
+            let topic = match *event {
+                NavEvent::Announce { maneuver, .. } => Topic::Maneuver(Turn::Route(maneuver)),
+                NavEvent::AnnounceWayBack { maneuver, .. } => {
+                    Topic::Maneuver(Turn::WayBack(maneuver))
+                }
+                NavEvent::Arrived | NavEvent::StopReached => Topic::Reached,
+                _ => Topic::Other,
+            };
+            say_about(model, &prompt, topic, now, output);
         }
     }
 }
@@ -1422,36 +1433,35 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
     model.speeding = speeding;
 }
 
-/// The turn of the way back `ahead` turns past the next one, or the next one when there is
-/// none so far ahead, with the distance to it now.
-fn way_back_prompt(
-    engine: &NavEngine,
-    trip: &Trip,
-    ahead: usize,
-    settings: Settings,
-) -> Option<Prompt> {
+/// What to say of the turn at `index` of the way back from where the vehicle is. Absent once it
+/// is made, and with no way back held.
+fn way_back_turn_from_here(model: &Model, trip: &Trip, index: usize) -> Option<Prompt> {
     let WayBackNext::Turn {
-        index,
+        index: next,
         maneuver,
         distance,
     } = trip.way_back_next()?
     else {
         return None;
     };
+    let settings = model.settings;
     let turns = trip.way_back_turns();
-    let later = index.checked_add(ahead).filter(|_| ahead > 0);
-    let asked = later.and_then(|at| Some((at, turns.get(at)?)));
-    let (at, turn, left) = asked.map_or((index, maneuver, distance), |(at, turn)| {
-        let between = turn.at.get() - maneuver.at.get();
-        (at, turn, Meters::new(distance.get() + between))
-    });
-    let cue = if at == index && left.get() <= REPEAT_NOW_M {
+    let turn = turns.get(index).filter(|_| next <= index)?;
+    let left = Meters::new(distance.get() + turn.at.get() - maneuver.at.get());
+    let cue = if index == next && left.get() <= REPEAT_NOW_M {
         Cue::Now
     } else {
         Cue::Prepare(left)
     };
-    maneuver_prompt(turn, cue, settings.verbosity, settings.units)
-        .map(|prompt| with_what_follows(prompt, engine, trip, turns, at, true))
+    let prompt = maneuver_prompt(turn, cue, settings.verbosity, settings.units)?;
+    Some(with_what_follows(
+        prompt,
+        &model.engine,
+        trip,
+        turns,
+        index,
+        true,
+    ))
 }
 
 /// Says the next maneuver again, the one of the way back when there is one. Nothing is said
@@ -1463,57 +1473,137 @@ fn way_back_prompt(
 /// its own distance from here. With none that far ahead, as when the next one is the arrival,
 /// the next one is said: a driver who asks is answered, and silence would pass for a fault.
 fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Output) {
+    let turn = model.trip.as_ref().and_then(|trip| {
+        if trip.has_way_back() {
+            let Some(WayBackNext::Turn { index: next, .. }) = trip.way_back_next() else {
+                return None;
+            };
+            let asked = next.checked_add(ahead)?;
+            let is_there = asked < trip.way_back_turns().len();
+            return Some(Turn::WayBack(if is_there { asked } else { next }));
+        }
+        let next = trip.cursor()?.next_maneuver;
+        let maneuvers = trip.route().maneuvers();
+        // A stop is only said once reached: asked before it, what follows it is said.
+        let next_is_stop = maneuvers
+            .get(next)
+            .is_some_and(|maneuver| maneuver.kind == ManeuverKind::Stop);
+        let ahead = if next_is_stop { ahead.max(1) } else { ahead };
+        let asked = next.checked_add(ahead)?;
+        Some(Turn::Route(if asked < maneuvers.len() {
+            asked
+        } else {
+            next
+        }))
+    });
+    if let Some(turn) = turn {
+        say_turn(model, turn, now, output);
+    }
+}
+
+/// Says `turn` as it is from here. False when there is nothing true to say.
+fn say_turn(model: &mut Model, turn: Turn, now: Timestamp, output: &mut Output) -> bool {
+    let Some(prompt) = turn_from_here(model, turn) else {
+        return false;
+    };
+    say_about(model, &prompt, Topic::Maneuver(turn), now, output);
+    true
+}
+
+/// What to say of `turn` from where the vehicle is. Absent when nothing true can be said.
+fn turn_from_here(model: &Model, turn: Turn) -> Option<Prompt> {
+    let trip = model
+        .trip
+        .as_ref()
+        .filter(|_| !model.paused && !model.signal_lost)?;
+    match turn {
+        Turn::Route(index) => maneuver_from_here(model, trip, index),
+        Turn::WayBack(index) => way_back_turn_from_here(model, trip, index),
+    }
+}
+
+/// What to say of the maneuver at `index` from where the vehicle is. Absent once it is made, and
+/// while the place on the route is not known.
+fn maneuver_from_here(model: &Model, trip: &Trip, index: usize) -> Option<Prompt> {
     let settings = model.settings;
-    let known = !model.paused && !model.signal_lost;
-    let Some(trip) = model.trip.as_ref().filter(|_| known) else {
+    let cursor = trip
+        .cursor()
+        .filter(|_| trip.off_route_by().is_none())
+        .filter(|cursor| cursor.confidence == Confidence::High && cursor.next_maneuver <= index)?;
+    let maneuvers = trip.route().maneuvers();
+    let maneuver = maneuvers.get(index)?;
+    let is_next = index == cursor.next_maneuver;
+    let left = if is_next {
+        trip.distance_to_next_maneuver()?
+    } else {
+        Meters::new((maneuver.at.get() - cursor.along.get()).max(0.0))
+    };
+    // What follows is never "now": the next maneuver is still to be made before it. Nor is the
+    // arrival, which is only said as done once the trip ends: asked for a few steps short of the
+    // place, it is said with the distance left.
+    let now = is_next && maneuver.kind != ManeuverKind::Arrive;
+    let cue = if now && left.get() <= REPEAT_NOW_M {
+        Cue::Now
+    } else {
+        Cue::Prepare(left)
+    };
+    let prompt = maneuver_prompt(maneuver, cue, settings.verbosity, settings.units)?;
+    Some(with_what_follows(
+        prompt,
+        &model.engine,
+        trip,
+        maneuvers,
+        index,
+        true,
+    ))
+}
+
+/// Makes the sentence about a turn that waits again, before it may be said: the vehicle has moved
+/// since, and the units or the junctions may have changed. One with nothing true to say of it is
+/// dropped, and told with a later position if it is still ahead.
+fn remake_waiting_turn(model: &mut Model) {
+    let Some(turn) = model.speech.waiting_maneuver() else {
         return;
     };
-    if trip.has_way_back() {
-        if let Some(prompt) = way_back_prompt(&model.engine, trip, ahead, settings) {
-            say(model, &prompt, now, output);
-        }
+    let remade = turn_from_here(model, turn)
+        .and_then(|prompt| utterance(model, &prompt, Topic::Maneuver(turn)));
+    if let Some(remade) = remade {
+        model.speech.reword_waiting(remade);
+    } else {
+        model.speech.forget_maneuver();
+        announce_again(model, turn);
+    }
+}
+
+/// Lets the engine announce `turn` again, if it is the one it tells of now.
+fn announce_again(model: &mut Model, turn: Turn) {
+    let Some(trip) = model.trip.as_mut() else {
         return;
+    };
+    let is_next = match turn {
+        Turn::Route(at) => trip.cursor().is_some_and(|next| next.next_maneuver == at),
+        Turn::WayBack(at) => matches!(
+            trip.way_back_next(),
+            Some(WayBackNext::Turn { index, .. }) if index == at
+        ),
+    };
+    if is_next {
+        trip.announce_again();
     }
-    let prompt = trip
-        .cursor()
-        .filter(|cursor| trip.off_route_by().is_none() && cursor.confidence == Confidence::High)
-        .and_then(|cursor| {
-            let maneuvers = trip.route().maneuvers();
-            // A stop is only said once reached: asked before it, what follows it is said.
-            let next_is_stop = maneuvers
-                .get(cursor.next_maneuver)
-                .is_some_and(|maneuver| maneuver.kind == ManeuverKind::Stop);
-            let ahead = if next_is_stop { ahead.max(1) } else { ahead };
-            let asked = cursor
-                .next_maneuver
-                .checked_add(ahead)
-                .and_then(|index| maneuvers.get(index));
-            let (maneuver, ahead) = match asked {
-                Some(maneuver) => (maneuver, ahead),
-                None => (maneuvers.get(cursor.next_maneuver)?, 0),
-            };
-            let index = cursor.next_maneuver.checked_add(ahead)?;
-            let left = if ahead == 0 {
-                trip.distance_to_next_maneuver()?
-            } else {
-                Meters::new((maneuver.at.get() - cursor.along.get()).max(0.0))
-            };
-            // What follows is never "now": the next maneuver is still to be made before it.
-            // Nor is the arrival, which is only said as done once the trip ends: asked for a
-            // few steps short of the place, it is said with the distance left.
-            let now = ahead == 0 && maneuver.kind != ManeuverKind::Arrive;
-            let cue = if now && left.get() <= REPEAT_NOW_M {
-                Cue::Now
-            } else {
-                Cue::Prepare(left)
-            };
-            maneuver_prompt(maneuver, cue, settings.verbosity, settings.units).map(|prompt| {
-                with_what_follows(prompt, &model.engine, trip, maneuvers, index, true)
-            })
-        });
-    if let Some(prompt) = prompt {
-        say(model, &prompt, now, output);
+}
+
+/// What is being said or waiting may name the units before. A turn is told again in the new ones.
+fn change_spoken_units(model: &mut Model, now: Timestamp, output: &mut Output) {
+    remake_waiting_turn(model);
+    let cut = model.speech.forget_units(now.mono_ms, &mut output.effects);
+    if let Some(turn) = cut.filter(|&turn| !model.speech.tells_of(turn))
+        && !say_turn(model, turn, now, output)
+    {
+        announce_again(model, turn);
     }
+    model
+        .speech
+        .go_on(now.mono_ms, &mut model.effect_ids, &mut output.effects);
 }
 
 /// Queues a prompt in the language chosen. One that cannot be built is skipped and counted:
@@ -1521,34 +1611,52 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
 ///
 /// True when the sentence is said now. One left waiting may never be heard.
 fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) -> bool {
-    // A prompt that cannot be built is skipped and counted: silence is better than a wrong
-    // sentence, and the count says a prompt file is broken.
-    let locale = model.settings.spoken_locale();
-    let Ok(text) = model.catalog.render(prompt, locale) else {
-        model.unrendered_prompts += 1;
+    say_about(model, prompt, Topic::Other, now, output)
+}
+
+/// [`say`] for a prompt about a maneuver or a place reached.
+fn say_about(
+    model: &mut Model,
+    prompt: &Prompt,
+    topic: Topic,
+    now: Timestamp,
+    output: &mut Output,
+) -> bool {
+    // The platform may have lost the sentence being said. What waits is then said first.
+    if !model.speech.is_busy(now.mono_ms) {
+        remake_waiting_turn(model);
+    }
+    let Some(utterance) = utterance(model, prompt, topic) else {
         return false;
     };
-    let clips = model
-        .catalog
-        .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
-        .unwrap_or_default();
-    let topic = match prompt {
-        Prompt::Maneuver { .. } => Topic::Maneuver,
-        Prompt::Status(Status::Arrived | Status::StopReached) => Topic::Reached,
-        _ => Topic::Other,
-    };
     model.speech.say(
-        Utterance {
-            text,
-            locale,
-            clips,
-            topic,
-        },
+        utterance,
         prompt.priority(),
         now.mono_ms,
         &mut model.effect_ids,
         &mut output.effects,
     )
+}
+
+/// The words of a prompt in the language chosen. One that cannot be built is skipped and counted:
+/// silence is better than a wrong sentence, and the count says a prompt file is broken.
+fn utterance(model: &mut Model, prompt: &Prompt, topic: Topic) -> Option<Utterance> {
+    let locale = model.settings.spoken_locale();
+    let Ok(text) = model.catalog.render(prompt, locale) else {
+        model.unrendered_prompts += 1;
+        return None;
+    };
+    let clips = model
+        .catalog
+        .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
+        .unwrap_or_default();
+    Some(Utterance {
+        text,
+        locale,
+        clips,
+        topic,
+        names_units: prompt.names_units(),
+    })
 }
 
 /// The prompt of the maneuver at `index` of `maneuvers` with the one that comes right after it, if any.

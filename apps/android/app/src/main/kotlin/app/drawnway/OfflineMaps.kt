@@ -98,6 +98,25 @@ internal class Batch(
         get() = marks[index]
 }
 
+/** The one place there is for a download, and which try holds it. */
+internal class DownloadPlace {
+    /** One try at a download. A later one for the same route is another claim. */
+    class Claim
+
+    private var holder: Claim? = null
+
+    val taken: Boolean
+        get() = holder != null
+
+    fun take(): Claim = Claim().also { holder = it }
+
+    fun leave() {
+        holder = null
+    }
+
+    fun isHeldBy(claim: Claim): Boolean = holder === claim
+}
+
 /**
  * Keeps parts of the map on the device, so a route still has its streets with no network. The
  * map library does the download and the storage. This class starts one download at a time and
@@ -145,8 +164,8 @@ internal class OfflineMaps(
     /** What is being downloaded. Answers of the map library about any other are dropped. */
     private var current: Batch? = null
 
-    /** Set as soon as a download is asked for, before the map library has made its region. */
-    private var asked = false
+    /** Taken as soon as a download is asked for, before the map library has made its region. */
+    private val place = DownloadPlace()
 
     /** How many resources the download under way has brought, for the watch on a stuck one. */
     private var brought = 0L
@@ -174,7 +193,7 @@ internal class OfflineMaps(
                 StoreWatch(
                     source = { sources },
                     making = { downloading?.region?.id },
-                    claimed = { asked },
+                    claimed = { place.taken },
                     // The app was closed under a download and could not note when. The pause between
                     // downloads counts from now, so a restart is not a way around it.
                     cutShort = { store.edit { putLong(LAST_ENDED, clock()) } },
@@ -191,7 +210,7 @@ internal class OfflineMaps(
             return false
         }
         val last = store.getLong(LAST_ENDED, NEVER).takeIf { it != NEVER }
-        return mayDownload(asked || downloading != null, clock(), last)
+        return mayDownload(place.taken || downloading != null, clock(), last)
     }
 
     /** Downloads the part of the map on screen. */
@@ -207,7 +226,7 @@ internal class OfflineMaps(
             }
 
             else -> {
-                asked = true
+                place.take()
                 run(Batch(listOf(KeptMark(name.take(MAX_MAP_NAME), area, sources, done = false)), ofRoute = false))
             }
         }
@@ -215,24 +234,23 @@ internal class OfflineMaps(
 
     /**
      * Takes the one place there is for a download, for the map of a route still to be cut.
-     * False, with the reason on screen, when another runs or the last one just ended.
+     * Null, with the reason on screen, when another runs or the last one just ended.
      */
-    fun claim(routeId: String): Boolean {
+    fun claim(routeId: String): DownloadPlace.Claim? {
         if (!free()) {
             state.refuse()
-            return false
+            return null
         }
-        asked = true
         state.update { it.copy(mapDownload = 0f, mapRoute = routeId, problem = null, note = null) }
-        return true
+        return place.take()
     }
 
-    /** Whether the download taken for a route is still wanted. */
-    fun claimedFor(routeId: String): Boolean = !closed && asked && state.value.mapRoute == routeId
+    /** Whether the download taken with [claim] is still wanted, and no later one took its place. */
+    fun holds(claim: DownloadPlace.Claim): Boolean = !closed && place.isHeldBy(claim)
 
     /** Ends a claim with nothing to download: the note says why. */
     fun settle(note: Note) {
-        asked = false
+        place.leave()
         // A refusal shown for a tap made while the route was being cut is over with this answer.
         state.update { it.copy(mapDownload = null, mapRoute = null, note = note, problem = it.problem?.takeUnless(Problem::isOfMaps)) }
     }
@@ -430,7 +448,7 @@ internal class OfflineMaps(
         budget.close()
         current = null
         downloading = null
-        asked = false
+        place.leave()
     }
 
     /**
@@ -453,7 +471,7 @@ internal class OfflineMaps(
     fun close() {
         closed = true
         val running = downloading
-        if (running == null && !asked) return
+        if (running == null && !place.taken) return
         running?.let { stop(it.region) }
         ended()
         running?.let { kept.remove(it.region) {} }

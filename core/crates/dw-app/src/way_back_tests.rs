@@ -5,7 +5,7 @@ use std::sync::Arc;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Route, SegmentTable, infer_maneuvers};
-use dw_voice::Locale;
+use dw_voice::{Locale, Units};
 
 use crate::{
     Effect, EffectId, EffectResult, Event, Input, Model, Settings, Sign, WayBackMode, step,
@@ -198,6 +198,31 @@ fn a_missed_turn_gives_a_way_back_with_its_turns_and_leaves_the_line_as_it_is() 
     let trip = drive.model.trip().unwrap();
     assert!(Arc::ptr_eq(trip.route(), &route));
     assert_eq!(trip.route().line().points(), before);
+}
+
+#[test]
+fn a_turn_of_the_way_back_cut_by_new_units_is_said_again_in_them() {
+    let mut drive = Drive::new(
+        &corner(),
+        RouteKind::Drawn,
+        WayBackMode::Automatic,
+        Some(around_the_block),
+    );
+    drive.go((1_140.0, 0.0), 10.0);
+    drive.go((1_145.0, 0.0), 1.0);
+    drive.speech_s = 5;
+    drive.send(Input::RepeatPrompt);
+    let before = drive.spoken.len();
+
+    drive.send(Input::SetUnits(Units::Imperial));
+    drive.go((1_150.0, 0.0), 1.0);
+
+    let said = &drive.spoken[before..];
+    assert!(
+        matches!(said, [text] if text.contains("turn left") && !text.contains("meter")),
+        "{:?}",
+        drive.spoken
+    );
 }
 
 #[test]

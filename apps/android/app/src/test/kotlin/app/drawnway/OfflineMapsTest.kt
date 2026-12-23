@@ -26,6 +26,21 @@ class OfflineMapsTest {
     }
 
     @Test
+    fun aTryGivenUpDoesNotHoldThePlaceOfALaterOne() {
+        val place = DownloadPlace()
+        val first = place.take()
+        assertTrue(place.isHeldBy(first))
+
+        place.leave()
+        assertFalse(place.taken)
+        assertFalse(place.isHeldBy(first))
+
+        val second = place.take()
+        assertFalse(place.isHeldBy(first))
+        assertTrue(place.isHeldBy(second))
+    }
+
+    @Test
     fun whatIsWrittenOnAKeptPartIsReadBackAsItWas() {
         val mark = KeptMark("Coast, the long way 1/3", MapArea(-17.8249, 177.25, -17.75, 179.99999999999997), "a1b2", done = false)
         assertEquals(mark, decodeKept(encodeKept(mark)))

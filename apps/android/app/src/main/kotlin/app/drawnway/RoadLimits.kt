@@ -38,7 +38,7 @@ internal class RoadLimitsCore(
 internal class RoadLimitsKeeper(
     private val state: StateFlow<UiState>,
     private val scope: CoroutineScope,
-    private val io: CoroutineDispatcher,
+    io: CoroutineDispatcher,
     private val online: () -> Boolean,
     /** Sends a request to the map service. Null when it gave nothing. */
     private val ask: suspend (String) -> ByteArray?,
@@ -47,6 +47,12 @@ internal class RoadLimitsKeeper(
     /** Told the turns of a route once its junctions are known: forks are not seen on the line alone. */
     private val counted: (load: ULong, turns: Int) -> Unit = { _, _ -> },
 ) {
+    /**
+     * One file access at a time. A load that was replaced can still be writing when the next one
+     * clears the folder, and what it writes must not be taken from under it.
+     */
+    private val files = io.limitedParallelism(1)
+
     private var loading: Job? = null
 
     /** The route whose limits the core holds. */
@@ -79,7 +85,7 @@ internal class RoadLimitsKeeper(
         load: ULong,
         file: File?,
     ): Boolean {
-        val kept = file?.let { withContext(io) { read(it) } }
+        val kept = file?.let { withContext(files) { read(it) } }
         return kept != null && core.restore(load, kept)
     }
 
@@ -89,7 +95,7 @@ internal class RoadLimitsKeeper(
     ): Boolean {
         val answer = if (online()) core.request(load)?.let { ask(it) } else null
         val kept = answer?.let { core.take(load, it) }
-        if (kept != null && file != null) withContext(io) { write(file, kept) }
+        if (kept != null && file != null) withContext(files) { write(file, kept) }
         return kept != null
     }
 
@@ -119,7 +125,7 @@ internal class RoadLimitsKeeper(
         val saved = state.value.saved
         if (saved.isEmpty()) return
         val keep = (saved.map { it.id } + listOfNotNull(open)).flatMap { listOf(it + SUFFIX, it + BACK + SUFFIX) }.toSet()
-        withContext(io) { folder.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
+        withContext(files) { folder.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
     }
 }
 

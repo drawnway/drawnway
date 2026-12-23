@@ -94,10 +94,16 @@ impl Rejoining {
         self.unsaid_since_ms.take().is_some()
     }
 
-    /// No way back came. It is an error only while the driver still needs one.
+    /// Whether a request made for this route has had no answer yet.
+    pub(crate) const fn is_waiting(&self) -> bool {
+        self.waiting
+    }
+
+    /// No way back came. It is an error only while the driver still needs one, and once for
+    /// each request: none counts for a route that is no longer under the trip.
     pub(crate) fn failed(&mut self, needed: bool) {
-        self.waiting = false;
-        if needed {
+        let waited = std::mem::take(&mut self.waiting);
+        if needed && waited {
             self.errors = self.errors.saturating_add(1);
         }
     }
@@ -108,8 +114,11 @@ impl Rejoining {
 
     /// Another route is under the trip. One that answers a request goes on with the count of
     /// ways ignored; one the driver chose starts anew.
-    pub(crate) fn route_changed(&mut self, driven_m: f64) -> bool {
-        let answers = self.waiting;
+    pub(crate) fn route_changed(&mut self, now_ms: u64, driven_m: f64) -> bool {
+        let answers = self.waiting
+            && self
+                .asked_ms
+                .is_some_and(|asked| now_ms.saturating_sub(asked) <= ANSWER_LIMIT_MS);
         if answers {
             self.answered();
             self.rerouted_at_m = Some(driven_m);
@@ -209,7 +218,7 @@ mod tests {
             let driven = f64::from(turn) * 100.0;
             rejoining.left(0, driven, false);
             rejoining.asked(0);
-            assert!(rejoining.route_changed(driven));
+            assert!(rejoining.route_changed(0, driven));
         }
         rejoining.left(100_000, 300.0, false);
         rejoining.judge(100_000, true, WayBackMode::Automatic);
@@ -220,5 +229,14 @@ mod tests {
         rejoining.left(200_000, 5_000.0, false);
         rejoining.judge(200_000, true, WayBackMode::Automatic);
         assert!(rejoining.is_due());
+    }
+
+    #[test]
+    fn a_route_picked_long_after_a_request_does_not_answer_it() {
+        let mut rejoining = Rejoining::default();
+        rejoining.asked(1_000);
+        assert!(!rejoining.route_changed(1_001 + ANSWER_LIMIT_MS, 0.0));
+        rejoining.asked(1_000);
+        assert!(rejoining.route_changed(1_000 + ANSWER_LIMIT_MS, 0.0));
     }
 }

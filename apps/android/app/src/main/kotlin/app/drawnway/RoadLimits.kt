@@ -17,6 +17,14 @@ import java.io.IOException
 private const val TAG = "RoadLimits"
 private const val SUFFIX = ".limits"
 private const val BACK = "-back"
+private const val FIXED = "-fixed"
+
+/** Each line of a route has its own file: its two directions, and the corrected version of each. */
+private fun limitsName(
+    id: String,
+    reversed: Boolean,
+    corrected: Boolean,
+): String = id + (if (reversed) BACK else "") + (if (corrected) FIXED else "") + SUFFIX
 
 /**
  * The core, as far as this needs it, for the route of a [LoadedRoute.load]. What reads answers runs off
@@ -85,8 +93,8 @@ internal class RoadLimitsKeeper(
         val route = wanted() ?: return
         loading =
             scope.launch {
-                // A route driven backwards has its limits the other way round, and its own file.
-                val file = route.id?.let { File(folder, (if (route.reversed) it + BACK else it) + SUFFIX) }
+                // A route driven backwards has its limits the other way round, a corrected one is another line.
+                val file = route.id?.let { File(folder, limitsName(it, route.reversed, route.corrected)) }
                 if (fromFile(route.load, file) || fromService(route.load, file)) held = route
                 core.turns(route.load)?.let { counted(route.load, it) }
                 forget(route.id)
@@ -155,7 +163,11 @@ internal class RoadLimitsKeeper(
     private suspend fun forget(open: String?) {
         val saved = state.value.saved
         if (saved.isEmpty()) return
-        val keep = (saved.map { it.id } + listOfNotNull(open)).flatMap { listOf(it + SUFFIX, it + BACK + SUFFIX) }.toSet()
+        val ways = listOf(false, true)
+        val keep =
+            (saved.map { it.id } + listOfNotNull(open))
+                .flatMap { id -> ways.flatMap { reversed -> ways.map { limitsName(id, reversed, it) } } }
+                .toSet()
         withContext(files) { folder.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
     }
 }

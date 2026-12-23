@@ -64,8 +64,8 @@ internal class RouteShelf(
         if (open.turns != turns) {
             state.update { s -> s.route?.takeIf { it.load == load }?.let { s.copy(route = it.copy(turns = turns)) } ?: s }
         }
-        // Driven backwards a route can have another number of turns. The list shows it as it was saved.
-        val id = open.id?.takeUnless { open.reversed } ?: return
+        // Driven backwards or corrected a route can have another number of turns. The list shows it as it was saved.
+        val id = open.id?.takeUnless { open.reversed || open.corrected } ?: return
         if (state.value.saved.any { it.id == id && it.turns != turns }) change { count(id, turns) }
     }
 
@@ -93,16 +93,22 @@ internal class RouteShelf(
         id: String,
         reversed: Boolean,
         bytes: ByteArray,
+        listMark: Int,
     ): Boolean =
         withContext(files) {
             try {
-                library.keepFixed(id, reversed, bytes)
+                library.keepFixed(id, reversed, bytes, listMark)
                 true
             } catch (e: IOException) {
                 Log.w(TAG, "The corrected route was not kept (${e.javaClass.simpleName})")
                 false
             }
         }
+
+    suspend fun fixedMark(
+        id: String,
+        reversed: Boolean,
+    ): Int? = withContext(files) { library.fixedMark(id, reversed) }
 
     suspend fun answers(
         id: String,

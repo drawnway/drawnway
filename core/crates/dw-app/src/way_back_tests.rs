@@ -342,6 +342,36 @@ fn new_routes_left_one_after_the_other_stop_being_asked_for() {
 }
 
 #[test]
+fn a_way_back_asked_for_a_route_that_was_changed_is_not_taken() {
+    let mut drive = Drive::new(&corner(), RouteKind::Drawn, WayBackMode::Automatic, None);
+    drive.go((500.0, 0.0), 10.0);
+    drive.go((500.0, -100.0), 10.0);
+    assert_eq!(drive.asked.len(), 1);
+    // Picked long after, so it is no answer to the request.
+    drive.clock_s += 120;
+    drive.send(Input::ChangeRoute {
+        route: corner(),
+        kind: RouteKind::Drawn,
+    });
+    // Off the new route too, with nothing asked for it yet.
+    for step in 0..10_u32 {
+        drive.clock_s += 1;
+        drive.send(Input::Location(Fix {
+            position: at(500.0 + f64::from(step) * 10.0, -100.0),
+            accuracy: Meters::new(5.0),
+            speed: Some(Kph::from_meters_per_second(10.0)),
+            bearing: None,
+            time_ms: drive.clock_s * 1_000,
+        }));
+    }
+    assert!(drive.model.drive_view().unwrap().off_route);
+
+    drive.send(around_the_block((590.0, -100.0)));
+
+    assert!(!drive.model.trip().unwrap().has_way_back());
+}
+
+#[test]
 fn a_drawn_line_is_never_calculated_again() {
     let drive = Drive::new(&corner(), RouteKind::Drawn, WayBackMode::Automatic, None);
     assert!(!drive.model.reroutes());

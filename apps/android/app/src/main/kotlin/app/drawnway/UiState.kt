@@ -244,6 +244,8 @@ data class UiState(
     val blocked: Entered? = null,
     /** All the driver refuses to drive, also what is switched off. Kept on the device only. */
     val refused: List<RefusedEntry> = emptyList(),
+    /** The kept list could not be read, so nothing of it is avoided. */
+    val refusedLost: Boolean = false,
     /** The roads every calculated route stays off: the spots of [refused] that are on. */
     val keptAvoided: List<KeptSpot> = emptyList(),
     /** The streets always avoided, from end to end: those of [refused] that are on. */

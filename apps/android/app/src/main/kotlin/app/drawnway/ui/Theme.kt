@@ -64,6 +64,9 @@ private val LightColors =
         onSurfaceVariant = Color(0xFF435468),
         error = Color(0xFFB91C1C),
         onError = Color(0xFFFFFFFF),
+        inverseSurface = Navy,
+        inverseOnSurface = Color(0xFFE8EEF5),
+        inversePrimary = BrandGreen,
         outline = Color(0xFF667A90),
         outlineVariant = Color(0xFFD5DEE8),
     )
@@ -91,6 +94,9 @@ private val DarkColors =
         onSurfaceVariant = Color(0xFFA3B4C6),
         error = Color(0xFFF87171),
         onError = Color(0xFF7F1D1D),
+        inverseSurface = Color(0xFFE8EEF5),
+        inverseOnSurface = Navy,
+        inversePrimary = Color(0xFF15803D),
         outline = Color(0xFF5E7388),
         outlineVariant = Color(0xFF243B52),
     )
@@ -126,6 +132,7 @@ private val LightClearColors =
         primary = Color(0xFF005A9C),
         primaryContainer = Color(0xFFD6E9F8),
         onPrimaryContainer = Color(0xFF00344F),
+        inversePrimary = ClearBlueNight,
         error = Color(0xFFA84300),
     )
 
@@ -135,6 +142,7 @@ private val DarkClearColors =
         onPrimary = Color(0xFF00263A),
         primaryContainer = Color(0xFF004A75),
         onPrimaryContainer = Color(0xFFD6E9F8),
+        inversePrimary = Color(0xFF005A9C),
         error = ClearOrange,
         onError = Color(0xFF3A2500),
     )

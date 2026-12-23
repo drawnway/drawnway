@@ -163,14 +163,18 @@ pub fn rejoin_along(
 
 impl Trip {
     /// What to ask for a way back. None on the route, and on a trip with no line to go back to.
+    ///
+    /// The point to join at is remembered: a line can pass a place twice, and the path that
+    /// answers is for the pass that was asked for.
     #[must_use]
-    pub fn way_back_ask(&self) -> Option<WayBackAsk> {
+    pub fn way_back_ask(&mut self) -> Option<WayBackAsk> {
         if self.kind == RouteKind::Direct || self.arrived {
             return None;
         }
         let (from, heading) = self.away_at()?;
-        let line = self.route.line();
         let along = self.rejoin_from(from);
+        self.asked_join = Some(along.get());
+        let line = self.route.line();
         Some(WayBackAsk {
             from,
             heading,
@@ -198,7 +202,11 @@ impl Trip {
     /// Where along the line a path that ends at `end` joins it.
     fn joins_at(&self, end: LatLng) -> Option<f64> {
         let line = self.route.line();
-        let about = self.rejoin_from(end).get();
+        // Guessed from the end only for a path that does not end where one was asked for.
+        let about = self
+            .asked_join
+            .filter(|&at| line.point_at(Meters::new(at)).distance_to(end).get() <= JOIN_WITHIN_M)
+            .unwrap_or_else(|| self.rejoin_from(end).get());
         let from = (about - STEP_M).max(0.0);
         let near = line
             .slice(Meters::new(from), Meters::new(about + STEP_M))
@@ -594,6 +602,36 @@ mod tests {
             panic!("the turn around is ahead");
         };
         assert!(distance.get() > 200.0, "{distance:?}");
+    }
+
+    #[test]
+    fn a_path_joins_the_pass_that_was_asked_for() {
+        // Out 2 km, 100 m aside, and back.
+        let line = line(&[(0.0, 0.0), (2_000.0, 0.0), (2_000.0, 100.0), (0.0, 100.0)]);
+        let route = Route::new(line, Vec::new(), SegmentTable::default()).unwrap();
+        let mut trip = Trip::new(Arc::new(route), RouteKind::Drawn);
+        let mut clock_s = 0;
+        let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
+        drive(&mut trip, &on, &mut clock_s);
+        let off: Vec<(f64, f64)> = (1..=8)
+            .map(|i| (300.0 + f64::from(i) * 10.0, f64::from(i) * -10.0))
+            .collect();
+        drive(&mut trip, &off, &mut clock_s);
+        assert!(trip.way_back_ask().is_some());
+        assert!(trip.asked_join.is_some());
+        // As if the way back asked for joined the return leg, at 1500 m east.
+        trip.asked_join = Some(2_600.0);
+
+        assert!(trip.take_way_back(vec![
+            at(380.0, -80.0),
+            at(1_500.0, -80.0),
+            at(1_500.0, 100.0),
+        ]));
+
+        // North at 1500 m, and left onto the line.
+        let turns = trip.way_back_turns();
+        assert_eq!(turns.len(), 2, "{turns:?}");
+        assert_eq!(turns[1].modifier, Some(Modifier::Left), "{turns:?}");
     }
 
     #[test]

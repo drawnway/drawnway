@@ -59,6 +59,13 @@ class RouteCheckerTest {
     private var answer = CompletableDeferred(RoadAnswer(byteArrayOf(1)))
     private val opened = mutableListOf<RouteSource.Saved>()
 
+    /** The list each corrected version on disk was made for. */
+    private val marks = mutableMapOf<String, Int>()
+
+    /** Runs once, while an answer is being read. */
+    private var whileReading: (() -> Unit)? = null
+    private val readWith = mutableListOf<List<RefusedEntry>>()
+
     private val core =
         object : CheckCore {
             override suspend fun request(file: DrivenFile): String = "match"
@@ -69,6 +76,8 @@ class RouteCheckerTest {
                 refused: List<RefusedEntry>,
             ): RouteCheck {
                 if (broken) throw CoreException.NoRoute()
+                readWith += refused
+                whileReading?.also { whileReading = null }?.invoke()
                 return RouteCheck(listOf(problem), 900.0, 900.0, true)
             }
 
@@ -96,7 +105,7 @@ class RouteCheckerTest {
                 refused: List<RefusedEntry>,
             ): RouteCorrections {
                 recalculated += problems
-                return RouteCorrections(problems.map { RouteCorrection(it.fromM, it.toM, "way") }, tooMany = false)
+                return RouteCorrections(problems.map { RouteCorrection(it.fromM, it.toM, "way", partialRequest = null) }, tooMany = false)
             }
 
             override suspend fun corrected(
@@ -107,7 +116,7 @@ class RouteCheckerTest {
                 name: String,
             ): CorrectedRoute {
                 recalculated += problems
-                return CorrectedRoute(name.encodeToByteArray(), replaced, noWayAround = emptyList())
+                return CorrectedRoute(name.encodeToByteArray(), replaced, noWayAround = emptyList(), notAsked = emptyList())
             }
         }
 
@@ -130,7 +139,11 @@ class RouteCheckerTest {
                 },
                 roads = roads,
                 fixed = { _, _ -> byteArrayOf(2) },
-                keepFixed = { _, _, _ -> true },
+                keepFixed = { id, reversed, _, mark ->
+                    marks["$id/$reversed"] = mark
+                    true
+                },
+                fixedMark = { id, reversed -> marks["$id/$reversed"] },
                 answers = { id, reversed -> answersKept["$id/$reversed"] },
                 keepAnswers = { id, reversed, bytes ->
                     answersKept["$id/$reversed"] = bytes
@@ -401,6 +414,72 @@ class RouteCheckerTest {
             assertEquals(CheckFailure.ServerError, state.value.versions?.failure)
             assertTrue(opened.isEmpty())
             following.cancel()
+        }
+
+    private val fixedRoute = route.copy(corrected = true)
+
+    @Test
+    fun afterARestartTheKeptCorrectedVersionIsOfferedAgain() =
+        checking {
+            marks["a/false"] = listMark(emptyList())
+
+            val following = opening()
+
+            val versions = checkNotNull(state.value.versions)
+            assertEquals(VersionStatus.Ready, versions.status)
+            assertTrue(versions.recalled)
+            assertTrue(state.value.question().isEmpty())
+            checker.show(corrected = true)
+            assertEquals(listOf(true), opened.map { it.corrected })
+            following.cancel()
+        }
+
+    @Test
+    fun aCorrectedRouteNothingIsKnownOfStillLeadsBackToTheLineAsDrawn() =
+        checking {
+            state.update { it.copy(route = fixedRoute) }
+            val following = opening()
+
+            checker.show(corrected = false)
+
+            assertEquals(listOf(false), opened.map { it.corrected })
+            following.cancel()
+        }
+
+    @Test
+    fun afterARestartACorrectedLineMadeForAnotherListIsPutBack() =
+        checking {
+            marks["a/false"] = listMark(listOf(bridge))
+            state.update { it.copy(route = fixedRoute) }
+
+            val following = opening()
+
+            assertEquals(listOf(false), opened.map { it.corrected })
+            assertNull(state.value.versions)
+            following.cancel()
+        }
+
+    @Test
+    fun aTripBeingTakenUpAgainKeepsTheCorrectedLineItWasDriving() =
+        checking {
+            marks["a/false"] = listMark(listOf(bridge))
+            val marker = TripMarker("a", reversed = false, startedAtMillis = 0, corrected = true)
+            state.update { it.copy(route = fixedRoute, resumable = marker) }
+
+            val following = opening()
+
+            assertTrue(opened.isEmpty())
+            following.cancel()
+        }
+
+    @Test
+    fun anAnswerReadForAListThatChangedMeanwhileIsReadAgain() =
+        checking {
+            whileReading = { state.update { it.copy(refused = listOf(bridge)) } }
+
+            check()
+
+            assertEquals(listOf(emptyList(), listOf(bridge)), readWith)
         }
 
     @Test

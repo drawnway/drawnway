@@ -31,6 +31,8 @@ data class RouteVersions(
     val declined: List<RouteProblem> = emptyList(),
     /** Of [asked], what has no way around. */
     val noWayAround: List<RouteProblem> = emptyList(),
+    /** Of [asked], what was past the number of stretches a correction looks at. */
+    val notAsked: List<RouteProblem> = emptyList(),
     /** What the check of the corrected line still finds, in its distances. */
     val left: List<RouteProblem> = emptyList(),
     val failure: CheckFailure? = null,
@@ -40,15 +42,31 @@ data class RouteVersions(
         entries: List<RefusedEntry>,
     ): Boolean = route != null && route.id == routeId && route.reversed == reversed && refused == entries
 
+    /** Read back after a restart: the corrected line is there, what was asked of it is not known. */
+    val recalled: Boolean get() = asked.isEmpty()
+
+    /** Whether there is an outcome to tell stretch by stretch, beside which the check is not listed again. */
+    val compared: Boolean get() = !recalled && (status == VersionStatus.Ready || status == VersionStatus.NoneFound)
+
     /** What the check found on the line as drawn. */
     val found: List<RouteProblem> get() = asked + declined
 
-    /** What the corrected version goes around. */
-    val avoided: List<RouteProblem> get() = asked.filterNot { found -> noWayAround.any(found::isSameAs) }
+    /** What was replaced by another way, wholly or in part. */
+    private val replaced: List<RouteProblem> get() = asked.filterNot { found -> (noWayAround + notAsked).any(found::isSameAs) }
+
+    /** What the corrected version goes around and never enters. */
+    val avoided: List<RouteProblem> get() = replaced.filterNot { found -> partly.any(found::isAlike) }
+
+    /** What is left of a refused place the corrected version goes around only in part, in its distances. */
+    val partly: List<RouteProblem>
+        get() {
+            val stays = noWayAround + notAsked + declined
+            return left.filter { found -> found.refused != null && replaced.any(found::isAlike) && stays.none(found::isAlike) }
+        }
 
     /** What the driver asked to have out of the way and is still in it. */
     val stillThere: List<RouteProblem>
-        get() = noWayAround + left.filterNot { found -> (noWayAround + declined).any { found.isAlike(it) } }
+        get() = noWayAround + left.filterNot { found -> (noWayAround + notAsked + declined + partly).any(found::isAlike) }
 
     internal fun failed(why: CheckFailure): RouteVersions = copy(status = VersionStatus.Failed, failure = why)
 }
@@ -62,7 +80,7 @@ internal fun UiState.versionsShown(): RouteVersions? = versions?.takeIf { it.isF
 /** The stretches to mark: of a corrected line, those it changed and those it could not. */
 internal fun UiState.problemsOnMap(): List<RouteProblem> {
     val shown = versionsShown()
-    return if (shown != null && route?.corrected == true) shown.asked + shown.left else routeCheck.of(route).problems
+    return if (shown != null && !shown.recalled && route?.corrected == true) shown.asked + shown.left else routeCheck.of(route).problems
 }
 
 /** How asking for the corrections ended. */
@@ -93,16 +111,32 @@ internal suspend fun askInTurn(
     var ended: Turns? = null
     while (ended == null && left.hasNext()) {
         if (answers.isNotEmpty()) delay(BETWEEN_CORRECTIONS_MS)
-        if (wanted()) {
-            val one = left.next()
-            val answer = ask(one.request)
+        val one = left.next()
+        val answer = if (wanted()) askOne(one, wanted, ask) else null
+        if (answer == null) {
+            ended = Turns.Dropped
+        } else {
             if (answer.bytes == null && answer.problem != RoadProblem.NoWay) ended = Turns.Failed(answer.problem)
             answers += RouteCorrectionAnswer(one.fromM, one.toM, answer.bytes)
-        } else {
-            ended = Turns.Dropped
         }
     }
     return ended ?: if (wanted()) Turns.All(answers) else Turns.Dropped
+}
+
+/**
+ * One stretch. With no way for the whole of what is refused, it is asked once more for leaving it at the
+ * first chance. Null when nobody waits any more.
+ */
+private suspend fun askOne(
+    one: RouteCorrection,
+    wanted: () -> Boolean,
+    ask: suspend (String) -> RoadAnswer,
+): RoadAnswer? {
+    val answer = ask(one.request)
+    val partial = one.partialRequest
+    if (answer.problem != RoadProblem.NoWay || partial == null) return answer
+    delay(BETWEEN_CORRECTIONS_MS)
+    return if (wanted()) ask(partial) else null
 }
 
 /** What tells when what was lifted for a trip ends. */

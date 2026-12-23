@@ -67,6 +67,7 @@ class RoadServiceTest {
             assertEquals("default", url.queryParameter("lang"))
             assertEquals("-23.56", url.queryParameter("lat"))
             assertEquals("-46.66", url.queryParameter("lon"))
+            assertEquals("0.1", url.queryParameter("location_bias_scale"))
             assertEquals("Drawnway/test", asked.single().header("User-Agent"))
         }
 

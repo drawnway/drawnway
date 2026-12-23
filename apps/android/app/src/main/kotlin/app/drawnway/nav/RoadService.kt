@@ -42,6 +42,12 @@ private const val STRETCHES_ASKED = 50
 
 /** About 15 km: a street of the same name further away is another one. */
 private const val AROUND_DEG = 0.135
+
+/**
+ * How much being near counts beside the name. Left to the service, the big avenues around come
+ * before a street of the very name asked for, which is then not found at all.
+ */
+private const val NEARNESS = "0.1"
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_TOO_MANY = 429
 
@@ -162,6 +168,7 @@ internal class RoadService(
             if (point != null) {
                 addQueryParameter("lat", String.format(Locale.ROOT, "%.2f", point.lat))
                 addQueryParameter("lon", String.format(Locale.ROOT, "%.2f", point.lng))
+                addQueryParameter("location_bias_scale", NEARNESS)
             }
         }
 

@@ -137,7 +137,7 @@ fun Menu(
                 if (page == null) {
                     ProfileHeader(preferences, units, onRename = { renaming = true })
                     SettingsList(preferences, units, lists, onOpen = { open = it })
-                    RefusedMenuRow()
+                    RefusedBadgeRow()
                     MenuFooter(actions, lists.trips.isNotEmpty(), onLearn = onDownload)
                 } else {
                     SettingsTitle(page, onBack = { open = null })

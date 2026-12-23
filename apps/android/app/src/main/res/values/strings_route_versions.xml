@@ -12,7 +12,9 @@
     <string name="route_version_corrected">Corrected</string>
     <string name="route_version_drawn">As drawn</string>
     <string name="route_version_avoids">Goes around</string>
+    <string name="route_version_part">Goes around only part of it</string>
     <string name="route_version_no_way">No way around</string>
+    <string name="route_version_not_asked">Not looked at</string>
     <string name="route_version_too_many">Too many bad stretches to correct. Check that this is the right file.</string>
     <string name="route_check_server_error">The routing service returned an error</string>
     <string name="way_back_service_error">The routing service returned an error</string>

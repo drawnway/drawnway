@@ -21,7 +21,14 @@ private val PLACE = Point(48.8606, 2.3376)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RouteVersionsTest {
-    private val asked = listOf(RouteCorrection(0.0, 1.0, "a"), RouteCorrection(2.0, 3.0, "b"), RouteCorrection(4.0, 5.0, "c"))
+    private val asked = listOf(correction(0.0, "a"), correction(2.0, "b"), correction(4.0, "c"))
+
+    private fun correction(
+        fromM: Double,
+        request: String,
+        partial: String? = null,
+    ) = RouteCorrection(fromM, fromM + 1.0, request, partial)
+
     private val spot = RefusedEntry(1u, "Louvre", enabled = true, place = RefusedPlace.Spot(PLACE))
     private val problem = RouteProblem(ProblemKind.REFUSED_SPOT, 1.0, 2.0, PLACE, "Louvre", emptyList(), 1u)
 
@@ -39,6 +46,60 @@ class RouteVersionsTest {
             assertEquals(listOf(0L, 1_000L, 2_000L), times)
             assertEquals(listOf(true, false, true), (turns as Turns.All).answers.map { it.answer != null })
         }
+
+    @Test
+    fun withNoWayTheStretchIsAskedOnceMoreForLeavingWhatIsRefusedEarly() =
+        runTest {
+            val requests = mutableListOf<Pair<String, Long>>()
+            val stretches = listOf(correction(0.0, "a", "a-part"), correction(2.0, "b", "b-part"))
+
+            val turns =
+                askInTurn(stretches, { true }) {
+                    requests += it to currentTime
+                    if (it == "a") RoadAnswer(problem = RoadProblem.NoWay) else RoadAnswer(it.encodeToByteArray())
+                }
+
+            assertEquals(listOf("a" to 0L, "a-part" to 1_000L, "b" to 2_000L), requests)
+            assertEquals(listOf("a-part", "b"), (turns as Turns.All).answers.map { it.answer?.decodeToString() })
+        }
+
+    @Test
+    fun whatWasNeverAskedAboutIsNotSaidToHaveNoWayAround() {
+        val other = problem.copy(fromM = 500.0, toM = 600.0, road = "Rivoli")
+        val versions =
+            RouteVersions(
+                "a",
+                reversed = false,
+                refused = listOf(spot),
+                status = VersionStatus.Ready,
+                asked = listOf(problem, other),
+                notAsked = listOf(other),
+                left = listOf(other),
+            )
+
+        assertEquals(listOf(problem), versions.avoided)
+        assertTrue(versions.stillThere.isEmpty())
+    }
+
+    @Test
+    fun aStreetLeftOnlyLaterIsGoneAroundInPart() {
+        val other = problem.copy(fromM = 500.0, toM = 600.0, road = "Rivoli")
+        val rest = problem.copy(toM = problem.fromM + 1.0)
+        val new = problem.copy(road = "Tuileries")
+        val versions =
+            RouteVersions(
+                "a",
+                reversed = false,
+                refused = listOf(spot),
+                status = VersionStatus.Ready,
+                asked = listOf(problem, other),
+                left = listOf(rest, new),
+            )
+
+        assertEquals(listOf(other), versions.avoided)
+        assertEquals(listOf(rest), versions.partly)
+        assertEquals(listOf(new), versions.stillThere)
+    }
 
     @Test
     fun anotherErrorEndsTheCorrectionsAndIsNotNoWay() =

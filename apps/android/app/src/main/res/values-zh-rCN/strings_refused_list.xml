@@ -16,6 +16,7 @@
     <string name="refused_list_delete">删除%1$s</string>
     <string name="refused_list_saved">已添加到要避开的地方</string>
     <string name="refused_list_already">已在您的列表中</string>
+    <string name="refused_list_lost">无法读取您要避开的地方，请重新添加。</string>
     <string name="refused_list_deleted">已删除</string>
     <string name="refused_list_not_saved">无法保存更改</string>
     <string name="refused_list_full_streets">列表最多包含 %1$d 条街道。删除一条后才能再添加。</string>

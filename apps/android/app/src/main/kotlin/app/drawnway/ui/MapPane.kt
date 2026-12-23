@@ -167,7 +167,7 @@ internal fun MapPane(
     val driveState = drive.collectAsStateWithLifecycle()
     val following by remember(driveState) { derivedStateOf { driveState.value != null } }
     LaunchedEffect(mapView, saving, following) { mapView.setMaximumFps(frameCap(saving, following)) }
-    FitRoute(map, style, line, following, place.focus, computeDispatcher)
+    FitRoute(map, style, line, following, place.focus, sizePx, computeDispatcher)
     val frame = followFrame(sizePx, coveredStart, roadName)
 
     // While following, a pan or turn by hand would slide the map from under the vehicle.
@@ -287,6 +287,8 @@ private fun FitRoute(
     following: Boolean,
     /** A place to look at when there is no line to frame, as after a trip straight to one. */
     focus: Point?,
+    /** The panel over the map grows and shrinks with what it has to say, and the map with it. */
+    size: IntSize,
     computeDispatcher: CoroutineDispatcher,
 ) {
     val bounds by produceState<LatLngBounds?>(null, line, computeDispatcher) {
@@ -295,9 +297,19 @@ private fun FitRoute(
         value = withContext(computeDispatcher) { routeBounds(line) }
     }
     val fitPadding = with(LocalDensity.current) { FIT_PADDING.roundToPx() }
-    LaunchedEffect(map, style, bounds, following, focus) {
+    // Once moved by hand the map is the driver's, until there is something else to frame.
+    var moved by remember(bounds, following, focus) { mutableStateOf(false) }
+    DisposableEffect(map, bounds, following, focus) {
+        val byHand =
+            MapLibreMap.OnCameraMoveStartedListener { why ->
+                if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) moved = true
+            }
+        map?.addOnCameraMoveStartedListener(byHand)
+        onDispose { map?.removeOnCameraMoveStartedListener(byHand) }
+    }
+    LaunchedEffect(map, style, bounds, following, focus, size) {
         val ready = map ?: return@LaunchedEffect
-        if (style == null || following) return@LaunchedEffect
+        if (style == null || following || moved) return@LaunchedEffect
         // Undone whatever is framed next: a trip to a place has no line, and its map must not
         // stay tilted, turned and off centre when it ends.
         val flat =

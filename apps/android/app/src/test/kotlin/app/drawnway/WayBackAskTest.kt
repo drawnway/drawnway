@@ -115,6 +115,21 @@ class WayBackAskTest {
         }
 
     @Test
+    fun aRequestAnsweredWhenTheDriverIsBackOnTheLineIsStillReportedToTheCore() =
+        runTest {
+            val answer = CompletableDeferred<RoadAnswer>()
+            val wayBack = following(MutableStateFlow(away(due = true))) { answer.await() }
+            testScheduler.runCurrent()
+
+            wanted = false
+            answer.complete(RoadAnswer(problem = RoadProblem.Unreachable))
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("asked", "failed"), told)
+            assertEquals(WayBackShown(), wayBack.shown.value)
+        }
+
+    @Test
     fun theOldSwitchBecomesTheChoiceItWas() {
         assertEquals(WayBackChoice.Automatic, preferencesOf(mapOf("way_back" to "true")).wayBack)
         assertEquals(WayBackChoice.Never, preferencesOf(mapOf("way_back" to "false")).wayBack)

@@ -53,6 +53,7 @@ internal fun RefusedOr(
     val screen by editor.screen.collectAsStateWithLifecycle()
     val handle = remember(editor, state.refused) { RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea) }
     LaunchedEffect(handedOver) { if (handedOver) editor.close() }
+    LaunchedEffect(editor, state.refusedLost) { if (state.refusedLost) editor.tellLost() }
     CompositionLocalProvider(LocalRefused provides handle) {
         Box(Modifier.fillMaxSize()) {
             val open = screen?.takeIf { state.phase != Phase.Driving }
@@ -134,6 +135,10 @@ private fun messageText(message: RefusedMessage): String =
 
         RefusedMessage.NotSaved -> {
             stringResource(R.string.refused_list_not_saved)
+        }
+
+        RefusedMessage.Lost -> {
+            stringResource(R.string.refused_list_lost)
         }
 
         is RefusedMessage.Full -> {

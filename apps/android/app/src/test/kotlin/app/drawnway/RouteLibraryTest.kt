@@ -55,6 +55,20 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aCorrectedVersionKeepsTheListItWasMadeForAndBothGoWithTheRoute() {
+        val id = library.add("fixed".toByteArray(), route("Fixed"), nowMillis = 10).first().id
+        assertNull(library.fixedMark(id, reversed = false))
+
+        library.keepFixed(id, reversed = false, "way".toByteArray(), listMark = -42)
+        library.list()
+
+        assertEquals(-42, library.fixedMark(id, reversed = false))
+        assertNull(library.fixedMark(id, reversed = true))
+        library.delete(id)
+        assertEquals(listOf("index.tsv"), folder.list()?.toList())
+    }
+
+    @Test
     fun deletingRemovesTheEntryAndTheFile() {
         val id = library.add("gone".toByteArray(), route("Gone"), nowMillis = 10).first().id
         assertEquals(emptyList<SavedRoute>(), library.delete(id))

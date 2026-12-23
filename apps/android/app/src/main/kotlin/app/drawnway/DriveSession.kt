@@ -219,6 +219,9 @@ internal class DriveSession(
             counted = shelf::counted,
         )
 
+    /** Reads route files. Also used to bring routes back from a backup. */
+    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
+
     private val followRoute: (LoadedRoute) -> Unit = { route ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
         val now = clock()
@@ -227,11 +230,8 @@ internal class DriveSession(
         roadLimits.refresh()
     }
 
-    private val swapRoute: suspend (ByteArray) -> Boolean = { gpx ->
-        val load = withContext(dispatchers.io) { loader.load(RouteSource.Fetched(gpx)) }
-        _state.takeRouteUnderTrip(load)?.let { followRoute(it) }
-        load is RouteLoad.Loaded
-    }
+    private val swapRoute =
+        RouteSwap(_state, loader.fetching(dispatchers.io), followRoute, { open(it) }, ::closeRoute) { id -> deleteRoute(id) }
 
     val avoidedRoads = KeptAvoided(application, _state)
     private val offRefused = OffRefused({ state.value.refusedNow() })
@@ -244,7 +244,7 @@ internal class DriveSession(
             roadService,
             here = { herePoint(application) },
             open = ::open,
-            replace = swapRoute,
+            replace = swapRoute::take,
             drop = { id -> deleteRoute(id) },
             kept = avoidedRoads,
             offRefused = offRefused,
@@ -358,9 +358,6 @@ internal class DriveSession(
             val now = clock()
             onCore { tick(now) }
         }
-
-    /** Reads route files. Also used to bring routes back from a backup. */
-    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
 
     val backups =
         Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore) {

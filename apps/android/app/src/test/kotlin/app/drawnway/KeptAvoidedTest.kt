@@ -163,6 +163,34 @@ class KeptAvoidedTest {
     }
 
     @Test
+    fun aListIsReadWithTheSpacesAndroidAddsAfterItsEnd() {
+        kept.keep(ARC, null)
+        texts[LIST_KEY] = texts.getValue(LIST_KEY) + "\n    "
+
+        kept.load()
+
+        assertEquals(listOf(KeptSpot(ARC)), state.value.keptAvoided)
+        assertFalse(state.value.refusedLost)
+        assertNull(texts[DAMAGED_KEY])
+    }
+
+    @Test
+    fun aListIsKeptWithNoBreakAtItsEnd() {
+        assertEquals("form\t", "form\t\n    ".withoutEndBreak())
+    }
+
+    @Test
+    fun aListThatCannotBeReadIsSaidToBeLostUntilThereIsANewOne() {
+        texts[LIST_KEY] = "damaged"
+
+        kept.load()
+        assertEquals(true, state.value.refusedLost)
+
+        kept.keep(ARC, null)
+        assertFalse(state.value.refusedLost)
+    }
+
+    @Test
     fun aSpotIsKeptOnceAndForgotten() {
         kept.keep(ARC, "Avenue")
         kept.keep(ARC, "Again")

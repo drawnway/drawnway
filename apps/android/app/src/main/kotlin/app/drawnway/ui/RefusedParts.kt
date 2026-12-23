@@ -41,7 +41,20 @@ internal class RefusedHandle(
 
 internal val LocalRefused = compositionLocalOf { RefusedHandle() }
 
-/** The way into the list from the menu and from the settings. */
+private val BADGE_AVOID = Color(0xFF9F1239)
+
+/** The way into the list from the menu, with how many places are on it. */
+@Composable
+internal fun RefusedBadgeRow() {
+    val refused = LocalRefused.current
+    val many =
+        refused.entries.size
+            .takeIf { it > 0 }
+            ?.toString()
+    BadgeRow(stringResource(R.string.refused_list_title), R.drawable.ic_set_avoid, BADGE_AVOID, many, refused.open)
+}
+
+/** The way into the list from the settings. */
 @Composable
 internal fun RefusedMenuRow() {
     MenuRow(stringResource(R.string.refused_list_title), LocalRefused.current.open)

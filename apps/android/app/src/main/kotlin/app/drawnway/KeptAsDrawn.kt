@@ -21,6 +21,15 @@ internal fun answerMark(
     refused: List<RefusedEntry>,
 ): Int = listOf(refused.filter { it.enabled }.sortedBy { it.id }.toString(), route.lengthMeters).hashCode()
 
+/** The list a corrected line was made for. Kept beside it, so that a restart can tell an old one. */
+internal fun listMark(refused: List<RefusedEntry>): Int =
+    refused
+        .filter { it.enabled }
+        .sortedBy { it.id }
+        .map { it.id to it.place }
+        .toString()
+        .hashCode()
+
 /** The problems of a route the driver chose to drive as drawn. Kept beside the route. */
 data class KeptAsDrawn(
     val mark: Int,

@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,6 +28,13 @@ class ScreenLayoutTest {
         assertEquals(365.6f, panelWidthDp(914f), 0.01f)
         assertEquals(320f, panelWidthDp(640f), 0.01f)
         assertEquals(420f, panelWidthDp(1280f), 0.01f)
+    }
+
+    @Test
+    fun aPanelUnderTheMapLeavesItRoomUnlessTheWindowIsTooLowToScrollIn() {
+        assertEquals(502.7f, pinnedPanelDp(914f, beside = false) ?: 0f, 0.01f)
+        assertNull(pinnedPanelDp(400f, beside = false))
+        assertNull(pinnedPanelDp(914f, beside = true))
     }
 
     @Test

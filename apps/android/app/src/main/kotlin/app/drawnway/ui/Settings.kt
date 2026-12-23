@@ -3,21 +3,17 @@ package app.drawnway.ui
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,10 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
 import app.drawnway.Preferences
@@ -122,37 +116,7 @@ internal fun SettingsList(
     onOpen: (SettingsPage) -> Unit,
 ) {
     for (page in SettingsPage.entries) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .clickable(role = Role.Button) { onOpen(page) }
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp).background(page.tint, CircleShape)) {
-                Icon(painterResource(page.icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text(stringResource(page.label), style = MaterialTheme.typography.bodyLarge)
-                page.summary(preferences, units, lists)?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Icon(
-                painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        BadgeRow(stringResource(page.label), page.icon, page.tint, page.summary(preferences, units, lists)) { onOpen(page) }
     }
 }
 

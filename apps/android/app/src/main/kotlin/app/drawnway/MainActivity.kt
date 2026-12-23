@@ -234,12 +234,16 @@ class MainActivity : ComponentActivity() {
     /** Whether the system bars lie over something dark, as the launch screen is. */
     private var darkBars = true
 
+    /** The same of the top one alone, dark too under the title of a screen of its own. */
+    private var darkTop = true
+
     /**
      * The icons of the system bars, readable over the theme the user chose, which can be another
      * than the device's. One style for every call: the system asks the first one again each time
      * the phone turns or its night mode changes, and one with an answer of its own would win.
      */
     private val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkBars }
+    private val topBar = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTop }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -249,7 +253,7 @@ class MainActivity : ComponentActivity() {
         // Once for each start of the app, and only when the driver opened it with nothing in hand.
         opening = savedInstanceState == null && !openedBefore && handedOver == null && handedPlace == null
         openedBefore = true
-        enableEdgeToEdge(bars, bars)
+        enableEdgeToEdge(topBar, bars)
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
             var covered by remember { mutableStateOf(opening) }
@@ -284,15 +288,18 @@ class MainActivity : ComponentActivity() {
         }
         val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), state.preferences.theme == ThemeChoice.Daylight)
         val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
-        LaunchedEffect(dark, opening) {
-            // The opening is dark in both themes.
+        val list = refusedList.editorOf(session)
+        val listScreen by list.screen.collectAsStateWithLifecycle()
+        val titled = listScreen != null && state.phase != Phase.Driving
+        LaunchedEffect(dark, opening, titled) {
+            // The opening is dark in both themes, and so is the title of a screen of the list.
             darkBars = dark || opening
-            enableEdgeToEdge(bars, bars)
+            darkTop = darkBars || titled
+            enableEdgeToEdge(topBar, bars)
         }
         DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
-            val list = refusedList.editorOf(session)
             TripWindowOr(this, state, session.drive) {
                 DrawingOr(session.drawing, state, handedToDrawing()) {
                     RefusedOr(list, state, handedOver = handedOver != null || handedPlace != null) { Main(service, state) }

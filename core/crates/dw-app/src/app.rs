@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{
     Confidence, Cursor, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage,
-    Trip, WayBackNext,
+    Trip, WayBackAsk, WayBackNext,
 };
 use dw_route::{Maneuver, ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
 use dw_voice::{
@@ -533,6 +533,16 @@ impl Model {
         })
     }
 
+    /// What to ask the road service for a way back. The point to join at is remembered, for
+    /// the answer. None while paused, on the route, and with no line to go back to.
+    pub fn way_back_ask(&mut self) -> Option<WayBackAsk> {
+        let paused = self.paused;
+        self.trip
+            .as_mut()
+            .filter(|_| !paused)
+            .and_then(Trip::way_back_ask)
+    }
+
     /// Whether the road service is to be asked now for a way back: a path to the line of a
     /// drawn route, or a new route through the stops left when [`Self::reroutes`].
     /// Answered with [`Input::WayBackAsked`].
@@ -800,6 +810,10 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
 }
 
 fn take_way_back(model: &mut Model, path: Vec<LatLng>, now: Timestamp, output: &mut Output) {
+    // One asked for a route that is no longer under the trip is nobody's.
+    if !model.rejoining.is_waiting() {
+        return;
+    }
     let paused = model.paused;
     let taken = model
         .trip
@@ -953,7 +967,10 @@ fn change_route(
     let mut trip = Trip::new(route, kind);
     trip.carry_from(before);
     // What was being said, and what was beside the road, belong to the route left behind.
-    if model.rejoining.route_changed(trip.driven().get()) {
+    if model
+        .rejoining
+        .route_changed(now.mono_ms, trip.driven().get())
+    {
         // That the driver left the route may still be being said, and is said to its end.
         model
             .speech

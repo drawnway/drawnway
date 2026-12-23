@@ -102,6 +102,9 @@ pub struct RouteCorrection {
     pub to_m: f64,
     /// The body to send to the route service.
     pub request: String,
+    /// The body to send when `request` is answered with no way, its status 442: the refused
+    /// streets are left open near both ends. Absent when it would be the same.
+    pub partial_request: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -129,6 +132,8 @@ pub struct CorrectedRoute {
     pub replaced: u32,
     /// The problems with no way around them, on the route as it was.
     pub no_way_around: Vec<RouteProblem>,
+    /// The problems beyond the most that are asked about, on the route as it was.
+    pub not_asked: Vec<RouteProblem>,
 }
 
 /// A house number of a street.
@@ -298,6 +303,7 @@ pub fn route_corrections(
                 from_m: one.from.get(),
                 to_m: one.to.get(),
                 request: one.request,
+                partial_request: one.partial_request,
             })
             .collect(),
         too_many: asked.too_many,
@@ -335,6 +341,7 @@ pub fn corrected_route(
     let corrected = dw_route::corrected_line(&line, &told(problems)?, answers, &refused)?;
     Ok(CorrectedRoute {
         no_way_around: problems_on(&line, corrected.no_way_around)?,
+        not_asked: problems_on(&line, corrected.not_asked)?,
         replaced: count(corrected.replaced),
         gpx: file_with(file, corrected.line, bytes, reversed, name),
     })
@@ -560,6 +567,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((same.replaced, same.no_way_around), (0, problems));
+        assert_eq!(same.not_asked, []);
         let info = route_info(&same.gpx).unwrap();
         assert_eq!(info.name.as_deref(), Some("Test (fixed)"));
     }

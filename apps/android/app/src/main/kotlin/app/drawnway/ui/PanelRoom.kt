@@ -1,0 +1,30 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/** The most of an upright window the panel may take when the map above it matters. */
+private const val PANEL_HEIGHT_SHARE = 0.55f
+
+/** A window lower than this has no room for a part that scrolls above buttons that stay. */
+private const val PINNED_MIN_WINDOW_DP = 480f
+private val LIST_HEIGHT = 260.dp
+
+/** Whether the panel keeps its main buttons in view and scrolls only what is above them. */
+internal val LocalPanelPinned = staticCompositionLocalOf { false }
+
+/** The height a panel under the map is held to in a window this high, in dp, or null where it is not held. */
+internal fun pinnedPanelDp(
+    windowHeightDp: Float,
+    beside: Boolean,
+): Float? = if (beside || windowHeightDp < PINNED_MIN_WINDOW_DP) null else windowHeightDp * PANEL_HEIGHT_SHARE
+
+/** Holds a long list to a height, unless the panel already scrolls it above its buttons. */
+@Composable
+internal fun Modifier.listInPanel(): Modifier =
+    if (LocalPanelPinned.current) this else heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())

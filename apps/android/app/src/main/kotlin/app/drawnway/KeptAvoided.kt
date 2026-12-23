@@ -57,6 +57,12 @@ private class KeptPreferences(
     override fun write(texts: Map<String, String?>) = store.edit { texts.forEach { (key, text) -> putString(key, text) } }
 }
 
+/**
+ * A list as it is kept and as it is read. Android adds spaces to a kept text that ends with a line
+ * break, and the core rightly takes no such line, so the break goes and what was added with it.
+ */
+internal fun String.withoutEndBreak(): String = trimEnd(' ', '\n')
+
 /** What the core does with the list. Each call throws a [RefusedException] for one it does not take. */
 internal interface RefusedCore {
     fun read(kept: String): List<RefusedEntry>
@@ -117,9 +123,9 @@ internal class KeptAvoided(
     constructor(context: Context, state: MutableStateFlow<UiState>) : this(KeptPreferences(context), NativeRefusedCore, state)
 
     fun load() {
-        val kept = texts.read(LIST_KEY)
+        val kept = texts.read(LIST_KEY)?.withoutEndBreak()
         val entries = if (kept == null) fromOld() else read(kept)
-        state.update { it.withRefused(entries) }
+        state.update { it.withRefused(entries.orEmpty()).copy(refusedLost = entries == null) }
     }
 
     /** Keeps a spot, under the name of a place the app knows there, else of the street. */
@@ -149,8 +155,8 @@ internal class KeptAvoided(
             val kept = core.write(entries)
             // Read back for the ids the core gave.
             val read = core.read(kept)
-            texts.write(mapOf(LIST_KEY to kept))
-            state.update { it.withRefused(read) }
+            texts.write(mapOf(LIST_KEY to kept.withoutEndBreak()))
+            state.update { it.withRefused(read).copy(refusedLost = false) }
             true
         } catch (_: RefusedException) {
             false
@@ -174,25 +180,26 @@ internal class KeptAvoided(
         save(state.value.refused.filterNot(isIt))
     }
 
-    private fun read(kept: String): List<RefusedEntry> =
+    /** Null when the core cannot read it: the driver is told, since nothing is avoided any more. */
+    private fun read(kept: String): List<RefusedEntry>? =
         try {
             core.read(kept)
         } catch (_: RefusedException) {
             texts.write(mapOf(DAMAGED_KEY to kept))
-            emptyList()
+            null
         }
 
     /** Moves what an earlier version kept into the list. It goes only once the list is written. */
-    private fun fromOld(): List<RefusedEntry> {
+    private fun fromOld(): List<RefusedEntry>? {
         val spots = texts.read(OLD_SPOTS_KEY).orEmpty()
         val streets = texts.read(OLD_STREETS_KEY).orEmpty()
         if (spots.isBlank() && streets.isBlank()) return emptyList()
         return try {
             val entries = core.fromOld(spots, streets)
-            texts.write(mapOf(LIST_KEY to core.write(entries), OLD_SPOTS_KEY to null, OLD_STREETS_KEY to null))
+            texts.write(mapOf(LIST_KEY to core.write(entries).withoutEndBreak(), OLD_SPOTS_KEY to null, OLD_STREETS_KEY to null))
             entries
         } catch (_: RefusedException) {
-            emptyList()
+            null
         }
     }
 }

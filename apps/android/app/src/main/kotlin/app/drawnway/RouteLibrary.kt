@@ -27,6 +27,9 @@ private const val SKETCH_SUFFIX = ".sketch"
 private const val FIXED_SUFFIX = ".fixed"
 private const val FIXED_BACK_SUFFIX = ".fixed-back"
 
+/** Next to a corrected version, the list of refused places it was made for. */
+private const val MARK_SUFFIX = "-list"
+
 /** Next to a route file, what the driver chose to drive as drawn, for each way. */
 private const val ANSWERS_SUFFIX = ".answers"
 private const val ANSWERS_BACK_SUFFIX = ".answers-back"
@@ -81,7 +84,7 @@ internal class RouteLibrary(
         if (!index.isFile) return emptyList()
         return index
             .readLines()
-            .mapNotNull(::parse)
+            .mapNotNull(::parseEntry)
             .filter { File(folder, it.id).isFile }
             .map { it.copy(shape = readSketch(it.id)) }
             .sortedByDescending { it.addedAtMillis }
@@ -124,7 +127,19 @@ internal class RouteLibrary(
         id: String,
         reversed: Boolean,
         bytes: ByteArray,
-    ) = keepBeside(id, if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX, bytes)
+        listMark: Int,
+    ) = synchronized(CHANGES) {
+        val name = if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX
+        // Gone first: a crash in between leaves a line with no mark, never one with the mark of another.
+        File(folder, id + name + MARK_SUFFIX).delete()
+        keepBeside(id, name, bytes)
+        keepBeside(id, name + MARK_SUFFIX, listMark.toString().toByteArray())
+    }
+
+    fun fixedMark(
+        id: String,
+        reversed: Boolean,
+    ): Int? = readBeside(id, (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + MARK_SUFFIX)?.decodeToString()?.toIntOrNull()
 
     /** The corrected version of a route, or null when there is none. */
     fun fixed(
@@ -186,6 +201,7 @@ internal class RouteLibrary(
             val file = fileOf(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
             listOf(SKETCH_SUFFIX, FIXED_SUFFIX, FIXED_BACK_SUFFIX, ANSWERS_SUFFIX, ANSWERS_BACK_SUFFIX)
+                .flatMap { listOf(it, it + MARK_SUFFIX) }
                 .forEach { File(folder, id + it).delete() }
             write(readIndex().filterNot { it.id == id })
         }
@@ -244,19 +260,19 @@ internal class RouteLibrary(
         File(folder, INDEX).writeAtomically(lines.toByteArray())
         return routes
     }
+}
 
-    private fun parse(line: String): SavedRoute? {
-        val fields = line.split('\t', limit = FIELDS)
-        if (fields.size != FIELDS) return null
-        val (id, lengthText, turnsText, addedText, name) = fields
-        val length = lengthText.toDoubleOrNull()
-        val turns = turnsText.toIntOrNull()
-        val added = addedText.toLongOrNull()
-        return if (length == null || turns == null || added == null) {
-            null
-        } else {
-            SavedRoute(id, name.ifEmpty { null }, length, turns, added)
-        }
+private fun parseEntry(line: String): SavedRoute? {
+    val fields = line.split('\t', limit = FIELDS)
+    if (fields.size != FIELDS) return null
+    val (id, lengthText, turnsText, addedText, name) = fields
+    val length = lengthText.toDoubleOrNull()
+    val turns = turnsText.toIntOrNull()
+    val added = addedText.toLongOrNull()
+    return if (length == null || turns == null || added == null) {
+        null
+    } else {
+        SavedRoute(id, name.ifEmpty { null }, length, turns, added)
     }
 }
 

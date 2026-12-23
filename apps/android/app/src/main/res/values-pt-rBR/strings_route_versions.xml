@@ -12,7 +12,9 @@
     <string name="route_version_corrected">Corrigida</string>
     <string name="route_version_drawn">Como desenhada</string>
     <string name="route_version_avoids">Contorna</string>
+    <string name="route_version_part">Contorna só uma parte</string>
     <string name="route_version_no_way">Sem caminho alternativo</string>
+    <string name="route_version_not_asked">Não verificados</string>
     <string name="route_version_too_many">Há trechos ruins demais para corrigir. Confira se este é o arquivo certo.</string>
     <string name="route_check_server_error">O serviço de rotas retornou um erro</string>
     <string name="way_back_service_error">O serviço de rotas retornou um erro</string>

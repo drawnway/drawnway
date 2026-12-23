@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,7 +37,6 @@ import app.drawnway.core.RouteProblem
 
 private val TARGET = 56.dp
 private val GAP = 8.dp
-private val LIST_HEIGHT = 260.dp
 
 @Composable
 internal fun AskAgainButton(actions: CheckActions) {
@@ -59,7 +56,7 @@ internal fun Question(
     Column(verticalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.fillMaxWidth()) {
         if (several) {
             Said(pluralStringResource(R.plurals.recalculate_parts, problems.size, problems.size))
-            Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+            Column(Modifier.listInPanel()) {
                 problems.forEachIndexed { index, problem ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         val label = stringResource(R.string.avoided_action_label, stringResource(R.string.recalculate), sentence(problem))
@@ -86,15 +83,16 @@ internal fun Question(
             Text(stringResource(R.string.recalculate_part), style = MaterialTheme.typography.titleMedium)
         }
         val wide = Modifier.fillMaxWidth().heightIn(min = TARGET)
-        Button(onClick = { actions.recalculate(problems) }, modifier = wide) {
-            Text(stringResource(if (several) R.string.recalculate_all else R.string.recalculate))
-        }
-        if (several) {
-            OutlinedButton(
-                onClick = { actions.recalculate(problems.filterIndexed { index, _ -> index in chosen }) },
-                enabled = chosen.isNotEmpty(),
-                modifier = wide,
-            ) { Text(stringResource(R.string.recalculate_chosen)) }
+        // One button: all of them, until the driver picks some.
+        val picked = problems.filterIndexed { index, _ -> index in chosen }
+        FilledTonalButton(onClick = { actions.recalculate(picked.ifEmpty { problems }) }, modifier = wide) {
+            val label =
+                when {
+                    picked.isNotEmpty() -> R.string.recalculate_chosen
+                    several -> R.string.recalculate_all
+                    else -> R.string.recalculate
+                }
+            Text(stringResource(label))
         }
         OutlinedButton(onClick = actions.keep, modifier = wide) { Text(stringResource(R.string.keep_my_route)) }
     }
@@ -139,18 +137,26 @@ internal fun Versions(
         }
 
         VersionStatus.Ready, VersionStatus.NoneFound -> {
-            if (versions.status == VersionStatus.Ready) {
-                Column(Modifier.selectableGroup()) {
-                    Choice(stringResource(R.string.route_version_corrected), corrected) { actions.show(true) }
-                    Choice(stringResource(R.string.route_version_drawn), !corrected) { actions.show(false) }
-                }
-            }
-            Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+            if (versions.status == VersionStatus.Ready) VersionChoice(corrected, actions)
+            Column(Modifier.listInPanel()) {
                 val avoided = versions.avoided.takeIf { versions.status == VersionStatus.Ready }.orEmpty()
-                ProblemGroup(R.string.route_version_avoids, avoided, actions)
+                ProblemGroup(R.string.route_version_avoids, avoided, actions, solved = true)
+                ProblemGroup(R.string.route_version_part, versions.partly, actions)
                 ProblemGroup(R.string.route_version_no_way, versions.stillThere, actions)
+                ProblemGroup(R.string.route_version_not_asked, versions.notAsked, actions)
             }
         }
+    }
+}
+
+@Composable
+internal fun VersionChoice(
+    corrected: Boolean,
+    actions: CheckActions,
+) {
+    Column(Modifier.selectableGroup()) {
+        Choice(stringResource(R.string.route_version_corrected), corrected) { actions.show(true) }
+        Choice(stringResource(R.string.route_version_drawn), !corrected) { actions.show(false) }
     }
 }
 
@@ -159,8 +165,9 @@ private fun ProblemGroup(
     @StringRes title: Int,
     problems: List<RouteProblem>,
     actions: CheckActions,
+    solved: Boolean = false,
 ) {
     if (problems.isEmpty()) return
     Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
-    problems.forEach { ProblemRow(it, actions) }
+    problems.forEach { ProblemRow(it, actions, solved) }
 }

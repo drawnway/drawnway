@@ -125,7 +125,7 @@ fun DriveScreen(
 }
 
 /** What the panel under the map can ask for. One value, so it is passed down whole. */
-private class PanelActions(
+internal class PanelActions(
     val openRoute: () -> Unit,
     val library: LibraryActions,
     val menu: MenuActions,
@@ -205,6 +205,7 @@ private fun Content(
             }
         },
         panel = { room -> Panel(state, drive, panel, room) },
+        keepMap = state.phase == Phase.Ready,
     )
 }
 
@@ -233,7 +234,8 @@ internal fun DriveBanner(
     TurnBanner(
         sign = next.sign,
         distanceText = distanceText,
-        street = next.street,
+        // A turn of the way back is told from one of the route.
+        street = next.street ?: stringResource(R.string.back_to_route).takeIf { current.wayBack },
         offRoute = current.pointsBack,
         onSay = onSay,
         modifier = modifier,
@@ -310,7 +312,6 @@ private fun Panel(
                     .panelScroll(state.phase)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            val route = state.route
             state.hint()?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
             when (state.phase) {
                 Phase.Idle -> {
@@ -322,13 +323,7 @@ private fun Panel(
                 }
 
                 Phase.Ready -> {
-                    if (route != null) {
-                        RouteSummary(route, rememberDistanceText(route.lengthMeters))
-                        RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
-                        CheckedRouteRows(route, state, actions.places.roads, actions.library.check)
-                    }
-                    PrimaryButton(stringResource(R.string.start), actions.start)
-                    OtherStarts(onChooseAnother = actions.library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
+                    ReadyPanel(state.route, state, actions)
                 }
 
                 Phase.Driving -> {
@@ -458,51 +453,11 @@ private fun quietText(state: UiState): Int? =
     }
 
 @Composable
-private fun RouteSummary(
-    route: LoadedRoute,
-    length: String,
-) {
-    val turns = pluralStringResource(R.plurals.turns, route.turns, route.turns)
-    val reversed = if (route.reversed) " · ${stringResource(R.string.reversed)}" else ""
-    // A place has no length and no turns to count: what is known of the way is that no road is.
-    val about = if (route.toPlace != null) stringResource(R.string.no_road_known) else "$length · $turns$reversed"
-    Column {
-        if (route.name != null) {
-            Text(route.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Text(
-            about,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PrimaryButton(
+internal fun PrimaryButton(
     label: String,
     onClick: () -> Unit,
 ) {
     Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(label, fontSize = 20.sp)
-    }
-}
-
-/** Under Start: back to the list, or let the route drive itself. */
-@Composable
-private fun OtherStarts(
-    onChooseAnother: () -> Unit,
-    onDemo: (() -> Unit)?,
-) {
-    // Side by side while both fit: with a large font each takes its own line, and no word is cut.
-    FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-        TextButton(onClick = onChooseAnother, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.choose_another))
-        }
-        if (onDemo != null) {
-            TextButton(onClick = onDemo, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.demo_drive))
-            }
-        }
     }
 }

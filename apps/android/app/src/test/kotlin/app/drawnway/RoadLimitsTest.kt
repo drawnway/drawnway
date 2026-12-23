@@ -202,6 +202,18 @@ class RoadLimitsTest {
         }
 
     @Test
+    fun aCorrectedLineKeepsItsLimitsApartFromTheLineAsDrawn() =
+        scope.runTest {
+            kept("a").writeText("drawn")
+            state.value = state.value.copy(route = route("a").copy(corrected = true))
+
+            refresh()
+
+            assertEquals("drawn", kept("a").readText())
+            assertEquals("answer", kept("a-fixed").readText())
+        }
+
+    @Test
     fun theFilesAreTouchedByOneLoadAtATime() =
         scope.runTest {
             val held = HeldDispatcher()

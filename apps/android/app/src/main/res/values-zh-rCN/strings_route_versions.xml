@@ -12,7 +12,9 @@
     <string name="route_version_corrected">修正版</string>
     <string name="route_version_drawn">原绘路线</string>
     <string name="route_version_avoids">绕开</string>
+    <string name="route_version_part">只绕开了一部分</string>
     <string name="route_version_no_way">无法绕开</string>
+    <string name="route_version_not_asked">未检查</string>
     <string name="route_version_too_many">问题路段过多，无法修正。请确认文件是否正确。</string>
     <string name="route_check_server_error">路线服务返回错误</string>
     <string name="way_back_service_error">路线服务返回错误</string>

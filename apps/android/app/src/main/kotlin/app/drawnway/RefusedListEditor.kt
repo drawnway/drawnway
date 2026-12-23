@@ -34,6 +34,9 @@ internal sealed interface RefusedMessage {
 
     data object NotSaved : RefusedMessage
 
+    /** The kept list could not be read. */
+    data object Lost : RefusedMessage
+
     data class Full(
         val kind: RefusedKind,
     ) : RefusedMessage
@@ -78,6 +81,14 @@ internal class RefusedListEditor(
     val notice = _notice.asStateFlow()
 
     val street = StreetPicker(scope, streets, ::add) { _screen.value = RefusedScreen.Overview }
+
+    private var toldLost = false
+
+    /** Says once that the kept list could not be read. */
+    fun tellLost() {
+        if (!toldLost) _notice.value = RefusedNotice(RefusedMessage.Lost)
+        toldLost = true
+    }
 
     fun open() {
         _screen.value = RefusedScreen.Overview

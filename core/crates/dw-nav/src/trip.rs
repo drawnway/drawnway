@@ -170,6 +170,8 @@ pub struct Trip {
     pub(crate) beginning: Beginning,
     /// The path back to the line, while the driver is off it and one is held.
     pub(crate) way_back: Option<WayBack>,
+    /// How far along the route the last way back asked for was to join it.
+    pub(crate) asked_join: Option<f64>,
     /// The time of the first fix the trip accepted.
     pub(crate) started_ms: Option<u64>,
     /// The time of the last fix the trip accepted. Unlike `last_fix` it is never dropped.
@@ -234,6 +236,7 @@ impl Trip {
             left_at: None,
             beginning: Beginning::Seen,
             way_back: None,
+            asked_join: None,
             started_ms: None,
             latest_ms: None,
             driven_m: 0.0,

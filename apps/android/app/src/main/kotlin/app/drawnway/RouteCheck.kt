@@ -151,8 +151,10 @@ internal class CheckServices(
     val roads: StateFlow<KnownRoads?>,
     /** The corrected version of a saved route driven one way, or null when there is none. */
     val fixed: suspend (String, Boolean) -> ByteArray?,
-    /** Keeps the corrected version beside its route. False when it could not. */
-    val keepFixed: suspend (String, Boolean, ByteArray) -> Boolean,
+    /** Keeps the corrected version beside its route, with the [listMark] it was made for. False when it could not. */
+    val keepFixed: suspend (String, Boolean, ByteArray, Int) -> Boolean,
+    /** The [listMark] the kept corrected version was made for, or null when that is not known. */
+    val fixedMark: suspend (String, Boolean) -> Int?,
     /** The answers kept beside a saved route driven one way, or null. */
     val answers: suspend (String, Boolean) -> ByteArray?,
     val keepAnswers: suspend (String, Boolean, ByteArray) -> Boolean,
@@ -171,11 +173,25 @@ internal fun checkServices(
     roads,
     shelf::fixed,
     shelf::keepFixed,
+    shelf::fixedMark,
     shelf::answers,
     shelf::keepAnswers,
 )
 
 private typealias Change = (RouteCheckState) -> RouteCheckState
+
+private fun failureOf(
+    problem: RoadProblem?,
+    otherwise: CheckFailure,
+): CheckFailure =
+    when (problem) {
+        RoadProblem.Unreachable -> CheckFailure.Unreachable
+        RoadProblem.Refused -> CheckFailure.Refused
+        RoadProblem.Nothing -> CheckFailure.ServerError
+        RoadProblem.NoWay, RoadProblem.NoRoad, null -> otherwise
+    }
+
+private fun failed(why: CheckFailure): Change = { it.copy(failure = why) }
 
 /** What the open route is held against, each time one of them changes. */
 private data class Held(
@@ -224,6 +240,7 @@ internal class RouteChecker(
             }.collectLatest { held ->
                 val route = held.route ?: return@collectLatest
                 if (dropStale(route, held.refused)) return@collectLatest
+                recall(route, held.refused)
                 checkKept(route, held.refused, held.roads?.kept)
             }
         }
@@ -242,16 +259,42 @@ internal class RouteChecker(
     }
 
     /** A corrected line made for another list is put back to the line as drawn. */
-    private fun dropStale(
+    private suspend fun dropStale(
         route: LoadedRoute,
         refused: List<RefusedEntry>,
     ): Boolean {
-        val versions = state.value.versions
-        val stale = route.corrected && versions?.routeId == route.id && versions?.isFor(route, refused) == false
-        if (!stale || state.value.phase != Phase.Ready) return false
+        if (!route.corrected || madeFor(route, refused)) return false
+        val now = state.value
+        // A trip being taken up again drives the line the driver already said yes to.
+        if (now.phase != Phase.Ready || now.resumable?.resumeKey() == route.resumeKey()) return false
         state.update { it.copy(versions = null) }
         openVersion(route, corrected = false)
         return true
+    }
+
+    /** Whether the corrected line was made for [refused]. One that says nothing of its list is taken to be. */
+    private suspend fun madeFor(
+        route: LoadedRoute,
+        refused: List<RefusedEntry>,
+    ): Boolean {
+        val versions = state.value.versions?.takeIf { it.routeId == route.id && it.reversed == route.reversed }
+        if (versions != null) return versions.refused == refused
+        val mark = route.id?.let { services.fixedMark(it, route.reversed) }
+        return mark == null || mark == listMark(refused)
+    }
+
+    /** The versions are kept in memory: after a restart they are read back from what is beside the route. */
+    private suspend fun recall(
+        route: LoadedRoute,
+        refused: List<RefusedEntry>,
+    ) {
+        val id = route.id ?: return
+        if (state.value.versions?.isFor(route, refused) == true) return
+        if (services.fixedMark(id, route.reversed) != listMark(refused)) return
+        drawnRoads = null
+        correctedRoads = null
+        val found = RouteVersions(id, route.reversed, refused, VersionStatus.Ready, asked = emptyList())
+        state.update { if (route.isStill(it.route)) it.copy(versions = found) else it }
     }
 
     private suspend fun fileOf(route: LoadedRoute): DrivenFile? {
@@ -335,7 +378,8 @@ internal class RouteChecker(
     fun show(corrected: Boolean) {
         val now = state.value
         val route = now.route?.takeIf { now.phase == Phase.Ready } ?: return
-        if (now.versionsShown()?.status != VersionStatus.Ready) return
+        // The way back to the driver's own line needs nothing but its file.
+        if (corrected && now.versionsShown()?.status != VersionStatus.Ready) return
         if (route.corrected != corrected) openVersion(route, corrected)
     }
 
@@ -406,15 +450,16 @@ internal class RouteChecker(
                 Turns.Dropped -> return asking
             }
         val fixed = core.corrected(file, asking.asked, answers, asking.refused, route.name.orEmpty())
-        if (fixed.replaced == 0u) {
-            return asking.copy(status = VersionStatus.NoneFound, noWayAround = fixed.noWayAround)
+        val told = asking.copy(noWayAround = fixed.noWayAround, notAsked = fixed.notAsked)
+        if (fixed.replaced == 0u) return told.copy(status = VersionStatus.NoneFound)
+        if (!services.keepFixed(asking.routeId, asking.reversed, fixed.gpx, listMark(asking.refused))) {
+            return asking.failed(CheckFailure.NotFixed)
         }
-        if (!services.keepFixed(asking.routeId, asking.reversed, fixed.gpx)) return asking.failed(CheckFailure.NotFixed)
         val made = DrivenFile(fixed.gpx, false)
         val roads = services.match(core.request(made)).bytes
         correctedRoads = roads
         val again = if (roads == null) core.readKept(made, null, asking.refused) else core.read(made, roads, asking.refused)
-        return asking.copy(status = VersionStatus.Ready, noWayAround = fixed.noWayAround, left = again.problems)
+        return told.copy(status = VersionStatus.Ready, left = again.problems)
     }
 
     fun check() {
@@ -449,27 +494,20 @@ internal class RouteChecker(
         val file = fileOf(route) ?: return failed(CheckFailure.NotChecked)
         val answer = services.match(core.request(file))
         val bytes = answer.bytes ?: return failed(failureOf(answer.problem, CheckFailure.NotChecked))
-        val found = core.read(file, bytes, state.value.refusedNow())
         answered = Answered(route, bytes)
+        // The list can change while the answer is read: what was read for the old one is not shown.
+        var refused: List<RefusedEntry>
+        var found: RouteCheck
+        do {
+            refused = state.value.refusedNow()
+            found = core.read(file, bytes, refused)
+        } while (refused != state.value.refusedNow())
         return { it.copy(check = found) }
     }
 
     fun focus(problem: RouteProblem) {
         change(state.value.route) { it.copy(focus = problem) }
     }
-
-    private fun failureOf(
-        problem: RoadProblem?,
-        otherwise: CheckFailure,
-    ): CheckFailure =
-        when (problem) {
-            RoadProblem.Unreachable -> CheckFailure.Unreachable
-            RoadProblem.Refused -> CheckFailure.Refused
-            RoadProblem.Nothing -> CheckFailure.ServerError
-            RoadProblem.NoWay, RoadProblem.NoRoad, null -> otherwise
-        }
-
-    private fun failed(why: CheckFailure): Change = { it.copy(failure = why) }
 
     /** Changes what is known of [route], unless another route's check has taken its place. */
     private fun change(

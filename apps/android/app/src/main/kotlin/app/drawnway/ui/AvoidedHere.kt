@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +25,6 @@ import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedPlace
 
 private val TARGET = 56.dp
-private val LIST_HEIGHT = 260.dp
 
 /** The refused places a way still goes through, said by name before it is driven. */
 @Composable
@@ -66,7 +63,7 @@ internal fun AvoidedHereRows(
 ) {
     val entries = remember(state.refused, state.lifted, way, entered) { state.avoidedHere(way, entered) }
     if (entries.isEmpty()) return
-    Column(Modifier.fillMaxWidth().heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth().listInPanel()) {
         Text(stringResource(R.string.avoided_here), style = MaterialTheme.typography.titleSmall)
         for (entry in entries) {
             val lifted = entry.id in state.lifted

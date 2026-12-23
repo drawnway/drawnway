@@ -74,7 +74,11 @@ internal fun RefusedStreetSearch(editor: RefusedListEditor) {
                 keyboardActions = KeyboardActions(onSearch = { look() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = look, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Button(
+                onClick = look,
+                enabled = ready,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.place_search))
             }
             FoundList(lookup.found, lookup.searching, editor::pickStreet)

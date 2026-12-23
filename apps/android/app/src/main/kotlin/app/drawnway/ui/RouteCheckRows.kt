@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +43,6 @@ import app.drawnway.versionsShown
 
 private val TARGET = 56.dp
 private val GAP = 8.dp
-private val LIST_HEIGHT = 260.dp
 
 /** What the driver can ask about the roads under a route. */
 class CheckActions(
@@ -62,7 +59,7 @@ class CheckActions(
     val focus: (RouteProblem) -> Unit,
 )
 
-/** The other rows under an open route, what is always avoided on it, then its check against the map. */
+/** The other rows under an open route, its check against the map, then what is always avoided on it. */
 @Composable
 internal fun CheckedRouteRows(
     route: LoadedRoute,
@@ -77,13 +74,13 @@ internal fun CheckedRouteRows(
     val entered = (known.problems + versions?.found.orEmpty()).mapNotNullTo(HashSet()) { it.refused }
     val through = listOfNotNull(route.line.firstOrNull()) + route.stops.map { it.point } + route.line.takeLast(1)
     val way = if (route.calculated) through else emptyList()
-    AvoidedHereRows(state, way, entered, roads.lift)
     when {
         route.canBeChecked() -> CheckRows(route, known, versions, state.question(), state.preferences.askToRecalculate, actions)
 
         // A road route follows the map, but may run into what the driver has refused since.
         known.problems.isNotEmpty() -> Found(route, known, actions)
     }
+    AvoidedHereRows(state, way, entered, roads.lift)
 }
 
 @Composable
@@ -95,23 +92,26 @@ private fun CheckRows(
     asks: Boolean,
     actions: CheckActions,
 ) {
+    val asking = versions?.status == VersionStatus.Asking
     Column(verticalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.fillMaxWidth()) {
         if (known.busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Said(stringResource(R.string.route_checking))
-        } else if (!route.corrected) {
+        } else if (!route.corrected && question.isEmpty() && !asking) {
             OutlinedButton(onClick = actions.check, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
                 Text(stringResource(R.string.route_check))
             }
         }
         known.failure?.let { Said(stringResource(it.text()), failed = true) }
-        val compared = versions?.status == VersionStatus.Ready || versions?.status == VersionStatus.NoneFound
-        if (compared || question.isNotEmpty()) Notes(known) else Found(route, known, actions)
+        if (asking || versions?.compared == true || question.isNotEmpty()) Notes(known) else Found(route, known, actions)
         if (question.isNotEmpty()) {
             Question(question, actions)
         } else if (versions != null) {
             Versions(route.corrected, versions, actions)
-        } else if (asks && !route.corrected && known.problems.isNotEmpty()) {
+        } else if (route.corrected) {
+            // Always said, and the driver's own line is always one tap away.
+            VersionChoice(corrected = true, actions)
+        } else if (asks && known.problems.isNotEmpty()) {
             AskAgainButton(actions)
         }
     }
@@ -162,9 +162,8 @@ private fun Found(
         Text(pluralStringResource(R.plurals.route_check_problems, problems.size, problems.size))
         Icon(painterResource(if (open) R.drawable.ic_up else R.drawable.ic_down), null)
     }
-    // Bounded, so that a long list leaves the map and the start button in view.
     if (open) {
-        Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+        Column(Modifier.listInPanel()) {
             problems.forEach { ProblemRow(it, actions) }
         }
     }
@@ -174,18 +173,25 @@ private fun Found(
 internal fun ProblemRow(
     problem: RouteProblem,
     actions: CheckActions,
+    solved: Boolean = false,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable { actions.focus(problem) }.heightIn(min = TARGET),
     ) {
-        Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
+        if (solved) {
+            Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary)
+        } else {
+            Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
+        }
+        // The heading of what was gone around tells the rest: what is there is no longer on the way.
+        val name = problem.road.takeIf { solved }
         Column {
-            Text(stringResource(problem.kind.text()), style = MaterialTheme.typography.bodyLarge)
+            Text(name ?: stringResource(problem.kind.text()), style = MaterialTheme.typography.bodyLarge)
             val at = stringResource(R.string.route_check_at, rememberDistanceText(problem.fromM))
             Text(
-                listOfNotNull(problem.road, at).joinToString(" · "),
+                listOfNotNull(problem.road.takeIf { name == null }, at).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

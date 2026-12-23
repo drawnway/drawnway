@@ -95,11 +95,7 @@ impl Core {
             .map(|point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace))
             .collect::<Result<Vec<_>, _>>()?;
         let streets = known(off.streets)?;
-        let ask = {
-            let state = self.lock();
-            let trip = state.model.trip().filter(|_| !state.model.is_paused());
-            trip.and_then(Trip::way_back_ask)
-        };
+        let ask = self.lock().model.way_back_ask();
         Ok(ask.map(|ask| {
             // The service takes a few: the nearest ones are those in the way.
             let near = |place: &LatLng| ask.from.distance_to(*place).get();

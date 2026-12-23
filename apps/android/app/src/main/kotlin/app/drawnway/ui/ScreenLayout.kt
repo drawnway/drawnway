@@ -89,10 +89,12 @@ internal fun mapInsets(beside: Boolean): WindowInsetsSides =
 
 /**
  * Lets the panel scroll where it may not fit: a low window, or large text. The list of routes
- * scrolls by itself and shares the height with the buttons under it, so it is left alone.
+ * scrolls by itself and shares the height with the buttons under it, so it is left alone, as is
+ * a panel that keeps its buttons in view.
  */
 @Composable
-internal fun Modifier.panelScroll(phase: Phase): Modifier = if (phase == Phase.Idle) this else verticalScroll(rememberScrollState())
+internal fun Modifier.panelScroll(phase: Phase): Modifier =
+    if (phase == Phase.Idle || LocalPanelPinned.current) this else verticalScroll(rememberScrollState())
 
 /** How wide the panel beside the map is: a share of the window, within what its buttons need. */
 internal fun panelWidthDp(widthDp: Float): Float = (widthDp * PANEL_SHARE).coerceIn(PANEL_MIN_DP, PANEL_MAX_DP)
@@ -188,9 +190,10 @@ internal fun cameraFrame(
 @Composable
 private fun Placed(
     beside: Boolean,
+    pinned: Boolean,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalPanelBeside provides beside, content = content)
+    CompositionLocalProvider(LocalPanelBeside provides beside, LocalPanelPinned provides pinned, content = content)
 }
 
 /** A tip, with the one button that puts it away for good. */
@@ -222,27 +225,33 @@ internal fun HintNote(
 internal fun MapAndPanel(
     map: @Composable (Modifier) -> Unit,
     panel: @Composable (Modifier) -> Unit,
+    /** Whether a panel under the map leaves the map its share of the window, whatever it has to say. */
+    keepMap: Boolean = false,
 ) {
     // Turning the phone moves the two from one arrangement to the other. They move as they
     // are: the map is not built again, and a dialog open in the panel stays open.
     val currentMap by rememberUpdatedState(map)
     val currentPanel by rememberUpdatedState(panel)
-    val movingMap = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside) { currentMap(room) } } }
-    val movingPanel = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside) { currentPanel(room) } } }
+    val movingMap = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside, pinned = false) { currentMap(room) } } }
+    val movingPanel =
+        remember {
+            movableContentOf<Modifier, Boolean, Boolean> { room, beside, pinned -> Placed(beside, pinned) { currentPanel(room) } }
+        }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val beside = panelBeside(maxWidth.value, maxHeight.value)
+        val held = if (keepMap) pinnedPanelDp(maxHeight.value, beside) else null
         val panelWidth = panelWidthDp(maxWidth.value).dp
         if (beside) {
             Row(Modifier.fillMaxSize()) {
                 movingMap(Modifier.weight(1f).fillMaxHeight(), true)
-                movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true)
+                movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true, false)
             }
         } else {
             // The panel sits under the map, not over it, so the map credits stay readable
             // and a route fitted to the map is never hidden behind the panel.
             Column(Modifier.fillMaxSize()) {
                 movingMap(Modifier.weight(1f).fillMaxWidth(), false)
-                movingPanel(Modifier.fillMaxWidth(), false)
+                movingPanel(Modifier.fillMaxWidth().heightIn(max = held?.dp ?: Dp.Unspecified), false, held != null)
             }
         }
     }

@@ -250,7 +250,11 @@ private fun DrawPanel(
                 Switch(checked = drawing.followRoads, onCheckedChange = null)
             }
             if (drawing.trace.points.isNotEmpty()) PointRows(drawing, actions)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Button(actions.addHere, enabled = drawing.canAdd, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.draw_add))
                 }
@@ -310,7 +314,11 @@ private fun PointRows(
         }
     }
     if (selected == null) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         TextButton(onClick = { actions.moveHere(selected) }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.draw_move))
         }

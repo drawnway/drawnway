@@ -744,16 +744,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::EffectResult { id, result } => {
             let known = match result {
                 EffectResult::SpeechDone | EffectResult::SpeechFailed | EffectResult::Cancelled => {
-                    // Only the end of what is being said lets the next one start.
-                    if model.speech.is_saying(id) {
-                        remake_waiting_turn(model);
-                    }
-                    model.speech.finished(
-                        id,
-                        now.mono_ms,
-                        &mut model.effect_ids,
-                        &mut output.effects,
-                    )
+                    speech_ended(model, id, now, &mut output.effects)
                 }
             };
             if !known {
@@ -1620,6 +1611,22 @@ fn maneuver_from_here(model: &Model, trip: &Trip, index: usize) -> Option<Prompt
         index,
         true,
     ))
+}
+
+/// Takes the end of a sentence. Only the end of the one being said lets the next one start, so
+/// only then is the turn that waits made again. False when the answer is stale.
+fn speech_ended(
+    model: &mut Model,
+    id: EffectId,
+    now: Timestamp,
+    effects: &mut Vec<Effect>,
+) -> bool {
+    if model.speech.is_saying(id) {
+        remake_waiting_turn(model);
+    }
+    model
+        .speech
+        .finished(id, now.mono_ms, &mut model.effect_ids, effects)
 }
 
 /// Makes the sentence about a turn that waits again, before it may be said: the vehicle has moved

@@ -72,6 +72,7 @@ fn model(locale: Locale) -> Model {
         crossing_alerts: true,
         rough_alerts: true,
         road_limit: RoadLimitShown::default(),
+        way_back: crate::WayBackMode::default(),
     })
     .unwrap()
 }
@@ -2054,6 +2055,8 @@ fn a_trip_moved_to_another_route_goes_on_without_the_stop() {
     drive.send(
         Input::ChangeRoute {
             route: Arc::clone(&other),
+            kind: RouteKind::Drawn,
+            rerouted: false,
         },
         now,
     );
@@ -2069,7 +2072,14 @@ fn a_zone_of_the_route_left_behind_is_not_told_on_the_new_one() {
     let path = line(&[(2_000.0, 0.0)]);
     let now = drive.along(&path, 0.0, 400.0, 1_000);
 
-    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.send(
+        Input::ChangeRoute {
+            route: route(),
+            kind: RouteKind::Drawn,
+            rerouted: false,
+        },
+        now,
+    );
     drive.along(&path, 400.0, 900.0, now + 1_000);
 
     assert!(drive.model.drive_view().unwrap().zone.is_none());
@@ -2153,7 +2163,14 @@ fn a_bump_of_the_route_left_behind_is_not_told_on_the_new_one() {
     let path = line(&[(2_000.0, 0.0)]);
     let now = drive.along(&path, 0.0, 300.0, 1_000);
 
-    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.send(
+        Input::ChangeRoute {
+            route: route(),
+            kind: RouteKind::Drawn,
+            rerouted: false,
+        },
+        now,
+    );
     drive.along(&path, 300.0, 480.0, now + 1_000);
 
     assert!(drive.model.drive_view().unwrap().hazard.is_none());
@@ -2360,7 +2377,14 @@ fn a_rough_stretch_of_the_route_left_behind_is_not_told_on_the_new_one() {
     let path = line(&[(2_000.0, 0.0)]);
     let now = drive.along(&path, 0.0, 300.0, 1_000);
 
-    drive.send(Input::ChangeRoute { route: route() }, now);
+    drive.send(
+        Input::ChangeRoute {
+            route: route(),
+            kind: RouteKind::Drawn,
+            rerouted: false,
+        },
+        now,
+    );
     drive.along(&path, 300.0, 580.0, now + 1_000);
 
     assert!(drive.model.drive_view().unwrap().hazard.is_none());
@@ -2400,7 +2424,14 @@ fn a_turn_told_another_way_is_not_said_as_it_was_before() {
 fn with_no_trip_a_change_of_route_starts_none() {
     let mut drive = Drive::new(model(Locale::En));
 
-    drive.send(Input::ChangeRoute { route: route() }, 0);
+    drive.send(
+        Input::ChangeRoute {
+            route: route(),
+            kind: RouteKind::Drawn,
+            rerouted: false,
+        },
+        0,
+    );
 
     assert!(drive.model.drive_view().is_none());
 }

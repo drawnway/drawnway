@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +93,42 @@ internal fun ComponentActivity.navigationStartAction(service: NavigationService)
     LocationSettingsDialog(issue, onDismiss = { issue = null }, onReturn = advance)
     return advance
 }
+
+/**
+ * [action], after asking where the driver is if the app may not know it yet, as on a fresh
+ * install. Refused, the action still runs and says what it is missing.
+ */
+@Composable
+internal fun askingLocationFirst(action: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val latest by rememberUpdatedState(action)
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { latest() }
+    if (explaining) {
+        AlertDialog(
+            onDismissRequest = { explaining = false },
+            title = { Text(stringResource(R.string.permission_location_title)) },
+            text = { Text(stringResource(R.string.permission_route_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    explaining = false
+                    location.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                }) { Text(stringResource(R.string.permission_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    explaining = false
+                    latest()
+                }) { Text(stringResource(R.string.permission_not_now)) }
+            },
+        )
+    }
+    return { if (context.mayLocate()) latest() else explaining = true }
+}
+
+private fun Context.mayLocate(): Boolean =
+    checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
 private fun Context.shouldOfferNotifications(store: PreferenceStore): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

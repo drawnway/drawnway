@@ -31,9 +31,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.drawnway.Hint
@@ -88,10 +90,12 @@ internal fun mapInsets(beside: Boolean): WindowInsetsSides =
 
 /**
  * Lets the panel scroll where it may not fit: a low window, or large text. The list of routes
- * scrolls by itself and shares the height with the buttons under it, so it is left alone.
+ * scrolls by itself and shares the height with the buttons under it, so it is left alone, as is
+ * a panel that keeps its buttons in view.
  */
 @Composable
-internal fun Modifier.panelScroll(phase: Phase): Modifier = if (phase == Phase.Idle) this else verticalScroll(rememberScrollState())
+internal fun Modifier.panelScroll(phase: Phase): Modifier =
+    if (phase == Phase.Idle || LocalPanelPinned.current) this else verticalScroll(rememberScrollState())
 
 /** How wide the panel beside the map is: a share of the window, within what its buttons need. */
 internal fun panelWidthDp(widthDp: Float): Float = (widthDp * PANEL_SHARE).coerceIn(PANEL_MIN_DP, PANEL_MAX_DP)
@@ -142,18 +146,24 @@ internal fun bannerFrame(
     return BannerFrame(place, if (width == null) 0.dp else start + width.dp + MAP_MARGIN * 2)
 }
 
-/** The padding that centres the camera in the free map, and where that puts the vehicle. */
+/** The padding that puts the camera's focus on the vehicle, and where on the map the vehicle is. */
 internal data class CameraFrame(
     val left: Int,
     val top: Int,
     val right: Int,
     /** The horizontal bias of the vehicle image, 0 at the middle of the map. */
     val vehicleBias: Float,
-)
+    /** The vertical bias of it, 1 at the bottom of the map. */
+    val vehicleDrop: Float,
+) {
+    /** The middle of the vehicle on a map of this [size], in pixels. */
+    fun vehicleAt(size: IntSize): IntOffset = IntOffset((size.width + left - right) / 2, (size.height + top) / 2)
+}
 
 /**
- * The camera of a map of this size in pixels whose vehicle stands [heightFraction] of the way
- * down, with [coveredPx] of its width taken from one side.
+ * The camera of a map of this size in pixels whose vehicle has its middle [heightFraction] of the
+ * way down, with [coveredPx] of its width taken from one side. On a low map the vehicle stands
+ * higher, to leave [belowPx] free under it, but never above the middle.
  */
 internal fun cameraFrame(
     size: IntSize,
@@ -161,26 +171,30 @@ internal fun cameraFrame(
     heightFraction: Float,
     coveredPx: Int,
     fromRight: Boolean,
+    belowPx: Int = 0,
 ): CameraFrame {
-    // Where the middle of the vehicle image lands, placed by the same rule as the image.
-    val centerY = (size.height - vehiclePx) * heightFraction + vehiclePx / 2f
+    val lowest = size.height - vehiclePx / 2f - belowPx
+    val centerY = (size.height * heightFraction).coerceAtMost(lowest)
     // Padding at the top moves the camera's focus down to that point.
     val top = (2 * centerY - size.height).toInt().coerceAtLeast(0)
+    val fall = size.height - vehiclePx
+    val drop = if (fall <= 0) 0f else (top.toFloat() / fall).coerceAtMost(1f)
     val room = (size.width - vehiclePx).coerceAtLeast(0)
     val covered = coveredPx.coerceIn(0, room)
     val left = if (fromRight) 0 else covered
     val right = if (fromRight) covered else 0
     val bias = if (room == 0) 0f else (left - right).toFloat() / room
-    return CameraFrame(left, top, right, bias)
+    return CameraFrame(left, top, right, bias, drop)
 }
 
 /** Tells what is drawn inside which way the map and the panel are arranged. */
 @Composable
 private fun Placed(
     beside: Boolean,
+    pinned: Boolean,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalPanelBeside provides beside, content = content)
+    CompositionLocalProvider(LocalPanelBeside provides beside, LocalPanelPinned provides pinned, content = content)
 }
 
 /** A tip, with the one button that puts it away for good. */
@@ -212,27 +226,34 @@ internal fun HintNote(
 internal fun MapAndPanel(
     map: @Composable (Modifier) -> Unit,
     panel: @Composable (Modifier) -> Unit,
+    /** Whether a panel under the map leaves the map its share of the window, whatever it has to say. */
+    keepMap: Boolean = false,
 ) {
     // Turning the phone moves the two from one arrangement to the other. They move as they
     // are: the map is not built again, and a dialog open in the panel stays open.
     val currentMap by rememberUpdatedState(map)
     val currentPanel by rememberUpdatedState(panel)
-    val movingMap = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside) { currentMap(room) } } }
-    val movingPanel = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside) { currentPanel(room) } } }
+    val movingMap = remember { movableContentOf<Modifier, Boolean> { room, beside -> Placed(beside, pinned = false) { currentMap(room) } } }
+    val movingPanel =
+        remember {
+            movableContentOf<Modifier, Boolean, Boolean> { room, beside, pinned -> Placed(beside, pinned) { currentPanel(room) } }
+        }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val beside = panelBeside(maxWidth.value, maxHeight.value)
+        val held = if (keepMap) pinnedPanelDp(maxHeight.value, beside) else null
+        val pinned = pinsButtons(held, LocalDensity.current.fontScale)
         val panelWidth = panelWidthDp(maxWidth.value).dp
         if (beside) {
             Row(Modifier.fillMaxSize()) {
                 movingMap(Modifier.weight(1f).fillMaxHeight(), true)
-                movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true)
+                movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true, false)
             }
         } else {
             // The panel sits under the map, not over it, so the map credits stay readable
             // and a route fitted to the map is never hidden behind the panel.
             Column(Modifier.fillMaxSize()) {
                 movingMap(Modifier.weight(1f).fillMaxWidth(), false)
-                movingPanel(Modifier.fillMaxWidth(), false)
+                movingPanel(Modifier.fillMaxWidth().heightIn(max = held?.dp ?: Dp.Unspecified), false, pinned)
             }
         }
     }

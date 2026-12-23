@@ -44,6 +44,8 @@ class RoadActions(
     /** Keeps a street avoided for every route. */
     val keepStreet: (AvoidedStreet) -> Unit = {},
     val forgetStreet: (AvoidedStreet) -> Unit = {},
+    /** Lets an entry of the list through for this trip, or avoids it again. The list is not changed. */
+    val lift: (UInt, Boolean) -> Unit = { _, _ -> },
 )
 
 /**
@@ -61,17 +63,23 @@ internal class RoadTrips(
     here: suspend () -> Point?,
     private val open: (RouteSource) -> Boolean,
     /** Puts a route under the trip being driven. */
-    private val replace: suspend (ByteArray) -> Boolean,
+    private val replace: suspend (gpx: ByteArray, rerouted: Boolean) -> Boolean,
     /** Takes a route out of the library. */
     private val drop: (String) -> Unit,
     /** The roads always avoided. */
     private val kept: KeptAvoided,
+    offRefused: OffRefused,
     compute: CoroutineDispatcher = Dispatchers.Default,
+    /** The way the vehicle moves while it is off the route under way, so a new route leaves that way. */
+    heading: suspend () -> Double? = { null },
 ) {
     private val counts = CrossingCounts(state, scope, service)
     private val streets = Streets(service)
-    private val asker = RoadAsk(state, service, streets, here, compute)
+    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading)
     private var asking: Job? = null
+
+    /** The route the last [reroute] put in the library. */
+    private var rerouted: String? = null
 
     val actions =
         RoadActions(
@@ -115,6 +123,12 @@ internal class RoadTrips(
             },
             keepStreet = kept::keepStreet,
             forgetStreet = kept::forgetStreet,
+            lift = { id, lifted ->
+                state.update { it.copy(lifted = if (lifted) it.lifted + id else it.lifted - id) }
+                // A calculated route was asked for with the list, so it is asked for again.
+                val now = state.value
+                if (now.route?.calculated != false) now.planNow()?.takeIf { it.destination != null }?.let { ask(it, found = ::take) }
+            },
         )
 
     /** Asks for the road routes from where the driver is to [place]. */
@@ -134,8 +148,64 @@ internal class RoadTrips(
             val gpx = found.chosen?.gpx
             // The route driven so far stays in the library. The one that took its place is the
             // plan's from here on, so a later change of the stops replaces that one and no other.
-            if (gpx != null && replace(gpx)) state.update { it.copy(plan = found.copy(draft = it.route?.id?.takeUnless(known::contains))) }
+            val taken = gpx != null && replace(gpx, false)
+            if (taken) state.update { it.copy(plan = found.copy(draft = it.route?.id?.takeUnless(known::contains))) }
         }
+    }
+
+    /**
+     * Calculates the route under way again from where the driver is, through the [left] stops still
+     * ahead. Only for a calculated route: a line that was drawn or brought in is never replaced.
+     * It is asked for by itself, so a failure is given back and not shown. With no problem, what
+     * the new route still enters is given.
+     */
+    suspend fun reroute(left: Int): WayBackShown {
+        val before = state.value
+        val route = before.route?.takeIf { it.calculated }
+        val plan = route?.let { planUnderWay(before.plan, it) }
+        if (plan == null || before.findingRoad || !before.canSkipStop()) return WayBackShown(problem = WayBackProblem.NoWay)
+        val wanted = plan.copy(stops = plan.stops.takeLast(left.coerceAtLeast(0)), choosing = false, adding = false)
+        return when (val answer = asker.routes(wanted, best = false, street = null)) {
+            is PlanAnswer.Failed -> {
+                val problem = if (answer.problem == Problem.RoadService) WayBackProblem.NoConnection else WayBackProblem.NoWay
+                WayBackShown(problem = problem, entered = listOfNotNull(answer.blocked))
+            }
+
+            is PlanAnswer.Routes -> {
+                if (takeRerouted(wanted, answer, before)) {
+                    WayBackShown(entered = answer.entered.firstOrNull().orEmpty())
+                } else {
+                    WayBackShown(problem = WayBackProblem.NoWay)
+                }
+            }
+        }
+    }
+
+    private suspend fun takeRerouted(
+        wanted: RoadPlan,
+        answer: PlanAnswer.Routes,
+        before: UiState,
+    ): Boolean {
+        val gpx = answer.choices.firstOrNull()?.gpx
+        val known = savedIds()
+        // The driver may be asking for something else by now, which goes first.
+        val asksElse = state.value.findingRoad || !state.value.stillAsking(before)
+        if (gpx == null || asksElse || !replace(gpx, true)) return false
+        val opened = state.value.route?.id
+        val plan =
+            wanted.copy(
+                stops = answer.stops,
+                streets = answer.streets,
+                choices = answer.choices,
+                selected = 0,
+                unlit = emptyList(),
+                entered = answer.entered,
+            )
+        state.update { it.copy(plan = plan.copy(draft = opened?.takeUnless(known::contains))) }
+        // The route the trip began on stays in the library. One that only took its place goes.
+        rerouted?.takeIf { it != opened && it == before.plan.draft }?.let(drop)
+        rerouted = opened?.takeUnless(known::contains)
+        return true
     }
 
     /** Where a street is looked for: along the route shown, not where the driver is. */
@@ -240,13 +310,13 @@ internal class RoadTrips(
                 if (!state.value.stillAsking(before)) return@launch
                 when (answer) {
                     is PlanAnswer.Failed -> {
-                        state.update { it.copy(problem = answer.problem) }
+                        state.update { it.copy(problem = answer.problem, blocked = answer.blocked) }
                     }
 
                     is PlanAnswer.Routes -> {
                         // What was counted before was of other routes.
                         val asked = wanted.copy(stops = answer.stops, streets = answer.streets)
-                        found(asked.copy(choices = answer.choices, selected = 0, unlit = emptyList()))
+                        found(asked.copy(choices = answer.choices, selected = 0, unlit = emptyList(), entered = answer.entered))
                     }
                 }
             }

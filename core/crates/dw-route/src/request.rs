@@ -31,7 +31,7 @@ pub enum RouteStyle {
     Comfortable,
     /// Highways are favoured.
     Fastest,
-    /// The least distance. The service then weighs nothing else, so avoiding has no effect.
+    /// The least distance, off the tolls and the highways when these are avoided.
     Shortest,
     /// A longer way is taken over leaving the road.
     FewerTurns,
@@ -119,13 +119,27 @@ impl RouteOptions {
     fn costing(self) -> Vec<String> {
         let mut costing = Vec::new();
         match self.style {
-            RouteStyle::Shortest => return vec![r#""shortest":true"#.to_owned()],
+            RouteStyle::Shortest => {
+                // The scooter costing has no say on highways or tolls.
+                let avoids = self.vehicle_kind != VehicleKind::Scooter
+                    && (self.avoid_highways || self.avoid_tolls);
+                // `shortest` makes the service weigh the length and nothing else, the switches
+                // included. `use_distance` weighs the length in place of the time, and leaves
+                // the factors of tolls and highways in force.
+                costing.push(
+                    if avoids {
+                        r#""use_distance":1.0"#
+                    } else {
+                        r#""shortest":true"#
+                    }
+                    .to_owned(),
+                );
+            }
             RouteStyle::FewerTurns => {
                 costing.push(format!(r#""maneuver_penalty":{FEWER_TURNS_PENALTY_S}"#));
             }
             RouteStyle::Comfortable | RouteStyle::Fastest => {}
         }
-        // The scooter costing has no say on highways or tolls.
         if self.vehicle_kind == VehicleKind::Scooter {
             return costing;
         }
@@ -146,10 +160,11 @@ impl RouteOptions {
 /// give for a route with stops. No more than [`MAX_STOPS`] stops are asked for. The road
 /// nearest each of the `avoided` points is left out, up to [`MAX_AVOIDED`] of them, and so
 /// are the known stretches of the `streets`. With a street to avoid the answer also names the
-/// roads it takes, to tell whether it still runs along one.
+/// roads it takes, to tell whether it still runs along one. With a `heading`, the way the
+/// vehicle moves, the route leaves that way, so it does not begin with a U-turn.
 #[must_use]
 pub fn road_route_request(
-    from: LatLng,
+    (from, heading): (LatLng, Option<Bearing>),
     stops: &[LatLng],
     to: LatLng,
     options: RouteOptions,
@@ -169,7 +184,7 @@ pub fn road_route_request(
     let extras = Extras {
         others,
         names: !streets.is_empty(),
-        facing: (None, None),
+        facing: (heading, None),
     };
     request(from, stops, to, options, &away, extras)
 }
@@ -311,6 +326,22 @@ mod tests {
     const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"none","units":"kilometers","alternates":2}"#;
 
     #[test]
+    fn a_route_asked_for_on_the_move_leaves_the_way_the_vehicle_faces() {
+        let at = |lng| LatLng::new(0.0, lng).unwrap();
+        let ask = |heading| {
+            let options = RouteOptions::default();
+            road_route_request((at(0.0), heading), &[at(0.05)], at(0.1), options, &[], &[])
+        };
+
+        let facing = ask(Some(Bearing::new(270.0)));
+
+        let first = r#""lon":0.000000,"type":"break","heading":270,"heading_tolerance":60}"#;
+        assert!(facing.contains(first), "{facing}");
+        assert_eq!(facing.matches("heading_tolerance").count(), 1, "{facing}");
+        assert!(!ask(None).contains("heading"));
+    }
+
+    #[test]
     fn a_street_is_left_out_with_the_spots_and_the_roads_are_named() {
         let at = |lat, lng| LatLng::new(lat, lng).unwrap();
         let spot = at(0.002, 0.05);
@@ -324,7 +355,14 @@ mod tests {
         }];
         let ask = |spots: &[LatLng], streets: &[AvoidedStreet]| {
             let options = RouteOptions::default();
-            road_route_request(at(0.0, 0.0), &[], at(0.0, 0.1), options, spots, streets)
+            road_route_request(
+                (at(0.0, 0.0), None),
+                &[],
+                at(0.0, 0.1),
+                options,
+                spots,
+                streets,
+            )
         };
         let body: serde_json::Value = serde_json::from_str(&ask(&[spot], &streets)).unwrap();
         let excluded = body["exclude_locations"].as_array().unwrap();
@@ -363,7 +401,7 @@ mod tests {
         let options = RouteOptions::default();
 
         let leg = road_leg_request(from, to, options, &[], &[]);
-        let route = road_route_request(from, &[], to, options, &[], &[]);
+        let route = road_route_request((from, None), &[], to, options, &[], &[]);
 
         assert_eq!(leg, route.replace(r#","alternates":2"#, ""));
         assert_ne!(leg, route);
@@ -378,7 +416,7 @@ mod tests {
             avoid_tolls,
             ..RouteOptions::default()
         };
-        road_route_request(from, &[], to, options, &[], &[])
+        road_route_request((from, None), &[], to, options, &[], &[])
     }
 
     fn large(style: RouteStyle, vehicle: Option<VehicleSize>) -> String {
@@ -389,7 +427,7 @@ mod tests {
             vehicle,
             ..RouteOptions::default()
         };
-        road_route_request(from, &[], to, options, &[], &[])
+        road_route_request((from, None), &[], to, options, &[], &[])
     }
 
     fn with_truck(members: &str) -> String {
@@ -454,7 +492,7 @@ mod tests {
             vehicle_kind,
             vehicle,
         };
-        road_route_request(from, &[], to, options, &[], &[])
+        road_route_request((from, None), &[], to, options, &[], &[])
     }
 
     fn with_model(model: &str, members: &str) -> String {
@@ -500,7 +538,7 @@ mod tests {
     fn stops_are_asked_for_in_order_and_without_other_routes() {
         let at = |lat| LatLng::new(lat, 2.0).unwrap();
         let body = road_route_request(
-            at(1.0),
+            (at(1.0), None),
             &[at(3.0), at(2.0)],
             at(4.0),
             RouteOptions::default(),
@@ -516,7 +554,7 @@ mod tests {
     #[test]
     fn no_more_stops_are_asked_for_than_the_limit() {
         let at = LatLng::new(1.0, 2.0).unwrap();
-        let body = road_route_request(at, &[at; 20], at, RouteOptions::default(), &[], &[]);
+        let body = road_route_request((at, None), &[at; 20], at, RouteOptions::default(), &[], &[]);
         assert_eq!(body.matches(r#""lat""#).count(), MAX_STOPS + 2);
     }
 
@@ -567,17 +605,27 @@ mod tests {
     }
 
     #[test]
-    fn the_shortest_way_is_weighed_by_distance_alone() {
-        assert_eq!(
-            asked(RouteStyle::Shortest, true, true),
-            with_costing(r#""shortest":true"#)
-        );
+    fn the_shortest_way_still_keeps_off_tolls_and_highways() {
+        for (highways, tolls, members) in [
+            (
+                true,
+                true,
+                r#""use_distance":1.0,"use_highways":0.0,"use_tolls":0.0"#,
+            ),
+            (true, false, r#""use_distance":1.0,"use_highways":0.0"#),
+            (false, true, r#""use_distance":1.0,"use_tolls":0.0"#),
+        ] {
+            let body = asked(RouteStyle::Shortest, highways, tolls);
+            assert_eq!(body, with_costing(members));
+            // With it the service would weigh neither.
+            assert!(!body.contains("shortest"));
+        }
     }
 
     fn avoiding(avoided: &[LatLng]) -> String {
         let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
         let to = LatLng::new(48.858_37, 2.294_481).unwrap();
-        road_route_request(from, &[], to, RouteOptions::default(), avoided, &[])
+        road_route_request((from, None), &[], to, RouteOptions::default(), avoided, &[])
     }
 
     #[test]

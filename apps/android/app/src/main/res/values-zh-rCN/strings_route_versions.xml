@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_still_enters">仍会经过%1$s</string>
+    <string name="avoided_unnamed_street">您避开的街道</string>
+    <string name="avoided_unnamed_spot">您避开的地点</string>
+    <string name="avoided_unnamed_area">您避开的区域</string>
+    <string name="avoided_here">始终避开</string>
+    <string name="avoided_lift">本次行程放行</string>
+    <string name="avoided_again">重新避开</string>
+    <string name="avoided_action_label">%1$s：%2$s</string>
+    <string name="route_version_find">查找修正版本</string>
+    <string name="route_version_corrected">修正版</string>
+    <string name="route_version_drawn">原绘路线</string>
+    <string name="route_version_avoids">绕开</string>
+    <string name="route_version_part">只绕开了一部分</string>
+    <string name="route_version_no_way">无法绕开</string>
+    <string name="route_version_not_asked">未检查</string>
+    <string name="route_version_too_many">问题路段过多，无法修正。请确认文件是否正确。</string>
+    <string name="route_check_server_error">路线服务返回错误</string>
+    <string name="way_back_service_error">路线服务返回错误</string>
+    <string name="error_no_road_around_named">不经过%1$s无法到达</string>
+    <string name="ask_street">此路线经过您避开的%1$s。</string>
+    <string name="ask_street_unnamed">此路线经过您避开的街道。</string>
+    <string name="ask_spot">此路线途经您避开的%1$s。</string>
+    <string name="ask_spot_unnamed">此路线途经您避开的地点。</string>
+    <string name="ask_area">此路线穿过您避开的%1$s。</string>
+    <string name="ask_area_unnamed">此路线穿过您避开的区域。</string>
+    <string name="ask_wrong_way">此路线在%1$s逆行。</string>
+    <string name="ask_wrong_way_unnamed">此路线在单行道上逆行。</string>
+    <string name="ask_not_cars">此路线使用了%1$s，该道路不供汽车通行。</string>
+    <string name="ask_not_cars_unnamed">此路线使用了不供汽车通行的道路。</string>
+    <string name="ask_no_road">此路线在%1$s处偏离道路。</string>
+    <string name="ask_no_road_unnamed">此路线有一段没有道路。</string>
+    <string name="recalculate_part">重新规划这一段？</string>
+    <string name="recalculate">重新规划</string>
+    <string name="recalculate_chosen">重新规划所选</string>
+    <string name="recalculate_all">全部重新规划</string>
+    <string name="keep_my_route">保留我的路线</string>
+    <string name="ask_recalculate">路线有问题时询问是否重新规划</string>
+    <plurals name="recalculate_parts">
+        <item quantity="other">此路线有%1$d处问题。要重新规划吗？</item>
+    </plurals>
+</resources>

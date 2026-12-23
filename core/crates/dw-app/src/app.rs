@@ -3,9 +3,9 @@ use std::sync::Arc;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{
     Confidence, Cursor, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage,
-    Trip,
+    Trip, WayBackAsk, WayBackNext,
 };
-use dw_route::{ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
+use dw_route::{Maneuver, ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
 use dw_voice::{
     Catalog, Cue, Locale, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts, alert_prompt,
     camera_prompt, maneuver_prompt, place_prompt, status_prompt, zone_prompt,
@@ -15,10 +15,11 @@ use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
-use crate::speech::{SpeechQueue, Topic, Utterance};
+use crate::speech::{SpeechQueue, Topic, Turn, Utterance};
 use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
 use crate::view::{DriveView, RoadLimit, Sign, TripSummary};
+use crate::way_back::{Rejoining, WayBackMode};
 use crate::zones::{ZoneAhead, Zones};
 
 /// Closer than this, a repeated instruction names no distance: it is "now".
@@ -72,6 +73,9 @@ pub enum Input {
     /// What was driven so far is kept. With no trip nothing happens.
     ChangeRoute {
         route: Arc<Route>,
+        kind: RouteKind,
+        /// It answers a request for a new route, made because the driver left the one before.
+        rerouted: bool,
     },
     /// Start a trip straight to a place no road is known to reach. A trip in progress is
     /// replaced. The trip begins where the first position finds the driver.
@@ -110,9 +114,15 @@ pub enum Input {
     /// What the map knows beside the route of the trip under way, such as its cameras. It
     /// lasts until the trip ends. Without a trip on a route it is dropped.
     SetRoadPoints(Arc<RoadPoints>),
-    /// The path back to the route the driver asked for, as the road service gave it. It is
-    /// drawn beside the route, which stays as it is, and dropped unless off the route.
+    /// The path back to the route, as the road service gave it. It is followed as a leg of
+    /// its own beside the route, which stays as it is, and dropped unless off the route.
     SetWayBack(Vec<LatLng>),
+    /// The road service was asked for a way back, by [`Model::way_back_due`] or by a tap.
+    WayBackAsked,
+    /// The road service gave no way back: no network, an error or no road.
+    WayBackFailed,
+    /// What is done when the driver leaves the route.
+    SetWayBackMode(WayBackMode),
     /// The points of the area around `at`, for a drive with no route. Sent when
     /// [`Model::points_due`] asks. Without such a drive they are dropped.
     SetAroundPoints {
@@ -225,6 +235,8 @@ pub struct Settings {
     pub rough_alerts: bool,
     /// What of the limit of the road is shown.
     pub road_limit: RoadLimitShown,
+    /// What is done when the driver leaves the route.
+    pub way_back: WayBackMode,
 }
 
 /// What of the limit of the road the driver wants to see.
@@ -254,6 +266,7 @@ impl Default for Settings {
             crossing_alerts: true,
             rough_alerts: true,
             road_limit: RoadLimitShown::default(),
+            way_back: WayBackMode::default(),
         }
     }
 }
@@ -319,6 +332,8 @@ pub struct Model {
     /// which may still be asking for it.
     break_asked_ms: Option<u64>,
     signal_lost: bool,
+    /// The requests for a way back on this trip.
+    rejoining: Rejoining,
     /// When the estimate of where the vehicle is has to be moved on, while one is under way.
     coast_at_ms: Option<u64>,
     /// The driver asked for silence until they resume. Positions are not followed meanwhile.
@@ -368,6 +383,7 @@ impl Model {
             break_asked_ms: None,
             paused: false,
             signal_lost: false,
+            rejoining: Rejoining::default(),
             coast_at_ms: None,
             speeding: false,
             speed_warned_ms: 0,
@@ -430,6 +446,22 @@ impl Model {
             return;
         };
         let Some(cursor) = trip.cursor() else { return };
+        if let Some(ahead) = trip.way_back_next() {
+            // The junctions known are those of the route, so nothing is said of these.
+            next.then = match ahead {
+                WayBackNext::Turn { index, .. } => self
+                    .engine
+                    .follows_in(
+                        trip.way_back_turns(),
+                        index,
+                        cursor.speed.meters_per_second(),
+                    )
+                    .and_then(|index| trip.way_back_turns().get(index))
+                    .map(|turn| Sign::of(turn.kind, turn.modifier)),
+                WayBackNext::Join { .. } => None,
+            };
+            return;
+        }
         let maneuvers = trip.route().maneuvers();
         next.then = self
             .engine
@@ -491,6 +523,49 @@ impl Model {
     #[must_use]
     pub fn points_due(&self) -> Option<LatLng> {
         self.free.as_ref().and_then(FreeDrive::points_due)
+    }
+
+    /// The trip of a driver who is off the route with no way back to it.
+    fn needs_way_back(&self) -> Option<&Trip> {
+        self.trip.as_ref().filter(|trip| {
+            !self.paused
+                && trip.kind() != RouteKind::Direct
+                && trip.deviation() == Deviation::OffRoute
+                && !trip.has_way_back()
+        })
+    }
+
+    /// What to ask the road service for a way back. The point to join at is remembered, for
+    /// the answer. None while paused, on the route, and with no line to go back to.
+    pub fn way_back_ask(&mut self) -> Option<WayBackAsk> {
+        let paused = self.paused;
+        self.trip
+            .as_mut()
+            .filter(|_| !paused)
+            .and_then(Trip::way_back_ask)
+    }
+
+    /// Whether the road service is to be asked now for a way back: a path to the line of a
+    /// drawn route, or a new route through the stops left when [`Self::reroutes`].
+    /// Answered with [`Input::WayBackAsked`].
+    #[must_use]
+    pub const fn way_back_due(&self) -> bool {
+        self.rejoining.is_due()
+    }
+
+    /// Whether the driver is offered to ask for a way back.
+    #[must_use]
+    pub fn way_back_offered(&self) -> bool {
+        self.needs_way_back().is_some() && self.rejoining.offers(self.settings.way_back)
+    }
+
+    /// Whether the route under way was calculated, and is so calculated again when the driver
+    /// leaves it. A line that was drawn or brought in never is.
+    #[must_use]
+    pub fn reroutes(&self) -> bool {
+        self.trip
+            .as_ref()
+            .is_some_and(|trip| trip.kind() == RouteKind::Calculated)
     }
 
     /// Whether the trip is paused by the driver.
@@ -568,7 +643,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let trip = Trip::new(route, kind).taken_up();
             begin(model, Some(trip), None, now, &mut output);
         }
-        Input::ChangeRoute { route } => change_route(model, route, &mut output),
+        Input::ChangeRoute {
+            route,
+            kind,
+            rerouted,
+        } => change_route(model, (route, kind), rerouted, now, &mut output),
         Input::StartTripTo { place, taken_up } => {
             begin(model, None, Some(place), now, &mut output);
             if taken_up {
@@ -592,13 +671,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetClipLocale(locale) => model.clip_locale = locale,
-        Input::SetUnits(units) => {
-            if model.settings.units != units {
-                model.settings.units = units;
-                model.engine.set_place_marks(place_marks(units));
-                change_spoken_units(model, now, &mut output);
-            }
-        }
+        Input::SetUnits(units) => change_units(model, units, now, &mut output),
         Input::SetSpeedTolerance(kph) => {
             model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
             judge_speed(model, now, &mut output);
@@ -608,7 +681,13 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.settings.break_after_min = minutes.map(|minutes| minutes.clamp(least, most));
         }
         Input::SetRoadPoints(points) => take_road_points(model, &points),
-        Input::SetWayBack(path) => take_way_back(model, path),
+        Input::SetWayBack(path) => take_way_back(model, path, now, &mut output),
+        Input::WayBackAsked => model.rejoining.asked(now.mono_ms),
+        Input::WayBackFailed => {
+            let needed = model.needs_way_back().is_some();
+            model.rejoining.failed(needed);
+        }
+        Input::SetWayBackMode(mode) => model.settings.way_back = mode,
         Input::SetAroundPoints { points, at } => {
             if let Some(free) = model.free.as_mut() {
                 free.set_points(points, at);
@@ -651,6 +730,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             }
         }
     }
+    watch_way_back(model, now, &mut output);
     output.wake_at_ms = model.wake_at_ms();
     output
 }
@@ -728,11 +808,42 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
     }
 }
 
-fn take_way_back(model: &mut Model, path: Vec<LatLng>) {
-    let paused = model.paused;
-    if let Some(trip) = model.trip.as_mut().filter(|_| !paused) {
-        trip.take_way_back(path);
+fn take_way_back(model: &mut Model, path: Vec<LatLng>, now: Timestamp, output: &mut Output) {
+    // One asked for a route that is no longer under the trip is nobody's.
+    if !model.rejoining.is_waiting() {
+        return;
     }
+    let paused = model.paused;
+    let taken = model
+        .trip
+        .as_mut()
+        .filter(|_| !paused)
+        .is_some_and(|trip| trip.take_way_back(path));
+    if !taken {
+        let needed = model.needs_way_back().is_some();
+        model.rejoining.failed(needed);
+    } else if model.rejoining.answered()
+        && let Some(prompt) = status_prompt(Status::GuidingBack, model.settings.verbosity)
+    {
+        say(model, &prompt, now, output);
+    }
+}
+
+/// Works out whether a way back is to be asked for, and tells a driver who waited for one
+/// too long that they left the route.
+fn watch_way_back(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let needed = model.needs_way_back().is_some();
+    if !needed {
+        model.rejoining.hush();
+    } else if model.rejoining.tell_left(now.mono_ms)
+        && let Some(prompt) = status_prompt(Status::OffRoute, model.settings.verbosity)
+    {
+        say(model, &prompt, now, output);
+    }
+    // With no signal the place to ask from is not known.
+    let known = needed && !model.signal_lost;
+    let mode = model.settings.way_back;
+    model.rejoining.judge(now.mono_ms, known, mode);
 }
 
 /// Keeps the limits for a trip along a route, and tells its junctions from here on. A trip
@@ -832,6 +943,7 @@ fn begin(
     model.summary = None;
     model.driven.clear();
     model.signal_lost = false;
+    model.rejoining = Rejoining::default();
     model.coast_at_ms = None;
     model.paused = false;
     model.speeding = false;
@@ -842,14 +954,39 @@ fn begin(
     output.events.push(Event::TripStarted);
 }
 
-fn change_route(model: &mut Model, route: Arc<Route>, output: &mut Output) {
+fn change_units(model: &mut Model, units: Units, now: Timestamp, output: &mut Output) {
+    if model.settings.units == units {
+        return;
+    }
+    model.settings.units = units;
+    model.engine.set_place_marks(place_marks(units));
+    change_spoken_units(model, now, output);
+}
+
+fn change_route(
+    model: &mut Model,
+    (route, kind): (Arc<Route>, RouteKind),
+    rerouted: bool,
+    now: Timestamp,
+    output: &mut Output,
+) {
     let Some(before) = model.trip.as_ref() else {
         return;
     };
-    let mut trip = Trip::new(route, RouteKind::Drawn);
+    let mut trip = Trip::new(route, kind);
     trip.carry_from(before);
     // What was being said, and what was beside the road, belong to the route left behind.
-    model.speech.clear(&mut output.effects);
+    if model
+        .rejoining
+        .route_changed(now.mono_ms, trip.driven().get(), rerouted)
+    {
+        // That the driver left the route may still be being said, and is said to its end.
+        model
+            .speech
+            .drop_maneuvers(now.mono_ms, &mut model.effect_ids, &mut output.effects);
+    } else {
+        model.speech.clear(&mut output.effects);
+    }
     model.alerts = None;
     model.zones = Zones::default();
     model.road_limits = None;
@@ -961,8 +1098,20 @@ fn tell(
     for (event, (prompt, app_event)) in events.iter().zip(reactions) {
         output.events.extend(app_event);
         // The maneuver is made. What waits may be about a later one, which the driver asked for.
-        if let NavEvent::ManeuverPassed { index } = *event {
-            model.speech.forget_maneuvers_to(index);
+        match *event {
+            NavEvent::ManeuverPassed { index } => {
+                model.speech.forget_maneuvers_to(Turn::Route(index));
+            }
+            NavEvent::WayBackTurnPassed { index } => {
+                model.speech.forget_maneuvers_to(Turn::WayBack(index));
+            }
+            NavEvent::WayBackIgnored => {
+                model.speech.forget_maneuver();
+            }
+            _ => {}
+        }
+        if !tell_line(model, event, now) {
+            continue;
         }
         // The place is reached: a turn still waiting to be said is about the way up to it.
         // One that is still ahead is made again with the next position.
@@ -974,12 +1123,41 @@ fn tell(
         }
         if let Some(prompt) = prompt {
             let topic = match *event {
-                NavEvent::Announce { maneuver, .. } => Topic::Maneuver(maneuver),
+                NavEvent::Announce { maneuver, .. } => Topic::Maneuver(Turn::Route(maneuver)),
+                NavEvent::AnnounceWayBack { maneuver, .. } => {
+                    Topic::Maneuver(Turn::WayBack(maneuver))
+                }
                 NavEvent::Arrived | NavEvent::StopReached => Topic::Reached,
                 _ => Topic::Other,
             };
             say_about(model, &prompt, topic, now, output);
         }
+    }
+}
+
+/// Keeps count of leaving the line and coming back. False when nothing is to be said of it
+/// now. A turn still waiting to be said is of the way the driver was on, and goes.
+fn tell_line(model: &mut Model, event: &NavEvent, now: Timestamp) -> bool {
+    match event {
+        NavEvent::OffRoute { .. } => {
+            let leads = !model.reroutes() && model.settings.way_back == WayBackMode::Automatic;
+            let driven = model.trip.as_ref().map_or(0.0, |trip| trip.driven().get());
+            if model.speech.forget_maneuver()
+                && let Some(trip) = model.trip.as_mut()
+            {
+                trip.announce_again();
+            }
+            !model.rejoining.left(now.mono_ms, driven, leads)
+        }
+        NavEvent::BackOnRoute => {
+            model.speech.forget_maneuver();
+            model.rejoining.back()
+        }
+        NavEvent::WayBackIgnored => {
+            model.rejoining.ignored();
+            true
+        }
+        _ => true,
     }
 }
 
@@ -1258,7 +1436,39 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
     model.speeding = speeding;
 }
 
-/// Says the next maneuver again. Nothing is said while paused, off the route or muted, nor
+/// What to say of the turn at `index` of the way back from where the vehicle is. Absent once it
+/// is made, and with no way back held.
+fn way_back_turn_from_here(model: &Model, trip: &Trip, index: usize) -> Option<Prompt> {
+    let WayBackNext::Turn {
+        index: next,
+        maneuver,
+        distance,
+    } = trip.way_back_next()?
+    else {
+        return None;
+    };
+    let settings = model.settings;
+    let turns = trip.way_back_turns();
+    let turn = turns.get(index).filter(|_| next <= index)?;
+    let left = Meters::new(distance.get() + turn.at.get() - maneuver.at.get());
+    let cue = if index == next && left.get() <= REPEAT_NOW_M {
+        Cue::Now
+    } else {
+        Cue::Prepare(left)
+    };
+    let prompt = maneuver_prompt(turn, cue, settings.verbosity, settings.units)?;
+    Some(with_what_follows(
+        prompt,
+        &model.engine,
+        trip,
+        turns,
+        index,
+        true,
+    ))
+}
+
+/// Says the next maneuver again, the one of the way back when there is one. Nothing is said
+/// while paused, off the route with no way back or muted, nor
 /// while the place is not known (no signal, or a position not believed yet): the sentence
 /// would be wrong, or unwanted.
 ///
@@ -1266,7 +1476,15 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
 /// its own distance from here. With none that far ahead, as when the next one is the arrival,
 /// the next one is said: a driver who asks is answered, and silence would pass for a fault.
 fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Output) {
-    let index = model.trip.as_ref().and_then(|trip| {
+    let turn = model.trip.as_ref().and_then(|trip| {
+        if trip.has_way_back() {
+            let Some(WayBackNext::Turn { index: next, .. }) = trip.way_back_next() else {
+                return None;
+            };
+            let asked = next.checked_add(ahead)?;
+            let is_there = asked < trip.way_back_turns().len();
+            return Some(Turn::WayBack(if is_there { asked } else { next }));
+        }
         let next = trip.cursor()?.next_maneuver;
         let maneuvers = trip.route().maneuvers();
         // A stop is only said once reached: asked before it, what follows it is said.
@@ -1275,34 +1493,48 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
             .is_some_and(|maneuver| maneuver.kind == ManeuverKind::Stop);
         let ahead = if next_is_stop { ahead.max(1) } else { ahead };
         let asked = next.checked_add(ahead)?;
-        Some(if asked < maneuvers.len() { asked } else { next })
+        Some(Turn::Route(if asked < maneuvers.len() {
+            asked
+        } else {
+            next
+        }))
     });
-    if let Some(index) = index {
-        say_maneuver_at(model, index, now, output);
+    if let Some(turn) = turn {
+        say_turn(model, turn, now, output);
     }
 }
 
-/// Says the maneuver at `index` as it is from here. False when there is nothing true to say.
-fn say_maneuver_at(model: &mut Model, index: usize, now: Timestamp, output: &mut Output) -> bool {
-    let Some(prompt) = maneuver_from_here(model, index) else {
+/// Says `turn` as it is from here. False when there is nothing true to say.
+fn say_turn(model: &mut Model, turn: Turn, now: Timestamp, output: &mut Output) -> bool {
+    let Some(prompt) = turn_from_here(model, turn) else {
         return false;
     };
-    say_about(model, &prompt, Topic::Maneuver(index), now, output);
+    say_about(model, &prompt, Topic::Maneuver(turn), now, output);
     true
+}
+
+/// What to say of `turn` from where the vehicle is. Absent when nothing true can be said.
+fn turn_from_here(model: &Model, turn: Turn) -> Option<Prompt> {
+    let trip = model
+        .trip
+        .as_ref()
+        .filter(|_| !model.paused && !model.signal_lost)?;
+    match turn {
+        Turn::Route(index) => maneuver_from_here(model, trip, index),
+        Turn::WayBack(index) => way_back_turn_from_here(model, trip, index),
+    }
 }
 
 /// What to say of the maneuver at `index` from where the vehicle is. Absent once it is made, and
 /// while the place on the route is not known.
-fn maneuver_from_here(model: &Model, index: usize) -> Option<Prompt> {
+fn maneuver_from_here(model: &Model, trip: &Trip, index: usize) -> Option<Prompt> {
     let settings = model.settings;
-    let trip = model
-        .trip
-        .as_ref()
-        .filter(|trip| !model.paused && !model.signal_lost && trip.off_route_by().is_none())?;
     let cursor = trip
         .cursor()
+        .filter(|_| trip.off_route_by().is_none())
         .filter(|cursor| cursor.confidence == Confidence::High && cursor.next_maneuver <= index)?;
-    let maneuver = trip.route().maneuvers().get(index)?;
+    let maneuvers = trip.route().maneuvers();
+    let maneuver = maneuvers.get(index)?;
     let is_next = index == cursor.next_maneuver;
     let left = if is_next {
         trip.distance_to_next_maneuver()?
@@ -1319,33 +1551,46 @@ fn maneuver_from_here(model: &Model, index: usize) -> Option<Prompt> {
         Cue::Prepare(left)
     };
     let prompt = maneuver_prompt(maneuver, cue, settings.verbosity, settings.units)?;
-    Some(with_what_follows(prompt, &model.engine, trip, index, true))
+    Some(with_what_follows(
+        prompt,
+        &model.engine,
+        trip,
+        maneuvers,
+        index,
+        true,
+    ))
 }
 
 /// Makes the sentence about a turn that waits again, before it may be said: the vehicle has moved
 /// since, and the units or the junctions may have changed. One with nothing true to say of it is
 /// dropped, and told with a later position if it is still ahead.
 fn remake_waiting_turn(model: &mut Model) {
-    let Some(index) = model.speech.waiting_maneuver() else {
+    let Some(turn) = model.speech.waiting_maneuver() else {
         return;
     };
-    let remade = maneuver_from_here(model, index)
-        .and_then(|prompt| utterance(model, &prompt, Topic::Maneuver(index)));
+    let remade = turn_from_here(model, turn)
+        .and_then(|prompt| utterance(model, &prompt, Topic::Maneuver(turn)));
     if let Some(remade) = remade {
         model.speech.reword_waiting(remade);
     } else {
         model.speech.forget_maneuver();
-        announce_again(model, index);
+        announce_again(model, turn);
     }
 }
 
-/// Lets the engine announce the maneuver at `index` again, if it is the one it tells of now.
-fn announce_again(model: &mut Model, index: usize) {
-    if let Some(trip) = model.trip.as_mut()
-        && trip
-            .cursor()
-            .is_some_and(|cursor| cursor.next_maneuver == index)
-    {
+/// Lets the engine announce `turn` again, if it is the one it tells of now.
+fn announce_again(model: &mut Model, turn: Turn) {
+    let Some(trip) = model.trip.as_mut() else {
+        return;
+    };
+    let is_next = match turn {
+        Turn::Route(at) => trip.cursor().is_some_and(|next| next.next_maneuver == at),
+        Turn::WayBack(at) => matches!(
+            trip.way_back_next(),
+            Some(WayBackNext::Turn { index, .. }) if index == at
+        ),
+    };
+    if is_next {
         trip.announce_again();
     }
 }
@@ -1354,10 +1599,10 @@ fn announce_again(model: &mut Model, index: usize) {
 fn change_spoken_units(model: &mut Model, now: Timestamp, output: &mut Output) {
     remake_waiting_turn(model);
     let cut = model.speech.forget_units(now.mono_ms, &mut output.effects);
-    if let Some(index) = cut.filter(|&index| !model.speech.tells_of(index))
-        && !say_maneuver_at(model, index, now, output)
+    if let Some(turn) = cut.filter(|&turn| !model.speech.tells_of(turn))
+        && !say_turn(model, turn, now, output)
     {
-        announce_again(model, index);
+        announce_again(model, turn);
     }
     model
         .speech
@@ -1417,11 +1662,12 @@ fn utterance(model: &mut Model, prompt: &Prompt, topic: Topic) -> Option<Utteran
     })
 }
 
-/// The prompt of the maneuver at `index` with the one that comes right after it, if any.
+/// The prompt of the maneuver at `index` of `maneuvers` with the one that comes right after it, if any.
 fn with_what_follows(
     prompt: Prompt,
     engine: &NavEngine,
     trip: &Trip,
+    maneuvers: &[Maneuver],
     index: usize,
     joined: bool,
 ) -> Prompt {
@@ -1429,9 +1675,9 @@ fn with_what_follows(
         .cursor()
         .map_or(0.0, |cursor| cursor.speed.meters_per_second());
     let next = engine
-        .follows(trip, index, speed_mps)
+        .follows_in(maneuvers, index, speed_mps)
         .filter(|_| joined)
-        .and_then(|next| trip.route().maneuvers().get(next));
+        .and_then(|next| maneuvers.get(next));
     match next {
         Some(next) => prompt.followed_by(next),
         None => prompt,
@@ -1452,25 +1698,36 @@ fn react(
             maneuver,
             stage,
             distance,
+        }
+        | NavEvent::AnnounceWayBack {
+            maneuver,
+            stage,
+            distance,
         } => {
+            let maneuvers = match event {
+                NavEvent::AnnounceWayBack { .. } => trip.way_back_turns(),
+                _ => trip.route().maneuvers(),
+            };
             let cue = match stage {
                 Stage::Far => Cue::Far(distance),
                 Stage::Prepare => Cue::Prepare(distance),
                 Stage::Now => Cue::Now,
             };
-            let prompt = trip
-                .route()
-                .maneuvers()
+            let prompt = maneuvers
                 .get(maneuver)
                 .and_then(|maneuver| maneuver_prompt(maneuver, cue, verbosity, settings.units));
             // Far ahead there is time to hear of each on its own.
             let joined = stage != Stage::Far;
             (
-                prompt.map(|prompt| with_what_follows(prompt, engine, trip, maneuver, joined)),
+                prompt.map(|prompt| {
+                    with_what_follows(prompt, engine, trip, maneuvers, maneuver, joined)
+                }),
                 None,
             )
         }
-        NavEvent::ManeuverPassed { .. } => (None, None),
+        NavEvent::ManeuverPassed { .. }
+        | NavEvent::WayBackTurnPassed { .. }
+        | NavEvent::WayBackIgnored => (None, None),
         NavEvent::OffRoute { .. } => status(Status::OffRoute, Event::LeftRoute),
         NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
         NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),

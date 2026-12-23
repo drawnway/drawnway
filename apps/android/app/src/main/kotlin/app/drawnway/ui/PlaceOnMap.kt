@@ -3,10 +3,10 @@ package app.drawnway.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.drawnway.Phase
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
@@ -14,6 +14,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.RouteProblem
 import app.drawnway.nav.herePoint
 import app.drawnway.otherLines
+import app.drawnway.problemsOnMap
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -62,12 +63,11 @@ private const val GLOBE = 360.0
 private const val HALF_GLOBE = 180.0
 private const val DASH = 1.5f
 
-/** The straight line to a place: dashed, since it is a direction and not a way to drive. */
+/** The straight line to a place: dashed, since it is a direction and not a way to drive. [paintRoute] colors it. */
 internal fun addToPlaceLayer(style: Style) {
     style.addSource(GeoJsonSource(TO_PLACE_SOURCE))
-    style.addLayer(
+    style.addUnderNames(
         LineLayer(TO_PLACE_LAYER, TO_PLACE_SOURCE).withProperties(
-            PropertyFactory.lineColor(RouteGreen.toArgb()),
             PropertyFactory.lineWidth(TO_PLACE_WIDTH),
             PropertyFactory.lineDasharray(arrayOf(DASH, DASH)),
         ),
@@ -81,13 +81,16 @@ internal fun ToPlaceLine(
     drive: StateFlow<DriveState?>,
     place: Point?,
 ) {
-    LaunchedEffect(style, drive, place) {
+    val screen = LocalLifecycleOwner.current
+    LaunchedEffect(style, drive, place, screen) {
         val source = style?.getSourceAs<GeoJsonSource>(TO_PLACE_SOURCE) ?: return@LaunchedEffect
         if (place == null) {
             source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
             return@LaunchedEffect
         }
-        drive.map { it?.position }.distinctUntilChanged().collect { from -> source.setGeoJson(toPlaceGeoJson(from, place)) }
+        screen.whileShown {
+            drive.map { it?.position }.distinctUntilChanged().collect { from -> source.setGeoJson(toPlaceGeoJson(from, place)) }
+        }
     }
 }
 
@@ -164,7 +167,7 @@ internal fun placeTarget(
     // A place picked from the lists wins over a problem tapped before the lists were opened.
     val picked = (nearby.focus?.position ?: check.focus?.at)?.takeUnless { driving }
     return PlaceTarget(
-        problems = check.problems,
+        problems = state.problemsOnMap(),
         // On the way there the camera follows the vehicle: a look at the place would take the
         // map away from the driver whenever the style is loaded again, as at nightfall.
         // With neither, the vehicle the tracker just found, on a screen with no route to frame.

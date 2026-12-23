@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_still_enters">Aún pasa por %1$s</string>
+    <string name="avoided_unnamed_street">una calle que evitas</string>
+    <string name="avoided_unnamed_spot">un punto que evitas</string>
+    <string name="avoided_unnamed_area">una zona que evitas</string>
+    <string name="avoided_here">Siempre evitado</string>
+    <string name="avoided_lift">Permitir en este viaje</string>
+    <string name="avoided_again">Volver a evitar</string>
+    <string name="avoided_action_label">%1$s: %2$s</string>
+    <string name="route_version_find">Buscar versión corregida</string>
+    <string name="route_version_corrected">Corregida</string>
+    <string name="route_version_drawn">Como dibujada</string>
+    <string name="route_version_avoids">Rodea</string>
+    <string name="route_version_part">Rodea solo una parte</string>
+    <string name="route_version_no_way">Sin camino alternativo</string>
+    <string name="route_version_not_asked">Sin revisar</string>
+    <string name="route_version_too_many">Hay demasiados tramos con problemas para corregir. Comprueba que sea el archivo correcto.</string>
+    <string name="route_check_server_error">El servicio de rutas devolvió un error</string>
+    <string name="way_back_service_error">El servicio de rutas devolvió un error</string>
+    <string name="error_no_road_around_named">No hay camino hasta allí sin pasar por %1$s</string>
+    <string name="ask_street">Esta ruta va por %1$s, que evitas.</string>
+    <string name="ask_street_unnamed">Esta ruta va por una calle que evitas.</string>
+    <string name="ask_spot">Esta ruta pasa por %1$s, que evitas.</string>
+    <string name="ask_spot_unnamed">Esta ruta pasa por un punto que evitas.</string>
+    <string name="ask_area">Esta ruta atraviesa %1$s, que evitas.</string>
+    <string name="ask_area_unnamed">Esta ruta atraviesa una zona que evitas.</string>
+    <string name="ask_wrong_way">Esta ruta va en sentido contrario en %1$s.</string>
+    <string name="ask_wrong_way_unnamed">Esta ruta va en sentido contrario en una calle de sentido único.</string>
+    <string name="ask_not_cars">Esta ruta usa %1$s, que no es para coches.</string>
+    <string name="ask_not_cars_unnamed">Esta ruta usa una vía que no es para coches.</string>
+    <string name="ask_no_road">Esta ruta se sale de la vía en %1$s.</string>
+    <string name="ask_no_road_unnamed">Parte de esta ruta no tiene vía.</string>
+    <string name="recalculate_part">¿Recalcular este tramo?</string>
+    <string name="recalculate">Recalcular</string>
+    <string name="recalculate_chosen">Recalcular elegidos</string>
+    <string name="recalculate_all">Recalcular todo</string>
+    <string name="keep_my_route">Mantener mi ruta</string>
+    <string name="ask_recalculate">Preguntar si recalcular cuando una ruta tiene un problema</string>
+    <plurals name="recalculate_parts">
+        <item quantity="one">%1$d tramo de esta ruta tiene un problema. ¿Recalcularlo?</item>
+        <item quantity="other">%1$d tramos de esta ruta tienen problemas. ¿Recalcularlos?</item>
+    </plurals>
+</resources>

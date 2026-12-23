@@ -29,7 +29,8 @@ internal class CrossingCounts(
 
     fun count(plan: RoadPlan) {
         stop()
-        if (!state.value.preferences.unlitCounts) return
+        val preferences = state.value.preferences
+        if (!preferences.onlineLookups || !preferences.unlitCounts) return
         val files = plan.choices.map { it.gpx }
         job =
             scope.launch {

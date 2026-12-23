@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="way_back_automatic">Guide me back on its own</string>
+    <string name="way_back_ask">Only when I tap</string>
+    <string name="way_back_never">Never, just point to the route</string>
+</resources>

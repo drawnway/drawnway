@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
@@ -23,6 +24,9 @@ internal fun MenuFooter(
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var showReport by rememberSaveable { mutableStateOf(false) }
+    var showTerms by rememberSaveable { mutableStateOf(false) }
+    var showBug by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
     MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
     MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
@@ -32,9 +36,15 @@ internal fun MenuFooter(
     }
     // The menu has no place to report, and the position of the driver must not stand in for one.
     MenuRow(stringResource(R.string.report_problem), onClick = { showReport = true })
+    MenuRow(stringResource(R.string.bug_report), onClick = { showBug = true })
+    MenuRow(stringResource(R.string.terms_menu), onClick = { showTerms = true })
     MenuRow(stringResource(R.string.privacy), onClick = { showPrivacy = true })
     MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
     if (showPrivacy) PrivacyDialog(hasTrips, actions.clearTrips, onDismiss = { showPrivacy = false })
     if (showReport) ReportHowDialog(onDismiss = { showReport = false })
+    if (showTerms) LegalDialog(LegalText.Terms, onDismiss = { showTerms = false })
+    if (showBug) BugReportDialog(onDismiss = { showBug = false })
+    // The build, for whoever is asked which one they have.
+    MenuRow(stringResource(R.string.about_version, THIS_BUILD.line), onClick = { context.copy(THIS_BUILD.line) })
 }

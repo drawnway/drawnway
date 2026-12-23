@@ -81,13 +81,15 @@ internal fun roadLegs(
     /** The roads the driver keeps every calculated route off. */
     kept: () -> List<Point>,
     streets: () -> List<AvoidedStreet>,
+    /** Keeps a request off all the driver refuses. */
+    off: (String) -> String,
     compute: CoroutineDispatcher,
 ): suspend (Point, Point) -> List<Point>? =
     { from, to ->
         try {
             val avoided = spotsToAvoid(emptyList(), kept(), listOf(from, to))
             val away = streetsNear(streets(), emptyList(), listOf(from, to))
-            val answer = service.route(roadLegRequest(from, to, options(), avoided, away))
+            val answer = service.route(off(roadLegRequest(from, to, options(), avoided, away)))
             answer.bytes?.let { bytes -> withContext(compute) { roadLeg(bytes.direct()) } }?.takeIf { it.size >= 2 }
         } catch (e: CoreException) {
             // The class only: the message can hold the points asked about.

@@ -27,6 +27,7 @@ import app.drawnway.R
 import app.drawnway.RoadAlertKind
 import app.drawnway.core.DriveState
 import app.drawnway.core.Sign
+import app.drawnway.pointsBack
 import app.drawnway.windowAlert
 import kotlinx.coroutines.flow.StateFlow
 
@@ -49,7 +50,7 @@ private fun windowView(
     current: DriveState,
     toPlace: Boolean,
 ): WindowView {
-    val away = current.offRouteByM?.takeIf { current.offRoute && !toPlace }
+    val away = current.offRouteByM?.takeIf { current.pointsBack && !toPlace }
     val pointed = toPlace || away != null
     val next = current.next?.takeUnless { pointed }
     return WindowView(

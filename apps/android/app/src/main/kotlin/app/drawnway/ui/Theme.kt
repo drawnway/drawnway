@@ -25,11 +25,18 @@ data class HudColors(
     val onWarning: Color,
 )
 
-/** The dark blue of the text, the HUD, the vehicle outline and the casing of the route line. */
+/** The dark blue of the text, the HUD and the vehicle outline. */
 internal val Navy = Color(0xFF0F1B2D)
 
-/** The color of the route line. No vehicle color is this green, so the two never blend. */
-internal val RouteGreen = Color(0xFF22C55E)
+/** The green of the brand and of the buttons. The route on the map is not this color: parks are green too. */
+internal val BrandGreen = Color(0xFF22C55E)
+
+/** The color of the route line. Nothing on the map and no vehicle is violet, so it never blends. */
+internal val RouteViolet = Color(0xFF5B21B6)
+internal val RouteVioletNight = Color(0xFFC4B5FD)
+
+/** What the route line lies in at night, apart from the roads. By day it is white. */
+private val CasingVioletNight = Color(0xFF2E1065)
 
 /** The part of the route already driven. */
 internal val TraveledGray = Color(0xFF8B95A5)
@@ -57,13 +64,16 @@ private val LightColors =
         onSurfaceVariant = Color(0xFF435468),
         error = Color(0xFFB91C1C),
         onError = Color(0xFFFFFFFF),
+        inverseSurface = Navy,
+        inverseOnSurface = Color(0xFFE8EEF5),
+        inversePrimary = BrandGreen,
         outline = Color(0xFF667A90),
         outlineVariant = Color(0xFFD5DEE8),
     )
 
 private val DarkColors =
     darkColorScheme(
-        primary = RouteGreen,
+        primary = BrandGreen,
         onPrimary = Color(0xFF052E16),
         primaryContainer = Color(0xFF14532D),
         onPrimaryContainer = Color(0xFFDCFCE7),
@@ -84,6 +94,9 @@ private val DarkColors =
         onSurfaceVariant = Color(0xFFA3B4C6),
         error = Color(0xFFF87171),
         onError = Color(0xFF7F1D1D),
+        inverseSurface = Color(0xFFE8EEF5),
+        inverseOnSurface = Navy,
+        inversePrimary = Color(0xFF15803D),
         outline = Color(0xFF5E7388),
         outlineVariant = Color(0xFF243B52),
     )
@@ -102,12 +115,16 @@ private val NightHud = DayHud.copy(surface = Color(0xFF16324A), onSurface = Colo
 val LocalHudColors = staticCompositionLocalOf { DayHud }
 
 /** The color of the route line still to drive. */
-internal val LocalRouteColor = staticCompositionLocalOf { RouteGreen }
+internal val LocalRouteColor = staticCompositionLocalOf { RouteViolet }
+
+/** The color around the route line, between it and the map. */
+internal val LocalRouteCasing = staticCompositionLocalOf { Color.White }
 
 // For eyes that tell red from green poorly: blue for the way and for what is chosen, orange for
 // what is wrong. The two differ in lightness too, so they hold apart with no color seen at all.
-private val RouteBlue = Color(0xFF0072B2)
-private val RouteBlueNight = Color(0xFF56B4E9)
+internal val RouteBlue = Color(0xFF005A9C)
+internal val RouteBlueNight = Color(0xFF8CCBF2)
+private val ClearBlueNight = Color(0xFF56B4E9)
 private val ClearOrange = Color(0xFFE69F00)
 
 private val LightClearColors =
@@ -115,15 +132,17 @@ private val LightClearColors =
         primary = Color(0xFF005A9C),
         primaryContainer = Color(0xFFD6E9F8),
         onPrimaryContainer = Color(0xFF00344F),
+        inversePrimary = ClearBlueNight,
         error = Color(0xFFA84300),
     )
 
 private val DarkClearColors =
     DarkColors.copy(
-        primary = RouteBlueNight,
+        primary = ClearBlueNight,
         onPrimary = Color(0xFF00263A),
         primaryContainer = Color(0xFF004A75),
         onPrimaryContainer = Color(0xFFD6E9F8),
+        inversePrimary = Color(0xFF005A9C),
         error = ClearOrange,
         onError = Color(0xFF3A2500),
     )
@@ -160,6 +179,7 @@ fun DrawnwayTheme(
     CompositionLocalProvider(
         LocalHudColors provides (if (dark) NightHud else DayHud).let { if (clearColors) it.copy(warning = ClearOrange) else it },
         LocalRouteColor provides routeColor(dark, clearColors),
+        LocalRouteCasing provides routeCasing(dark, clearColors),
         LocalDarkTheme provides dark,
         LocalVehicleBitmaps provides vehicleBitmaps,
     ) {
@@ -172,13 +192,23 @@ private fun routeColor(
     clearColors: Boolean,
 ): Color =
     when {
-        !clearColors -> RouteGreen
-        dark -> RouteBlueNight
-        else -> RouteBlue
+        clearColors -> if (dark) RouteBlueNight else RouteBlue
+        dark -> RouteVioletNight
+        else -> RouteViolet
+    }
+
+private fun routeCasing(
+    dark: Boolean,
+    clearColors: Boolean,
+): Color =
+    when {
+        !dark -> Color.White
+        clearColors -> Navy
+        else -> CasingVioletNight
     }
 
 /** The color of the route where the background is always the navy of the brand, as in the notification. */
-internal fun routeColorOnNavy(clearColors: Boolean): Color = if (clearColors) RouteBlueNight else RouteGreen
+internal fun routeColorOnNavy(clearColors: Boolean): Color = if (clearColors) RouteBlueNight else RouteVioletNight
 
 private fun colorsFor(
     dark: Boolean,

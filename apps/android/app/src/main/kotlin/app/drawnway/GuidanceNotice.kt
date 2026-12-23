@@ -97,7 +97,7 @@ internal typealias Rounder = (meters: Double, preferences: Preferences) -> Shown
 internal fun shownFor(
     meters: Double,
     preferences: Preferences,
-): ShownDistance = shownDistance(meters, preferences.unitsIn(deviceCountry()))
+): ShownDistance = shownDistance(meters, preferences.unitsInUse)
 
 internal fun notificationLocaleTags(
     state: Flow<UiState>,
@@ -142,7 +142,7 @@ internal fun guidanceNotice(
                 waitingNotice(state.preferences)
             }
 
-            fix.offRoute -> {
+            fix.pointsBack -> {
                 GuidanceNotice(
                     R.string.off_route,
                     R.drawable.ic_warning,

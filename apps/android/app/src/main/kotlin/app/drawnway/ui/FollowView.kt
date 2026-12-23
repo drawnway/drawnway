@@ -23,6 +23,9 @@ private const val FAST_TILT = 60.0
 private const val MIN_GLIDE_MS = 300L
 private const val MAX_GLIDE_MS = 2_000L
 private const val FULL_FRAMES = 60
+
+/** The cap while the map follows the vehicle. A glide looks the same at half the frames, for much less battery. */
+private const val FOLLOWING_FRAMES = 30
 private const val SAVING_FRAMES = 20
 
 /** How the camera looks at the road while it follows the vehicle. */
@@ -72,7 +75,15 @@ internal fun headingOf(state: DriveState?): Float = state?.let { cameraAim(it).b
 internal fun glideMillis(sinceLastFixMs: Long): Int = sinceLastFixMs.coerceIn(MIN_GLIDE_MS, MAX_GLIDE_MS).toInt()
 
 /** The most frames the map draws in a second. */
-internal fun frameCap(saving: Boolean): Int = if (saving) SAVING_FRAMES else FULL_FRAMES
+internal fun frameCap(
+    saving: Boolean,
+    following: Boolean = false,
+): Int =
+    when {
+        saving -> SAVING_FRAMES
+        following -> FOLLOWING_FRAMES
+        else -> FULL_FRAMES
+    }
 
 /** Whether the device's battery saver is on, kept current while the screen shows. */
 @Composable

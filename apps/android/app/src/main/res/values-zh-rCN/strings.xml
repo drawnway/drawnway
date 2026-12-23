@@ -99,8 +99,8 @@
     <string name="menu">菜单</string>
     <string name="profile_default_name">驾驶员</string>
     <string name="profile_local">仅保存在此设备上，无需账号。</string>
-    <string name="profile_name">你的名字</string>
-    <string name="profile_change_name">更改你的名字</string>
+    <string name="profile_name">您的名字</string>
+    <string name="profile_change_name">更改您的名字</string>
     <string name="voice">语音</string>
     <string name="talk_full">全部提示</string>
     <string name="talk_less">较少提示</string>
@@ -128,7 +128,7 @@
         <item>丽</item>
         <item>静</item>
     </string-array>
-    <string name="voice_sample">这是你选择的语音。</string>
+    <string name="voice_sample">这是您选择的语音。</string>
     <string name="unmute">开启语音</string>
     <string name="voice_muted">语音已静音</string>
     <string name="voice_output">语音播放位置</string>
@@ -143,7 +143,7 @@
     <string name="share">分享</string>
     <string name="error_name_taken">已有路线使用此名称，请换一个名称。</string>
     <string name="about">关于</string>
-    <string name="about_tagline">严格按照你绘制的路线行驶。</string>
+    <string name="about_tagline">严格按照您绘制的路线行驶。</string>
     <string name="about_version">版本 %1$s</string>
     <string name="about_license">Drawnway 是基于 Apache 2.0 许可证的开源软件。</string>
     <string name="about_map_data">地图数据</string>
@@ -258,12 +258,6 @@
     <string name="offline_outdated">为旧版地图制作。请重新下载。</string>
     <string name="error_map_wait">一次只能下载一张地图。请稍候再试。</string>
     <string name="theme_daylight">随日出日落</string>
-    <string name="terms_title">开车之前</string>
-    <string name="terms_attention">请注视前方道路。请在停车时设置路线，或让乘客代为操作。</string>
-    <string name="terms_signs">道路标志、交通法规和您亲眼所见优先。地图和路线可能有误或已过时。</string>
-    <string name="terms_warranty">Drawnway 免费且开源，按原样提供，不作任何保证。驾驶风险由您自行承担。</string>
-    <string name="terms_privacy">无需账号，没有广告。您的路线、行程和位置都保存在此设备上，除非您请求搜索地点或按道路规划路线。地图从公共地图服务器获取。</string>
-    <string name="terms_accept">我同意</string>
     <string name="tour_route_title">带上您的路线</string>
     <string name="tour_route_text">打开 GPX 或 KML 文件，或将文件分享到本应用。导航会严格沿这条线行驶。</string>
     <string name="tour_place_title">或搜索地点</string>
@@ -271,7 +265,7 @@
     <string name="tour_follow_title">沿线行驶</string>
     <string name="tour_follow_text">顶部横幅和语音会提示每个转弯。偏离路线时会提醒您并指回原路线，绝不替换它。</string>
     <string name="tour_alerts_title">途中提醒</string>
-    <string name="tour_alerts_text">地图上会显示已知的测速摄像头和红绿灯。在菜单中设置提醒车速，超过时会通知您。</string>
+    <string name="tour_alerts_text">在法律允许应用显示的地方，地图上会显示已知的测速摄像头，以及红绿灯。在菜单中设置提醒车速，超过时会通知您。</string>
     <string name="tour_offline_title">离线使用</string>
     <string name="tour_offline_text">出发前点按“%1$s”。之后无需网络也能显示沿途地图。</string>
     <string name="tour_yours_title">按您的喜好设置</string>
@@ -282,12 +276,6 @@
     <string name="tour_skip">跳过</string>
     <string name="learn">了解如何使用 %1$s</string>
     <string name="privacy">隐私</string>
-    <string name="privacy_none">无需账号，没有广告，没有统计分析。</string>
-    <string name="privacy_position">您的位置仅在此设备上用于导航。只有在您请求按道路规划路线时，您的位置和目的地才会发送给路线服务。</string>
-    <string name="privacy_map">地图来自 OpenFreeMap 服务器。和任何网站一样，它能看到您的网络地址和您查看的区域。下载路线沿途的地图时，它能看到该路线沿途的区域。已下载的地图无需任何请求。</string>
-    <string name="privacy_search">搜索地点时，您输入的内容和地图显示的大致区域会发送给 Photon 搜索服务。按道路规划路线时，起点和终点会发送给 FOSSGIS 的路线服务。两者都使用 OpenStreetMap 数据，并能看到您的网络地址。坐标、已保存的地点和文件中的路线不会发出任何请求。</string>
-    <string name="privacy_voice">提示由此设备的语音引擎播报。</string>
-    <string name="privacy_files">路线、行程和设置都保存在此设备上。备份只会保存到您选择的文件。</string>
     <string name="place">地点</string>
     <string name="place_find">查找地点</string>
     <string name="place_hint">地址、地点或坐标</string>
@@ -384,8 +372,6 @@
     <string name="zone_title">区间测速</string>
     <string name="zone_average">平均 %1$s</string>
     <string name="zone_over">超过限速</string>
-    <string name="privacy_roadside">开启测速摄像头和红绿灯后，打开路线时会将路线线条发送一次给 Private.coffee 的 Overpass 服务（使用 OpenStreetMap 数据）。结果会与路线一起保存在此设备上。减速带和铁路道口仅来自为本应用发布的地图文件，且仅限这些文件覆盖的国家。在法律禁止的地区不会提醒测速摄像头。</string>
-    <string name="privacy_limits">开启道路限速或颠簸路面提醒后，打开路线时会将路线线条发送一次给路线服务，以读取道路的限速、路面类型和路口。结果会与路线一起保存在此设备上。</string>
     <string name="tracker_title">定位我的车辆</string>
     <string name="tracker_address">Traccar 服务器地址</string>
     <string name="tracker_token">访问令牌</string>
@@ -414,7 +400,6 @@
     <string name="tracker_no_devices">该账户没有设备</string>
     <string name="tracker_no_position">暂无位置</string>
     <string name="tracker_storage">无法安全保存令牌，请忘记后重新设置</string>
-    <string name="privacy_tracker">“定位我的车辆”在您设置之前不会执行任何操作。设置后，应用只与您输入的 Traccar 服务器通信，不会就此告知其他任何方：您的访问令牌会发送到该服务器，用于查询您的设备和车辆的最新位置。令牌在此设备上加密保存，不会包含在备份中。车辆周围的地图像其他区域一样下载。</string>
     <string name="plate_label">车牌号</string>
     <string name="plate_warnings">车牌限行提醒</string>
     <string name="plate_forget">忘记车牌</string>
@@ -428,11 +413,10 @@
     <string name="large_vehicle_weight">重量（%1$s）</string>
     <string name="large_vehicle_range">%1$s 至 %2$s %3$s</string>
     <string name="large_vehicle_missing">四项全部填写后才会生效。</string>
-    <string name="large_vehicle_note">计算的路线会避开 OpenStreetMap 已知的限制，数据可能不完整：请遵守道路标志。这四个数值会发送给路线服务。</string>
+    <string name="large_vehicle_note">计算的路线会避开 OpenStreetMap 已知的限制，数据可能不完整：请遵守道路标志。这四个数值会发送给路线服务。它不保证能够通过。</string>
     <string name="plate_blocked">%2$s 前，您的车牌不能在%1$s行驶</string>
     <string name="plate_blocked_about">%2$s 前，您的车牌不能在%1$s大致范围内行驶</string>
     <string name="plate_rules_old">限行规则可能已过期</string>
-    <string name="privacy_plate">您的车牌号只在此设备上使用，用于读取最后一位数字。您创建的备份会包含它。输入车牌并开启提醒后，应用会从 GitHub Pages 下载限行规则，对方能看到您的网络地址，但不会收到车牌号。</string>
     <string name="notice_arrival">%1$s 到达 · %2$s</string>
     <string name="notice_camera">%1$s后有测速摄像头</string>
     <string name="notice_red_light">%1$s后有闯红灯摄像头</string>
@@ -480,7 +464,6 @@
     <string name="voice_record_nothing">没有听到声音，请重试。</string>
     <string name="voice_record_refused">未获得麦克风权限。</string>
     <string name="voice_record_settings">打开应用设置</string>
-    <string name="privacy_recording">仅在您录制自己的语音或语音搜索时使用麦克风。语音在本设备上识别，只有文字会发送给地点搜索。除非您导出，录音只保存在本设备上。</string>
     <string name="nearby_along">沿途搜索</string>
     <string name="nearby_fuel">加油</string>
     <string name="nearby_charging">充电</string>
@@ -505,7 +488,6 @@
     <string name="nearby_retry">重试</string>
     <string name="nearby_open">关闭路线并打开</string>
     <string name="offer_parking">在目的地附近推荐停车场</string>
-    <string name="privacy_nearby">仅在您请求时，这些列表会将路线或目的地向地图数据服务发送一次。</string>
     <string name="road_go">出发</string>
     <string name="road_toll">收费</string>
     <string name="road_highway">高速</string>
@@ -517,7 +499,6 @@
     <string name="stop_move_up">上移 %1$s</string>
     <string name="stop_move_down">下移 %1$s</string>
     <string name="stop_remove">移除 %1$s</string>
-    <string name="avoid_road_title">避开这条路？</string>
     <string name="avoid_road_confirm">避开这条路</string>
     <string name="avoid_road_row">避开的道路 %1$d</string>
     <string name="avoid_road_remove">移除避开的道路 %1$d</string>
@@ -525,30 +506,23 @@
     <string name="route_checking">正在检查路线…</string>
     <string name="route_fixing">正在查找道路…</string>
     <string name="route_check_none">未发现问题</string>
-    <string name="route_check_kept">按绘制的路线保留</string>
     <string name="route_check_partial">已检查 %2$s 中的 %1$s</string>
     <string name="route_check_one_ways">未检查单行道方向</string>
     <string name="route_check_no_road">此处没有道路</string>
     <string name="route_check_wrong_way">单行道逆行</string>
     <string name="route_check_not_cars">不能行车的道路</string>
+    <string name="show_on_map">在地图上显示</string>
     <string name="route_check_at">位于 %1$s 处</string>
-    <string name="route_check_keep">保持原样</string>
-    <string name="route_check_fix">修正此路段</string>
-    <string name="route_check_fix_all">全部修正</string>
-    <string name="route_check_fixed_name">%1$s（已修正）</string>
     <string name="route_check_offline">检查需要网络连接</string>
     <string name="route_check_unreachable">路线服务没有响应</string>
     <string name="route_check_refused">路线服务繁忙，请一分钟后再试</string>
     <string name="route_check_failed">无法检查这条路线</string>
-    <string name="route_fix_failed">此路段没有可绕行的道路</string>
-    <string name="privacy_route_check">检查路线时，仅在您要求时将路线发送一次给路线服务。修正路段时发送该路段的两端。</string>
+    <string name="route_fix_failed">无法修正此路线</string>
     <plurals name="route_check_problems">
         <item quantity="other">这条路线有 %d 个问题</item>
     </plurals>
-    <string name="privacy_avoided">始终避开的道路只保存在本设备上，不包含在备份中。如果某条位于您请求的路线附近，它会随该请求发送给路线服务。</string>
     <string name="avoid_always">始终避开</string>
     <string name="avoid_always_row">始终避开道路 %1$d</string>
-    <string name="avoid_always_title">始终避开的道路</string>
     <string name="avoid_always_remove">不再避开%1$s</string>
     <string name="voice_search">语音搜索</string>
     <string name="voice_search_stop">停止聆听</string>
@@ -572,13 +546,11 @@
     <string name="draw_discard_confirm">放弃</string>
     <string name="draw_zoom_in">放大</string>
     <string name="draw_zoom_out">缩小</string>
-    <string name="privacy_drawing">开启“沿道路走”绘制路线时，只有在您改动线路时，才会把每个新路段的两端发送到 FOSSGIS 的路线服务。</string>
     <plurals name="draw_points">
         <item quantity="other">%d 个点</item>
     </plurals>
     <string name="road_alert_channel">道路提醒</string>
     <string name="road_alert_popups">行程中在其他应用上方显示道路提醒</string>
-    <string name="privacy_note">报告地图问题时，只有在您点按“发送”后，您填写的内容和所指的地点才会发送给 OpenStreetMap。该注记公开、匿名且永久保存。不会附带您的位置或任何设备数据。</string>
     <string name="report_problem">报告地图问题</string>
     <string name="report_kind_road_missing">缺少道路</string>
     <string name="report_kind_direction">行驶方向错误</string>

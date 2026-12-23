@@ -8,7 +8,7 @@
 use dw_geo::{LatLng, Meters, Polyline};
 use flate2::Crc;
 
-use crate::nearby::{is_road_route, road_route_gpx};
+use crate::nearby::is_road_route;
 use crate::road::{
     MAX_FILE_STOPS, MAX_STOPS, route_stops, waypoint_stops, with_stop_points, with_stops,
 };
@@ -325,7 +325,8 @@ fn opened(link: &str) -> Result<Vec<u8>, LinkError> {
 pub fn read_route_link(link: &str) -> Result<SharedRoute, LinkError> {
     let data = opened(link)?;
     let mut reader = Reader { rest: &data };
-    let flags = reader.byte()?;
+    // Whoever calculated it, it is a line to follow for the one who gets it.
+    let _flags = reader.byte()?;
     let name = reader.name()?;
     let mut previous = (0, 0);
     let stops = (0..reader.count(MAX_FILE_STOPS)?)
@@ -347,13 +348,13 @@ pub fn read_route_link(link: &str) -> Result<SharedRoute, LinkError> {
     }
     let path = Polyline::new(points).map_err(|_| LinkError::Damaged)?;
     check_length(&path)?;
-    let gpx = route_file(name.clone(), path, stops, flags & ROAD_ROUTE != 0);
+    let gpx = route_file(name.clone(), path, stops);
     Ok(SharedRoute { name, gpx })
 }
 
 /// Stops are marked as a calculated route marks them. More than can be marked stay as named
 /// points on the line, which are read as stops too.
-fn route_file(name: Option<String>, line: Polyline, stops: Vec<NamedPoint>, road: bool) -> String {
+fn route_file(name: Option<String>, line: Polyline, stops: Vec<NamedPoint>) -> String {
     let marked = stops.len() <= MAX_STOPS;
     let (waypoints, stops) = if marked {
         (Vec::new(), stops)
@@ -364,17 +365,13 @@ fn route_file(name: Option<String>, line: Polyline, stops: Vec<NamedPoint>, road
         lines: vec![DrawnLine { name, line }],
         waypoints,
     };
-    let gpx = if road {
-        road_route_gpx(&file)
-    } else {
-        file.to_gpx()
-    };
-    with_stop_points(gpx, &stops)
+    with_stop_points(file.to_gpx(), &stops)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::nearby::road_route_gpx;
 
     fn at(lat: f64, lng: f64) -> LatLng {
         LatLng::new(lat, lng).unwrap()
@@ -429,12 +426,12 @@ mod tests {
     }
 
     #[test]
-    fn a_calculated_route_stays_one_and_takes_the_saved_name() {
+    fn a_calculated_route_is_a_drawn_line_to_who_gets_it_and_takes_the_saved_name() {
         let gpx = road_route_gpx(&file(corner(), Vec::new()));
         let link = route_link(gpx.as_bytes(), Some(" Home run ")).unwrap();
         let shared = read_route_link(&link).unwrap();
         assert_eq!(shared.name.as_deref(), Some("Home run"));
-        assert!(is_road_route(shared.gpx.as_bytes()));
+        assert!(!is_road_route(shared.gpx.as_bytes()));
     }
 
     #[test]

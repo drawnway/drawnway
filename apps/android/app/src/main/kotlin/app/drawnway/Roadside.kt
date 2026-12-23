@@ -49,7 +49,7 @@ internal sealed interface AnswerTaken {
     data object OtherRoute : AnswerTaken
 }
 
-/** The core, as far as this needs it. All of it runs on the thread of the core. */
+/** The core, as far as this needs it. What reads files and answers runs off the thread of the core, see [CoreLane]. */
 internal class RoadsideCore(
     /** The files of the roadside data the loaded route runs through. Empty with no route. */
     val tiles: suspend () -> List<RoadTile>,
@@ -65,18 +65,20 @@ internal class RoadsideCore(
     val takeAround: suspend (List<ByteArray>, Point) -> RoadMarks? = { _, _ -> null },
 )
 
-/** Asks the core of the drive on its own [thread]. */
+/** Asks the core of the drive on its own [thread], and hands it what is large to read on [compute]. */
 internal fun roadsideCore(
     thread: CoroutineDispatcher,
+    compute: CoroutineDispatcher,
     core: () -> Core?,
     clock: () -> ULong,
-): RoadsideCore =
-    RoadsideCore(
+): RoadsideCore {
+    val lane = CoreLane(thread, compute, core)
+    return RoadsideCore(
         tiles = { withContext(thread) { core()?.roadTiles().orEmpty() } },
         takeTiles = { load, files ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.setRoadTiles(load, files, clock())
+                    it.setRoadTiles(load, files, clock())
                 } catch (_: CoreException) {
                     null
                 }
@@ -85,27 +87,27 @@ internal fun roadsideCore(
         query = { load -> withContext(thread) { core()?.roadPointsQuery(load) } },
         around = { withContext(thread) { core()?.aroundDue() } },
         takeAround = { files, at ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.setAroundTiles(files, at, clock())
+                    it.setAroundTiles(files, at, clock())
                 } catch (_: CoreException) {
                     null
                 }
             }
         },
         take = { load, answer ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.setRoadPoints(load, answer.direct(), clock())?.let(AnswerTaken::Taken)
-                        ?: AnswerTaken.OtherRoute
+                    AnswerTaken.Taken(it.setRoadPoints(load, answer.direct(), clock()))
                 } catch (_: CoreException.BadRouteFile) {
                     AnswerTaken.Refused
                 } catch (_: CoreException) {
                     AnswerTaken.OtherRoute
                 }
-            }
+            } ?: AnswerTaken.OtherRoute
         },
     )
+}
 
 /** Where what stands beside the roads comes from. Each is null when it gave nothing. */
 internal class RoadsideSources(
@@ -132,6 +134,9 @@ internal class Roadside(
 ) {
     private var loading: Job? = null
 
+    /** Whether the driver lets the app ask for what is not on the device. */
+    private val mayAsk: Boolean get() = state.value.preferences.onlineLookups
+
     /** The files the open route reads. They stay, however old, while it does. */
     private var inUse: Set<String> = emptySet()
 
@@ -143,12 +148,14 @@ internal class Roadside(
         loading?.cancel()
         val route = state.value.route
         state.update { it.copy(roadMarks = null) }
-        if (route == null || route.toPlace != null || !state.value.preferences.roadMarks) return
+        if (route == null || route.toPlace != null || !state.value.preferences.wantsRoadMarks()) return
         loading =
             scope.launch {
                 val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
-                // A route opened meanwhile has marks of its own on the way.
-                state.update { if (it.route?.id == route.id) it.copy(roadMarks = marks) else it }
+                // A route opened meanwhile, this one again or backwards too, has marks of its own on the way.
+                state.update {
+                    if (it.route?.id == route.id && it.route?.load == route.load) it.copy(roadMarks = marks) else it
+                }
                 forget(route.id)
             }
     }
@@ -159,7 +166,7 @@ internal class Roadside(
      * files do not reach nothing is told.
      */
     fun follow() {
-        if (loading?.isActive == true || !state.value.preferences.roadMarks) return
+        if (loading?.isActive == true || !state.value.preferences.wantsRoadMarks()) return
         loading =
             scope.launch {
                 val due = core.around() ?: return@launch
@@ -175,7 +182,7 @@ internal class Roadside(
         val last = missed[name]
         if (last != null && wallClock() - last < MISSED_WAIT_MS) return withContext(io) { read(File(File(folder, FILES), name)) }
         val file = fileOf(tile)
-        if (file == null) missed[name] = wallClock() else missed.remove(name)
+        if (file == null && mayAsk) missed[name] = wallClock() else missed.remove(name)
         return file
     }
 
@@ -191,7 +198,7 @@ internal class Roadside(
         val kept = File(File(folder, FILES), nameOf(tile))
         val old = withContext(io) { read(kept) }
         if (old != null && wallClock() - kept.lastModified() < FILE_FRESH_MS) return old
-        val fresh = sources.file(tile)
+        val fresh = if (mayAsk) sources.file(tile) else null
         if (fresh != null) withContext(io) { write(kept, fresh) }
         return fresh ?: old
     }
@@ -216,7 +223,7 @@ internal class Roadside(
 
             AnswerTaken.Refused -> {
                 // Left there, a kept answer the core refuses would hide the marks until it aged out.
-                withContext(io) { kept?.delete() }
+                withContext(io) { kept.delete() }
                 askService(load, kept)
             }
 
@@ -231,6 +238,7 @@ internal class Roadside(
         load: ULong,
         kept: File?,
     ): RoadMarks? {
+        if (!mayAsk) return null
         val asked = core.query(load)?.let { sources.ask(it) } ?: return null
         val marks = core.take(load, asked).marks
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }

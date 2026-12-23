@@ -47,6 +47,7 @@ action-arrive = llegará a su destino
 status-arrived = ha llegado a su destino
 status-arrived-stop = ha llegado a su parada
 status-off-route = ha salido de la ruta
+status-guiding-back = ha salido de la ruta, le guío de vuelta
 status-back-on-route = ha vuelto a la ruta
 status-wrong-way = está recorriendo la ruta en sentido contrario
 status-no-road-known = no se conoce un camino hasta este lugar. Siga la dirección y la distancia en la pantalla

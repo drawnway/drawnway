@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(drive_on(&core, 1_000), limit);
 
         let load = core.load_route(ROUTE, false).unwrap().load;
-        core.follow_loaded_route(2_000).unwrap();
+        core.follow_loaded_route(2_000, false).unwrap();
         assert_eq!(drive_on(&core, 3_000), None);
         assert!(core.restore_road_limits(load, &kept, 3_500).unwrap());
         assert_eq!(drive_on(&core, 4_000), limit);

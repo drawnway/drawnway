@@ -168,8 +168,10 @@ pub struct Trip {
     /// How far along the route the driver last was while on it.
     pub(crate) left_at: Option<f64>,
     pub(crate) beginning: Beginning,
-    /// The path back to the line, when the driver asked for one.
+    /// The path back to the line, while the driver is off it and one is held.
     pub(crate) way_back: Option<WayBack>,
+    /// How far along the route the last way back asked for was to join it.
+    pub(crate) asked_join: Option<f64>,
     /// The time of the first fix the trip accepted.
     pub(crate) started_ms: Option<u64>,
     /// The time of the last fix the trip accepted. Unlike `last_fix` it is never dropped.
@@ -234,6 +236,7 @@ impl Trip {
             left_at: None,
             beginning: Beginning::Seen,
             way_back: None,
+            asked_join: None,
             started_ms: None,
             latest_ms: None,
             driven_m: 0.0,
@@ -328,6 +331,9 @@ impl Trip {
     /// The next maneuver is announced again, as when what was made to say of it was never said.
     pub fn announce_again(&mut self) {
         self.announced = None;
+        if let Some(way) = self.way_back.as_mut() {
+            way.announce_again();
+        }
     }
 
     /// Takes over what was driven on `before`, for a drive that goes on along another route.
@@ -468,7 +474,7 @@ impl Trip {
     /// Lets the next maneuver be announced again from wherever the vehicle is, after guidance
     /// went quiet and dropped what it was saying.
     pub fn rearm_announcement(&mut self) {
-        self.announced = None;
+        self.announce_again();
     }
 
     /// The time since the first position of the trip.

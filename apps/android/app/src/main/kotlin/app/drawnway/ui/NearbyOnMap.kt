@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,6 +67,7 @@ internal fun NearbyOnMap(
                     closeRoute()
                     open.showFound(found)
                 }
+            BackHandler(onBack = actions.close)
             PickedCard(place, nearby, actions.close, replace.takeIf { state.phase == Phase.Ready })
         }
     }

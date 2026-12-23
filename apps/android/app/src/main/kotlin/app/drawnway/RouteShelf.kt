@@ -52,6 +52,23 @@ internal class RouteShelf(
         shape: List<Float>,
     ) = change { sketch(id, shape) }
 
+    /**
+     * The number of turns the core counts on the open route [load], once it knows its roads. The
+     * list is told too, so that it shows the number the driver saw before starting.
+     */
+    fun counted(
+        load: ULong,
+        turns: Int,
+    ) {
+        val open = state.value.route?.takeIf { it.load == load } ?: return
+        if (open.turns != turns) {
+            state.update { s -> s.route?.takeIf { it.load == load }?.let { s.copy(route = it.copy(turns = turns)) } ?: s }
+        }
+        // Driven backwards or corrected a route can have another number of turns. The list shows it as it was saved.
+        val id = open.id?.takeUnless { open.reversed || open.corrected } ?: return
+        if (state.value.saved.any { it.id == id && it.turns != turns }) change { count(id, turns) }
+    }
+
     /** Removes the shared copies that [gone] picks. Each copy sits in a folder of its own. */
     private fun forgetShared(gone: (File) -> Boolean) {
         for (copy in shared.listFiles()?.filter(gone).orEmpty()) {
@@ -66,6 +83,52 @@ internal class RouteShelf(
 
     /** The file of a saved route alone, which reads nothing else of the library. */
     suspend fun bytes(id: String): ByteArray? = withContext(files) { library.bytes(id) }
+
+    suspend fun fixed(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = withContext(files) { library.fixed(id, reversed) }
+
+    suspend fun keepFixed(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+        listMark: Int,
+    ): Boolean =
+        withContext(files) {
+            try {
+                library.keepFixed(id, reversed, bytes, listMark)
+                true
+            } catch (e: IOException) {
+                Log.w(TAG, "The corrected route was not kept (${e.javaClass.simpleName})")
+                false
+            }
+        }
+
+    suspend fun fixedMark(
+        id: String,
+        reversed: Boolean,
+    ): Int? = withContext(files) { library.fixedMark(id, reversed) }
+
+    suspend fun answers(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = withContext(files) { library.answers(id, reversed) }
+
+    suspend fun keepAnswers(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+    ): Boolean =
+        withContext(files) {
+            try {
+                library.keepAnswers(id, reversed, bytes)
+                true
+            } catch (e: IOException) {
+                Log.w(TAG, "The answer about a route was not kept (${e.javaClass.simpleName})")
+                false
+            }
+        }
 
     /** The file of a saved route with the entry that names it, or null when it is gone. */
     suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =

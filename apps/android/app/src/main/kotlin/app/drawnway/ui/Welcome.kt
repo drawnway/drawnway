@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,18 +17,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.AppLanguage
@@ -35,22 +39,28 @@ import app.drawnway.PreferenceStore
 import app.drawnway.R
 
 /**
- * The terms the driver agrees to before the first trip. Raise it when what they say changes in
- * a way that matters: everyone is then asked again.
+ * The version of the terms and of the privacy notice the driver agrees to before the first trip.
+ * Raise it, with `legal_effective_date`, when what they say changes in a way that matters:
+ * everyone is then asked again.
  */
-internal const val TERMS_VERSION = 1
+internal const val TERMS_VERSION = 2
 
 /** What stands between a new driver and the map. */
-internal enum class WelcomeStep { Terms, Tour }
+internal enum class WelcomeStep { Terms, Lookups, Tour }
+
+/** Whether nothing else of the app may be used, or ask anything of a service, before this step. */
+internal fun WelcomeStep?.blocksTheApp(): Boolean = this == WelcomeStep.Terms || this == WelcomeStep.Lookups
 
 /** The next thing to show before the map, or null when there is nothing left. */
 internal fun welcomeStep(
     acceptedTerms: Int,
+    lookupsAsked: Boolean,
     tourSeen: Boolean,
     currentTerms: Int = TERMS_VERSION,
 ): WelcomeStep? =
     when {
         acceptedTerms < currentTerms -> WelcomeStep.Terms
+        !lookupsAsked -> WelcomeStep.Lookups
         !tourSeen -> WelcomeStep.Tour
         else -> null
     }
@@ -60,12 +70,20 @@ internal class WelcomeState(
     private val store: PreferenceStore,
     private val wallClock: () -> Long,
 ) {
-    var step by mutableStateOf(welcomeStep(store.termsAccepted, store.tourSeen))
+    var step by mutableStateOf(next())
         private set
+
+    private fun next() = welcomeStep(store.termsAccepted, store.lookupsAsked, store.tourSeen)
 
     fun accept() {
         store.acceptTerms(TERMS_VERSION, wallClock())
-        step = welcomeStep(TERMS_VERSION, store.tourSeen)
+        step = next()
+    }
+
+    /** The driver answered about online lookups. The answer itself is a preference of the session. */
+    fun lookupsAnswered() {
+        store.lookupsAsked = true
+        step = next()
     }
 
     fun endTour() {
@@ -90,7 +108,8 @@ internal fun rememberWelcome(): WelcomeState {
 }
 
 /**
- * The first run: the terms, which must be agreed to, then a short tour that can be skipped.
+ * The first run: the terms, which must be agreed to, the choice about online lookups, then a
+ * short tour that can be skipped.
  * It fills the screen and takes every touch, so it can also be shown over the app.
  */
 @Composable
@@ -100,19 +119,20 @@ internal fun Welcome(
     language: AppLanguage?,
     onLanguage: (AppLanguage?) -> Unit,
     onOpenRoute: () -> Unit = {},
+    onLookups: (Boolean) -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize()) {
         when (step) {
             WelcomeStep.Terms -> {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier =
-                        Modifier
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
-                            .verticalScroll(rememberScrollState())
-                            .padding(24.dp),
-                ) {
-                    Terms(language, onLanguage, welcome::accept)
+                Page { Terms(language, onLanguage, welcome::accept) }
+            }
+
+            WelcomeStep.Lookups -> {
+                Page {
+                    Lookups { allowed ->
+                        onLookups(allowed)
+                        welcome.lookupsAnswered()
+                    }
                 }
             }
 
@@ -143,12 +163,58 @@ private fun Terms(
             FilterChip(selected = language == choice, onClick = { onLanguage(choice) }, label = { Text(choice.nativeName) })
         }
     }
-    Title(stringResource(R.string.terms_title))
-    for (line in TERMS) Text(stringResource(line), style = MaterialTheme.typography.bodyLarge)
-    BigButton(stringResource(R.string.terms_accept), onAccept)
+    var reading by rememberSaveable { mutableStateOf<LegalText?>(null) }
+    Title(stringResource(R.string.first_title))
+    Line(R.string.first_road)
+    Line(R.string.first_signs, bold = true)
+    Line(R.string.first_route, bold = true)
+    Line(R.string.first_cameras, bold = true)
+    Line(R.string.first_liability, bold = true)
+    Line(R.string.first_data)
+    OtherButton(stringResource(R.string.first_read_terms)) { reading = LegalText.Terms }
+    OtherButton(stringResource(R.string.first_read_privacy)) { reading = LegalText.Privacy }
+    BigButton(stringResource(R.string.first_agree), onAccept)
+    reading?.let { LegalDialog(it, onDismiss = { reading = null }) }
 }
 
-private val TERMS = listOf(R.string.terms_attention, R.string.terms_signs, R.string.terms_warranty, R.string.terms_privacy)
+/** Asked before any route line is sent. Both answers look alike and neither is chosen already. */
+@Composable
+private fun Lookups(onAnswer: (Boolean) -> Unit) {
+    Title(stringResource(R.string.lookups_title))
+    Line(R.string.lookups_body)
+    Line(R.string.lookups_after)
+    OtherButton(stringResource(R.string.lookups_allow)) { onAnswer(true) }
+    OtherButton(stringResource(R.string.lookups_not_now)) { onAnswer(false) }
+}
+
+@Composable
+private fun Page(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier =
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun Line(
+    id: Int,
+    bold: Boolean = false,
+) {
+    Text(stringResource(id), style = MaterialTheme.typography.bodyLarge, fontWeight = if (bold) FontWeight.Bold else null)
+}
+
+@Composable
+private fun OtherButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(label, fontSize = 18.sp) }
+}
 
 @Composable
 private fun Title(text: String) {

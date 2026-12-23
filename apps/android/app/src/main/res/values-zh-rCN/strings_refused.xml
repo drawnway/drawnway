@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_check_no_roads">道路和单行道尚未检查</string>
+    <string name="route_check_refused_street">经过您避开的街道</string>
+    <string name="route_check_refused_spot">经过您避开的地点</string>
+    <string name="route_check_refused_area">进入您避开的区域</string>
+</resources>

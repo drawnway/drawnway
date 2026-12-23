@@ -23,7 +23,8 @@ class RoadLimitsTest {
     val disk = TemporaryFolder()
 
     private val scope = TestScope(StandardTestDispatcher())
-    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
+    private val allowed = Preferences(onlineLookups = true)
+    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a")), preferences = allowed))
     private var io: CoroutineDispatcher = StandardTestDispatcher(scope.testScheduler)
     private var online = true
     private var asked = 0
@@ -140,15 +141,55 @@ class RoadLimitsTest {
         }
 
     @Test
-    fun theJunctionPictureAloneSendsNoRoute() =
+    fun theJunctionPictureAloneSendsNoRoadRoute() =
         scope.runTest {
-            state.value =
-                state.value.copy(preferences = state.value.preferences.copy(roadLimits = false, roughAlerts = false, junctionView = true))
+            val pictures = state.value.preferences.copy(roadLimits = false, roughAlerts = false, junctionView = true)
+            state.value = state.value.copy(route = route("a").copy(calculated = true), preferences = pictures)
 
             refresh()
             retry()
 
             assertEquals(0, asked)
+        }
+
+    @Test
+    fun aDrawnRouteIsAskedAboutForItsCheckAlone() =
+        scope.runTest {
+            state.value = state.value.copy(preferences = allowed.copy(roadLimits = false, roughAlerts = false))
+
+            refresh()
+
+            assertEquals(1, asked)
+            assertEquals(
+                "answer",
+                limits.roads.value
+                    ?.kept
+                    ?.decodeToString(),
+            )
+        }
+
+    @Test
+    fun nothingIsAskedWithoutConsent() =
+        scope.runTest {
+            state.value = state.value.copy(preferences = Preferences())
+
+            refresh()
+            retry()
+
+            assertEquals(0, asked)
+            assertEquals(null, limits.roads.value)
+        }
+
+    @Test
+    fun withoutConsentWhatIsOnTheDeviceIsStillRead() =
+        scope.runTest {
+            kept("a").writeText("kept")
+            state.value = state.value.copy(preferences = Preferences())
+
+            refresh()
+
+            assertEquals(0, asked)
+            assertEquals(listOf("kept"), restored)
         }
 
     @Test
@@ -170,6 +211,18 @@ class RoadLimitsTest {
 
             assertFalse(kept("gone").exists())
             assertTrue(kept("a").exists())
+        }
+
+    @Test
+    fun aCorrectedLineKeepsItsLimitsApartFromTheLineAsDrawn() =
+        scope.runTest {
+            kept("a").writeText("drawn")
+            state.value = state.value.copy(route = route("a").copy(corrected = true))
+
+            refresh()
+
+            assertEquals("drawn", kept("a").readText())
+            assertEquals("answer", kept("a-fixed").readText())
         }
 
     @Test

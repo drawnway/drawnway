@@ -1,8 +1,10 @@
 package app.drawnway
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
@@ -258,8 +260,10 @@ data class Preferences(
     val roughAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
-    /** Off the route, a button offers a path back to it, asked of the route service on the tap. */
-    val wayBack: Boolean = true,
+    /** The name of the road the vehicle is on, under it on the map. */
+    val roadName: Boolean = true,
+    /** Off the route, whether a way back to it is asked of the route service. */
+    val wayBack: WayBackChoice = WayBackChoice.Automatic,
     /** Near the end of a road route, car parks there are offered. */
     val offerParking: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
@@ -272,6 +276,10 @@ data class Preferences(
     val avoidTolls: Boolean = false,
     /** Each route offered says how many of its crossings and turns have no light. */
     val unlitCounts: Boolean = true,
+    /** Whether route lines may be sent by the app itself to read about their roads. Off until the driver allows it. */
+    val onlineLookups: Boolean = false,
+    /** A route with a problem brings the question whether to recalculate that part. */
+    val askToRecalculate: Boolean = true,
     /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */
@@ -282,6 +290,8 @@ data class Preferences(
     val largeVehicle: LargeVehicle = LargeVehicle(),
     /** A road alert drops over other apps while the app is off screen during a trip. */
     val roadAlertPopups: Boolean = true,
+    /** The country the device is set to. Read from it each time, never saved with the choices. */
+    val country: String = "",
 ) {
     /** What the core is told when a road route is asked for. */
     val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, ridden.kind, largeVehicle.size)
@@ -295,8 +305,8 @@ data class Preferences(
     /** How the vehicle is drawn. */
     val look: VehicleLook get() = VehicleLook(shape, color, decoration)
 
-    /** The units in use: the chosen ones, or those of the device's region. */
-    fun unitsIn(country: String): UnitSystem = units ?: unitsOf(country)
+    /** The units in use: the chosen ones, or those of the device's country. */
+    val unitsInUse: UnitSystem get() = units ?: unitsOf(country)
 }
 
 /** A trip that was running, kept so it can be taken up again if the app is closed under it. */
@@ -306,18 +316,21 @@ data class TripMarker(
     val startedAtMillis: Long,
     /** The place of a trip straight to one. There is then no route, and [routeId] is empty. */
     val place: PlacePin? = null,
+    /** The trip drove the corrected version of the route. */
+    val corrected: Boolean = false,
 ) {
     /** A trip started long ago is over, whatever happened to the app. */
     fun freshAt(nowMillis: Long): Boolean = nowMillis - startedAtMillis in 0..RESUME_WINDOW_MS
 
     /** Names the route and the direction of the trip, to tell it from any other route that opens. */
-    fun resumeKey(): String = place?.let { placeKey(it.point) } ?: resumeKey(routeId, reversed)
+    fun resumeKey(): String = place?.let { placeKey(it.point) } ?: resumeKey(routeId, reversed, corrected)
 }
 
 internal fun resumeKey(
     routeId: String,
     reversed: Boolean,
-): String = "$routeId/$reversed"
+    corrected: Boolean = false,
+): String = if (corrected) "$routeId/$reversed/corrected" else "$routeId/$reversed"
 
 /** The key of a trip straight to a place: the place itself, which is all such a trip has. */
 private fun placeKey(place: Point): String = "place:${placeText(place)}"
@@ -341,7 +354,7 @@ private const val MAX_TRIP_LAT = 90.0
 private const val MAX_TRIP_LNG = 180.0
 
 /** Null for a route that is not in the library, which no trip can be taken up on. */
-internal fun LoadedRoute.resumeKey(): String? = toPlace?.let(::placeKey) ?: id?.let { resumeKey(it, reversed) }
+internal fun LoadedRoute.resumeKey(): String? = toPlace?.let(::placeKey) ?: id?.let { resumeKey(it, reversed, corrected) }
 
 private const val RESUME_WINDOW_MS = 12 * 60 * 60 * 1000L
 
@@ -351,10 +364,18 @@ private val MILE_COUNTRIES = setOf("US", "GB", "LR", "MM")
 internal fun unitsOf(country: String): UnitSystem =
     if (country.uppercase(Locale.ROOT) in MILE_COUNTRIES) UnitSystem.Imperial else UnitSystem.Metric
 
-/** The region the device is set to, as a country code. Empty when it has none. */
-internal fun deviceCountry(): String {
-    val locales = Resources.getSystem().configuration.locales
-    return locales[0].country
+/**
+ * The country the device is set to, as a code. Empty when it has none. From Android 13 a language
+ * chosen for this app alone also changes the system resources it sees, so the device is asked.
+ */
+internal fun deviceCountry(context: Context): String {
+    val locales =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(LocaleManager::class.java).systemLocales
+        } else {
+            Resources.getSystem().configuration.locales
+        }
+    return if (locales.isEmpty) "" else locales[0].country
 }
 
 /**
@@ -362,11 +383,11 @@ internal fun deviceCountry(): String {
  * the device.
  */
 class PreferenceStore(
-    context: Context,
+    private val context: Context,
 ) {
     private val store = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
 
-    fun read(): Preferences = preferencesOf(values())
+    fun read(): Preferences = preferencesOf(values()).copy(country = deviceCountry(context))
 
     /** Everything stored, as text. Older versions stored the mute switch as a boolean. */
     private fun values(): Map<String, String> =
@@ -398,12 +419,23 @@ class PreferenceStore(
     val termsAccepted: Int
         get() = store.getInt(KEY_TERMS_VERSION, 0)
 
-    /** The driver took responsibility for voice packs made by others. Not part of the profile. */
+    /**
+     * The driver took responsibility for voice packs made by others. Not part of the profile.
+     * Kept with the version agreed to and the time of it.
+     */
     var voicePackTermsAccepted: Boolean
-        get() = store.getBoolean(KEY_VOICE_PACK_TERMS, false)
+        get() = store.getInt(KEY_VOICE_PACK_TERMS_VERSION, 0) >= VOICE_PACK_TERMS_VERSION
         set(value) {
-            store.edit { putBoolean(KEY_VOICE_PACK_TERMS, value) }
+            store.edit {
+                putInt(KEY_VOICE_PACK_TERMS_VERSION, if (value) VOICE_PACK_TERMS_VERSION else 0)
+                putLong(KEY_VOICE_PACK_TERMS_AT, System.currentTimeMillis())
+            }
         }
+
+    /** Whether the driver answered the first-run question about online lookups. */
+    var lookupsAsked: Boolean
+        get() = store.getBoolean(KEY_LOOKUPS_ASKED, false)
+        set(value) = store.edit { putBoolean(KEY_LOOKUPS_ASKED, value) }
 
     /** Records which terms were agreed to, and when. */
     fun acceptTerms(
@@ -452,19 +484,21 @@ class PreferenceStore(
         get() {
             val id = store.getString(KEY_TRIP_ROUTE, null) ?: return null
             val place = decodeTripPlace(store.getString(KEY_TRIP_PLACE, null), store.getString(KEY_TRIP_PLACE_NAME, null))
-            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0), place)
+            val corrected = store.getBoolean(KEY_TRIP_CORRECTED, false)
+            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0), place, corrected)
         }
         set(value) {
             store.edit {
                 if (value == null) {
                     remove(KEY_TRIP_ROUTE).remove(KEY_TRIP_REVERSED).remove(KEY_TRIP_STARTED)
-                    remove(KEY_TRIP_PLACE).remove(KEY_TRIP_PLACE_NAME)
+                    remove(KEY_TRIP_PLACE).remove(KEY_TRIP_PLACE_NAME).remove(KEY_TRIP_CORRECTED)
                 } else {
                     putString(KEY_TRIP_ROUTE, value.routeId)
                     putBoolean(KEY_TRIP_REVERSED, value.reversed)
                     putLong(KEY_TRIP_STARTED, value.startedAtMillis)
                     putString(KEY_TRIP_PLACE, value.place?.point?.let(::encodeTripPlace))
                     putString(KEY_TRIP_PLACE_NAME, value.place?.name)
+                    putBoolean(KEY_TRIP_CORRECTED, value.corrected)
                 }
             }
         }
@@ -477,7 +511,10 @@ class PreferenceStore(
     private companion object {
         const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
-        const val KEY_VOICE_PACK_TERMS = "voice_pack_terms"
+        const val KEY_VOICE_PACK_TERMS_VERSION = "voice_pack_terms_version"
+        const val KEY_VOICE_PACK_TERMS_AT = "voice_pack_terms_at"
+        const val VOICE_PACK_TERMS_VERSION = 1
+        const val KEY_LOOKUPS_ASKED = "lookups_asked"
         const val KEY_TERMS_VERSION = "terms_version"
         const val KEY_TERMS_AT = "terms_accepted_at"
         const val KEY_TOUR_SEEN = "tour_seen"
@@ -487,6 +524,7 @@ class PreferenceStore(
         const val KEY_TRIP_STARTED = "trip_started"
         const val KEY_TRIP_PLACE = "trip_place"
         const val KEY_TRIP_PLACE_NAME = "trip_place_name"
+        const val KEY_TRIP_CORRECTED = "trip_corrected"
         const val KEY_LANGUAGE_HANDED_OVER = "language_handed_over"
     }
 }
@@ -515,6 +553,6 @@ internal fun tripMarkerOf(
     val place = route.toPlace?.let { PlacePin(it, route.name) }
     return when {
         place != null -> TripMarker(routeId = "", reversed = false, startedAtMillis = nowMillis, place = place)
-        else -> route.id?.let { TripMarker(it, route.reversed, nowMillis) }
+        else -> route.id?.let { TripMarker(it, route.reversed, nowMillis, corrected = route.corrected) }
     }
 }

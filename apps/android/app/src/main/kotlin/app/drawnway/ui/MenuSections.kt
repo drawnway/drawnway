@@ -30,6 +30,7 @@ import app.drawnway.RouteChoice
 import app.drawnway.SPEED_MARGINS_KPH
 import app.drawnway.ThemeChoice
 import app.drawnway.UnitSystem
+import app.drawnway.WayBackChoice
 import app.drawnway.hasSmallWindows
 import app.drawnway.steppedAlertKph
 
@@ -41,6 +42,9 @@ internal fun SpeedChoices(
     change: ((Preferences) -> Preferences) -> Unit,
 ) {
     GroupTitle(stringResource(R.string.speed))
+    // The one switch that stops every route line the app would send by itself.
+    SwitchRow(stringResource(R.string.lookups_switch), preferences.onlineLookups) { on -> change { it.copy(onlineLookups = on) } }
+    Note(stringResource(R.string.lookups_note))
     SwitchRow(stringResource(R.string.speedometer), preferences.speedometer) { on -> change { it.copy(speedometer = on) } }
     SwitchRow(stringResource(R.string.road_limits), preferences.roadLimits) { on -> change { it.copy(roadLimits = on) } }
     if (preferences.roadLimits) {
@@ -49,6 +53,7 @@ internal fun SpeedChoices(
         }
     }
     SwitchRow(stringResource(R.string.camera_alerts), preferences.cameraAlerts) { on -> change { it.copy(cameraAlerts = on) } }
+    Note(stringResource(R.string.camera_law_note))
     SwitchRow(stringResource(R.string.red_light_alerts), preferences.redLightAlerts) { on -> change { it.copy(redLightAlerts = on) } }
     SwitchRow(stringResource(R.string.zone_alerts), preferences.zoneAlerts) { on -> change { it.copy(zoneAlerts = on) } }
     SwitchRow(stringResource(R.string.bump_alerts), preferences.bumpAlerts) { on -> change { it.copy(bumpAlerts = on) } }
@@ -66,9 +71,7 @@ internal fun SpeedChoices(
             for (margin in SPEED_MARGINS_KPH) {
                 val over = "${shownSpeed(margin.toDouble(), units)} ${speedUnit(units)}"
                 val label =
-                    if (margin ==
-                        0
-                    ) {
+                    if (margin == 0) {
                         stringResource(R.string.speed_margin_none)
                     } else {
                         stringResource(R.string.speed_margin_over, over)
@@ -178,8 +181,17 @@ internal fun MapChoices(
     }
     SwitchRow(stringResource(R.string.north_up), preferences.northUp) { on -> change { it.copy(northUp = on) } }
     SwitchRow(stringResource(R.string.junction_view), preferences.junctionView) { on -> change { it.copy(junctionView = on) } }
-    SwitchRow(stringResource(R.string.way_back), preferences.wayBack) { on -> change { it.copy(wayBack = on) } }
+    SwitchRow(stringResource(R.string.road_name), preferences.roadName) { on -> change { it.copy(roadName = on) } }
+    GroupTitle(stringResource(R.string.way_back))
+    Column(Modifier.selectableGroup()) {
+        for (choice in WayBackChoice.entries) {
+            Choice(stringResource(choice.label), preferences.wayBack == choice) { change { it.copy(wayBack = choice) } }
+        }
+    }
     SwitchRow(stringResource(R.string.offer_parking), preferences.offerParking) { on -> change { it.copy(offerParking = on) } }
+    SwitchRow(stringResource(R.string.ask_recalculate), preferences.askToRecalculate) { on ->
+        change { it.copy(askToRecalculate = on) }
+    }
     if (!preferences.flatMap) {
         SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
     }

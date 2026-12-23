@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.os.Build
 import android.os.LocaleList
 import android.text.format.DateFormat
+import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
@@ -19,7 +20,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import app.drawnway.core.ShownDistance
 import app.drawnway.ui.Navy
-import app.drawnway.ui.RouteGreen
 import app.drawnway.ui.formatClock
 import app.drawnway.ui.formatShown
 import app.drawnway.ui.routeColorOnNavy
@@ -54,6 +54,9 @@ internal class NavigationNotification(
     private val resume = context.tripCommand(ACTION_RESUME)
     private val mute = context.tripCommand(ACTION_MUTE)
     private val unmute = context.tripCommand(ACTION_UNMUTE)
+
+    /** The badge drawn last, and the sign and color it is of: it is the same for most of the updates. */
+    private var badge: Pair<Pair<Int, Int>, Bitmap?>? = null
 
     init {
         createChannel()
@@ -152,15 +155,24 @@ internal class NavigationNotification(
 
     private fun written(distance: ShownDistance): String = formatShown(distance, localized.resources.configuration.locales[0])
 
-    /** The sign large and in color: the status bar draws it in one color, the card does not. */
     private fun badge(
         @DrawableRes icon: Int,
+    ): Bitmap? {
+        val wanted = icon to routeColorOnNavy(notice.clearColors).toArgb()
+        badge?.takeIf { it.first == wanted }?.let { return it.second }
+        return drawBadge(icon, wanted.second).also { badge = wanted to it }
+    }
+
+    /** The sign large and in color: the status bar draws it in one color, the card does not. */
+    private fun drawBadge(
+        @DrawableRes icon: Int,
+        @ColorInt color: Int,
     ): Bitmap? {
         val sign = ContextCompat.getDrawable(context, icon)?.mutate() ?: return null
         val size = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
         val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
-        val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RouteGreen.toArgb() }
+        val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
         canvas.drawCircle(size / 2f, size / 2f, size / 2f, circle)
         val margin = size / BADGE_MARGIN_SHARE
         sign.setTint(Navy.toArgb())

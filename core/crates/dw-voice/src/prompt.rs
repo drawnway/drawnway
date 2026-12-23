@@ -54,6 +54,8 @@ pub enum Status {
     /// A stop on the way is reached. The drive goes on.
     StopReached,
     OffRoute,
+    /// The driver left the route and a way back is found: its turns follow.
+    GuidingBack,
     BackOnRoute,
     WrongWay,
     /// A trip to a place no road is known to reach: there will be no turns to announce.
@@ -163,9 +165,9 @@ impl Prompt {
     pub fn priority(&self) -> Priority {
         match self {
             Self::Maneuver { distance: None, .. }
-            | Self::Status(Status::OffRoute | Status::WrongWay | Status::MovingAway) => {
-                Priority::High
-            }
+            | Self::Status(
+                Status::OffRoute | Status::GuidingBack | Status::WrongWay | Status::MovingAway,
+            ) => Priority::High,
             // They wait their turn and never take the place of an instruction that is waiting.
             Self::Status(Status::SpeedBump | Status::Unpaved | Status::RoughPaving) => {
                 Priority::Low

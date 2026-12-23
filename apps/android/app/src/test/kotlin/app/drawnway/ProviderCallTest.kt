@@ -52,6 +52,28 @@ class ProviderCallTest {
         assertFalse(wantedAfter.get(5, TimeUnit.SECONDS))
     }
 
+    @Test(timeout = 10_000)
+    fun aLongCopyIsWaitedForWhileItGoesOn() {
+        val progress = Progress()
+        val slow =
+            object : InputStream() {
+                private var left = 6
+
+                override fun read(): Int {
+                    Thread.sleep(50)
+                    return if (left-- > 0) 1 else -1
+                }
+            }
+        runBlocking {
+            val read =
+                fromProvider(Dispatchers.IO, limitMs = 200, progress = progress) {
+                    val input = ProviderInput(slow, progress) { isActive }
+                    generateSequence { input.read().takeIf { it >= 0 } }.count()
+                }
+            assertEquals(6, read)
+        }
+    }
+
     @Test
     fun aStreamThatThrowsOrIsNoLongerWantedFailsAsAFileDoes() {
         val broken =

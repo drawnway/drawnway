@@ -186,14 +186,8 @@ fn lights_along(route: &Route, signals: &[LatLng]) -> Vec<f64> {
     let mut nearby = Nearby::default();
     let mut found = Vec::new();
     for &signal in signals {
-        route.near(signal, Meters::new(LIGHT_BESIDE_M), &mut nearby);
-        found.extend(
-            nearby
-                .hits
-                .iter()
-                .filter(|hit| hit.lateral.get() <= LIGHT_BESIDE_M)
-                .map(|hit| hit.along.get()),
-        );
+        route.within(signal, Meters::new(LIGHT_BESIDE_M), &mut nearby);
+        found.extend(nearby.hits.iter().map(|hit| hit.along.get()));
     }
     found.sort_by(f64::total_cmp);
     found.dedup_by(|later, kept| *later - *kept < SAME_LIGHT_M);

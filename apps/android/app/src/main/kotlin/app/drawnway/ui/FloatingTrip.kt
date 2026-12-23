@@ -28,7 +28,6 @@ import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
-import app.drawnway.deviceCountry
 import app.drawnway.hasSmallWindows
 import app.drawnway.tripCommand
 import kotlinx.coroutines.flow.StateFlow
@@ -170,7 +169,7 @@ internal fun TripWindowOr(
         return
     }
     LaunchedEffect(showing) { if (showing == Floating.Nothing) activity.moveTaskToBack(true) }
-    val units = state.preferences.unitsIn(deviceCountry())
+    val units = state.preferences.unitsInUse
     CompositionLocalProvider(LocalUnits provides units) {
         when (showing) {
             Floating.Trip -> FloatingSign(drive, state.route?.toPlace != null, state.signalLost, state.freeDrive)

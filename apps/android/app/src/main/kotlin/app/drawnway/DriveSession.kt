@@ -173,7 +173,7 @@ internal class DriveSession(
             background = { work -> lasting.launch(placeWork) { work() } },
         )
 
-    private val roadService =
+    val roadService =
         RoadService(
             BuildConfig.PLACE_SEARCH_URL,
             BuildConfig.ROAD_ROUTE_URL,
@@ -201,7 +201,7 @@ internal class DriveSession(
                 file = { tile -> roadService.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
                 ask = { query -> roadService.beside(query).bytes },
             ),
-            roadsideCore(dispatchers.core, { core }, clock),
+            roadsideCore(dispatchers.core, dispatchers.compute, { core }, clock),
             File(application.filesDir, "roadside"),
             wallClock,
         )
@@ -214,30 +214,27 @@ internal class DriveSession(
             dispatchers.io,
             online = application::isOnline,
             ask = { request -> roadService.match(request).bytes },
-            core = nativeRoadLimitsCore({ core }, dispatchers.core, clock),
+            core = nativeRoadLimitsCore({ core }, dispatchers.core, dispatchers.compute, clock),
             folder = File(application.filesDir, "limits"),
-            counted = { load, turns ->
-                _state.update { s ->
-                    s.route?.takeIf { it.load == load && it.turns != turns }?.let { s.copy(route = it.copy(turns = turns)) } ?: s
-                }
-            },
+            counted = shelf::counted,
         )
 
-    private val followRoute: (LoadedRoute) -> Unit = { route ->
+    /** Reads route files. Also used to bring routes back from a backup. */
+    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
+
+    private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
         val now = clock()
-        onCore { followLoadedRoute(now) }
+        onCore { followLoadedRoute(now, rerouted) }
         roadside.refresh()
         roadLimits.refresh()
     }
 
-    private val swapRoute: suspend (ByteArray) -> Boolean = { gpx ->
-        val load = withContext(dispatchers.io) { loader.load(RouteSource.Fetched(gpx)) }
-        _state.takeRouteUnderTrip(load)?.let { followRoute(it) }
-        load is RouteLoad.Loaded
-    }
+    private val swapRoute =
+        RouteSwap(_state, loader.fetching(dispatchers.io), followRoute, { open(it) }, ::closeRoute) { id -> deleteRoute(id) }
 
-    private val avoidedRoads = KeptAvoided(application, _state)
+    val avoidedRoads = KeptAvoided(application, _state)
+    private val offRefused = OffRefused({ state.value.refusedNow() })
 
     /** The way to a place along the roads, through the driver's stops. */
     val roadTrips =
@@ -247,10 +244,12 @@ internal class DriveSession(
             roadService,
             here = { herePoint(application) },
             open = ::open,
-            replace = swapRoute,
+            replace = swapRoute::take,
             drop = { id -> deleteRoute(id) },
             kept = avoidedRoads,
+            offRefused = offRefused,
             compute = dispatchers.compute,
+            heading = { withContext(dispatchers.core) { core?.offRouteHeading() } },
         )
 
     /** The route the driver draws by tapping the map. */
@@ -261,15 +260,21 @@ internal class DriveSession(
             roadLegs(
                 roadService,
                 options = { state.value.preferences.routeOptions },
-                kept = { state.value.keptAvoided.map { it.point } },
-                streets = { state.value.keptStreets },
+                kept = {
+                    state.value
+                        .refusedNow()
+                        .spots()
+                        .map { it.point }
+                },
+                streets = { state.value.refusedNow().wholeStreets() },
+                off = offRefused::off,
                 compute = dispatchers.compute,
             ),
             open = { gpx, onKept -> open(RouteSource.Fetched(gpx), onKept) },
             startArea = { maps.visible },
         )
 
-    /** The path back to the route, asked for only when the driver taps. */
+    /** The way back to the route, asked for when the core says so or the driver taps. */
     val wayBack =
         WayBack(
             scope,
@@ -278,12 +283,13 @@ internal class DriveSession(
                 { core },
                 dispatchers.core,
                 clock,
-                choices = {
-                    val now = state.value
-                    WayBackChoices(now.preferences.routeOptions, now.keptAvoided.map { it.point }, now.keptStreets)
-                },
+                choices = { state.value.wayBackChoices() },
                 handOn = { update -> onCore { update } },
+                offRefused,
+                dispatchers.compute,
             ),
+            drive,
+            roadTrips::reroute,
             roadService::route,
         )
 
@@ -303,20 +309,15 @@ internal class DriveSession(
             wallClock = wallClock,
         )
 
-    /** The check of an imported or drawn route against the map, only when the driver asks. */
+    /** The check of each route that opens, against the map and against what the driver refuses. */
     internal val routeCheck =
         RouteChecker(
             _state,
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            CheckServices(
-                online = application::isOnline,
-                file = { id -> shelf.bytes(id) },
-                match = roadService::match,
-                way = roadService::route,
-            ),
-            open = { gpx -> open(RouteSource.Fetched(gpx)) },
+            checkServices(application::isOnline, shelf, roadService, roadLimits.roads),
+            open = { open(it) },
         )
 
     /** The maps kept along whole routes. */
@@ -357,9 +358,6 @@ internal class DriveSession(
             val now = clock()
             onCore { tick(now) }
         }
-
-    /** Reads route files. Also used to bring routes back from a backup. */
-    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
 
     val backups =
         Backups(application.contentResolver, application.cacheDir, scope, dispatchers, _state, shelf, loader, ::restore) {
@@ -448,6 +446,8 @@ internal class DriveSession(
         val plateSources =
             PlateSources(fetch = { roadService.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = { core }, wallClock = wallClock)
         watchPlate(application, _state, scope, dispatchers, plateSources)
+        wayBack.follow()
+        routeCheck.follow()
     }
 
     val locationEnabled: Boolean get() = location.isEnabled()
@@ -660,8 +660,7 @@ internal class DriveSession(
     /** Applies a profile read from a backup, language included. */
     fun restore(values: Map<String, String>) {
         // A backup from before a choice existed leaves that choice as the driver has it now.
-        val preferences = preferencesOf(values, kept = _state.value.preferences)
-        choose { preferences }
+        choose { kept -> preferencesOf(values, kept).copy(country = kept.country, onlineLookups = kept.onlineLookups) }
         syncLanguage()
     }
 
@@ -692,8 +691,8 @@ internal class DriveSession(
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }
         if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
-        if (after.roadMarks != before.roadMarks) roadside.refresh()
-        if (after.wantsRoadData() != before.wantsRoadData()) roadLimits.refresh()
+        if (after.asksOfRoadside() != before.asksOfRoadside()) roadside.refresh()
+        if (after.asksOfRoads() != before.asksOfRoads()) roadLimits.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {
@@ -713,7 +712,8 @@ internal class DriveSession(
     fun syncLanguage() {
         val tag = _state.value.languageTag()
         places.publish()
-        // The region can change with the language, and the units follow it unless one was chosen.
+        // The country can change with the language of the device, and the units follow it unless one was chosen.
+        _state.update { it.copy(preferences = it.preferences.copy(country = deviceCountry(application))) }
         if (_state.value.preferences.units == null) {
             val units = _state.value.preferences.coreUnits()
             val at = clock()
@@ -872,7 +872,7 @@ private fun Core.startOfTrip(
 
 private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()
 
-private fun Preferences.coreUnits(): Units = if (unitsIn(deviceCountry()) == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
+private fun Preferences.coreUnits(): Units = if (unitsInUse == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
 
 private fun Preferences.coreTalk(): Talk =
     when {

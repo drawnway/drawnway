@@ -1,8 +1,8 @@
 use crate::alerts::{CameraAhead, HazardAhead};
 use crate::zones::ZoneAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
-use dw_nav::{Confidence, Deviation, Estimate, Trip};
-use dw_route::{ManeuverKind, Modifier};
+use dw_nav::{Confidence, Deviation, Estimate, Trip, WayBackNext};
+use dw_route::{Maneuver, ManeuverKind, Modifier};
 
 /// The picture for the turn banner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -83,6 +83,50 @@ pub struct NextManeuver {
     pub tricky: Option<bool>,
 }
 
+impl NextManeuver {
+    fn of(maneuver: &Maneuver, distance: Meters) -> Self {
+        let exit = maneuver
+            .street
+            .as_ref()
+            .and_then(|street| street.exit.as_ref());
+        Self {
+            exit_number: exit.and_then(|exit| exit.number.clone()),
+            toward: exit.and_then(|exit| exit.toward.clone()),
+            sign: Sign::of(maneuver.kind, maneuver.modifier),
+            roundabout_exit: match maneuver.kind {
+                ManeuverKind::Roundabout { exit } if exit > 0 => Some(exit),
+                _ => None,
+            },
+            street: maneuver
+                .street
+                .as_ref()
+                .and_then(|street| street.name.clone().or_else(|| street.reference.clone())),
+            distance,
+            then: None,
+            tricky: None,
+        }
+    }
+
+    /// What comes next on the way back: a turn, or straight on to the line.
+    fn on_way_back(next: WayBackNext<'_>) -> Self {
+        match next {
+            WayBackNext::Turn {
+                maneuver, distance, ..
+            } => Self::of(maneuver, distance),
+            WayBackNext::Join { distance } => Self {
+                sign: Sign::Straight,
+                roundabout_exit: None,
+                street: None,
+                exit_number: None,
+                toward: None,
+                distance,
+                then: None,
+                tricky: None,
+            },
+        }
+    }
+}
+
 /// The speed limit of the road the vehicle is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RoadLimit {
@@ -103,6 +147,7 @@ pub struct DriveView {
     pub remaining: Meters,
     /// The driving time left, estimated from the limits of the roads ahead and the driver's own pace.
     pub time_left: Option<Seconds>,
+    /// Off the route with a way back held, this is of the way back.
     pub next: Option<NextManeuver>,
     pub off_route: bool,
     /// How far the route line is from the driver, while off it.
@@ -136,31 +181,17 @@ impl DriveView {
     /// The view of a trip, once its first position is known.
     pub(crate) fn of(trip: &Trip) -> Option<Self> {
         let cursor = trip.cursor()?;
+        let on_route = || {
+            let maneuver = trip.route().maneuvers().get(cursor.next_maneuver)?;
+            Some(NextManeuver::of(
+                maneuver,
+                trip.distance_to_next_maneuver()?,
+            ))
+        };
         let next = trip
-            .route()
-            .maneuvers()
-            .get(cursor.next_maneuver)
-            .and_then(|maneuver| {
-                let exit = maneuver
-                    .street
-                    .as_ref()
-                    .and_then(|street| street.exit.as_ref());
-                Some(NextManeuver {
-                    exit_number: exit.and_then(|exit| exit.number.clone()),
-                    toward: exit.and_then(|exit| exit.toward.clone()),
-                    sign: Sign::of(maneuver.kind, maneuver.modifier),
-                    roundabout_exit: match maneuver.kind {
-                        ManeuverKind::Roundabout { exit } if exit > 0 => Some(exit),
-                        _ => None,
-                    },
-                    street: maneuver.street.as_ref().and_then(|street| {
-                        street.name.clone().or_else(|| street.reference.clone())
-                    }),
-                    distance: trip.distance_to_next_maneuver()?,
-                    then: None,
-                    tricky: None,
-                })
-            });
+            .way_back_next()
+            .map(NextManeuver::on_way_back)
+            .or_else(on_route);
         // Off the route the vehicle is drawn where it is, not on a line it has left.
         // With no position coming, it is drawn where it is taken to have got to.
         let on_line = trip

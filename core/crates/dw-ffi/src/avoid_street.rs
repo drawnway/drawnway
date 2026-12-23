@@ -22,14 +22,22 @@ pub struct StreetStretch {
     pub at: Point,
 }
 
-/// The streets in the answer of the place search, one row for each, in the order the
-/// service ranked them.
+/// The streets in the answer of the place search for `text`, one row for each: those called
+/// just that first, and the nearest to `near` before the others.
 ///
 /// # Errors
-/// [`CoreError::BadRouteFile`] when the answer is not a list of places.
+/// [`CoreError::BadPlace`] when `near` is not on Earth, [`CoreError::BadRouteFile`] when the
+/// answer is not a list of places.
 #[uniffi::export]
-pub fn found_streets(answer: &[u8]) -> Result<Vec<FoundPlace>, CoreError> {
-    Ok(dw_route::found_streets(answer)?
+pub fn found_streets(
+    answer: &[u8],
+    text: &str,
+    near: Option<Point>,
+) -> Result<Vec<FoundPlace>, CoreError> {
+    let near = near
+        .map(|near| LatLng::new(near.lat, near.lng).map_err(|_| CoreError::BadPlace))
+        .transpose()?;
+    Ok(dw_route::found_streets(answer, text, near)?
         .into_iter()
         .map(|street| FoundPlace {
             name: street.name,

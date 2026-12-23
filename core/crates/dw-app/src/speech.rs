@@ -26,11 +26,30 @@ struct Speaking {
     started_ms: u64,
 }
 
+/// The maneuver a prompt tells of, by its place in the list it is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Turn {
+    Route(usize),
+    WayBack(usize),
+}
+
+impl Turn {
+    /// Whether it comes after `other` on the same way. One of another way does not.
+    fn is_after(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Route(this), Self::Route(that)) | (Self::WayBack(this), Self::WayBack(that)) => {
+                this > that
+            }
+            _ => false,
+        }
+    }
+}
+
 /// What a prompt is about, which decides what it may take the turn of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Topic {
-    /// It tells of the maneuver with this index, and is wrong once that one is made.
-    Maneuver(usize),
+    /// It tells of this maneuver, and is wrong once that one is made.
+    Maneuver(Turn),
     /// A stop or the destination is reached. It is true once and always said.
     Reached,
     Other,
@@ -41,9 +60,9 @@ impl Topic {
         self.maneuver().is_some()
     }
 
-    fn maneuver(self) -> Option<usize> {
+    fn maneuver(self) -> Option<Turn> {
         match self {
-            Self::Maneuver(index) => Some(index),
+            Self::Maneuver(turn) => Some(turn),
             Self::Reached | Self::Other => None,
         }
     }
@@ -86,7 +105,7 @@ impl Waiting {
     /// again. The urgent sentence itself tells the turn it is about, and any before it.
     fn outlives_urgent(&self, urgent: &Utterance) -> bool {
         match (self.utterance.topic, urgent.topic) {
-            (Topic::Maneuver(waits), Topic::Maneuver(told)) => waits > told,
+            (Topic::Maneuver(waits), Topic::Maneuver(told)) => waits.is_after(told),
             (topic, _) => topic.is_maneuver(),
         }
     }
@@ -303,7 +322,7 @@ impl SpeechQueue {
     /// waits is kept, for the caller to make again in the new ones first. Gives the maneuver of
     /// the sentence cut, when it was about one: it was ahead of what waits, so the caller says
     /// it again first, and then calls [`Self::go_on`].
-    pub(crate) fn forget_units(&mut self, now_ms: u64, effects: &mut Vec<Effect>) -> Option<usize> {
+    pub(crate) fn forget_units(&mut self, now_ms: u64, effects: &mut Vec<Effect>) -> Option<Turn> {
         // One too old to say is no reason to leave out the sentence that is cut.
         // A turn does not grow old behind a place reached.
         let age_at = match self.speaking {
@@ -327,15 +346,29 @@ impl SpeechQueue {
         }
     }
 
+    /// Stops and forgets what is about a maneuver. Everything else is still said.
+    pub(crate) fn drop_maneuvers(
+        &mut self,
+        now_ms: u64,
+        ids: &mut EffectIds,
+        effects: &mut Vec<Effect>,
+    ) {
+        self.forget_maneuver();
+        if let Some(current) = self.speaking.take_if(|current| current.topic.is_maneuver()) {
+            self.cancel(current.id, effects);
+            self.start_next(now_ms, ids, effects);
+        }
+    }
+
     /// Whether `id` is the sentence being said.
     pub(crate) fn is_saying(&self, id: EffectId) -> bool {
         self.speaking.is_some_and(|current| current.id == id)
     }
 
-    /// Whether the maneuver at `index` is being told, or waits to be.
-    pub(crate) fn tells_of(&self, index: usize) -> bool {
-        self.waiting_maneuver() == Some(index)
-            || self.speaking.and_then(|current| current.topic.maneuver()) == Some(index)
+    /// Whether `turn` is being told, or waits to be.
+    pub(crate) fn tells_of(&self, turn: Turn) -> bool {
+        self.waiting_maneuver() == Some(turn)
+            || self.speaking.and_then(|current| current.topic.maneuver()) == Some(turn)
     }
 
     /// Puts other words in the place of the sentence that waits. It keeps its turn and its time.
@@ -345,41 +378,46 @@ impl SpeechQueue {
         }
     }
 
-    /// Follows the maneuvers to their new places in the list, which `place` gives for the old
-    /// ones. False when the one that waits has none and is dropped.
+    /// Follows the maneuvers of the route to their new places in the list, which `place` gives
+    /// for the old ones. False when the one that waits has none and is dropped.
     pub(crate) fn renumber(&mut self, place: impl Fn(usize) -> Option<usize>) -> bool {
         if let Some(current) = &mut self.speaking
-            && let Topic::Maneuver(index) = current.topic
+            && let Topic::Maneuver(Turn::Route(index)) = current.topic
         {
-            current.topic = place(index).map_or(Topic::Other, Topic::Maneuver);
+            current.topic =
+                place(index).map_or(Topic::Other, |index| Topic::Maneuver(Turn::Route(index)));
         }
-        let Some(index) = self.waiting_maneuver() else {
+        let Some(Turn::Route(index)) = self.waiting_maneuver() else {
             return true;
         };
         match (place(index), &mut self.waiting) {
-            (Some(index), Some(waiting)) => waiting.utterance.topic = Topic::Maneuver(index),
+            (Some(index), Some(waiting)) => {
+                waiting.utterance.topic = Topic::Maneuver(Turn::Route(index));
+            }
             _ => self.waiting = None,
         }
         self.waiting.is_some()
     }
 
     /// The maneuver the sentence that waits its turn is about.
-    pub(crate) fn waiting_maneuver(&self) -> Option<usize> {
+    pub(crate) fn waiting_maneuver(&self) -> Option<Turn> {
         self.waiting.as_ref()?.utterance.topic.maneuver()
     }
 
     /// Drops the sentence about a maneuver that waits its turn. False when there is none.
     pub(crate) fn forget_maneuver(&mut self) -> bool {
-        self.forget_maneuvers_to(usize::MAX)
+        self.waiting
+            .take_if(|waiting| waiting.utterance.topic.is_maneuver())
+            .is_some()
     }
 
-    /// Drops the sentence that waits its turn if it is about the maneuver at `last` or one
-    /// before it. One further ahead, which the driver asked for, is still said.
-    pub(crate) fn forget_maneuvers_to(&mut self, last: usize) -> bool {
+    /// Drops the sentence that waits its turn, unless it is about a maneuver after `last`, which
+    /// the driver asked for. False when there is none about a maneuver to drop.
+    pub(crate) fn forget_maneuvers_to(&mut self, last: Turn) -> bool {
         self.waiting
             .take_if(|waiting| {
                 let about = waiting.utterance.topic.maneuver();
-                about.is_some_and(|index| index <= last)
+                about.is_some_and(|turn| !turn.is_after(last))
             })
             .is_some()
     }
@@ -459,7 +497,7 @@ mod tests {
             queue.say(utterance, Priority::Normal, now_ms, &mut ids, &mut effects);
         };
         take("stop", Topic::Reached, 0);
-        take("turn", Topic::Maneuver(0), 1_000);
+        take("turn", Topic::Maneuver(Turn::Route(0)), 1_000);
         // The warning is soon of no use and goes first, the turn right after it.
         let late = SPEAKING_LIMIT_MS + 1;
         take("camera", Topic::Other, late);
@@ -568,7 +606,7 @@ mod tests {
             &mut effects,
         );
         queue.say(
-            utterance("turn", Topic::Maneuver(0)),
+            utterance("turn", Topic::Maneuver(Turn::Route(0))),
             normal,
             0,
             &mut ids,
@@ -623,10 +661,10 @@ mod tests {
         );
         let stop = utterance("stop", Topic::Reached);
         queue.say(stop, normal, 0, &mut ids, &mut effects);
-        let turn = utterance("turn", Topic::Maneuver(0));
+        let turn = utterance("turn", Topic::Maneuver(Turn::Route(0)));
         queue.say(turn, normal, 0, &mut ids, &mut effects);
         // Urgent speech cuts off the first sentence and leaves the stop in line.
-        let now = utterance("now", Topic::Maneuver(0));
+        let now = utterance("now", Topic::Maneuver(Turn::Route(0)));
         queue.say(now, Priority::High, 0, &mut ids, &mut effects);
 
         let later = WAITING_EXPIRES_MS + 1;
@@ -722,7 +760,7 @@ mod tests {
         for (text, topic) in [
             ("first", Topic::Other),
             ("stop", Topic::Reached),
-            ("turn", Topic::Maneuver(0)),
+            ("turn", Topic::Maneuver(Turn::Route(0))),
         ] {
             say_about(&mut queue, &mut ids, text, topic, Priority::Normal, 0);
         }
@@ -845,7 +883,7 @@ mod tests {
             let mut ids = EffectIds::default();
             let mut effects = Vec::new();
             let said = prompt("back on route", Topic::Other, said_names);
-            let waits = prompt("turn", Topic::Maneuver(1), waits_names);
+            let waits = prompt("turn", Topic::Maneuver(Turn::Route(1)), waits_names);
             queue.say(said, Priority::Normal, 0, &mut ids, &mut effects);
             queue.say(waits, Priority::Normal, 0, &mut ids, &mut effects);
             effects.clear();
@@ -894,7 +932,7 @@ mod tests {
         let mut queue = SpeechQueue::default();
         let mut ids = EffectIds::default();
         say(&mut queue, &mut ids, 0);
-        let asked = Topic::Maneuver(3);
+        let asked = Topic::Maneuver(Turn::Route(3));
         say_about(
             &mut queue,
             &mut ids,
@@ -904,8 +942,8 @@ mod tests {
             0,
         );
 
-        assert!(!queue.forget_maneuvers_to(2));
-        assert!(queue.forget_maneuvers_to(3));
+        assert!(!queue.forget_maneuvers_to(Turn::Route(2)));
+        assert!(queue.forget_maneuvers_to(Turn::Route(3)));
     }
 
     #[test]
@@ -914,7 +952,14 @@ mod tests {
         let mut ids = EffectIds::default();
         let normal = Priority::Normal;
         say_about(&mut queue, &mut ids, "stop", Topic::Reached, normal, 0);
-        say_about(&mut queue, &mut ids, "turn", Topic::Maneuver(0), normal, 0);
+        say_about(
+            &mut queue,
+            &mut ids,
+            "turn",
+            Topic::Maneuver(Turn::Route(0)),
+            normal,
+            0,
+        );
         let urgent = Priority::High;
         say_about(&mut queue, &mut ids, "camera", Topic::Other, urgent, 1_000);
 
@@ -976,7 +1021,7 @@ mod tests {
     fn a_turn_too_old_to_say_does_not_stand_for_the_one_cut_by_new_units() {
         let mut queue = SpeechQueue::default();
         let mut ids = EffectIds::default();
-        let turn = Topic::Maneuver(0);
+        let turn = Topic::Maneuver(Turn::Route(0));
         for text in ["turn", "again"] {
             say_about(&mut queue, &mut ids, text, turn, Priority::Normal, 0);
         }
@@ -984,15 +1029,15 @@ mod tests {
 
         let cut = queue.forget_units(WAITING_EXPIRES_MS + 1, &mut Vec::new());
 
-        assert_eq!(cut, Some(0));
-        assert!(!queue.tells_of(0));
+        assert_eq!(cut, Some(Turn::Route(0)));
+        assert!(!queue.tells_of(Turn::Route(0)));
     }
 
     #[test]
     fn a_turn_said_again_in_new_units_goes_behind_a_reached_place() {
         let mut queue = SpeechQueue::default();
         let mut ids = EffectIds::default();
-        let turn = Topic::Maneuver(0);
+        let turn = Topic::Maneuver(Turn::Route(0));
         say_about(&mut queue, &mut ids, "turn", turn, Priority::Normal, 0);
         say_about(
             &mut queue,

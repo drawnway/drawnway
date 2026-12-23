@@ -1,5 +1,4 @@
-//! A drawn or imported line held against the map: where a car cannot follow it, and the line
-//! with one such stretch replaced.
+//! A line held against the map: where a car cannot follow it.
 //!
 //! The service matches points taken along the line to its roads, in one request:
 //! <https://valhalla.github.io/valhalla/api/map-matching/api-reference/>
@@ -25,11 +24,13 @@ pub(crate) const ACCURACY_M: f64 = 10.0;
 const MIN_NO_ROAD_M: f64 = 50.0;
 const MIN_ON_ROAD_M: f64 = 40.0;
 /// Stretches of one kind closer than this are one problem.
-const MERGE_GAP_M: f64 = 50.0;
-const MAX_PROBLEMS: usize = 50;
+pub(crate) const MERGE_GAP_M: f64 = 50.0;
+pub(crate) const MAX_PROBLEMS: usize = 50;
 pub(crate) const MAX_EDGES: usize = 20_000;
 /// A fix leaves and rejoins the line this far before and after the stretch, on good road.
-const FIX_MARGIN_M: f64 = 30.0;
+pub(crate) const FIX_MARGIN_M: f64 = 30.0;
+/// The most names of one road that are looked at. A road rarely carries more than two.
+const MAX_ROAD_NAMES: usize = 4;
 
 /// What a road is used for when it is not for cars.
 pub(crate) const NOT_FOR_CARS: [&str; 10] = [
@@ -53,9 +54,15 @@ pub enum ProblemKind {
     WrongWay,
     /// The road under the line is a track, a path or closed to cars.
     NotForCars,
+    /// The line runs along a street the driver refuses.
+    RefusedStreet,
+    /// The line passes a spot the driver refuses.
+    RefusedSpot,
+    /// The line enters an area the driver refuses.
+    RefusedArea,
 }
 
-/// One stretch of the line a car cannot follow.
+/// One stretch of the line a car cannot follow, or the driver does not want to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RouteProblem {
     pub kind: ProblemKind,
@@ -63,7 +70,30 @@ pub struct RouteProblem {
     pub to: Meters,
     /// The middle of the stretch, on the drawn line.
     pub at: LatLng,
+    /// The road, or the name the driver gave what they refuse.
     pub road: Option<String>,
+    /// The entry of the list of refused places this is about.
+    pub refused: Option<u32>,
+}
+
+/// A part of the line on one road of the map.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RoadRun {
+    pub(crate) from: f64,
+    pub(crate) to: f64,
+    /// A road can carry several names at once. Never empty.
+    pub(crate) names: Vec<String>,
+}
+
+/// What the service told of the roads under a line: where a car cannot follow it, and the
+/// names of the roads, by which a street the driver refuses later is still found.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrivenRoads {
+    /// In route order.
+    pub(crate) problems: Vec<RouteProblem>,
+    /// In route order and not overlapping.
+    pub(crate) runs: Vec<RoadRun>,
+    pub(crate) one_ways_checked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +104,9 @@ pub struct RouteCheck {
     pub checked: Meters,
     /// False when the service did not say which way the roads run.
     pub one_ways_checked: bool,
+    /// False when the service was not heard: the roads, the one-way streets and the refused
+    /// streets are then not checked, and no problem found is not a clean route.
+    pub roads_checked: bool,
 }
 
 /// The distances along the line of the points sent.
@@ -130,7 +163,7 @@ pub fn route_check_request(line: &Polyline) -> String {
 /// What a matched road says of the point on it.
 struct Edge {
     fault: Option<ProblemKind>,
-    name: Option<String>,
+    names: Vec<String>,
     /// A one-way road whose direction of travel was not told.
     unknown_way: bool,
 }
@@ -152,15 +185,17 @@ fn edge_of(edge: &Value) -> Edge {
     } else {
         against.then_some(ProblemKind::WrongWay)
     };
-    let name = edge
+    let names = edge
         .get("names")
         .and_then(Value::as_array)
-        .and_then(|names| names.first())
-        .and_then(Value::as_str)
-        .and_then(clean_name);
+        .into_iter()
+        .flatten()
+        .take(MAX_ROAD_NAMES)
+        .filter_map(|name| clean_name(name.as_str()?))
+        .collect();
     Edge {
         fault,
-        name,
+        names,
         unknown_way: forward.is_none() && matches!(traversability, Some("forward" | "backward")),
     }
 }
@@ -168,17 +203,57 @@ fn edge_of(edge: &Value) -> Edge {
 /// What is wrong at one point, with the name of the road there.
 type Fault<'a> = Option<(ProblemKind, Option<&'a str>)>;
 
-fn fault_of<'a>(matched: &Value, edges: &'a [Edge]) -> Fault<'a> {
+/// The road one point of the line lies on. `None` where it is not on any.
+fn road_at<'a>(matched: &Value, edges: &'a [Edge]) -> Option<&'a Edge> {
+    if off_road(matched) {
+        return None;
+    }
+    let index = matched.get("edge_index").and_then(Value::as_u64)?;
+    edges.get(usize::try_from(index).ok()?)
+}
+
+fn off_road(matched: &Value) -> bool {
     let far = matched
         .get("distance_from_trace_point")
         .and_then(Value::as_f64)
         .is_some_and(|away| away > OFF_M);
-    if far || matched.get("type").and_then(Value::as_str) == Some("unmatched") {
+    far || matched.get("type").and_then(Value::as_str) == Some("unmatched")
+}
+
+fn fault_of<'a>(matched: &Value, edges: &'a [Edge]) -> Fault<'a> {
+    if off_road(matched) {
         return Some((ProblemKind::NoRoad, None));
     }
-    let index = matched.get("edge_index").and_then(Value::as_u64)?;
-    let edge = edges.get(usize::try_from(index).ok()?)?;
-    edge.fault.map(|kind| (kind, edge.name.as_deref()))
+    let edge = road_at(matched, edges)?;
+    edge.fault
+        .map(|kind| (kind, edge.names.first().map(String::as_str)))
+}
+
+/// The parts of the line with one road name, from the roads its points lie on.
+fn named_runs(roads: &[(f64, Option<&Edge>)], checked: f64) -> Vec<RoadRun> {
+    let mut runs: Vec<RoadRun> = Vec::new();
+    for &(along, road) in roads {
+        let Some(road) = road.filter(|road| !road.names.is_empty()) else {
+            continue;
+        };
+        // Each point stands for the line half a step to either side of it.
+        let from = (along - SPACING_M / 2.0).max(0.0);
+        let to = (along + SPACING_M / 2.0).min(checked);
+        match runs.last_mut() {
+            Some(run) if run.names == road.names && from - run.to < SPACING_M / 2.0 => run.to = to,
+            Some(run) if to <= run.to => {}
+            last => {
+                // The last point is nearer the one before it than a whole step.
+                let from = last.map_or(from, |run| from.max(run.to));
+                runs.push(RoadRun {
+                    from,
+                    to,
+                    names: road.names.clone(),
+                });
+            }
+        }
+    }
+    runs
 }
 
 /// The first and last point of a run of one fault.
@@ -228,6 +303,7 @@ fn runs_of(
                 to: Meters::new(to),
                 at: line.point_at(Meters::new(f64::midpoint(from, to))),
                 road: run.road.map(str::to_owned),
+                refused: None,
             })
         })
         .collect()
@@ -240,9 +316,29 @@ fn runs_of(
 /// for this line, and [`RouteError::TooLarge`] or [`RouteError::TooComplex`] for an answer too
 /// big to be one.
 pub fn read_route_check(answer: &[u8], line: &Polyline) -> Result<RouteCheck, RouteError> {
+    let roads = read_driven_roads(answer, line)?;
+    Ok(RouteCheck {
+        problems: roads.problems,
+        checked: Meters::new(line.length().get().min(MAX_CHECK_M)),
+        one_ways_checked: roads.one_ways_checked,
+        roads_checked: true,
+    })
+}
+
+/// The same, with the names of the roads, for [`check_route`](crate::check_route).
+///
+/// # Errors
+/// As [`read_route_check`].
+pub fn read_driven_roads(answer: &[u8], line: &Polyline) -> Result<DrivenRoads, RouteError> {
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
+    driven_roads(&answer, line)
+}
+
+/// What an answer about `line` tells of its roads. The answer to any request with the shape of
+/// [`request_shape`] that asks for the attributes of [`route_check_request`] will do.
+pub(crate) fn driven_roads(answer: &Value, line: &Polyline) -> Result<DrivenRoads, RouteError> {
     let list = |key: &str| {
         answer
             .get(key)
@@ -253,6 +349,11 @@ pub fn read_route_check(answer: &[u8], line: &Polyline) -> Result<RouteCheck, Ro
     if edges.len() > MAX_EDGES {
         return Err(RouteError::TooComplex { limit: MAX_EDGES });
     }
+    // A service that never says which way a road may be driven was not heard on it.
+    let told = edges.is_empty()
+        || edges
+            .iter()
+            .any(|edge| edge.get("traversability").is_some());
     let edges: Vec<Edge> = edges.iter().map(edge_of).collect();
     let matched = list("matched_points")?;
     let along = samples(line);
@@ -261,9 +362,14 @@ pub fn read_route_check(answer: &[u8], line: &Polyline) -> Result<RouteCheck, Ro
     }
     let checked = line.length().get().min(MAX_CHECK_M);
     let faults: Vec<(f64, Fault<'_>)> = along
-        .into_iter()
+        .iter()
         .zip(matched)
-        .map(|(along, point)| (along, fault_of(point, &edges)))
+        .map(|(&along, point)| (along, fault_of(point, &edges)))
+        .collect();
+    let roads: Vec<(f64, Option<&Edge>)> = along
+        .iter()
+        .zip(matched)
+        .map(|(&along, point)| (along, road_at(point, &edges)))
         .collect();
     let kinds = [
         ProblemKind::NoRoad,
@@ -276,15 +382,125 @@ pub fn read_route_check(answer: &[u8], line: &Polyline) -> Result<RouteCheck, Ro
         .collect();
     problems.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
     problems.truncate(MAX_PROBLEMS);
-    Ok(RouteCheck {
+    Ok(DrivenRoads {
         problems,
-        checked: Meters::new(checked),
-        one_ways_checked: !edges.iter().any(|edge| edge.unknown_way),
+        runs: named_runs(&roads, checked),
+        one_ways_checked: told && !edges.iter().any(|edge| edge.unknown_way),
     })
 }
 
+/// How far the kept distances of a run may go past the end of the line, rounded as they are.
+const KEPT_SLACK_M: f64 = 1.0;
+
+impl DrivenRoads {
+    /// Writes these as rows of the kept form of [`RoadLimits`](crate::RoadLimits).
+    pub(crate) fn keep(&self, text: &mut String) {
+        // Writing to a `String` cannot fail.
+        let _ = writeln!(text, "c\t{}", u8::from(self.one_ways_checked));
+        for problem in &self.problems {
+            let kind = match problem.kind {
+                ProblemKind::NoRoad => 'n',
+                ProblemKind::WrongWay => 'w',
+                ProblemKind::NotForCars => 'c',
+                // These are found again each time, from the list as it is then.
+                ProblemKind::RefusedStreet
+                | ProblemKind::RefusedSpot
+                | ProblemKind::RefusedArea => continue,
+            };
+            let _ = writeln!(
+                text,
+                "p\t{kind}\t{:.0}\t{:.0}\t{}",
+                problem.from.get(),
+                problem.to.get(),
+                problem.road.as_deref().unwrap_or_default()
+            );
+        }
+        for run in &self.runs {
+            let _ = writeln!(
+                text,
+                "r\t{:.0}\t{:.0}\t{}",
+                run.from,
+                run.to,
+                run.names.join("\t")
+            );
+        }
+    }
+
+    /// Takes one row of the kept form into `kept`. None for a row of something else.
+    pub(crate) fn read(
+        kept: &mut Option<Self>,
+        row: &str,
+        line: &Polyline,
+    ) -> Option<Result<(), RouteError>> {
+        let (kind, rest) = row.split_once('\t')?;
+        let taken = match (kind, kept.as_mut()) {
+            ("c", None) => read_start(rest).map(|start| *kept = Some(start)),
+            ("p", Some(roads)) => roads.read_problem(rest, line),
+            ("r", Some(roads)) => roads.read_run(rest, line),
+            ("c", Some(_)) | ("p" | "r", None) => None,
+            _ => return None,
+        };
+        Some(taken.ok_or(RouteError::UnknownFormat))
+    }
+
+    fn read_problem(&mut self, row: &str, line: &Polyline) -> Option<()> {
+        let mut fields = row.split('\t');
+        let kind = match fields.next()? {
+            "n" => ProblemKind::NoRoad,
+            "w" => ProblemKind::WrongWay,
+            "c" => ProblemKind::NotForCars,
+            _ => return None,
+        };
+        let (from, to) = kept_span(fields.next()?, fields.next()?, line)?;
+        let road = clean_name(fields.next()?);
+        let ordered = self
+            .problems
+            .last()
+            .is_none_or(|last| last.from.get() <= from);
+        (ordered && self.problems.len() < MAX_PROBLEMS).then(|| {
+            self.problems.push(RouteProblem {
+                kind,
+                from: Meters::new(from),
+                to: Meters::new(to),
+                at: line.point_at(Meters::new(f64::midpoint(from, to))),
+                road,
+                refused: None,
+            });
+        })
+    }
+
+    fn read_run(&mut self, row: &str, line: &Polyline) -> Option<()> {
+        let mut fields = row.split('\t');
+        let (from, to) = kept_span(fields.next()?, fields.next()?, line)?;
+        let names: Vec<String> = fields.take(MAX_ROAD_NAMES).filter_map(clean_name).collect();
+        let ordered = self.runs.last().is_none_or(|last| last.to <= from);
+        (ordered && !names.is_empty() && self.runs.len() < MAX_EDGES)
+            .then(|| self.runs.push(RoadRun { from, to, names }))
+    }
+}
+
+fn read_start(row: &str) -> Option<DrivenRoads> {
+    let one_ways_checked = match row {
+        "0" => false,
+        "1" => true,
+        _ => return None,
+    };
+    Some(DrivenRoads {
+        problems: Vec::new(),
+        runs: Vec::new(),
+        one_ways_checked,
+    })
+}
+
+/// Two kept distances, when they are a part of the line.
+fn kept_span(from: &str, to: &str, line: &Polyline) -> Option<(f64, f64)> {
+    let from = f64::from(from.parse::<u32>().ok()?);
+    let to = f64::from(to.parse::<u32>().ok()?);
+    (from <= to && to <= line.length().get() + KEPT_SLACK_M).then_some((from, to))
+}
+
 /// Where a fix of the stretch leaves the line and where it rejoins it, as distances.
-fn fix_span(line: &Polyline, from: Meters, to: Meters) -> (f64, f64) {
+pub(crate) fn fix_span(line: &Polyline, from: Meters, to: Meters) -> (f64, f64) {
     let length = line.length().get();
     // `max` and `min` take the other side over a distance that is not a number, where `clamp`
     // would panic on it.
@@ -295,36 +511,12 @@ fn fix_span(line: &Polyline, from: Meters, to: Meters) -> (f64, f64) {
 
 /// The two points a route is asked between to fix the stretch.
 #[must_use]
-pub fn fix_anchors(line: &Polyline, from: Meters, to: Meters) -> (LatLng, LatLng) {
+pub(crate) fn fix_anchors(line: &Polyline, from: Meters, to: Meters) -> (LatLng, LatLng) {
     let (start, end) = fix_span(line, from, to);
     (
         line.point_at(Meters::new(start)),
         line.point_at(Meters::new(end)),
     )
-}
-
-/// The line with the stretch between `from` and `to`, and its margins, replaced. The rest of
-/// the line is kept as drawn.
-///
-/// # Errors
-/// [`RouteError::Geometry`] when what is left is not a line.
-pub fn splice_route(
-    line: &Polyline,
-    from: Meters,
-    to: Meters,
-    replacement: &[LatLng],
-) -> Result<Polyline, RouteError> {
-    let (start, end) = fix_span(line, from, to);
-    let length = line.length().get();
-    let mut points = Vec::new();
-    if start > 0.0 {
-        points.extend_from_slice(line.slice(Meters::ZERO, Meters::new(start))?.points());
-    }
-    points.extend_from_slice(replacement);
-    if end < length {
-        points.extend_from_slice(line.slice(Meters::new(end), line.length())?.points());
-    }
-    Ok(Polyline::new(points)?)
 }
 
 #[cfg(test)]
@@ -515,30 +707,5 @@ mod tests {
                 Err(RouteError::UnknownFormat)
             ));
         }
-    }
-
-    #[test]
-    fn a_splice_replaces_the_stretch_and_keeps_the_rest() {
-        let line = east(0.01);
-        let detour = [p(0.0, 0.0024), p(0.001, 0.005), p(0.0, 0.0076)];
-
-        let fixed = splice_route(&line, Meters::new(300.0), Meters::new(800.0), &detour).unwrap();
-
-        assert_eq!(fixed.points().first(), line.points().first());
-        assert_eq!(fixed.points().last(), line.points().last());
-        assert!(fixed.points().contains(&detour[1]));
-        assert!(fixed.length().get() > line.length().get());
-    }
-
-    #[test]
-    fn a_stretch_at_an_end_is_replaced_up_to_that_end() {
-        let line = east(0.01);
-        let detour = [p(0.001, 0.0), p(0.0, 0.003)];
-
-        let fixed = splice_route(&line, Meters::ZERO, Meters::new(200.0), &detour).unwrap();
-        let (start, _) = fix_anchors(&line, Meters::ZERO, Meters::new(200.0));
-
-        assert_eq!(fixed.points().first(), detour.first());
-        assert_eq!(start, p(0.0, 0.0));
     }
 }

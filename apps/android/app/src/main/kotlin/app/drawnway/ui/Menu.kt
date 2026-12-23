@@ -137,6 +137,7 @@ fun Menu(
                 if (page == null) {
                     ProfileHeader(preferences, units, onRename = { renaming = true })
                     SettingsList(preferences, units, lists, onOpen = { open = it })
+                    RefusedBadgeRow()
                     MenuFooter(actions, lists.trips.isNotEmpty(), onLearn = onDownload)
                 } else {
                     SettingsTitle(page, onBack = { open = null })
@@ -187,7 +188,7 @@ private fun ProfileHeader(
                 Modifier
                     .size(AVATAR + 16.dp)
                     .background(Color.White.copy(alpha = 0.12f), CircleShape)
-                    .border(2.dp, RouteGreen, CircleShape),
+                    .border(2.dp, BrandGreen, CircleShape),
         ) {
             if (picture != null) Image(bitmap = picture, contentDescription = null, modifier = Modifier.size(AVATAR))
         }
@@ -202,7 +203,7 @@ private fun ProfileHeader(
             Text(
                 "$language · ${stringResource(units.label)} · $voice",
                 style = MaterialTheme.typography.bodyMedium,
-                color = RouteGreen,
+                color = BrandGreen,
             )
             Text(
                 stringResource(R.string.profile_local),

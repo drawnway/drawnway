@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
+import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadMarks
 import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.TripTotals
@@ -122,6 +123,8 @@ data class LoadedRoute(
     val toPlace: Point? = null,
     /** A calculated road route, so its end is a destination. */
     val calculated: Boolean = false,
+    /** The corrected version of the route of [id], not its own file. */
+    val corrected: Boolean = false,
     /** Which loading into the core this is. What is read for it is refused once another is loaded. */
     val load: ULong = 0uL,
 ) {
@@ -233,9 +236,19 @@ data class UiState(
     val plan: RoadPlan = RoadPlan(),
     /** What a check of the open route against the map found. */
     val routeCheck: RouteCheckState = RouteCheckState(),
-    /** The roads every calculated route stays off. Kept on the device only. */
+    /** The corrected version of the open route, beside the line as drawn. */
+    val versions: RouteVersions? = null,
+    /** The entries of [refused] let through for this trip only. */
+    val lifted: Set<UInt> = emptySet(),
+    /** The refused place that left no way, when [problem] says there is none around. */
+    val blocked: Entered? = null,
+    /** All the driver refuses to drive, also what is switched off. Kept on the device only. */
+    val refused: List<RefusedEntry> = emptyList(),
+    /** The kept list could not be read, so nothing of it is avoided. */
+    val refusedLost: Boolean = false,
+    /** The roads every calculated route stays off: the spots of [refused] that are on. */
     val keptAvoided: List<KeptSpot> = emptyList(),
-    /** The streets always avoided, from end to end. */
+    /** The streets always avoided, from end to end: those of [refused] that are on. */
     val keptStreets: List<AvoidedStreet> = emptyList(),
 ) {
     /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */

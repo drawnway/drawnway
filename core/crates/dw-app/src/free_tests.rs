@@ -51,6 +51,7 @@ fn model() -> Model {
         crossing_alerts: true,
         rough_alerts: true,
         road_limit: RoadLimitShown::default(),
+        way_back: crate::WayBackMode::default(),
     })
     .unwrap()
 }

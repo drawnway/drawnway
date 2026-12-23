@@ -213,6 +213,18 @@ pub fn rewritten_gpx(file: &DrawnFile, original: &[u8], reversed: bool) -> Strin
     }
 }
 
+/// A route file somebody brings in, as the drawn line it is to the person, whoever calculated it:
+/// only a route the app calculated itself may be calculated again. Absent when nothing changes.
+#[must_use]
+pub fn without_road_mark(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mark = ROAD_CREATOR.as_bytes();
+    let head = bytes.get(..HEAD_BYTES).unwrap_or(bytes);
+    let at = head.windows(mark.len()).position(|part| part == mark)?;
+    let (before, rest) = bytes.split_at_checked(at)?;
+    let after = rest.get(mark.len()..)?;
+    Some([before, CREATOR.as_bytes(), after].concat())
+}
+
 /// Whether a route file was written by [`road_route_gpx`].
 #[must_use]
 pub fn is_road_route(bytes: &[u8]) -> bool {
@@ -516,5 +528,22 @@ mod tests {
 
         assert_eq!(route_stops(turned.as_bytes()).len(), 1);
         assert!(turned.contains("<name>Bakery</name><type>dw-stop</type>"));
+    }
+
+    #[test]
+    fn a_calculated_route_brought_in_is_a_drawn_line() {
+        let line = Polyline::new(vec![
+            LatLng::new(0.0, 0.0).unwrap(),
+            LatLng::new(0.0, 0.01).unwrap(),
+        ])
+        .unwrap();
+        let file = DrawnFile {
+            lines: vec![crate::DrawnLine { name: None, line }],
+            waypoints: Vec::new(),
+        };
+        let calculated = road_route_gpx(&file);
+        let brought = without_road_mark(calculated.as_bytes()).unwrap();
+        assert_eq!(brought, file.to_gpx().into_bytes());
+        assert_eq!(without_road_mark(&brought), None);
     }
 }

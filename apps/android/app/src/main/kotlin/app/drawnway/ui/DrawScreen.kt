@@ -61,7 +61,6 @@ import app.drawnway.R
 import app.drawnway.RouteDrawing
 import app.drawnway.UiState
 import app.drawnway.core.Point
-import app.drawnway.deviceCountry
 import app.drawnway.lengthMeters
 import app.drawnway.line
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -86,7 +85,7 @@ internal fun DrawingOr(
     if (drawing == null || state.phase != Phase.Idle) {
         kept.SaveableStateProvider(APP_STATE, app)
     } else {
-        CompositionLocalProvider(LocalUnits provides state.preferences.unitsIn(deviceCountry())) {
+        CompositionLocalProvider(LocalUnits provides state.preferences.unitsInUse) {
             DrawScreen(routeDrawing, drawing)
         }
         if (refuseHanded != null) {

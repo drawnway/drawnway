@@ -132,27 +132,13 @@ impl Polyline {
     /// The closest point of the whole line to `position`. On a tie the earliest one wins.
     #[must_use]
     pub fn project(&self, position: LatLng) -> Projection {
-        // Compared on one flat plane, the one around `position`, so that segments at other
-        // latitudes are measured with the same ruler. The great-circle distance is worked out
-        // once, for the winner, and not for every segment of a long line.
-        let scale = position.lat().to_radians().cos();
-        let mut best: Option<(Segment, f64, f64)> = None;
-        for segment in self.segments() {
-            let (t, distance_squared) = segment.nearest(position, scale);
-            if best.is_none_or(|(_, _, closest)| distance_squared < closest) {
-                best = Some((segment, t, distance_squared));
-            }
-        }
         // A line always has a segment, so the fallback is never used.
-        best.map_or_else(
-            || Projection {
-                along: self.length(),
-                point: self.last,
-                lateral: position.distance_to(self.last),
-                segment: 0,
-            },
-            |(segment, t, _)| segment.at(t, position),
-        )
+        closest(self.segments(), position).unwrap_or_else(|| Projection {
+            along: self.length(),
+            point: self.last,
+            lateral: position.distance_to(self.last),
+            segment: 0,
+        })
     }
 
     /// The points worth drawing: every point whose distance along the line, placed between the
@@ -436,6 +422,25 @@ fn mercator_y(point: LatLng) -> f64 {
 
 fn mercator_lat(point: LatLng) -> f64 {
     point.lat().clamp(-MERCATOR_MAX_LAT, MERCATOR_MAX_LAT)
+}
+
+/// The closest of `segments` to `position`, the first of those as close. None with none.
+pub(crate) fn closest(
+    segments: impl Iterator<Item = Segment>,
+    position: LatLng,
+) -> Option<Projection> {
+    // Compared on one flat plane, the one around `position`, so that segments at other
+    // latitudes are measured with the same ruler. The great-circle distance is worked out
+    // once, for the winner, and not for every segment of a long line.
+    let scale = position.lat().to_radians().cos();
+    let mut best: Option<(Segment, f64, f64)> = None;
+    for segment in segments {
+        let (t, distance_squared) = segment.nearest(position, scale);
+        if best.is_none_or(|(_, _, closest)| distance_squared < closest) {
+            best = Some((segment, t, distance_squared));
+        }
+    }
+    best.map(|(segment, t, _)| segment.at(t, position))
 }
 
 #[cfg(test)]

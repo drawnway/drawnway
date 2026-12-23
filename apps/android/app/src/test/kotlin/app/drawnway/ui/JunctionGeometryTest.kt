@@ -3,6 +3,7 @@ package app.drawnway.ui
 import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JunctionGeometryTest {
@@ -71,6 +72,33 @@ class JunctionGeometryTest {
         val crossing = listOf(Point(lat = 0.0, lng = -0.01), far)
         assertEquals(listOf(crossing), roadRuns(crossing, box))
         assertEquals(emptyList<List<Point>>(), roadRuns(listOf(far, Point(lat = 0.0, lng = 0.02)), box))
+    }
+
+    @Test
+    fun aPlainJunctionIsSettledOnceItsRoadsAreThereAndNotBefore() {
+        val window = requireNotNull(routeWindow(line, along, 222.0))
+        val turn = TurnAhead(alongM = 222.0, distanceM = 200.0, roundabout = false)
+        val there = MapRoad(line.subList(1, 4), major = false, level = 0)
+        val elsewhere = MapRoad(line.map { Point(it.lat, it.lng + 0.001) }, major = false, level = 0)
+
+        fun judged(
+            roads: List<MapRoad>,
+            hard: Boolean = false,
+        ) = judge(window, roads, turn) { _, _ -> hard }
+
+        assertEquals(JunctionAnswer.Unknown, judged(emptyList()))
+        assertEquals(JunctionAnswer.Unknown, judged(listOf(elsewhere)))
+        assertEquals(JunctionAnswer.Plain, judged(listOf(elsewhere, there)))
+        assertTrue(judged(listOf(there), hard = true) is JunctionAnswer.Hard)
+    }
+
+    @Test
+    fun theDistanceToAStretchIsToItsNearestPlaceAndNotToItsEnds() {
+        val meter = 1 / 111_195.0
+        val point = Point(0.0, 30 * meter)
+        assertEquals(30.0, metersToStretch(point, Point(-500 * meter, 0.0), Point(500 * meter, 0.0)), 0.01)
+        assertEquals(50.0, metersToStretch(point, Point(40 * meter, 0.0), Point(500 * meter, 0.0)), 0.01)
+        assertEquals(30.0, metersToStretch(point, Point(0.0, 0.0), Point(0.0, 0.0)), 0.01)
     }
 
     @Test

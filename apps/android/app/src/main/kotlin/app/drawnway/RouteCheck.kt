@@ -1,42 +1,51 @@
 package app.drawnway
 
 import app.drawnway.core.CoreException
+import app.drawnway.core.CorrectedRoute
+import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteCheck
+import app.drawnway.core.RouteCorrectionAnswer
+import app.drawnway.core.RouteCorrections
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.RouteProblem
+import app.drawnway.core.correctedRoute
 import app.drawnway.core.routeCheck
+import app.drawnway.core.routeCheckKept
 import app.drawnway.core.routeCheckRequest
-import app.drawnway.core.routeFix
-import app.drawnway.core.routeFixRequest
+import app.drawnway.core.routeCorrections
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
+import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What the routing service is being asked for. */
-enum class CheckWork { Checking, Fixing }
-
 /** Why the last tap gave nothing. */
-enum class CheckFailure { Offline, Unreachable, Refused, NotChecked, NotFixed }
+enum class CheckFailure { Offline, Unreachable, Refused, ServerError, NotChecked, NotFixed }
 
 /** The check of the open route against the map. Kept in memory, for one route at a time. */
 data class RouteCheckState(
     /** The route all of this is about. What was found on another route is never shown. */
     val route: LoadedRoute? = null,
-    val busy: CheckWork? = null,
+    val busy: Boolean = false,
     val check: RouteCheck? = null,
-    /** The problems the driver chose to drive as drawn. */
-    val kept: Set<RouteProblem> = emptySet(),
     val failure: CheckFailure? = null,
+    /** What the driver already chose to drive as drawn. */
+    val asDrawn: KeptAsDrawn? = null,
     /** The problem the map was asked to show. */
     val focus: RouteProblem? = null,
 ) {
-    val problems: List<RouteProblem> get() = check?.problems?.filterNot { it in kept }.orEmpty()
+    val problems: List<RouteProblem> get() = check?.problems.orEmpty()
 
     /** This, when it is about [shown], and nothing otherwise. */
     fun of(shown: LoadedRoute?): RouteCheckState = if (route != null && route.isStill(shown)) this else RouteCheckState()
@@ -46,66 +55,87 @@ data class RouteCheckState(
  * Whether a route can be held against the map: a kept one with a line that did not come from
  * the router, which already follows the roads.
  */
-internal fun LoadedRoute.canBeChecked(): Boolean = !calculated && toPlace == null && id != null
+internal fun LoadedRoute.canBeChecked(): Boolean = !calculated && hasFile()
+
+/** Whether a route has a line of its own, in a file of the library. */
+private fun LoadedRoute.hasFile(): Boolean = toPlace == null && id != null
+
+/** Whether both are the same loading of a route. A copy with its turns counted is no other line. */
+private fun LoadedRoute?.isSameLine(other: LoadedRoute?): Boolean = this?.isStill(other) ?: (other == null)
+
+/** A route file, and whether its line is driven from its end to its start. */
+internal class DrivenFile(
+    val bytes: ByteArray,
+    val reversed: Boolean,
+)
 
 /** What the core does with a route file for a check. */
 internal interface CheckCore {
-    suspend fun request(
-        file: ByteArray,
-        reversed: Boolean,
-    ): String
+    suspend fun request(file: DrivenFile): String
 
     suspend fun read(
-        file: ByteArray,
-        reversed: Boolean,
+        file: DrivenFile,
         answer: ByteArray,
+        refused: List<RefusedEntry>,
     ): RouteCheck
 
-    suspend fun fixRequest(
-        file: ByteArray,
-        reversed: Boolean,
-        problem: RouteProblem,
-        options: RouteOptions,
-    ): String
+    /** The check with what is on the device alone. Without [roads] it says that they were not checked. */
+    suspend fun readKept(
+        file: DrivenFile,
+        roads: ByteArray?,
+        refused: List<RefusedEntry>,
+    ): RouteCheck
 
-    suspend fun fix(
-        file: ByteArray,
-        reversed: Boolean,
-        problem: RouteProblem,
-        answer: ByteArray,
+    /** The requests for a way by road around each stretch with one of [problems]. */
+    suspend fun corrections(
+        file: DrivenFile,
+        problems: List<RouteProblem>,
+        options: RouteOptions,
+        refused: List<RefusedEntry>,
+    ): RouteCorrections
+
+    /** A new route file called [name], with the ways in [answers] in place of those stretches. */
+    suspend fun corrected(
+        file: DrivenFile,
+        problems: List<RouteProblem>,
+        answers: List<RouteCorrectionAnswer>,
+        refused: List<RefusedEntry>,
         name: String,
-    ): ByteArray
+    ): CorrectedRoute
 }
 
 /** The core's own functions. They need no loaded route, so they stay off the trip's thread. */
 internal class NativeCheckCore(
     private val compute: CoroutineDispatcher,
 ) : CheckCore {
-    override suspend fun request(
-        file: ByteArray,
-        reversed: Boolean,
-    ): String = withContext(compute) { routeCheckRequest(file.direct(), reversed) }
+    override suspend fun request(file: DrivenFile): String = withContext(compute) { routeCheckRequest(file.bytes.direct(), file.reversed) }
 
     override suspend fun read(
-        file: ByteArray,
-        reversed: Boolean,
+        file: DrivenFile,
         answer: ByteArray,
-    ): RouteCheck = withContext(compute) { routeCheck(file.direct(), reversed, answer.direct()) }
+        refused: List<RefusedEntry>,
+    ): RouteCheck = withContext(compute) { routeCheck(file.bytes.direct(), file.reversed, answer.direct(), refused) }
 
-    override suspend fun fixRequest(
-        file: ByteArray,
-        reversed: Boolean,
-        problem: RouteProblem,
+    override suspend fun readKept(
+        file: DrivenFile,
+        roads: ByteArray?,
+        refused: List<RefusedEntry>,
+    ): RouteCheck = withContext(compute) { routeCheckKept(file.bytes.direct(), file.reversed, roads, refused) }
+
+    override suspend fun corrections(
+        file: DrivenFile,
+        problems: List<RouteProblem>,
         options: RouteOptions,
-    ): String = withContext(compute) { routeFixRequest(file.direct(), reversed, problem.fromM, problem.toM, options) }
+        refused: List<RefusedEntry>,
+    ): RouteCorrections = withContext(compute) { routeCorrections(file.bytes.direct(), file.reversed, problems, options, refused) }
 
-    override suspend fun fix(
-        file: ByteArray,
-        reversed: Boolean,
-        problem: RouteProblem,
-        answer: ByteArray,
+    override suspend fun corrected(
+        file: DrivenFile,
+        problems: List<RouteProblem>,
+        answers: List<RouteCorrectionAnswer>,
+        refused: List<RefusedEntry>,
         name: String,
-    ): ByteArray = withContext(compute) { routeFix(file.direct(), reversed, problem.fromM, problem.toM, answer.direct(), name) }
+    ): CorrectedRoute = withContext(compute) { correctedRoute(file.bytes.direct(), file.reversed, problems, answers, refused, name) }
 }
 
 /** What a check needs from outside: the network, the library and the routing service. */
@@ -117,36 +147,71 @@ internal class CheckServices(
     val match: suspend (String) -> RoadAnswer,
     /** Asks for a way by road. */
     val way: suspend (String) -> RoadAnswer,
+    /** The roads of the open route, once they are known. */
+    val roads: StateFlow<KnownRoads?>,
+    /** The corrected version of a saved route driven one way, or null when there is none. */
+    val fixed: suspend (String, Boolean) -> ByteArray?,
+    /** Keeps the corrected version beside its route, with the [listMark] it was made for. False when it could not. */
+    val keepFixed: suspend (String, Boolean, ByteArray, Int) -> Boolean,
+    /** The [listMark] the kept corrected version was made for, or null when that is not known. */
+    val fixedMark: suspend (String, Boolean) -> Int?,
+    /** The answers kept beside a saved route driven one way, or null. */
+    val answers: suspend (String, Boolean) -> ByteArray?,
+    val keepAnswers: suspend (String, Boolean, ByteArray) -> Boolean,
+)
+
+internal fun checkServices(
+    online: () -> Boolean,
+    shelf: RouteShelf,
+    service: RoadService,
+    roads: StateFlow<KnownRoads?>,
+) = CheckServices(
+    online,
+    shelf::bytes,
+    service::match,
+    service::route,
+    roads,
+    shelf::fixed,
+    shelf::keepFixed,
+    shelf::fixedMark,
+    shelf::answers,
+    shelf::keepAnswers,
 )
 
 private typealias Change = (RouteCheckState) -> RouteCheckState
 
-/** The most stretches one tap replaces: each is a request to a service shared by everyone. */
-internal const val MAX_FIXES = 10
-
-/** How near two stretches are replaced as one: a way by road starts a little before each. */
-private const val JOINED_WITHIN_M = 80.0
-
-/**
- * The stretches to replace for [problems], in the order they are driven: those that touch or
- * nearly touch become one, so no way by road is asked for twice over the same ground.
- */
-internal fun stretchesToFix(problems: List<RouteProblem>): List<RouteProblem> {
-    val joined = mutableListOf<RouteProblem>()
-    for (problem in problems.sortedBy { it.fromM }) {
-        val last = joined.lastOrNull()
-        if (last != null && problem.fromM <= last.toM + JOINED_WITHIN_M) {
-            joined[joined.lastIndex] = last.copy(toM = maxOf(last.toM, problem.toM))
-        } else {
-            joined += problem
-        }
+private fun failureOf(
+    problem: RoadProblem?,
+    otherwise: CheckFailure,
+): CheckFailure =
+    when (problem) {
+        RoadProblem.Unreachable -> CheckFailure.Unreachable
+        RoadProblem.Refused -> CheckFailure.Refused
+        RoadProblem.Nothing -> CheckFailure.ServerError
+        RoadProblem.NoWay, RoadProblem.NoRoad, null -> otherwise
     }
-    return joined.take(MAX_FIXES)
-}
+
+private fun failed(why: CheckFailure): Change = { it.copy(failure = why) }
+
+/** What the open route is held against, each time one of them changes. */
+private data class Held(
+    val route: LoadedRoute?,
+    val refused: List<RefusedEntry>,
+    val roads: KnownRoads?,
+    /** A list changed during a trip is held against the route again once the trip is over. */
+    val driving: Boolean,
+)
+
+/** What the service answered about a route, to read again when the list of refused places changes. */
+private class Answered(
+    val route: LoadedRoute,
+    val bytes: ByteArray,
+)
 
 /**
- * Checks the open route when the driver asks, and replaces one stretch of it when asked. One
- * request at a time, and none that the driver did not tap for. Used from the main thread.
+ * Checks every route that opens with what is on the device and asks the map when the driver taps.
+ * A line is changed only after the driver says yes to it, and never during a trip. Used from the
+ * main thread.
  */
 internal class RouteChecker(
     private val state: MutableStateFlow<UiState>,
@@ -154,85 +219,259 @@ internal class RouteChecker(
     private val main: CoroutineDispatcher,
     private val core: CheckCore,
     private val services: CheckServices,
-    /** Opens a route file as a new route. */
-    private val open: (ByteArray) -> Unit,
+    /** Opens a version of a saved route. */
+    private val open: (RouteSource.Saved) -> Unit,
 ) {
     private var work: Job? = null
+    private var correcting: Job? = null
+    private var answered: Answered? = null
+
+    /** What the service said of each version of [RouteVersions], to check them again with no request. */
+    private var drawnRoads: ByteArray? = null
+    private var correctedRoads: ByteArray? = null
+
+    /** From now on holds each route that opens against the list, and against its roads once they are known. */
+    fun follow(): Job =
+        scope.launch(main) {
+            launch { endLifts() }
+            combine(state, services.roads) { now, known ->
+                val held = now.route?.takeIf { it.hasFile() }
+                Held(held, now.refusedNow(), known?.takeIf { it.load == held?.load }, now.phase == Phase.Driving)
+            }.distinctUntilChanged { before, now ->
+                before.refused == now.refused &&
+                    before.roads === now.roads &&
+                    before.driving == now.driving &&
+                    before.route.isSameLine(now.route)
+            }.collectLatest { held ->
+                val route = held.route ?: return@collectLatest
+                if (dropStale(route, held.refused)) return@collectLatest
+                recall(route, held.refused)
+                checkKept(route, held.refused, held.roads?.kept)
+            }
+        }
+
+    /** What was lifted for a trip ends with it. */
+    private suspend fun endLifts() {
+        var before = state.value.tripSubject()
+        state
+            .filter { it.phase != Phase.Loading }
+            .map { it.tripSubject() }
+            .distinctUntilChanged()
+            .collect { now ->
+                if (tripEnded(before, now)) state.update { if (it.lifted.isEmpty()) it else it.copy(lifted = emptySet()) }
+                before = now
+            }
+    }
+
+    /** A corrected line made for another list is put back to the line as drawn. */
+    private suspend fun dropStale(
+        route: LoadedRoute,
+        refused: List<RefusedEntry>,
+    ): Boolean {
+        if (!route.corrected || madeFor(route, refused)) return false
+        val now = state.value
+        // A trip being taken up again drives the line the driver already said yes to.
+        if (now.phase != Phase.Ready || now.resumable?.resumeKey() == route.resumeKey()) return false
+        state.update { it.copy(versions = null) }
+        openVersion(route, corrected = false)
+        return true
+    }
+
+    /** Whether the corrected line was made for [refused]. One that says nothing of its list is taken to be. */
+    private suspend fun madeFor(
+        route: LoadedRoute,
+        refused: List<RefusedEntry>,
+    ): Boolean {
+        val versions = state.value.versions?.takeIf { it.routeId == route.id && it.reversed == route.reversed }
+        if (versions != null) return versions.refused.isSameListAs(refused)
+        val mark = route.id?.let { services.fixedMark(it, route.reversed) }
+        return mark == null || mark == listMark(refused)
+    }
+
+    /** The versions are kept in memory: after a restart they are read back from what is beside the route. */
+    private suspend fun recall(
+        route: LoadedRoute,
+        refused: List<RefusedEntry>,
+    ) {
+        val id = route.id ?: return
+        if (state.value.versions?.isFor(route, refused) == true) return
+        if (services.fixedMark(id, route.reversed) != listMark(refused)) return
+        drawnRoads = null
+        correctedRoads = null
+        val found = RouteVersions(id, route.reversed, refused, VersionStatus.Ready, asked = emptyList())
+        state.update { if (route.isStill(it.route)) it.copy(versions = found) else it }
+    }
+
+    private suspend fun fileOf(route: LoadedRoute): DrivenFile? {
+        val id = route.id ?: return null
+        // A corrected version is written in the order driven.
+        return if (route.corrected) {
+            services.fixed(id, route.reversed)?.let { DrivenFile(it, false) }
+        } else {
+            services.file(id)?.let { DrivenFile(it, route.reversed) }
+        }
+    }
+
+    private suspend fun checkKept(
+        route: LoadedRoute,
+        refused: List<RefusedEntry>,
+        known: ByteArray?,
+    ) {
+        val file = fileOf(route) ?: return
+        val current = state.value.versions?.takeIf { it.isFor(route, refused) }
+        val ofVersion = current?.let { if (route.corrected) correctedRoads else drawnRoads }
+        val answer = answered?.takeIf { it.route.isStill(route) }?.bytes ?: ofVersion
+        val found =
+            try {
+                if (known == null && answer != null) {
+                    core.read(file, answer, refused)
+                } else {
+                    core.readKept(file, known, refused)
+                }
+            } catch (_: CoreException) {
+                // As before any check: the screen says that the route was not checked.
+                return
+            }
+        val answers = route.id?.let { services.answers(it, route.reversed) }?.let(KeptAsDrawn::decode)
+        state.update {
+            val checked = it.routeCheck.of(route).copy(route = route, check = found, asDrawn = answers)
+            if (route.isStill(it.route)) it.copy(routeCheck = checked) else it
+        }
+    }
+
+    /** The driver's yes for [accepted] of what the question names. The rest stays as drawn. */
+    fun recalculate(accepted: List<RouteProblem>) {
+        val asked = state.value.question()
+        val yes = asked.filter { it in accepted }
+        val route = state.value.route
+        if (yes.isEmpty() || route == null) return
+        val declined = asked - yes.toSet()
+        remember(route, declined)
+        startCorrection(route, yes)
+    }
+
+    /** The driver keeps the route as drawn: not asked again about these, for this list. */
+    fun keep() {
+        val asked = state.value.question()
+        val route = state.value.route ?: return
+        if (asked.isNotEmpty()) remember(route, asked)
+    }
+
+    /** The driver wants the question back. What is kept on disk stays until answered again. */
+    fun askAgain() {
+        if (state.value.phase != Phase.Ready) return
+        correcting?.cancel()
+        state.update { it.copy(versions = null, routeCheck = it.routeCheck.copy(asDrawn = null)) }
+    }
+
+    private fun remember(
+        route: LoadedRoute,
+        problems: List<RouteProblem>,
+    ) {
+        val id = route.id ?: return
+        if (problems.isEmpty()) return
+        val now = state.value
+        val kept = KeptAsDrawn.adding(now.routeCheck.of(route).asDrawn, answerMark(route, now.refused), problems)
+        change(route) { it.copy(asDrawn = kept) }
+        scope.launch(main) {
+            // Not written, the question only comes back the next time the route is opened.
+            val _ = services.keepAnswers(id, route.reversed, kept.encode())
+        }
+    }
+
+    /** Chooses the corrected version or the line as drawn. */
+    fun show(corrected: Boolean) {
+        val now = state.value
+        val route = now.route?.takeIf { now.phase == Phase.Ready } ?: return
+        // The way back to the driver's own line needs nothing but its file.
+        if (corrected && now.versionsShown()?.status != VersionStatus.Ready) return
+        if (route.corrected != corrected) openVersion(route, corrected)
+    }
+
+    private fun openVersion(
+        route: LoadedRoute,
+        corrected: Boolean,
+    ) {
+        route.id?.let { open(RouteSource.Saved(it, route.reversed, corrected)) }
+    }
+
+    private fun startCorrection(
+        route: LoadedRoute,
+        accepted: List<RouteProblem>,
+    ) {
+        val id = route.id ?: return
+        val now = state.value
+        val declined =
+            now.routeCheck
+                .of(route)
+                .problems
+                .filterNot { it in accepted }
+        val asking = RouteVersions(id, route.reversed, now.refusedNow(), VersionStatus.Asking, accepted, declined)
+        correcting?.cancel()
+        drawnRoads = answered?.takeIf { it.route.isStill(route) }?.bytes
+        correctedRoads = null
+        if (!services.online()) {
+            state.update { it.copy(versions = asking.failed(CheckFailure.Offline)) }
+            return
+        }
+        state.update { it.copy(versions = asking) }
+        correcting =
+            scope.launch(main) {
+                val done =
+                    try {
+                        build(route, asking)
+                    } catch (_: CoreException) {
+                        asking.failed(CheckFailure.NotFixed)
+                    }
+                // Closed, set off or another list meanwhile: the answer is to an old question.
+                if (!isWanted(asking)) {
+                    state.update { if (it.versions == asking) it.copy(versions = null) else it }
+                    return@launch
+                }
+                state.update { it.copy(versions = done) }
+                val shown = state.value.route
+                if (done.status == VersionStatus.Ready && shown != null) openVersion(shown, corrected = true)
+            }
+    }
+
+    private fun isWanted(asking: RouteVersions): Boolean {
+        val now = state.value
+        return now.phase == Phase.Ready && asking.isFor(now.route, now.refusedNow())
+    }
+
+    /** The core says what to ask for each bad stretch, joins the answers, and the result is checked once more. */
+    private suspend fun build(
+        route: LoadedRoute,
+        asking: RouteVersions,
+    ): RouteVersions {
+        val file = services.file(asking.routeId)?.let { DrivenFile(it, asking.reversed) } ?: return asking.failed(CheckFailure.NotFixed)
+        val corrections =
+            core.corrections(file, asking.asked, state.value.preferences.routeOptions, asking.refused)
+        if (corrections.tooMany) return asking.copy(status = VersionStatus.TooMany)
+        val answers =
+            when (val turns = askInTurn(corrections.asked, { isWanted(asking) }, services.way)) {
+                is Turns.All -> turns.answers
+                is Turns.Failed -> return asking.failed(failureOf(turns.problem, CheckFailure.NotFixed))
+                Turns.Dropped -> return asking
+            }
+        val fixed = core.corrected(file, asking.asked, answers, asking.refused, route.name.orEmpty())
+        val told = asking.copy(noWayAround = fixed.noWayAround, notAsked = fixed.notAsked)
+        if (fixed.replaced == 0u) return told.copy(status = VersionStatus.NoneFound)
+        if (!services.keepFixed(asking.routeId, asking.reversed, fixed.gpx, listMark(asking.refused))) {
+            return asking.failed(CheckFailure.NotFixed)
+        }
+        val made = DrivenFile(fixed.gpx, false)
+        val roads = services.match(core.request(made)).bytes
+        correctedRoads = roads
+        val again = if (roads == null) core.readKept(made, null, asking.refused) else core.read(made, roads, asking.refused)
+        return told.copy(status = VersionStatus.Ready, left = again.problems)
+    }
 
     fun check() {
-        ask(CheckWork.Checking) { route, file ->
-            val answer = services.match(core.request(file, route.reversed))
-            val bytes = answer.bytes
-            if (bytes == null) {
-                failed(answer.problem, CheckFailure.NotChecked)
-            } else {
-                val found = core.read(file, route.reversed, bytes)
-                val change: Change = { it.copy(check = found) }
-                change
-            }
-        }
-    }
-
-    /** Leaves one problem as it is and takes it off the list and the map. */
-    fun keep(problem: RouteProblem) {
-        change(state.value.route) { it.copy(kept = it.kept + problem, focus = it.focus.takeIf { seen -> seen != problem }) }
-    }
-
-    fun focus(problem: RouteProblem) {
-        change(state.value.route) { it.copy(focus = problem) }
-    }
-
-    /** Opens a new route called [name] with the stretch of [problem] taken by road. */
-    fun fix(
-        problem: RouteProblem,
-        name: String,
-    ) = fixEach(listOf(problem), name)
-
-    /** Opens a new route called [name] with every stretch that has a problem taken by road. */
-    fun fixAll(name: String) = fixEach(stretchesToFix(state.value.routeCheck.problems), name)
-
-    /**
-     * One request for each stretch, from the last to the first: a stretch replaced changes how
-     * far along the line everything after it is, and nothing before it.
-     */
-    private fun fixEach(
-        stretches: List<RouteProblem>,
-        name: String,
-    ) {
-        val options = state.value.preferences.routeOptions
-        if (stretches.isEmpty()) return
-        ask(CheckWork.Fixing) { route, file ->
-            var fixed = file
-            // The first fix writes the line in the direction it is driven.
-            var reversed = route.reversed
-            var failure: Change? = null
-            for (stretch in stretches.asReversed()) {
-                // A route the driver closed or set off on is asked about no further.
-                if (!route.isStill(state.value.route) || state.value.phase != Phase.Ready) return@ask { it }
-                val answer = services.way(core.fixRequest(fixed, reversed, stretch, options))
-                val bytes = answer.bytes
-                if (bytes == null) {
-                    failure = failed(answer.problem, CheckFailure.NotFixed)
-                    break
-                }
-                fixed = core.fix(fixed, reversed, stretch, bytes, name)
-                reversed = false
-            }
-            // Only while the driver is still looking at the route the fix is of.
-            if (failure == null && route.isStill(state.value.route) && state.value.phase == Phase.Ready) open(fixed)
-            failure ?: { it }
-        }
-    }
-
-    private fun ask(
-        doing: CheckWork,
-        action: suspend (LoadedRoute, ByteArray) -> Change,
-    ) {
         val route = state.value.route?.takeIf { it.canBeChecked() } ?: return
-        val id = route.id ?: return
         if (state.value.routeCheck
                 .of(route)
-                .busy != null
+                .busy
         ) {
             return
         }
@@ -240,34 +479,39 @@ internal class RouteChecker(
         work?.cancel()
         val online = services.online()
         state.update {
-            val started = it.routeCheck.of(route).copy(route = route, busy = doing.takeIf { online }, failure = null)
+            val started = it.routeCheck.of(route).copy(route = route, busy = online, failure = null)
             it.copy(routeCheck = if (online) started else started.copy(failure = CheckFailure.Offline))
         }
         if (!online) return
-        val unread = if (doing == CheckWork.Checking) CheckFailure.NotChecked else CheckFailure.NotFixed
         work =
             scope.launch(main) {
                 val result =
                     try {
-                        services.file(id)?.let { action(route, it) } ?: failed(null, unread)
+                        ask(route)
                     } catch (_: CoreException) {
-                        failed(null, unread)
+                        failed(CheckFailure.NotChecked)
                     }
-                change(route) { result(it).copy(busy = null) }
+                change(route) { result(it).copy(busy = false) }
             }
     }
 
-    private fun failed(
-        problem: RoadProblem?,
-        otherwise: CheckFailure,
-    ): Change {
-        val failure =
-            when (problem) {
-                RoadProblem.Unreachable -> CheckFailure.Unreachable
-                RoadProblem.Refused -> CheckFailure.Refused
-                RoadProblem.Nothing, null -> otherwise
-            }
-        return { it.copy(failure = failure) }
+    private suspend fun ask(route: LoadedRoute): Change {
+        val file = fileOf(route) ?: return failed(CheckFailure.NotChecked)
+        val answer = services.match(core.request(file))
+        val bytes = answer.bytes ?: return failed(failureOf(answer.problem, CheckFailure.NotChecked))
+        answered = Answered(route, bytes)
+        // The list can change while the answer is read: what was read for the old one is not shown.
+        var refused: List<RefusedEntry>
+        var found: RouteCheck
+        do {
+            refused = state.value.refusedNow()
+            found = core.read(file, bytes, refused)
+        } while (refused != state.value.refusedNow())
+        return { it.copy(check = found) }
+    }
+
+    fun focus(problem: RouteProblem) {
+        change(state.value.route) { it.copy(focus = problem) }
     }
 
     /** Changes what is known of [route], unless another route's check has taken its place. */

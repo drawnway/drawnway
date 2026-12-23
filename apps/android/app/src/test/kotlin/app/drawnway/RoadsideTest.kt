@@ -29,7 +29,8 @@ class RoadsideTest {
     private val now = 400 * DAY_MS
     private val asked = mutableListOf<String>()
     private var answer: ByteArray? = "one camera".toByteArray()
-    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
+    private val allowed = Preferences(onlineLookups = true)
+    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a")), preferences = allowed))
 
     private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id)
 
@@ -38,6 +39,9 @@ class RoadsideTest {
     private fun kept(id: String) = File(disk.root, "$id.json")
 
     private val fetched = mutableListOf<RoadTile>()
+
+    /** What happens while the core reads the files of a route. */
+    private var whileReading: () -> Unit = {}
 
     /** An answer the core refuses. Null when it takes them all. */
     private var refused: String? = null
@@ -69,7 +73,7 @@ class RoadsideTest {
             ),
             RoadsideCore(
                 tiles = { listOf(RoadTile(47u, 72u)) },
-                takeTiles = { _, files -> marks(files.sumOf { it.size }) },
+                takeTiles = { _, files -> marks(files.sumOf { it.size }).also { whileReading() } },
                 query = { load -> "query".takeIf { load == coreLoad } },
                 take = { load, bytes ->
                     when {
@@ -99,6 +103,16 @@ class RoadsideTest {
     }
 
     @Test
+    fun aLateAnswerForAnEarlierRouteIsNotPutOnTheCurrentOne() =
+        scope.runTest {
+            file = "xx".toByteArray()
+            // The same route driven backwards: its name stays, and it is loaded again.
+            whileReading = { state.value = state.value.copy(route = route("a").copy(load = coreLoad + 1uL)) }
+
+            assertNull(refreshed())
+        }
+
+    @Test
     fun aRouteIsAskedAboutOnceAndTheAnswerIsKeptWithIt() =
         scope.runTest {
             assertEquals(10, refreshed()?.cameras?.size)
@@ -107,6 +121,19 @@ class RoadsideTest {
             answer = null
             assertEquals(10, refreshed()?.cameras?.size)
             assertEquals(listOf("query"), asked)
+        }
+
+    @Test
+    fun withoutConsentNothingIsAskedAndWhatIsOnTheDeviceIsShown() =
+        scope.runTest {
+            state.value = state.value.copy(preferences = Preferences())
+            assertNull(refreshed())
+
+            kept("a").writeText("old")
+            assertEquals(3, refreshed()?.cameras?.size)
+
+            assertTrue(asked.isEmpty())
+            assertTrue(fetched.isEmpty())
         }
 
     @Test

@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use dw_geo::{LatLng, Meters, Polyline, Seconds};
+use dw_geo::{LatLng, Meters, Nearby, Polyline, Seconds, SegmentIndex};
 use roxmltree::Node;
 use serde_json::Value;
 
@@ -24,6 +24,8 @@ pub const MAX_STOPS: usize = 8;
 pub const MAX_FILE_STOPS: usize = 20;
 /// The named points of a file looked at for stops.
 const MAX_WAYPOINTS_READ: usize = 500;
+/// Up to this many named points are each measured against the whole line.
+const MEASURED_WITHOUT_INDEX: usize = 8;
 
 /// Marks a waypoint of a route file as a stop to announce.
 pub(crate) const STOP_TYPE: &str = "dw-stop";
@@ -261,7 +263,7 @@ pub fn with_stops(
     let mut previous: Option<LatLng> = None;
     // Neither end of the line is a stop on the way.
     let inside = line.points().len().saturating_sub(2);
-    let mut rest = line
+    let points: Vec<(f64, LatLng)> = line
         .points()
         .iter()
         .map(|&point| {
@@ -271,15 +273,17 @@ pub fn with_stops(
         })
         .skip(1)
         .take(inside)
-        .collect::<Vec<_>>()
-        .into_iter();
+        .collect();
+    let mut rest = points.as_slice();
     let mut found = Vec::new();
     for stop in stops.iter().take(MAX_STOPS) {
-        // Looked for on a copy: a stop that is not on the line must not use up the line the
-        // stops after it are on.
-        let mut ahead = rest.clone();
-        if let Some((at, _)) =
-            ahead.find(|(_, point)| stop.distance_to(*point).get() <= STOP_ON_LINE_M)
+        // A stop that is not on the line must not use up the line the stops after it are on.
+        let on_line = rest
+            .iter()
+            .position(|(_, point)| stop.distance_to(*point).get() <= STOP_ON_LINE_M);
+        if let Some((&(at, _), ahead)) = on_line
+            .and_then(|skipped| rest.get(skipped..))
+            .and_then(<[_]>::split_first)
         {
             found.push(Maneuver {
                 at: Meters::new(at),
@@ -304,17 +308,23 @@ pub fn with_stops(
 #[must_use]
 pub fn waypoint_stops(line: &Polyline, waypoints: &[LatLng]) -> Vec<(Meters, LatLng)> {
     let length = line.length().get();
+    // Building the grid costs about as much as measuring a few points against the whole line.
+    let index = if waypoints.len() > MEASURED_WITHOUT_INDEX {
+        SegmentIndex::build(line)
+    } else {
+        SegmentIndex::scanning()
+    };
+    let mut nearby = Nearby::default();
+    let radius = Meters::new(WAYPOINT_ON_LINE_M);
     let mut stops: Vec<(Meters, LatLng)> = waypoints
         .iter()
-        // Each is measured against the whole line: a file with tens of thousands of notes
-        // must not take minutes to open.
+        // A file with tens of thousands of notes must not take minutes to open.
         .take(MAX_WAYPOINTS_READ)
         .filter_map(|&waypoint| {
-            let on_line = line.project(waypoint);
+            let on_line = index.nearest(line, waypoint, radius, &mut nearby)?;
             let along = on_line.along.get();
             let inside = along > WAYPOINT_ON_LINE_M && along < length - WAYPOINT_ON_LINE_M;
-            (inside && on_line.lateral.get() <= WAYPOINT_ON_LINE_M)
-                .then_some((on_line.along, waypoint))
+            inside.then_some((on_line.along, waypoint))
         })
         .take(MAX_FILE_STOPS + 1)
         .collect();
@@ -573,6 +583,68 @@ mod tests {
             maneuvers
                 .windows(2)
                 .all(|pair| pair[0].at.get() <= pair[1].at.get())
+        );
+    }
+
+    /// Out 2 km going north and back along the same road, so two passes are as close.
+    fn there_and_back() -> Polyline {
+        let out = (0..=200).map(|step| f64::from(step) * 0.0001);
+        let back = (0..200).rev().map(|step| f64::from(step) * 0.0001);
+        let points = out
+            .chain(back)
+            .map(|lat| LatLng::new(lat, 0.0).unwrap())
+            .collect();
+        Polyline::new(points).unwrap()
+    }
+
+    #[test]
+    fn named_points_found_by_the_grid_are_those_of_a_look_at_the_whole_line() {
+        let line = there_and_back();
+        let length = line.length().get();
+        // On the line, beside it and away, more than are measured without the grid.
+        let waypoints: Vec<LatLng> = (0..60)
+            .map(|step| {
+                let aside = [0.0, 0.000_2, 0.002][usize::try_from(step % 3).unwrap()];
+                LatLng::new(f64::from(step) * 0.000_33, aside).unwrap()
+            })
+            .collect();
+
+        for count in [3, 30] {
+            let waypoints = &waypoints[..count];
+            let mut expected: Vec<(Meters, LatLng)> = waypoints
+                .iter()
+                .filter_map(|&waypoint| {
+                    let on_line = line.project(waypoint);
+                    let along = on_line.along.get();
+                    let inside = along > WAYPOINT_ON_LINE_M && along < length - WAYPOINT_ON_LINE_M;
+                    (inside && on_line.lateral.get() <= WAYPOINT_ON_LINE_M)
+                        .then_some((on_line.along, waypoint))
+                })
+                .collect();
+            expected.sort_by(|a, b| a.0.get().total_cmp(&b.0.get()));
+
+            assert_ne!(expected, Vec::new());
+            assert_eq!(waypoint_stops(&line, waypoints), expected);
+        }
+    }
+
+    #[test]
+    fn stops_are_met_in_order_along_a_road_driven_both_ways() {
+        let line = there_and_back();
+        let at = |lat| LatLng::new(lat, 0.0).unwrap();
+
+        // The second is behind the first on the way out, so it is met on the way back.
+        let maneuvers = with_stops(Vec::new(), &line, &[at(0.015), at(1.0), at(0.005)]);
+
+        let found: Vec<f64> = maneuvers.iter().map(|stop| stop.at.get()).collect();
+        assert_eq!(found.len(), 2);
+        assert!(
+            (found[0] - line.length().get() * 0.375).abs() < 1.0,
+            "{found:?}"
+        );
+        assert!(
+            (found[1] - line.length().get() * 0.875).abs() < 1.0,
+            "{found:?}"
         );
     }
 

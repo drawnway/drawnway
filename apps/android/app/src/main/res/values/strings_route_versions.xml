@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_still_enters">Still goes through %1$s</string>
+    <string name="avoided_unnamed_street">a street you avoid</string>
+    <string name="avoided_unnamed_spot">a spot you avoid</string>
+    <string name="avoided_unnamed_area">an area you avoid</string>
+    <string name="avoided_here">Always avoided</string>
+    <string name="avoided_lift">Lift for this trip</string>
+    <string name="avoided_again">Avoid again</string>
+    <string name="avoided_action_label">%1$s: %2$s</string>
+    <string name="route_version_find">Find a corrected version</string>
+    <string name="route_version_corrected">Corrected</string>
+    <string name="route_version_drawn">As drawn</string>
+    <string name="route_version_avoids">Goes around</string>
+    <string name="route_version_part">Goes around only part of it</string>
+    <string name="route_version_no_way">No way around</string>
+    <string name="route_version_not_asked">Not looked at</string>
+    <string name="route_version_too_many">Too many bad stretches to correct. Check that this is the right file.</string>
+    <string name="route_check_server_error">The routing service returned an error</string>
+    <string name="way_back_service_error">The routing service returned an error</string>
+    <string name="error_no_road_around_named">No way leads there without %1$s</string>
+    <string name="ask_street">This route goes along %1$s, which you avoid.</string>
+    <string name="ask_street_unnamed">This route goes along a street you avoid.</string>
+    <string name="ask_spot">This route passes %1$s, which you avoid.</string>
+    <string name="ask_spot_unnamed">This route passes a spot you avoid.</string>
+    <string name="ask_area">This route goes through %1$s, which you avoid.</string>
+    <string name="ask_area_unnamed">This route goes through an area you avoid.</string>
+    <string name="ask_wrong_way">This route goes the wrong way on %1$s.</string>
+    <string name="ask_wrong_way_unnamed">This route goes the wrong way on a one-way street.</string>
+    <string name="ask_not_cars">This route uses %1$s, which is not for cars.</string>
+    <string name="ask_not_cars_unnamed">This route uses a way that is not for cars.</string>
+    <string name="ask_no_road">This route leaves the road at %1$s.</string>
+    <string name="ask_no_road_unnamed">Part of this route has no road.</string>
+    <string name="recalculate_part">Recalculate this part?</string>
+    <string name="recalculate">Recalculate</string>
+    <string name="recalculate_chosen">Recalculate chosen</string>
+    <string name="recalculate_all">Recalculate all</string>
+    <string name="keep_my_route">Keep my route</string>
+    <string name="ask_recalculate">Ask to recalculate when a route has a problem</string>
+    <plurals name="recalculate_parts">
+        <item quantity="one">%1$d part of this route has a problem. Recalculate it?</item>
+        <item quantity="other">%1$d parts of this route have problems. Recalculate them?</item>
+    </plurals>
+</resources>

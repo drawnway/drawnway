@@ -264,12 +264,6 @@
     <string name="offline_outdated">Feito para um mapa antigo. Baixe de novo.</string>
     <string name="error_map_wait">Um download de mapa por vez. Aguarde um momento e tente de novo.</string>
     <string name="theme_daylight">Pela luz do dia</string>
-    <string name="terms_title">Antes de dirigir</string>
-    <string name="terms_attention">Mantenha os olhos na via. Ajuste a rota com o carro parado, ou deixe um passageiro fazer isso.</string>
-    <string name="terms_signs">A sinalização, as leis de trânsito e o que você vê vêm primeiro. Mapas e rotas podem estar errados ou desatualizados.</string>
-    <string name="terms_warranty">O Drawnway é gratuito e de código aberto, oferecido como está, sem garantia. Você dirige por sua conta e risco.</string>
-    <string name="terms_privacy">Sem conta e sem anúncios. Suas rotas, viagens e posição ficam neste aparelho, a não ser quando você pede uma busca de lugar ou uma rota pelas ruas. O mapa é baixado de um servidor público de mapas.</string>
-    <string name="terms_accept">Concordo</string>
     <string name="tour_route_title">Traga a sua rota</string>
     <string name="tour_route_text">Abra um arquivo GPX ou KML, ou compartilhe um com este app. A linha é seguida exatamente.</string>
     <string name="tour_place_title">Ou busque um lugar</string>
@@ -277,7 +271,7 @@
     <string name="tour_follow_title">Siga a linha</string>
     <string name="tour_follow_text">A faixa no topo e a voz dão cada curva. Fora da rota, você é avisado e guiado de volta à sua linha, que nunca é trocada.</string>
     <string name="tour_alerts_title">Alertas no caminho</string>
-    <string name="tour_alerts_text">Radares e semáforos conhecidos aparecem no mapa. Defina no menu uma velocidade de aviso para saber quando passar dela.</string>
+    <string name="tour_alerts_text">Onde a lei permite que o app mostre, radares conhecidos aparecem no mapa, assim como semáforos. Defina no menu uma velocidade de aviso para saber quando passar dela.</string>
     <string name="tour_offline_title">Use sem internet</string>
     <string name="tour_offline_text">Toque em %1$s antes de sair. O mapa ao longo da rota funciona sem rede.</string>
     <string name="tour_yours_title">Deixe do seu jeito</string>
@@ -288,12 +282,6 @@
     <string name="tour_skip">Pular</string>
     <string name="learn">Aprender a usar o %1$s</string>
     <string name="privacy">Privacidade</string>
-    <string name="privacy_none">Sem conta, sem anúncios, sem coleta de dados de uso.</string>
-    <string name="privacy_position">Sua posição é usada neste aparelho para guiar você. Ela só sai do aparelho quando você pede uma rota pelas ruas: aí sua posição e o destino vão para o serviço de rotas.</string>
-    <string name="privacy_map">O mapa vem do servidor OpenFreeMap. Como qualquer site, ele vê o seu endereço de rede e a área que você olha. Quando você baixa o mapa ao longo de uma rota, ele vê as áreas ao longo dessa rota. Um mapa baixado não precisa de pedido nenhum.</string>
-    <string name="privacy_search">Uma busca de lugar envia o que você digitou, e mais ou menos a região que o mapa mostra, ao serviço de busca Photon. Uma rota pelas ruas envia o início e o fim ao serviço de rotas da FOSSGIS. Os dois usam dados do OpenStreetMap e veem seu endereço de rede. Coordenadas, lugares salvos e rotas de arquivos não fazem nenhum pedido.</string>
-    <string name="privacy_voice">Os avisos são falados pelo mecanismo de voz deste aparelho.</string>
-    <string name="privacy_files">Rotas, viagens e ajustes ficam neste aparelho. Um backup vai apenas para o arquivo que você escolher.</string>
     <string name="place">Lugar</string>
     <string name="place_find">Achar um lugar</string>
     <string name="place_hint">Endereço, lugar ou coordenadas</string>
@@ -392,8 +380,6 @@
     <string name="zone_title">Velocidade média</string>
     <string name="zone_average">Média %1$s</string>
     <string name="zone_over">acima do limite</string>
-    <string name="privacy_roadside">Com radares e semáforos ligados, abrir uma rota envia a linha dela uma vez ao serviço Overpass da Private.coffee, que usa dados do OpenStreetMap. A resposta fica neste aparelho junto com a rota. Lombadas e passagens de nível vêm só dos arquivos de mapa publicados para o app, nos países que eles cobrem. Radares não são avisados onde a lei proíbe.</string>
-    <string name="privacy_limits">Com o limite de velocidade da via ou o aviso de piso irregular ligado, abrir uma rota envia a linha dela uma vez ao serviço de rotas para ler os limites, o piso e os cruzamentos das vias. Eles ficam neste aparelho junto com a rota.</string>
     <string name="tracker_title">Localizar meu veículo</string>
     <string name="tracker_address">Endereço do servidor Traccar</string>
     <string name="tracker_token">Token de acesso</string>
@@ -428,7 +414,6 @@
     <string name="tracker_no_devices">A conta não tem dispositivos</string>
     <string name="tracker_no_position">Ainda sem posição</string>
     <string name="tracker_storage">Não foi possível guardar o token com segurança. Esqueça e configure de novo</string>
-    <string name="privacy_tracker">Localizar meu veículo não faz nada até você configurar. Depois, o app fala com o servidor Traccar que você digitou, e com mais ninguém sobre isso: seu token de acesso vai para lá para pedir seus dispositivos e a última posição do veículo. O token fica cifrado neste aparelho e não entra em backups. O mapa em volta do veículo é baixado como qualquer outra área.</string>
     <string name="plate_label">Placa</string>
     <string name="plate_warnings">Avisar sobre restrição de placa (rodízio)</string>
     <string name="plate_forget">Esquecer placa</string>
@@ -442,11 +427,10 @@
     <string name="large_vehicle_weight">Peso (%1$s)</string>
     <string name="large_vehicle_range">De %1$s a %2$s %3$s</string>
     <string name="large_vehicle_missing">Sem efeito até os quatro campos serem preenchidos.</string>
-    <string name="large_vehicle_note">As rotas calculadas evitam os limites que o OpenStreetMap conhece, e eles podem estar incompletos: siga a sinalização. Estes quatro valores são enviados ao serviço de rotas.</string>
+    <string name="large_vehicle_note">As rotas calculadas evitam os limites que o OpenStreetMap conhece, e eles podem estar incompletos: siga a sinalização. Estes quatro valores são enviados ao serviço de rotas. Elas não garantem vão livre.</string>
     <string name="plate_blocked">Sua placa não pode circular em %1$s até %2$s</string>
     <string name="plate_blocked_about">Sua placa não pode circular na área aproximada de %1$s até %2$s</string>
     <string name="plate_rules_old">As regras de restrição podem estar desatualizadas</string>
-    <string name="privacy_plate">Sua placa é usada só neste aparelho, para ler o último dígito. Ela entra no backup que você fizer. Com uma placa digitada e o aviso ligado, o app baixa as regras de restrição do GitHub Pages, que vê seu endereço de rede e não recebe a placa.</string>
     <string name="notice_arrival">Chegada %1$s · %2$s</string>
     <string name="notice_camera">Radar de velocidade em %1$s</string>
     <string name="notice_red_light">Câmera de semáforo em %1$s</string>
@@ -494,7 +478,6 @@
     <string name="voice_record_nothing">Nada foi ouvido. Tente de novo.</string>
     <string name="voice_record_refused">O microfone não está permitido.</string>
     <string name="voice_record_settings">Abrir configurações do app</string>
-    <string name="privacy_recording">O microfone só é usado enquanto você grava a sua voz ou busca por voz. A fala é reconhecida neste aparelho, e só o texto vai para a busca de lugares. Suas gravações ficam neste aparelho, a menos que você as exporte.</string>
     <string name="nearby_along">Buscar na rota</string>
     <string name="nearby_fuel">Combustível</string>
     <string name="nearby_charging">Recarga</string>
@@ -521,7 +504,6 @@
     <string name="nearby_retry">Tentar de novo</string>
     <string name="nearby_open">Fechar rota e abrir</string>
     <string name="offer_parking">Oferecer estacionamento perto do destino</string>
-    <string name="privacy_nearby">Essas listas enviam a linha da rota ou o destino uma vez ao serviço de dados do mapa, só quando você pede.</string>
     <string name="road_go">Ir</string>
     <string name="road_toll">Pedágio</string>
     <string name="road_highway">Rodovia</string>
@@ -533,7 +515,6 @@
     <string name="stop_move_up">Mover %1$s para cima</string>
     <string name="stop_move_down">Mover %1$s para baixo</string>
     <string name="stop_remove">Remover %1$s</string>
-    <string name="avoid_road_title">Evitar esta via?</string>
     <string name="avoid_road_confirm">Evitar esta via</string>
     <string name="avoid_road_row">Via evitada %1$d</string>
     <string name="avoid_road_remove">Remover via evitada %1$d</string>
@@ -541,32 +522,25 @@
     <string name="route_checking">Verificando a rota…</string>
     <string name="route_fixing">Procurando um caminho…</string>
     <string name="route_check_none">Nenhum problema encontrado</string>
-    <string name="route_check_kept">Mantido como desenhado</string>
     <string name="route_check_partial">Verificados %1$s de %2$s</string>
     <string name="route_check_one_ways">Mãos das ruas não verificadas</string>
     <string name="route_check_no_road">Não há rua aqui</string>
     <string name="route_check_wrong_way">Contramão</string>
     <string name="route_check_not_cars">Não é via para carros</string>
+    <string name="show_on_map">Mostrar no mapa</string>
     <string name="route_check_at">a %1$s</string>
-    <string name="route_check_keep">Manter como desenhado</string>
-    <string name="route_check_fix">Corrigir este trecho</string>
-    <string name="route_check_fix_all">Corrigir tudo</string>
-    <string name="route_check_fixed_name">%1$s (corrigida)</string>
     <string name="route_check_offline">A verificação precisa de conexão</string>
     <string name="route_check_unreachable">O serviço de rotas não respondeu</string>
     <string name="route_check_refused">O serviço de rotas está ocupado. Tente de novo em um minuto</string>
     <string name="route_check_failed">Não foi possível verificar esta rota</string>
-    <string name="route_fix_failed">Nenhum caminho encontrado para este trecho</string>
-    <string name="privacy_route_check">Verificar uma rota envia a linha dela uma vez ao serviço de rotas, só quando você pede. Corrigir um trecho envia as duas pontas dele.</string>
+    <string name="route_fix_failed">Não foi possível corrigir esta rota</string>
     <plurals name="route_check_problems">
         <item quantity="one">%d problema nesta rota</item>
         <item quantity="many">%d de problemas nesta rota</item>
         <item quantity="other">%d problemas nesta rota</item>
     </plurals>
-    <string name="privacy_avoided">As vias que você sempre evita ficam neste aparelho e não entram nos backups. Uma que esteja perto de uma rota pedida vai ao serviço de rotas junto com o pedido.</string>
     <string name="avoid_always">Sempre evitar</string>
     <string name="avoid_always_row">Sempre evitar a via %1$d</string>
-    <string name="avoid_always_title">Vias sempre evitadas</string>
     <string name="avoid_always_remove">Deixar de evitar %1$s</string>
     <string name="voice_search">Buscar por voz</string>
     <string name="voice_search_stop">Parar de ouvir</string>
@@ -590,7 +564,6 @@
     <string name="draw_discard_confirm">Descartar</string>
     <string name="draw_zoom_in">Aproximar</string>
     <string name="draw_zoom_out">Afastar</string>
-    <string name="privacy_drawing">Desenhar uma rota com \'Seguir as ruas\' ligado envia as duas pontas de cada trecho novo ao serviço de rotas da FOSSGIS, somente quando você muda a linha.</string>
     <plurals name="draw_points">
         <item quantity="one">%d ponto</item>
         <item quantity="many">%d de pontos</item>
@@ -598,7 +571,6 @@
     </plurals>
     <string name="road_alert_channel">Alertas na via</string>
     <string name="road_alert_popups">Mostrar alertas da via sobre outros apps durante a viagem</string>
-    <string name="privacy_note">Relatar um problema no mapa envia ao OpenStreetMap o que você escreve e o lugar apontado, só quando você toca em Enviar. A nota é pública, anônima e permanente. Nenhuma posição sua e nenhum dado do aparelho vão junto.</string>
     <string name="report_problem">Relatar problema no mapa</string>
     <string name="report_kind_road_missing">Rua faltando</string>
     <string name="report_kind_direction">Sentido errado</string>

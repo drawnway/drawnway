@@ -10,6 +10,7 @@ import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.R
 import app.drawnway.core.RouteProblem
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
@@ -23,12 +24,15 @@ private const val STRETCHES = "dw-problem-stretches"
 private const val MARKS = "dw-problem-marks"
 private const val IMAGE = "dw-problem"
 
-/** Wider than the route line, so its dashes read over it. */
-private const val WIDTH = 9f
 private const val DASH = 1f
 
+/** Adds a layer under the marks of the problems, whichever comes first: a camera must not hide one. */
+internal fun Style.addUnderProblems(layer: Layer) {
+    if (getLayer(MARKS) == null) addLayer(layer) else addLayerBelow(layer, MARKS)
+}
+
 /**
- * The stretches a car cannot follow, dashed over the route line so that they differ by more
+ * The stretches a car cannot follow, dashed over the route line and as wide, so that they differ by more
  * than color, each with a marker at its middle.
  */
 @Composable
@@ -46,9 +50,9 @@ internal fun RouteProblemsLayer(
             ContextCompat.getDrawable(context, R.drawable.ic_map_problem)?.toBitmap()?.let { loaded.addImage(IMAGE, it) }
             loaded.addSource(GeoJsonSource(STRETCHES))
             loaded.addSource(GeoJsonSource(MARKS))
-            loaded.addLayer(
+            loaded.addUnderNames(
                 LineLayer(STRETCHES, STRETCHES).withProperties(
-                    PropertyFactory.lineWidth(WIDTH),
+                    PropertyFactory.lineWidth(routeWidth()),
                     PropertyFactory.lineDasharray(arrayOf(DASH, DASH)),
                 ),
             )

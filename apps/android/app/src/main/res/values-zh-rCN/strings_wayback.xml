@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="way_back_automatic">自动引导返回</string>
+    <string name="way_back_ask">仅在点按时</string>
+    <string name="way_back_never">从不，仅指示路线方向</string>
+</resources>

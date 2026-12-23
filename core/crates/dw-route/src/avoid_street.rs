@@ -8,7 +8,7 @@
 use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
-use crate::provider::{FoundPlace, found_places};
+use crate::provider::{FoundPlace, places_of};
 use crate::xml::{check_size, clean_name};
 use crate::{RouteError, request::MAX_EXCLUDED};
 
@@ -19,13 +19,15 @@ const MAX_STREETS_ASKED: usize = 2 * MAX_AVOIDED_STREETS;
 
 /// The most streets a search shows.
 const MAX_STREETS_SHOWN: usize = 8;
+/// The most rows of an answer looked at. A search asks for no more than 50.
+const MAX_ROWS: usize = 100;
 
 /// A street of the same name further than this from every known stretch is another street.
-const SAME_STREET_M: f64 = 15_000.0;
+pub(crate) const SAME_STREET_M: f64 = 15_000.0;
 
 /// A stretch this near an end or a stop is let through: closed, the place on it could not be
 /// reached.
-const END_CLEAR_M: f64 = 100.0;
+pub(crate) const END_CLEAR_M: f64 = 100.0;
 
 /// A street to stay off, and a point on each stretch of it that is known.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,14 +47,38 @@ pub struct NamedStretch {
     pub at: LatLng,
 }
 
-/// The streets in the answer of the place search, one row for each, however many stretches of
-/// it the search found.
+/// The streets in the answer of the place search for `text`, one row for each, however many
+/// stretches of it the search found. The ones called just that go first, then the ones with it
+/// in their name, and the nearest to `near` before the others of its kind. Only then is the
+/// list cut: a common name is a street in more towns than the list has rows.
 ///
 /// # Errors
-/// As [`found_places`].
-pub fn found_streets(bytes: &[u8]) -> Result<Vec<FoundPlace>, RouteError> {
+/// As [`found_places`](crate::found_places).
+pub fn found_streets(
+    bytes: &[u8],
+    text: &str,
+    near: Option<LatLng>,
+) -> Result<Vec<FoundPlace>, RouteError> {
+    let wanted = search_key(text);
+    let mut ranked: Vec<(u8, f64, FoundPlace)> = places_of(bytes, MAX_ROWS)?
+        .into_iter()
+        .map(|found| {
+            let name = search_key(&found.name);
+            let rank = if name == wanted {
+                0
+            } else if name.contains(&wanted) {
+                1
+            } else {
+                2
+            };
+            let away = near.map_or(0.0, |near| near.distance_to(found.position).get());
+            (rank, away, found)
+        })
+        .collect();
+    // Stable: where both are the same the order of the service stands.
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let mut streets: Vec<FoundPlace> = Vec::new();
-    for found in found_places(bytes)? {
+    for (_, _, found) in ranked {
         let known = streets.iter().any(|street| {
             same_name(&street.name, &found.name)
                 && street.position.distance_to(found.position).get() <= SAME_STREET_M
@@ -95,8 +121,29 @@ pub fn street_points(bytes: &[u8], name: &str, near: LatLng) -> Result<Vec<LatLn
         .collect())
 }
 
+/// A name as it is typed in a hurry: small letters, without the accents of the Latin ones.
+fn search_key(text: &str) -> String {
+    let plain = |letter: char| match letter {
+        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'ı' => 'i',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
+        'ş' | 'ś' | 'š' | 'ș' => 's',
+        'ź' | 'ż' | 'ž' => 'z',
+        other => other,
+    };
+    text.trim()
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(plain)
+        .collect()
+}
+
 /// Whether two texts name the same street, whatever the case of their letters.
-fn same_name(one: &str, other: &str) -> bool {
+pub(crate) fn same_name(one: &str, other: &str) -> bool {
     let (one, other) = (one.trim(), other.trim());
     one == other || one.to_lowercase() == other.to_lowercase()
 }
@@ -234,10 +281,35 @@ mod tests {
             found("High Street", 11.0, 20.0),
             found("High Street West", 10.0, 20.0),
         ]});
-        let streets = found_streets(answer.to_string().as_bytes()).unwrap();
+        let answer = answer.to_string();
+        let streets = found_streets(answer.as_bytes(), "High Street", None).unwrap();
         let names: Vec<_> = streets.iter().map(|street| street.name.as_str()).collect();
         // The third is 111 km away: another street with the same name.
         assert_eq!(names, ["High Street", "High Street", "High Street West"]);
+    }
+
+    #[test]
+    fn a_street_with_the_name_of_a_country_is_found_first_near_the_driver() {
+        // The same name in ten far towns, ranked by the service before the one close by.
+        let mut rows: Vec<Value> = (0..10)
+            .map(|town| found("Avenida Brasil", -10.0 - f64::from(town), -50.0))
+            .collect();
+        rows.insert(0, found("Rua Avenida Brasil Nova", -23.55, -46.63));
+        rows.push(found("Rua do Brasil", -23.55, -46.63));
+        rows.push(found("Avenida Brasil", -23.57, -46.67));
+        rows.push(found("Avenida São Paulo", -23.56, -46.66));
+        let answer = json!({ "features": rows }).to_string();
+        let near = at(-23.56, -46.65);
+
+        for (text, name) in [
+            ("avenida brasil", "Avenida Brasil"),
+            ("avenida sao paulo ", "Avenida São Paulo"),
+        ] {
+            let streets = found_streets(answer.as_bytes(), text, Some(near)).unwrap();
+            assert_eq!(streets.len(), MAX_STREETS_SHOWN);
+            assert_eq!(streets[0].name, name);
+            assert!(streets[0].position.distance_to(near).get() < 5_000.0);
+        }
     }
 
     #[test]

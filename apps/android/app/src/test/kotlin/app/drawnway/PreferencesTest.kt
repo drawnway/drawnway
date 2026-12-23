@@ -6,11 +6,11 @@ import org.junit.Test
 class PreferencesTest {
     @Test
     fun theRegionOfTheDeviceDecidesTheUnitsUntilTheDriverChooses() {
-        assertEquals(UnitSystem.Imperial, Preferences().unitsIn("US"))
-        assertEquals(UnitSystem.Imperial, Preferences().unitsIn("gb"))
-        assertEquals(UnitSystem.Metric, Preferences().unitsIn("BR"))
-        assertEquals(UnitSystem.Metric, Preferences().unitsIn(""))
-        assertEquals(UnitSystem.Metric, Preferences(units = UnitSystem.Metric).unitsIn("US"))
-        assertEquals(UnitSystem.Imperial, Preferences(units = UnitSystem.Imperial).unitsIn("BR"))
+        assertEquals(UnitSystem.Imperial, Preferences(country = "US").unitsInUse)
+        assertEquals(UnitSystem.Imperial, Preferences(country = "gb").unitsInUse)
+        assertEquals(UnitSystem.Metric, Preferences(country = "BR").unitsInUse)
+        assertEquals(UnitSystem.Metric, Preferences(country = "").unitsInUse)
+        assertEquals(UnitSystem.Metric, Preferences(units = UnitSystem.Metric, country = "US").unitsInUse)
+        assertEquals(UnitSystem.Imperial, Preferences(units = UnitSystem.Imperial, country = "BR").unitsInUse)
     }
 }

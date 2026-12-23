@@ -6,6 +6,7 @@ import android.util.Log
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.RouteInfo
+import app.drawnway.core.broughtInRoute
 import app.drawnway.core.isRoadRouteFile
 import app.drawnway.core.routeInfo
 import kotlinx.coroutines.CancellationException
@@ -44,16 +45,15 @@ internal class RouteLoader(
 
     suspend fun load(source: RouteSource): RouteLoad =
         try {
-            val saved = (source as? RouteSource.Saved)?.let { shelf.open(it.id) ?: throw IOException("saved route is gone") }
-            val reversed = (source as? RouteSource.Saved)?.reversed == true
-            val bytes = saved?.second ?: (source as? RouteSource.Fetched)?.bytes ?: readFromProvider((source as RouteSource.Picked).uri)
-            val route = parse(bytes, reversed)
+            val read = read(source)
+            val saved = read.entry
+            val route = parse(read.bytes, (source as? RouteSource.Saved)?.reversed == true, read.corrected)
             if (route == null) {
                 RouteLoad.Unavailable
             } else {
                 // The name the user gave it in the library wins over the one inside the file.
-                val entry = saved?.first ?: shelf.keep(bytes, route)
-                if (saved != null && saved.first.shape.isEmpty()) shelf.sketch(saved.first.id, sketchOf(route.line))
+                val entry = saved ?: shelf.keep(read.bytes, route)
+                if (saved != null && saved.shape.isEmpty()) shelf.sketch(saved.id, sketchOf(route.line))
                 RouteLoad.Loaded(route.named(entry).copy(id = entry?.id), kept = entry != null)
             }
         } catch (e: CoreException) {
@@ -62,6 +62,36 @@ internal class RouteLoader(
             rejected(e)
         } catch (e: SecurityException) {
             rejected(e)
+        }
+
+    /** The bytes of a route, with its entry when it is a saved one. */
+    private class RouteBytes(
+        val bytes: ByteArray,
+        val entry: SavedRoute? = null,
+        val corrected: Boolean = false,
+    )
+
+    private suspend fun read(source: RouteSource): RouteBytes =
+        when (source) {
+            is RouteSource.Saved -> {
+                val (entry, drawn) = shelf.open(source.id) ?: throw IOException("saved route is gone")
+                if (source.corrected) {
+                    val fixed = shelf.fixed(source.id, source.reversed) ?: throw IOException("the corrected version is gone")
+                    RouteBytes(fixed, entry, corrected = true)
+                } else {
+                    RouteBytes(drawn, entry)
+                }
+            }
+
+            is RouteSource.Fetched -> {
+                RouteBytes(source.bytes)
+            }
+
+            is RouteSource.Picked -> {
+                // A route the app wrote and calculated is a line like any other once it is brought in.
+                val brought = readFromProvider(source.uri)
+                RouteBytes(broughtInRoute(brought.direct()) ?: brought)
+            }
         }
 
     /**
@@ -104,10 +134,12 @@ internal class RouteLoader(
     private suspend fun parse(
         bytes: ByteArray,
         reversed: Boolean,
+        corrected: Boolean,
     ): LoadedRoute? {
         val buffer = bytes.direct()
         return withContext(dispatchers.core) {
-            val loaded = core()?.loadRoute(buffer, reversed)?.toLoaded(reversed)
+            // A corrected version is written in the order driven.
+            val loaded = core()?.loadRoute(buffer, reversed && !corrected)?.toLoaded(reversed)?.copy(corrected = corrected)
             // Turned round, a road route ends where it started, which is no destination.
             loaded?.copy(calculated = !reversed && isRoadRouteFile(bytes.direct()))
         }
@@ -144,6 +176,8 @@ internal sealed interface RouteSource {
         val id: String,
         /** Driven from the end of the file to its start. */
         val reversed: Boolean = false,
+        /** The corrected version kept beside the file. */
+        val corrected: Boolean = false,
     ) : RouteSource
 
     /** A route a service calculated, as the route file it was written into. */

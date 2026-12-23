@@ -22,6 +22,17 @@ private const val INDEX = "index.tsv"
 
 /** Next to each route file, its small drawing. */
 private const val SKETCH_SUFFIX = ".sketch"
+
+/** Next to a route file, its corrected version for each way it is driven. */
+private const val FIXED_SUFFIX = ".fixed"
+private const val FIXED_BACK_SUFFIX = ".fixed-back"
+
+/** Next to a corrected version, the list of refused places it was made for. */
+private const val MARK_SUFFIX = "-list"
+
+/** Next to a route file, what the driver chose to drive as drawn, for each way. */
+private const val ANSWERS_SUFFIX = ".answers"
+private const val ANSWERS_BACK_SUFFIX = ".answers-back"
 private const val ID_BYTES = 16
 private const val ID_CHARS = ID_BYTES * 2
 private const val HEX = "0123456789abcdef"
@@ -59,7 +70,7 @@ internal class RouteLibrary(
     private fun sweep(routes: List<SavedRoute>) {
         val named = routes.mapTo(HashSet()) { it.id }
         folder
-            .listFiles { file -> file.name != INDEX && file.name.removeSuffix(SKETCH_SUFFIX) !in named }
+            .listFiles { file -> file.name != INDEX && (file.name.substringBefore('.') !in named || file.name.endsWith(".tmp")) }
             ?.forEach { it.delete() }
     }
 
@@ -73,7 +84,7 @@ internal class RouteLibrary(
         if (!index.isFile) return emptyList()
         return index
             .readLines()
-            .mapNotNull(::parse)
+            .mapNotNull(::parseEntry)
             .filter { File(folder, it.id).isFile }
             .map { it.copy(shape = readSketch(it.id)) }
             .sortedByDescending { it.addedAtMillis }
@@ -110,6 +121,65 @@ internal class RouteLibrary(
         }
     }
 
+    /** Keeps the corrected version of a route beside it. The route's own file is not touched. */
+    @Throws(IOException::class)
+    fun keepFixed(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+        listMark: Int,
+    ) = synchronized(CHANGES) {
+        val name = if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX
+        // Gone first: a crash in between leaves a line with no mark, never one with the mark of another.
+        File(folder, id + name + MARK_SUFFIX).delete()
+        keepBeside(id, name, bytes)
+        keepBeside(id, name + MARK_SUFFIX, listMark.toString().toByteArray())
+    }
+
+    fun fixedMark(
+        id: String,
+        reversed: Boolean,
+    ): Int? = readBeside(id, (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + MARK_SUFFIX)?.decodeToString()?.toIntOrNull()
+
+    /** The corrected version of a route, or null when there is none. */
+    fun fixed(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = readBeside(id, if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX)
+
+    @Throws(IOException::class)
+    fun keepAnswers(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+    ) = keepBeside(id, if (reversed) ANSWERS_BACK_SUFFIX else ANSWERS_SUFFIX, bytes)
+
+    fun answers(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = readBeside(id, if (reversed) ANSWERS_BACK_SUFFIX else ANSWERS_SUFFIX)
+
+    private fun keepBeside(
+        id: String,
+        suffix: String,
+        bytes: ByteArray,
+    ) = synchronized(CHANGES) {
+        if (fileOf(id) == null) throw IOException("the route is gone")
+        File(folder, id + suffix).writeAtomically(bytes)
+    }
+
+    private fun readBeside(
+        id: String,
+        suffix: String,
+    ): ByteArray? {
+        if (fileOf(id) == null) return null
+        return try {
+            File(folder, id + suffix).takeIf(File::isFile)?.readBytes()
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     /** @throws NameTakenException when another route already has the name. */
     @Throws(IOException::class)
     fun rename(
@@ -130,7 +200,9 @@ internal class RouteLibrary(
             // again. If the index write fails after it, the entry has no file and is not listed.
             val file = fileOf(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
-            File(folder, id + SKETCH_SUFFIX).delete()
+            listOf(SKETCH_SUFFIX, FIXED_SUFFIX, FIXED_BACK_SUFFIX, ANSWERS_SUFFIX, ANSWERS_BACK_SUFFIX)
+                .flatMap { listOf(it, it + MARK_SUFFIX) }
+                .forEach { File(folder, id + it).delete() }
             write(readIndex().filterNot { it.id == id })
         }
 
@@ -143,6 +215,21 @@ internal class RouteLibrary(
         synchronized(CHANGES) {
             if (fileOf(id) != null) writeSketch(id, shape)
             readIndex()
+        }
+
+    /** Corrects the number of turns of a route, once its roads say more than its line did. */
+    @Throws(IOException::class)
+    fun count(
+        id: String,
+        turns: Int,
+    ): List<SavedRoute> =
+        synchronized(CHANGES) {
+            val current = readIndex()
+            if (current.any { it.id == id && it.turns != turns }) {
+                write(current.map { if (it.id == id) it.copy(turns = turns) else it })
+            } else {
+                current
+            }
         }
 
     private fun writeSketch(
@@ -173,19 +260,19 @@ internal class RouteLibrary(
         File(folder, INDEX).writeAtomically(lines.toByteArray())
         return routes
     }
+}
 
-    private fun parse(line: String): SavedRoute? {
-        val fields = line.split('\t', limit = FIELDS)
-        if (fields.size != FIELDS) return null
-        val (id, lengthText, turnsText, addedText, name) = fields
-        val length = lengthText.toDoubleOrNull()
-        val turns = turnsText.toIntOrNull()
-        val added = addedText.toLongOrNull()
-        return if (length == null || turns == null || added == null) {
-            null
-        } else {
-            SavedRoute(id, name.ifEmpty { null }, length, turns, added)
-        }
+private fun parseEntry(line: String): SavedRoute? {
+    val fields = line.split('\t', limit = FIELDS)
+    if (fields.size != FIELDS) return null
+    val (id, lengthText, turnsText, addedText, name) = fields
+    val length = lengthText.toDoubleOrNull()
+    val turns = turnsText.toIntOrNull()
+    val added = addedText.toLongOrNull()
+    return if (length == null || turns == null || added == null) {
+        null
+    } else {
+        SavedRoute(id, name.ifEmpty { null }, length, turns, added)
     }
 }
 

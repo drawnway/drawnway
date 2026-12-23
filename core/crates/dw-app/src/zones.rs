@@ -1,7 +1,7 @@
 //! Average speed zones on the way: where each starts and ends along the route, and the speed
 //! averaged since the driver entered one. Time comes from the caller.
 
-use dw_geo::{Kph, Meters};
+use dw_geo::{Kph, Meters, Nearby};
 use dw_route::{RoadPoints, Route, ZoneGate};
 
 use crate::alerts::{BESIDE_ROUTE_M, CameraRule, SAME_PLACE_M};
@@ -78,9 +78,11 @@ impl Zones {
         if CameraRule::of(&points.countries) != CameraRule::Exact {
             return Self::default();
         }
-        let beside = |gate: &ZoneGate| {
-            let projected = route.line().project(gate.position);
-            (projected.lateral.get() <= BESIDE_ROUTE_M).then(|| projected.along.get())
+        let mut nearby = Nearby::default();
+        let mut beside = |gate: &ZoneGate| {
+            route
+                .nearest_within(gate.position, Meters::new(BESIDE_ROUTE_M), &mut nearby)
+                .map(|hit| hit.along.get())
         };
         let ends: Vec<(f64, &str)> = points
             .zone_ends

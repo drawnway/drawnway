@@ -61,12 +61,12 @@ internal fun RoadMarksLayer(
             listOf(SIGNALS_SOURCE, BUMPS_SOURCE, CROSSINGS_SOURCE, ZONES_SOURCE, RED_LIGHTS_SOURCE, CAMERAS_SOURCE).forEach {
                 loaded.addSource(GeoJsonSource(it))
             }
-            loaded.addLayer(symbols("dw-signals-layer", SIGNALS_SOURCE, SIGNAL_IMAGE, SIGNALS_FROM_ZOOM))
-            loaded.addLayer(symbols("dw-bumps-layer", BUMPS_SOURCE, BUMP_IMAGE, BUMPS_FROM_ZOOM))
-            loaded.addLayer(symbols("dw-crossings-layer", CROSSINGS_SOURCE, CROSSING_IMAGE, CAMERAS_FROM_ZOOM))
-            loaded.addLayer(symbols("dw-zones-layer", ZONES_SOURCE, ZONE_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
-            loaded.addLayer(symbols("dw-red-lights-layer", RED_LIGHTS_SOURCE, RED_LIGHT_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
-            loaded.addLayer(symbols("dw-cameras-layer", CAMERAS_SOURCE, CAMERA_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
+            loaded.addUnderProblems(symbols("dw-signals-layer", SIGNALS_SOURCE, SIGNAL_IMAGE, SIGNALS_FROM_ZOOM))
+            loaded.addUnderProblems(symbols("dw-bumps-layer", BUMPS_SOURCE, BUMP_IMAGE, BUMPS_FROM_ZOOM))
+            loaded.addUnderProblems(symbols("dw-crossings-layer", CROSSINGS_SOURCE, CROSSING_IMAGE, CAMERAS_FROM_ZOOM))
+            loaded.addUnderProblems(symbols("dw-zones-layer", ZONES_SOURCE, ZONE_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
+            loaded.addUnderProblems(symbols("dw-red-lights-layer", RED_LIGHTS_SOURCE, RED_LIGHT_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
+            loaded.addUnderProblems(symbols("dw-cameras-layer", CAMERAS_SOURCE, CAMERA_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
         }
         val show: (String, List<Point>?) -> Unit = { source, points ->
             loaded.getSourceAs<GeoJsonSource>(source)?.setGeoJson(features(points.orEmpty()))

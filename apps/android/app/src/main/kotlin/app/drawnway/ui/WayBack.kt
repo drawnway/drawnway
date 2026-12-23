@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.Entered
 import app.drawnway.R
 import app.drawnway.WayBackActions
 import app.drawnway.WayBackProblem
@@ -64,7 +65,7 @@ internal val LocalWayBack = staticCompositionLocalOf<StateFlow<WayBackShown>> { 
  */
 internal fun addWayBackLayer(style: Style) {
     style.addSource(GeoJsonSource(SOURCE))
-    style.addLayer(
+    style.addUnderNames(
         LineLayer("dw-way-back-casing", SOURCE).withProperties(
             PropertyFactory.lineColor(Color.White.toArgb()),
             PropertyFactory.lineWidth(CASING_WIDTH),
@@ -72,7 +73,7 @@ internal fun addWayBackLayer(style: Style) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
         ),
     )
-    style.addLayer(
+    style.addUnderNames(
         LineLayer("dw-way-back-line", SOURCE).withProperties(
             PropertyFactory.lineColor(PathColor.toArgb()),
             PropertyFactory.lineWidth(WIDTH),
@@ -106,14 +107,13 @@ internal fun wayBackGeoJson(path: List<Point>): FeatureCollection {
 /** What the screen offers off the route. */
 internal enum class WayBackStage { Hidden, Offered, Asking }
 
-/** The button is for a driver off the route with no path drawn yet. */
+/** Whether the button is [offered] is the core's to say. */
 internal fun wayBackStage(
-    offRoute: Boolean,
-    held: Boolean,
+    offered: Boolean,
     asking: Boolean,
 ): WayBackStage =
     when {
-        !offRoute || held -> WayBackStage.Hidden
+        !offered -> WayBackStage.Hidden
         asking -> WayBackStage.Asking
         else -> WayBackStage.Offered
     }
@@ -124,18 +124,21 @@ internal fun WayBackOffer(
     drive: StateFlow<DriveState?>,
     actions: WayBackActions,
 ) {
-    val off by remember(drive) { drive.map { (it?.offRoute == true) to (it?.wayBack == true) }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(false to false)
+    val offered by remember(drive) { drive.map { it?.wayBackOffered == true }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(false)
     val state by actions.shown.collectAsStateWithLifecycle()
-    val stage = wayBackStage(off.first, off.second, state.asking)
-    if (stage == WayBackStage.Hidden) return
+    val stage = wayBackStage(offered, state.asking)
+    if (stage == WayBackStage.Hidden && state.entered.isEmpty()) return
     // A message of an earlier time off the route is not for this one.
     DisposableEffect(actions) { onDispose { actions.dismiss() } }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = actions.ask, enabled = stage == WayBackStage.Offered, modifier = Modifier.heightIn(min = 56.dp)) {
-            Text(stringResource(R.string.way_back), style = MaterialTheme.typography.titleMedium)
+        if (stage != WayBackStage.Hidden) {
+            Button(onClick = actions.ask, enabled = stage == WayBackStage.Offered, modifier = Modifier.heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.way_back), style = MaterialTheme.typography.titleMedium)
+            }
         }
         state.problem?.let { WayBackNote(it, actions.dismiss) }
+        if (state.entered.isNotEmpty()) EnteredNote(state.entered, actions.dismiss)
     }
 }
 
@@ -148,9 +151,28 @@ private fun WayBackNote(
         delay(PROBLEM_MS)
         dismiss()
     }
-    val text = if (problem == WayBackProblem.NoConnection) R.string.way_back_offline else R.string.way_back_none
+    val text =
+        when (problem) {
+            WayBackProblem.NoConnection -> R.string.way_back_offline
+            WayBackProblem.NoWay -> R.string.way_back_none
+            WayBackProblem.ServiceError -> R.string.way_back_service_error
+        }
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
         val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         Text(stringResource(text), modifier = spoken.padding(horizontal = 16.dp, vertical = 10.dp))
+    }
+}
+
+@Composable
+private fun EnteredNote(
+    entered: List<Entered>,
+    dismiss: () -> Unit,
+) {
+    LaunchedEffect(entered) {
+        delay(PROBLEM_MS)
+        dismiss()
+    }
+    Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { StillEntered(entered) }
     }
 }

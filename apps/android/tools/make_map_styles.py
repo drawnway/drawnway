@@ -3,9 +3,10 @@
 
 Run it after a change and commit both files: python3 -I apps/android/tools/make_map_styles.py
 
-What the map is for decides how it looks. The route is a strong green and the only strong color:
-parks are pale so that they do not read as route, and only main roads have a tint. A ramp is
-thinner than the road it leaves, so that a fork reads as a fork.
+What the map is for decides how it looks. The route is violet, and nothing on the map is. Streets
+stand out from the ground, and main roads are gold. By day the small streets fade as the map zooms
+out, so that their grid does not compete with the route. A ramp is thinner than the road it leaves,
+so that a fork reads as a fork. DrivingMapStyleTest holds the contrasts.
 
 One font only. An offline map takes every character range of every font a style names, so a second
 font would add hundreds of requests to each download.
@@ -17,27 +18,30 @@ from pathlib import Path
 STYLES = Path(__file__).resolve().parents[1] / "app/src/main/assets/styles"
 
 DAY = {
-    "land": "#eef1f4", "homes": "#e9edf1", "works": "#e4e6ee", "care": "#f6e4e6", "learning": "#f1ebda",
-    "wood": "#cde2ca", "grass": "#d9ead3", "sand": "#f2e8cb", "farm": "#ebeedd", "ice": "#f8fbfd",
-    "water": "#a5cfec", "water_name": "#2c6690",
-    "building": "#dfe4ea", "building_edge": "#cdd4dd", "runway": "#d9dee6",
-    "service": "#ffffff", "local": "#ffffff", "connecting": "#ffffff", "primary": "#fff0c2", "highway": "#ffd07a",
-    "service_edge": "#d5dbe3", "local_edge": "#c6cfd9", "connecting_edge": "#aebac7",
-    "primary_edge": "#d6b765", "highway_edge": "#cf8f31",
+    "land": "#f6f7f5", "homes": "#f1f2f0", "works": "#eceef1", "care": "#fbe6e6", "learning": "#f6eed8",
+    "wood": "#b9e2b6", "grass": "#c6e9c3", "sports": "#b4e3bf", "sand": "#f5ebcb", "farm": "#eef1de", "ice": "#f8fbfd",
+    "water": "#8fcdf3", "water_name": "#2c6690",
+    "building": "#e6e8ea", "building_edge": "#d3d7db", "runway": "#d9dee6",
+    "service": "#d3d9df", "local": "#bfc8d2", "connecting": "#a9b5c2", "primary": "#f7cf6b", "highway": "#f2a93b",
+    "service_edge": "#c0c8d0", "local_edge": "#a8b3bf", "connecting_edge": "#8d9bab",
+    "primary_edge": "#d9a636", "highway_edge": "#c97f17",
+    # The small roads seen from afar. A theme without these keeps one color at every zoom.
+    "service_far": "#e6eaee", "local_far": "#dde2e7", "connecting_far": "#c9d1d9",
+    "service_edge_far": "#d9dfe5", "local_edge_far": "#cfd6dd", "connecting_edge_far": "#b5bfca",
     "tunnel": "#e3e8ee", "path": "#b9a98c", "rail": "#a9b2be", "border": "#8f86a8",
-    "text": "#26364a", "street_text": "#37475a", "halo": "#ffffff", "arrow": "#6f7d8d", "place": "#1a2838",
+    "street_text": "#22303f", "halo": "#ffffff", "arrow": "#6f7d8d", "place": "#22303f",
     "landmark": "#5a5f86",
 }
 NIGHT = {
-    "land": "#111d2d", "homes": "#132133", "works": "#172436", "care": "#2b2233", "learning": "#262a34",
-    "wood": "#14312f", "grass": "#17332f", "sand": "#2c2f33", "farm": "#152830", "ice": "#22344a",
-    "water": "#0c3a5a", "water_name": "#7fb6dc",
-    "building": "#1d2c40", "building_edge": "#2a3b52", "runway": "#24344a",
-    "service": "#33445a", "local": "#3b4e66", "connecting": "#4f6580", "primary": "#75704f", "highway": "#a07f43",
-    "service_edge": "#0b1420", "local_edge": "#0b1420", "connecting_edge": "#0b1420",
-    "primary_edge": "#0b1420", "highway_edge": "#0b1420",
+    "land": "#0e1826", "homes": "#111d2d", "works": "#152133", "care": "#2a2030", "learning": "#232731",
+    "wood": "#123a30", "grass": "#153f34", "sports": "#17453a", "sand": "#2a2c2e", "farm": "#13242a", "ice": "#22344a",
+    "water": "#0b4a78", "water_name": "#7fb6dc",
+    "building": "#1a283b", "building_edge": "#26374d", "runway": "#24344a",
+    "service": "#2c3c52", "local": "#3a4d67", "connecting": "#536b89", "primary": "#6f5e38", "highway": "#7f5f28",
+    "service_edge": "#08101a", "local_edge": "#08101a", "connecting_edge": "#08101a",
+    "primary_edge": "#08101a", "highway_edge": "#08101a",
     "tunnel": "#26364a", "path": "#5c5a52", "rail": "#4a5a6e", "border": "#7d7599",
-    "text": "#e4ebf2", "street_text": "#cdd8e3", "halo": "#0e1826", "arrow": "#a3b3c4", "place": "#f2f6fa",
+    "street_text": "#dbe5f0", "halo": "#0b1420", "arrow": "#a3b3c4", "place": "#dbe5f0",
     "landmark": "#b3b5dc",
 }
 
@@ -51,6 +55,7 @@ ROADS = [
 ]
 EDGE = [(10, 0.4), (14, 0.8), (16, 1.2), (18, 1.8)]
 RAMP_SHARE = 0.58
+FADE = (13, 16)
 LINES = ["==", "$type", "LineString"]
 OPEN_AIR = ["!=", "brunnel", "tunnel"]
 NAMED_ROADS = [name for _, names, _, _, _ in ROADS for name in names if name != "track"]
@@ -103,6 +108,13 @@ def layer(name, kind, source=None, minzoom=None, where=None, layout=None, paint=
     return made
 
 
+def road_color(c, pick, edge=""):
+    """A road color, from its far shade to its own over the zooms of FADE where the theme has far shades."""
+    near = pick(lambda road: c[road[3] + edge])
+    far = pick(lambda road: c.get(road[3] + edge + "_far", c[road[3] + edge]))
+    return near if near == far else zoomed([(FADE[0], far), (FADE[1], near)])
+
+
 def ground(c):
     def area(name, source, classes, color, minzoom, maxzoom=None):
         return layer(name, "fill", source, minzoom, ["in", "class", *classes], None, {"fill-color": c[color]}, maxzoom)
@@ -115,7 +127,7 @@ def ground(c):
         area("ice", "landcover", ["ice"], "ice", 0),
         area("woods", "landcover", ["wood", "wetland"], "wood", 0),
         area("vegetation", "landcover", ["grass"], "grass", 0),
-        area("sports", "landuse", ["pitch", "playground", "stadium", "cemetery"], "grass", 13),
+        area("sports", "landuse", ["pitch", "playground", "stadium", "cemetery"], "sports", 13),
         area("works", "landuse", ["industrial", "commercial", "retail", "railway", "garages"], "works", 11),
         area("care", "landuse", ["hospital"], "care", 12),
         area("learning", "landuse", ["school", "university", "college", "kindergarten", "library"], "learning", 13),
@@ -144,8 +156,8 @@ def roads(c):
     every = [name for road in ROADS for name in road[1]]
     # A road above another in rank is drawn over it where they meet.
     rank = by_class(lambda road: ROADS.index(road))
-    color = by_class(lambda road: c[road[3]])
-    edge_color = by_class(lambda road: c[road[3] + "_edge"])
+    color = road_color(c, by_class)
+    edge_color = road_color(c, by_class, "_edge")
     tunnels = ["all", LINES, ["==", "brunnel", "tunnel"], ["in", "class", *every]]
     bridges = ["all", LINES, ["==", "brunnel", "bridge"], ["in", "class", *every]]
     made = [
@@ -165,11 +177,13 @@ def roads(c):
             {"line-color": c["path"], "line-width": zoomed([(15, 0.7), (18, 1.8)]), "line-dasharray": [1, 2]},
         ),
     ]
-    for name, classes, minzoom, tone, stops in ROADS:
+    for road in ROADS:
+        name, classes, minzoom, _, stops = road
+        shade = road_color(c, lambda pick, road=road: pick(road), "_edge")
         made.append(
             layer(
                 f"{name}-edge", "line", "transportation", max(minzoom, 11), ["all", LINES, OPEN_AIR, ["in", "class", *classes]], flat_ends,
-                {"line-color": c[tone + "_edge"], "line-gap-width": road_width(stops), "line-width": zoomed(EDGE)},
+                {"line-color": shade, "line-gap-width": road_width(stops), "line-width": zoomed(EDGE)},
             )
         )
     made.append(
@@ -178,11 +192,13 @@ def roads(c):
             {"line-color": c["rail"], "line-width": zoomed([(12, 0.7), (16, 1.6), (18, 3)])},
         )
     )
-    for name, classes, minzoom, tone, stops in ROADS:
+    for road in ROADS:
+        name, classes, minzoom, _, stops = road
+        shade = road_color(c, lambda pick, road=road: pick(road))
         made.append(
             layer(
                 name, "line", "transportation", minzoom, ["all", LINES, OPEN_AIR, ["in", "class", *classes]], round_ends,
-                {"line-color": c[tone], "line-width": road_width(stops)},
+                {"line-color": shade, "line-width": road_width(stops)},
             )
         )
     return made + [
@@ -258,7 +274,7 @@ def names(c):
                 "symbol-spacing": 280, "text-letter-spacing": 0.02,
                 "symbol-sort-key": by_rank(0, 1),
             },
-            written("street_text", 2),
+            written("street_text", 1.8),
         ),
         layer(
             "road-numbers", "symbol", "transportation_name", 8,

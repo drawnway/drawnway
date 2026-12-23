@@ -24,10 +24,15 @@ LITERAL = re.compile(r'(?:\bText\(\s*(?:text\s*=\s*)?|contentDescription\s*=\s*)
 FILLED = re.compile(r"\$\{[^}]*\}|\$\w+|\\u[0-9a-fA-F]{4}|\\.")
 
 
+def string_nodes(folder: str) -> list[ET.Element]:
+    """The strings of a language, from every file that holds some."""
+    files = sorted((APP / "res" / folder).glob("strings*.xml"))
+    return [node for file in files for node in ET.parse(file).getroot()]
+
+
 def strings(folder: str) -> dict[str, str]:
-    root = ET.parse(APP / "res" / folder / "strings.xml").getroot()
     found = {}
-    for node in root:
+    for node in string_nodes(folder):
         if node.get("translatable") == "false":
             continue
         text = "".join(node.itertext())
@@ -59,10 +64,9 @@ def check_languages() -> list[str]:
 
 def plurals(folder: str) -> dict[str, dict[str, str]]:
     """Each plural with its text per quantity."""
-    root = ET.parse(APP / "res" / folder / "strings.xml").getroot()
     return {
         node.get("name"): {item.get("quantity"): "".join(item.itertext()) for item in node}
-        for node in root
+        for node in string_nodes(folder)
         if node.tag == "plurals"
     }
 

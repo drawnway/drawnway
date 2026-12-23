@@ -42,8 +42,22 @@ private const val STRETCHES_ASKED = 50
 
 /** About 15 km: a street of the same name further away is another one. */
 private const val AROUND_DEG = 0.135
+
+/**
+ * How much being near counts beside the name. Left to the service, the big avenues around come
+ * before a street of the very name asked for, which is then not found at all.
+ */
+private const val NEARNESS = "0.1"
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_TOO_MANY = 429
+
+/** An error of the router says which in its first bytes. */
+private const val MAX_ERROR_BYTES = 2L * 1024
+private val ERROR_CODE = Regex(""""error_code"\s*:\s*(\d+)""")
+
+/** What the router calls no path between the places, and places it finds no road at. */
+private const val NO_PATH = "442"
+private val NO_ROAD_THERE = setOf("170", "171")
 
 /** The languages the place search answers in. Any other gets the names as they are written locally. */
 private val SEARCH_LANGUAGES = setOf("en", "de", "fr")
@@ -56,7 +70,13 @@ enum class RoadProblem {
     /** The service refused the app, or was asked too often. It is left alone for a while. */
     Refused,
 
-    /** It answered, with nothing that can be used: no route between the two places. */
+    /** The router found no way between the places, which with places left out means no way around them. */
+    NoWay,
+
+    /** The router knows no road at one of the places. */
+    NoRoad,
+
+    /** It answered with another error, or with nothing that can be used. */
     Nothing,
 }
 
@@ -148,6 +168,7 @@ internal class RoadService(
             if (point != null) {
                 addQueryParameter("lat", String.format(Locale.ROOT, "%.2f", point.lat))
                 addQueryParameter("lon", String.format(Locale.ROOT, "%.2f", point.lng))
+                addQueryParameter("location_bias_scale", NEARNESS)
             }
         }
 
@@ -247,7 +268,7 @@ internal class RoadService(
             }
 
             !response.isSuccessful -> {
-                RoadAnswer(problem = RoadProblem.Nothing)
+                RoadAnswer(problem = problemOf(response.peekBody(MAX_ERROR_BYTES).string()))
             }
 
             else -> {
@@ -258,6 +279,13 @@ internal class RoadService(
             }
         }
 }
+
+private fun problemOf(error: String): RoadProblem =
+    when (ERROR_CODE.find(error)?.groupValues?.get(1)) {
+        NO_PATH -> RoadProblem.NoWay
+        in NO_ROAD_THERE -> RoadProblem.NoRoad
+        else -> RoadProblem.Nothing
+    }
 
 /**
  * The requests to one service. Each service has its own limit, so a slow answer from one

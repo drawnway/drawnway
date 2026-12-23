@@ -216,6 +216,11 @@ fn next_step(
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not a list
 /// of places, and the size errors of any file.
 pub fn found_places(bytes: &[u8]) -> Result<Vec<FoundPlace>, RouteError> {
+    places_of(bytes, MAX_PLACES)
+}
+
+/// As [`found_places`], with no more than `limit` places read.
+pub(crate) fn places_of(bytes: &[u8], limit: usize) -> Result<Vec<FoundPlace>, RouteError> {
     check_size(bytes)?;
     let answer: Value =
         serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -226,7 +231,7 @@ pub fn found_places(bytes: &[u8]) -> Result<Vec<FoundPlace>, RouteError> {
     Ok(features
         .iter()
         .filter_map(found_place)
-        .take(MAX_PLACES)
+        .take(limit)
         .collect())
 }
 

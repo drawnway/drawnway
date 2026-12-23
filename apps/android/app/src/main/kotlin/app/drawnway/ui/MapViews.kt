@@ -1,15 +1,47 @@
 package app.drawnway.ui
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CoroutineScope
 import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
+
+/**
+ * Runs [work] while the app can be seen, the small window included, and stops it when it cannot.
+ * Started again, it begins with the newest position. Guidance runs in the service and not here.
+ */
+internal suspend fun LifecycleOwner.whileShown(work: suspend CoroutineScope.() -> Unit) = repeatOnLifecycle(Lifecycle.State.STARTED, work)
+
+/** The library drops the tiles it can do without when the device runs out of memory, once it is told. */
+@Composable
+private fun MapMemory(mapView: MapView) {
+    DisposableEffect(mapView) {
+        val app = mapView.context.applicationContext
+        val callbacks =
+            object : ComponentCallbacks2 {
+                override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+                @Deprecated("The system calls onTrimMemory in its place from Android 14 on")
+                override fun onLowMemory() = mapView.onLowMemory()
+
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) mapView.onLowMemory()
+                }
+            }
+        app.registerComponentCallbacks(callbacks)
+        onDispose { app.unregisterComponentCallbacks(callbacks) }
+    }
+}
 
 @Composable
 private fun MapLifecycle(mapView: MapView) {
@@ -46,6 +78,8 @@ internal fun rememberMapView(context: Context): MapView {
             // The library's own button for the map sources is too small to hit. The credit does its job.
             MapView(context, MapLibreMapOptions.createFromAttributes(context).attributionEnabled(false)).apply { onCreate(null) }
         }
+    // Given up in the reverse order: a map that was destroyed must not be told of memory.
     MapLifecycle(mapView)
+    MapMemory(mapView)
     return mapView
 }

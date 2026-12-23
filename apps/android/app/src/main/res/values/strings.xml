@@ -266,12 +266,6 @@
     <string name="offline_outdated">Made for an older map. Download it again.</string>
     <string name="error_map_wait">One map download at a time. Wait a moment and try again.</string>
     <string name="theme_daylight">By daylight</string>
-    <string name="terms_title">Before you drive</string>
-    <string name="terms_attention">Keep your eyes on the road. Set the route while parked, or let a passenger do it.</string>
-    <string name="terms_signs">Road signs, traffic rules and what you see come first. Maps and routes can be wrong or out of date.</string>
-    <string name="terms_warranty">Drawnway is free and open source, offered as it is, with no warranty. You drive at your own risk.</string>
-    <string name="terms_privacy">No account and no ads. Your routes, trips and position stay on this device, unless you ask for a place search or a route by road. The map is fetched from a public map server.</string>
-    <string name="terms_accept">I agree</string>
     <string name="tour_route_title">Bring your route</string>
     <string name="tour_route_text">Open a GPX or KML file, or share one to this app. The line is followed exactly.</string>
     <string name="tour_place_title">Or search a place</string>
@@ -279,7 +273,7 @@
     <string name="tour_follow_title">Follow the line</string>
     <string name="tour_follow_text">The banner and the voice give each turn. Off the route, you are warned and pointed back to your line, which is never replaced.</string>
     <string name="tour_alerts_title">Alerts on the way</string>
-    <string name="tour_alerts_text">Known speed cameras and traffic lights show on the map. Set a warning speed in the menu to be told when you pass it.</string>
+    <string name="tour_alerts_text">Where the law lets the app show them, known speed cameras show on the map, as do traffic lights. Set a warning speed in the menu to be told when you pass it.</string>
     <string name="tour_offline_title">Use it offline</string>
     <string name="tour_offline_text">Touch %1$s before you leave. The map along that route then works with no network.</string>
     <string name="tour_yours_title">Make it yours</string>
@@ -290,12 +284,6 @@
     <string name="tour_skip">Skip</string>
     <string name="learn">Learn to use %1$s</string>
     <string name="privacy">Privacy</string>
-    <string name="privacy_none">No account, no ads, no analytics.</string>
-    <string name="privacy_position">Your position is used on this device to guide you. It leaves the device only when you ask for a route by road: then your position and the destination go to the route service.</string>
-    <string name="privacy_map">The map comes from the OpenFreeMap server. Like any website, it sees your network address and the area you look at. When you download the map along a route, it sees the areas along that route. A downloaded map needs no request.</string>
-    <string name="privacy_search">A place search sends what you typed, and roughly the region the map shows, to the Photon search service. A route by road sends its start and end to the routing service of FOSSGIS. Both run on OpenStreetMap data and see your network address. Coordinates, saved places and routes from files need no request.</string>
-    <string name="privacy_voice">Prompts are spoken by the speech engine of this device.</string>
-    <string name="privacy_files">Routes, trips and settings are kept on this device. A backup goes only to the file you choose.</string>
     <string name="place">Place</string>
     <string name="place_find">Find a place</string>
     <string name="place_hint">Address, place or coordinates</string>
@@ -393,8 +381,6 @@
     <string name="zone_title">Average speed zone</string>
     <string name="zone_average">Average %1$s</string>
     <string name="zone_over">over the limit</string>
-    <string name="privacy_roadside">With cameras and traffic lights on, opening a route sends its line once to the Private.coffee Overpass service, which runs on OpenStreetMap data. The answer is kept on this device with the route. Speed bumps and level crossings come only from the map files published for the app, in the countries they cover. Speed cameras are not announced where the law forbids it.</string>
-    <string name="privacy_limits">With the speed limit of the road or the rough surface warning on, opening a route sends its line once to the routing service to read the limits, the surface and the junctions of the roads. They are kept on this device with the route.</string>
     <string name="tracker_title">Locate my vehicle</string>
     <string name="tracker_address_hint" translatable="false">https://</string>
     <string name="tracker_address">Traccar server address</string>
@@ -427,7 +413,6 @@
     <string name="tracker_no_devices">The account has no devices</string>
     <string name="tracker_no_position">No position yet</string>
     <string name="tracker_storage">The token could not be kept safely. Forget it and set it up again</string>
-    <string name="privacy_tracker">Locate my vehicle does nothing until you set it up. Then it talks to the Traccar server you typed, and to nobody else about it: your access token goes there to ask for your devices and the last position of your vehicle. The token is kept encrypted on this device and is not in backups. The map around the vehicle is fetched like any other area.</string>
     <string name="plate_label">Licence plate</string>
     <string name="plate_warnings">Warn of plate restrictions</string>
     <string name="plate_forget">Forget plate</string>
@@ -441,11 +426,10 @@
     <string name="large_vehicle_weight">Weight (%1$s)</string>
     <string name="large_vehicle_range">From %1$s to %2$s %3$s</string>
     <string name="large_vehicle_missing">Not in use until all four are filled in.</string>
-    <string name="large_vehicle_note">Calculated routes avoid the limits known to OpenStreetMap, which may be incomplete: follow the road signs. These four values are sent to the route service.</string>
+    <string name="large_vehicle_note">Calculated routes avoid the limits known to OpenStreetMap, which may be incomplete: follow the road signs. These four values are sent to the route service. It does not guarantee clearance.</string>
     <string name="plate_blocked">Your plate cannot drive in %1$s until %2$s</string>
     <string name="plate_blocked_about">Your plate cannot drive in about the area of %1$s until %2$s</string>
     <string name="plate_rules_old">Restriction rules may be out of date</string>
-    <string name="privacy_plate">Your licence plate is used only on this device, to read its last digit. It is in a backup you make. With a plate typed and its warning on, the app downloads the restriction rules from GitHub Pages, which sees your network address and is not told the plate.</string>
     <string name="notice_turn" translatable="false">%1$s · %2$s</string>
     <string name="notice_arrival">Arrival %1$s · %2$s</string>
     <string name="notice_camera">Speed camera in %1$s</string>
@@ -494,7 +478,6 @@
     <string name="voice_record_nothing">Nothing was heard. Try again.</string>
     <string name="voice_record_refused">The microphone is not allowed.</string>
     <string name="voice_record_settings">Open app settings</string>
-    <string name="privacy_recording">The microphone is used only while you record your own voice or search by voice. Speech is recognized on this device, and only the text goes to the place search. Your recordings stay on this device, unless you export them.</string>
     <string name="nearby_along">Search the route</string>
     <string name="nearby_fuel">Fuel</string>
     <string name="nearby_charging">Charging</string>
@@ -520,7 +503,6 @@
     <string name="nearby_retry">Try again</string>
     <string name="nearby_open">Close route and open</string>
     <string name="offer_parking">Offer parking near the destination</string>
-    <string name="privacy_nearby">These lists send the route line or the destination once to the map data service, only when you ask.</string>
     <string name="road_go">Go</string>
     <string name="road_toll">Toll</string>
     <string name="road_highway">Highway</string>
@@ -532,7 +514,6 @@
     <string name="stop_move_up">Move %1$s up</string>
     <string name="stop_move_down">Move %1$s down</string>
     <string name="stop_remove">Remove %1$s</string>
-    <string name="avoid_road_title">Avoid this road?</string>
     <string name="avoid_road_confirm">Avoid this road</string>
     <string name="avoid_road_row">Avoided road %1$d</string>
     <string name="avoid_road_remove">Remove avoided road %1$d</string>
@@ -540,31 +521,24 @@
     <string name="route_checking">Checking the route…</string>
     <string name="route_fixing">Finding a way…</string>
     <string name="route_check_none">No problems found</string>
-    <string name="route_check_kept">Kept as drawn</string>
     <string name="route_check_partial">Checked %1$s of %2$s</string>
     <string name="route_check_one_ways">One-way streets not checked</string>
     <string name="route_check_no_road">No road here</string>
     <string name="route_check_wrong_way">Wrong way on a one-way street</string>
     <string name="route_check_not_cars">Not a road for cars</string>
+    <string name="show_on_map">Show on the map</string>
     <string name="route_check_at">at %1$s</string>
-    <string name="route_check_keep">Keep as drawn</string>
-    <string name="route_check_fix">Fix this stretch</string>
-    <string name="route_check_fix_all">Fix all</string>
-    <string name="route_check_fixed_name">%1$s (fixed)</string>
     <string name="route_check_offline">The check needs a connection</string>
     <string name="route_check_unreachable">The routing service did not answer</string>
     <string name="route_check_refused">The routing service is busy. Try again in a minute</string>
     <string name="route_check_failed">This route could not be checked</string>
-    <string name="route_fix_failed">No way found around this stretch</string>
-    <string name="privacy_route_check">Checking a route sends its line once to the routing service, only when you ask. Fixing a stretch sends its two ends.</string>
+    <string name="route_fix_failed">This route could not be corrected</string>
     <plurals name="route_check_problems">
         <item quantity="one">%d problem on this route</item>
         <item quantity="other">%d problems on this route</item>
     </plurals>
-    <string name="privacy_avoided">Roads you always avoid are kept on this device and are not in backups. One near a route you ask for goes to the route service with that request.</string>
     <string name="avoid_always">Always avoid</string>
     <string name="avoid_always_row">Always avoid road %1$d</string>
-    <string name="avoid_always_title">Always avoided roads</string>
     <string name="avoid_always_remove">Stop avoiding %1$s</string>
     <string name="voice_search">Search by voice</string>
     <string name="voice_search_stop">Stop listening</string>
@@ -588,14 +562,12 @@
     <string name="draw_discard_confirm">Discard</string>
     <string name="draw_zoom_in">Zoom in</string>
     <string name="draw_zoom_out">Zoom out</string>
-    <string name="privacy_drawing">Drawing a route with \'Follow the roads\' on sends the two ends of each new leg to the routing service of FOSSGIS, only when you change the line.</string>
     <plurals name="draw_points">
         <item quantity="one">%d point</item>
         <item quantity="other">%d points</item>
     </plurals>
     <string name="road_alert_channel">Road alerts</string>
     <string name="road_alert_popups">Show road alerts over other apps during a trip</string>
-    <string name="privacy_note">Reporting a map problem sends what you write and the place you pointed at to OpenStreetMap, only when you tap Send. The note is public, anonymous and permanent. No position of yours and no device data go with it.</string>
     <string name="report_problem">Report a map problem</string>
     <string name="report_kind_road_missing">Road missing</string>
     <string name="report_kind_direction">Wrong direction</string>

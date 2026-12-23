@@ -18,7 +18,7 @@ internal fun ColumnScope.DrivingCards(
     junction: JunctionState?,
 ) {
     DriveBanner(drive, trip.repeat, toPlace = state.route?.toPlace != null)
-    if (state.preferences.wayBack) WayBackOffer(drive, trip.wayBack)
+    WayBackOffer(drive, trip.wayBack)
     RoadAlertCard(drive, Modifier.align(Alignment.Start))
-    if (junction != null) JunctionInset(junction, state.preferences.clearColors, Modifier.align(Alignment.End))
+    if (junction != null) JunctionInset(junction, state.preferences.clearColors)
 }

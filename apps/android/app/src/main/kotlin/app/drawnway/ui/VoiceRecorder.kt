@@ -114,6 +114,8 @@ private fun RecordingSteps(
     Text(stringResource(R.string.voice_record_progress, state.index + 1, state.clips.size))
     LinearProgressIndicator(progress = { state.recorded.size.toFloat() / state.clips.size }, modifier = Modifier.fillMaxWidth())
     Text(clip.text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    // Said before the microphone is used, not after.
+    Text(stringResource(R.string.voice_own_notice))
     if (state.failed) Text(stringResource(R.string.voice_record_nothing), color = MaterialTheme.colorScheme.error)
     Button(
         onClick = { if (state.recording) studio.stop() else studio.record() },

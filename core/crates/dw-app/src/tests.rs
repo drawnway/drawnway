@@ -3029,3 +3029,34 @@ fn a_units_change_does_not_lose_a_reached_stop_that_waits() {
         "{said:?}"
     );
 }
+
+#[test]
+fn the_end_of_another_sentence_does_not_drop_the_answer_that_waits() {
+    let route = left_and_then_right();
+    let (mut drive, now) = asked_what_follows(&route, true);
+    let (playing, _) = drive.playing.unwrap();
+    // The position is not trusted for a moment, so no sentence can be made from it.
+    let poor = Fix {
+        position: route.line().point_at(Meters::new(810.0)),
+        accuracy: Meters::new(1_000.0),
+        speed: Some(Kph::from_meters_per_second(SPEED_MPS)),
+        bearing: None,
+        time_ms: now,
+    };
+    drive.send(Input::Location(poor), now);
+    let mut others = crate::effect::EffectIds::default();
+    let other = std::iter::repeat_with(|| others.next())
+        .find(|&id| id != playing)
+        .unwrap();
+    let result = EffectResult::Cancelled;
+    drive.send(Input::EffectResult { id: other, result }, now);
+    let before = drive.spoken.len();
+
+    drive.along(route.line(), 820.0, 900.0, now + 1_000);
+
+    let said = &drive.spoken[before..];
+    assert!(
+        said.iter().any(|text| text.contains("turn right")),
+        "{said:?}"
+    );
+}

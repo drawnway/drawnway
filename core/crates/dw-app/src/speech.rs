@@ -140,6 +140,15 @@ impl SpeechQueue {
             self.reached.push_back(utterance.clone());
         }
         match self.speaking {
+            // A place reached goes first, except before what is said at once.
+            None if utterance.topic != Topic::Reached
+                && !self.reached.is_empty()
+                && priority != Priority::High
+                && !is_warning(&utterance, priority) =>
+            {
+                self.start_next(now_ms, ids, effects);
+                return self.say(utterance, priority, now_ms, ids, effects);
+            }
             None => self.start(utterance, priority, now_ms, ids, effects),
             Some(current) if now_ms.saturating_sub(current.started_ms) > SPEAKING_LIMIT_MS => {
                 self.cancel(current.id, effects);
@@ -295,8 +304,10 @@ impl SpeechQueue {
     /// the sentence cut, when it was about one: it was ahead of what waits, so the caller says
     /// it again first, and then calls [`Self::go_on`].
     pub(crate) fn forget_units(&mut self, now_ms: u64, effects: &mut Vec<Effect>) -> Option<usize> {
+        // One too old to say is no reason to leave out the sentence that is cut.
         self.waiting.take_if(|waiting| {
-            waiting.utterance.names_units && !waiting.utterance.topic.is_maneuver()
+            let kept = waiting.utterance.topic.is_maneuver() || !waiting.utterance.names_units;
+            !kept || waiting.expires_ms < now_ms
         });
         let cut = self.speaking.take_if(|current| current.names_units)?;
         self.cancel(cut.id, effects);
@@ -309,6 +320,11 @@ impl SpeechQueue {
         if self.speaking.is_none() {
             self.start_next(now_ms, ids, effects);
         }
+    }
+
+    /// Whether `id` is the sentence being said.
+    pub(crate) fn is_saying(&self, id: EffectId) -> bool {
+        self.speaking.is_some_and(|current| current.id == id)
     }
 
     /// Whether the maneuver at `index` is being told, or waits to be.
@@ -949,5 +965,51 @@ mod tests {
                 "{said:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_turn_too_old_to_say_does_not_stand_for_the_one_cut_by_new_units() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        let turn = Topic::Maneuver(0);
+        for text in ["turn", "again"] {
+            say_about(&mut queue, &mut ids, text, turn, Priority::Normal, 0);
+        }
+        queue.speaking.as_mut().unwrap().names_units = true;
+
+        let cut = queue.forget_units(WAITING_EXPIRES_MS + 1, &mut Vec::new());
+
+        assert_eq!(cut, Some(0));
+        assert!(!queue.tells_of(0));
+    }
+
+    #[test]
+    fn a_turn_said_again_in_new_units_goes_behind_a_reached_place() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        let turn = Topic::Maneuver(0);
+        say_about(&mut queue, &mut ids, "turn", turn, Priority::Normal, 0);
+        say_about(
+            &mut queue,
+            &mut ids,
+            "stop",
+            Topic::Reached,
+            Priority::Normal,
+            0,
+        );
+        queue.speaking.as_mut().unwrap().names_units = true;
+        queue.forget_units(1_000, &mut Vec::new());
+
+        let first = say_about(&mut queue, &mut ids, "again", turn, Priority::Normal, 1_000);
+        let then = finish(&mut queue, &mut ids, 3_000);
+
+        assert!(
+            matches!(first.as_slice(), [Effect::Speak { text, .. }] if text == "stop"),
+            "{first:?}"
+        );
+        assert!(
+            matches!(then.as_slice(), [Effect::Speak { text, .. }] if text == "again"),
+            "{then:?}"
+        );
     }
 }

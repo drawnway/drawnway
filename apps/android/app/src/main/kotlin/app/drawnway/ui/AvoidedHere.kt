@@ -34,13 +34,25 @@ internal fun StillEntered(entered: List<Entered>) {
 /** The name of a refused place, or what kind of place it is when it has none. */
 @Composable
 internal fun enteredName(entered: Entered): String =
-    entered.name ?: stringResource(
+    placeName(entered.name, entered.refused) ?: stringResource(
         when (entered.kind) {
             ProblemKind.REFUSED_STREET -> R.string.avoided_unnamed_street
             ProblemKind.REFUSED_AREA -> R.string.avoided_unnamed_area
             else -> R.string.avoided_unnamed_spot
         },
     )
+
+/** The [name] a place has, else what the list calls its entry [refused]. Null when neither is known. */
+@Composable
+internal fun placeName(
+    name: String?,
+    refused: UInt?,
+): String? {
+    if (name != null || refused == null) return name
+    val entries = LocalRefused.current.entries
+    val entry = entries.find { it.id == refused } ?: return null
+    return shownName(entry, entries.filter { it.place.kind() == entry.place.kind() })
+}
 
 /** What is always avoided and matters to this route, each with a way to let it through for this trip. */
 @Composable

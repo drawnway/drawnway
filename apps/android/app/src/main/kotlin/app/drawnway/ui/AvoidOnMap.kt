@@ -37,7 +37,6 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
@@ -48,7 +47,6 @@ private const val AVOIDED = "dw-avoided"
 private const val AVOIDED_AREAS = "dw-avoided-areas"
 
 /** Where the vector tiles of the driving styles keep the names of the roads. */
-private const val BASEMAP = "basemap"
 private const val NAMES_LAYER = "transportation_name"
 private const val NAME = "name"
 
@@ -180,7 +178,7 @@ private fun roadNameAt(
     spot: Point,
 ): String? {
     if (!style.isFullyLoaded) return null
-    val features = style.getSourceAs<VectorSource>(BASEMAP)?.querySourceFeatures(arrayOf(NAMES_LAYER), Expression.has(NAME)).orEmpty()
+    val features = style.featuresOf(NAMES_LAYER, Expression.has(NAME))
     return nearestRoadName(features.flatMap(::namedLines), spot)
 }
 

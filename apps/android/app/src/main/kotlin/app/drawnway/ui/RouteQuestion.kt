@@ -110,7 +110,7 @@ private fun sentence(problem: RouteProblem): String {
             ProblemKind.NOT_FOR_CARS -> R.string.ask_not_cars to R.string.ask_not_cars_unnamed
             ProblemKind.NO_ROAD -> R.string.ask_no_road to R.string.ask_no_road_unnamed
         }
-    return problem.road?.let { stringResource(named, it) } ?: stringResource(unnamed)
+    return placeName(problem.road, problem.refused)?.let { stringResource(named, it) } ?: stringResource(unnamed)
 }
 
 /** The corrected version beside the line as drawn, and what each stretch of it goes around. */

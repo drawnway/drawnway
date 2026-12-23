@@ -173,6 +173,6 @@ class RouteVersionsTest {
         val kept = OffRefused({ listOf(spot) }, keep = { body, _ -> "$body off" }, find = { _, _ -> listOf(problem) })
 
         assertEquals("body off", kept.off("body"))
-        assertEquals(listOf(Entered(ProblemKind.REFUSED_SPOT, "Louvre")), kept.at(listOf(PLACE, PLACE)))
+        assertEquals(listOf(Entered(ProblemKind.REFUSED_SPOT, "Louvre", problem.refused)), kept.at(listOf(PLACE, PLACE)))
     }
 }

@@ -46,7 +46,7 @@ internal fun RefusedAreaScreen(
 ) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     // Where the map starts. Later taps move the circle, not the map.
-    val focus = remember { draft.center }
+    val focus = remember { listOfNotNull(draft.center) }
     val problem = remember(draft) { editor.areaProblem(draft) }
     val polygon = draft.polygon()
     val tap = { at: Point -> editor.drawArea { it.tap(at) } }

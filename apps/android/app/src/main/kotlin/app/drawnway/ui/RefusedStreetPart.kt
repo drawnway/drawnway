@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -18,7 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
@@ -89,19 +92,28 @@ private fun NumberFields(
 ) {
     var from by rememberSaveable { mutableStateOf("") }
     var to by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val first = from.toUIntOrNull()
+    val last = to.toUIntOrNull()
+    val ready = first != null && last != null
+    val mark = {
+        if (first != null && last != null) {
+            // The keyboard covers the answer.
+            focus.clearFocus()
+            picker.numbers(first, last)
+        }
+    }
     Note(stringResource(R.string.refused_list_numbers_known, known.first.toString(), known.last.toString()))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
     ) {
-        NumberField(from, R.string.refused_list_from) { from = it }
-        NumberField(to, R.string.refused_list_to) { to = it }
+        NumberField(from, R.string.refused_list_from, ImeAction.Next, onDone = {}) { from = it }
+        NumberField(to, R.string.refused_list_to, ImeAction.Done, onDone = mark) { to = it }
     }
-    val first = from.toUIntOrNull()
-    val last = to.toUIntOrNull()
     OutlinedButton(
-        onClick = { if (first != null && last != null) picker.numbers(first, last) },
-        enabled = first != null && last != null,
+        onClick = mark,
+        enabled = ready,
         modifier = Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp),
     ) { Text(stringResource(R.string.refused_list_mark_numbers)) }
 }
@@ -110,6 +122,8 @@ private fun NumberFields(
 private fun NumberField(
     value: String,
     label: Int,
+    action: ImeAction,
+    onDone: () -> Unit,
     onChange: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -117,7 +131,8 @@ private fun NumberField(
         onValueChange = { typed -> onChange(typed.filter(Char::isDigit).take(MAX_NUMBER_DIGITS)) },
         label = { Text(stringResource(label)) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = action),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier.width(128.dp),
     )
 }

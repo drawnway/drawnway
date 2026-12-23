@@ -52,8 +52,8 @@ class RoadNameTest {
         val reads = NameReads()
         assertTrue(reads.isDue(at(0.0, 0.0), nowMs = 0, found = false))
         reads.read(at(0.0, 0.0), nowMs = 1_000)
-        assertFalse(reads.isDue(at(0.0, 200.0), nowMs = 60_000, found = true))
-        assertTrue(reads.isDue(at(0.0, 301.0), nowMs = 2_000, found = true))
+        assertFalse(reads.isDue(at(0.0, 990.0), nowMs = 60_000, found = true))
+        assertTrue(reads.isDue(at(0.0, 1_001.0), nowMs = 2_000, found = true))
         assertFalse(reads.isDue(at(0.0, 20.0), nowMs = 2_000, found = false))
         assertTrue(reads.isDue(at(0.0, 20.0), nowMs = 6_000, found = false))
     }

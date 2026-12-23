@@ -30,19 +30,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 
 /** Where the vector tiles keep the names of the roads. */
-private const val NAMES_SOURCE = "basemap"
 private const val NAMES_LAYER = "transportation_name"
 
-/** Roads around the vehicle are read this far out, and again after it covered half of that. */
-private const val READ_WITHIN_M = 600.0
-private const val READ_AGAIN_M = 300.0
+/** Roads around the vehicle are read this far out, and again before it gets there: a read holds up the screen. */
+private const val READ_WITHIN_M = 1_500.0
+private const val READ_AGAIN_M = 1_000.0
 
 /** With no name found the map is read again no sooner than this: a tile may have come since. */
 private const val READ_AGAIN_MS = 5_000L
@@ -152,7 +150,7 @@ internal fun rememberRoadName(
                 val nowMs = SystemClock.elapsedRealtime()
                 if (reads.isDue(state.position, nowMs, found = name.value != null)) {
                     // The map is read on the main thread, as it must be. The rest is done off it.
-                    val features = namedFeatures(loaded)
+                    val features = loaded.featuresOf(NAMES_LAYER, Expression.has("name"))
                     roads = withContext(computeDispatcher) { namedRoads(features, state.position) }
                     reads.read(state.position, nowMs)
                 }
@@ -163,9 +161,6 @@ internal fun rememberRoadName(
     }
     return name
 }
-
-private fun namedFeatures(style: Style): List<Feature> =
-    style.getSourceAs<VectorSource>(NAMES_SOURCE)?.querySourceFeatures(arrayOf(NAMES_LAYER), Expression.has("name")).orEmpty()
 
 private fun namedRoads(
     features: List<Feature>,

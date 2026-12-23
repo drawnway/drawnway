@@ -24,8 +24,8 @@ private const val MIN_GLIDE_MS = 300L
 private const val MAX_GLIDE_MS = 2_000L
 private const val FULL_FRAMES = 60
 
-/** The cap while the map follows the vehicle, on its own so that it can be lowered after measuring. */
-private const val FOLLOWING_FRAMES = 60
+/** The cap while the map follows the vehicle. A glide looks the same at half the frames, for much less battery. */
+private const val FOLLOWING_FRAMES = 30
 private const val SAVING_FRAMES = 20
 
 /** How the camera looks at the road while it follows the vehicle. */

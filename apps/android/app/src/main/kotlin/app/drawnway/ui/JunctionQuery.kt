@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.MultiLineString
@@ -21,7 +20,6 @@ import kotlin.math.abs
 import org.maplibre.geojson.Point as GeoPoint
 
 /** The names the driving styles and their tiles give to the vector map and its roads. */
-private const val BASEMAP = "basemap"
 private const val ROADS_LAYER = "transportation"
 
 /** Roads a car turns into. Service ways and paths would make every driveway a junction. */
@@ -120,7 +118,7 @@ internal fun JunctionQuery(
                 }
                 val window = routeWindow(line, along, turn.alongM) ?: return@collect
                 // The map is read on the main thread, as it must be. The rest is done off it.
-                val features = roadFeatures(loaded)
+                val features = loaded.featuresOf(ROADS_LAYER, IS_DRIVABLE)
                 val answer = withContext(computeDispatcher) { judge(window, mapRoads(features, window.line), turn) }
                 looks.looked(turn, found = answer != JunctionAnswer.Unknown)
                 target.view = (answer as? JunctionAnswer.Hard)?.picture
@@ -128,9 +126,6 @@ internal fun JunctionQuery(
         }
     }
 }
-
-private fun roadFeatures(style: Style): List<Feature> =
-    style.getSourceAs<VectorSource>(BASEMAP)?.querySourceFeatures(arrayOf(ROADS_LAYER), IS_DRIVABLE).orEmpty()
 
 private fun mapRoads(
     features: List<Feature>,

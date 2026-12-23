@@ -157,7 +157,7 @@ private fun Found(
         if (check.roadsChecked) Said(stringResource(R.string.route_check_none))
         return
     }
-    StillEntered(problems.filter { it.refused != null }.map { Entered(it.kind, it.road) }.distinct())
+    StillEntered(problems.filter { it.refused != null }.map { Entered(it.kind, it.road, it.refused) }.distinct())
     TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = TARGET)) {
         Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
         Text(pluralStringResource(R.plurals.route_check_problems, problems.size, problems.size))
@@ -187,12 +187,13 @@ internal fun ProblemRow(
             Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
         }
         // The heading of what was gone around tells the rest: what is there is no longer on the way.
-        val name = problem.road.takeIf { solved }
+        val place = placeName(problem.road, problem.refused)
+        val name = place.takeIf { solved }
         Column {
             Text(name ?: stringResource(problem.kind.text()), style = MaterialTheme.typography.bodyLarge)
             val at = stringResource(R.string.route_check_at, rememberDistanceText(problem.fromM))
             Text(
-                listOfNotNull(problem.road.takeIf { name == null }, at).joinToString(" · "),
+                listOfNotNull(place.takeIf { name == null }, at).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

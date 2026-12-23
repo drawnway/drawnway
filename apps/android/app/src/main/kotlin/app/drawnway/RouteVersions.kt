@@ -77,10 +77,10 @@ private fun RouteProblem.isAlike(other: RouteProblem): Boolean = kind == other.k
 /** The versions of the open route, when they are of it and of the list as it is. */
 internal fun UiState.versionsShown(): RouteVersions? = versions?.takeIf { it.isFor(route, refusedNow()) }
 
-/** The stretches to mark: of a corrected line, those it changed and those it could not. */
+/** The stretches to mark. Of a corrected line only what is still on it: a warning beside what it goes around misleads. */
 internal fun UiState.problemsOnMap(): List<RouteProblem> {
     val shown = versionsShown()
-    return if (shown != null && !shown.recalled && route?.corrected == true) shown.asked + shown.left else routeCheck.of(route).problems
+    return if (shown != null && !shown.recalled && route?.corrected == true) shown.left else routeCheck.of(route).problems
 }
 
 /** How asking for the corrections ended. */

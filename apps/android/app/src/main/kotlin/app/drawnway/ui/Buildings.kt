@@ -22,7 +22,6 @@ import org.maplibre.android.style.layers.PropertyFactory.visibility
 
 private const val RAISED_LAYER = "dw-buildings-3d"
 private const val FLAT_LAYER = "buildings"
-private const val BASEMAP = "basemap"
 private const val SOURCE_LAYER = "building"
 private const val MIN_ZOOM = 15f
 

@@ -35,13 +35,16 @@ import app.drawnway.BuildConfig
 import app.drawnway.R
 import app.drawnway.core.Point
 import app.drawnway.nav.herePoint
+import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
 private const val CLOSE_VIEW = 16.0
+private const val ROOM_AROUND_M = 80.0
 
 /** What is drawn on the map while a place is added. */
 internal data class RefusedDrawing(
@@ -55,8 +58,8 @@ internal data class RefusedDrawing(
 @Composable
 internal fun RefusedMap(
     drawing: RefusedDrawing,
-    /** Where to look. With none, where the driver is. */
-    focus: Point?,
+    /** What to show, all of it in view. With nothing, where the driver is. */
+    focus: List<Point>,
     onTap: (Point) -> Unit,
     onMap: (MapLibreMap) -> Unit,
     modifier: Modifier = Modifier,
@@ -73,9 +76,10 @@ internal fun RefusedMap(
     var placed by remember(map, focus) { mutableStateOf(false) }
     LaunchedEffect(map, style != null, focus) {
         val ready = map?.takeIf { style != null && !placed } ?: return@LaunchedEffect
-        val at = focus ?: herePoint(context) ?: return@LaunchedEffect
+        val shown = focus.ifEmpty { listOfNotNull(herePoint(context)) }
+        if (shown.isEmpty()) return@LaunchedEffect
         placed = true
-        ready.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(at.lat, at.lng), CLOSE_VIEW))
+        ready.moveCamera(viewOf(shown))
     }
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(style, drawing, colors) {
@@ -91,6 +95,13 @@ internal fun RefusedMap(
         ZoomButtons(map)
         if (style?.sources?.isNotEmpty() == true) MapCredit(map, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** One point from close by, or several with some room around them. */
+private fun viewOf(points: List<Point>): CameraUpdate {
+    points.singleOrNull()?.let { return CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lng), CLOSE_VIEW) }
+    val box = boxAround(points, ROOM_AROUND_M)
+    return CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(box.north, box.east, box.south, box.west), 0)
 }
 
 /** Loads the style of the time of day on a map seen from above, north up. Null until it is there. */

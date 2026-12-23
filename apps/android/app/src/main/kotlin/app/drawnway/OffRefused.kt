@@ -19,6 +19,8 @@ private const val PLACE_STEP_DEG = 0.00002
 data class Entered(
     val kind: ProblemKind,
     val name: String? = null,
+    /** Its entry in the list, to be named as the list names it when it has no name of its own. */
+    val refused: UInt? = null,
 )
 
 /**
@@ -54,7 +56,7 @@ internal class OffRefused(
             val names = entries.associate { it.id to it.name }
             find(gpx, entries)
                 .filter { it.refused != null }
-                .map { Entered(it.kind, names[it.refused] ?: it.road) }
+                .map { Entered(it.kind, names[it.refused] ?: it.road, it.refused) }
                 .distinct()
         } catch (e: CoreException) {
             Log.w(TAG, "A way could not be held against the list (${e.javaClass.simpleName})")

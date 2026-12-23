@@ -435,6 +435,24 @@ class RouteCheckerTest {
         }
 
     @Test
+    fun onACorrectedLineOnlyWhatIsStillOnItIsMarked() {
+        val gone = RouteProblem(ProblemKind.REFUSED_STREET, 1.0, 2.0, Point(48.8606, 2.3376), "Rivoli", emptyList(), 1u)
+        val stays = gone.copy(road = "Tuileries", refused = 2u)
+        val versions =
+            RouteVersions(
+                checkNotNull(fixedRoute.id),
+                fixedRoute.reversed,
+                refused = emptyList(),
+                status = VersionStatus.Ready,
+                asked = listOf(gone),
+                declined = listOf(stays),
+                left = listOf(stays),
+            )
+
+        assertEquals(listOf(stays), UiState(route = fixedRoute, versions = versions).problemsOnMap())
+    }
+
+    @Test
     fun aCorrectedRouteNothingIsKnownOfStillLeadsBackToTheLineAsDrawn() =
         checking {
             state.update { it.copy(route = fixedRoute) }

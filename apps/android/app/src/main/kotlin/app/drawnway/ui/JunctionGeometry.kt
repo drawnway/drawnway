@@ -50,10 +50,10 @@ private fun lastUpTo(
 }
 
 internal class GeoBox(
-    private val south: Double,
-    private val west: Double,
-    private val north: Double,
-    private val east: Double,
+    val south: Double,
+    val west: Double,
+    val north: Double,
+    val east: Double,
 ) {
     /** Whether the box of the segment from [a] to [b] touches this one. A long segment can cross it with both ends outside. */
     fun touches(

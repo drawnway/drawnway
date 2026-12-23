@@ -30,8 +30,8 @@ internal data class StreetPick(
     val part: RefusedPlace.Street? = null,
     val problem: StreetProblem? = null,
     val busy: Boolean = false,
-    /** Where the map is to look after a house number was typed. */
-    val look: Point? = null,
+    /** What the map is to show after house numbers were typed: both ends of the part. */
+    val look: List<Point> = emptyList(),
 ) {
     val canSave: Boolean get() = !busy && (!partial || part != null)
 }
@@ -96,7 +96,7 @@ internal class StreetPicker(
                     val missing = if (start == null) from else to
                     _pick.update { it?.copy(busy = false, marks = StretchMarks(), problem = StreetProblem.NoNumber(missing)) }
                 } else {
-                    _pick.update { it?.copy(busy = false, marks = StretchMarks(start, end), look = start) }
+                    _pick.update { it?.copy(busy = false, marks = StretchMarks(start, end), look = listOf(start, end)) }
                     measure()
                 }
             }

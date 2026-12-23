@@ -104,7 +104,7 @@ internal fun RefusedStreetScreen(
     RefusedEditScreen(
         title = pick.found.name,
         onBack = editor::back,
-        map = { room -> RefusedMap(drawing, pick.look ?: pick.found.point, picker::tap, { map = it }, room) },
+        map = { room -> RefusedMap(drawing, pick.look.ifEmpty { listOf(pick.found.point) }, picker::tap, { map = it }, room) },
     ) {
         Column(Modifier.selectableGroup()) {
             Choice(stringResource(R.string.refused_list_whole), !pick.partial) { picker.choose(false) }

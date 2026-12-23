@@ -1,6 +1,8 @@
 package app.drawnway
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -13,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoadLimitsTest {
@@ -21,6 +24,7 @@ class RoadLimitsTest {
 
     private val scope = TestScope(StandardTestDispatcher())
     private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
+    private var io: CoroutineDispatcher = StandardTestDispatcher(scope.testScheduler)
     private var online = true
     private var asked = 0
 
@@ -39,7 +43,7 @@ class RoadLimitsTest {
         RoadLimitsKeeper(
             state,
             scope,
-            StandardTestDispatcher(scope.testScheduler),
+            io,
             online = { online },
             ask = {
                 asked++
@@ -167,4 +171,36 @@ class RoadLimitsTest {
             assertFalse(kept("gone").exists())
             assertTrue(kept("a").exists())
         }
+
+    @Test
+    fun theFilesAreTouchedByOneLoadAtATime() =
+        scope.runTest {
+            val held = HeldDispatcher()
+            io = held
+
+            // The second load replaces the first one while that is still at its file.
+            refresh()
+            refresh()
+
+            val together = held.waiting.size
+            // Let go before the check, or the test would wait for them.
+            while (held.waiting.isNotEmpty()) {
+                held.waiting.removeFirst().run()
+                scope.advanceUntilIdle()
+            }
+
+            assertEquals(1, together)
+        }
+}
+
+/** Runs nothing: what it is given waits. */
+private class HeldDispatcher : CoroutineDispatcher() {
+    val waiting = ArrayDeque<Runnable>()
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        waiting.addLast(block)
+    }
 }

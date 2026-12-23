@@ -393,7 +393,7 @@
     <string name="zone_average">Média %1$s</string>
     <string name="zone_over">acima do limite</string>
     <string name="privacy_roadside">Com radares e semáforos ligados, abrir uma rota envia a linha dela uma vez ao serviço Overpass da Private.coffee, que usa dados do OpenStreetMap. A resposta fica neste aparelho junto com a rota. Lombadas e passagens de nível vêm só dos arquivos de mapa publicados para o app, nos países que eles cobrem. Radares não são avisados onde a lei proíbe.</string>
-    <string name="privacy_limits">Com o limite de velocidade da via, o aviso de piso irregular ou o desenho de cruzamentos difíceis ligado, abrir uma rota envia a linha dela uma vez ao serviço de rotas para ler os limites, o piso e os cruzamentos das vias. Eles ficam neste aparelho junto com a rota.</string>
+    <string name="privacy_limits">Com o limite de velocidade da via ou o aviso de piso irregular ligado, abrir uma rota envia a linha dela uma vez ao serviço de rotas para ler os limites, o piso e os cruzamentos das vias. Eles ficam neste aparelho junto com a rota.</string>
     <string name="tracker_title">Localizar meu veículo</string>
     <string name="tracker_address">Endereço do servidor Traccar</string>
     <string name="tracker_token">Token de acesso</string>

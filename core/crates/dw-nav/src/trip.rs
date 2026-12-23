@@ -324,6 +324,11 @@ impl Trip {
         self.route = route;
     }
 
+    /// The next maneuver is announced again, as when what was made to say of it was never said.
+    pub fn announce_again(&mut self) {
+        self.announced = None;
+    }
+
     /// Takes over what was driven on `before`, for a drive that goes on along another route.
     pub fn carry_from(&mut self, before: &Self) {
         self.started_ms = before.started_ms;

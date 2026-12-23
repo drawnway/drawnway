@@ -2,13 +2,11 @@ package app.drawnway.nav
 
 import app.drawnway.TrackerProblem
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -77,34 +75,31 @@ internal class TrackerService(
                 .header("User-Agent", agent)
                 .build()
         return try {
-            runInterruptible(io) { send(request) }
+            // Forgetting the server cancels the request that carries the token.
+            client.newCall(request).answered(io, ::read)
         } catch (_: IOException) {
-            // A request dropped by forgetting can fail this way too, and then has nothing to tell.
-            currentCoroutineContext().ensureActive()
             TrackerReply.Failed(TrackerProblem.Unreachable)
         }
     }
 
-    private fun send(request: Request): TrackerReply =
-        client.newCall(request).execute().use { response ->
-            when {
-                response.code == HTTP_UNAUTHORIZED || response.code == HTTP_FORBIDDEN -> {
-                    TrackerReply.Failed(TrackerProblem.TokenRefused)
-                }
+    private fun read(response: Response): TrackerReply =
+        when {
+            response.code == HTTP_UNAUTHORIZED || response.code == HTTP_FORBIDDEN -> {
+                TrackerReply.Failed(TrackerProblem.TokenRefused)
+            }
 
-                !response.isSuccessful -> {
+            !response.isSuccessful -> {
+                TrackerReply.Failed(TrackerProblem.BadAnswer)
+            }
+
+            else -> {
+                val source = response.body?.source()
+                // One byte more than allowed is asked for, to tell a large answer from a full one.
+                val small = source != null && !source.request(MAX_ANSWER_BYTES + 1)
+                if (source != null && small) {
+                    TrackerReply.Answer(source.readByteArray())
+                } else {
                     TrackerReply.Failed(TrackerProblem.BadAnswer)
-                }
-
-                else -> {
-                    val source = response.body?.source()
-                    // One byte more than allowed is asked for, to tell a large answer from a full one.
-                    val small = source != null && !source.request(MAX_ANSWER_BYTES + 1)
-                    if (source != null && small) {
-                        TrackerReply.Answer(source.readByteArray())
-                    } else {
-                        TrackerReply.Failed(TrackerProblem.BadAnswer)
-                    }
                 }
             }
         }

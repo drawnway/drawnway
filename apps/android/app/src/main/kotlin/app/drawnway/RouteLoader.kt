@@ -26,7 +26,7 @@ internal const val MAX_ROUTE_BYTES = 16 * 1024 * 1024
 private const val READ_CHUNK_BYTES = 64 * 1024
 
 /** How long another app may take to hand over a file. */
-private const val PROVIDER_LIMIT_MS = 30_000L
+internal const val PROVIDER_LIMIT_MS = 30_000L
 
 /**
  * Turns a file into a route: reads it, has the core check it and keeps it in the library.

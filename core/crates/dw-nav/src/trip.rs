@@ -279,7 +279,8 @@ impl Trip {
 
     /// Which maneuver of `route` tells what the one at `index` told: the same one, or the fork
     /// that took its place.
-    fn retold(&self, index: usize, route: &Route) -> Option<usize> {
+    #[must_use]
+    pub fn retold(&self, index: usize, route: &Route) -> Option<usize> {
         let before = self.route.maneuvers().get(index)?;
         let away = |maneuver: &Maneuver| (maneuver.at.get() - before.at.get()).abs();
         let maneuvers = || route.maneuvers().iter().enumerate();

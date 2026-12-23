@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use dw_geo::{LatLng, Meters, Polyline, Seconds};
+use roxmltree::Node;
 use serde_json::Value;
 
 use crate::avoid_street::{NamedStretch, stretches_of_leg};
@@ -25,7 +26,7 @@ pub const MAX_FILE_STOPS: usize = 20;
 const MAX_WAYPOINTS_READ: usize = 500;
 
 /// Marks a waypoint of a route file as a stop to announce.
-const STOP_TYPE: &str = "dw-stop";
+pub(crate) const STOP_TYPE: &str = "dw-stop";
 
 /// How near a point of the line a stop is taken to be. A stop is where two legs meet, so it
 /// is a point of the line, moved only by what writing it to a file rounds off.
@@ -199,29 +200,53 @@ pub fn stop_order(bytes: &[u8], stops: usize) -> Option<Vec<usize>> {
 #[must_use]
 pub fn route_stops(bytes: &[u8]) -> Vec<LatLng> {
     // Most files mark none, and are not read a second time.
-    if !bytes
-        .windows(STOP_TYPE.len())
-        .any(|window| window == STOP_TYPE.as_bytes())
-    {
+    if !mentions_stops(bytes) {
         return Vec::new();
     }
     xml::with_document(bytes, |document| {
         Ok(elements(document.root_element())
             .filter(|node| node.tag_name().name() == "wpt")
-            .filter(|node| {
-                elements(*node).any(|child| {
-                    child.tag_name().name() == "type" && child.text() == Some(STOP_TYPE)
-                })
-            })
-            .filter_map(|node| {
-                let lat = node.attribute("lat")?.trim().parse().ok()?;
-                let lng = node.attribute("lon")?.trim().parse().ok()?;
-                LatLng::new(lat, lng).ok()
-            })
+            .filter_map(marked_stop)
             .take(MAX_STOPS)
             .collect())
     })
     .unwrap_or_default()
+}
+
+/// For each waypoint of a GPX file, in file order, whether it is one of [`route_stops`]. Empty
+/// when the file marks none.
+pub(crate) fn stop_marks(bytes: &[u8]) -> Vec<bool> {
+    if !mentions_stops(bytes) {
+        return Vec::new();
+    }
+    let mut left = MAX_STOPS;
+    xml::with_document(bytes, |document| {
+        Ok(elements(document.root_element())
+            .filter(|node| node.tag_name().name() == "wpt")
+            .map(|node| {
+                let taken = left > 0 && marked_stop(node).is_some();
+                left -= usize::from(taken);
+                taken
+            })
+            .collect())
+    })
+    .unwrap_or_default()
+}
+
+fn mentions_stops(bytes: &[u8]) -> bool {
+    bytes
+        .windows(STOP_TYPE.len())
+        .any(|window| window == STOP_TYPE.as_bytes())
+}
+
+/// Where a waypoint marked as a stop is.
+fn marked_stop(node: Node<'_, '_>) -> Option<LatLng> {
+    elements(node)
+        .any(|child| child.tag_name().name() == "type" && child.text() == Some(STOP_TYPE))
+        .then_some(())?;
+    let lat = node.attribute("lat")?.trim().parse().ok()?;
+    let lng = node.attribute("lon")?.trim().parse().ok()?;
+    LatLng::new(lat, lng).ok()
 }
 
 /// Puts a stop maneuver where the line reaches each stop, in the order they are driven. A

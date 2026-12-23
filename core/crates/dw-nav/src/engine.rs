@@ -301,20 +301,16 @@ impl NavEngine {
     /// Goes on along `route`, the same line with other maneuvers, as when the junctions of the
     /// map become known during the drive. What was already announced is said again only when
     /// something new comes right after it.
-    ///
-    /// False when a sentence made before, and not said yet, would now be wrong.
-    pub fn retell(&self, trip: &mut Trip, route: Arc<Route>) -> bool {
+    pub fn retell(&self, trip: &mut Trip, route: Arc<Route>) {
         if Arc::ptr_eq(trip.route(), &route) {
-            return true;
+            return;
         }
-        let announced = trip.announced.is_some();
         let before = self.told_after(trip);
         trip.retell(route);
         let after = self.told_after(trip);
         if after.is_some() && after != before {
             trip.announced = None;
         }
-        after == before && announced == trip.announced.is_some()
     }
 
     /// What is told in one sentence with the maneuver announced last.

@@ -39,6 +39,15 @@ class RoadsideTest {
 
     private val fetched = mutableListOf<RoadTile>()
 
+    /** An answer the core refuses. Null when it takes them all. */
+    private var refused: String? = null
+
+    /** What happens once the core refused an answer. */
+    private var afterRefusal: () -> Unit = {}
+
+    /** The loading the core holds. An answer for another one is not taken. */
+    private var coreLoad = route("a").load
+
     /** What the published files hold for the one tile of the route. Null when they cannot be had. */
     private var file: ByteArray? = null
 
@@ -60,9 +69,15 @@ class RoadsideTest {
             ),
             RoadsideCore(
                 tiles = { listOf(RoadTile(47u, 72u)) },
-                takeTiles = { files -> marks(files.sumOf { it.size }) },
-                query = { "query" },
-                take = { bytes -> marks(bytes.size) },
+                takeTiles = { _, files -> marks(files.sumOf { it.size }) },
+                query = { load -> "query".takeIf { load == coreLoad } },
+                take = { load, bytes ->
+                    when {
+                        load != coreLoad -> AnswerTaken.OtherRoute
+                        bytes.decodeToString() == refused -> AnswerTaken.Refused.also { afterRefusal() }
+                        else -> AnswerTaken.Taken(marks(bytes.size))
+                    }
+                },
             ),
             folder = disk.root,
             wallClock = { now },
@@ -108,6 +123,87 @@ class RoadsideTest {
             assertEquals(5, refreshed()?.cameras?.size)
             assertEquals("newer", kept("a").readText())
             assertEquals(2, asked.size)
+        }
+
+    @Test
+    fun aKeptAnswerTheCoreRefusesIsDroppedAndTheServiceAskedOnce() =
+        scope.runTest {
+            kept("a").writeText("partial")
+            kept("a").setLastModified(now - DAY_MS)
+            refused = "partial"
+            answer = null
+
+            assertNull(refreshed())
+
+            assertEquals(1, asked.size)
+            assertFalse(kept("a").exists())
+        }
+
+    @Test
+    fun aRefusedKeptAnswerIsReplacedByWhatTheServiceSaysNow() =
+        scope.runTest {
+            kept("a").writeText("partial")
+            kept("a").setLastModified(now - DAY_MS)
+            refused = "partial"
+            answer = "newer".toByteArray()
+
+            assertEquals(5, refreshed()?.cameras?.size)
+
+            assertEquals(1, asked.size)
+            assertEquals("newer", kept("a").readText())
+        }
+
+    @Test
+    fun anAnswerOfTheServiceTheCoreRefusesIsNotAskedForAgainOrKept() =
+        scope.runTest {
+            refused = "one camera"
+
+            assertNull(refreshed())
+
+            assertEquals(1, asked.size)
+            assertFalse(kept("a").exists())
+        }
+
+    @Test
+    fun aKeptAnswerStaysWhenTheCoreHoldsAnotherRouteBeforeTheScreenShowsIt() =
+        scope.runTest {
+            kept("a").writeText("good")
+            kept("a").setLastModified(now - DAY_MS)
+            coreLoad += 1uL
+
+            assertNull(refreshed())
+
+            assertTrue(asked.isEmpty())
+            assertEquals("good", kept("a").readText())
+        }
+
+    @Test
+    fun aKeptAnswerStaysWhenTheRouteChangesWhileItIsRead() =
+        scope.runTest {
+            kept("a").writeText("good")
+            kept("a").setLastModified(now - DAY_MS)
+
+            roadside.refresh()
+            coreLoad += 1uL
+            state.value = state.value.copy(route = route("b").copy(load = coreLoad))
+            scope.advanceUntilIdle()
+
+            assertNull(state.value.roadMarks)
+            assertTrue(asked.isEmpty())
+            assertEquals("good", kept("a").readText())
+        }
+
+    @Test
+    fun aRouteOpenedWhileAKeptAnswerIsRefusedIsNotToldToTheService() =
+        scope.runTest {
+            kept("a").writeText("bad")
+            kept("a").setLastModified(now - DAY_MS)
+            refused = "bad"
+            afterRefusal = { coreLoad += 1uL }
+
+            assertNull(refreshed())
+
+            assertTrue(asked.isEmpty())
         }
 
     @Test

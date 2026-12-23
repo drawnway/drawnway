@@ -208,7 +208,7 @@ internal class RouteChecker(
             var failure: Change? = null
             for (stretch in stretches.asReversed()) {
                 // A route the driver closed or set off on is asked about no further.
-                if (state.value.route !== route || state.value.phase != Phase.Ready) return@ask { it }
+                if (!route.isStill(state.value.route) || state.value.phase != Phase.Ready) return@ask { it }
                 val answer = services.way(core.fixRequest(fixed, reversed, stretch, options))
                 val bytes = answer.bytes
                 if (bytes == null) {

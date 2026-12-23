@@ -2,17 +2,21 @@ package app.drawnway.voice
 
 import android.util.Log
 import app.drawnway.PreferenceStore
+import app.drawnway.ProviderInput
+import app.drawnway.ProviderOutput
 import app.drawnway.core.CoreException
 import app.drawnway.core.Units
 import app.drawnway.core.voiceClips
 import app.drawnway.core.voiceSampleClips
 import app.drawnway.coreLanguage
+import app.drawnway.fromProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -21,15 +25,28 @@ import java.io.OutputStream
 
 private const val TAG = "VoicePacks"
 
+/** How many files of other apps are open at once: a stuck one keeps its place. */
+private const val PROVIDER_CALLS = 4
+
 /** What the screen shows of the recorded voices. */
 data class VoicePacksState(
     val packs: List<VoicePack> = emptyList(),
-    /** A pack is being read or written. */
-    val busy: Boolean = false,
+    /** How many packs are being read or written. */
+    val running: Int = 0,
     /** Why the last pack was not taken or written, until it is read. */
     val problem: PackProblem? = null,
     val termsAccepted: Boolean = false,
-)
+) {
+    val busy get() = running > 0
+
+    internal fun started() = copy(running = running + 1, problem = null)
+
+    /** A task that went well does not hide why another one did not. */
+    internal fun ended(
+        packs: List<VoicePack>,
+        problem: PackProblem?,
+    ) = copy(packs = packs, running = running - 1, problem = problem ?: this.problem)
+}
 
 /** What the packs need from the trip: to name clips in a language, and to be heard. */
 internal class VoiceOut(
@@ -59,6 +76,9 @@ class VoicePacks internal constructor(
 ) {
     /** One lane, so that the list read last is the one that stays. */
     private val files = io.limitedParallelism(1)
+
+    /** Other apps serve the picked files here, so one that never answers does not hold [files]. */
+    private val providers = io.limitedParallelism(PROVIDER_CALLS)
     private val _state = MutableStateFlow(VoicePacksState())
     val state: StateFlow<VoicePacksState> = _state.asStateFlow()
 
@@ -119,7 +139,19 @@ class VoicePacks internal constructor(
 
     /** [open] gives the archive the driver picked. */
     fun import(open: () -> InputStream?) {
-        change { open()?.use(store::import) ?: ImportResult.Refused(PackProblem.Failed) }
+        change {
+            val archive = store.scratch()
+            try {
+                // The other app only fills a file. Installing it starts here, after an answer in time.
+                val fetched =
+                    scope.fromProvider(providers) {
+                        open()?.use { store.fetch(ProviderInput(it) { isActive }, archive) }
+                    }
+                if (fetched == null) ImportResult.Refused(PackProblem.Failed) else archive.inputStream().use { store.import(it) }
+            } finally {
+                archive.delete()
+            }
+        }
     }
 
     internal fun create(
@@ -135,9 +167,20 @@ class VoicePacks internal constructor(
         open: () -> OutputStream?,
     ) {
         work {
-            val target = open()
-            if (target != null) target.use { store.export(pack, it) }
-            if (target == null) PackProblem.Failed else null
+            val archive = store.scratch()
+            try {
+                // Written here first, so that a delete asked later cannot take clips from under it.
+                archive.outputStream().use { store.export(pack, it) }
+                val copied =
+                    scope.fromProvider(providers) {
+                        open()
+                            ?.let { ProviderOutput(it) { isActive } }
+                            ?.use { target -> archive.inputStream().use { it.copyTo(target) } }
+                    }
+                if (copied == null) PackProblem.Failed else null
+            } finally {
+                archive.delete()
+            }
         }
     }
 
@@ -152,12 +195,12 @@ class VoicePacks internal constructor(
         _state.update { it.copy(problem = null) }
     }
 
-    private fun change(import: () -> ImportResult) {
+    private fun change(import: suspend () -> ImportResult) {
         work { (import() as? ImportResult.Refused)?.problem }
     }
 
-    private fun work(task: () -> PackProblem?) {
-        _state.update { it.copy(busy = true, problem = null) }
+    private fun work(task: suspend () -> PackProblem?) {
+        _state.update { it.started() }
         scope.launch(files) {
             val problem =
                 try {
@@ -170,7 +213,7 @@ class VoicePacks internal constructor(
                     failed(e)
                 }
             val packs = store.list()
-            _state.update { it.copy(packs = packs, busy = false, problem = problem) }
+            _state.update { it.ended(packs, problem) }
             apply()
         }
     }

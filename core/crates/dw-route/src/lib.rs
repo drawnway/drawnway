@@ -54,7 +54,7 @@ pub use model::{
 };
 pub use nearby::{
     NearbyKind, NearbyPlace, ParkingKind, along_query, along_still_covers, is_road_route,
-    near_destination, parking_near, parking_query, places_along, road_route_gpx,
+    near_destination, parking_near, parking_query, places_along, rewritten_gpx, road_route_gpx,
 };
 pub use note::{MAX_NOTE_CHARS, NoteError, NoteKind, NoteRequest, note_request, read_note_answer};
 pub use provider::{

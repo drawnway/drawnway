@@ -11,7 +11,9 @@ import app.drawnway.core.roadRouteRequest
 import app.drawnway.core.roadStopOrder
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 /** The most requests one question makes while the routes still run along a street to avoid. */
 private const val MAX_ROUNDS = 3
@@ -52,6 +54,8 @@ internal class RoadAsk(
     private val streets: Streets,
     /** Where the driver is now. */
     private val here: suspend () -> Point?,
+    /** Where requests are written and answers read: up to megabytes, not for the main thread. */
+    private val compute: CoroutineDispatcher,
 ) {
     /** [street] is one just picked, to avoid with those of the plan. */
     suspend fun routes(
@@ -64,7 +68,8 @@ internal class RoadAsk(
         val own = street?.let { withStreet(plan.streets, streets.whole(it)) } ?: plan.streets
         val way = Way(from, destination, plan, best)
         val away = own + streetsNear(state.value.keptStreets, own, way.points)
-        return offStreets(away, own.size, { requestFor(way, it) }) { request, streets -> once(way, request, streets) }
+        val write: suspend (List<AvoidedStreet>) -> String? = { streets -> withContext(compute) { requestFor(way, streets) } }
+        return offStreets(away, own.size, write) { request, streets -> once(way, request, streets) }
     }
 
     private suspend fun once(
@@ -77,7 +82,7 @@ internal class RoadAsk(
         // With roads closed by the driver, it may be those that leave no way.
         val noRoad = if (away.isEmpty() && spots(way).isEmpty()) Problem.NoRoad else Problem.NoRoadAround
         return when {
-            bytes != null -> read(bytes, way, away)
+            bytes != null -> withContext(compute) { read(bytes, way, away) }
             answer == null || answer.problem == RoadProblem.Nothing -> PlanAnswer.Failed(noRoad)
             else -> PlanAnswer.Failed(Problem.RoadService)
         }
@@ -129,7 +134,7 @@ internal class RoadAsk(
 internal suspend fun offStreets(
     away: List<AvoidedStreet>,
     own: Int,
-    request: (List<AvoidedStreet>) -> String?,
+    request: suspend (List<AvoidedStreet>) -> String?,
     rounds: Int = MAX_ROUNDS,
     ask: suspend (String?, List<AvoidedStreet>) -> PlanAnswer,
 ): PlanAnswer {

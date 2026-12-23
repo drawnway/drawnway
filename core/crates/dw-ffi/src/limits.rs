@@ -41,7 +41,7 @@ impl State {
 
 impl Core {
     /// The loaded route, if it is still the one of that `load`.
-    fn route_of(&self, load: u64) -> Result<Arc<Route>, CoreError> {
+    pub(crate) fn route_of(&self, load: u64) -> Result<Arc<Route>, CoreError> {
         let state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
         if state.load == load {

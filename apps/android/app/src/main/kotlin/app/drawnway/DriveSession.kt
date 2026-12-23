@@ -201,39 +201,7 @@ internal class DriveSession(
                 file = { tile -> roadService.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
                 ask = { query -> roadService.beside(query).bytes },
             ),
-            core =
-                RoadsideCore(
-                    tiles = { withContext(dispatchers.core) { core?.roadTiles().orEmpty() } },
-                    takeTiles = { files ->
-                        withContext(dispatchers.core) {
-                            try {
-                                core?.setRoadTiles(files, clock())
-                            } catch (_: CoreException) {
-                                null
-                            }
-                        }
-                    },
-                    query = { withContext(dispatchers.core) { core?.roadPointsQuery() } },
-                    around = { withContext(dispatchers.core) { core?.aroundDue() } },
-                    takeAround = { files, at ->
-                        withContext(dispatchers.core) {
-                            try {
-                                core?.setAroundTiles(files, at, clock())
-                            } catch (_: CoreException) {
-                                null
-                            }
-                        }
-                    },
-                    take = { answer ->
-                        withContext(dispatchers.core) {
-                            try {
-                                core?.setRoadPoints(answer.direct(), clock())
-                            } catch (_: CoreException) {
-                                null
-                            }
-                        }
-                    },
-                ),
+            roadsideCore(dispatchers.core, { core }, clock),
             File(application.filesDir, "roadside"),
             wallClock,
         )
@@ -282,6 +250,7 @@ internal class DriveSession(
             replace = swapRoute,
             drop = { id -> deleteRoute(id) },
             kept = avoidedRoads,
+            compute = dispatchers.compute,
         )
 
     /** The route the driver draws by tapping the map. */
@@ -503,9 +472,11 @@ internal class DriveSession(
             // A route that opens takes the screen from a place that was being looked at.
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
             if (load is RouteLoad.Loaded) {
-                roadside.refresh()
-                // Its state is the main thread's, as every other caller is there.
-                withContext(dispatchers.main) { roadLimits.refresh() }
+                // Their state is the main thread's, as every other caller is there.
+                withContext(dispatchers.main) {
+                    roadside.refresh()
+                    roadLimits.refresh()
+                }
             }
         }
         return true

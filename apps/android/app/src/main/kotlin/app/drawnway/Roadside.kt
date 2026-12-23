@@ -2,6 +2,8 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.core.AroundDue
+import app.drawnway.core.Core
+import app.drawnway.core.CoreException
 import app.drawnway.core.Point
 import app.drawnway.core.RoadMarks
 import app.drawnway.core.RoadTile
@@ -31,21 +33,79 @@ private const val FILES = "tiles"
 /** A file that could not be had is not asked for again this soon while driving. */
 private const val MISSED_WAIT_MS = 10L * 60 * 1000
 
+/** What the core made of the answer of a map service. */
+internal sealed interface AnswerTaken {
+    /** What the map draws. Null when the answer was not taken. */
+    val marks: RoadMarks? get() = null
+
+    data class Taken(
+        override val marks: RoadMarks,
+    ) : AnswerTaken
+
+    /** It is not such an answer. */
+    data object Refused : AnswerTaken
+
+    /** No route is loaded, or another than the one asked about: this says nothing about the answer. */
+    data object OtherRoute : AnswerTaken
+}
+
 /** The core, as far as this needs it. All of it runs on the thread of the core. */
 internal class RoadsideCore(
     /** The files of the roadside data the loaded route runs through. Empty with no route. */
     val tiles: suspend () -> List<RoadTile>,
-    /** Hands those files to the core. Null when they are not such files. */
-    val takeTiles: suspend (List<ByteArray>) -> RoadMarks?,
+    /** Hands those files to the core. Null when they are not such files, or another route was loaded. */
+    val takeTiles: suspend (load: ULong, files: List<ByteArray>) -> RoadMarks?,
     /** What to ask a map service about the loaded route. Null with no route. */
-    val query: suspend () -> String?,
-    /** Hands the answer of a map service to the core. Null when it is not one. */
-    val take: suspend (ByteArray) -> RoadMarks?,
+    val query: suspend (load: ULong) -> String?,
+    /** Hands the answer of a map service to the core. */
+    val take: suspend (load: ULong, answer: ByteArray) -> AnswerTaken,
     /** On a drive with no route, the files wanted for where the vehicle is. Null while what was read serves. */
     val around: suspend () -> AroundDue? = { null },
     /** Hands those files to the core, with the place they are for. Null when they are not such files. */
     val takeAround: suspend (List<ByteArray>, Point) -> RoadMarks? = { _, _ -> null },
 )
+
+/** Asks the core of the drive on its own [thread]. */
+internal fun roadsideCore(
+    thread: CoroutineDispatcher,
+    core: () -> Core?,
+    clock: () -> ULong,
+): RoadsideCore =
+    RoadsideCore(
+        tiles = { withContext(thread) { core()?.roadTiles().orEmpty() } },
+        takeTiles = { load, files ->
+            withContext(thread) {
+                try {
+                    core()?.setRoadTiles(load, files, clock())
+                } catch (_: CoreException) {
+                    null
+                }
+            }
+        },
+        query = { load -> withContext(thread) { core()?.roadPointsQuery(load) } },
+        around = { withContext(thread) { core()?.aroundDue() } },
+        takeAround = { files, at ->
+            withContext(thread) {
+                try {
+                    core()?.setAroundTiles(files, at, clock())
+                } catch (_: CoreException) {
+                    null
+                }
+            }
+        },
+        take = { load, answer ->
+            withContext(thread) {
+                try {
+                    core()?.setRoadPoints(load, answer.direct(), clock())?.let(AnswerTaken::Taken)
+                        ?: AnswerTaken.OtherRoute
+                } catch (_: CoreException.BadRouteFile) {
+                    AnswerTaken.Refused
+                } catch (_: CoreException) {
+                    AnswerTaken.OtherRoute
+                }
+            }
+        },
+    )
 
 /** Where what stands beside the roads comes from. Each is null when it gave nothing. */
 internal class RoadsideSources(
@@ -86,7 +146,7 @@ internal class Roadside(
         if (route == null || route.toPlace != null || !state.value.preferences.roadMarks) return
         loading =
             scope.launch {
-                val marks = fromFiles() ?: fromService(route.id)
+                val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
                 // A route opened meanwhile has marks of its own on the way.
                 state.update { if (it.route?.id == route.id) it.copy(roadMarks = marks) else it }
                 forget(route.id)
@@ -120,11 +180,11 @@ internal class Roadside(
     }
 
     /** Null when a file the route needs could not be had, new or old. */
-    private suspend fun fromFiles(): RoadMarks? {
+    private suspend fun fromFiles(load: ULong): RoadMarks? {
         val tiles = core.tiles()
         inUse = tiles.map(::nameOf).toSet()
         val files = tiles.map { tile -> fileOf(tile) ?: return null }
-        return if (files.isEmpty()) null else core.takeTiles(files)
+        return if (files.isEmpty()) null else core.takeTiles(load, files)
     }
 
     private suspend fun fileOf(tile: RoadTile): ByteArray? {
@@ -136,15 +196,45 @@ internal class Roadside(
         return fresh ?: old
     }
 
-    private suspend fun fromService(id: String?): RoadMarks? {
+    private suspend fun fromService(
+        load: ULong,
+        id: String?,
+    ): RoadMarks? {
         val kept = id?.let { File(folder, "$it.json") }
         val old = kept?.let { withContext(io) { read(it) } }
-        val fresh = old != null && wallClock() - kept.lastModified() < ANSWER_FRESH_MS
-        val asked = if (fresh) null else core.query()?.let { sources.ask(it) }
-        // An answer that cannot be read is not kept, and what was kept before stays in use.
-        val marks = asked?.let { core.take(it) }
+        val young = kept != null && wallClock() - kept.lastModified() < ANSWER_FRESH_MS
+        val current = old?.takeIf { young }
+        return when (val taken = current?.let { core.take(load, it) }) {
+            is AnswerTaken.Taken -> {
+                taken.marks
+            }
+
+            // Refused for the route, not for what it holds: it stays.
+            AnswerTaken.OtherRoute -> {
+                null
+            }
+
+            AnswerTaken.Refused -> {
+                // Left there, a kept answer the core refuses would hide the marks until it aged out.
+                withContext(io) { kept?.delete() }
+                askService(load, kept)
+            }
+
+            null -> {
+                askService(load, kept) ?: old?.let { core.take(load, it).marks }
+            }
+        }
+    }
+
+    /** One request. An answer the core does not take is not kept, and what was kept before stays. */
+    private suspend fun askService(
+        load: ULong,
+        kept: File?,
+    ): RoadMarks? {
+        val asked = core.query(load)?.let { sources.ask(it) } ?: return null
+        val marks = core.take(load, asked).marks
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }
-        return marks ?: old?.let { core.take(it) }
+        return marks
     }
 
     private fun nameOf(tile: RoadTile) = "${tile.x}-${tile.y}.csv"

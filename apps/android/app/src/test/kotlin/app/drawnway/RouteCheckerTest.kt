@@ -188,6 +188,23 @@ class RouteCheckerTest {
         }
 
     @Test
+    fun aFixOpensWhenTheSameLoadIsShownAsACopyMeanwhile() =
+        checking {
+            val loaded = route.copy(load = 1uL)
+            state.update { it.copy(route = loaded) }
+            check()
+            answer = CompletableDeferred()
+            checker.fix(problem, "Test (fixed)")
+            state.update { it.copy(route = loaded.copy(turns = 3)) }
+            runCurrent()
+
+            answer.complete(RoadAnswer(byteArrayOf(1)))
+            runCurrent()
+
+            assertEquals(listOf("Test (fixed)"), opened.map { it.decodeToString() })
+        }
+
+    @Test
     fun aFixThatComesAfterTheDriverLeftIsDropped() =
         checking {
             check()

@@ -37,30 +37,34 @@ internal class RouteKeeper(
     /** Downloads what is missing of the route's map, or downloads an old map again. */
     fun keep(route: LoadedRoute) {
         val id = route.id ?: return
-        if (route.line.isEmpty() || route.toPlace != null || !maps.claim(id)) return
+        if (route.line.isEmpty() || route.toPlace != null) return
+        val claim = maps.claim(id) ?: return
         val parts = state.value.maps.filter { it.route?.routeId == id }
         // A part made for other map addresses is made again by the download itself.
         val old = parts.all(OfflineArea::current) && parts.any { it.isOld(clock()) }
         when {
-            !old -> scope.launch(main) { download(route, id, replace = false) }
+            !old -> scope.launch(main) { download(route, id, claim, replace = false) }
 
             // The old map goes first, so with no network it is left as it is.
             !online() -> maps.fail(Problem.MapDownload)
 
-            else -> replace(route, id)
+            else -> replace(route, id, claim)
         }
     }
 
     private fun replace(
         route: LoadedRoute,
         id: String,
+        claim: DownloadPlace.Claim,
     ) {
         val then = {
             maps.clearUnused {
-                if (maps.claimedFor(id)) scope.launch(main) { download(route, id, replace = true) }
+                if (maps.holds(claim)) scope.launch(main) { download(route, id, claim, replace = true) }
             }
         }
-        maps.kept.delete(then) { _, mark -> mark?.route?.routeId == id }
+        // The answer may come late, when the driver has already asked for the same map again.
+        val failed = { if (maps.holds(claim)) maps.fail(Problem.MapDownload) }
+        maps.kept.delete(then, failed) { _, mark -> mark?.route?.routeId == id }
     }
 
     /** Removes the map of a route that is gone from the library. */
@@ -72,6 +76,7 @@ internal class RouteKeeper(
     private suspend fun download(
         route: LoadedRoute,
         id: String,
+        claim: DownloadPlace.Claim,
         /** The parts of the route were just removed: the list on screen may still hold them. */
         replace: Boolean,
     ) {
@@ -96,7 +101,7 @@ internal class RouteKeeper(
                     covered = { coveredMeters(route.line, it) },
                 )
             }
-        if (!maps.claimedFor(id)) return
+        if (!maps.holds(claim)) return
         val now = clock()
         val marks =
             plan.map { part ->

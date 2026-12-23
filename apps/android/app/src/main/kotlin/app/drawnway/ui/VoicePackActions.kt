@@ -43,7 +43,7 @@ internal fun rememberVoicePackActions(
             val pack =
                 packs.state.value.packs
                     .firstOrNull { it.id == exporting }
-            if (uri != null && pack != null) packs.export(pack) { resolver.openOutputStream(uri) }
+            if (uri != null && pack != null) packs.export(pack) { resolver.openOutputStream(uri, "wt") }
         }
     return remember(packs, studio, picker, creator) {
         VoicePackActions(

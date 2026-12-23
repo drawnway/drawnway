@@ -98,6 +98,7 @@ internal class DriveSession(
 ) : AutoCloseable {
     private val preferenceStore = PreferenceStore(application)
     private val wallClock: () -> Long = System::currentTimeMillis
+    private val arrivalHold = ArrivalHold(wallClock)
     private val _state = MutableStateFlow(UiState(preferences = initialPreferences, smallWindows = application.hasSmallWindows()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -105,6 +106,9 @@ internal class DriveSession(
 
     /** The position, the next turn and the distance left. Null outside a trip and before the first fix. */
     val drive: StateFlow<DriveState?> = _drive.asStateFlow()
+
+    /** Whether the app is in front of the driver, full screen or in its floating window. */
+    val onScreen = MutableStateFlow(false)
 
     /** Keeps the phase and the position in step when the screen reads both. */
     private val tripLock = Any()
@@ -124,7 +128,10 @@ internal class DriveSession(
     @Volatile
     var demoNext = false
 
-    /** The next trip to a place is one taken up again after the app was closed on the way. Read once, by that trip. */
+    /** The next start is a drive with no route. */
+    var freeNext = false
+
+    /** The next trip is one taken up again after the app was closed on the way. Read once, by that trip. */
     val takenUpNext = AtomicBoolean(false)
 
     /** The routes kept in the app. Its changes show up in [state]. */
@@ -207,6 +214,16 @@ internal class DriveSession(
                         }
                     },
                     query = { withContext(dispatchers.core) { core?.roadPointsQuery() } },
+                    around = { withContext(dispatchers.core) { core?.aroundDue() } },
+                    takeAround = { files, at ->
+                        withContext(dispatchers.core) {
+                            try {
+                                core?.setAroundTiles(files, at, clock())
+                            } catch (_: CoreException) {
+                                null
+                            }
+                        }
+                    },
                     take = { answer ->
                         withContext(dispatchers.core) {
                             try {
@@ -231,6 +248,11 @@ internal class DriveSession(
             ask = { request -> roadService.match(request).bytes },
             core = nativeRoadLimitsCore({ core }, dispatchers.core, clock),
             folder = File(application.filesDir, "limits"),
+            counted = { load, turns ->
+                _state.update { s ->
+                    s.route?.takeIf { it.load == load && it.turns != turns }?.let { s.copy(route = it.copy(turns = turns)) } ?: s
+                }
+            },
         )
 
     private val followRoute: (LoadedRoute) -> Unit = { route ->
@@ -247,6 +269,8 @@ internal class DriveSession(
         load is RouteLoad.Loaded
     }
 
+    private val avoidedRoads = KeptAvoided(application, _state)
+
     /** The way to a place along the roads, through the driver's stops. */
     val roadTrips =
         RoadTrips(
@@ -257,6 +281,41 @@ internal class DriveSession(
             open = ::open,
             replace = swapRoute,
             drop = { id -> deleteRoute(id) },
+            kept = avoidedRoads,
+        )
+
+    /** The route the driver draws by tapping the map. */
+    val drawing =
+        RouteDrawing(
+            scope,
+            dispatchers.main,
+            roadLegs(
+                roadService,
+                options = { state.value.preferences.routeOptions },
+                kept = { state.value.keptAvoided.map { it.point } },
+                streets = { state.value.keptStreets },
+                compute = dispatchers.compute,
+            ),
+            open = { gpx, onKept -> open(RouteSource.Fetched(gpx), onKept) },
+            startArea = { maps.visible },
+        )
+
+    /** The path back to the route, asked for only when the driver taps. */
+    val wayBack =
+        WayBack(
+            scope,
+            dispatchers.main,
+            nativeWayBackCore(
+                { core },
+                dispatchers.core,
+                clock,
+                choices = {
+                    val now = state.value
+                    WayBackChoices(now.preferences.routeOptions, now.keptAvoided.map { it.point }, now.keptStreets)
+                },
+                handOn = { update -> onCore { update } },
+            ),
+            roadService::route,
         )
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
@@ -390,6 +449,7 @@ internal class DriveSession(
     init {
         maps.kept.load()
         places.load()
+        avoidedRoads.load()
         parked.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
@@ -430,12 +490,16 @@ internal class DriveSession(
     }
 
     /** Opens a picked file or a route of the library. A picked file that holds a route is kept. */
-    fun open(source: RouteSource): Boolean {
+    fun open(
+        source: RouteSource,
+        onKept: () -> Unit = {},
+    ): Boolean {
         // One load at a time, and none over a trip: two quick taps must not race to be the route.
         val before = _state.getAndUpdate { it.loading() ?: it }
         if (before.loading() == null) return false
         scope.launch(dispatchers.io) {
             val load = loader.load(source)
+            if (load is RouteLoad.Loaded && load.kept) withContext(dispatchers.main) { onKept() }
             // A route that opens takes the screen from a place that was being looked at.
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
             if (load is RouteLoad.Loaded) {
@@ -460,11 +524,14 @@ internal class DriveSession(
     }
 
     fun start() {
-        if (_state.value.phase != Phase.Ready) return
+        if (!_state.value.phase.canStart(freeNext)) return
         if (!coreReady) {
             _state.update { it.copy(problem = Problem.Other) }
             return
         }
+        // Asked for once: the next start is along a route again unless it is asked for again.
+        val free = freeNext
+        freeNext = false
         val route = _state.value.route
         val toPlace = route?.toPlace
         // A place with no road known to it has no line a demo could drive.
@@ -482,19 +549,16 @@ internal class DriveSession(
                     val coreFix = fix.toCoreFix()
                     val now = clock()
                     onCore { location(coreFix, now) }
+                    if (free) roadside.follow()
                 }
             }
         if (!listening) {
             // Both were checked before this, but either can change while the service starts.
-            val problem =
-                when {
-                    !location.hasPermission() -> Problem.NoLocation
-                    !location.isEnabled() -> Problem.LocationOff
-                    else -> Problem.NoGps
-                }
-            _state.update { it.copy(problem = problem) }
+            _state.update { it.copy(problem = whyNotListening(location.hasPermission(), location.isEnabled())) }
             return
         }
+        // A demo and a drive with no route are no trips to take up again, and leave the one offered as it is.
+        val ownTrip = !free && demoLine == null
         synchronized(tripLock) {
             tripNumber.incrementAndGet()
             _state.update {
@@ -506,18 +570,19 @@ internal class DriveSession(
                         signalLost = false,
                         paused = false,
                         demo = demoLine != null,
+                        freeDrive = free,
+                        driven = DrivenWay.None,
                         totals = null,
-                        resumable = null,
+                        resumable = it.resumable.takeUnless { ownTrip },
                     )
             }
             _drive.value = null
         }
         // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
-        // A demo is not a trip to take up again.
-        preferenceStore.tripMarker = route?.takeIf { demoLine == null }?.let { tripMarkerOf(it, wallClock()) }
+        if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
         route?.let(places::wentTo)
         val now = clock()
-        onCore { if (toPlace != null) startTripTo(toPlace, takenUpNext.getAndSet(false), now) else startTrip(now) }
+        onCore { startOfTrip(free, toPlace, takenUpNext, now) }
         roadLimits.retry()
     }
 
@@ -528,24 +593,30 @@ internal class DriveSession(
         var cut: String? = null
         var goingTo: Point? = null
         var driving = false
+        var demoed = false
         var lastSeen: Point? = null
+        var free = false
         val trip = tripNumber.get()
         synchronized(tripLock) {
             val onTrip = _state.value.phase == Phase.Driving
             // A demo is not a trip driven, so it stays out of the history.
-            driving = onTrip && !_state.value.demo
+            demoed = onTrip && _state.value.demo
+            driving = onTrip && !demoed
             if (onTrip) {
                 cut = _state.value.route?.name
                 goingTo = _state.value.route?.toPlace
                 lastSeen = _drive.value?.position
-                _state.update { it.copy(phase = Phase.Ready, paused = false, breakDue = false) }
+                free = _state.value.freeDrive
+                _state.update { it.stopped() }
                 _drive.value = null
             }
         }
         location.stop()
         demo.stop()
         wake.arm(null)
-        forgetTrip()
+        if (!demoed && !free) forgetTrip()
+        // Ends the reading of what was around, and takes its marks off the map.
+        if (free) roadside.refresh()
         val now = clock()
         onCore(within = lasting) {
             stopTrip(now).also { update ->
@@ -555,6 +626,7 @@ internal class DriveSession(
                 if (totals != null && CoreEvent.TRIP_STOPPED in update.events) {
                     history.record(totals, cut)
                     parked.stopped(demo = false, goingTo, totals.distanceM)
+                    _state.update { it.offeringDriven(free && totals.wayDriven) }
                 } else if (totals?.arrived == true && arrivalKept != trip) {
                     // The trip arrived in the core as the driver stopped it here, and its
                     // arrival was dropped as news of a trip that was over: it is kept now.
@@ -745,7 +817,7 @@ internal class DriveSession(
         if (arrived) {
             arrivalKept = trip
             parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position)
-            preferenceStore.tripMarker = null
+            if (!driven.demo) preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
                 // A trip started meanwhile has its own positions coming: they are not stopped.
                 if (trip == tripNumber.get()) {
@@ -759,7 +831,7 @@ internal class DriveSession(
             // while this coroutine waited for the main thread above.
             if (trip == tripNumber.get()) {
                 val next = _state.updateAndGet { it.afterUpdate(update, totals) }
-                _drive.value = if (next.phase == Phase.Driving) update.drive else null
+                _drive.value = arrivalHold.steady(update.drive.takeIf { next.phase == Phase.Driving })
             }
         }
     }
@@ -801,6 +873,31 @@ private fun coreFailed(
     onFailure()
     return null
 }
+
+/** Why updates of the position could not be asked for. */
+private fun whyNotListening(
+    permitted: Boolean,
+    enabled: Boolean,
+): Problem =
+    when {
+        !permitted -> Problem.NoLocation
+        !enabled -> Problem.LocationOff
+        else -> Problem.NoGps
+    }
+
+/** Runs on the core thread. */
+private fun Core.startOfTrip(
+    free: Boolean,
+    toPlace: Point?,
+    takenUp: AtomicBoolean,
+    now: ULong,
+): Update =
+    when {
+        free -> startFreeDrive(now)
+        toPlace != null -> startTripTo(toPlace, takenUp.getAndSet(false), now)
+        takenUp.getAndSet(false) -> takeUpTrip(now)
+        else -> startTrip(now)
+    }
 
 private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()
 

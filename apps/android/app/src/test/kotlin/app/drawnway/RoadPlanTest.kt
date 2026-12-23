@@ -10,7 +10,7 @@ import org.junit.Test
 
 private fun pin(name: String) = PlacePin(Point(name.length.toDouble(), 0.0), name)
 
-private fun choice(lng: Double) = RoadChoice(ByteArray(0), listOf(Point(0.0, 0.0), Point(0.0, lng)), 60.0, 100.0, false, false)
+private fun choice(lng: Double) = RoadChoice(ByteArray(0), listOf(Point(0.0, 0.0), Point(0.0, lng)), 60.0, 100.0, false, false, emptyList())
 
 class RoadPlanTest {
     private val stops = listOf(pin("a"), pin("bb"), pin("ccc"))

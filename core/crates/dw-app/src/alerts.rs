@@ -10,14 +10,14 @@ pub(crate) const BESIDE_ROUTE_M: f64 = 30.0;
 /// Cameras closer together than this along the route are one place to the driver.
 pub(crate) const SAME_PLACE_M: f64 = 80.0;
 /// The driver is told this many seconds of driving before the camera,
-const WARN_SECONDS: f64 = 20.0;
+pub(crate) const WARN_SECONDS: f64 = 20.0;
 /// but never closer than this, nor farther than that.
-const WARN_RANGE_M: (f64, f64) = (300.0, 1_000.0);
+pub(crate) const WARN_RANGE_M: (f64, f64) = (300.0, 1_000.0);
 /// A stretch where speed is checked is told of from this far: the law that asks for
 /// stretches asks for long ones.
-const ZONE_WARN_M: f64 = 2_000.0;
+pub(crate) const ZONE_WARN_M: f64 = 2_000.0;
 /// This far past a camera it is behind the driver, whatever the position's error.
-const PASSED_M: f64 = 20.0;
+pub(crate) const PASSED_M: f64 = 20.0;
 
 /// A point this far behind the driver is not told of as ahead. The position's error is why
 /// it is not zero.
@@ -30,9 +30,9 @@ const NEW_PASS_M: f64 = 150.0;
 const SAME_SPOT_M: f64 = 1.0;
 /// Bumps closer together than this are one bump mapped twice. The next one of a street is
 /// farther, and the screen shows it on its own.
-const SAME_BUMP_M: f64 = 10.0;
+pub(crate) const SAME_BUMP_M: f64 = 10.0;
 /// A bump this close after the one before is part of the same run, which is spoken of once.
-const BUMP_RUN_M: f64 = 200.0;
+pub(crate) const BUMP_RUN_M: f64 = 200.0;
 /// Slowing for a bump takes a moment, so less notice is given than of a camera: this many
 /// seconds of driving, within this range.
 const BUMP_WARN: (f64, (f64, f64)) = (8.0, (60.0, 200.0));

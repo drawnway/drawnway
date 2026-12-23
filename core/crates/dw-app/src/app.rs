@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds, Timestamp};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{
     Confidence, Cursor, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage,
     Trip,
@@ -14,6 +14,7 @@ use dw_voice::{
 use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
+use crate::free::{FreeDrive, Thing};
 use crate::speech::{SpeechQueue, Utterance};
 use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
@@ -62,6 +63,11 @@ pub enum Input {
         route: Arc<Route>,
         kind: RouteKind,
     },
+    /// Goes on along a route with a trip the app was closed on. A trip in progress is replaced.
+    TakeUpTrip {
+        route: Arc<Route>,
+        kind: RouteKind,
+    },
     /// Goes on with the trip under way along another route, as when a stop is left out.
     /// What was driven so far is kept. With no trip nothing happens.
     ChangeRoute {
@@ -75,6 +81,10 @@ pub enum Input {
         /// driven unseen, so what is driven from here is not a whole way to keep.
         taken_up: bool,
     },
+    /// Start a drive with no route: the positions are followed and what is ahead of the
+    /// vehicle among the points of [`Input::SetAroundPoints`] is told of. A trip in progress is
+    /// replaced. It ends only with [`Input::StopTrip`].
+    StartFreeDrive,
     StopTrip,
     /// Stop guiding for a while without ending the trip: a stop for fuel or a detour the
     /// driver chose. Nothing is said and nothing is judged until [`Input::ResumeTrip`].
@@ -100,6 +110,15 @@ pub enum Input {
     /// What the map knows beside the route of the trip under way, such as its cameras. It
     /// lasts until the trip ends. Without a trip on a route it is dropped.
     SetRoadPoints(Arc<RoadPoints>),
+    /// The path back to the route the driver asked for, as the road service gave it. It is
+    /// drawn beside the route, which stays as it is, and dropped unless off the route.
+    SetWayBack(Vec<LatLng>),
+    /// The points of the area around `at`, for a drive with no route. Sent when
+    /// [`Model::points_due`] asks. Without such a drive they are dropped.
+    SetAroundPoints {
+        points: Arc<RoadPoints>,
+        at: LatLng,
+    },
     /// Whether the driver is told of speed cameras.
     SetCameraAlerts(bool),
     /// Whether the driver is told of red light cameras.
@@ -287,6 +306,8 @@ pub struct Model {
     rough: RoughWarning,
     /// The place of a trip straight to it that waits for its first position.
     heading_to: Option<LatLng>,
+    /// The drive with no route under way. There is no trip then.
+    free: Option<FreeDrive>,
     /// When the last position of the trip arrived, or when the trip started.
     last_position_ms: u64,
     /// Since when the driver has been at the wheel without a break, or without being told.
@@ -340,6 +361,7 @@ impl Model {
             road_limits: None,
             rough: RoughWarning::default(),
             heading_to: None,
+            free: None,
             last_position_ms: 0,
             driving_since_ms: 0,
             moved_at_ms: None,
@@ -386,6 +408,9 @@ impl Model {
     /// What the driving screen shows, while a trip has a position.
     #[must_use]
     pub fn drive_view(&self) -> Option<DriveView> {
+        if let Some(free) = &self.free {
+            return free.view(self.speeding, !self.signal_lost);
+        }
         let mut view = self.trip.as_ref().and_then(DriveView::of)?;
         self.look_past_next(&mut view);
         view.confident &= !self.signal_lost;
@@ -462,6 +487,12 @@ impl Model {
         })
     }
 
+    /// Where [`Input::SetAroundPoints`] is wanted for, on a drive with no route.
+    #[must_use]
+    pub fn points_due(&self) -> Option<LatLng> {
+        self.free.as_ref().and_then(FreeDrive::points_due)
+    }
+
     /// Whether the trip is paused by the driver.
     #[must_use]
     pub fn is_paused(&self) -> bool {
@@ -470,7 +501,7 @@ impl Model {
 
     /// Whether a trip is under way, one that still waits for its first position included.
     const fn active(&self) -> bool {
-        self.trip.is_some() || self.heading_to.is_some()
+        self.trip.is_some() || self.heading_to.is_some() || self.free.is_some()
     }
 
     /// What the last trip came to. Absent before the first trip ends and while one runs.
@@ -533,6 +564,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::StartTrip { route, kind } => {
             begin(model, Some(Trip::new(route, kind)), None, now, &mut output);
         }
+        Input::TakeUpTrip { route, kind } => {
+            let trip = Trip::new(route, kind).taken_up();
+            begin(model, Some(trip), None, now, &mut output);
+        }
         Input::ChangeRoute { route } => change_route(model, route, &mut output),
         Input::StartTripTo { place, taken_up } => {
             begin(model, None, Some(place), now, &mut output);
@@ -545,21 +580,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 say(model, &prompt, now, &mut output);
             }
         }
-        Input::StopTrip => {
-            // Arrival ends the trip before its final prompt has necessarily finished.
-            model.speech.clear(&mut output.effects);
-            model.paused = false;
-            let waited = model.heading_to.take().is_some();
-            count_over_limit(model, now);
-            if let Some(trip) = model.trip.take() {
-                model.summary = Some(TripSummary::of(&trip, None, model.over_limit()));
-                output.events.push(Event::TripStopped);
-            } else if waited {
-                // Stopped before any position came: a trip all the same, with nothing driven.
-                model.summary = Some(TripSummary::NOTHING_DRIVEN);
-                output.events.push(Event::TripStopped);
-            }
+        Input::StartFreeDrive => {
+            begin(model, None, None, now, &mut output);
+            model.free = Some(FreeDrive::default());
         }
+        Input::StopTrip => stop(model, now, &mut output),
         Input::PauseTrip => pause(model, now, &mut output),
         Input::ResumeTrip => resume(model, now, &mut output),
         Input::RepeatPrompt => say_maneuver(model, 0, now, &mut output),
@@ -584,6 +609,12 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.settings.break_after_min = minutes.map(|minutes| minutes.clamp(least, most));
         }
         Input::SetRoadPoints(points) => take_road_points(model, &points),
+        Input::SetWayBack(path) => take_way_back(model, path),
+        Input::SetAroundPoints { points, at } => {
+            if let Some(free) = model.free.as_mut() {
+                free.set_points(points, at);
+            }
+        }
         Input::SetCameraAlerts(on) => model.settings.camera_alerts = on,
         Input::SetRedLightAlerts(on) => model.settings.red_light_alerts = on,
         Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
@@ -594,24 +625,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
         }
-        Input::Tick => {
-            let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
-            let watching = model.active() && !model.paused && !model.signal_lost;
-            if watching && silent_ms >= SIGNAL_LIMIT_MS {
-                model.signal_lost = true;
-                // Where the vehicle went meanwhile is not known to the way that is kept.
-                model.driven.lose_sight();
-                // The speed shown is no longer the speed driven. What was driven over the
-                // chosen speed up to here is counted first, or a stop would find nothing.
-                count_over_limit(model, now);
-                model.speeding = false;
-                if let Some(trip) = model.trip.as_mut() {
-                    trip.forget_last_fix();
-                }
-                output.events.push(Event::SignalLost);
-            }
-            coast(model, now, silent_ms);
-        }
+        Input::Tick => tick(model, now, &mut output),
         Input::SetVerbosity(verbosity) => {
             model.settings.verbosity = verbosity;
             if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {
@@ -638,6 +652,48 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     output
 }
 
+fn stop(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // Arrival ends the trip before its final prompt has necessarily finished.
+    model.speech.clear(&mut output.effects);
+    model.paused = false;
+    let waited = model.heading_to.take().is_some();
+    count_over_limit(model, now);
+    if let Some(free) = model.free.take() {
+        stop_free(model, &free);
+        output.events.push(Event::TripStopped);
+    } else if let Some(trip) = model.trip.take() {
+        model.summary = Some(TripSummary::of(&trip, None, model.over_limit()));
+        output.events.push(Event::TripStopped);
+    } else if waited {
+        // Stopped before any position came: a trip all the same, with nothing driven.
+        model.summary = Some(TripSummary::NOTHING_DRIVEN);
+        output.events.push(Event::TripStopped);
+    }
+}
+
+/// Time passed with nothing else happening: a signal may be gone.
+fn tick(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
+    let watching = model.active() && !model.paused && !model.signal_lost;
+    if watching && silent_ms >= SIGNAL_LIMIT_MS {
+        model.signal_lost = true;
+        // Where the vehicle went meanwhile is not known to the way that is kept.
+        model.driven.lose_sight();
+        // The speed shown is no longer the speed driven. What was driven over the
+        // chosen speed up to here is counted first, or a stop would find nothing.
+        count_over_limit(model, now);
+        model.speeding = false;
+        if let Some(trip) = model.trip.as_mut() {
+            trip.forget_last_fix();
+        }
+        if let Some(free) = model.free.as_mut() {
+            free.lose_sight();
+        }
+        output.events.push(Event::SignalLost);
+    }
+    coast(model, now, silent_ms);
+}
+
 /// Places what the map knows along the route of the trip. A trip straight to a place has
 /// no route to place it on.
 fn take_road_points(model: &mut Model, points: &RoadPoints) {
@@ -656,6 +712,20 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         alerts
     });
     model.zones = route.map_or_else(Zones::default, |route| Zones::on_route(route, points));
+    if let Some(trip) = model
+        .trip
+        .as_mut()
+        .filter(|t| t.kind() != RouteKind::Direct)
+    {
+        trip.learn_lights(&points.signals);
+    }
+}
+
+fn take_way_back(model: &mut Model, path: Vec<LatLng>) {
+    let paused = model.paused;
+    if let Some(trip) = model.trip.as_mut().filter(|_| !paused) {
+        trip.take_way_back(path);
+    }
 }
 
 /// Keeps the limits for a trip along a route, and tells its junctions from here on. A trip
@@ -674,6 +744,7 @@ fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits
         if !holds && speech.forget_maneuver() {
             trip.announce_again();
         }
+        trip.learn_limits(Arc::clone(&limits));
         limits
     });
 }
@@ -698,6 +769,9 @@ fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
         model.coast_at_ms = None;
         if let Some(trip) = model.trip.as_mut() {
             trip.end_estimate();
+        }
+        if let Some(free) = model.free.as_mut() {
+            free.lose_sight();
         }
         model.driven.lose_sight();
         // Counted before it is forgotten: the time since the last position was driven too.
@@ -746,6 +820,7 @@ fn begin(
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.heading_to = heading_to;
+    model.free = None;
     model.summary = None;
     model.driven.clear();
     model.signal_lost = false;
@@ -799,6 +874,12 @@ const fn place_marks(units: Units) -> [f64; 5] {
 fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
     // The trip begins at the first position good enough to be believed, as any other fix.
     let believed = fix.accuracy.get() <= model.engine.config().max_accuracy_m;
+    if model.free.is_some() {
+        if believed && !model.paused {
+            on_free_location(model, fix, now, output);
+        }
+        return;
+    }
     if believed && let Some(place) = model.heading_to.take() {
         model.trip = trip_to(fix.position, place);
         if model.trip.is_none() {
@@ -936,14 +1017,7 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
         if !settings.wants(camera.kind) {
             continue;
         }
-        output.events.push(Event::CameraAhead);
-        let prompt = match camera.kind {
-            CameraKind::Speed => camera_prompt(camera.distance, settings.verbosity, settings.units),
-            CameraKind::RedLight => alert_prompt(Status::RedLight, settings.verbosity),
-        };
-        if let Some(prompt) = prompt {
-            say(model, &prompt, now, output);
-        }
+        tell_camera(model, camera.kind, camera.distance, now, output);
     }
     for hazard in hazards.into_iter().flatten().flatten() {
         let said = tell_hazard(model, hazard.kind, hazard.spoken, now, output);
@@ -971,6 +1045,80 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
 }
 
+/// A position of a drive with no route.
+fn on_free_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
+    let config = model.engine.config();
+    let Some(free) = model.free.as_mut() else {
+        return;
+    };
+    free.moved(fix, now.mono_ms, config);
+    model.last_position_ms = now.mono_ms;
+    let moving = fix
+        .speed
+        .is_some_and(|speed| speed.meters_per_second() >= config.min_heading_speed_mps);
+    model.driven.record(fix.position, fix.accuracy, moving);
+    if model.signal_lost {
+        model.signal_lost = false;
+        output.events.push(Event::SignalBack);
+    }
+    judge_speed(model, now, output);
+    watch_around(model, now, output);
+    suggest_break(model, now, output);
+}
+
+/// Tells the driver of the camera and the bump or crossing that came near ahead.
+fn watch_around(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let settings = model.settings;
+    let Some(free) = model.free.as_mut() else {
+        return;
+    };
+    let alerts = free.look(|thing| match thing {
+        Thing::Camera(kind) => settings.wants(kind),
+        Thing::Hazard(kind) => settings.warns(kind),
+    });
+    for alert in alerts.into_iter().flatten() {
+        match alert.thing {
+            Thing::Camera(kind) => tell_camera(model, kind, alert.distance, now, output),
+            Thing::Hazard(kind) => {
+                let said = tell_hazard(model, kind, alert.spoken, now, output);
+                // As on a route: the next bump of a run not spoken of is.
+                if alert.spoken
+                    && !said
+                    && let Some(free) = model.free.as_mut()
+                {
+                    free.unsaid(alert.at);
+                }
+            }
+        }
+    }
+}
+
+fn tell_camera(
+    model: &mut Model,
+    kind: CameraKind,
+    distance: Option<Meters>,
+    now: Timestamp,
+    output: &mut Output,
+) {
+    let settings = model.settings;
+    output.events.push(Event::CameraAhead);
+    let prompt = match kind {
+        CameraKind::Speed => camera_prompt(distance, settings.verbosity, settings.units),
+        CameraKind::RedLight => alert_prompt(Status::RedLight, settings.verbosity),
+    };
+    if let Some(prompt) = prompt {
+        say(model, &prompt, now, output);
+    }
+}
+
+/// Sums up a drive with no route and closes the way driven, which ends where the vehicle is.
+fn stop_free(model: &mut Model, free: &FreeDrive) {
+    if let Some(position) = free.position() {
+        model.driven.finish(position);
+    }
+    model.summary = Some(free.summary(model.over_limit()));
+}
+
 /// Suggests a break once the driver has been at the wheel for the time they chose, and again
 /// each time that long has passed since. Called for each position of a trip under way.
 ///
@@ -983,7 +1131,9 @@ fn suggest_break(model: &mut Model, now: Timestamp, output: &mut Output) {
         .trip
         .as_ref()
         .and_then(Trip::cursor)
-        .is_some_and(|cursor| cursor.speed.get() >= MOVING_KPH);
+        .map(|cursor| cursor.speed)
+        .or_else(|| model.free.as_ref().and_then(FreeDrive::speed))
+        .is_some_and(|speed| speed.get() >= MOVING_KPH);
     if !moving {
         return;
     }
@@ -1036,14 +1186,20 @@ fn count_over_limit(model: &mut Model, now: Timestamp) {
 fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
     count_over_limit(model, now);
     // Without a signal, and in a pause, the speed held is an old one: nobody is warned from it.
+    let followed = !model.signal_lost && !model.paused;
     let speed = model
         .trip
         .as_ref()
-        .filter(|_| !model.signal_lost && !model.paused)
+        .filter(|_| followed)
         .and_then(Trip::cursor)
         // After a break the speed held waits for a position to confirm it, like the place.
         .filter(|cursor| cursor.confidence == Confidence::High)
-        .map(|cursor| cursor.speed.get());
+        .map(|cursor| cursor.speed)
+        .or_else(|| {
+            let free = model.free.as_ref().filter(|_| followed);
+            free.and_then(FreeDrive::speed)
+        })
+        .map(Kph::get);
     let speeding = match (speed, model.settings.speed_limit_kph) {
         (Some(speed), Some(limit)) => {
             let limit = f64::from(limit);
@@ -1058,7 +1214,7 @@ fn judge_speed(model: &mut Model, now: Timestamp, output: &mut Output) {
     if speeding && (!model.speeding || again) {
         model.speed_warned_ms = now.mono_ms;
         output.events.push(Event::Speeding);
-    } else if !speeding && model.speeding && model.trip.is_some() {
+    } else if !speeding && model.speeding && (model.trip.is_some() || model.free.is_some()) {
         // A trip that ended has nobody to tell that the speed is fine again.
         output.events.push(Event::SpeedOk);
     }

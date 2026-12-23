@@ -57,6 +57,7 @@ pub fn voice_sample_clips(language: Language, units: Units) -> Result<Vec<String
         action: Action::Left,
         distance: Some(distance),
         street: None,
+        exit: None,
         then: None,
     };
     Ok(catalog()?

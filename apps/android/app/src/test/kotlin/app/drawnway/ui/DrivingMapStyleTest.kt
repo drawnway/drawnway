@@ -59,5 +59,25 @@ class DrivingMapStyleTest {
         assertNotEquals(backgrounds.first(), backgrounds.last())
     }
 
+    @Test
+    fun theStylesNameOneFontSoThatAnOfflineMapStaysSmall() {
+        val fonts = styles.flatMap { it.layers() }.mapNotNull { it.getAsJsonObject("layout")?.get("text-font") }.distinct()
+        assertEquals(listOf("[\"Noto Sans Regular\"]"), fonts.map { it.toString() })
+    }
+
+    @Test
+    fun bothThemesDrawTheSameThingsInTheSameOrder() {
+        val (day, night) = styles.map { style -> style.layers().map { listOf(it["id"], it["filter"], it["minzoom"], it["layout"]) } }
+        assertEquals(day, night)
+    }
+
+    @Test
+    fun roadNumbersUseThePictureTheAppDraws() {
+        for (style in styles) {
+            val numbers = style.layers().single { it.get("id").asString == "road-numbers" }
+            assertEquals(ROAD_NUMBER_IMAGE, numbers.getAsJsonObject("layout").get("icon-image").asString)
+        }
+    }
+
     private fun JsonObject.layers() = getAsJsonArray("layers").map { it.asJsonObject }
 }

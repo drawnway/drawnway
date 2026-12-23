@@ -43,7 +43,9 @@ internal fun ComponentActivity.navigationStartAction(service: NavigationService)
     var issue by rememberSaveable { mutableStateOf<LocationIssue?>(null) }
 
     val advance = {
-        if (service.session.state.value.phase == Phase.Ready) {
+        if (service.session.state.value.phase
+                .canStart(service.session.freeNext)
+        ) {
             issue = locationIssue(service.session, store)
             if (issue == null) {
                 disclosure =

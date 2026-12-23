@@ -20,6 +20,8 @@ announce-ahead-onto = in { $distance }, { $action } onto { $street }
 announce-now = { $action }
 announce-now-onto = { $action } onto { $street }
 announce-then = { $said }, then { $action }
+announce-exit = { $said }, exit { $exit }
+announce-toward = { $said } toward { $toward }
 
 action-continue = continue straight
 action-u-turn = make a U-turn
@@ -30,11 +32,13 @@ action-slight-right = turn slightly right
 action-right = turn right
 action-sharp-right = turn sharp right
 action-keep-left = keep left
+action-keep-middle = keep to the middle
 action-keep-right = keep right
 action-merge = merge
 action-take-ramp = take the ramp
 action-take-exit = take the exit
 action-enter-roundabout = enter the roundabout
+action-leave-roundabout = at the roundabout, leave
 action-roundabout = { $exit ->
     [1] at the roundabout, take the first exit
     [2] at the roundabout, take the second exit

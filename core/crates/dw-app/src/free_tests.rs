@@ -1,0 +1,360 @@
+//! Drives with no route: what is told of, and what is not.
+
+use std::sync::Arc;
+
+use dw_geo::{Bearing, Kph, LatLng, Meters, Timestamp};
+use dw_nav::Fix;
+use dw_route::{Camera, RoadPoints};
+use dw_voice::{Locale, Units, Verbosity};
+
+use crate::{CameraKind, Event, HazardKind, Input, Model, RoadLimitShown, Settings, step};
+
+const SPEED_MPS: f64 = 10.0;
+const EAST: f64 = 90.0;
+
+fn start() -> LatLng {
+    LatLng::new(48.0, 2.0).unwrap()
+}
+
+/// A position `east` meters along the way driven and `north` meters to the side of it.
+fn at(east: f64, north: f64) -> LatLng {
+    start()
+        .destination(Bearing::new(EAST), Meters::new(east))
+        .destination(Bearing::new(0.0), Meters::new(north))
+}
+
+fn cameras(positions: &[LatLng]) -> Arc<RoadPoints> {
+    Arc::new(RoadPoints {
+        cameras: positions
+            .iter()
+            .map(|&position| Camera {
+                position,
+                limit_kph: Some(60),
+            })
+            .collect(),
+        ..RoadPoints::default()
+    })
+}
+
+fn model() -> Model {
+    Model::new(Settings {
+        locale: Some(Locale::En),
+        verbosity: Verbosity::Full,
+        units: Units::Metric,
+        speed_limit_kph: None,
+        speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
+        break_after_min: None,
+        camera_alerts: true,
+        red_light_alerts: true,
+        zone_alerts: true,
+        bump_alerts: true,
+        crossing_alerts: true,
+        rough_alerts: true,
+        road_limit: RoadLimitShown::default(),
+    })
+    .unwrap()
+}
+
+struct Drive {
+    model: Model,
+    events: Vec<Event>,
+    second: u64,
+}
+
+impl Drive {
+    fn new(points: Arc<RoadPoints>) -> Self {
+        let mut drive = Self {
+            model: model(),
+            events: Vec::new(),
+            second: 0,
+        };
+        drive.send(Input::StartFreeDrive);
+        drive.read(points);
+        drive
+    }
+
+    fn read(&mut self, points: Arc<RoadPoints>) {
+        self.send(Input::SetAroundPoints {
+            points,
+            at: start(),
+        });
+    }
+
+    fn send(&mut self, input: Input) {
+        let output = step(&mut self.model, input, Timestamp::new(self.second * 1_000));
+        self.events.extend(output.events);
+    }
+
+    fn fix(&mut self, position: LatLng, speed_mps: f64, heading: Option<f64>) {
+        self.second += 1;
+        self.send(Input::Location(Fix {
+            position,
+            accuracy: Meters::new(5.0),
+            speed: Some(Kph::from_meters_per_second(speed_mps)),
+            bearing: heading.map(Bearing::new),
+            time_ms: self.second * 1_000,
+        }));
+    }
+
+    /// Drives east from `from` to `to` meters, one position a second.
+    fn east(&mut self, from: f64, to: f64) {
+        let mut east = from;
+        while east <= to {
+            self.fix(at(east, 0.0), SPEED_MPS, Some(EAST));
+            east += SPEED_MPS;
+        }
+    }
+
+    fn told(&self, event: Event) -> usize {
+        self.events.iter().filter(|&&one| one == event).count()
+    }
+}
+
+#[test]
+fn a_camera_ahead_is_told_of_once_and_leaves_the_screen_when_passed() {
+    let mut drive = Drive::new(cameras(&[at(600.0, 5.0)]));
+
+    drive.east(0.0, 400.0);
+
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+    let camera = drive.model.drive_view().unwrap().camera.unwrap();
+    assert_eq!(camera.kind, CameraKind::Speed);
+    assert_eq!(camera.limit_kph, Some(60));
+    let distance = camera.distance.unwrap().get();
+    assert!((distance - 200.0).abs() < 5.0, "{distance}");
+
+    drive.east(410.0, 700.0);
+
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+    assert_eq!(drive.model.drive_view().unwrap().camera, None);
+}
+
+#[test]
+fn a_camera_on_the_screen_goes_where_the_law_forbids_the_warning() {
+    let mut drive = Drive::new(cameras(&[at(600.0, 5.0)]));
+    drive.east(0.0, 400.0);
+    assert!(drive.model.drive_view().unwrap().camera.is_some());
+
+    let mut points = cameras(&[at(600.0, 5.0)]);
+    Arc::make_mut(&mut points).countries = vec!["DE".to_owned()];
+    drive.read(points);
+
+    assert_eq!(drive.model.drive_view().unwrap().camera, None);
+}
+
+#[test]
+fn a_camera_behind_beside_or_across_the_way_is_not_told_of() {
+    // Behind the start, on a street 60 m to the side, and far off the way ahead.
+    let points = cameras(&[at(-100.0, 0.0), at(300.0, 60.0), at(100.0, -200.0)]);
+    let mut drive = Drive::new(points);
+
+    drive.east(0.0, 600.0);
+
+    assert_eq!(drive.told(Event::CameraAhead), 0);
+    assert_eq!(drive.model.drive_view().unwrap().camera, None);
+}
+
+#[test]
+fn a_receiver_that_always_says_north_does_not_hide_which_way_the_vehicle_goes() {
+    // One camera ahead of a drive east, and one north of its start.
+    let north = LatLng::destination(start(), Bearing::new(0.0), Meters::new(120.0));
+    let mut drive = Drive::new(cameras(&[at(600.0, 0.0), north]));
+
+    let mut east = 0.0;
+    while east <= 400.0 {
+        drive.fix(at(east, 0.0), SPEED_MPS, Some(0.0));
+        east += SPEED_MPS;
+    }
+
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+    let view = drive.model.drive_view().unwrap();
+    let distance = view.camera.unwrap().distance.unwrap().get();
+    assert!((distance - 200.0).abs() < 5.0, "{distance}");
+    assert!((view.bearing.degrees() - EAST).abs() < 1.0);
+}
+
+#[test]
+fn a_vehicle_heading_the_other_way_is_not_told_of_the_camera() {
+    let mut drive = Drive::new(cameras(&[at(300.0, 0.0)]));
+
+    for step in 0..20 {
+        let east = 100.0 - f64::from(step) * SPEED_MPS;
+        drive.fix(at(east, 0.0), SPEED_MPS, Some(270.0));
+    }
+
+    assert_eq!(drive.told(Event::CameraAhead), 0);
+}
+
+#[test]
+fn standing_still_or_with_no_heading_nothing_new_is_told() {
+    let mut drive = Drive::new(cameras(&[at(200.0, 0.0)]));
+
+    for _ in 0..5 {
+        drive.fix(at(0.0, 0.0), 0.0, Some(EAST));
+    }
+    for _ in 0..5 {
+        drive.fix(at(0.0, 0.0), SPEED_MPS, None);
+    }
+
+    assert_eq!(drive.told(Event::CameraAhead), 0);
+}
+
+#[test]
+fn one_position_toward_a_camera_is_not_enough() {
+    let mut drive = Drive::new(cameras(&[at(200.0, 0.0)]));
+
+    drive.fix(at(0.0, 0.0), SPEED_MPS, Some(EAST));
+
+    assert_eq!(drive.told(Event::CameraAhead), 0);
+}
+
+#[test]
+fn points_read_mid_drive_are_told_of_and_those_told_before_are_not_again() {
+    let first = at(400.0, 0.0);
+    let mut drive = Drive::new(cameras(&[first]));
+    drive.east(0.0, 200.0);
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+
+    drive.read(cameras(&[first, at(900.0, 0.0)]));
+    drive.east(210.0, 300.0);
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+    drive.east(310.0, 800.0);
+
+    assert_eq!(drive.told(Event::CameraAhead), 2);
+}
+
+#[test]
+fn a_camera_far_behind_is_told_of_again_on_the_way_back_to_it() {
+    let mut drive = Drive::new(cameras(&[at(300.0, 0.0)]));
+    drive.east(0.0, 700.0);
+
+    for step in 0..60 {
+        let east = 700.0 - f64::from(step) * SPEED_MPS;
+        drive.fix(at(east, 0.0), SPEED_MPS, Some(270.0));
+    }
+
+    assert_eq!(drive.told(Event::CameraAhead), 2);
+}
+
+#[test]
+fn bumps_and_crossings_ahead_are_told_of() {
+    let points = Arc::new(RoadPoints {
+        bumps: vec![at(300.0, 0.0), at(300.0, 40.0)],
+        crossings: vec![at(600.0, 0.0)],
+        ..RoadPoints::default()
+    });
+    let mut drive = Drive::new(points);
+
+    drive.east(0.0, 280.0);
+    let hazard = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(hazard.kind, HazardKind::SpeedBump);
+    drive.east(290.0, 590.0);
+
+    assert_eq!(drive.told(Event::HazardAhead), 2);
+}
+
+#[test]
+fn a_switch_turned_off_leaves_the_point_to_be_told_of_when_it_goes_on() {
+    let mut drive = Drive::new(cameras(&[at(400.0, 0.0)]));
+    drive.send(Input::SetCameraAlerts(false));
+    drive.east(0.0, 200.0);
+    assert_eq!(drive.told(Event::CameraAhead), 0);
+
+    drive.send(Input::SetCameraAlerts(true));
+    drive.east(210.0, 250.0);
+
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+}
+
+#[test]
+fn nothing_is_said_of_a_camera_where_the_law_forbids_it() {
+    let mut points = Arc::unwrap_or_clone(cameras(&[at(300.0, 0.0)]));
+    points.countries = vec!["DE".to_owned()];
+    let mut drive = Drive::new(Arc::new(points));
+
+    drive.east(0.0, 250.0);
+
+    assert_eq!(drive.told(Event::CameraAhead), 0);
+}
+
+#[test]
+fn a_drive_with_no_route_has_no_turn_arrival_or_line_to_leave() {
+    let mut drive = Drive::new(Arc::new(RoadPoints::default()));
+
+    drive.east(0.0, 300.0);
+
+    let view = drive.model.drive_view().unwrap();
+    assert!(view.next.is_none() && view.time_left.is_none() && !view.off_route);
+    assert_eq!(view.road_limit, None);
+    assert_eq!(drive.events, vec![Event::TripStarted]);
+}
+
+#[test]
+fn stopping_sums_the_drive_up_and_keeps_the_way_driven() {
+    let mut drive = Drive::new(Arc::new(RoadPoints::default()));
+    drive.east(0.0, 500.0);
+
+    drive.send(Input::StopTrip);
+
+    let summary = drive.model.summary().unwrap();
+    assert!((summary.distance.get() - 500.0).abs() < 2.0);
+    assert!((summary.duration.get() - 50.0).abs() < 0.5);
+    assert!(!summary.arrived);
+    assert!(drive.model.has_driven_way());
+    assert!(drive.model.driven_gpx().is_some());
+    assert_eq!(drive.told(Event::TripStopped), 1);
+    assert_eq!(drive.model.drive_view(), None);
+}
+
+#[test]
+fn a_paused_drive_follows_nothing_and_picks_up_again() {
+    let mut drive = Drive::new(cameras(&[at(400.0, 0.0)]));
+    drive.send(Input::PauseTrip);
+    drive.east(0.0, 200.0);
+    assert_eq!(drive.told(Event::CameraAhead), 0);
+
+    drive.send(Input::ResumeTrip);
+    drive.east(210.0, 250.0);
+
+    assert_eq!(drive.told(Event::CameraAhead), 1);
+}
+
+#[test]
+fn the_way_moved_during_a_pause_is_not_driven() {
+    let mut drive = Drive::new(cameras(&[]));
+    drive.east(0.0, 100.0);
+    drive.send(Input::PauseTrip);
+    // Half an hour on a ferry: a vehicle could have driven that far in the time.
+    drive.second += 1_800;
+    drive.send(Input::ResumeTrip);
+    drive.east(10_000.0, 10_100.0);
+    drive.send(Input::StopTrip);
+
+    let driven = drive.model.summary().unwrap().distance.get();
+    assert!((driven - 200.0).abs() < 1.0, "{driven}");
+}
+
+#[test]
+fn the_speed_the_driver_chose_is_warned_of() {
+    let mut drive = Drive::new(Arc::new(RoadPoints::default()));
+    drive.send(Input::SetSpeedLimit(Some(20)));
+
+    drive.east(0.0, 50.0);
+
+    assert_eq!(drive.told(Event::Speeding), 1);
+    assert!(drive.model.drive_view().unwrap().speeding);
+}
+
+#[test]
+fn the_points_are_asked_for_again_as_the_vehicle_moves_on() {
+    let mut drive = Drive::new(Arc::new(RoadPoints::default()));
+    assert_eq!(drive.model.points_due(), None, "no position yet");
+
+    drive.east(0.0, 900.0);
+    assert_eq!(drive.model.points_due(), None);
+    drive.east(910.0, 1_100.0);
+
+    assert_eq!(drive.model.points_due(), Some(at(1_100.0, 0.0)));
+    drive.send(Input::StopTrip);
+    assert_eq!(drive.model.points_due(), None);
+}

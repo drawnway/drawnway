@@ -258,6 +258,8 @@ data class Preferences(
     val roughAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
+    /** Off the route, a button offers a path back to it, asked of the route service on the tap. */
+    val wayBack: Boolean = true,
     /** Near the end of a road route, car parks there are offered. */
     val offerParking: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
@@ -268,6 +270,8 @@ data class Preferences(
     val routeChoice: RouteChoice = RouteChoice.Comfortable,
     val avoidHighways: Boolean = false,
     val avoidTolls: Boolean = false,
+    /** Each route offered says how many of its crossings and turns have no light. */
+    val unlitCounts: Boolean = true,
     /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */
@@ -276,6 +280,8 @@ data class Preferences(
     val ridden: RiddenVehicle = RiddenVehicle.Car,
     /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
     val largeVehicle: LargeVehicle = LargeVehicle(),
+    /** A road alert drops over other apps while the app is off screen during a trip. */
+    val roadAlertPopups: Boolean = true,
 ) {
     /** What the core is told when a road route is asked for. */
     val routeOptions: RouteOptions get() = RouteOptions(routeChoice.style, avoidHighways, avoidTolls, ridden.kind, largeVehicle.size)
@@ -410,6 +416,11 @@ class PreferenceStore(
         }
     }
 
+    /** The driver read what a route link gives away. Not part of the profile. */
+    var linkNoteSeen: Boolean
+        get() = store.getBoolean(KEY_LINK_NOTE_SEEN, false)
+        set(value) = store.edit { putBoolean(KEY_LINK_NOTE_SEEN, value) }
+
     var tourSeen: Boolean
         get() = store.getBoolean(KEY_TOUR_SEEN, false)
         set(value) = store.edit { putBoolean(KEY_TOUR_SEEN, value) }
@@ -470,6 +481,7 @@ class PreferenceStore(
         const val KEY_TERMS_VERSION = "terms_version"
         const val KEY_TERMS_AT = "terms_accepted_at"
         const val KEY_TOUR_SEEN = "tour_seen"
+        const val KEY_LINK_NOTE_SEEN = "link_note_seen"
         const val KEY_TRIP_ROUTE = "trip_route"
         const val KEY_TRIP_REVERSED = "trip_reversed"
         const val KEY_TRIP_STARTED = "trip_started"

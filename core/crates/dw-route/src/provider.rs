@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-use dw_geo::{LatLng, Meters, Polyline};
+use dw_geo::{Bearing, LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::enforcement::{ZoneGate, red_light_devices, watches_red_light, zone_id};
@@ -48,6 +48,8 @@ const MAX_TILES: usize = 64;
 const TILE_STEP_M: f64 = 100.0;
 /// The side of the squares the line is marked in, in degrees: about 200 m.
 const CELL_DEG: f64 = 0.002;
+/// A drive with no route keeps the points this close to the vehicle.
+const AROUND_M: f64 = 3_000.0;
 
 /// A speed camera beside the road.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -137,7 +139,7 @@ pub(crate) fn line_of_trip(
 
 /// Appends the positions of an encoded shape. Each is the one before plus a small step, the
 /// steps written five bits to a character.
-fn decode_shape(shape: &str, positions: &mut Vec<LatLng>) -> Result<(), RouteError> {
+pub(crate) fn decode_shape(shape: &str, positions: &mut Vec<LatLng>) -> Result<(), RouteError> {
     let mut bytes = shape.bytes();
     let (mut lat, mut lng) = (0_i64, 0_i64);
     loop {
@@ -349,6 +351,47 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
             near.insert((lat + north, lng + east));
         }
     }
+    read_rows(tiles, |kind, position| {
+        if !near.contains(&cell(position.lat(), position.lng())) {
+            return false;
+        }
+        let reach = if matches!(kind, Some("b" | "x")) {
+            HAZARD_REACH_M
+        } else {
+            QUERY_REACH_M
+        };
+        line.project(position).lateral.get() <= reach
+    })
+}
+
+/// The tiles of the roadside data around a vehicle, in a steady order.
+#[must_use]
+pub fn road_tiles_around(position: LatLng) -> Vec<RoadTile> {
+    let reach = Meters::new(AROUND_M);
+    let side = |degrees| position.destination(Bearing::new(degrees), reach);
+    let lats = [side(0.0).lat(), side(180.0).lat()];
+    let lngs = [side(90.0).lng(), side(270.0).lng()];
+    let tiles: BTreeSet<RoadTile> = lats
+        .iter()
+        .flat_map(|&lat| lngs.iter().map(move |&lng| RoadTile::of(lat, lng)))
+        .collect();
+    tiles.into_iter().collect()
+}
+
+/// What stands around a vehicle, out of the files [`road_tiles_around`] names, for a drive
+/// with no route to place it on.
+///
+/// # Errors
+/// As [`road_points_in_tiles`].
+pub fn road_points_around(tiles: &[&[u8]], position: LatLng) -> Result<RoadPoints, RouteError> {
+    read_rows(tiles, |_, at| position.distance_to(at).get() <= AROUND_M)
+}
+
+/// The rows of the roadside files that `wanted` keeps.
+fn read_rows(
+    tiles: &[&[u8]],
+    wanted: impl Fn(Option<&str>, LatLng) -> bool,
+) -> Result<RoadPoints, RouteError> {
     let mut found = RoadPoints::default();
     for tile in tiles {
         check_size(tile)?;
@@ -363,16 +406,8 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
             let Ok(position) = LatLng::new(lat, lng) else {
                 continue;
             };
-            // The cheap questions first: the search of the line is the cost of a row.
-            if !found.has_room(kind) || !near.contains(&cell(lat, lng)) {
-                continue;
-            }
-            let reach = if matches!(kind, Some("b" | "x")) {
-                HAZARD_REACH_M
-            } else {
-                QUERY_REACH_M
-            };
-            if line.project(position).lateral.get() > reach {
+            // The cheap question first: what `wanted` asks may cost a search of the line.
+            if !found.has_room(kind) || !wanted(kind, position) {
                 continue;
             }
             let limit = fields.next().and_then(limit_kph);
@@ -447,8 +482,6 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
 }
 
 impl RoadPoints {
-    /// Keeps a row of a roadside file. False for one that names no camera, whose country
-    /// then says nothing.
     /// Whether a row of this kind would be kept. False for a kind not known.
     fn has_room(&self, kind: Option<&str>) -> bool {
         let held = match kind {
@@ -464,6 +497,8 @@ impl RoadPoints {
         held < MAX_ROAD_POINTS
     }
 
+    /// Keeps a row of a roadside file. False for one that names no camera, whose country
+    /// then says nothing.
     fn keep_row(
         &mut self,
         kind: Option<&str>,

@@ -4,6 +4,7 @@
 //! a maneuver was passed, the driver left the route, the driver arrived. It does no I/O and
 //! reads no clock: every time it needs comes from the fixes.
 
+mod arrival;
 mod config;
 mod engine;
 mod event;
@@ -13,12 +14,14 @@ mod matcher;
 #[cfg(test)]
 mod tests;
 mod trip;
+mod way_back;
 
 pub use config::{NavConfig, RouteKind};
-pub use engine::NavEngine;
+pub use engine::{COURSE_STEP_M, NavEngine};
 pub use event::{NavEvent, Side, Stage};
 pub use fix::Fix;
 pub use junction::{
     JunctionBranch, JunctionView, classify_junction, junction_show_from, junction_view,
 };
 pub use trip::{Confidence, Cursor, Deviation, Estimate, Trip};
+pub use way_back::{WayBackAsk, rejoin_along};

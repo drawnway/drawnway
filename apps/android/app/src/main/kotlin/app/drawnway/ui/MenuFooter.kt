@@ -22,6 +22,7 @@ internal fun MenuFooter(
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
+    var showReport by rememberSaveable { mutableStateOf(false) }
     HorizontalDivider(Modifier.padding(top = 16.dp))
     MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
     MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
@@ -29,8 +30,11 @@ internal fun MenuFooter(
         onLearn()
         actions.learn()
     }
+    // The menu has no place to report, and the position of the driver must not stand in for one.
+    MenuRow(stringResource(R.string.report_problem), onClick = { showReport = true })
     MenuRow(stringResource(R.string.privacy), onClick = { showPrivacy = true })
     MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
     if (showPrivacy) PrivacyDialog(hasTrips, actions.clearTrips, onDismiss = { showPrivacy = false })
+    if (showReport) ReportHowDialog(onDismiss = { showReport = false })
 }

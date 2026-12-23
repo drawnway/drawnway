@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
 
@@ -28,6 +29,10 @@ data class RoadPlan(
     val asideReversed: Boolean = false,
     /** Spots whose road the route stays off. They last as long as the plan. */
     val avoided: List<Point> = emptyList(),
+    /** Streets the route stays off from end to end. They last as long as the plan. */
+    val streets: List<AvoidedStreet> = emptyList(),
+    /** For each of [choices], the crossings and turns without a light. Null where unknown. */
+    val unlit: List<Int?> = emptyList(),
 ) {
     internal val chosen: RoadChoice? get() = choices.getOrNull(selected)
 

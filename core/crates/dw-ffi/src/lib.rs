@@ -6,17 +6,18 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::avoid_street::{AvoidedStreet, known};
+use dw_app::HazardKind as AppHazardKind;
 use dw_app::Sign as CoreSign;
 use dw_app::{
-    CameraRule, DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId,
-    EffectResult, Event, Input, Model, RoadLimitShown, Settings, shown_cameras, shown_red_lights,
-    step,
+    DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
+    Input, Model, RoadLimitShown, Settings, step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
     parse_place,
 };
-use dw_nav::RouteKind;
+use dw_nav::{RouteKind, Trip};
 use dw_route::{
     DrawnFile, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable, file_extension,
     found_places as read_found_places, infer_maneuvers, road_points, road_points_in_tiles,
@@ -27,15 +28,21 @@ use dw_voice::{Locale, SpokenDistance, Verbosity};
 
 uniffi::setup_scaffolding!();
 
+mod around;
+mod avoid_street;
 mod check;
 mod coverage;
+mod crossings;
 mod junction;
 mod limits;
+mod link;
 mod nearby;
+mod note;
 mod restrictions;
 mod road;
 mod tracker;
 mod voice;
+mod way_back;
 
 /// Why a call failed. The message is for logs; the kind is for the screen to choose its text.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -223,6 +230,50 @@ pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
     Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
 }
 
+/// The line of the preferred route in an answer of the route service, every point of it, to
+/// be one leg of a line the driver draws. What comes out is a drawn line, not a road route.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the answer holds no line.
+#[uniffi::export]
+pub fn road_leg(answer: &[u8]) -> Result<Vec<Point>, CoreError> {
+    let file = DrawnFile::from_road_route(answer, None)?;
+    Ok(file
+        .lines
+        .iter()
+        .flat_map(|drawn| drawn.line.points())
+        .copied()
+        .map(Point::from)
+        .collect())
+}
+
+/// The body to send the route service for one leg of a line the driver draws, staying off the
+/// road nearest each of the `avoided` points. [`road_leg`] reads the answer.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a point is not on Earth.
+#[uniffi::export]
+pub fn road_leg_request(
+    from: Point,
+    to: Point,
+    options: RouteOptions,
+    avoided: Vec<Point>,
+    streets: Vec<AvoidedStreet>,
+) -> Result<String, CoreError> {
+    let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
+    let away = avoided
+        .into_iter()
+        .map(place)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(dw_route::road_leg_request(
+        place(from)?,
+        place(to)?,
+        options.into(),
+        &away,
+        &known(streets)?,
+    ))
+}
+
 /// Which road route to ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RouteStyle {
@@ -298,7 +349,8 @@ impl From<RouteOptions> for dw_route::RouteOptions {
 }
 
 /// The body to send the route service for a road route between two points, through `stops`
-/// in order, staying off the road nearest each of the `avoided` points. With no stops the
+/// in order, staying off the road nearest each of the `avoided` points and off the `streets`.
+/// With no stops the
 /// answer can offer other routes too.
 ///
 /// # Errors
@@ -310,6 +362,7 @@ pub fn road_route_request(
     to: Point,
     options: RouteOptions,
     avoided: Vec<Point>,
+    streets: Vec<AvoidedStreet>,
 ) -> Result<String, CoreError> {
     let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
     if stops.len() > MAX_STOPS {
@@ -329,6 +382,7 @@ pub fn road_route_request(
         place(to)?,
         options.into(),
         &away,
+        &known(streets)?,
     ))
 }
 
@@ -399,6 +453,7 @@ pub enum Sign {
     Right,
     SharpRight,
     KeepLeft,
+    KeepMiddle,
     KeepRight,
     Merge,
     Ramp,
@@ -421,16 +476,27 @@ pub struct NextTurn {
     /// Whether a wrong road is easily taken there, by the roads that meet. Absent when that
     /// is not known.
     pub tricky: Option<bool>,
+    /// The number of the motorway exit to take, when it has one.
+    #[uniffi(default = None)]
+    pub exit_number: Option<String>,
+    /// What the sign of that exit says it leads to.
+    #[uniffi(default = None)]
+    pub toward: Option<String>,
 }
 
 /// What the driving screen shows.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "separate facts the screen shows, not one state"
+)]
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DriveState {
     pub position: Point,
     pub bearing_deg: f64,
     pub speed_kph: f64,
     pub remaining_m: f64,
-    /// The driving time left, in seconds, estimated from the driver's own pace.
+    /// The driving time left, in seconds, estimated from the limits of the roads ahead and
+    /// the driver's own pace.
     pub time_left_s: Option<f64>,
     pub next: Option<NextTurn>,
     /// Over the speed limit in force.
@@ -459,6 +525,9 @@ pub struct DriveState {
     /// the rough stretch, until it starts.
     #[uniffi(default = None)]
     pub hazard: Option<HazardAhead>,
+    /// A path back to the route is held, to be drawn.
+    #[uniffi(default = false)]
+    pub way_back: bool,
 }
 
 /// The speed limit of the road the vehicle is on.
@@ -924,26 +993,21 @@ impl Core {
     /// # Errors
     /// [`CoreError::NoRoute`] when no route was loaded.
     pub fn start_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
-        let mut state = self.lock();
-        let route = state.route.clone().ok_or(CoreError::NoRoute)?;
-        let started = advance(
-            &mut state,
-            Input::StartTrip {
-                route,
-                kind: RouteKind::Drawn,
-            },
-            now_ms,
-        );
-        if let Some(beside) = state.beside.clone() {
-            // Nothing is said or shown from this alone: the answer of the start stands.
-            step(
-                &mut state.model,
-                Input::SetRoadPoints(beside),
-                Timestamp::new(now_ms),
-            );
-        }
-        state.follow_limits(now_ms);
-        Ok(started)
+        self.begin_route(now_ms, |route| Input::StartTrip {
+            route,
+            kind: RouteKind::Drawn,
+        })
+    }
+
+    /// Goes on along the loaded route with a trip the app was closed on.
+    ///
+    /// # Errors
+    /// [`CoreError::NoRoute`] when no route was loaded.
+    pub fn take_up_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
+        self.begin_route(now_ms, |route| Input::TakeUpTrip {
+            route,
+            kind: RouteKind::Drawn,
+        })
     }
 
     /// What to ask the map service for the speed cameras and traffic lights beside the
@@ -1023,20 +1087,20 @@ impl Core {
 
     /// Whether the driver is told of speed bumps.
     pub fn set_bump_alerts(&self, on: bool, now_ms: u64) -> Update {
-        let input = Input::SetHazardAlerts(dw_app::HazardKind::SpeedBump, on);
+        let input = Input::SetHazardAlerts(AppHazardKind::SpeedBump, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
     /// Whether the driver is told of level crossings.
     pub fn set_crossing_alerts(&self, on: bool, now_ms: u64) -> Update {
-        let input = Input::SetHazardAlerts(dw_app::HazardKind::LevelCrossing, on);
+        let input = Input::SetHazardAlerts(AppHazardKind::LevelCrossing, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
     /// Whether the driver is told of rough surfaces: unpaved roads and cobbles.
     pub fn set_rough_alerts(&self, on: bool, now_ms: u64) -> Update {
         // Either kind turns the one switch.
-        let input = Input::SetHazardAlerts(dw_app::HazardKind::Unpaved, on);
+        let input = Input::SetHazardAlerts(AppHazardKind::Unpaved, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
@@ -1220,6 +1284,8 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: next.distance.get(),
             then: next.then.map(Sign::from),
             tricky: next.tricky,
+            exit_number: next.exit_number,
+            toward: next.toward,
         }),
         off_route: view.off_route,
         off_route_by_m: view.off_route_by.map(Meters::get),
@@ -1241,13 +1307,14 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         }),
         hazard: view.hazard.map(|hazard| HazardAhead {
             kind: match hazard.kind {
-                dw_app::HazardKind::SpeedBump => HazardKind::SpeedBump,
-                dw_app::HazardKind::LevelCrossing => HazardKind::LevelCrossing,
-                dw_app::HazardKind::Unpaved => HazardKind::Unpaved,
-                dw_app::HazardKind::RoughPaving => HazardKind::RoughPaving,
+                AppHazardKind::SpeedBump => HazardKind::SpeedBump,
+                AppHazardKind::LevelCrossing => HazardKind::LevelCrossing,
+                AppHazardKind::Unpaved => HazardKind::Unpaved,
+                AppHazardKind::RoughPaving => HazardKind::RoughPaving,
             },
             distance_m: hazard.distance.get(),
         }),
+        way_back: model.trip().is_some_and(Trip::has_way_back),
         ahead: view.ahead.map(|ahead| AheadPoint {
             position: ahead.position.into(),
             bearing_deg: ahead.bearing.degrees(),
@@ -1280,6 +1347,7 @@ impl From<CoreSign> for Sign {
             CoreSign::Right => Self::Right,
             CoreSign::SharpRight => Self::SharpRight,
             CoreSign::KeepLeft => Self::KeepLeft,
+            CoreSign::KeepMiddle => Self::KeepMiddle,
             CoreSign::KeepRight => Self::KeepRight,
             CoreSign::Merge => Self::Merge,
             CoreSign::Ramp => Self::Ramp,
@@ -1348,30 +1416,7 @@ impl Core {
     /// Keeps what stands beside the loaded route and answers with what the map draws.
     fn take_road_points(&self, points: RoadPoints, now_ms: u64) -> RoadMarks {
         let points = Arc::new(points);
-        let point = |position: LatLng| Point {
-            lat: position.lat(),
-            lng: position.lng(),
-        };
-        let marks = RoadMarks {
-            cameras: shown_cameras(&points)
-                .iter()
-                .map(|camera| point(camera.position))
-                .collect(),
-            red_lights: shown_red_lights(&points)
-                .iter()
-                .copied()
-                .map(point)
-                .collect(),
-            zones: if CameraRule::of(&points.countries) == CameraRule::Exact {
-                let gates = points.zone_starts.iter().chain(&points.zone_ends);
-                gates.map(|gate| point(gate.position)).collect()
-            } else {
-                Vec::new()
-            },
-            signals: points.signals.iter().copied().map(point).collect(),
-            bumps: points.bumps.iter().copied().map(point).collect(),
-            crossings: points.crossings.iter().copied().map(point).collect(),
-        };
+        let marks = RoadMarks::of(&points);
         let mut state = self.lock();
         state.beside = Some(Arc::clone(&points));
         step(
@@ -1381,6 +1426,27 @@ impl Core {
         );
         marks
     }
+
+    /// Begins a trip along the loaded route, with what was read beside it.
+    fn begin_route(
+        &self,
+        now_ms: u64,
+        input: impl FnOnce(Arc<Route>) -> Input,
+    ) -> Result<Update, CoreError> {
+        let mut state = self.lock();
+        let route = state.route.clone().ok_or(CoreError::NoRoute)?;
+        let started = advance(&mut state, input(route), now_ms);
+        if let Some(beside) = state.beside.clone() {
+            // Nothing is said or shown from this alone: the answer of the start stands.
+            step(
+                &mut state.model,
+                Input::SetRoadPoints(beside),
+                Timestamp::new(now_ms),
+            );
+        }
+        state.follow_limits(now_ms);
+        Ok(started)
+    }
 }
 
 #[cfg(test)]
@@ -1388,6 +1454,19 @@ mod tests {
     use std::fmt::Write as _;
 
     use super::*;
+
+    #[test]
+    fn a_drawn_leg_keeps_every_point_of_the_answer() {
+        // The example of the polyline format, read with the six decimals of the service.
+        let answer = br#"{"trip":{"legs":[{"shape":"_p~iF~ps|U_ulLnnqC_mqNvxq`@"}]}}"#;
+
+        let leg = road_leg(answer).unwrap();
+
+        assert_eq!(leg.len(), 3);
+        assert!((leg[0].lat - 3.85).abs() < 1e-9);
+        assert!((leg[2].lng + 12.6453).abs() < 1e-9);
+        assert!(road_leg(b"{}").is_err());
+    }
 
     #[test]
     fn a_road_route_is_not_asked_for_from_a_point_off_the_earth() {
@@ -1404,23 +1483,31 @@ mod tests {
             vehicle: None,
         };
 
-        let body = road_route_request(here, Vec::new(), here, options, Vec::new()).unwrap();
+        let body =
+            road_route_request(here, Vec::new(), here, options, Vec::new(), Vec::new()).unwrap();
 
         assert!(body.contains(r#""costing_options":{"auto":{"shortest":true}}"#));
         assert!(matches!(
-            road_route_request(here, vec![off], here, options, Vec::new()),
+            road_route_request(here, vec![off], here, options, Vec::new(), Vec::new()),
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
-            road_route_request(here, vec![here; MAX_STOPS + 1], here, options, Vec::new()),
+            road_route_request(
+                here,
+                vec![here; MAX_STOPS + 1],
+                here,
+                options,
+                Vec::new(),
+                Vec::new()
+            ),
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
-            road_route_request(here, Vec::new(), off, options, Vec::new()),
+            road_route_request(here, Vec::new(), off, options, Vec::new(), Vec::new()),
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
-            road_route_request(here, Vec::new(), here, options, vec![off]),
+            road_route_request(here, Vec::new(), here, options, vec![off], Vec::new()),
             Err(CoreError::BadPlace)
         ));
     }

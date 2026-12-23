@@ -17,6 +17,7 @@ pub enum Sign {
     Right,
     SharpRight,
     KeepLeft,
+    KeepMiddle,
     KeepRight,
     Merge,
     Ramp,
@@ -47,11 +48,15 @@ impl Sign {
                 Some(Modifier::SharpRight | Modifier::Right | Modifier::SlightRight) => {
                     Self::KeepRight
                 }
-                Some(Modifier::UTurn | Modifier::Straight) | None => Self::Straight,
+                Some(Modifier::Straight) => Self::KeepMiddle,
+                Some(Modifier::UTurn) | None => Self::Straight,
             },
             ManeuverKind::Merge => Self::Merge,
             ManeuverKind::OnRamp => Self::Ramp,
-            ManeuverKind::OffRamp => Self::Exit,
+            ManeuverKind::OffRamp => match modifier {
+                Some(Modifier::SharpLeft | Modifier::Left | Modifier::SlightLeft) => Self::KeepLeft,
+                _ => Self::Exit,
+            },
             ManeuverKind::Roundabout { .. } => Self::Roundabout,
             ManeuverKind::Arrive => Self::Arrive,
             ManeuverKind::Stop => Self::Stop,
@@ -67,6 +72,10 @@ pub struct NextManeuver {
     pub roundabout_exit: Option<u8>,
     /// The street the maneuver leads onto, when it is known.
     pub street: Option<String>,
+    /// The number of the motorway exit taken, when it has one.
+    pub exit_number: Option<String>,
+    /// What the sign of that exit says it leads to.
+    pub toward: Option<String>,
     pub distance: Meters,
     /// What has to be done right after it, when there is no time to be told of it later.
     pub then: Option<Sign>,
@@ -92,7 +101,7 @@ pub struct DriveView {
     pub bearing: Bearing,
     pub speed: Kph,
     pub remaining: Meters,
-    /// The driving time left, estimated from the driver's own pace.
+    /// The driving time left, estimated from the limits of the roads ahead and the driver's own pace.
     pub time_left: Option<Seconds>,
     pub next: Option<NextManeuver>,
     pub off_route: bool,
@@ -132,7 +141,13 @@ impl DriveView {
             .maneuvers()
             .get(cursor.next_maneuver)
             .and_then(|maneuver| {
+                let exit = maneuver
+                    .street
+                    .as_ref()
+                    .and_then(|street| street.exit.as_ref());
                 Some(NextManeuver {
+                    exit_number: exit.and_then(|exit| exit.number.clone()),
+                    toward: exit.and_then(|exit| exit.toward.clone()),
                     sign: Sign::of(maneuver.kind, maneuver.modifier),
                     roundabout_exit: match maneuver.kind {
                         ManeuverKind::Roundabout { exit } if exit > 0 => Some(exit),
@@ -226,5 +241,18 @@ impl TripSummary {
             arrived: arrived_at.is_some(),
             arrived_at,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_middle_of_three_ways_has_a_sign_of_its_own() {
+        let sign = |kind| Sign::of(kind, Some(Modifier::Straight));
+
+        assert_eq!(sign(ManeuverKind::Fork), Sign::KeepMiddle);
+        assert_eq!(sign(ManeuverKind::Turn), Sign::Straight);
     }
 }

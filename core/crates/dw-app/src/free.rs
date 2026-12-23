@@ -1,0 +1,461 @@
+//! A drive with no route: the positions, and what of the points around is ahead of the
+//! vehicle. With no line to place them on, a point counts as ahead when it lies in a narrow
+//! corridor in front of the vehicle, the way it is heading.
+
+use std::sync::Arc;
+
+use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
+use dw_nav::{COURSE_STEP_M, Fix, NavConfig};
+use dw_route::{HAZARD_REACH_M, RoadPoints};
+
+use crate::alerts::{
+    BUMP_RUN_M, CameraAhead, CameraKind, CameraRule, HazardAhead, HazardKind, PASSED_M,
+    SAME_BUMP_M, SAME_PLACE_M, WARN_RANGE_M, WARN_SECONDS, ZONE_WARN_M,
+};
+use crate::view::{DriveView, TripSummary};
+
+/// How far to the side of the way ahead a camera may stand. Tighter than along a route: with
+/// no line to follow, a camera farther out is as likely to watch the next street.
+const CAMERA_SIDE_M: f64 = 20.0;
+/// A point this close ahead is being passed, not coming.
+const BEHIND_M: f64 = 5.0;
+/// A point behind the vehicle and this far from it is forgotten, so that coming back to it
+/// tells of it again. Closer, a wandering heading must not tell of it twice.
+const FORGET_BEHIND_M: f64 = 300.0;
+/// A point this far away is forgotten whichever way the vehicle heads. Farther than any
+/// notice is given from.
+const FORGET_FAR_M: f64 = 2_500.0;
+/// A point told of leaves the screen once it is this much farther than the notice given.
+const SHOWN_SLACK_M: f64 = 200.0;
+/// And once the vehicle has turned away: this far to the side, and more to the side than ahead.
+const TURNED_AWAY_M: f64 = 60.0;
+/// The points of the area are read again once the vehicle is this far from where they were
+/// last read for. Far less than the area read, so what is ahead is always in it.
+const READ_AGAIN_M: f64 = 1_000.0;
+/// How many points told of are remembered. A drive past more than this within reach forgets
+/// the oldest.
+const MAX_TOLD: usize = 64;
+
+fn seconds_of(millis: u64) -> f64 {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the times of a drive are far below 2^53 ms"
+    )]
+    let seconds = millis as f64 / 1_000.0;
+    seconds
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Thing {
+    Camera(CameraKind),
+    Hazard(HazardKind),
+}
+
+impl Thing {
+    const fn side_reach(self) -> f64 {
+        match self {
+            Self::Camera(_) => CAMERA_SIDE_M,
+            Self::Hazard(_) => HAZARD_REACH_M,
+        }
+    }
+
+    /// Points of one kind closer than this are one place to the driver.
+    const fn same_place(self) -> f64 {
+        match self {
+            Self::Camera(_) => SAME_PLACE_M,
+            Self::Hazard(_) => SAME_BUMP_M,
+        }
+    }
+
+    fn warn_distance(self, speed: Kph, rule: CameraRule) -> f64 {
+        match self {
+            Self::Camera(_) if rule == CameraRule::Zone => ZONE_WARN_M,
+            Self::Camera(_) => {
+                let (least, most) = WARN_RANGE_M;
+                (speed.meters_per_second() * WARN_SECONDS).clamp(least, most)
+            }
+            Self::Hazard(kind) => kind.warn_distance(speed),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Point {
+    thing: Thing,
+    at: LatLng,
+    limit_kph: Option<u16>,
+}
+
+/// A point told of, and whether a sentence was said for it.
+#[derive(Debug, Clone, Copy)]
+struct Told {
+    thing: Thing,
+    at: LatLng,
+    spoken: bool,
+}
+
+/// A point to tell the driver of now.
+#[derive(Debug, Clone, Copy)]
+pub struct Alert {
+    pub thing: Thing,
+    pub at: LatLng,
+    /// Absent where only a stretch may be named, not the place.
+    pub distance: Option<Meters>,
+    /// False for a bump of a run already spoken of.
+    pub spoken: bool,
+}
+
+/// Where a point is, seen from the vehicle.
+#[derive(Debug, Clone, Copy)]
+struct Offset {
+    distance: f64,
+    along: f64,
+    side: f64,
+}
+
+impl Offset {
+    fn of(from: LatLng, heading: Bearing, to: LatLng) -> Self {
+        let distance = from.distance_to(to).get();
+        let turn = (from.bearing_to(to).degrees() - heading.degrees()).to_radians();
+        Self {
+            distance,
+            along: distance * turn.cos(),
+            side: (distance * turn.sin()).abs(),
+        }
+    }
+}
+
+/// A drive with no route under way.
+#[derive(Debug, Default)]
+pub struct FreeDrive {
+    points: Arc<RoadPoints>,
+    /// Where the vehicle was when those points were read.
+    read_at: Option<LatLng>,
+    last: Option<Fix>,
+    /// The vehicle was followed from the position before: nothing hid where it went since.
+    followed: bool,
+    /// Where the step that `over_ground` is measured over began.
+    step_from: Option<LatLng>,
+    /// The way the positions themselves went over the last whole step.
+    over_ground: Option<Bearing>,
+    /// The way the vehicle moves. None standing still and before the positions say it: nothing
+    /// new is told then.
+    heading: Option<Bearing>,
+    /// The last way it was seen to move, for the screen to point the vehicle.
+    course: Option<Bearing>,
+    /// The points in the corridor at the position before. One is told of only when two
+    /// positions in a row agree, so a swerve or a bend does not reach into the next street.
+    seen: Vec<(Thing, LatLng)>,
+    told: Vec<Told>,
+    camera: Option<Point>,
+    hazard: Option<Point>,
+    first_ms: Option<u64>,
+    last_ms: u64,
+    driven_m: f64,
+    top_mps: f64,
+}
+
+impl FreeDrive {
+    /// New points of the area around. What was told of is remembered by place, so the same
+    /// points read again are not told again.
+    pub fn set_points(&mut self, points: Arc<RoadPoints>, at: LatLng) {
+        self.points = points;
+        self.read_at = Some(at);
+    }
+
+    /// Where the points of the area have to be read for, when they are missing or the
+    /// vehicle has moved on from where they were.
+    pub fn points_due(&self) -> Option<LatLng> {
+        let position = self.position()?;
+        let near = self
+            .read_at
+            .is_some_and(|at| at.distance_to(position).get() < READ_AGAIN_M);
+        (!near).then_some(position)
+    }
+
+    /// Takes a position already judged accurate enough.
+    pub fn moved(&mut self, fix: &Fix, now_ms: u64, config: &NavConfig) {
+        let fastest = config.max_speed_mps;
+        let speed = fix.speed.map_or(0.0, Kph::meters_per_second);
+        let moving = speed >= config.min_heading_speed_mps;
+        if let Some(last) = self.last.filter(|_| moving && self.followed) {
+            let step = last.position.distance_to(fix.position).get();
+            let seconds = seconds_of(fix.time_ms.saturating_sub(last.time_ms));
+            // A step no vehicle makes is the receiver jumping, not distance driven.
+            if step <= fastest.mul_add(seconds, fix.accuracy.get()) {
+                self.driven_m += step;
+            }
+        }
+        if speed <= fastest {
+            self.top_mps = self.top_mps.max(speed);
+        }
+        self.track_ground(fix.position, moving);
+        // Some receivers report north when they have no heading, and only the positions tell on
+        // them: until these say which way the vehicle goes, its heading is good for drawing only.
+        self.heading = self.over_ground.filter(|_| moving).map(|way| {
+            fix.bearing
+                .filter(|heading| heading.difference(way) <= config.heading_course_degrees)
+                .unwrap_or(way)
+        });
+        self.course = self
+            .heading
+            .or_else(|| fix.bearing.filter(|_| moving))
+            .or(self.course);
+        self.first_ms.get_or_insert(now_ms);
+        self.last_ms = now_ms;
+        self.last = Some(*fix);
+        self.followed = true;
+    }
+
+    fn track_ground(&mut self, position: LatLng, moving: bool) {
+        if !moving {
+            // A step begun before a queue would give the way across the queue.
+            self.step_from = Some(position);
+            return;
+        }
+        let from = *self.step_from.get_or_insert(position);
+        if from.distance_to(position).get() >= COURSE_STEP_M {
+            self.step_from = Some(position);
+            self.over_ground = Some(from.bearing_to(position));
+        }
+    }
+
+    /// The vehicle is not followed for a while: the signal went or the drive was paused.
+    pub fn lose_sight(&mut self) {
+        self.followed = false;
+        self.heading = None;
+        self.step_from = None;
+        self.over_ground = None;
+        self.seen.clear();
+    }
+
+    /// The speed at the last position, while it is still followed.
+    pub fn speed(&self) -> Option<Kph> {
+        self.last.filter(|_| self.followed)?.speed
+    }
+
+    pub fn position(&self) -> Option<LatLng> {
+        self.last.map(|fix| fix.position)
+    }
+
+    /// What has come near enough ahead to be told of at this position: at most one camera
+    /// and one hazard. `wanted` says what the driver asked to be told of. What is not wanted
+    /// is not marked as told.
+    pub fn look(&mut self, wanted: impl Fn(Thing) -> bool) -> [Option<Alert>; 2] {
+        let (Some(fix), Some(heading)) = (self.last, self.heading) else {
+            self.seen.clear();
+            return [None, None];
+        };
+        let speed = fix.speed.unwrap_or(Kph::ZERO);
+        let rule = CameraRule::of(&self.points.countries);
+        self.forget(fix.position, heading);
+        self.drop_shown(fix.position, heading, speed, rule);
+
+        let ahead: Vec<(Point, f64)> = self
+            .all_points(rule)
+            .filter(|point| wanted(point.thing))
+            .filter_map(|point| {
+                let offset = Offset::of(fix.position, heading, point.at);
+                let near = offset.along > BEHIND_M
+                    && offset.side <= point.thing.side_reach()
+                    && offset.distance <= point.thing.warn_distance(speed, rule);
+                near.then_some((point, offset.distance))
+            })
+            .collect();
+
+        let next = |camera: bool| {
+            ahead
+                .iter()
+                .filter(|(point, _)| matches!(point.thing, Thing::Camera(_)) == camera)
+                .filter(|(point, _)| self.seen.contains(&(point.thing, point.at)))
+                .filter(|(point, _)| !self.was_told(point))
+                .min_by(|one, other| one.1.total_cmp(&other.1))
+                .copied()
+        };
+        let chosen = [next(true), next(false)];
+        self.seen = ahead
+            .iter()
+            .map(|(point, _)| (point.thing, point.at))
+            .collect();
+        chosen.map(|found| found.map(|(point, distance)| self.tell(point, distance, rule)))
+    }
+
+    /// The sentence for an alert could not be said now, so the next of its run is spoken of.
+    pub fn unsaid(&mut self, at: LatLng) {
+        for told in &mut self.told {
+            if told.at == at {
+                told.spoken = false;
+            }
+        }
+    }
+
+    fn tell(&mut self, point: Point, distance: f64, rule: CameraRule) -> Alert {
+        let bump = Thing::Hazard(HazardKind::SpeedBump);
+        let spoken = point.thing != bump
+            || !self.told.iter().any(|told| {
+                told.thing == bump
+                    && told.spoken
+                    && told.at.distance_to(point.at).get() <= BUMP_RUN_M
+            });
+        if self.told.len() >= MAX_TOLD {
+            self.told.remove(0);
+        }
+        self.told.push(Told {
+            thing: point.thing,
+            at: point.at,
+            spoken,
+        });
+        let place = match point.thing {
+            Thing::Camera(_) => {
+                self.camera = Some(point);
+                rule == CameraRule::Exact
+            }
+            Thing::Hazard(_) => {
+                self.hazard = Some(point);
+                true
+            }
+        };
+        Alert {
+            thing: point.thing,
+            at: point.at,
+            distance: place.then(|| Meters::new(distance)),
+            spoken,
+        }
+    }
+
+    fn was_told(&self, point: &Point) -> bool {
+        self.told.iter().any(|told| {
+            told.thing == point.thing
+                && told.at.distance_to(point.at).get() <= point.thing.same_place()
+        })
+    }
+
+    fn all_points(&self, rule: CameraRule) -> impl Iterator<Item = Point> + '_ {
+        let warned = rule != CameraRule::Silent;
+        let cameras = self.points.cameras.iter().filter(move |_| warned);
+        let red_lights = self.points.red_lights.iter().filter(move |_| warned);
+        let plain = |thing, at: &LatLng| Point {
+            thing,
+            at: *at,
+            limit_kph: None,
+        };
+        cameras
+            .map(|camera| Point {
+                thing: Thing::Camera(CameraKind::Speed),
+                at: camera.position,
+                limit_kph: camera.limit_kph,
+            })
+            .chain(red_lights.map(move |at| plain(Thing::Camera(CameraKind::RedLight), at)))
+            .chain(
+                self.points
+                    .bumps
+                    .iter()
+                    .map(move |at| plain(Thing::Hazard(HazardKind::SpeedBump), at)),
+            )
+            .chain(
+                self.points
+                    .crossings
+                    .iter()
+                    .map(move |at| plain(Thing::Hazard(HazardKind::LevelCrossing), at)),
+            )
+    }
+
+    fn forget(&mut self, from: LatLng, heading: Bearing) {
+        self.told.retain(|told| {
+            let offset = Offset::of(from, heading, told.at);
+            let left_behind = offset.along < -PASSED_M && offset.distance > FORGET_BEHIND_M;
+            !left_behind && offset.distance <= FORGET_FAR_M
+        });
+    }
+
+    fn drop_shown(&mut self, from: LatLng, heading: Bearing, speed: Kph, rule: CameraRule) {
+        let still = |point: &Point| {
+            let offset = Offset::of(from, heading, point.at);
+            let turned = offset.side > TURNED_AWAY_M && offset.side > offset.along;
+            let far = point.thing.warn_distance(speed, rule) + SHOWN_SLACK_M;
+            offset.along > -PASSED_M && !turned && offset.distance <= far
+        };
+        self.camera = self.camera.filter(still);
+        self.hazard = self.hazard.filter(still);
+    }
+
+    fn distance_to(&self, point: &Point) -> Meters {
+        self.last
+            .map_or(Meters::ZERO, |fix| fix.position.distance_to(point.at))
+    }
+
+    fn camera_ahead(&self) -> Option<CameraAhead> {
+        let point = self.camera?;
+        let Thing::Camera(kind) = point.thing else {
+            return None;
+        };
+        let rule = CameraRule::of(&self.points.countries);
+        if rule == CameraRule::Silent {
+            // The points read since the driver was told of it are of another country too.
+            return None;
+        }
+        let exact = rule == CameraRule::Exact;
+        Some(CameraAhead {
+            kind,
+            distance: exact.then(|| self.distance_to(&point)),
+            limit_kph: point.limit_kph.filter(|_| exact),
+        })
+    }
+
+    fn hazard_ahead(&self) -> Option<HazardAhead> {
+        let point = self.hazard?;
+        let Thing::Hazard(kind) = point.thing else {
+            return None;
+        };
+        Some(HazardAhead {
+            kind,
+            distance: self.distance_to(&point),
+        })
+    }
+
+    /// What the driving screen shows: the vehicle where it is, its speed and what is ahead.
+    /// Nothing before the first position.
+    pub fn view(&self, speeding: bool, followed: bool) -> Option<DriveView> {
+        let fix = self.last?;
+        Some(DriveView {
+            position: fix.position,
+            bearing: self.course.unwrap_or_else(|| Bearing::new(0.0)),
+            speed: fix.speed.unwrap_or(Kph::ZERO),
+            remaining: Meters::ZERO,
+            time_left: None,
+            next: None,
+            off_route: false,
+            off_route_by: None,
+            speeding,
+            stops_left: 0,
+            confident: followed,
+            turn_toward: None,
+            camera: self.camera_ahead(),
+            hazard: self.hazard_ahead(),
+            zone: None,
+            road_limit: None,
+            ahead: None,
+        })
+    }
+
+    pub fn summary(&self, over_limit: Seconds) -> TripSummary {
+        let millis = self
+            .first_ms
+            .map_or(0, |first| self.last_ms.saturating_sub(first));
+        let seconds = seconds_of(millis);
+        let average_mps = if seconds > 0.0 {
+            self.driven_m / seconds
+        } else {
+            0.0
+        };
+        TripSummary {
+            distance: Meters::new(self.driven_m),
+            duration: Seconds::new(seconds),
+            average_speed: Kph::from_meters_per_second(average_mps),
+            top_speed: Kph::from_meters_per_second(self.top_mps),
+            over_limit,
+            arrived: false,
+            arrived_at: None,
+        }
+    }
+}

@@ -44,7 +44,7 @@ internal fun handedText(
     viewed: String?,
     shared: CharSequence?,
 ): String? =
-    (viewed ?: shared)
+    (viewed ?: shared?.takeIf { sharedRouteLink(it) == null })
         ?.trim()
         // What is kept of a text too long names no place, so it is refused when it is read.
         ?.let { if (tooLongForAPlace(it)) UNREADABLE else wholeText(it, MAX_PLACE_TEXT) }

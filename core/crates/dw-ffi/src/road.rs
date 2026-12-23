@@ -2,6 +2,7 @@
 
 use dw_app::Input;
 
+use crate::avoid_street::{AvoidedStreet, StreetStretch, known, stretches};
 use crate::{Core, CoreError, Place, Point, Update, advance};
 
 /// One way to drive to the destination, to choose among before the drive.
@@ -16,6 +17,8 @@ pub struct RoadChoice {
     pub length_m: f64,
     pub has_toll: bool,
     pub has_highway: bool,
+    /// Where it runs along a street it was asked to stay off.
+    pub still_along: Vec<StreetStretch>,
 }
 
 /// How far the line shown for a choice may be from the route.
@@ -23,7 +26,7 @@ const PREVIEW_TOLERANCE_M: f64 = 10.0;
 
 /// The routes in the answer of the route service, the preferred one first, each as a route
 /// file named `name` that is kept and followed like any other. `stops` are the stops asked
-/// for, whose names go into the files.
+/// for, whose names go into the files, and `streets` the ones to stay off.
 ///
 /// # Errors
 /// [`CoreError::BadRouteFile`] when the answer holds no route.
@@ -36,7 +39,9 @@ pub fn road_choices(
     answer: &[u8],
     name: &str,
     stops: Vec<Place>,
+    streets: Vec<AvoidedStreet>,
 ) -> Result<Vec<RoadChoice>, CoreError> {
+    let streets = known(streets)?;
     let names: Vec<Option<String>> = stops.iter().map(|stop| stop.name.clone()).collect();
     Ok(dw_route::road_choices(answer, Some(name), &names)?
         .into_iter()
@@ -51,6 +56,7 @@ pub fn road_choices(
             length_m: choice.line.length().get(),
             has_toll: choice.has_toll,
             has_highway: choice.has_highway,
+            still_along: stretches(&choice.roads, &streets),
             gpx: choice.gpx.into_bytes(),
         })
         .collect())

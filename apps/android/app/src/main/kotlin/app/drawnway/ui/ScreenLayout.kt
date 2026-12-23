@@ -3,12 +3,17 @@ package app.drawnway.ui
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,7 +31,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.drawnway.Hint
 import app.drawnway.Phase
@@ -40,6 +48,19 @@ private const val WIDE_WINDOW_DP = 840f
 private const val PANEL_MIN_DP = 320f
 private const val PANEL_MAX_DP = 420f
 private const val PANEL_SHARE = 0.4f
+
+/** A map at least this wide, under no side panel, is wider than a banner needs: a tablet held upright. */
+private const val BROAD_MAP_DP = 600f
+private const val BROAD_BANNER_DP = 560f
+private const val SIDE_BANNER_MIN_DP = 280f
+private const val SIDE_BANNER_MAX_DP = 400f
+private const val SIDE_BANNER_SHARE = 0.5f
+
+/** Less map than this beside the banner is no place for the vehicle. */
+private const val FREE_MAP_MIN_DP = 160f
+
+/** The margin around what is drawn over the map. */
+internal val MAP_MARGIN = 12.dp
 
 /** Whether the panel stands beside the map. What is in it may then use the whole height. */
 internal val LocalPanelBeside = staticCompositionLocalOf { false }
@@ -74,6 +95,84 @@ internal fun Modifier.panelScroll(phase: Phase): Modifier = if (phase == Phase.I
 
 /** How wide the panel beside the map is: a share of the window, within what its buttons need. */
 internal fun panelWidthDp(widthDp: Float): Float = (widthDp * PANEL_SHARE).coerceIn(PANEL_MIN_DP, PANEL_MAX_DP)
+
+/** Where the banner and its cards go over the map. */
+internal data class BannerPlace(
+    /** The widest they may be, or null for the width of the map. */
+    val maxWidthDp: Float?,
+    /** At the start edge, leaving the rest of the map to the vehicle, not across the top. */
+    val atStart: Boolean,
+)
+
+/**
+ * The place of the banner over a map this wide, in dp, during a trip. Beside the panel the window
+ * is low or wide: across the top the banner would reach the vehicle, so it keeps to one side.
+ */
+internal fun bannerPlace(
+    mapWidthDp: Float,
+    beside: Boolean,
+): BannerPlace {
+    if (!beside) return BannerPlace(BROAD_BANNER_DP.takeIf { mapWidthDp >= BROAD_MAP_DP }, atStart = false)
+    val width = (mapWidthDp * SIDE_BANNER_SHARE).coerceIn(SIDE_BANNER_MIN_DP, SIDE_BANNER_MAX_DP)
+    val fits = mapWidthDp - width - 2 * MAP_MARGIN.value >= FREE_MAP_MIN_DP
+    return if (fits) BannerPlace(width, atStart = true) else BannerPlace(null, atStart = false)
+}
+
+/** The banner's place, and how much of the map it takes from the start edge. */
+internal data class BannerFrame(
+    val place: BannerPlace,
+    val covered: Dp,
+)
+
+@Composable
+internal fun bannerFrame(
+    mapWidth: Dp,
+    /** Whether the banner is up, which is when the map follows the vehicle past it. */
+    shown: Boolean,
+): BannerFrame {
+    val beside = LocalPanelBeside.current
+    val direction = LocalLayoutDirection.current
+    val start =
+        WindowInsets.safeDrawing
+            .only(mapInsets(beside))
+            .asPaddingValues()
+            .calculateStartPadding(direction)
+    val place = if (shown) bannerPlace((mapWidth - start).value, beside) else BannerPlace(null, atStart = false)
+    val width = place.maxWidthDp?.takeIf { place.atStart }
+    return BannerFrame(place, if (width == null) 0.dp else start + width.dp + MAP_MARGIN * 2)
+}
+
+/** The padding that centres the camera in the free map, and where that puts the vehicle. */
+internal data class CameraFrame(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    /** The horizontal bias of the vehicle image, 0 at the middle of the map. */
+    val vehicleBias: Float,
+)
+
+/**
+ * The camera of a map of this size in pixels whose vehicle stands [heightFraction] of the way
+ * down, with [coveredPx] of its width taken from one side.
+ */
+internal fun cameraFrame(
+    size: IntSize,
+    vehiclePx: Int,
+    heightFraction: Float,
+    coveredPx: Int,
+    fromRight: Boolean,
+): CameraFrame {
+    // Where the middle of the vehicle image lands, placed by the same rule as the image.
+    val centerY = (size.height - vehiclePx) * heightFraction + vehiclePx / 2f
+    // Padding at the top moves the camera's focus down to that point.
+    val top = (2 * centerY - size.height).toInt().coerceAtLeast(0)
+    val room = (size.width - vehiclePx).coerceAtLeast(0)
+    val covered = coveredPx.coerceIn(0, room)
+    val left = if (fromRight) 0 else covered
+    val right = if (fromRight) covered else 0
+    val bias = if (room == 0) 0f else (left - right).toFloat() / room
+    return CameraFrame(left, top, right, bias)
+}
 
 /** Tells what is drawn inside which way the map and the panel are arranged. */
 @Composable

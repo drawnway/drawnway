@@ -39,6 +39,7 @@ fn route() -> Arc<Route> {
         street: Some(StreetName {
             name: Some("Main Street".to_owned()),
             reference: None,
+            exit: None,
         }),
     };
     let maneuvers = vec![
@@ -228,7 +229,8 @@ fn the_same_drive_in_portuguese_and_chinese() {
             .spoken
             .first()
             .map(String::as_str),
-        Some("1公里后左转，进入Main Street")
+        // No Chinese voice reads a name in Latin letters: it stays on the screen.
+        Some("1公里后左转")
     );
 }
 

@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby, Seconds};
-use dw_route::{Maneuver, ManeuverKind, Modifier, Route};
+use dw_route::{Maneuver, ManeuverKind, Modifier, RoadLimits, Route};
 
+use crate::arrival::Outlook;
+use crate::way_back::WayBack;
 use crate::{Fix, RouteKind, Stage};
 
 /// A fork this close to a turn that is gone has taken its place.
@@ -86,6 +88,16 @@ pub(crate) struct TimeLeft {
     pub seconds: f64,
     /// The time of the fix it was worked out at.
     pub at_ms: u64,
+    /// Something new is known: it is due at the next position, without waiting for the hold.
+    pub stale: bool,
+}
+
+/// Whether the trip was followed from where it began.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Beginning {
+    Seen,
+    /// It goes on with a trip the app was closed on.
+    Unseen,
 }
 
 /// The state of one drive along one route. Small on purpose: the geometry lives in the route.
@@ -146,6 +158,18 @@ pub struct Trip {
     /// The highest speed shown during the trip, in meters per second.
     pub(crate) top_speed_mps: f64,
     pub(crate) time_left: Option<TimeLeft>,
+    /// What the time left is worked out from, with what it is worked out of: the limits of
+    /// the roads and the lights along the route.
+    pub(crate) outlook: Option<Outlook>,
+    pub(crate) limits: Option<Arc<RoadLimits>>,
+    pub(crate) lights: Vec<f64>,
+    /// How fast the driver goes against what the limits lead to expect.
+    pub(crate) pace_ratio: f64,
+    /// How far along the route the driver last was while on it.
+    pub(crate) left_at: Option<f64>,
+    pub(crate) beginning: Beginning,
+    /// The path back to the line, when the driver asked for one.
+    pub(crate) way_back: Option<WayBack>,
     /// The time of the first fix the trip accepted.
     pub(crate) started_ms: Option<u64>,
     /// The time of the last fix the trip accepted. Unlike `last_fix` it is never dropped.
@@ -203,6 +227,13 @@ impl Trip {
             lateral_m: 0.0,
             top_speed_mps: 0.0,
             time_left: None,
+            outlook: None,
+            limits: None,
+            lights: Vec::new(),
+            pace_ratio: 1.0,
+            left_at: None,
+            beginning: Beginning::Seen,
+            way_back: None,
             started_ms: None,
             latest_ms: None,
             driven_m: 0.0,
@@ -210,6 +241,13 @@ impl Trip {
             nearby: Nearby::default(),
             to_place: None,
         }
+    }
+
+    /// The trip as one that goes on after the app was closed on the way.
+    #[must_use]
+    pub fn taken_up(mut self) -> Self {
+        self.beginning = Beginning::Unseen;
+        self
     }
 
     #[must_use]
@@ -298,6 +336,7 @@ impl Trip {
         self.driven_m = before.driven_m;
         self.top_speed_mps = before.top_speed_mps;
         self.pace_mps = before.pace_mps;
+        self.pace_ratio = before.pace_ratio;
     }
 
     #[must_use]
@@ -339,7 +378,8 @@ impl Trip {
     }
 
     /// The driving time left to the end of the route, once a position is known. It is an
-    /// estimate from the driver's own pace, and it only counts down between two estimates.
+    /// estimate from the roads ahead where their limits are known and from the driver's own
+    /// pace elsewhere, and it only counts down between two estimates.
     #[must_use]
     pub fn time_left(&self) -> Option<Seconds> {
         let left = self.time_left?;

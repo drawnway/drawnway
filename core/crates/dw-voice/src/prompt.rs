@@ -1,5 +1,5 @@
 use dw_geo::Meters;
-use dw_route::{Maneuver, ManeuverKind, Modifier};
+use dw_route::{ExitSign, Maneuver, ManeuverKind, Modifier};
 
 use crate::{SpokenDistance, Units};
 
@@ -37,6 +37,7 @@ pub enum Action {
     Right,
     SharpRight,
     KeepLeft,
+    KeepMiddle,
     KeepRight,
     Merge,
     TakeRamp,
@@ -104,6 +105,8 @@ pub enum Prompt {
         /// Absent when the maneuver is now.
         distance: Option<SpokenDistance>,
         street: Option<String>,
+        /// The sign of the motorway exit taken.
+        exit: Option<ExitSign>,
         /// What follows so soon that it is said in the same sentence.
         then: Option<Action>,
     },
@@ -138,6 +141,7 @@ impl Prompt {
                 action,
                 distance,
                 street: None,
+                exit: None,
                 then: Some(then),
             },
             (prompt, _) => prompt,
@@ -198,15 +202,17 @@ pub fn maneuver_prompt(
         // Arrival itself is a status, said when it happens.
         return None;
     }
-    let street = maneuver
+    let onto = maneuver
         .street
         .as_ref()
-        .filter(|_| with_names && action != Action::Arrive)
-        .and_then(|street| street.name.clone().or_else(|| street.reference.clone()));
+        .filter(|_| with_names && action != Action::Arrive);
+    let street = onto.and_then(|onto| onto.name.clone().or_else(|| onto.reference.clone()));
+    let exit = onto.and_then(|onto| onto.exit.clone());
     Some(Prompt::Maneuver {
         action,
         distance,
         street,
+        exit,
         then: None,
     })
 }
@@ -298,7 +304,9 @@ fn action_for(maneuver: &Maneuver) -> Option<Action> {
             Some(Modifier::SharpRight | Modifier::Right | Modifier::SlightRight) => {
                 Action::KeepRight
             }
-            Some(Modifier::UTurn | Modifier::Straight) | None => Action::Continue,
+            // Straight on at a fork is between two other roads.
+            Some(Modifier::Straight) => Action::KeepMiddle,
+            Some(Modifier::UTurn) | None => Action::Continue,
         },
         ManeuverKind::Merge => Action::Merge,
         ManeuverKind::OnRamp => Action::TakeRamp,
@@ -320,6 +328,7 @@ mod tests {
         let street = street.map(|name| StreetName {
             name: Some(name.to_owned()),
             reference: None,
+            exit: None,
         });
         Maneuver {
             at: Meters::new(500.0),
@@ -348,6 +357,7 @@ mod tests {
                 action: Action::Left,
                 distance: Some(SpokenDistance::Meters(300)),
                 street: Some("Main Street".to_owned()),
+                exit: None,
                 then: None,
             })
         );
@@ -377,6 +387,7 @@ mod tests {
                 action: Action::Right,
                 distance: None,
                 street: None,
+                exit: None,
                 then: None,
             })
         );
@@ -422,6 +433,7 @@ mod tests {
                 action: Action::Arrive,
                 distance: Some(SpokenDistance::Meters(300)),
                 street: None,
+                exit: None,
                 then: None,
             })
         );
@@ -437,6 +449,8 @@ mod tests {
                 Some(Prompt::Maneuver { action, .. }) => Some(action),
                 _ => None,
             };
+        let middle = maneuver(ManeuverKind::Fork, Some(Modifier::Straight), None);
+        assert_eq!(action(&middle), Some(Action::KeepMiddle));
         assert_eq!(action(&fork), Some(Action::KeepRight));
         assert_eq!(action(&roundabout), Some(Action::Roundabout { exit: 2 }));
         assert_eq!(action(&unknown), Some(Action::EnterRoundabout));

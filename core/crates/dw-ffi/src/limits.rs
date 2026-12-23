@@ -66,7 +66,7 @@ impl Core {
         limits: RoadLimits,
         now_ms: u64,
     ) -> Result<(), CoreError> {
-        let told = Arc::new(route.with_decisions(limits.decisions()));
+        let told = Arc::new(route.with_road_facts(&limits));
         let mut state = self.lock();
         if state.load != load {
             return Err(CoreError::OtherRoute);
@@ -87,6 +87,16 @@ impl Core {
 
 #[uniffi::export]
 impl Core {
+    /// How many places along the route of a `load` ask something of the driver, as far as is
+    /// known now: the junctions of the map add to what the line alone told. Absent when it is
+    /// not the one loaded.
+    #[must_use]
+    pub fn route_turns(&self, load: u64) -> Option<u32> {
+        self.route_of(load)
+            .ok()
+            .map(|route| u32::try_from(route.turn_count()).unwrap_or(u32::MAX))
+    }
+
     /// What to ask the map service for the speed limits along the route of a `load`, as told
     /// in [`RouteInfo::load`](crate::RouteInfo::load). Absent when it is not the one loaded.
     #[must_use]

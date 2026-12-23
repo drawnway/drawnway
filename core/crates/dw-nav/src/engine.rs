@@ -6,7 +6,7 @@ use dw_route::{ManeuverKind, Modifier, Route};
 use crate::matcher::{Expected, Match, match_fix};
 use crate::trip::{CoastFrom, Estimate, PendingJump, TimeLeft, millis_as_seconds};
 use crate::{
-    Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, RouteKind, Side, Stage, Trip,
+    Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, RouteKind, Side, Stage, Trip, arrival,
 };
 
 /// Which way a vehicle off the route goes, as far as it can be told.
@@ -33,7 +33,7 @@ const FAR_REACH: f64 = 2.5;
 
 /// The way the vehicle moves is measured over steps of at least this length: shorter ones
 /// are within the error of a position.
-const COURSE_STEP_M: f64 = 10.0;
+pub const COURSE_STEP_M: f64 = 10.0;
 
 /// The driver is told they are moving away once they are this much farther from the place
 /// than the nearest they came to it: this share of that distance, and never less than
@@ -148,6 +148,7 @@ impl NavEngine {
         trip.back_toward = Some(fix.position.bearing_to(seen.point));
         let facing = Self::facing(trip, fix, heading, moving);
         self.judge_deviation(trip, fix, seen, facing, events);
+        trip.follow_way_back(fix);
 
         let Some((projection, jumped)) = projection else {
             // A good fix in a place not believed yet: the receiver works, the place waits.
@@ -546,6 +547,9 @@ impl NavEngine {
             trip.time_left = None;
         }
         self.estimate_time_left(trip, fix, along, speed_mps);
+        if trip.deviation == Deviation::OnRoute {
+            trip.left_at = Some(along);
+        }
 
         trip.cursor = Some(Cursor {
             along: projection.along,
@@ -659,9 +663,14 @@ impl NavEngine {
         if speed_mps >= self.config.pace_min_speed_mps {
             let pace = trip.pace_mps.unwrap_or(self.config.pace_start_mps);
             trip.pace_mps = Some(pace + self.config.pace_smoothing * (speed_mps - pace));
+            let expected = trip.outlook.as_ref().and_then(|o| o.expected_mps(along));
+            if let Some(expected) = expected {
+                let smoothing = self.config.pace_smoothing;
+                trip.pace_ratio = arrival::blend(trip.pace_ratio, speed_mps, expected, smoothing);
+            }
         }
         let due = trip.time_left.is_none_or(|left| {
-            fix.time_ms.saturating_sub(left.at_ms) >= self.config.time_left_hold_ms
+            left.stale || fix.time_ms.saturating_sub(left.at_ms) >= self.config.time_left_hold_ms
         });
         if due {
             let pace = trip
@@ -669,9 +678,14 @@ impl NavEngine {
                 .unwrap_or(self.config.pace_start_mps)
                 .max(self.config.pace_min_speed_mps);
             let remaining = (trip.route.line().length().get() - along).max(0.0);
+            let seconds = trip.outlook.as_ref().map_or_else(
+                || remaining / pace,
+                |outlook| outlook.seconds_left(along, trip.pace_ratio, pace),
+            );
             trip.time_left = Some(TimeLeft {
-                seconds: remaining / pace,
+                seconds,
                 at_ms: fix.time_ms,
+                stale: false,
             });
         }
     }

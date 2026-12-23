@@ -1,6 +1,8 @@
 package app.drawnway
 
 import android.util.Log
+import app.drawnway.core.AroundDue
+import app.drawnway.core.Point
 import app.drawnway.core.RoadMarks
 import app.drawnway.core.RoadTile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,6 +28,9 @@ private const val ANSWER_FRESH_MS = 30 * DAY_MS
 private const val FILE_KEPT_MS = 90 * DAY_MS
 private const val FILES = "tiles"
 
+/** A file that could not be had is not asked for again this soon while driving. */
+private const val MISSED_WAIT_MS = 10L * 60 * 1000
+
 /** The core, as far as this needs it. All of it runs on the thread of the core. */
 internal class RoadsideCore(
     /** The files of the roadside data the loaded route runs through. Empty with no route. */
@@ -36,6 +41,10 @@ internal class RoadsideCore(
     val query: suspend () -> String?,
     /** Hands the answer of a map service to the core. Null when it is not one. */
     val take: suspend (ByteArray) -> RoadMarks?,
+    /** On a drive with no route, the files wanted for where the vehicle is. Null while what was read serves. */
+    val around: suspend () -> AroundDue? = { null },
+    /** Hands those files to the core, with the place they are for. Null when they are not such files. */
+    val takeAround: suspend (List<ByteArray>, Point) -> RoadMarks? = { _, _ -> null },
 )
 
 /** Where what stands beside the roads comes from. Each is null when it gave nothing. */
@@ -66,6 +75,9 @@ internal class Roadside(
     /** The files the open route reads. They stay, however old, while it does. */
     private var inUse: Set<String> = emptySet()
 
+    /** When each file that could not be had on a drive with no route was last asked for. */
+    private val missed = mutableMapOf<String, Long>()
+
     /** Called when a route opens, and when the driver turns the marks on or off. */
     fun refresh() {
         loading?.cancel()
@@ -79,6 +91,32 @@ internal class Roadside(
                 state.update { if (it.route?.id == route.id) it.copy(roadMarks = marks) else it }
                 forget(route.id)
             }
+    }
+
+    /**
+     * Called at each position of a drive with no route: reads what is around once the core asks
+     * for it, one reading at a time. There is no route to ask a map service about, so where the
+     * files do not reach nothing is told.
+     */
+    fun follow() {
+        if (loading?.isActive == true || !state.value.preferences.roadMarks) return
+        loading =
+            scope.launch {
+                val due = core.around() ?: return@launch
+                inUse = due.tiles.map(::nameOf).toSet()
+                val files = due.tiles.mapNotNull { fileWhileDriving(it) }
+                val marks = if (files.isEmpty()) null else core.takeAround(files, due.at)
+                if (marks != null) state.update { if (it.freeDrive) it.copy(roadMarks = marks) else it }
+            }
+    }
+
+    private suspend fun fileWhileDriving(tile: RoadTile): ByteArray? {
+        val name = nameOf(tile)
+        val last = missed[name]
+        if (last != null && wallClock() - last < MISSED_WAIT_MS) return withContext(io) { read(File(File(folder, FILES), name)) }
+        val file = fileOf(tile)
+        if (file == null) missed[name] = wallClock() else missed.remove(name)
+        return file
     }
 
     /** Null when a file the route needs could not be had, new or old. */

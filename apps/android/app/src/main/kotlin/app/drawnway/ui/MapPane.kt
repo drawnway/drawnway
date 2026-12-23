@@ -314,6 +314,8 @@ private fun FitRoute(
     LaunchedEffect(map, style, bounds, following, focus, size) {
         val ready = map ?: return@LaunchedEffect
         if (style == null || following || moved) return@LaunchedEffect
+        // A place looked at along the route has the map until it is let go. Then the route is framed again.
+        if (focus != null && line.isNotEmpty()) return@LaunchedEffect
         // Undone whatever is framed next: a trip to a place has no line, and its map must not
         // stay tilted, turned and off centre when it ends.
         val flat =

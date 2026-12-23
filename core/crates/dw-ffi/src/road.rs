@@ -1,6 +1,6 @@
 //! Road routes with their choices and stops, as other languages ask for them.
-
 use dw_app::Input;
+use dw_route::{NamedPoint, notes_along};
 
 use crate::avoid_street::{AvoidedStreet, StreetStretch, known, stretches};
 use crate::{Core, CoreError, Place, Point, RouteOptions, Update, advance};
@@ -171,6 +171,19 @@ impl Core {
         let mut state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
         let kind = state.kind;
+        // A calculated answer has no notes of its own: those still ahead go on with the driver.
+        if state.notes.is_empty() {
+            let left: Vec<NamedPoint> = state
+                .model
+                .notes_left()
+                .iter()
+                .map(|note| NamedPoint {
+                    name: Some(note.text.clone()),
+                    position: note.position,
+                })
+                .collect();
+            state.notes = notes_along(route.line(), &left);
+        }
         let changed = advance(
             &mut state,
             Input::ChangeRoute {

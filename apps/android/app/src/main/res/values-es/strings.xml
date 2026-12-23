@@ -634,4 +634,8 @@
     <string name="rehearse_none">Esta ruta no tiene cruces fáciles de equivocar</string>
     <string name="rehearse_step">Cruce %1$d de %2$d</string>
     <string name="never_again_hint">¿No te gustó un tramo? Mantenlo pulsado en el mapa y tus próximas rutas lo evitan</string>
+    <string name="place_more">Más opciones</string>
+    <string name="locate_off">La ubicación del dispositivo está desactivada</string>
+    <string name="locate_not_allowed">Drawnway no tiene permiso para usar la ubicación</string>
+    <string name="locate_none">Aún sin posición. Inténtalo de nuevo con el cielo a la vista</string>
 </resources>

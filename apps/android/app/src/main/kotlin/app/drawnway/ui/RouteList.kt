@@ -320,7 +320,7 @@ private fun RouteSketch(
     shape: List<Float>,
     modifier: Modifier = Modifier,
 ) {
-    val color = MaterialTheme.colorScheme.primary
+    val color = routeColor()
     Canvas(modifier) {
         if (shape.size < 2 * 2) return@Canvas
         val inset = SKETCH_STROKE.toPx()

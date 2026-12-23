@@ -634,4 +634,8 @@
     <string name="rehearse_none">Esta rota não tem cruzamento fácil de errar</string>
     <string name="rehearse_step">Cruzamento %1$d de %2$d</string>
     <string name="never_again_hint">Não gostou de um trecho? Toque e segure nele no mapa, e as próximas rotas não passam por ali</string>
+    <string name="place_more">Mais opções</string>
+    <string name="locate_off">A localização do aparelho está desligada</string>
+    <string name="locate_not_allowed">O Drawnway não tem permissão para usar a localização</string>
+    <string name="locate_none">Ainda sem posição. Tente de novo com o céu à vista</string>
 </resources>

@@ -143,14 +143,29 @@ private fun PlaceCard(
     Button(onClick = routeTo, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(stringResource(R.string.place_route), fontSize = 20.sp)
     }
+    var more by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
+        PlaceButton(R.string.share) { actions.share(place) }
+        if (!more) PlaceButton(R.string.place_more) { more = true }
+    }
+    if (more) MorePlaceButtons(place, marks, actions)
+}
+
+/** What is done with a place less often, out of the way until asked for. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MorePlaceButtons(
+    place: PlacePin,
+    marks: Map<PlaceMark, String>,
+    actions: PlaceActions,
+) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // With no road known: a straight line to the place, for where maps have no roads.
         PlaceButton(R.string.place_go) { actions.headFor(place) }
         PlaceButton(R.string.place_open_elsewhere) { actions.openElsewhere(place) }
-        PlaceButton(R.string.share) { actions.share(place) }
         PlaceButton(R.string.place_copy) { actions.copy(place) }
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
-        PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
         ReportProblemButton(place.point)
         RefuseHereButtons(place.point, place.name)
         place.id?.let { id ->

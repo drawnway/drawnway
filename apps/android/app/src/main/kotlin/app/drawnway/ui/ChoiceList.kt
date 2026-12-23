@@ -1,7 +1,9 @@
 package app.drawnway.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AssistChip
@@ -47,7 +51,8 @@ internal fun KeepOffChips(
     takesStop: Boolean,
     actions: RoadActions,
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // One row to scroll: wrapped, the chips pushed the routes off a small screen.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
         // As in the menu: the route service has no say on tolls for these two.
         if (preferences.routeChoice != RouteChoice.Shortest && preferences.ridden != RiddenVehicle.Scooter) {
             KeepOffChip(R.string.chip_no_toll, preferences.avoidTolls, busy) { on -> actions.prefer { it.copy(avoidTolls = on) } }
@@ -149,13 +154,9 @@ private fun ChoiceRow(
                 if (rest.isNotEmpty()) Text(rest, style = MaterialTheme.typography.bodyMedium)
                 if (uses.isNotEmpty()) Text(uses, style = MaterialTheme.typography.bodySmall)
             }
-            if (selected) {
-                Icon(
-                    painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = routeColor(),
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+            // Its room is kept when not selected, so the columns of the rows line up.
+            Box(Modifier.padding(start = 8.dp).size(24.dp)) {
+                if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = routeColor())
             }
         }
     }

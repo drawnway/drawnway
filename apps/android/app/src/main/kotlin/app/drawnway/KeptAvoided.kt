@@ -172,7 +172,7 @@ internal class KeptAvoided(
             }
         }
 
-    /** Adds the places of a backup to the list. Those already on it stay as they are. */
+    /** Adds the places of a backup to the list. Those already on it stay as they are, and what has no room is left out. */
     fun restore(text: String): Kept {
         val now = state.value.refused
         val added =
@@ -181,7 +181,10 @@ internal class KeptAvoided(
             } catch (_: RefusedException) {
                 return Kept.None
             }
-        return if (added.isEmpty() || save(now + added)) Kept.All else Kept.None
+        if (added.isEmpty() || save(now + added)) return Kept.All
+        // The core has the limits. The list of a backup is short, so the most that fit are found by trying.
+        val fits = (added.lastIndex downTo 1).any { count -> save(now + added.take(count)) }
+        return if (fits) Kept.Some else Kept.None
     }
 
     /** Adds an entry, or switches the one that is there already back on. */

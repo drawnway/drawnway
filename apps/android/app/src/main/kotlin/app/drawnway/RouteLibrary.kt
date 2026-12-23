@@ -126,7 +126,12 @@ internal class RouteLibrary(
     fun rewrite(
         id: String,
         bytes: ByteArray,
-    ) = synchronized(CHANGES) { (folder.route(id) ?: throw IOException("the route is gone")).writeAtomically(bytes) }
+        /** Its corrected versions, by whether each is driven backwards. They stay for the list they were corrected by. */
+        fixed: Map<Boolean, ByteArray> = emptyMap(),
+    ) = synchronized(CHANGES) {
+        (folder.route(id) ?: throw IOException("the route is gone")).writeAtomically(bytes)
+        for ((reversed, corrected) in fixed) keepBeside(id, if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX, corrected)
+    }
 
     /** Keeps the corrected version of a route beside it. The route's own file is not touched. */
     @Throws(IOException::class)

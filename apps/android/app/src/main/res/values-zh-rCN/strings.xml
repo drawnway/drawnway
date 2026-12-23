@@ -612,4 +612,8 @@
     <string name="rehearse_none">此路线没有容易走错的路口</string>
     <string name="rehearse_step">路口 %1$d / %2$d</string>
     <string name="never_again_hint">不喜欢某段路？在地图上长按它，以后的路线会避开</string>
+    <string name="place_more">更多选项</string>
+    <string name="locate_off">设备的位置信息已关闭</string>
+    <string name="locate_not_allowed">Drawnway 没有使用位置信息的权限</string>
+    <string name="locate_none">暂无定位。请到能看见天空的地方再试</string>
 </resources>

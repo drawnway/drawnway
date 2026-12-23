@@ -214,6 +214,15 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aCorrectedVersionWrittenAgainIsStillForTheSameList() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        library.keepFixed(id, reversed = true, "around".toByteArray(), listMark = 7)
+        library.rewrite(id, "way and a note".toByteArray(), mapOf(true to "around and a note".toByteArray()))
+        assertArrayEquals("around and a note".toByteArray(), library.fixed(id, reversed = true))
+        assertEquals(7, library.fixedMark(id, reversed = true))
+    }
+
+    @Test
     fun aRouteThatIsGoneIsNotWrittenAgain() {
         assertThrows(IOException::class.java) { library.rewrite("a".repeat(16), "way".toByteArray()) }
     }

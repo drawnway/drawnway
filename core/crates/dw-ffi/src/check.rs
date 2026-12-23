@@ -191,7 +191,7 @@ pub(crate) fn file_with(
     bytes: &[u8],
     reversed: bool,
     name: &str,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, CoreError> {
     // Stops are read in the order of the file, which is now the order driven.
     if reversed {
         file.waypoints.reverse();
@@ -201,7 +201,7 @@ pub(crate) fn file_with(
         first.name = Some(name.to_owned());
         first.line = line;
     }
-    rewritten_gpx(&file, bytes, reversed).into_bytes()
+    Ok(rewritten_gpx(&file, bytes, reversed)?.into_bytes())
 }
 
 #[cfg(test)]

@@ -42,7 +42,7 @@ pub fn route_of_tracks(bytes: &[u8], index: Option<u32>) -> Result<Vec<u8>, Core
         Some(index) => dw_route::one_track(file, usize::try_from(index).unwrap_or(usize::MAX))?,
         None => dw_route::joined_tracks(file)?,
     };
-    Ok(file.to_gpx().into_bytes())
+    Ok(dw_route::marked_gpx(&file, bytes)?.into_bytes())
 }
 
 /// A note the driver wrote on the route.
@@ -162,6 +162,42 @@ mod tests {
         assert_eq!(route_tracks(&second).unwrap(), []);
         assert!(route_of_tracks(TWO, Some(2)).is_err());
         assert!(route_of_tracks(TWO, None).is_ok());
+    }
+
+    /// A note the driver has yet to reach goes on when a stop or a way back changes the route.
+    #[test]
+    fn a_note_ahead_outlives_a_route_calculated_again() {
+        const WAY: &[u8] = br#"<gpx version="1.1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>"#;
+        let core = core();
+        let at = Point {
+            lat: 0.0,
+            lng: 0.015,
+        };
+        let noted = with_route_note(WAY, at, "Gate").unwrap().unwrap();
+        core.load_route(&noted, false).unwrap();
+        core.start_trip(0).unwrap();
+        core.load_route(WAY, false).unwrap();
+        assert_eq!(core.lock().notes, []);
+        core.follow_loaded_route(1_000, true).unwrap();
+        let state = core.lock();
+        assert_eq!(state.model.notes_left().len(), 1);
+        assert_eq!(state.model.notes_left()[0].text, "Gate");
+    }
+
+    #[test]
+    fn the_notes_stay_notes_when_the_file_is_written_as_gpx() {
+        const WAY: &[u8] = br#"<gpx version="1.1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0.02" lon="0"/></trkseg></trk></gpx>"#;
+        let at = Point {
+            lat: 0.0,
+            lng: 0.01,
+        };
+        let noted = with_route_note(WAY, at, "Gate").unwrap().unwrap();
+        for file in [
+            route_of_tracks(&noted, Some(0)).unwrap(),
+            crate::route_as_gpx(&noted).unwrap(),
+        ] {
+            assert_eq!(dw_route::line_notes(&file).len(), 1);
+        }
     }
 
     #[test]

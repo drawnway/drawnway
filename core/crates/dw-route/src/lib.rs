@@ -59,8 +59,8 @@ pub use keep_off::{
 };
 pub use limits::{RoadContext, default_limit};
 pub use line_notes::{
-    LineNote, MAX_LINE_NOTE_CHARS, MAX_LINE_NOTES, line_notes, notes_along, with_line_note,
-    without_line_note,
+    LineNote, MAX_LINE_NOTE_CHARS, MAX_LINE_NOTES, line_notes, marked_gpx, notes_along,
+    with_line_note, without_line_note, without_notes,
 };
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use model::{

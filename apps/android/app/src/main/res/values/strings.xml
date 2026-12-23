@@ -630,4 +630,8 @@
     <string name="rehearse_none">This route has no junction that is easy to get wrong</string>
     <string name="rehearse_step">Junction %1$d of %2$d</string>
     <string name="never_again_hint">Did not like a stretch? Touch and hold it on the map, and your next routes stay off it</string>
+    <string name="place_more">More options</string>
+    <string name="locate_off">Location is off on this device</string>
+    <string name="locate_not_allowed">Drawnway is not allowed to use the location</string>
+    <string name="locate_none">No position yet. Try again with a view of the sky</string>
 </resources>

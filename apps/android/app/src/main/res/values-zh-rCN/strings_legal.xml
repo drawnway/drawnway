@@ -15,7 +15,7 @@
     <string name="first_read_privacy">阅读隐私声明</string>
     <string name="first_agree">我同意</string>
     <string name="lookups_title">是否联网查询限速、测速摄像头和道路详情？</string>
-    <string name="lookups_body">打开路线时，应用会把整条路线发送给 FOSSGIS 的路线服务，以读取限速、路面和路口信息并检查路线，还会统计所算路线中无信号灯的路口。应用向 GitHub Pages 请求测速摄像头、红绿灯、减速带和铁路道口。无法取得该文件时，路线会发送给 Overpass 服务器（Private.coffee 或 openstreetmap.fr）。</string>
+    <string name="lookups_body">打开路线时，应用会把整条路线发送给 FOSSGIS 的路线服务，以读取限速、路面和路口信息并检查路线，还会统计所算路线中无信号灯的路口。应用向 GitHub Pages 请求测速摄像头、红绿灯、减速带和铁路道口。无法取得该文件时，路线会发送给 Overpass 服务器（Private.coffee 或 openstreetmap.fr）。打开某个地点时，会把该点发送给 Photon（komoot）以查询地址。</string>
     <string name="lookups_after">选择“暂不”后，应用不会自行做上述任何事。您可以随时在“设置”的“速度”中更改。</string>
     <string name="lookups_allow">允许</string>
     <string name="lookups_not_now">暂不</string>
@@ -66,7 +66,7 @@
     <string name="privacy_requests">每个请求都会让服务方看到您的网络（IP）地址，通常还有应用名称和版本。连接经过加密。哪些数据会离开您的手机、何时、发给谁以及如何阻止：</string>
     <string name="privacy_row_map">您查看或驶过的地图区域。\n时间：只要显示地图。接收方：OpenFreeMap。默认：开启。阻止方法：断网使用已下载的区域，或关闭网络。</string>
     <string name="privacy_row_download">路线或屏幕所在的区域。\n时间：您下载地图时。接收方：OpenFreeMap。默认：点按前关闭。阻止方法：不下载。</string>
-    <string name="privacy_row_search">搜索文字或街道名称，以及地图所显示区域或周边的大致范围。\n时间：您搜索地点或街道，或避开某条街道时。接收方：Photon（komoot）。默认：使用时。阻止方法：不搜索。标记街道的部分路段时：街道名称及其上的一个点，发送给 Private.coffee 或 openstreetmap.fr（Overpass）。</string>
+    <string name="privacy_row_search">搜索文字或街道名称，以及地图所显示区域或周边的大致范围。\n时间：您搜索地点或街道，或避开某条街道时。打开某个地点时，也会发送该点以查询地址，除非已关闭联网查询。接收方：Photon（komoot）。默认：使用时。阻止方法：不搜索。标记街道的部分路段时：街道名称及其上的一个点，发送给 Private.coffee 或 openstreetmap.fr（Overpass）。</string>
     <string name="privacy_row_route">起点、途经点、目的地、车辆类型和尺寸、避开的点、道路和区域。\n时间：您请求路线、跳过途经点或重新排序时。接收方：FOSSGIS 路线服务器。默认：使用时。阻止方法：不请求。</string>
     <string name="privacy_row_way_back">您的位置和朝向、要返回的路线上的点及其方向、车辆、避开的点、街道和区域。对于应用计算的路线，发送的是剩余的停靠点和目的地，而不是要返回的点。\n时间：您偏离线路时自动发送，以寻找返回路线。接收方：FOSSGIS。默认：开启。阻止方法：在“设置”的“地图”中，为“返回路线”选择“从不，仅指示路线方向”。</string>
     <string name="privacy_row_drawing">每个新路段的两端。\n时间：开启“沿道路走”绘制时（绘制时默认开启）。接收方：FOSSGIS。阻止方法：绘制时关闭它。</string>

@@ -7,13 +7,14 @@ use dw_geo::{LatLng, Meters, Nearby, Polyline, SegmentIndex};
 use roxmltree::Node;
 
 use crate::gpx::write_name;
-use crate::road::stop_marks;
+use crate::road::{STOP_TYPE, stop_marks};
 use crate::xml::{self, clean_name, elements};
 use crate::{DrawnFile, NamedPoint, RouteError};
 
 /// Marks a waypoint of a route file as a note to be spoken.
 const NOTE_TYPE: &str = "dw-note";
-const NOTE_END: &str = "<type>dw-note</type></wpt>\n";
+/// Notes closer than this that say the same are one.
+const SAME_NOTE_M: f64 = 1.0;
 
 /// The most notes one route has.
 pub const MAX_LINE_NOTES: usize = 50;
@@ -40,19 +41,22 @@ pub fn line_notes(bytes: &[u8]) -> Vec<NamedPoint> {
     xml::with_document(bytes, |document| {
         Ok(elements(document.root_element())
             .filter(|node| node.tag_name().name() == "wpt" && is_note(*node))
-            .filter_map(|node| {
-                let lat = node.attribute("lat")?.trim().parse().ok()?;
-                let lng = node.attribute("lon")?.trim().parse().ok()?;
-                let name = elements(node).find(|child| child.tag_name().name() == "name")?;
-                Some(NamedPoint {
-                    name: Some(clipped(name.text()?)?),
-                    position: LatLng::new(lat, lng).ok()?,
-                })
-            })
+            .filter_map(note_of)
             .take(MAX_LINE_NOTES)
             .collect())
     })
     .unwrap_or_default()
+}
+
+/// What a waypoint marked as a note says, and where.
+fn note_of(node: Node<'_, '_>) -> Option<NamedPoint> {
+    let lat = node.attribute("lat")?.trim().parse().ok()?;
+    let lng = node.attribute("lon")?.trim().parse().ok()?;
+    let name = elements(node).find(|child| child.tag_name().name() == "name")?;
+    Some(NamedPoint {
+        name: Some(clipped(name.text()?)?),
+        position: LatLng::new(lat, lng).ok()?,
+    })
 }
 
 fn is_note(node: Node<'_, '_>) -> bool {
@@ -61,9 +65,12 @@ fn is_note(node: Node<'_, '_>) -> bool {
 
 /// The text of a note as it is spoken: one line, no longer than [`MAX_LINE_NOTE_CHARS`].
 fn clipped(text: &str) -> Option<String> {
-    let clean = clean_name(text)?;
-    let words: Vec<&str> = clean.split_whitespace().collect();
-    let cut: String = words.join(" ").chars().take(MAX_LINE_NOTE_CHARS).collect();
+    // A new line is a control character, which cleaning would drop and glue two words.
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let cut: String = clean_name(&words.join(" "))?
+        .chars()
+        .take(MAX_LINE_NOTE_CHARS)
+        .collect();
     let cut = cut.trim();
     (!cut.is_empty()).then(|| cut.to_owned())
 }
@@ -91,13 +98,81 @@ pub fn notes_along(line: &Polyline, notes: &[NamedPoint]) -> Vec<LineNote> {
     placed
 }
 
+/// What a waypoint of a route file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Place,
+    Stop,
+    Note,
+}
+
+impl Mark {
+    /// The type written for it in the file. A place has none.
+    pub(crate) fn written(self) -> Option<&'static str> {
+        match self {
+            Self::Place => None,
+            Self::Stop => Some(STOP_TYPE),
+            Self::Note => Some(NOTE_TYPE),
+        }
+    }
+}
+
+/// What each waypoint of a route file is, in its order. Empty when none is marked.
+pub(crate) fn waypoint_marks(bytes: &[u8]) -> Vec<Mark> {
+    let stops = stop_marks(bytes);
+    if !mentions(bytes, NOTE_TYPE) {
+        return stops
+            .into_iter()
+            .map(|stop| if stop { Mark::Stop } else { Mark::Place })
+            .collect();
+    }
+    let mut stops = stops.into_iter();
+    xml::with_document(bytes, |document| {
+        Ok(elements(document.root_element())
+            .filter(|node| node.tag_name().name() == "wpt")
+            .map(|node| {
+                let stop = stops.next().unwrap_or(false);
+                match (is_note(node), stop) {
+                    (true, _) => Mark::Note,
+                    (false, true) => Mark::Stop,
+                    (false, false) => Mark::Place,
+                }
+            })
+            .collect())
+    })
+    .unwrap_or_default()
+}
+
+/// Takes the notes out of the waypoints of the `file` read from `bytes`: a note is neither a
+/// place to show nor a stop.
+pub fn without_notes(file: &mut DrawnFile, bytes: &[u8]) {
+    let mut marks = waypoint_marks(bytes).into_iter();
+    file.waypoints
+        .retain(|_| marks.next().is_none_or(|mark| mark != Mark::Note));
+}
+
+/// The route in `file`, read from `bytes` and changed since, written as GPX with its stops and
+/// notes still marked. The waypoints must be those of `bytes`, in the same order.
+///
+/// # Errors
+/// [`RouteError::TooLarge`] when it could not be opened again.
+pub fn marked_gpx(file: &DrawnFile, bytes: &[u8]) -> Result<String, RouteError> {
+    openable(file.to_gpx_marked(&waypoint_marks(bytes)))
+}
+
+/// A file written by this app, as long as this app can open it.
+pub(crate) fn openable(gpx: String) -> Result<String, RouteError> {
+    xml::check_size(gpx.as_bytes())?;
+    Ok(gpx)
+}
+
 /// The route file with one more note. The line keeps every point: a file of this app is added
 /// to as it is, any other is first written again as GPX.
 ///
 /// `None` for a text with nothing to say, or when the file has all the notes it may have.
 ///
 /// # Errors
-/// As [`DrawnFile::from_bytes`].
+/// As [`DrawnFile::from_bytes`], and [`RouteError::TooLarge`] when there is no room for it.
 pub fn with_line_note(
     bytes: &[u8],
     position: LatLng,
@@ -119,9 +194,9 @@ pub fn with_line_note(
         position.lng()
     );
     write_name(&mut note, Some(&text));
-    let _ = write!(note, "{NOTE_END}<trk>");
+    let _ = write!(note, "<type>{NOTE_TYPE}</type></wpt>\n<trk>");
     // Names are escaped, so the first of these is the start of the track.
-    Ok(Some(gpx.replacen("<trk>", &note, 1)))
+    openable(gpx.replacen("<trk>", &note, 1)).map(Some)
 }
 
 /// The route file without the note that says `text` at `position`. `None` when it has none.
@@ -133,33 +208,25 @@ pub fn without_line_note(
     position: LatLng,
     text: &str,
 ) -> Result<Option<String>, RouteError> {
-    let is_it = |note: &NamedPoint| {
-        note.name.as_deref() == Some(text) && note.position.distance_to(position).get() < 1.0
-    };
-    let notes = line_notes(bytes);
-    if !notes.iter().any(is_it) {
+    if !mentions(bytes, NOTE_TYPE) {
         return Ok(None);
     }
-    // Written again, with no note at all, and then the ones that stay.
     let mut gpx = own_gpx(bytes)?;
-    while let Some(end) = gpx.find(NOTE_END) {
-        let Some(start) = gpx.get(..end).and_then(|before| before.rfind("<wpt ")) else {
-            break;
-        };
-        gpx.replace_range(start..end + NOTE_END.len(), "");
-    }
-    let mut dropped = false;
-    for note in notes {
-        if !dropped && is_it(&note) {
-            dropped = true;
-            continue;
-        }
-        let text = note.name.unwrap_or_default();
-        if let Some(more) = with_line_note(gpx.as_bytes(), note.position, &text)? {
-            gpx = more;
-        }
-    }
-    Ok(Some(gpx))
+    let found = xml::with_document(gpx.as_bytes(), |document| {
+        Ok(elements(document.root_element())
+            .filter(|node| node.tag_name().name() == "wpt" && is_note(*node))
+            .find(|node| {
+                note_of(*node).is_some_and(|note| {
+                    note.name.as_deref() == Some(text)
+                        && note.position.distance_to(position).get() < SAME_NOTE_M
+                })
+            })
+            .map(|node| node.range()))
+    })?;
+    Ok(found.map(|range| {
+        gpx.replace_range(range, "");
+        gpx
+    }))
 }
 
 /// The file as GPX in the very form this app writes, which notes can be put into.
@@ -170,21 +237,7 @@ fn own_gpx(bytes: &[u8]) -> Result<String, RouteError> {
     {
         return Ok(text.to_owned());
     }
-    let notes = line_notes(bytes);
-    let mut file = DrawnFile::from_bytes(bytes)?;
-    let mut marks = stop_marks(bytes);
-    // The notes are waypoints too, and are written back as notes.
-    let mut kept = file.waypoints.iter().map(|place| !notes.contains(place));
-    marks.retain(|_| kept.next().unwrap_or(true));
-    file.waypoints.retain(|place| !notes.contains(place));
-    let mut gpx = file.to_gpx_with_stops(&marks);
-    for note in notes {
-        let text = note.name.unwrap_or_default();
-        if let Some(more) = with_line_note(gpx.as_bytes(), note.position, &text)? {
-            gpx = more;
-        }
-    }
-    Ok(gpx)
+    marked_gpx(&DrawnFile::from_bytes(bytes)?, bytes)
 }
 
 fn mentions(bytes: &[u8], mark: &str) -> bool {
@@ -239,6 +292,51 @@ mod tests {
             without_line_note(left.as_bytes(), at(0.0, 0.002), "Slow, children").unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn a_note_is_taken_out_of_a_file_laid_out_by_another_hand() {
+        let laid_out = noted()
+            .replace("<name>", "\r\n    <name>")
+            .replace("<type>", "\r\n    <type>")
+            .replace("</wpt>", "\r\n  </wpt>");
+        let left = without_line_note(laid_out.as_bytes(), at(0.0, 0.002), "Slow, children")
+            .unwrap()
+            .unwrap();
+        assert_eq!(line_notes(left.as_bytes()).len(), 1);
+        let file = DrawnFile::from_bytes(left.as_bytes()).unwrap();
+        // The place and the note that stays.
+        assert_eq!(file.waypoints.len(), 2);
+    }
+
+    #[test]
+    fn a_new_line_in_a_note_parts_its_words() {
+        assert_eq!(clipped("Gate\nopens").as_deref(), Some("Gate opens"));
+    }
+
+    #[test]
+    fn notes_and_stops_stay_marked_when_the_file_is_written_again() {
+        let noted = noted().replace(
+            "<name>Cafe</name>",
+            &format!("<name>Cafe</name><type>{STOP_TYPE}</type>"),
+        );
+        let mut file = DrawnFile::from_bytes(noted.as_bytes()).unwrap();
+        let again = marked_gpx(&file, noted.as_bytes()).unwrap();
+        assert_eq!(line_notes(again.as_bytes()), line_notes(noted.as_bytes()));
+        assert_eq!(stop_marks(again.as_bytes()), stop_marks(noted.as_bytes()));
+
+        without_notes(&mut file, noted.as_bytes());
+        assert_eq!(file.waypoints.len(), 1);
+        assert_eq!(file.waypoints[0].name.as_deref(), Some("Cafe"));
+    }
+
+    #[test]
+    fn a_file_with_no_room_for_a_note_is_refused() {
+        let filler = " ".repeat(xml::MAX_BYTES);
+        assert!(matches!(
+            openable(filler + "."),
+            Err(RouteError::TooLarge { .. })
+        ));
     }
 
     #[test]

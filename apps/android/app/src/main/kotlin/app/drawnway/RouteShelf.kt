@@ -88,10 +88,12 @@ internal class RouteShelf(
     suspend fun rewrite(
         id: String,
         bytes: ByteArray,
+        /** The corrected versions there are, by whether each is driven backwards. */
+        fixed: Map<Boolean, ByteArray> = emptyMap(),
     ): Boolean =
         withContext(files) {
             try {
-                library.rewrite(id, bytes)
+                library.rewrite(id, bytes, fixed)
                 forgetShared { it.name.startsWith(id) }
                 true
             } catch (e: IOException) {

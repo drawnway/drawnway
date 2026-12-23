@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -85,7 +86,8 @@ internal fun SearchScreen(
     val scope = rememberCoroutineScope()
     val lookup = remember { PlaceLookup(scope) }
     val context = LocalContext.current
-    val here by produceState<Point?>(null) { value = herePoint(context) }
+    val keyboard = LocalFocusManager.current
+    val here by produceState<Point?>(null) { value = herePoint(context, approximate = true) }
     val type: (String) -> Unit = { typed ->
         // A text too long is not taken at all: cut, it could read as another place.
         if (typed.length <= MAX_PLACE_TEXT) text = typed
@@ -94,6 +96,7 @@ internal fun SearchScreen(
     val find: (String) -> Unit = { wanted ->
         // Coordinates are read on the device. Anything else is a name to look for.
         if (wanted.isNotBlank()) {
+            keyboard.clearFocus()
             if (actions.show(wanted) == null) onDone() else lookup.look { actions.find(wanted, here) }
         }
     }
@@ -120,8 +123,7 @@ internal fun SearchScreen(
                             onPickOnMap()
                         }
                     }
-                    val matches = remember(text, state.places, state.recent, state.saved, here) { localMatches(text, state, here) }
-                    LocalMatches(matches) { match ->
+                    KnownMatches(text, state, here) { match ->
                         when (match) {
                             is LocalMatch.Kept -> actions.look(match.place)
                             is LocalMatch.Route -> onOpenRoute(match.route.id)
@@ -141,6 +143,17 @@ internal fun SearchScreen(
             }
         }
     }
+}
+
+@Composable
+private fun KnownMatches(
+    text: String,
+    state: UiState,
+    here: Point?,
+    onPick: (LocalMatch) -> Unit,
+) {
+    val matches = remember(text, state.places, state.recent, state.saved, here) { localMatches(text, state, here) }
+    LocalMatches(matches, onPick)
 }
 
 @Composable

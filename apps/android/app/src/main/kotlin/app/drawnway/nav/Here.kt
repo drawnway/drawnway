@@ -17,15 +17,23 @@ private const val HERE_LIMIT_MS = 8_000L
 
 /**
  * Where the device is now, asked once: the start of a route that is not being driven yet.
- * Null without the permission, with location off, or when no position comes in time.
+ * Null without the permission, with location off, or when no position comes in time. With
+ * [approximate] a position good enough to center a map will do, from whatever provider is allowed.
  */
 @Suppress("MissingPermission") // Checked first: without it nothing is asked.
-internal suspend fun herePoint(context: Context): Point? {
-    val granted =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+internal suspend fun herePoint(
+    context: Context,
+    approximate: Boolean = false,
+): Point? {
+    val precise = context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+    val granted = precise || (approximate && context.isGranted(Manifest.permission.ACCESS_COARSE_LOCATION))
     val manager = context.getSystemService(LocationManager::class.java)
     if (!granted || manager == null || !LocationManagerCompat.isLocationEnabled(manager)) return null
-    val provider = manager.getProviders(true).firstOrNull { it == LocationManager.GPS_PROVIDER } ?: return null
+    val providers = manager.getProviders(true)
+    val provider =
+        providers.firstOrNull { it == LocationManager.GPS_PROVIDER }
+            ?: providers.firstOrNull { approximate && it != LocationManager.PASSIVE_PROVIDER }
+            ?: return null
     val fresh =
         withTimeoutOrNull(HERE_LIMIT_MS) {
             suspendCancellableCoroutine<Location?> { waiting ->
@@ -38,3 +46,6 @@ internal suspend fun herePoint(context: Context): Point? {
         }
     return (fresh ?: manager.getLastKnownLocation(provider))?.let { Point(it.latitude, it.longitude) }
 }
+
+private fun Context.isGranted(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

@@ -8,6 +8,7 @@
 use dw_geo::{LatLng, Meters, Polyline};
 use flate2::Crc;
 
+use crate::line_notes::without_notes;
 use crate::nearby::is_road_route;
 use crate::road::{
     MAX_FILE_STOPS, MAX_STOPS, route_stops, waypoint_stops, with_stop_points, with_stops,
@@ -65,7 +66,9 @@ struct Stop {
 /// [`LinkError::File`] for a file that holds no route, and [`LinkError::TooLong`] when the
 /// line cannot be simplified enough to fit.
 pub fn route_link(bytes: &[u8], name: Option<&str>) -> Result<String, LinkError> {
-    let file = DrawnFile::from_bytes(bytes)?;
+    let mut file = DrawnFile::from_bytes(bytes)?;
+    // A link has no room for notes, and one is no stop.
+    without_notes(&mut file, bytes);
     let drawn = file.lines.first().ok_or(RouteError::NoLine)?;
     let line = &drawn.line;
     let name = name.and_then(clean_name).or_else(|| drawn.name.clone());

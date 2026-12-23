@@ -20,11 +20,11 @@ private const val ROUTE_PREFIX = "routes/"
 private const val VOICE_PREFIX = "voices/"
 
 /** No more recorded voices than this go into a backup or come out of one. */
-private const val MAX_VOICES = 50
+internal const val BACKUP_MAX_VOICES = 50
 
 /** A backup holds at most this many routes, and a reader looks at no more entries than this. */
 internal const val BACKUP_MAX_ROUTES = 500
-private const val MAX_ENTRIES = BACKUP_MAX_ROUTES + MAX_VOICES + 16
+private const val MAX_ENTRIES = BACKUP_MAX_ROUTES + BACKUP_MAX_VOICES + 16
 private const val TABLE_MAX_BYTES = 256 * 1024
 private const val TABLE_MAX_LINES = 2 * BACKUP_MAX_ROUTES
 private const val CHUNK_BYTES = 64 * 1024
@@ -161,6 +161,7 @@ internal class BackupReader(
     private var names = emptyMap<Int, String>()
     private var marks = emptyMap<PlaceMark, String>()
     private var seen = 0
+    private var voices = 0
     private var unpacked = 0L
 
     /** The voice handed over last, which may not have been read to its end. */
@@ -239,6 +240,8 @@ internal class BackupReader(
             }
 
             name.startsWith(VOICE_PREFIX) -> {
+                voices += 1
+                if (voices > BACKUP_MAX_VOICES) throw IOException("too many voices")
                 val entry = Entry()
                 left = entry
                 BackupItem.Voice(name.removePrefix(VOICE_PREFIX), entry)

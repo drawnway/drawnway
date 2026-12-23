@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val TAG = "RouteExtras"
@@ -64,6 +66,8 @@ internal class RouteExtras(
     /** The junctions of the route of a loading, read where the core lives. */
     private val junctions: suspend (ULong) -> List<RehearsalStop>,
 ) {
+    private val changes = Mutex()
+
     val actions =
         LineActions(
             openTrack = ::openTrack,
@@ -89,7 +93,8 @@ internal class RouteExtras(
         val route = state.value.route ?: return
         val id = route.id ?: return
         scope.launch {
-            val kept = shelf.bytes(id)?.let { bytes -> changed { change(bytes) } }?.let { shelf.rewrite(id, it) } ?: false
+            // One change at a time: two at once would both start from the same file, and one would be lost.
+            val kept = changes.withLock { rewriteFiles(id, change) }
             // The driver may have opened another route or started by now.
             val same = state.value.phase == Phase.Ready && state.value.route?.id == id
             if (!kept) {
@@ -98,6 +103,19 @@ internal class RouteExtras(
                 open(RouteSource.Saved(id, route.reversed, route.corrected))
             }
         }
+    }
+
+    /** The corrected versions are files of their own, and have the same notes. */
+    private suspend fun rewriteFiles(
+        id: String,
+        change: (ByteArray) -> ByteArray?,
+    ): Boolean {
+        val bytes = shelf.bytes(id)?.let { changed { change(it) } } ?: return false
+        val fixed =
+            listOf(false, true).mapNotNull { reversed ->
+                shelf.fixed(id, reversed)?.let { changed { change(it) } }?.let { reversed to it }
+            }
+        return shelf.rewrite(id, bytes, fixed.toMap())
     }
 
     private suspend fun changed(change: () -> ByteArray?): ByteArray? =

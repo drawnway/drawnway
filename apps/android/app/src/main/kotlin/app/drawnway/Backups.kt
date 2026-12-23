@@ -90,7 +90,7 @@ internal class Backups(
                 written += 1
             }
             // Last, in the room the routes left.
-            for (pack in rest.voices.list()) {
+            for (pack in rest.voices.list().take(BACKUP_MAX_VOICES)) {
                 currentCoroutineContext().ensureActive()
                 val size = pack.files.sumOf(File::length)
                 if (used + size > BACKUP_ROUTE_BYTES) continue

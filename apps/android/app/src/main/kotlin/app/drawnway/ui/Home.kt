@@ -71,7 +71,7 @@ internal fun HomeBar(
             Icon(
                 painterResource(R.drawable.ic_search),
                 contentDescription = null,
-                modifier = Modifier.clickable(role = Role.Button, onClick = onSearch).clearAndSetSemantics { }.padding(16.dp),
+                modifier = Modifier.clearAndSetSemantics { }.clickable(role = Role.Button, onClick = onSearch).padding(16.dp),
             )
         }
     }

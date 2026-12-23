@@ -1,38 +1,30 @@
 package app.drawnway.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,24 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.BuildConfig
 import app.drawnway.LineActions
-import app.drawnway.LoadedRoute
-import app.drawnway.Note
 import app.drawnway.Phase
-import app.drawnway.Problem
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.WayBackActions
@@ -71,12 +54,10 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.hint
-import app.drawnway.markedPlaces
 import app.drawnway.middle
 import app.drawnway.placeText
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
-import app.drawnway.recentToOffer
 import app.drawnway.rehearsing
 import app.drawnway.resumableRoute
 import app.drawnway.shownLine
@@ -131,6 +112,10 @@ fun DriveScreen(
             modifier = modifier,
         ) {
             var searching by rememberSaveable { mutableStateOf(false) }
+            // A route or a place opened from another app takes the screen, and the search does not come back after it.
+            LaunchedEffect(state.phase, state.place?.point) {
+                if (state.phase != Phase.Idle || state.place != null) searching = false
+            }
             Content(
                 state = state,
                 drive = drive,
@@ -178,8 +163,9 @@ private fun Content(
     var located by remember { mutableIntStateOf(0) }
     // Only where it can lead somewhere: a trip or a route that opens takes the search away.
     val searchShown = searching && state.phase == Phase.Idle
+    val locate = askingLocationFirst { located++ }
     Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
-        MapWithPanel(state, drive, onOpenMenu, panel, picking, located) { located++ }
+        MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
     }
     state.tracks?.let { TrackDialog(it, panel.library.line) }
     if (searchShown) SearchScreen(state, panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
@@ -392,20 +378,7 @@ private fun Panel(
                     PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
                 }
             }
-            val message = statusText(state)
-            if (message != null) {
-                Text(
-                    text = message,
-                    color = if (state.problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            if (state.problem == null && state.voiceMissing) {
-                TextButton(onClick = actions.menu.installVoice, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.install_voice))
-                }
-            }
+            PanelNews(state, actions.menu.installVoice)
         }
     }
 }
@@ -460,54 +433,6 @@ private fun Picking(
         onCancel = { picking.on = false },
     )
 }
-
-/** The one line under the buttons: what went wrong, or that the voice is missing. */
-@Composable
-private fun statusText(state: UiState): String? {
-    val blocked = state.blocked
-    if (state.problem == Problem.NoRoadAround && blocked != null) {
-        return stringResource(R.string.error_no_road_around_named, enteredName(blocked))
-    }
-    val text =
-        when (state.problem) {
-            Problem.BadFile -> R.string.error_bad_file
-            Problem.FileTooLarge -> R.string.error_file_too_large
-            Problem.FileCompressed -> R.string.error_file_compressed
-            Problem.FileWithoutLine -> R.string.error_file_no_line
-            Problem.FileBadPoint -> R.string.error_file_bad_point
-            Problem.FileTooLong -> R.string.error_file_too_long
-            Problem.NoLocation -> R.string.error_no_gps_permission
-            Problem.NoGps -> R.string.error_no_gps
-            Problem.LocationOff -> R.string.location_disabled
-            Problem.NavigationStart -> R.string.error_navigation_start
-            Problem.NameTaken -> R.string.error_name_taken
-            Problem.Library -> R.string.error_library
-            Problem.RouteNotKept -> R.string.error_route_not_kept
-            Problem.Backup -> R.string.error_backup
-            Problem.MapTooLarge -> R.string.error_map_too_large
-            Problem.MapDownload -> R.string.error_map_download
-            Problem.MapWait -> R.string.error_map_wait
-            Problem.PlaceUnread -> R.string.error_place_unread
-            Problem.LinkUnreadable -> R.string.error_link_unreadable
-            Problem.LinkNewer -> R.string.error_link_newer
-            Problem.PlacesFull -> R.string.error_places_full
-            Problem.NoRoad -> R.string.error_no_road
-            Problem.NoRoadAround -> R.string.error_no_road_around
-            Problem.RoadService -> R.string.error_road_service
-            Problem.Other -> R.string.error_generic
-            null -> quietText(state)
-        }
-    return text?.let { stringResource(it) }
-}
-
-/** With nothing wrong: what the trip lacks, or what just went well. */
-private fun quietText(state: UiState): Int? =
-    when {
-        state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
-        state.phase == Phase.Driving && state.breakDue -> R.string.break_due
-        state.voiceMissing -> R.string.speech_unavailable
-        else -> state.note?.let(::noteText)
-    }
 
 @Composable
 internal fun PrimaryButton(

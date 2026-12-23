@@ -343,7 +343,7 @@ pub fn corrected_route(
         no_way_around: problems_on(&line, corrected.no_way_around)?,
         not_asked: problems_on(&line, corrected.not_asked)?,
         replaced: count(corrected.replaced),
-        gpx: file_with(file, corrected.line, bytes, reversed, name),
+        gpx: file_with(file, corrected.line, bytes, reversed, name)?,
     })
 }
 

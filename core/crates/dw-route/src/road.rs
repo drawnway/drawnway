@@ -144,6 +144,16 @@ fn roads_by_length(trip: &Value) -> Vec<String> {
     roads.into_iter().map(|(name, _)| name).collect()
 }
 
+/// Whether the driver has to turn or leave the road there. Setting out, arriving, going on and a
+/// street that only changes its name are steps of the answer too.
+fn is_turn(step: &Value) -> bool {
+    // Turns, U turns, ramps and exits to a side, keeping to a side, and entering a roundabout.
+    matches!(
+        step.get("type").and_then(Value::as_u64),
+        Some(9..=16 | 18..=21 | 23 | 24 | 26)
+    )
+}
+
 fn maneuvers(trip: &Value) -> impl Iterator<Item = &Value> {
     let legs = trip.get("legs").and_then(Value::as_array);
     legs.into_iter()
@@ -198,7 +208,8 @@ fn choice(
         has_toll: flag("has_toll"),
         has_highway: flag("has_highway"),
         has_ferry: flag("has_ferry"),
-        turns: u32::try_from(maneuvers(trip).count()).unwrap_or(u32::MAX),
+        turns: u32::try_from(maneuvers(trip).filter(|step| is_turn(step)).count())
+            .unwrap_or(u32::MAX),
         via: None,
         roads: named_roads(trip),
     })

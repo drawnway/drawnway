@@ -23,7 +23,7 @@ use dw_route::{
     DrawnFile, LineNote, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable,
     file_extension, found_near, infer_maneuvers, is_road_route, line_notes, notes_along,
     road_points, road_points_in_tiles, road_points_query, road_tiles, route_stops, waypoint_stops,
-    with_stops, with_stops_at,
+    with_stops, with_stops_at, without_notes,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -234,7 +234,8 @@ pub fn route_file_extension(bytes: &[u8]) -> String {
 /// [`CoreError::BadRouteFile`] when the file cannot be read.
 #[uniffi::export]
 pub fn route_as_gpx(bytes: &[u8]) -> Result<Vec<u8>, CoreError> {
-    Ok(DrawnFile::from_bytes(bytes)?.to_gpx().into_bytes())
+    let file = DrawnFile::from_bytes(bytes)?;
+    Ok(dw_route::marked_gpx(&file, bytes)?.into_bytes())
 }
 
 /// The line of the preferred route in an answer of the route service, every point of it, to
@@ -762,7 +763,7 @@ fn read_route(
     let mut file = DrawnFile::from_bytes(bytes)?;
     // A note is a waypoint of the file too, and neither a place to mark nor a stop.
     let written = line_notes(bytes);
-    file.waypoints.retain(|place| !written.contains(place));
+    without_notes(&mut file, bytes);
     let named: Vec<LatLng> = file.waypoints.iter().map(|place| place.position).collect();
     let places = file
         .waypoints

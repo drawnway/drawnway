@@ -515,6 +515,12 @@ impl Model {
             .min_by(|a, b| a.distance.get().total_cmp(&b.distance.get()))
     }
 
+    /// The notes of the route under way still to be read out.
+    #[must_use]
+    pub fn notes_left(&self) -> &[LineNote] {
+        self.notes.left()
+    }
+
     fn zone_ahead(&self) -> Option<ZoneAhead> {
         self.zones.current().filter(|_| self.settings.zone_alerts)
     }
@@ -524,7 +530,7 @@ impl Model {
     fn limit_judged(&self) -> Option<f64> {
         let chosen = f64::from(self.settings.speed_limit_kph?);
         let signed = || {
-            let along = self.trip.as_ref()?.cursor()?.along;
+            let along = cursor_on_route(self)?.along;
             let stretch = self.road_limits.as_ref()?.at(along, false)?;
             Some(f64::from(stretch.kph))
         };
@@ -537,7 +543,8 @@ impl Model {
             RoadLimitShown::Signed => false,
             RoadLimitShown::SignedAndEstimated => true,
         };
-        let along = self.trip.as_ref()?.cursor()?.along;
+        // The signs beside the route say nothing of the road a driver off it is on.
+        let along = cursor_on_route(self)?.along;
         let stretch = self.road_limits.as_ref()?.at(along, estimates)?;
         Some(RoadLimit {
             kph: stretch.kph,
@@ -1241,7 +1248,8 @@ fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
     let Some(cursor) = cursor_on_route(model) else {
         return;
     };
-    let Some(text) = model.notes.advance(cursor.along, cursor.speed) else {
+    let busy = model.speech.is_busy(now.mono_ms);
+    let Some(text) = model.notes.advance(cursor.along, cursor.speed, busy) else {
         return;
     };
     let utterance = Utterance {
@@ -1251,9 +1259,7 @@ fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
         topic: Topic::Other,
         names_units: false,
     };
-    if !model.speech.is_busy(now.mono_ms) {
-        remake_waiting_turn(model);
-    }
+    remake_waiting_turn(model);
     model.speech.say(
         utterance,
         Priority::Normal,

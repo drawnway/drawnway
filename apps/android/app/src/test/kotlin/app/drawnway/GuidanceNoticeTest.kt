@@ -32,7 +32,7 @@ class GuidanceNoticeTest {
         speedKph = 40.0,
         remainingM = 900.0,
         timeLeftS = 90.0,
-        next = NextTurn(Sign.LEFT, null, null, distance).takeIf { turnTowardDeg == null },
+        next = NextTurn(Sign.LEFT, null, null, distance, then = null, tricky = null).takeIf { turnTowardDeg == null },
         turnTowardDeg = turnTowardDeg,
         speeding = false,
         camera = null,

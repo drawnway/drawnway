@@ -128,6 +128,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         turns = turns.toInt(),
         line = geometry,
         along = geometryAlongM,
+        load = load,
         places = places.map { it.position },
         stops = stops.map { stop -> PlacePin(stop, places.firstOrNull { it.position == stop }?.name) },
         reversed = reversed,

@@ -1,6 +1,6 @@
 //! Chooses the position along the route for one fix.
 
-use dw_geo::{Meters, Nearby, Projection};
+use dw_geo::{Bearing, Meters, Nearby, Projection};
 use dw_route::Route;
 
 use crate::{Fix, NavConfig};
@@ -24,10 +24,12 @@ pub(crate) struct Expected {
 }
 
 /// Matches a fix against the whole route, not only the part near the last position, so a drive
-/// can start anywhere and a route can cross or repeat itself.
+/// can start anywhere and a route can cross or repeat itself. `heading` is the way the vehicle
+/// moves, when it is to be trusted.
 pub(crate) fn match_fix(
     route: &Route,
     fix: &Fix,
+    heading: Option<Bearing>,
     expected: Option<Expected>,
     config: &NavConfig,
     nearby: &mut Nearby,
@@ -37,10 +39,6 @@ pub(crate) fn match_fix(
     route.near(fix.position, Meters::new(radius), nearby);
     let candidates = nearby.hits.as_slice();
 
-    let heading = fix.bearing.filter(|_| {
-        fix.speed
-            .is_some_and(|speed| speed.meters_per_second() >= config.min_heading_speed_mps)
-    });
     // How well a candidate fits what the receiver says now, whatever came before.
     let fit = |candidate: &Projection| {
         let heading_cost = heading.map_or(0.0, |heading| {

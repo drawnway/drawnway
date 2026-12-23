@@ -11,14 +11,37 @@ class JunctionGeometryTest {
     private val along = (0..4).map { it * 111.0 }
 
     @Test
-    fun straightAheadIsUpAndRightIsPositive() {
-        val (aheadX, aheadY) = branchOffset(0.0, 10f)
-        assertEquals(0f, aheadX, 0.001f)
-        assertEquals(-10f, aheadY, 0.001f)
-        val (rightX, rightY) = branchOffset(90.0, 10f)
-        assertEquals(10f, rightX, 0.001f)
-        assertEquals(0f, rightY, 0.001f)
-        assertEquals(10f, branchOffset(180.0, 10f).second, 0.001f)
+    fun thePictureIsTurnedSoThatTheDriverComesInFromBelow() {
+        // In heading east, then to the south: a right turn.
+        val meter = 1 / 111_195.0
+        val turn = listOf(Point(0.0, -100 * meter), Point(0.0, 0.0), Point(-100 * meter, 0.0))
+        val north = MapRoad(listOf(Point(0.0, 0.0), Point(50 * meter, 0.0)), major = true, level = 1)
+        val east = MapRoad(listOf(Point(0.0, 0.0), Point(0.0, 50 * meter)), major = false, level = 0)
+
+        // A street straight across the junction, with no point of its own there, and a viaduct over it.
+        val across = MapRoad(listOf(Point(0.0, -80 * meter), Point(0.0, 80 * meter)), major = false, level = 0)
+        val viaduct = MapRoad(listOf(Point(-20 * meter, -90 * meter), Point(-20 * meter, 90 * meter)), major = true, level = 2)
+
+        val picture = junctionPicture(RouteWindow(turn, listOf(0.0, 100.0, 200.0), 100.0), listOf(viaduct, north, east, across))
+
+        val (wayIn, node, wayOut) = picture.route
+        assertSpot(0f, 100f, wayIn)
+        assertSpot(0f, 0f, node)
+        assertSpot(52f, 0f, wayOut)
+        // What only passes by lies under those that meet, and of these the bridge is on top.
+        val (passing, ground, bridge) = picture.layers
+        assertEquals(listOf(false), passing.map { it.joined })
+        assertEquals(listOf(true, true), ground.map { it.joined })
+        assertSpot(-50f, 0f, bridge.single().line.last())
+    }
+
+    private fun assertSpot(
+        x: Float,
+        y: Float,
+        spot: Spot,
+    ) {
+        assertEquals(x, spot.x, 0.1f)
+        assertEquals(y, spot.y, 0.1f)
     }
 
     @Test
@@ -27,6 +50,18 @@ class JunctionGeometryTest {
         assertEquals(line.subList(1, 4), window.line)
         assertEquals(111.0, window.atM, 0.001)
         assertNull(routeWindow(line, along.drop(1), 222.0))
+    }
+
+    @Test
+    fun theTurnIsPlacedByTheDistancesOfTheRouteAndNotOfTheLineDrawn() {
+        // The full route winds: it is a fifth longer than the line drawn of it.
+        val longer = along.map { it * 1.2 }
+        val window = requireNotNull(routeWindow(line, longer, longer[2]))
+
+        assertEquals(line[2].lat, window.pointAlong(window.atM).lat, 1e-9)
+        assertEquals(line.subList(1, 3), window.upTo(window.atM).distinct())
+        assertEquals(line[1], window.pointAlong(-5.0))
+        assertEquals(line[3], window.pointAlong(1_000.0))
     }
 
     @Test
@@ -48,5 +83,10 @@ class JunctionGeometryTest {
         looks.looked(first, found = true)
         assertEquals(false, looks.isDue(TurnAhead(500.0, 10.0, false)))
         assertEquals(true, looks.isDue(TurnAhead(900.0, 300.0, false)))
+        // The junction came to be known: judged once more, and only once.
+        val plain = TurnAhead(500.0, 10.0, false, tricky = false)
+        assertEquals(true, looks.isDue(plain))
+        looks.looked(plain, found = true)
+        assertEquals(false, looks.isDue(plain))
     }
 }

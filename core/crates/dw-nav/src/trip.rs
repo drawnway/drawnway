@@ -1,10 +1,23 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby, Seconds};
-use dw_route::ManeuverKind;
-use dw_route::Route;
+use dw_route::{Maneuver, ManeuverKind, Modifier, Route};
 
 use crate::{Fix, RouteKind, Stage};
+
+/// A fork this close to a turn that is gone has taken its place.
+const RETOLD_M: f64 = 20.0;
+
+/// Which way a maneuver goes: below zero to the left, above to the right.
+const fn side(maneuver: &Maneuver) -> Option<i8> {
+    match maneuver.modifier {
+        None => None,
+        Some(Modifier::SharpLeft | Modifier::Left | Modifier::SlightLeft) => Some(-1),
+        Some(Modifier::Straight) => Some(0),
+        Some(Modifier::SlightRight | Modifier::Right | Modifier::SharpRight) => Some(1),
+        Some(Modifier::UTurn) => Some(2),
+    }
+}
 
 /// How much the position along the route can be trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -224,6 +237,58 @@ impl Trip {
     #[must_use]
     pub fn stops_left(&self) -> usize {
         self.stops.len().saturating_sub(self.next_stop)
+    }
+
+    /// Which maneuver of `route` tells what the one at `index` told: the same one, or the fork
+    /// that took its place.
+    fn retold(&self, index: usize, route: &Route) -> Option<usize> {
+        let before = self.route.maneuvers().get(index)?;
+        let away = |maneuver: &Maneuver| (maneuver.at.get() - before.at.get()).abs();
+        let maneuvers = || route.maneuvers().iter().enumerate();
+        maneuvers()
+            .find(|(_, maneuver)| maneuver.at == before.at && maneuver.kind == before.kind)
+            .or_else(|| {
+                maneuvers()
+                    .filter(|(_, maneuver)| {
+                        maneuver.kind == ManeuverKind::Fork && away(maneuver) <= RETOLD_M
+                    })
+                    .min_by(|a, b| away(a.1).total_cmp(&away(b.1)))
+            })
+            .map(|(index, _)| index)
+    }
+
+    /// Goes on along `route`, the same line with other maneuvers, as when the junctions of the
+    /// map become known during the drive. What was already announced is not said again unless
+    /// it now goes another way, and what was already passed does not come back.
+    pub(crate) fn retell(&mut self, route: Arc<Route>) {
+        self.announced = self.announced.and_then(|(index, stage)| {
+            let now = self.retold(index, &route)?;
+            let said = self.route.maneuvers().get(index)?;
+            let same_way = side(said) == side(route.maneuvers().get(now)?);
+            same_way.then_some((now, stage))
+        });
+        let still_ahead = self
+            .cursor
+            .and_then(|cursor| self.retold(cursor.next_maneuver, &route));
+        let past = self
+            .cursor
+            .and_then(|cursor| self.retold(cursor.next_maneuver.checked_sub(1)?, &route))
+            .map_or(0, |passed| passed + 1);
+        if let Some(cursor) = self.cursor.as_mut() {
+            let ahead = route
+                .next_maneuver(cursor.along)
+                .map_or_else(|| route.maneuvers().len(), |(index, _)| index);
+            // A turn just behind is still the next one while the vehicle stands past it.
+            cursor.next_maneuver = still_ahead
+                .map_or(ahead, |index| index.min(ahead))
+                .max(past);
+        }
+        self.route = route;
+    }
+
+    /// The next maneuver is announced again, as when what was made to say of it was never said.
+    pub fn announce_again(&mut self) {
+        self.announced = None;
     }
 
     /// Takes over what was driven on `before`, for a drive that goes on along another route.

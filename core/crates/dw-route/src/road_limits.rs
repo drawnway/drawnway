@@ -1,6 +1,6 @@
 //! The speed limits along a route, as stretches of its line: the limit the map has for each
 //! road, or an estimate from the default of the country where it has none. With them, the
-//! stretches where the surface is rough.
+//! stretches where the surface is rough, and the junctions where a wrong road is easily taken.
 //!
 //! The service matches points taken along the line to its roads, in one request:
 //! <https://valhalla.github.io/valhalla/api/map-matching/api-reference/>
@@ -11,12 +11,19 @@ use dw_geo::{Meters, Polyline};
 use serde_json::Value;
 
 use crate::check::{ACCURACY_M, MAX_CHECK_M, MAX_EDGES, OFF_M, SPACING_M, request_shape, samples};
+use crate::decisions::{
+    Decision, Junctions, MAX_DECISIONS, decisions, is_decision, kept_choice, kept_decision,
+    tells_junctions,
+};
 use crate::road_surface::{
-    MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_stretches, surface_of,
+    MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_filled, rough_stretches,
+    surface_of,
 };
 use crate::xml::check_size;
 use crate::{RoadContext, RouteError, SpeedLimitSource, default_limit};
 
+/// Fewer points than two in a row off any road are a slip of the matching, not a gap.
+const MIN_GAP_M: f64 = 1.5 * SPACING_M;
 /// The densest a road can be and still be rural, on the service's scale of 0 to 15. The
 /// service splits its own default speeds here: `kMaxRuralDensity` in its
 /// `speed_assigner.h`.
@@ -30,7 +37,11 @@ const MAX_STRETCHES: usize = 5_000;
 /// A number outside this is not a limit of a road.
 const MAX_LIMIT_KPH: f64 = 300.0;
 /// The first field of the kept form. It changes when the form does.
-const KEPT_FORM: &str = "dwlimits2";
+const KEPT_FORM: &str = "dwlimits3";
+/// The same with the surfaces not told by the service, so that these are asked about again.
+const NO_SURFACES_FORM: &str = "dwlimits4";
+/// The form from before junctions were kept. It is still read, without them.
+const NO_JUNCTIONS_FORM: &str = "dwlimits2";
 /// The form from before surfaces were kept. It is still read, as limits alone.
 const LIMITS_ONLY_FORM: &str = "dwlimits1";
 /// How far the length of the line may be from the one the limits were kept for.
@@ -53,6 +64,18 @@ pub struct RoadLimits {
     rough: Vec<RoughStretch>,
     /// False for what was kept before surfaces were asked about.
     surfaces_known: bool,
+    /// Where the answer told no surface, in route order. Not kept: it only says what of an
+    /// earlier answer still holds.
+    surface_gaps: Vec<(Meters, Meters)>,
+    /// Where the line was not found on a road, down to a single point, in route order. Not kept,
+    /// for the same reason.
+    limit_gaps: Vec<(Meters, Meters)>,
+    /// In route order.
+    decisions: Vec<Decision>,
+    /// Where the line was not found on a road, so its junctions are not known, in route order.
+    gaps: Vec<(Meters, Meters)>,
+    /// False for what was kept before junctions were asked about.
+    junctions_known: bool,
     /// The length of the line they are of.
     length: Meters,
 }
@@ -71,7 +94,10 @@ pub fn road_limits_request(line: &Polyline) -> String {
             r#""trace_options":{{"search_radius":{radius},"gps_accuracy":{accuracy}}},"#,
             r#""filters":{{"action":"include","attributes":["edge.speed_limit","edge.road_class","#,
             r#""edge.density","edge.use","edge.surface","node.admin_index","admin.country_code","matched.type","#,
-            r#""matched.edge_index","matched.distance_from_trace_point"]}}}}"#,
+            r#""matched.edge_index","matched.distance_from_trace_point","matched.distance_along_edge","#,
+            r#""edge.length","edge.source_percent_along","edge.target_percent_along","edge.begin_heading","edge.end_heading","edge.roundabout","#,
+            r#""node.intersecting_edge.begin_heading","node.intersecting_edge.driveability","#,
+            r#""node.intersecting_edge.use","node.intersecting_edge.road_class"]}}}}"#,
         ),
         radius = OFF_M,
         accuracy = ACCURACY_M,
@@ -138,6 +164,8 @@ fn limit_of(edge: &Value, admins: &[Value]) -> Option<Limit> {
 struct Edge {
     limit: Option<Limit>,
     surface: Option<SurfaceKind>,
+    /// A surface was told, rough or not.
+    surface_told: bool,
 }
 
 /// The road one point of the line lies on.
@@ -210,17 +238,115 @@ pub(crate) fn spans_of<T: Copy + PartialEq>(
     spans
 }
 
+/// Two ends of stretches this close are the same place.
+const TOUCHING_M: f64 = 1.0;
+
+/// The spans `told` by an answer, with those known from `before` where the answer has a gap.
+/// Only pieces that touch become one: between two apart there is a road the answer tells of.
+/// Each list is in route order and does not overlap. What a gap cuts out of a span is kept when
+/// it is no shorter than a stretch with a limit: the whole of it was long enough to be told.
+pub(crate) fn filled_from<T: Copy + PartialEq>(
+    told: Vec<Span<T>>,
+    before: &[Span<T>],
+    gaps: &[(Meters, Meters)],
+) -> Vec<Span<T>> {
+    let mut next_gap = 0;
+    let mut all = told;
+    for span in before {
+        // Those that end before this span are of no use to the ones after it either.
+        let passed = |gap: &(Meters, Meters)| gap.1.get() <= span.from.get();
+        next_gap += gaps
+            .iter()
+            .skip(next_gap)
+            .take_while(|gap| passed(gap))
+            .count();
+        let within = gaps
+            .iter()
+            .skip(next_gap)
+            .take_while(|gap| gap.0.get() < span.to.get());
+        all.extend(within.map(|&(from, to)| Span {
+            from: Meters::new(from.get().max(span.from.get())),
+            to: Meters::new(to.get().min(span.to.get())),
+            of: span.of,
+        }));
+    }
+    all.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
+    let mut filled: Vec<Span<T>> = Vec::with_capacity(all.len());
+    for mut span in all {
+        if let Some(last) = filled.last_mut() {
+            if last.of == span.of && span.from.get() - last.to.get() <= TOUCHING_M {
+                last.to = Meters::new(last.to.get().max(span.to.get()));
+                continue;
+            }
+            span.from = Meters::new(span.from.get().max(last.to.get()));
+        }
+        if span.from.get() < span.to.get() {
+            filled.push(span);
+        }
+    }
+    filled.retain(|span| span.to.get() - span.from.get() >= MIN_STRETCH_M);
+    filled
+}
+
+/// The limits `told` by an answer, with those known from `before` where the answer has a gap.
+fn limits_filled(
+    told: &[LimitStretch],
+    before: &[LimitStretch],
+    gaps: &[(Meters, Meters)],
+) -> Vec<LimitStretch> {
+    let spans = |stretches: &[LimitStretch]| -> Vec<Span<Limit>> {
+        let span = |stretch: &LimitStretch| Span {
+            from: stretch.from,
+            to: stretch.to,
+            of: (stretch.kph, stretch.source),
+        };
+        stretches.iter().map(span).collect()
+    };
+    filled_from(spans(told), &spans(before), gaps)
+        .into_iter()
+        .take(MAX_STRETCHES)
+        .map(stretch_of)
+        .collect()
+}
+
+const fn stretch_of(span: Span<Limit>) -> LimitStretch {
+    LimitStretch {
+        from: span.from,
+        to: span.to,
+        kph: span.of.0,
+        source: span.of.1,
+    }
+}
+
 /// The stretches of the limits found at the points `along` the line.
 fn stretches_of(points: impl Iterator<Item = (f64, Option<Limit>)>, end: f64) -> Vec<LimitStretch> {
     spans_of(points, end, MIN_STRETCH_M, MERGE_GAP_M)
         .into_iter()
         .take(MAX_STRETCHES)
-        .map(|span| LimitStretch {
-            from: span.from,
-            to: span.to,
-            kph: span.of.0,
-            source: span.of.1,
-        })
+        .map(stretch_of)
+        .collect()
+}
+
+/// Where nothing is known of the junctions: off the roads, and around the junctions told
+/// without their directions.
+fn joined_gaps(off_road: Vec<Span<()>>, unknown: Vec<(f64, f64)>) -> Vec<(Meters, Meters)> {
+    let mut gaps: Vec<(f64, f64)> = off_road
+        .into_iter()
+        .map(|gap| (gap.from.get(), gap.to.get()))
+        .chain(unknown)
+        .collect();
+    gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut joined: Vec<(f64, f64)> = Vec::new();
+    for (from, to) in gaps {
+        match joined.last_mut() {
+            Some(last) if from <= last.1 => last.1 = last.1.max(to),
+            _ => joined.push((from, to)),
+        }
+    }
+    joined
+        .into_iter()
+        .take(MAX_STRETCHES)
+        .map(|(from, to)| (Meters::new(from), Meters::new(to)))
         .collect()
 }
 
@@ -244,11 +370,14 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
     // there is not a road known to be smooth, and the route is asked about again.
     let told_surface = |edge: &Value| edge.get("surface").is_some_and(Value::is_string);
     let surfaces_known = edges.is_empty() || edges.iter().any(told_surface);
-    let edges: Vec<Edge> = edges
+    let junctions_known = tells_junctions(edges);
+    let roads = edges;
+    let edges: Vec<Edge> = roads
         .iter()
         .map(|edge| Edge {
             limit: limit_of(edge, admins),
             surface: surface_of(edge),
+            surface_told: told_surface(edge),
         })
         .collect();
     let matched = list("matched_points").ok_or(RouteError::UnknownFormat)?;
@@ -256,22 +385,58 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
     if matched.len() != along.len() {
         return Err(RouteError::UnknownFormat);
     }
+    let end = line.length().get().min(MAX_CHECK_M);
+    let on_road = |point: &Value| edge_at(point, &edges);
+    let seen: Vec<(f64, &Value)> = along
+        .iter()
+        .copied()
+        .zip(matched)
+        .filter(|(_, point)| on_road(point).is_some())
+        .collect();
+    let Junctions { decisions, unknown } = decisions(roads, &seen, end);
     let points: Vec<(f64, Option<Edge>)> = along
         .into_iter()
         .zip(matched)
-        .map(|(along, point)| (along, edge_at(point, &edges)))
+        .map(|(along, point)| (along, on_road(point)))
         .collect();
-    let end = line.length().get().min(MAX_CHECK_M);
     let limits = points
         .iter()
         .map(|&(along, edge)| (along, edge.and_then(|edge| edge.limit)));
     let surfaces = points
         .iter()
         .map(|&(along, edge)| (along, edge.and_then(|edge| edge.surface)));
+    let untold = points.iter().map(|&(along, edge)| {
+        (
+            along,
+            (!edge.is_some_and(|edge| edge.surface_told)).then_some(()),
+        )
+    });
+    let surface_gaps = spans_of(untold, end, 0.0, 0.0)
+        .into_iter()
+        .map(|gap| (gap.from, gap.to))
+        .collect();
+    let off_road = points
+        .iter()
+        .map(|&(along, edge)| (along, edge.is_none().then_some(())));
+    let limit_gaps = spans_of(off_road.clone(), end, 0.0, 0.0)
+        .into_iter()
+        .map(|gap| (gap.from, gap.to))
+        .collect();
+    let off_road = spans_of(off_road, end, MIN_GAP_M, SPACING_M);
+    let gaps = if junctions_known {
+        joined_gaps(off_road, unknown)
+    } else {
+        Vec::new()
+    };
     Ok(RoadLimits {
         stretches: stretches_of(limits, end),
         rough: rough_stretches(surfaces, end),
         surfaces_known,
+        surface_gaps,
+        limit_gaps,
+        decisions,
+        gaps,
+        junctions_known,
         length: line.length(),
     })
 }
@@ -292,6 +457,17 @@ fn kept_stretch(row: &str) -> Option<LimitStretch> {
         kph: whole_kph(f64::from(kph))?,
         source,
     })
+}
+
+/// One line of the kept form for a gap: `x,from,to`, in whole meters.
+fn kept_gap(row: &str) -> Option<(Meters, Meters)> {
+    let (from, to) = row.strip_prefix("x,")?.split_once(',')?;
+    let meters = |text: &str| {
+        text.parse::<u32>()
+            .ok()
+            .map(|meters| Meters::new(f64::from(meters)))
+    };
+    Some((meters(from)?, meters(to)?))
 }
 
 /// Whether a kept stretch comes after the one before and ends on the line.
@@ -329,6 +505,74 @@ impl RoadLimits {
         self.surfaces_known
     }
 
+    /// The junctions where a wrong road is easily taken, in route order.
+    #[must_use]
+    pub fn decisions(&self) -> &[Decision] {
+        &self.decisions
+    }
+
+    /// Whether the maneuver at a distance along the line is at one of [`Self::decisions`].
+    /// None where the junctions are not known.
+    #[must_use]
+    pub fn is_decision(&self, at: Meters) -> Option<bool> {
+        if !self.junctions_known || at.get() >= MAX_CHECK_M {
+            return None;
+        }
+        let known = || {
+            let next = self.gaps.partition_point(|(_, to)| to.get() < at.get());
+            self.gaps
+                .get(next)
+                .is_none_or(|(from, _)| from.get() > at.get())
+        };
+        // Whatever is told of a junction holds. That nothing is, only where the roads are known.
+        if is_decision(&self.decisions, at) {
+            Some(true)
+        } else {
+            known().then_some(false)
+        }
+    }
+
+    /// These, with the limits, the surfaces and the junctions known from `before` where these
+    /// tell nothing of them. An answer can leave out a part, and that is no reason to lose it. Both must be
+    /// of the same line.
+    #[must_use]
+    pub fn or_known_from(mut self, before: &Self) -> Self {
+        if self.length != before.length {
+            return self;
+        }
+        self.stretches = limits_filled(&self.stretches, &before.stretches, &self.limit_gaps);
+        if before.surfaces_known {
+            self.rough = rough_filled(&self.rough, &before.rough, &self.surface_gaps);
+            self.surfaces_known = true;
+        }
+        if self.junctions_known && before.junctions_known {
+            let missed = before.decisions.iter().filter(|decision| {
+                let at = decision.at.get();
+                let after = self.gaps.partition_point(|gap| gap.1.get() < at);
+                self.gaps.get(after).is_some_and(|gap| gap.0.get() <= at)
+                    && !is_decision(&self.decisions, decision.at)
+            });
+            let missed: Vec<Decision> = missed.copied().collect();
+            self.decisions.extend(missed);
+            self.decisions
+                .sort_by(|a, b| a.at.get().total_cmp(&b.at.get()));
+            // More than this would not be read again.
+            self.decisions.truncate(MAX_DECISIONS);
+        } else if !self.junctions_known && before.junctions_known {
+            self.decisions.clone_from(&before.decisions);
+            self.gaps.clone_from(&before.gaps);
+            self.junctions_known = true;
+        }
+        self
+    }
+
+    /// Whether the service was asked everything it is asked now. False for what a version
+    /// before kept, which is still to be used until the service answers.
+    #[must_use]
+    pub const fn is_whole(&self) -> bool {
+        self.surfaces_known && self.junctions_known
+    }
+
     /// The stretch at a distance along the line. Estimates are left out unless asked for.
     #[must_use]
     pub fn at(&self, along: Meters, estimates: bool) -> Option<LimitStretch> {
@@ -345,10 +589,11 @@ impl RoadLimits {
     /// A short text to keep with the route, read again by [`Self::from_bytes`].
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        let form = if self.surfaces_known {
-            KEPT_FORM
-        } else {
-            LIMITS_ONLY_FORM
+        let form = match (self.surfaces_known, self.junctions_known) {
+            (true, true) => KEPT_FORM,
+            (false, true) => NO_SURFACES_FORM,
+            (true, false) => NO_JUNCTIONS_FORM,
+            (false, false) => LIMITS_ONLY_FORM,
         };
         let mut text = format!("{form},{:.0}\n", self.length.get());
         for stretch in &self.stretches {
@@ -374,6 +619,18 @@ impl RoadLimits {
                 kept_letter(stretch.kind)
             );
         }
+        for decision in self.decisions.iter().filter(|_| self.junctions_known) {
+            let _ = writeln!(
+                text,
+                "j,{:.0},{},{:.0}",
+                decision.at.get(),
+                kept_choice(decision.choice),
+                decision.turn_deg
+            );
+        }
+        for (from, to) in self.gaps.iter().filter(|_| self.junctions_known) {
+            let _ = writeln!(text, "x,{:.0},{:.0}", from.get(), to.get());
+        }
         text.into_bytes()
     }
 
@@ -390,9 +647,11 @@ impl RoadLimits {
             .next()
             .and_then(|header| header.split_once(','))
             .ok_or(RouteError::UnknownFormat)?;
-        let surfaces_known = match form {
-            KEPT_FORM => true,
-            LIMITS_ONLY_FORM => false,
+        let (surfaces_known, junctions_known) = match form {
+            KEPT_FORM => (true, true),
+            NO_SURFACES_FORM => (false, true),
+            NO_JUNCTIONS_FORM => (true, false),
+            LIMITS_ONLY_FORM => (false, false),
             _ => return Err(RouteError::UnknownFormat),
         };
         let length = length
@@ -402,7 +661,26 @@ impl RoadLimits {
             .ok_or(RouteError::UnknownFormat)?;
         let mut stretches: Vec<LimitStretch> = Vec::new();
         let mut rough: Vec<RoughStretch> = Vec::new();
+        let mut decisions: Vec<Decision> = Vec::new();
+        let mut gaps: Vec<(Meters, Meters)> = Vec::new();
         for row in rows {
+            if let Some((from, to)) = kept_gap(row).filter(|_| junctions_known) {
+                let previous = gaps.last().map(|&(_, to)| to);
+                if gaps.len() >= MAX_STRETCHES || !in_order(from, to, previous, length) {
+                    return Err(RouteError::UnknownFormat);
+                }
+                gaps.push((from, to));
+                continue;
+            }
+            if let Some(next) = kept_decision(row).filter(|_| junctions_known) {
+                let before = decisions.last().map_or(0.0, |last| last.at.get());
+                let ordered = next.at.get() >= before && next.at.get() <= length + SAME_LENGTH_M;
+                if decisions.len() >= MAX_DECISIONS || !ordered {
+                    return Err(RouteError::UnknownFormat);
+                }
+                decisions.push(next);
+                continue;
+            }
             if let Some(next) = kept_rough(row).filter(|_| surfaces_known) {
                 let previous = rough.last().map(|last| last.to);
                 if rough.len() >= MAX_ROUGH || !in_order(next.from, next.to, previous, length) {
@@ -422,6 +700,11 @@ impl RoadLimits {
             stretches,
             rough,
             surfaces_known,
+            surface_gaps: Vec::new(),
+            limit_gaps: Vec::new(),
+            decisions,
+            gaps,
+            junctions_known,
             length: line.length(),
         })
     }
@@ -433,6 +716,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::{Choice, Keep};
 
     /// Eastwards on the equator, about 111 m for each thousandth of a degree.
     fn east(degrees: f64) -> Polyline {
@@ -667,6 +951,104 @@ mod tests {
     }
 
     #[test]
+    fn a_surface_left_out_of_a_new_answer_is_the_one_known_before() {
+        let line = east(0.01);
+        // A point every 20 m: dirt up to 290 m, cobbles from 590 m on.
+        let place = |index: usize| match index {
+            0..=14 => 0,
+            30.. => 1,
+            _ => 2,
+        };
+        let before = read(&line, &[DIRT, COBBLES, SMOOTH], |index| Some(place(index)));
+        assert_eq!(rough(&before).len(), 2);
+
+        // Nothing told of the cobbles, and the dirt was paved since.
+        let after = read(&line, &[SMOOTH, SIGNED, SMOOTH], |index| Some(place(index)));
+        assert!(after.surfaces_known());
+        assert_eq!(rough(&after), []);
+        assert_eq!(rough(&after.or_known_from(&before)), rough(&before)[1..]);
+
+        // Told again, the same stretches come out once.
+        let again = read(&line, &[DIRT, SIGNED, SMOOTH], |index| Some(place(index)));
+        assert_eq!(rough(&again.or_known_from(&before)), rough(&before));
+    }
+
+    #[test]
+    fn a_part_of_a_rough_stretch_left_out_of_a_new_answer_stays_rough() {
+        let line = east(0.01);
+        // Dirt for 300 m. Then the last 60 m of it are not told, and the rest is paved.
+        let before = read(&line, &[DIRT, SMOOTH], |index| {
+            Some(usize::from(index >= 15))
+        });
+        let after = read(&line, &[SIGNED, SMOOTH], |index| {
+            Some(usize::from(!(12..15).contains(&index)))
+        });
+
+        assert_eq!(
+            rough(&after.or_known_from(&before)),
+            [(230.0, 290.0, SurfaceKind::Unpaved)]
+        );
+    }
+
+    #[test]
+    fn a_limit_is_the_one_known_before_where_a_new_answer_finds_no_road() {
+        let line = east(0.01);
+        let before = read(&line, &[SIGNED], |_| Some(0));
+        let gap = |index: usize| (10..30).contains(&index);
+
+        let same = read(&line, &[SIGNED], |index| (!gap(index)).then_some(0));
+        assert_eq!(found(&same).len(), 2);
+        assert_eq!(found(&same.or_known_from(&before)), found(&before));
+
+        // A new limit holds where it is told, and a road told with none has none.
+        let other = read(&line, &[TOWN, SMOOTH], |index| {
+            (!gap(index)).then_some(usize::from(index >= 30))
+        });
+        assert_eq!(
+            found(&other.or_known_from(&before)),
+            [
+                (0.0, 190.0, 40, SpeedLimitSource::Default),
+                (190.0, 590.0, 60, SpeedLimitSource::Signed),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_limit_known_before_does_not_cross_a_road_now_told_with_none() {
+        let line = east(0.01);
+        let before = read(&line, &[SIGNED], |_| Some(0));
+
+        let after = read(&line, &[SMOOTH], |index| (index == 20).then_some(0));
+        let filled = after.or_known_from(&before);
+
+        assert_eq!(found(&filled).len(), 2);
+        assert_eq!(filled.at(Meters::new(400.0), true), None);
+    }
+
+    #[test]
+    fn junctions_joined_from_two_answers_can_still_be_read_again() {
+        let line = east(0.1);
+        let all = |at: f64| -> Vec<Decision> {
+            let one = Decision {
+                at: Meters::new(at),
+                choice: Choice::Turn,
+                turn_deg: 0.0,
+            };
+            vec![one; MAX_DECISIONS]
+        };
+        let mut before = read(&line, &[SMOOTH], |_| Some(0));
+        before.junctions_known = true;
+        before.decisions = all(100.0);
+        let mut after = before.clone();
+        after.decisions = all(5_000.0);
+        after.gaps = vec![(Meters::new(0.0), Meters::new(200.0))];
+
+        let joined = after.or_known_from(&before);
+
+        assert!(RoadLimits::from_bytes(&joined.to_bytes(), &line).is_ok());
+    }
+
+    #[test]
     fn the_next_rough_stretch_is_the_one_not_yet_entered() {
         let line = east(0.005);
         let limits = read(&line, &[SMOOTH, COBBLES], |index| {
@@ -703,7 +1085,7 @@ mod tests {
         assert_eq!(old.rough(), []);
         assert_eq!(old.to_bytes(), b"dwlimits1,556\n0,100,60,s\n");
         for damaged in [
-            "dwlimits3,556\n",
+            "dwlimits5,556\n",
             "dwlimits1,556\n0,100,u",
             "dwlimits2,556\n0,100,z",
             "dwlimits2,556\n0,100,u,1",
@@ -763,8 +1145,176 @@ mod tests {
                 "admin.country_code",
                 "matched.type",
                 "matched.edge_index",
-                "matched.distance_from_trace_point"
+                "matched.distance_from_trace_point",
+                "matched.distance_along_edge",
+                "edge.length",
+                "edge.source_percent_along",
+                "edge.target_percent_along",
+                "edge.begin_heading",
+                "edge.end_heading",
+                "edge.roundabout",
+                "node.intersecting_edge.begin_heading",
+                "node.intersecting_edge.driveability",
+                "node.intersecting_edge.use",
+                "node.intersecting_edge.road_class"
             ])
         );
+    }
+
+    #[test]
+    fn the_junctions_of_the_answer_are_told_and_kept() {
+        let line = east(0.005);
+        let count = samples(&line).len();
+        let points: Vec<Value> = (0..u32::try_from(count).unwrap())
+            .map(|index| {
+                let second = index >= 10;
+                let share = if second { 0.5 } else { f64::from(index) * 0.1 };
+                json!({"edge_index": u8::from(second), "distance_along_edge": share})
+            })
+            .collect();
+        let fork = json!([{"begin_heading": 78, "driveability": "forward", "use": "road"}]);
+        let answer = json!({"matched_points": points, "edges": [
+            {"length": 0.2, "begin_heading": 90, "end_heading": 90, "use": "road",
+             "surface": "paved_smooth",
+             "end_node": {"intersecting_edges": fork}},
+            {"length": 0.356, "begin_heading": 98, "end_heading": 90, "use": "road",
+             "surface": "paved_smooth"},
+        ]});
+
+        let limits = read_road_limits(answer.to_string().as_bytes(), &line).unwrap();
+
+        let [decision] = limits.decisions() else {
+            panic!("{:?}", limits.decisions());
+        };
+        assert_eq!(decision.choice, Choice::Fork(Keep::Right));
+        assert_eq!(decision.at, Meters::new(200.0));
+        assert!(limits.is_whole());
+        assert_eq!(limits.is_decision(Meters::new(210.0)), Some(true));
+        assert_eq!(limits.is_decision(Meters::new(400.0)), Some(false));
+        let back = RoadLimits::from_bytes(&limits.to_bytes(), &line).unwrap();
+        assert_eq!(back.decisions(), limits.decisions());
+        assert!(back.is_whole());
+        let old = RoadLimits::from_bytes(b"dwlimits2,556\n0,100,60,s\n", &line).unwrap();
+        assert!(!old.is_whole());
+        assert_eq!(old.is_decision(Meters::new(210.0)), None);
+        for damaged in ["j,900,l,0\n", "j,200,l,0\nj,100,l,0\n"] {
+            let kept = format!("dwlimits3,556\n{damaged}");
+            assert!(RoadLimits::from_bytes(kept.as_bytes(), &line).is_err());
+        }
+    }
+
+    #[test]
+    fn where_the_line_lies_on_no_road_the_junctions_are_not_known() {
+        let line = east(0.0036);
+        let count = samples(&line).len();
+        let points: Vec<Value> = (0..count)
+            .map(|index| {
+                let kind = if (8..12).contains(&index) {
+                    "unmatched"
+                } else {
+                    "matched"
+                };
+                json!({"type": kind, "edge_index": 0, "distance_from_trace_point": 1.0})
+            })
+            .collect();
+        let answer = json!({
+            "edges": [{"begin_heading": 90, "end_heading": 90, "use": "road", "surface": "paved"}],
+            "matched_points": points,
+        });
+        let limits = read_road_limits(answer.to_string().as_bytes(), &line).unwrap();
+        let kept = RoadLimits::from_bytes(&limits.to_bytes(), &line).unwrap();
+
+        for limits in [&limits, &kept] {
+            assert_eq!(limits.is_decision(Meters::new(60.0)), Some(false));
+            assert_eq!(limits.is_decision(Meters::new(200.0)), None);
+            assert_eq!(limits.is_decision(Meters::new(330.0)), Some(false));
+        }
+    }
+
+    /// The answer for a line of 400 m with a junction where the first road of 200 m ends.
+    fn two_roads(first: &Value, share: impl Fn(f64) -> f64) -> (Polyline, Value) {
+        let line = east(0.0036);
+        let points: Vec<Value> = samples(&line)
+            .into_iter()
+            .map(|along| {
+                let second = along > 200.0;
+                let share = if second { 0.5 } else { share(along) };
+                json!({"edge_index": u8::from(second), "distance_along_edge": share})
+            })
+            .collect();
+        let next = json!({"length": 0.2, "begin_heading": 98, "end_heading": 90, "use": "road"});
+        let answer = json!({"matched_points": points, "edges": [first, next]});
+        (line, answer)
+    }
+
+    #[test]
+    fn a_line_that_starts_in_the_middle_of_a_road_finds_the_junction_at_its_end() {
+        // The road is 500 m long and the line has its last 200: the length told is of these,
+        // the share is of the whole road.
+        let first = json!({"length": 0.2, "source_percent_along": 0.6, "begin_heading": 90,
+            "end_heading": 90, "use": "road", "end_node": {"intersecting_edges":
+            [{"begin_heading": 78, "driveability": "forward", "use": "road"}]}});
+        let (line, mut answer) = two_roads(&first, |along| 0.6 + along / 500.0);
+        // Only the first point was seen on it.
+        for point in answer["matched_points"].as_array_mut().unwrap() {
+            if point["edge_index"] == 0 && point["distance_along_edge"] != 0.6 {
+                point["type"] = json!("unmatched");
+            }
+        }
+
+        let limits = read_road_limits(answer.to_string().as_bytes(), &line).unwrap();
+
+        assert_eq!(limits.decisions().first().unwrap().at, Meters::new(200.0));
+    }
+
+    #[test]
+    fn a_junction_told_without_its_directions_is_not_known_to_be_plain() {
+        let unknown = json!({"length": 0.2, "begin_heading": 90, "end_heading": 90,
+            "use": "road", "end_node": {"intersecting_edges":
+            [{"driveability": "forward", "use": "road"}]}});
+        let (line, answer) = two_roads(&unknown, |along| along / 200.0);
+
+        let limits = read_road_limits(answer.to_string().as_bytes(), &line).unwrap();
+        let kept = RoadLimits::from_bytes(&limits.to_bytes(), &line).unwrap();
+
+        for limits in [&limits, &kept] {
+            assert_eq!(limits.is_decision(Meters::new(200.0)), None);
+            assert_eq!(limits.is_decision(Meters::new(100.0)), Some(false));
+        }
+    }
+
+    #[test]
+    fn a_junction_the_new_answer_cannot_tell_is_the_one_known_before() {
+        let answer_with = |other: Value| {
+            let first = json!({"length": 0.2, "begin_heading": 90, "end_heading": 90,
+                "use": "road", "end_node": {"intersecting_edges": other}});
+            let (line, answer) = two_roads(&first, |along| along / 200.0);
+            read_road_limits(answer.to_string().as_bytes(), &line).unwrap()
+        };
+        let before =
+            answer_with(json!([{"begin_heading": 78, "driveability": "forward", "use": "road"}]));
+        assert_eq!(before.decisions().len(), 1);
+
+        let untold = answer_with(json!("damaged")).or_known_from(&before);
+        assert_eq!(untold.decisions(), before.decisions());
+        // Told to be closed now, so there is nothing left to decide.
+        let closed = answer_with(json!([{"driveability": "none", "use": "road"}]));
+        assert_eq!(closed.or_known_from(&before).decisions(), []);
+    }
+
+    #[test]
+    fn junctions_are_kept_also_where_the_service_tells_no_surface() {
+        let first = json!({"length": 0.2, "begin_heading": 90, "end_heading": 90,
+            "use": "road", "end_node": {"intersecting_edges":
+            [{"begin_heading": 78, "driveability": "forward", "use": "road"}]}});
+        let (line, answer) = two_roads(&first, |along| along / 200.0);
+
+        let limits = read_road_limits(answer.to_string().as_bytes(), &line).unwrap();
+        let kept = RoadLimits::from_bytes(&limits.to_bytes(), &line).unwrap();
+
+        assert!(!kept.surfaces_known());
+        assert_eq!(limits.decisions().len(), 1);
+        assert_eq!(kept.decisions(), limits.decisions());
+        assert_eq!(kept.is_decision(Meters::new(50.0)), Some(false));
     }
 }

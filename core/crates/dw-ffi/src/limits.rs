@@ -1,5 +1,5 @@
-//! The speed limits and rough surfaces along the loaded route: asked of the map service once, and kept by the app
-//! as bytes only the core reads.
+//! The speed limits, rough surfaces and hard junctions along the loaded route: asked of the
+//! map service once, and kept by the app as bytes only the core reads.
 
 use std::sync::Arc;
 
@@ -12,19 +12,27 @@ use crate::{Core, CoreError, State, Update, advance};
 impl State {
     /// Hands the limits of the loaded route to a trip that follows that route.
     pub(crate) fn follow_limits(&mut self, now_ms: u64) {
-        let Some(limits) = self.limits.clone() else {
-            return;
-        };
-        let on_it = self
-            .model
+        if self
+            .route
+            .as_ref()
+            .is_some_and(|route| self.is_driving(route))
+        {
+            self.hand_limits(now_ms);
+        }
+    }
+
+    fn is_driving(&self, route: &Arc<Route>) -> bool {
+        self.model
             .trip()
-            .zip(self.route.as_ref())
-            .is_some_and(|(trip, route)| Arc::ptr_eq(trip.route(), route));
-        if on_it {
+            .is_some_and(|trip| Arc::ptr_eq(trip.route(), route))
+    }
+
+    fn hand_limits(&mut self, now_ms: u64) {
+        if let (Some(route), Some(limits)) = (self.route.clone(), self.limits.clone()) {
             // Nothing is said or shown from this alone.
             step(
                 &mut self.model,
-                Input::SetRoadLimits(limits),
+                Input::SetRoadLimits { route, limits },
                 Timestamp::new(now_ms),
             );
         }
@@ -32,60 +40,104 @@ impl State {
 }
 
 impl Core {
-    fn loaded_route(&self) -> Result<Arc<Route>, CoreError> {
-        self.lock().route.clone().ok_or(CoreError::NoRoute)
+    /// The loaded route, if it is still the one of that `load`.
+    fn route_of(&self, load: u64) -> Result<Arc<Route>, CoreError> {
+        let state = self.lock();
+        let route = state.route.clone().ok_or(CoreError::NoRoute)?;
+        if state.load == load {
+            Ok(route)
+        } else {
+            Err(CoreError::OtherRoute)
+        }
     }
 
-    /// Keeps limits read for `route`, unless another route was loaded while they were read.
-    fn keep_limits(&self, route: &Arc<Route>, limits: RoadLimits, now_ms: u64) {
+    /// What is already known of the road of the route of a `load`.
+    fn limits_of(&self, load: u64) -> Option<Arc<RoadLimits>> {
+        let state = self.lock();
+        state.limits.clone().filter(|_| state.load == load)
+    }
+
+    /// Keeps limits read for the route of a `load`, unless another was loaded while they were
+    /// read, and adds the junctions they tell of to its maneuvers.
+    fn keep_limits(
+        &self,
+        load: u64,
+        route: &Arc<Route>,
+        limits: RoadLimits,
+        now_ms: u64,
+    ) -> Result<(), CoreError> {
+        let told = Arc::new(route.with_decisions(limits.decisions()));
         let mut state = self.lock();
-        if state
+        if state.load != load {
+            return Err(CoreError::OtherRoute);
+        }
+        let driving = state
             .route
             .as_ref()
-            .is_some_and(|loaded| Arc::ptr_eq(loaded, route))
-        {
-            state.limits = Some(Arc::new(limits));
-            state.follow_limits(now_ms);
+            .is_some_and(|loaded| state.is_driving(loaded));
+        state.route = Some(told);
+        state.limits = Some(Arc::new(limits));
+        if driving {
+            state.hand_limits(now_ms);
         }
+        drop(state);
+        Ok(())
     }
 }
 
 #[uniffi::export]
 impl Core {
-    /// What to ask the map service for the speed limits along the loaded route. Absent with
-    /// no route loaded.
+    /// What to ask the map service for the speed limits along the route of a `load`, as told
+    /// in [`RouteInfo::load`](crate::RouteInfo::load). Absent when it is not the one loaded.
     #[must_use]
-    pub fn road_limits_request(&self) -> Option<String> {
-        self.loaded_route()
+    pub fn road_limits_request(&self, load: u64) -> Option<String> {
+        self.route_of(load)
             .ok()
             .map(|route| road_limits_request(route.line()))
     }
 
-    /// Takes the answer to [`Self::road_limits_request`] for the loaded route, and gives back
+    /// Takes the answer to [`Self::road_limits_request`] for the same `load`, and gives back
     /// what to keep for [`Self::restore_road_limits`].
     ///
     /// # Errors
-    /// [`CoreError::NoRoute`] with no route loaded, and [`CoreError::BadRouteFile`] when the
-    /// answer is not one for this route.
-    pub fn take_road_limits(&self, answer: &[u8], now_ms: u64) -> Result<Vec<u8>, CoreError> {
-        let route = self.loaded_route()?;
-        let limits = read_road_limits(answer, route.line())?;
+    /// [`CoreError::NoRoute`] with no route loaded, [`CoreError::OtherRoute`] when another was
+    /// loaded since, and [`CoreError::BadRouteFile`] when the answer is not one for this route.
+    pub fn take_road_limits(
+        &self,
+        load: u64,
+        answer: &[u8],
+        now_ms: u64,
+    ) -> Result<Vec<u8>, CoreError> {
+        let route = self.route_of(load)?;
+        let read = read_road_limits(answer, route.line())?;
+        let before = self.limits_of(load);
+        let limits = match before {
+            Some(before) => read.or_known_from(&before),
+            None => read,
+        };
         let kept = limits.to_bytes();
-        self.keep_limits(&route, limits, now_ms);
+        self.keep_limits(load, &route, limits, now_ms)?;
         Ok(kept)
     }
 
-    /// Takes limits kept from before for the loaded route. False when they were kept without
-    /// the surfaces of the road: they are in use, and the map service is still to be asked.
+    /// Takes limits kept from before for the route of a `load`. False when they were kept
+    /// without the surfaces or the junctions of the road: they are in use, and the map service
+    /// is still to be asked.
     ///
     /// # Errors
-    /// [`CoreError::NoRoute`] with no route loaded, and [`CoreError::BadRouteFile`] when what
-    /// was kept is damaged or belongs to another line.
-    pub fn restore_road_limits(&self, kept: &[u8], now_ms: u64) -> Result<bool, CoreError> {
-        let route = self.loaded_route()?;
+    /// [`CoreError::NoRoute`] with no route loaded, [`CoreError::OtherRoute`] when another was
+    /// loaded since, and [`CoreError::BadRouteFile`] when what was kept is damaged or belongs
+    /// to another line.
+    pub fn restore_road_limits(
+        &self,
+        load: u64,
+        kept: &[u8],
+        now_ms: u64,
+    ) -> Result<bool, CoreError> {
+        let route = self.route_of(load)?;
         let limits = RoadLimits::from_bytes(kept, route.line())?;
-        let whole = limits.surfaces_known();
-        self.keep_limits(&route, limits, now_ms);
+        let whole = limits.is_whole();
+        self.keep_limits(load, &route, limits, now_ms)?;
         Ok(whole)
     }
 
@@ -109,15 +161,15 @@ mod tests {
     /// About 556 m eastwards on the equator.
     const ROUTE: &[u8] = br#"<gpx version="1.1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.005"/></trkseg></trk></gpx>"#;
 
-    fn answer(core: &Core) -> Vec<u8> {
+    fn answer(core: &Core, load: u64) -> Vec<u8> {
         let points = core
-            .road_limits_request()
+            .road_limits_request(load)
             .unwrap()
             .matches(r#""lat""#)
             .count();
         let matched = vec![r#"{"type":"matched","edge_index":0}"#; points];
         format!(
-            r#"{{"edges":[{{"speed_limit":50,"surface":"paved_smooth","use":"road"}}],"matched_points":[{}]}}"#,
+            r#"{{"edges":[{{"speed_limit":50,"surface":"paved_smooth","use":"road","begin_heading":90}}],"matched_points":[{}]}}"#,
             matched.join(",")
         )
         .into_bytes()
@@ -138,10 +190,32 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_with_no_surfaces_keeps_those_known_from_before() {
+        let core = Core::new("en").unwrap();
+        let load = core.load_route(ROUTE, false).unwrap().load;
+        let whole = answer(&core, load);
+        let bare = String::from_utf8(whole.clone())
+            .unwrap()
+            .replace(r#""surface":"paved_smooth","#, "")
+            .into_bytes();
+        let kept = core.take_road_limits(load, &whole, 0).unwrap();
+
+        let again = core.take_road_limits(load, &bare, 0).unwrap();
+        assert_eq!(again, kept);
+
+        // Nothing is carried over to another route.
+        let load = core.load_route(ROUTE, false).unwrap().load;
+        let alone = core.take_road_limits(load, &bare, 0).unwrap();
+        assert!(!core.restore_road_limits(load, &alone, 0).unwrap());
+    }
+
+    #[test]
     fn the_limit_is_shown_whether_it_came_before_or_after_the_start() {
         let core = Core::new("en").unwrap();
-        core.load_route(ROUTE, false).unwrap();
-        let kept = core.take_road_limits(&answer(&core), 0).unwrap();
+        let load = core.load_route(ROUTE, false).unwrap().load;
+        let kept = core
+            .take_road_limits(load, &answer(&core, load), 0)
+            .unwrap();
         core.start_trip(0).unwrap();
         let limit = Some(RoadLimit {
             kph: 50,
@@ -149,19 +223,19 @@ mod tests {
         });
         assert_eq!(drive_on(&core, 1_000), limit);
 
-        core.load_route(ROUTE, false).unwrap();
+        let load = core.load_route(ROUTE, false).unwrap().load;
         core.follow_loaded_route(2_000).unwrap();
         assert_eq!(drive_on(&core, 3_000), None);
-        assert!(core.restore_road_limits(&kept, 3_500).unwrap());
+        assert!(core.restore_road_limits(load, &kept, 3_500).unwrap());
         assert_eq!(drive_on(&core, 4_000), limit);
     }
 
     #[test]
     fn limits_kept_without_surfaces_are_used_and_told_apart() {
         let core = Core::new("en").unwrap();
-        core.load_route(ROUTE, false).unwrap();
+        let load = core.load_route(ROUTE, false).unwrap().load;
 
-        let whole = core.restore_road_limits(b"dwlimits1,556\n0,500,50,s\n", 0);
+        let whole = core.restore_road_limits(load, b"dwlimits1,556\n0,500,50,s\n", 0);
 
         assert!(!whole.unwrap());
         core.start_trip(0).unwrap();
@@ -171,14 +245,36 @@ mod tests {
     #[test]
     fn limits_need_a_route_and_an_answer_for_it() {
         let core = Core::new("en").unwrap();
-        assert_eq!(core.road_limits_request(), None);
+        assert_eq!(core.road_limits_request(0), None);
         assert!(matches!(
-            core.restore_road_limits(b"", 0),
+            core.restore_road_limits(0, b"", 0),
             Err(CoreError::NoRoute)
         ));
 
-        core.load_route(ROUTE, false).unwrap();
-        assert!(core.take_road_limits(b"{}", 0).is_err());
-        assert!(core.restore_road_limits(b"not limits", 0).is_err());
+        let load = core.load_route(ROUTE, false).unwrap().load;
+        assert!(core.take_road_limits(load, b"{}", 0).is_err());
+        assert!(core.restore_road_limits(load, b"not limits", 0).is_err());
+    }
+
+    #[test]
+    fn an_answer_for_the_route_before_is_not_taken_for_the_one_loaded_now() {
+        let core = Core::new("en").unwrap();
+        let before = core.load_route(ROUTE, false).unwrap().load;
+        let answer = answer(&core, before);
+        let kept = core.take_road_limits(before, &answer, 0).unwrap();
+
+        // The same line the other way round takes as many points and is as long.
+        let now = core.load_route(ROUTE, true).unwrap().load;
+
+        assert_eq!(core.road_limits_request(before), None);
+        assert!(matches!(
+            core.take_road_limits(before, &answer, 0),
+            Err(CoreError::OtherRoute)
+        ));
+        assert!(matches!(
+            core.restore_road_limits(before, &kept, 0),
+            Err(CoreError::OtherRoute)
+        ));
+        assert!(core.take_road_limits(now, &answer, 0).is_ok());
     }
 }

@@ -145,6 +145,17 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aWriteLeavesTheUnfinishedOneOfAnotherAlone() {
+        folder.mkdirs()
+        val target = File(folder, "limits")
+        val other = File(folder, "limits.tmp").apply { writeText("half") }
+        target.writeAtomically("whole".toByteArray())
+        assertEquals("whole", target.readText())
+        assertEquals("half", other.readText())
+        assertEquals(setOf(target, other), folder.listFiles().orEmpty().toSet())
+    }
+
+    @Test
     fun aRouteWhoseFileCannotBeDeletedStaysInTheList() {
         val id = library.add("stuck".toByteArray(), route("Stuck"), nowMillis = 10).first().id
         folder.setWritable(false)

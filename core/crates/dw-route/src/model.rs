@@ -1,6 +1,7 @@
 use dw_geo::{Kph, LatLng, Meters, Nearby, Polyline, SegmentIndex};
 
 use crate::RouteError;
+use crate::decisions::{Decision, with_decisions};
 
 /// What happens at a point of the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -133,6 +134,8 @@ pub struct Route {
     line: Polyline,
     index: SegmentIndex,
     maneuvers: Vec<Maneuver>,
+    /// The maneuvers the route came with, once junctions of the map were added to them.
+    came_with: Option<Vec<Maneuver>>,
     attrs: SegmentTable,
 }
 
@@ -163,8 +166,26 @@ impl Route {
             line,
             index,
             maneuvers,
+            came_with: None,
             attrs,
         })
+    }
+
+    /// The same route with what the junctions of the map ask of the driver added to the
+    /// maneuvers it came with. Those of an earlier call are replaced.
+    #[must_use]
+    pub fn with_decisions(&self, decisions: &[Decision]) -> Self {
+        let came_with = self.came_with.as_ref().unwrap_or(&self.maneuvers);
+        let length = self.line.length().get();
+        let on_line = decisions.partition_point(|decision| decision.at.get() < length);
+        let on_line = decisions.get(..on_line).unwrap_or_default();
+        Self {
+            line: self.line.clone(),
+            index: self.index.clone(),
+            maneuvers: with_decisions(came_with, on_line),
+            came_with: Some(came_with.clone()),
+            attrs: self.attrs.clone(),
+        }
     }
 
     /// A bare line with no turns, searched by scanning it: the straight way to a place, which
@@ -175,6 +196,7 @@ impl Route {
             line,
             index: SegmentIndex::scanning(),
             maneuvers: Vec::new(),
+            came_with: None,
             attrs: SegmentTable::default(),
         }
     }

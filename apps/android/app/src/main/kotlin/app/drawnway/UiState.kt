@@ -114,6 +114,8 @@ data class LoadedRoute(
     val toPlace: Point? = null,
     /** A calculated road route, so its end is a destination. */
     val calculated: Boolean = false,
+    /** Which loading into the core this is. What is read for it is refused once another is loaded. */
+    val load: ULong = 0uL,
 )
 
 /** Whether this device has small windows over other apps at all. Some with little memory do not. */

@@ -32,7 +32,7 @@ pub(crate) const MAX_EDGES: usize = 20_000;
 const FIX_MARGIN_M: f64 = 30.0;
 
 /// What a road is used for when it is not for cars.
-const NOT_FOR_CARS: [&str; 10] = [
+pub(crate) const NOT_FOR_CARS: [&str; 10] = [
     "footway",
     "sidewalk",
     "pedestrian_crossing",

@@ -104,6 +104,8 @@ pub enum Prompt {
         /// Absent when the maneuver is now.
         distance: Option<SpokenDistance>,
         street: Option<String>,
+        /// What follows so soon that it is said in the same sentence.
+        then: Option<Action>,
     },
     Status(Status),
     /// How far the place of a trip straight to it is, and on which side.
@@ -122,6 +124,26 @@ pub enum Prompt {
 }
 
 impl Prompt {
+    /// Says `next` in the same sentence. The street is then left out: the driver has two
+    /// things to do, and its name would stand between them.
+    #[must_use]
+    pub fn followed_by(self, next: &Maneuver) -> Self {
+        match (self, action_for(next)) {
+            (
+                Self::Maneuver {
+                    action, distance, ..
+                },
+                Some(then),
+            ) if then != Action::Arrive => Self::Maneuver {
+                action,
+                distance,
+                street: None,
+                then: Some(then),
+            },
+            (prompt, _) => prompt,
+        }
+    }
+
     #[must_use]
     pub fn priority(&self) -> Priority {
         match self {
@@ -185,6 +207,7 @@ pub fn maneuver_prompt(
         action,
         distance,
         street,
+        then: None,
     })
 }
 
@@ -325,6 +348,7 @@ mod tests {
                 action: Action::Left,
                 distance: Some(SpokenDistance::Meters(300)),
                 street: Some("Main Street".to_owned()),
+                then: None,
             })
         );
         assert_eq!(prompt.map(|p| p.priority()), Some(Priority::Normal));
@@ -352,7 +376,8 @@ mod tests {
             Some(Prompt::Maneuver {
                 action: Action::Right,
                 distance: None,
-                street: None
+                street: None,
+                then: None,
             })
         );
         assert_eq!(now.map(|p| p.priority()), Some(Priority::High));
@@ -397,6 +422,7 @@ mod tests {
                 action: Action::Arrive,
                 distance: Some(SpokenDistance::Meters(300)),
                 street: None,
+                then: None,
             })
         );
     }

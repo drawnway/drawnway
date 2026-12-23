@@ -28,7 +28,7 @@ pub enum Sign {
 }
 
 impl Sign {
-    fn of(kind: ManeuverKind, modifier: Option<Modifier>) -> Self {
+    pub(crate) fn of(kind: ManeuverKind, modifier: Option<Modifier>) -> Self {
         match kind {
             ManeuverKind::Depart => Self::Depart,
             ManeuverKind::Continue => Self::Straight,
@@ -68,6 +68,10 @@ pub struct NextManeuver {
     /// The street the maneuver leads onto, when it is known.
     pub street: Option<String>,
     pub distance: Meters,
+    /// What has to be done right after it, when there is no time to be told of it later.
+    pub then: Option<Sign>,
+    /// Whether a wrong road is easily taken there. None when the junction is not known.
+    pub tricky: Option<bool>,
 }
 
 /// The speed limit of the road the vehicle is on.
@@ -138,6 +142,8 @@ impl DriveView {
                         street.name.clone().or_else(|| street.reference.clone())
                     }),
                     distance: trip.distance_to_next_maneuver()?,
+                    then: None,
+                    tricky: None,
                 })
             });
         // Off the route the vehicle is drawn where it is, not on a line it has left.

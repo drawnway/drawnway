@@ -19,6 +19,7 @@ announce-ahead = in { $distance }, { $action }
 announce-ahead-onto = in { $distance }, { $action } onto { $street }
 announce-now = { $action }
 announce-now-onto = { $action } onto { $street }
+announce-then = { $said }, then { $action }
 
 action-continue = continue straight
 action-u-turn = make a U-turn

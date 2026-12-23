@@ -2296,7 +2296,13 @@ fn rough_on(route: &Route) -> Arc<dw_route::RoadLimits> {
 fn a_rough_stretch_is_told_once_before_it_starts() {
     let route = route();
     let mut drive = started(Verbosity::AlertsOnly);
-    drive.send(Input::SetRoadLimits(rough_on(&route)), 0);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&route),
+            limits: rough_on(&route),
+        },
+        0,
+    );
     let at = drive.along(route.line(), 0.0, 400.0, 1_000);
     assert!(drive.model.drive_view().unwrap().hazard.is_none());
     let at = drive.along(route.line(), 400.0, 500.0, at);
@@ -2304,7 +2310,13 @@ fn a_rough_stretch_is_told_once_before_it_starts() {
     assert_eq!(ahead.kind, crate::HazardKind::RoughPaving);
     assert!((ahead.distance.get() - 100.0).abs() < 15.0);
     // The same limits handed over again, as when a trip starts, say nothing anew.
-    drive.send(Input::SetRoadLimits(rough_on(&route)), at);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&route),
+            limits: rough_on(&route),
+        },
+        at,
+    );
     let at = drive.along(route.line(), 500.0, 700.0, at);
     assert!(drive.model.drive_view().unwrap().hazard.is_none());
     drive.along(route.line(), 700.0, 1_500.0, at);
@@ -2319,7 +2331,13 @@ fn rough_surface_warnings_have_one_switch() {
     let mut drive = started(Verbosity::AlertsOnly);
     let off = Input::SetHazardAlerts(crate::HazardKind::Unpaved, false);
     drive.send(off, 0);
-    drive.send(Input::SetRoadLimits(rough_on(&route)), 0);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&route),
+            limits: rough_on(&route),
+        },
+        0,
+    );
 
     drive.along(route.line(), 0.0, 1_500.0, 1_000);
 
@@ -2330,7 +2348,13 @@ fn rough_surface_warnings_have_one_switch() {
 #[test]
 fn a_rough_stretch_of_the_route_left_behind_is_not_told_on_the_new_one() {
     let mut drive = started(Verbosity::AlertsOnly);
-    drive.send(Input::SetRoadLimits(rough_on(&route())), 0);
+    drive.send(
+        Input::SetRoadLimits {
+            route: route(),
+            limits: rough_on(&route()),
+        },
+        0,
+    );
     let path = line(&[(2_000.0, 0.0)]);
     let now = drive.along(&path, 0.0, 300.0, 1_000);
 
@@ -2339,6 +2363,37 @@ fn a_rough_stretch_of_the_route_left_behind_is_not_told_on_the_new_one() {
 
     assert!(drive.model.drive_view().unwrap().hazard.is_none());
     assert_eq!(hazards_told(&drive), 0);
+}
+
+#[test]
+fn a_turn_told_another_way_is_not_said_as_it_was_before() {
+    let before = route();
+    let mut drive = started(Verbosity::Full);
+    drive.speech_ms = 45_000;
+    let now = drive.along(before.line(), 1_300.0, 1_720.0, 1_000);
+    // The first sentence is still being said, and the one for 300 m waits behind it.
+    let (first, _) = drive.playing.unwrap();
+    assert_eq!(drive.spoken.len(), 1);
+
+    let mut maneuvers = before.maneuvers().to_vec();
+    maneuvers[1].modifier = Some(Modifier::Right);
+    let line = before.line().clone();
+    let after = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let limits = limits_on(&after, 60);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&after),
+            limits,
+        },
+        now,
+    );
+    let result = EffectResult::SpeechDone;
+    drive.send(Input::EffectResult { id: first, result }, now);
+    assert_eq!(drive.spoken.len(), 1);
+
+    drive.along(after.line(), 1_730.0, 1_740.0, now);
+    assert_eq!(drive.spoken.len(), 2);
+    assert!(drive.spoken[1].contains("turn right"), "{:?}", drive.spoken);
 }
 
 #[test]
@@ -2363,7 +2418,13 @@ fn limits_on(route: &Route, kph: u16) -> Arc<dw_route::RoadLimits> {
 fn the_limit_of_the_road_follows_progress_and_its_switches() {
     let route = route();
     let mut drive = started(Verbosity::Full);
-    drive.send(Input::SetRoadLimits(limits_on(&route, 60)), 0);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&route),
+            limits: limits_on(&route, 60),
+        },
+        0,
+    );
     let shown = |drive: &Drive| drive.model.drive_view().unwrap().road_limit;
 
     let now_ms = drive.along(route.line(), 0.0, 900.0, 1_000);
@@ -2398,7 +2459,13 @@ fn the_limit_of_the_road_neither_warns_nor_is_spoken() {
     let mut plain = started(Verbosity::Full);
     plain.along(route.line(), 0.0, 1_900.0, 1_000);
     let mut drive = started(Verbosity::Full);
-    drive.send(Input::SetRoadLimits(limits_on(&route, 5)), 0);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&route),
+            limits: limits_on(&route, 5),
+        },
+        0,
+    );
 
     drive.along(route.line(), 0.0, 1_900.0, 1_000);
 
@@ -2413,4 +2480,81 @@ fn the_limit_of_the_road_neither_warns_nor_is_spoken() {
     );
     assert!(!drive.events.contains(&Event::Speeding));
     assert_eq!(drive.spoken, plain.spoken);
+}
+
+/// The limits of `route`, with one junction 400 m along it.
+fn junction_on(route: &Route, choice: &str) -> Arc<dw_route::RoadLimits> {
+    let kept = format!(
+        "dwlimits3,{:.0}\nj,400,{choice}\n",
+        route.line().length().get()
+    );
+    Arc::new(dw_route::RoadLimits::from_bytes(kept.as_bytes(), route.line()).unwrap())
+}
+
+/// A straight way of 1 km with one turn on it, if any, and the junction told of.
+fn past_junction(turn_at: Option<f64>, choice: &str) -> (Drive, Arc<Route>) {
+    let degree = 111_195.0;
+    let line = Polyline::new(vec![
+        LatLng::new(0.0, 0.0).unwrap(),
+        LatLng::new(1_000.0 / degree, 0.0).unwrap(),
+    ])
+    .unwrap();
+    let turns = turn_at.map(|at| Maneuver {
+        at: Meters::new(at),
+        kind: ManeuverKind::Turn,
+        modifier: Some(Modifier::Left),
+        street: None,
+    });
+    let plain = Route::new(line, turns.into_iter().collect(), SegmentTable::default()).unwrap();
+    let limits = junction_on(&plain, choice);
+    let told = Arc::new(plain.with_decisions(limits.decisions()));
+    let mut drive = drive(Locale::PtBr, Verbosity::Full);
+    drive.send(
+        Input::StartTrip {
+            route: Arc::new(plain),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    // They become known during the drive, as with a slow network.
+    let at = drive.along(told.line(), 0.0, 50.0, 1_000);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&told),
+            limits,
+        },
+        at,
+    );
+    drive.along(told.line(), 50.0, 380.0, at);
+    (drive, told)
+}
+
+#[test]
+fn a_fork_the_line_does_not_show_is_told() {
+    let (drive, _) = past_junction(None, "r,9");
+    let next = drive.model.drive_view().unwrap().next.unwrap();
+    assert_eq!((next.sign, next.tricky), (Sign::KeepRight, Some(true)));
+    assert!(
+        drive
+            .spoken
+            .iter()
+            .any(|said| said == "Mantenha-se à direita"),
+        "{:?}",
+        drive.spoken
+    );
+}
+
+#[test]
+fn a_turn_into_one_of_two_roads_is_told_with_the_side_to_keep_to() {
+    let (drive, _) = past_junction(Some(400.0), "R,-103");
+    let next = drive.model.drive_view().unwrap().next.unwrap();
+    assert_eq!((next.sign, next.then), (Sign::Left, Some(Sign::KeepRight)));
+    assert!(
+        drive
+            .spoken
+            .iter()
+            .any(|said| said == "Vire à esquerda e depois mantenha-se à direita"),
+        "{:?}",
+        drive.spoken
+    );
 }

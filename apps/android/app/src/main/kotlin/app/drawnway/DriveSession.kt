@@ -27,6 +27,7 @@ import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.herePoint
+import app.drawnway.voice.Recorded
 import app.drawnway.voice.Recorder
 import app.drawnway.voice.StudioPlan
 import app.drawnway.voice.VoiceOut
@@ -373,7 +374,7 @@ internal class DriveSession(
             dispatchers.io,
             VoiceOut(
                 clipLanguage = { tag -> clock().let { now -> onCore { setVoicePackLanguage(tag?.let(::coreLanguage), now) } } },
-                play = { text, files -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag(), files) },
+                play = { text, files -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag(), Recorded(files)) },
             ),
         )
 
@@ -720,7 +721,7 @@ internal class DriveSession(
             when (effect) {
                 is CoreEffect.Speak -> {
                     speech.started(effect.id)
-                    speaker.speak(effect.id, effect.text, effect.languageTag, voicePacks.filesFor(effect.clips))
+                    speaker.speak(effect.id, effect.text, effect.languageTag, voicePacks.recordedFor(effect.clips))
                 }
 
                 is CoreEffect.StopSpeaking -> {

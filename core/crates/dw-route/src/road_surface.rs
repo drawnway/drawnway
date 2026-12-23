@@ -4,7 +4,7 @@
 use dw_geo::Meters;
 use serde_json::Value;
 
-use crate::road_limits::spans_of;
+use crate::road_limits::{Span, filled_from, spans_of};
 
 /// A shorter stretch is crossed before slowing for it would matter, and is often a patch at a
 /// junction.
@@ -49,12 +49,38 @@ pub(crate) fn rough_stretches(
     spans_of(points, end, MIN_ROUGH_M, ROUGH_GAP_M)
         .into_iter()
         .take(MAX_ROUGH)
-        .map(|span| RoughStretch {
-            from: span.from,
-            to: span.to,
-            kind: span.of,
-        })
+        .map(stretch_of)
         .collect()
+}
+
+/// The stretches `told` by an answer, with those known from `before` where the answer has a gap.
+/// All are in route order and do not overlap.
+pub(crate) fn rough_filled(
+    told: &[RoughStretch],
+    before: &[RoughStretch],
+    gaps: &[(Meters, Meters)],
+) -> Vec<RoughStretch> {
+    let spans = |stretches: &[RoughStretch]| -> Vec<Span<SurfaceKind>> {
+        let span = |stretch: &RoughStretch| Span {
+            from: stretch.from,
+            to: stretch.to,
+            of: stretch.kind,
+        };
+        stretches.iter().map(span).collect()
+    };
+    filled_from(spans(told), &spans(before), gaps)
+        .into_iter()
+        .take(MAX_ROUGH)
+        .map(stretch_of)
+        .collect()
+}
+
+const fn stretch_of(span: Span<SurfaceKind>) -> RoughStretch {
+    RoughStretch {
+        from: span.from,
+        to: span.to,
+        kind: span.of,
+    }
 }
 
 /// The letter of a kind in the kept form.

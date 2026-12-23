@@ -30,6 +30,8 @@ pub(crate) struct Utterance {
     pub(crate) text: String,
     pub(crate) locale: Locale,
     pub(crate) clips: Vec<String>,
+    /// It tells of a maneuver, and is wrong once the maneuver is another one.
+    pub(crate) of_maneuver: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,6 +157,13 @@ impl SpeechQueue {
         self.waiting = None;
     }
 
+    /// Drops the sentence about a maneuver that waits its turn. False when there is none.
+    pub(crate) fn forget_maneuver(&mut self) -> bool {
+        self.waiting
+            .take_if(|waiting| waiting.utterance.of_maneuver)
+            .is_some()
+    }
+
     fn start(
         &mut self,
         utterance: Utterance,
@@ -173,6 +182,7 @@ impl SpeechQueue {
             text,
             locale,
             clips,
+            ..
         } = utterance;
         effects.push(Effect::Speak {
             id,
@@ -203,6 +213,7 @@ mod tests {
             text: text.to_owned(),
             locale: Locale::En,
             clips: Vec::new(),
+            of_maneuver: false,
         };
         queue.say(utterance, priority, now_ms, ids, &mut effects);
         effects
@@ -218,6 +229,7 @@ mod tests {
                 text: text.to_owned(),
                 locale: Locale::En,
                 clips: Vec::new(),
+                of_maneuver: false,
             };
             queue.say(utterance, priority, 0, &mut ids, &mut effects)
         };

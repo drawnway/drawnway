@@ -23,7 +23,7 @@ private val WAVE = waveBytes(ShortArray(100) { it.toShort() }, 8_000)
 
 private val OGG = "OggS".toByteArray() + ByteArray(25) + "vorbis".toByteArray() + ByteArray(10)
 
-private val KNOWN = setOf("meters-300", "action-left", "announce-ahead-before")
+private val KNOWN = setOf("meters-300", "action-left", "action-keep-right", "announce-ahead-before")
 
 private fun zipOf(vararg entries: Pair<String, ByteArray>): ByteArray {
     val bytes = ByteArrayOutputStream()
@@ -79,6 +79,31 @@ class VoicePackStoreTest {
         assertEquals(listOf("meters-300.wav", "action-left.wav"), pack.filesFor(listOf("meters-300", "action-left"))?.map { it.name })
         assertNull(pack.filesFor(listOf("announce-ahead-before", "meters-300", "action-left")))
         assertNull(pack.filesFor(emptyList()))
+    }
+
+    @Test
+    fun anOlderPackSaysTwoInstructionsWithoutTheWordBetweenThem() {
+        val zip = zipOf(MANIFEST_NAME to MANIFEST, "action-left.wav" to WAVE, "action-keep-right.wav" to WAVE)
+        val pack = (import(zip) as ImportResult.Imported).pack
+
+        val said = pack.filesFor(listOf("action-left", "announce-then-between", "action-keep-right"))
+
+        assertEquals(listOf("action-left.wav", "action-keep-right.wav"), said?.map { it.name })
+        assertNull(pack.filesFor(listOf("action-left", "announce-then-between", "action-right")))
+    }
+
+    @Test
+    fun aPackWithoutTheSecondInstructionStillHasTheFirst() {
+        val zip = zipOf(MANIFEST_NAME to MANIFEST, "action-left.wav" to WAVE)
+        val pack = (import(zip) as ImportResult.Imported).pack
+
+        val part = pack.recordedFor(listOf("action-left", "announce-then-between", "action-right"))
+
+        assertEquals(listOf("action-left.wav"), part?.files?.map { it.name })
+        assertEquals(false, part?.whole)
+        assertEquals(true, pack.recordedFor(listOf("action-left"))?.whole)
+        assertNull(pack.recordedFor(listOf("action-right", "announce-then-between", "action-left")))
+        assertNull(pack.recordedFor(listOf("action-right")))
     }
 
     @Test

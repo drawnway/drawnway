@@ -1,6 +1,8 @@
 package app.drawnway
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -13,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoadLimitsTest {
@@ -21,11 +24,15 @@ class RoadLimitsTest {
 
     private val scope = TestScope(StandardTestDispatcher())
     private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
+    private var io: CoroutineDispatcher = StandardTestDispatcher(scope.testScheduler)
     private var online = true
     private var asked = 0
+
+    /** The route the core holds. The screen hears of a new one a moment later. */
+    private var loaded = 7uL
     private val restored = mutableListOf<String>()
 
-    private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id)
+    private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id, load = 7uL)
 
     private fun saved(id: String) = SavedRoute(id, name = null, lengthMeters = 900.0, turns = 2, addedAtMillis = 0)
 
@@ -36,7 +43,7 @@ class RoadLimitsTest {
         RoadLimitsKeeper(
             state,
             scope,
-            StandardTestDispatcher(scope.testScheduler),
+            io,
             online = { online },
             ask = {
                 asked++
@@ -44,11 +51,11 @@ class RoadLimitsTest {
             },
             core =
                 RoadLimitsCore(
-                    request = { "request" },
-                    take = { it },
-                    restore = { bytes ->
+                    request = { load -> "request $load" },
+                    take = { load, answer -> answer.takeIf { load == loaded } },
+                    restore = { load, bytes ->
                         restored += bytes.decodeToString()
-                        bytes.decodeToString() !in listOf("damaged", "older")
+                        load == loaded && bytes.decodeToString() !in listOf("damaged", "older")
                     },
                 ),
             folder = disk.root,
@@ -111,6 +118,17 @@ class RoadLimitsTest {
         }
 
     @Test
+    fun anAnswerThatComesAfterAnotherRouteWasLoadedIsNotKept() =
+        scope.runTest {
+            loaded = 8uL
+
+            refresh()
+
+            assertEquals(1, asked)
+            assertFalse(kept("a").exists())
+        }
+
+    @Test
     fun aDamagedFileIsAskedForAgain() =
         scope.runTest {
             kept("a").writeText("damaged")
@@ -122,9 +140,10 @@ class RoadLimitsTest {
         }
 
     @Test
-    fun withTheSignAndTheRoughWarningOffNothingIsAsked() =
+    fun theJunctionPictureAloneSendsNoRoute() =
         scope.runTest {
-            state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false, roughAlerts = false))
+            state.value =
+                state.value.copy(preferences = state.value.preferences.copy(roadLimits = false, roughAlerts = false, junctionView = true))
 
             refresh()
             retry()
@@ -152,4 +171,36 @@ class RoadLimitsTest {
             assertFalse(kept("gone").exists())
             assertTrue(kept("a").exists())
         }
+
+    @Test
+    fun theFilesAreTouchedByOneLoadAtATime() =
+        scope.runTest {
+            val held = HeldDispatcher()
+            io = held
+
+            // The second load replaces the first one while that is still at its file.
+            refresh()
+            refresh()
+
+            val together = held.waiting.size
+            // Let go before the check, or the test would wait for them.
+            while (held.waiting.isNotEmpty()) {
+                held.waiting.removeFirst().run()
+                scope.advanceUntilIdle()
+            }
+
+            assertEquals(1, together)
+        }
+}
+
+/** Runs nothing: what it is given waits. */
+private class HeldDispatcher : CoroutineDispatcher() {
+    val waiting = ArrayDeque<Runnable>()
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        waiting.addLast(block)
+    }
 }

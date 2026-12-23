@@ -16,6 +16,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
+import app.drawnway.voice.Recorded
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -33,15 +34,64 @@ private const val PROMPT_LIMIT_PER_CHAR_MS = 250L
 /** Not a number, so the end of a sample is never reported to the core as the end of a prompt. */
 private const val SAMPLE_ID = "sample"
 
+/** How long an engine that is starting is waited for by a prompt that has clips to say instead. */
+private const val START_LIMIT_MS = 2_500L
+
 /** A request that arrived before the speech engine was ready. */
-private data class Pending(
+internal class Pending(
     val id: ULong,
     val text: String,
     val languageTag: String,
+    val recorded: Recorded?,
+) {
+    /** How long it waits for the engine. Null when nothing but the engine can say it. */
+    val startLimitMs: Long? get() = START_LIMIT_MS.takeIf { recorded != null }
+}
+
+/** The clips of a part of a sentence the engine was asked for, in case it fails after taking it. */
+internal data class Spare(
+    val utterance: String,
+    val text: String,
+    val files: List<File>,
 )
 
+/** The clips to play in place of the prompt that [failed], unless it was stopped or another one plays now. */
+internal fun Spare?.insteadOf(
+    failed: String,
+    playing: String?,
+): Spare? = takeIf { it != null && it.utterance == failed && playing == failed }
+
+/**
+ * One try at saying an utterance. The clips said in place of the engine carry the same utterance,
+ * so a try is told from the next one by the object, never by its text.
+ */
+internal class Attempt(
+    val utterance: String,
+    val byEngine: Boolean,
+)
+
+/**
+ * The try the engine reports on, or null when it reports late: what took the place of its try,
+ * clips or another prompt, has an end of its own.
+ */
+internal fun Attempt?.askedOfEngine(utterance: String): Attempt? = this?.takeIf { it.byEngine && it.utterance == utterance }
+
 /** What [Speaker.speak] does with a request, decided under the lock and carried out after it. */
-private enum class Decision { Reject, Wait, Play }
+internal enum class Decision { Reject, Wait, Play }
+
+/** The speech engine, as a request finds it. */
+internal enum class EngineState { Ready, Starting, Failed }
+
+/** Clips of a whole sentence need no engine. Those of a part of it are for when there is none. */
+internal fun decide(
+    recorded: Recorded?,
+    engine: EngineState,
+): Decision =
+    when {
+        recorded?.whole == true || engine == EngineState.Ready -> Decision.Play
+        engine == EngineState.Starting -> Decision.Wait
+        else -> if (recorded != null) Decision.Play else Decision.Reject
+    }
 
 /**
  * Plays one utterance at a time with the system speech engine and reports when each one ends.
@@ -79,6 +129,7 @@ class Speaker(
     private var failed = false
     private var waiting: Pending? = null
     private var connectedAtMs = 0L
+    private var spare: Spare? = null
 
     /**
      * Plays on the phone's own speaker even when the car is connected. Sound goes where the
@@ -123,8 +174,8 @@ class Speaker(
     /** Ends a prompt whose end the engine never reports, which is how a dead engine looks. */
     private val watchdog = Handler(Looper.getMainLooper())
 
-    /** The utterance that holds audio focus now. Set and cleared from several threads. */
-    private val playing = AtomicReference<String?>(null)
+    /** What holds audio focus now. Set and cleared from several threads. */
+    private val playing = AtomicReference<Attempt?>(null)
 
     /** The utterance last started and the language it is in. */
     @Volatile
@@ -151,7 +202,11 @@ class Speaker(
                 waiting = null
                 if (next != null) {
                     // Keep this handoff ordered with stop(): it may already have removed the request.
-                    if (started) play(next.id.toString(), next.text, next.languageTag, null) else onFinished(next.id, false)
+                    if (started || next.recorded != null) {
+                        play(next.id.toString(), next.text, next.languageTag, next.recorded)
+                    } else {
+                        onFinished(next.id, false)
+                    }
                 }
             }
         }
@@ -178,17 +233,22 @@ class Speaker(
 
                     // A prompt written to a file is only half done: it still has to be played.
                     override fun onDone(utteranceId: String) {
-                        if (!playClip(utteranceId)) finish(utteranceId, true)
+                        val attempt = playing.get().askedOfEngine(utteranceId) ?: return
+                        if (!playClip(attempt)) finish(attempt, true)
                     }
 
                     @Deprecated("Replaced by the overload with an error code, which calls this one.")
-                    override fun onError(utteranceId: String) = finish(utteranceId, false)
+                    override fun onError(utteranceId: String) {
+                        playing.get().askedOfEngine(utteranceId)?.let(::fail)
+                    }
 
                     // The core asked for the stop, so it is not waiting for an answer.
                     override fun onStop(
                         utteranceId: String,
                         interrupted: Boolean,
-                    ) = release(utteranceId)
+                    ) {
+                        playing.get().askedOfEngine(utteranceId)?.let(::release)
+                    }
                 },
             )
         // Without the listener no utterance would ever be reported as finished.
@@ -197,75 +257,76 @@ class Speaker(
     }
 
     /**
-     * Gives audio focus back, unless a newer utterance took it: the end of an interrupted
-     * prompt arrives after the next one started.
+     * Ends [attempt] and gives audio focus back. False when it is not the one playing any more:
+     * whatever took its place, or stopped it, answers for the prompt.
      */
-    private fun release(utteranceId: String) {
-        // The engine hands back an equal string, not the same object, and the swap compares
-        // objects: so the stored one is compared by value and then swapped out itself.
-        val current = playing.get()
-        if (current == utteranceId && playing.compareAndSet(current, null)) {
-            // The stored string is the token its own timeout was posted with.
-            watchdog.removeCallbacksAndMessages(current)
-            audio.abandonAudioFocusRequest(focus)
-        }
+    private fun release(attempt: Attempt): Boolean {
+        if (!playing.compareAndSet(attempt, null)) return false
+        // The attempt is the token its own timeout was posted with.
+        watchdog.removeCallbacksAndMessages(attempt)
+        audio.abandonAudioFocusRequest(focus)
+        return true
     }
 
     private fun finish(
-        utteranceId: String,
+        attempt: Attempt,
         succeeded: Boolean,
     ) {
-        release(utteranceId)
-        if (succeeded) spoken?.takeIf { it.first == utteranceId }?.let { onVoiceHeard(it.second) }
-        report(utteranceId, succeeded)
+        if (!release(attempt)) return
+        if (succeeded) spoken?.takeIf { it.first == attempt.utterance }?.let { onVoiceHeard(it.second) }
+        onFinished.report(attempt.utterance, succeeded)
     }
 
-    /** Tells the core how a prompt of its own ended. The sample of a voice is not one. */
-    private fun report(
-        utterance: String,
-        succeeded: Boolean,
-    ) {
-        utterance.toULongOrNull()?.let { onFinished(it, succeeded) }
+    /** The engine could not say a prompt it had taken: what there is of it in clips is said instead. */
+    private fun fail(attempt: Attempt) {
+        val said =
+            synchronized(lock) {
+                // The clips may have been begun already, when its time ran out.
+                if (playing.get() !== attempt) return
+                val instead = spare.insteadOf(attempt.utterance, attempt.utterance)
+                if (instead != null) spare = null
+                instead != null && beginClips(attempt.utterance, instead.text, instead.files)
+            }
+        if (!said) finish(attempt, false)
     }
 
-    /** [recorded] says [text] in clips of a recorded voice, when its pack has all of them. */
+    /** The engine is taking too long to start: [pending] is said with the clips there are of it. */
+    private fun stopWaiting(pending: Pending) {
+        val id = pending.id.toString()
+        val said =
+            synchronized(lock) {
+                if (waiting !== pending) return
+                waiting = null
+                begin(id, pending.text, pending.languageTag, pending.recorded)
+            }
+        if (!said) onFinished.report(id, false)
+    }
+
+    /** [recorded] is what a recorded voice has of [text]. */
     fun speak(
         id: ULong,
         text: String,
         languageTag: String,
-        recorded: List<File>? = null,
+        recorded: Recorded? = null,
     ) {
+        val pending = Pending(id, text, languageTag, recorded)
         var superseded: ULong? = null
         val decision =
             synchronized(lock) {
-                when {
-                    // Clips need no engine. A request still waiting for it is older than this one.
-                    recorded != null -> {
-                        superseded = waiting?.id
-                        waiting = null
-                        Decision.Play
-                    }
-
-                    failed && SystemClock.elapsedRealtime() - connectedAtMs >= RECONNECT_AFTER_MS -> {
-                        // Before the new engine: it can report a failed start from its constructor.
-                        waiting = Pending(id, text, languageTag)
-                        reconnect()
-                        Decision.Wait
-                    }
-
-                    failed -> {
-                        Decision.Reject
-                    }
-
-                    !ready -> {
-                        // The engine is still starting. Keep only the newest request.
-                        superseded = waiting?.id
-                        waiting = Pending(id, text, languageTag)
-                        Decision.Wait
-                    }
-
-                    else -> {
-                        Decision.Play
+                val whole = recorded?.whole == true
+                val due = failed && SystemClock.elapsedRealtime() - connectedAtMs >= RECONNECT_AFTER_MS
+                if (due && !whole) {
+                    // Before the new engine: it can report a failed start from its constructor.
+                    waiting = pending
+                    reconnect()
+                    Decision.Wait
+                } else {
+                    decide(recorded, engineState).also {
+                        // A request still waiting for the engine is older than this one.
+                        if (it != Decision.Reject) {
+                            superseded = waiting?.id
+                            waiting = pending.takeIf { _ -> it == Decision.Wait }
+                        }
                     }
                 }
             }
@@ -273,7 +334,7 @@ class Speaker(
         superseded?.let { onFinished(it, false) }
         when (decision) {
             Decision.Reject -> onFinished(id, false)
-            Decision.Wait -> Unit
+            Decision.Wait -> pending.startLimitMs?.let { watchdog.postDelayed({ stopWaiting(pending) }, it) }
             Decision.Play -> play(id.toString(), text, languageTag, recorded)
         }
     }
@@ -282,10 +343,10 @@ class Speaker(
         utterance: String,
         text: String,
         languageTag: String,
-        recorded: List<File>?,
+        recorded: Recorded?,
     ) {
         // Under the lock a sample is let in under, so none slips in between its check and here.
-        if (!synchronized(lock) { begin(utterance, text, languageTag, recorded) }) report(utterance, false)
+        if (!synchronized(lock) { begin(utterance, text, languageTag, recorded) }) onFinished.report(utterance, false)
     }
 
     /** Starts [utterance]. False when it could not be, with nothing left to end. Called with [lock] held. */
@@ -293,13 +354,38 @@ class Speaker(
         utterance: String,
         text: String,
         languageTag: String,
-        recorded: List<File>?,
+        recorded: Recorded?,
     ): Boolean {
         sequence.stop()
-        // Clips that cannot be played leave the whole sentence to the engine, when there is one.
-        return (recorded != null && beginClips(utterance, text, recorded)) ||
-            ((recorded == null || ready) && beginEngine(utterance, text, languageTag))
+        spare = null
+        return when {
+            recorded == null -> {
+                beginEngine(utterance, text, languageTag)
+            }
+
+            // Clips that cannot be played leave the whole sentence to the engine, when there is one.
+            recorded.whole -> {
+                beginClips(utterance, text, recorded.files) || (ready && beginEngine(utterance, text, languageTag))
+            }
+
+            // The first instruction alone is better than silence, and worse than both.
+            else -> {
+                val asked = engineState == EngineState.Ready && beginEngine(utterance, text, languageTag)
+                // The engine reports from its own thread, and waits for the lock held here.
+                if (asked) spare = Spare(utterance, text, recorded.files)
+                asked || beginClips(utterance, text, recorded.files)
+            }
+        }
     }
+
+    /** Called with [lock] held. */
+    private val engineState
+        get() =
+            when {
+                failed -> EngineState.Failed
+                ready -> EngineState.Ready
+                else -> EngineState.Starting
+            }
 
     /** Called with [lock] held. */
     private fun beginClips(
@@ -315,22 +401,23 @@ class Speaker(
             player.getAndSet(null)?.release()
         }
         spoken = null
-        claim(utterance, text)
+        val attempt = Attempt(utterance, byEngine = false)
+        claim(attempt, text)
         val output = ClipOutput(volume.coerceIn(0f, 1f), chosenSpeaker(), onSpeakerRefused)
-        val started = sequence.start(utterance, files, output) { finish(utterance, it) }
-        if (!started) release(utterance)
+        val started = sequence.start(utterance, files, output) { finish(attempt, it) }
+        if (!started) release(attempt)
         return started
     }
 
-    /** Takes the timeout and the audio focus for [utterance]. */
+    /** Takes the timeout and the audio focus for [attempt]. */
     private fun claim(
-        utterance: String,
+        attempt: Attempt,
         text: String,
     ) {
-        // Each timeout carries its utterance as the token, so the end of one prompt never
+        // Each timeout carries its attempt as the token, so the end of one prompt never
         // takes away the timeout of the next.
-        playing.getAndSet(utterance)?.let(watchdog::removeCallbacksAndMessages)
-        val timeout = Message.obtain(watchdog) { expire(utterance) }.apply { obj = utterance }
+        playing.getAndSet(attempt)?.let(watchdog::removeCallbacksAndMessages)
+        val timeout = Message.obtain(watchdog) { expire(attempt) }.apply { obj = attempt }
         watchdog.sendMessageDelayed(timeout, PROMPT_LIMIT_BASE_MS + PROMPT_LIMIT_PER_CHAR_MS * text.length)
         // Focus asks other apps to lower their sound. It is not a condition to speak: Android
         // refuses it to an app in the background, and a trip goes on with the screen off.
@@ -364,7 +451,8 @@ class Speaker(
             return false
         }
         spoken = utterance to languageTag
-        claim(utterance, text)
+        val attempt = Attempt(utterance, byEngine = true)
+        claim(attempt, text)
         val speaker = chosenSpeaker()
         val asked =
             if (speaker == null) {
@@ -380,35 +468,47 @@ class Speaker(
         if (asked != TextToSpeech.SUCCESS) {
             // The engine is gone. The next prompt starts a new one.
             failed = true
-            release(utterance)
+            release(attempt)
         }
         return asked == TextToSpeech.SUCCESS
     }
 
-    /** The engine reported nothing for too long. The prompt fails and the next one starts a new engine. */
-    private fun expire(utterance: String) {
-        // Taken in one step: a prompt that started meanwhile keeps its focus and its player.
-        val current = playing.get()
-        if (current != utterance || !playing.compareAndSet(current, null)) return
-        Log.w(TAG, "The end of a prompt was not reported")
-        // Clips that run too long say nothing about the engine.
-        if (!sequence.stop(utterance)) synchronized(lock) { failed = true }
-        synchronized(clipLock) {
-            if (rendering == utterance) rendering = null
-            if (clipOwner == utterance) {
-                clipOwner = null
-                player.getAndSet(null)?.release()
+    /**
+     * Nothing was reported for too long. What there is of the prompt in clips is said instead of
+     * the engine. Without them the prompt fails, and the next one starts a new engine.
+     */
+    private fun expire(attempt: Attempt) {
+        val utterance = attempt.utterance
+        val said =
+            synchronized(lock) {
+                // Taken in one step: a prompt that started meanwhile keeps its focus and its player.
+                if (!playing.compareAndSet(attempt, null)) return
+                Log.w(TAG, "The end of a prompt was not reported")
+                // Clips that run too long say nothing about the engine.
+                if (!sequence.stop(utterance)) failed = true
+                synchronized(clipLock) {
+                    if (rendering == utterance) rendering = null
+                    if (clipOwner == utterance) {
+                        clipOwner = null
+                        player.getAndSet(null)?.release()
+                    }
+                }
+                val instead = spare.insteadOf(utterance, utterance)
+                spare = null
+                val begun = instead != null && beginClips(utterance, instead.text, instead.files)
+                if (!begun) audio.abandonAudioFocusRequest(focus)
+                begun
             }
-        }
-        audio.abandonAudioFocusRequest(focus)
-        report(utterance, false)
+        // Outside the lock: it reaches into the core and may come back here.
+        if (!said) onFinished.report(utterance, false)
     }
 
     /**
      * Plays the prompt the engine wrote to [clip], on the phone's speaker. False when
-     * [utterance] was not written to the file, so there is nothing to play.
+     * [attempt] was not written to the file, so there is nothing to play.
      */
-    private fun playClip(utterance: String): Boolean {
+    private fun playClip(attempt: Attempt): Boolean {
+        val utterance = attempt.utterance
         val speaker = phoneSpeaker(audio)
         val clipPlayer =
             synchronized(clipLock) {
@@ -417,7 +517,7 @@ class Speaker(
                 rendering = null
                 // A stop may have come while the engine was writing. Checked and published in
                 // one step, so a stop either prevents this player or finds it.
-                if (playing.get() != utterance || speaker == null) {
+                if (playing.get() !== attempt || speaker == null) {
                     null
                 } else {
                     clipOwner = utterance
@@ -425,13 +525,13 @@ class Speaker(
                 }
             }
         if (clipPlayer == null || speaker == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            finish(utterance, false)
+            fail(attempt)
             return true
         }
         val end = { succeeded: Boolean ->
             if (player.compareAndSet(clipPlayer, null)) {
                 clipPlayer.release()
-                finish(utterance, succeeded)
+                if (succeeded) finish(attempt, true) else fail(attempt)
             }
         }
         try {
@@ -487,7 +587,7 @@ class Speaker(
     fun sample(
         text: String,
         languageTag: String,
-        recorded: List<File>? = null,
+        recorded: Recorded? = null,
     ) {
         // Checked and started in one step: a prompt that starts meanwhile waits for the lock
         // and then takes the place of the sample, never the other way around.
@@ -501,6 +601,7 @@ class Speaker(
         val started =
             synchronized(lock) {
                 waiting = null
+                spare = null
                 ready
             }
         if (started) engine.stop()
@@ -520,6 +621,14 @@ class Speaker(
         audio.abandonAudioFocusRequest(focus)
         clip.delete()
     }
+}
+
+/** Tells the core how a prompt of its own ended. The sample of a voice is not one. */
+private fun ((ULong, Boolean) -> Unit).report(
+    utterance: String,
+    succeeded: Boolean,
+) {
+    utterance.toULongOrNull()?.let { this(it, succeeded) }
 }
 
 /** The speaker of the phone, where this Android version lets a player be sent to it. */

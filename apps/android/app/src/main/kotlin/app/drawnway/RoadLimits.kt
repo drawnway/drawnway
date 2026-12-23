@@ -16,17 +16,17 @@ private const val TAG = "RoadLimits"
 private const val SUFFIX = ".limits"
 private const val BACK = "-back"
 
-/** The core, as far as this needs it. All of it runs on the thread of the core. */
+/** The core, as far as this needs it, for the route of a [LoadedRoute.load]. All of it runs on the thread of the core. */
 internal class RoadLimitsCore(
-    /** What to ask the map service about the loaded route. Null with no route. */
-    val request: suspend () -> String?,
+    /** What to ask the map service about the route. Null when it is not the one loaded. */
+    val request: suspend (load: ULong) -> String?,
     /** Hands the answer to the core and gives back what to keep. Null when it is not one. */
-    val take: suspend (ByteArray) -> ByteArray?,
+    val take: suspend (load: ULong, answer: ByteArray) -> ByteArray?,
     /**
      * Hands back what was kept. False when the service is still to be asked: the core cannot
-     * use it, or it says nothing of surfaces.
+     * use it, or it says nothing of surfaces or of junctions.
      */
-    val restore: suspend (ByteArray) -> Boolean,
+    val restore: suspend (load: ULong, kept: ByteArray) -> Boolean,
 )
 
 /**
@@ -36,13 +36,19 @@ internal class RoadLimitsCore(
 internal class RoadLimitsKeeper(
     private val state: StateFlow<UiState>,
     private val scope: CoroutineScope,
-    private val io: CoroutineDispatcher,
+    io: CoroutineDispatcher,
     private val online: () -> Boolean,
     /** Sends a request to the map service. Null when it gave nothing. */
     private val ask: suspend (String) -> ByteArray?,
     private val core: RoadLimitsCore,
     private val folder: File,
 ) {
+    /**
+     * One file access at a time. A load that was replaced can still be writing when the next one
+     * clears the folder, and what it writes must not be taken from under it.
+     */
+    private val files = io.limitedParallelism(1)
+
     private var loading: Job? = null
 
     /** The route whose limits the core holds. */
@@ -57,7 +63,7 @@ internal class RoadLimitsKeeper(
             scope.launch {
                 // A route driven backwards has its limits the other way round, and its own file.
                 val file = route.id?.let { File(folder, (if (route.reversed) it + BACK else it) + SUFFIX) }
-                if (fromFile(file) || fromService(file)) held = route
+                if (fromFile(route.load, file) || fromService(route.load, file)) held = route
                 forget(route.id)
             }
     }
@@ -70,15 +76,21 @@ internal class RoadLimitsKeeper(
     /** The open route, if its road data is wanted. A trip straight to a place has no road to read. */
     private fun wanted(): LoadedRoute? = state.value.route?.takeIf { it.toPlace == null && state.value.preferences.wantsRoadData() }
 
-    private suspend fun fromFile(file: File?): Boolean {
-        val kept = file?.let { withContext(io) { read(it) } }
-        return kept != null && core.restore(kept)
+    private suspend fun fromFile(
+        load: ULong,
+        file: File?,
+    ): Boolean {
+        val kept = file?.let { withContext(files) { read(it) } }
+        return kept != null && core.restore(load, kept)
     }
 
-    private suspend fun fromService(file: File?): Boolean {
-        val answer = if (online()) core.request()?.let { ask(it) } else null
-        val kept = answer?.let { core.take(it) }
-        if (kept != null && file != null) withContext(io) { write(file, kept) }
+    private suspend fun fromService(
+        load: ULong,
+        file: File?,
+    ): Boolean {
+        val answer = if (online()) core.request(load)?.let { ask(it) } else null
+        val kept = answer?.let { core.take(load, it) }
+        if (kept != null && file != null) withContext(files) { write(file, kept) }
         return kept != null
     }
 
@@ -96,7 +108,8 @@ internal class RoadLimitsKeeper(
     ) {
         try {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the limits")
-            file.writeBytes(bytes)
+            // Cut short, a file could still read as the whole of a shorter one.
+            file.writeAtomically(bytes)
         } catch (e: IOException) {
             Log.w(TAG, "The limits cannot be kept", e)
         }
@@ -107,7 +120,7 @@ internal class RoadLimitsKeeper(
         val saved = state.value.saved
         if (saved.isEmpty()) return
         val keep = (saved.map { it.id } + listOfNotNull(open)).flatMap { listOf(it + SUFFIX, it + BACK + SUFFIX) }.toSet()
-        withContext(io) { folder.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
+        withContext(files) { folder.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
     }
 }
 
@@ -118,21 +131,21 @@ internal fun nativeRoadLimitsCore(
     clock: () -> ULong,
 ): RoadLimitsCore =
     RoadLimitsCore(
-        request = { withContext(thread) { core()?.roadLimitsRequest() } },
-        take = { answer ->
+        request = { load -> withContext(thread) { core()?.roadLimitsRequest(load) } },
+        take = { load, answer ->
             withContext(thread) {
                 try {
-                    core()?.takeRoadLimits(answer.direct(), clock())
+                    core()?.takeRoadLimits(load, answer.direct(), clock())
                 } catch (e: CoreException) {
                     Log.w(TAG, "The limits cannot be read (${e.javaClass.simpleName})")
                     null
                 }
             }
         },
-        restore = { kept ->
+        restore = { load, kept ->
             withContext(thread) {
                 try {
-                    core()?.restoreRoadLimits(kept.direct(), clock()) == true
+                    core()?.restoreRoadLimits(load, kept.direct(), clock()) == true
                 } catch (e: CoreException) {
                     Log.w(TAG, "The limits kept cannot be used (${e.javaClass.simpleName})")
                     false

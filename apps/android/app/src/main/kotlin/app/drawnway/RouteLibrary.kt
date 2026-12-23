@@ -235,8 +235,9 @@ private fun idOf(bytes: ByteArray): String =
         .joinToString("") { "%02x".format(it) }
 
 /** Writes beside the target and renames, so a crash never leaves half a file under its name. */
-private fun File.writeAtomically(bytes: ByteArray) {
-    val temporary = File(parentFile, "$name.tmp")
+internal fun File.writeAtomically(bytes: ByteArray) {
+    // A name of its own: two writes of one file at once must not take each other's half.
+    val temporary = File.createTempFile("$name.", ".tmp", parentFile)
     try {
         temporary.writeBytes(bytes)
         if (!temporary.renameTo(this)) throw IOException("could not replace $name")

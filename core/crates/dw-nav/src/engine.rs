@@ -1,11 +1,23 @@
+use std::sync::Arc;
+
 use dw_geo::{Bearing, Kph, Meters, Projection};
-use dw_route::ManeuverKind;
+use dw_route::{ManeuverKind, Modifier, Route};
 
 use crate::matcher::{Expected, Match, match_fix};
 use crate::trip::{CoastFrom, Estimate, PendingJump, TimeLeft, millis_as_seconds};
 use crate::{
     Confidence, Cursor, Deviation, Fix, NavConfig, NavEvent, RouteKind, Side, Stage, Trip,
 };
+
+/// Which way a vehicle off the route goes, as far as it can be told.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Facing {
+    Along(Bearing),
+    /// The receiver and the positions say different things, and none was measured just now.
+    Contested,
+    /// Nothing tells it, as while the vehicle stands.
+    Unknown,
+}
 
 /// Advances a trip one fix at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -108,7 +120,17 @@ impl NavEngine {
                 },
             )
         });
-        let matched = match_fix(&trip.route, fix, expected, &self.config, &mut trip.nearby);
+        let moving = speed_mps >= self.config.min_heading_speed_mps;
+        Self::track_course(trip, fix, moving);
+        let heading = self.trusted_heading(trip, fix, moving);
+        let matched = match_fix(
+            &trip.route,
+            fix,
+            heading,
+            expected,
+            &self.config,
+            &mut trip.nearby,
+        );
         let projection = match matched {
             Match::Accepted(projection) => {
                 trip.pending_jump = None;
@@ -123,9 +145,9 @@ impl NavEngine {
         let seen = match matched {
             Match::Accepted(projection) | Match::Jump(projection) => projection,
         };
-        Self::track_course(trip, fix, speed_mps >= self.config.min_heading_speed_mps);
         trip.back_toward = Some(fix.position.bearing_to(seen.point));
-        self.judge_deviation(trip, fix, seen, speed_mps, events);
+        let facing = Self::facing(trip, fix, heading, moving);
+        self.judge_deviation(trip, fix, seen, facing, events);
 
         let Some((projection, jumped)) = projection else {
             // A good fix in a place not believed yet: the receiver works, the place waits.
@@ -249,6 +271,79 @@ impl NavEngine {
         }
     }
 
+    /// The heading of the receiver, while the vehicle moves and its own positions do not say
+    /// otherwise. A receiver that reports north when it has no heading would else place the
+    /// vehicle on whichever stretch near it runs north, as where a ramp crosses over itself.
+    fn trusted_heading(&self, trip: &Trip, fix: &Fix, moving: bool) -> Option<Bearing> {
+        fix.bearing.filter(|heading| {
+            moving
+                && trip.course.is_none_or(|course| {
+                    heading.difference(course) <= self.config.heading_course_degrees
+                })
+        })
+    }
+
+    /// Which way the vehicle goes. A heading that was not trusted says nothing, and the course
+    /// that spoke against it only counts when it was measured up to this very fix: right after
+    /// a corner it is still the way before it.
+    fn facing(trip: &Trip, fix: &Fix, heading: Option<Bearing>, moving: bool) -> Facing {
+        match heading {
+            Some(heading) => Facing::Along(heading),
+            None if moving && fix.bearing.is_some() => trip
+                .course
+                .filter(|_| trip.course_from == Some(fix.position))
+                .map_or(Facing::Contested, Facing::Along),
+            None => Facing::Unknown,
+        }
+    }
+
+    /// Goes on along `route`, the same line with other maneuvers, as when the junctions of the
+    /// map become known during the drive. What was already announced is said again only when
+    /// something new comes right after it.
+    ///
+    /// False when a sentence made before, and not said yet, would now be wrong.
+    pub fn retell(&self, trip: &mut Trip, route: Arc<Route>) -> bool {
+        if Arc::ptr_eq(trip.route(), &route) {
+            return true;
+        }
+        let announced = trip.announced.is_some();
+        let before = self.told_after(trip);
+        trip.retell(route);
+        let after = self.told_after(trip);
+        if after.is_some() && after != before {
+            trip.announced = None;
+        }
+        after == before && announced == trip.announced.is_some()
+    }
+
+    /// What is told in one sentence with the maneuver announced last.
+    fn told_after(&self, trip: &Trip) -> Option<(ManeuverKind, Option<Modifier>)> {
+        let (index, _) = trip.announced?;
+        let speed_mps = trip.cursor?.speed.meters_per_second();
+        let next = self.follows(trip, index, speed_mps)?;
+        let maneuver = trip.route.maneuvers().get(next)?;
+        Some((maneuver.kind, maneuver.modifier))
+    }
+
+    /// The maneuver so soon after another that both are told in one sentence: the driver has
+    /// no time to hear the second once the first is made.
+    #[must_use]
+    pub fn follows(&self, trip: &Trip, index: usize, speed_mps: f64) -> Option<usize> {
+        let maneuvers = trip.route.maneuvers();
+        let first = maneuvers.get(index)?;
+        let next = index.checked_add(1)?;
+        let second = maneuvers.get(next)?;
+        let told = |kind| {
+            !matches!(
+                kind,
+                ManeuverKind::Depart | ManeuverKind::Arrive | ManeuverKind::Stop
+            )
+        };
+        let gap = second.at.get() - first.at.get();
+        let within = self.config.then_m.max(self.config.then_seconds * speed_mps);
+        (told(first.kind) && told(second.kind) && gap <= within).then_some(next)
+    }
+
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
         let accuracy = fix.accuracy.get();
         if !accuracy.is_finite() || accuracy > self.config.max_accuracy_m {
@@ -336,7 +431,7 @@ impl NavEngine {
         trip: &mut Trip,
         fix: &Fix,
         seen: Projection,
-        speed_mps: f64,
+        facing: Facing,
         events: &mut Vec<NavEvent>,
     ) {
         let (leave_at, return_at) = self
@@ -364,13 +459,14 @@ impl NavEngine {
             }
             Deviation::Leaving { fixes } => Deviation::Leaving { fixes: fixes + 1 },
             Deviation::OffRoute => {
-                let heading_fits = fix
-                    .bearing
-                    .filter(|_| speed_mps >= self.config.min_heading_speed_mps)
-                    .is_none_or(|heading| {
-                        heading.difference(trip.route.line().bearing_at(seen.along))
+                let heading_fits = match facing {
+                    Facing::Along(way) => {
+                        way.difference(trip.route.line().bearing_at(seen.along))
                             <= self.config.back_on_route_heading_degrees
-                    });
+                    }
+                    Facing::Contested => false,
+                    Facing::Unknown => true,
+                };
                 if lateral < return_at && heading_fits {
                     events.push(NavEvent::BackOnRoute);
                     Deviation::OnRoute

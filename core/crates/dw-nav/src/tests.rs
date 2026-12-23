@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline};
-use dw_route::{Maneuver, ManeuverKind, Route, SegmentTable};
+use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable};
 
 use crate::{
     Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
@@ -1475,4 +1475,182 @@ fn a_stop_far_behind_where_the_route_is_joined_is_passed_over_in_silence() {
 
     assert!(!events.contains(&NavEvent::StopReached));
     assert_eq!(trip.stops_left(), 0);
+}
+
+/// A ramp that climbs, turns back on itself and crosses over the road it came from.
+fn crossing_itself() -> Polyline {
+    line(&[
+        (0.0, 300.0),
+        (100.0, 0.0),
+        (0.0, -150.0),
+        (-300.0, 0.0),
+        (0.0, 300.0),
+    ])
+}
+
+#[test]
+fn a_receiver_that_always_says_north_does_not_move_the_vehicle_to_another_stretch() {
+    // Southward beside the first stretch, which runs north 30 m away.
+    let path = line(&[(0.0, 300.0), (30.0, 0.0), (0.0, -250.0), (200.0, 0.0)]);
+    let route = route(path, &[]);
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut events = Vec::new();
+    for (second, mut fix) in fixes(route.line(), 0.0, 700.0, 0).into_iter().enumerate() {
+        fix.bearing = Some(Bearing::new(0.0));
+        engine.update(&mut trip, &fix, &mut events);
+        let along = f64::from(u32::try_from(second).unwrap()) * SPEED_MPS;
+        let found = trip.cursor().unwrap().along.get();
+        assert!((found - along).abs() <= 35.0, "at {along} found {found}");
+    }
+}
+
+#[test]
+fn a_route_that_crosses_itself_is_followed_through_the_crossing() {
+    let route = route(crossing_itself(), &[]);
+    for heading in [None, Some(0.0)] {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        let engine = NavEngine::new(NavConfig::default());
+        let mut events = Vec::new();
+        for (second, mut fix) in fixes(route.line(), 0.0, 1_100.0, 0).into_iter().enumerate() {
+            fix.bearing = heading.map(Bearing::new);
+            engine.update(&mut trip, &fix, &mut events);
+            let along = f64::from(u32::try_from(second).unwrap()) * SPEED_MPS;
+            let found = trip.cursor().unwrap().along.get();
+            assert!((found - along).abs() <= 35.0, "at {along} found {found}");
+        }
+    }
+}
+
+#[test]
+fn a_turn_that_becomes_a_fork_during_the_drive_is_not_announced_again() {
+    let line = line(&[(1_000.0, 0.0)]);
+    let before = route(line.clone(), &[(500.0, ManeuverKind::Turn)]);
+    let after = route(line, &[(505.0, ManeuverKind::Fork)]);
+    let stages = |retold: bool| {
+        let mut trip = Trip::new(Arc::clone(&before), RouteKind::Drawn);
+        let mut events = run_all(&mut trip, &fixes(before.line(), 0.0, 400.0, 0));
+        if retold {
+            NavEngine::new(NavConfig::default()).retell(&mut trip, Arc::clone(&after));
+        }
+        events.extend(run_all(
+            &mut trip,
+            &fixes(before.line(), 410.0, 520.0, 41_000),
+        ));
+        announced(&events)
+            .into_iter()
+            .map(|(_, stage, _)| stage)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(stages(true), stages(false));
+}
+
+#[test]
+fn a_bend_that_becomes_a_fork_to_the_other_side_is_announced() {
+    let path = line(&[(1_000.0, 0.0)]);
+    let going = |kind, modifier| {
+        let maneuver = Maneuver {
+            at: Meters::new(500.0),
+            kind,
+            modifier: Some(modifier),
+            street: None,
+        };
+        Arc::new(Route::new(path.clone(), vec![maneuver], SegmentTable::default()).unwrap())
+    };
+    let bend = going(ManeuverKind::Turn, Modifier::SlightRight);
+    let told_again = |fork: Modifier| {
+        let mut trip = Trip::new(Arc::clone(&bend), RouteKind::Drawn);
+        run_all(&mut trip, &fixes(&path, 0.0, 480.0, 0));
+        let fork = going(ManeuverKind::Fork, fork);
+        NavEngine::new(NavConfig::default()).retell(&mut trip, fork);
+        announced(&run_all(&mut trip, &[fix_at(&path, 485.0, 49_000)])).len()
+    };
+
+    assert_eq!(told_again(Modifier::SlightLeft), 1);
+    assert_eq!(told_again(Modifier::SlightRight), 0);
+}
+
+#[test]
+fn other_maneuvers_do_not_take_the_turn_from_a_vehicle_that_stands_just_past_it() {
+    let line = line(&[(1_000.0, 0.0)]);
+    let turn = (500.0, ManeuverKind::Turn);
+    let before = route(line.clone(), &[turn]);
+    let mut trip = Trip::new(Arc::clone(&before), RouteKind::Drawn);
+    run(&mut trip, &fixes(before.line(), 400.0, 490.0, 0));
+    let still = Fix {
+        speed: Some(Kph::from_meters_per_second(0.0)),
+        ..fix_at(before.line(), 503.0, 10_000)
+    };
+    run(&mut trip, &[still]);
+    assert_eq!(trip.cursor().unwrap().next_maneuver, 0);
+
+    let after = route(line, &[turn, (800.0, ManeuverKind::Fork)]);
+    NavEngine::new(NavConfig::default()).retell(&mut trip, after);
+
+    assert_eq!(trip.cursor().unwrap().next_maneuver, 0);
+}
+
+#[test]
+fn a_vehicle_that_reaches_the_line_and_turns_the_wrong_way_is_not_back_on_the_route() {
+    let route = route(line(&[(2_000.0, 0.0)]), &[]);
+    let driven = line(&[
+        (500.0, 0.0),
+        (0.0, 200.0),
+        (300.0, 0.0),
+        (0.0, -200.0),
+        (-250.0, 0.0),
+    ]);
+    // With and without a receiver that tells the speed.
+    for told in [true, false] {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        let mut fixes = fixes(&driven, 0.0, 1_400.0, 0);
+        for fix in &mut fixes {
+            fix.speed = fix.speed.filter(|_| told);
+        }
+        let events = run(&mut trip, &fixes);
+
+        assert!(!events.contains(&NavEvent::BackOnRoute), "{events:?}");
+        assert_eq!(trip.deviation(), Deviation::OffRoute);
+    }
+}
+
+#[test]
+fn a_turn_that_gains_a_side_to_keep_to_is_announced_again() {
+    let line = line(&[(1_000.0, 0.0)]);
+    let turn = (500.0, ManeuverKind::Turn);
+    let alone = route(line.clone(), &[turn]);
+    let joined = route(line, &[turn, (510.0, ManeuverKind::Fork)]);
+    let engine = NavEngine::new(NavConfig::default());
+    let mut trip = Trip::new(Arc::clone(&alone), RouteKind::Drawn);
+    run_all(&mut trip, &fixes(alone.line(), 0.0, 400.0, 0));
+    let again = |trip: &mut Trip, along: f64, at_ms: u64| {
+        announced(&run_all(trip, &[fix_at(alone.line(), along, at_ms)])).len()
+    };
+    assert_eq!(again(&mut trip, 405.0, 41_000), 0);
+
+    engine.retell(&mut trip, Arc::clone(&joined));
+    assert_eq!(again(&mut trip, 410.0, 42_000), 1);
+
+    // Told the same once more, there is nothing new to say.
+    let same = Arc::new(Route::clone(&joined));
+    engine.retell(&mut trip, same);
+    assert_eq!(again(&mut trip, 415.0, 43_000), 0);
+}
+
+#[test]
+fn a_turn_already_made_does_not_come_back_as_a_fork() {
+    let line = line(&[(1_000.0, 0.0)]);
+    let before = route(line.clone(), &[(500.0, ManeuverKind::Turn)]);
+    let after = route(
+        line,
+        &[(515.0, ManeuverKind::Fork), (800.0, ManeuverKind::Turn)],
+    );
+    let mut trip = Trip::new(Arc::clone(&before), RouteKind::Drawn);
+    run(&mut trip, &fixes(before.line(), 400.0, 510.0, 0));
+    assert_eq!(trip.cursor().unwrap().next_maneuver, 1);
+
+    NavEngine::new(NavConfig::default()).retell(&mut trip, after);
+
+    assert_eq!(trip.cursor().unwrap().next_maneuver, 1);
 }

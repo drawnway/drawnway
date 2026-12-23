@@ -127,7 +127,10 @@ private fun ShapeChoices(
     }
 }
 
-/** What to do next, or why the area is not taken. */
+/**
+ * What to do next, or why the area is not taken. Never empty: a line that went away would move
+ * the map under the next tap.
+ */
 @Composable
 private fun AreaNews(
     draft: AreaDraft,
@@ -140,8 +143,7 @@ private fun AreaNews(
             problem != null -> stringResource(R.string.refused_list_bad_area)
             draft.full -> stringResource(R.string.refused_list_full_corners, MAX_CORNERS)
             draft.shape == AreaShape.Circle -> stringResource(R.string.refused_list_tap_center)
-            draft.corners.size < MIN_CORNERS -> stringResource(R.string.refused_list_tap_corners, MIN_CORNERS)
-            else -> return
+            else -> stringResource(R.string.refused_list_tap_corners, MIN_CORNERS)
         }
     Status(news, isError = problem != null)
 }

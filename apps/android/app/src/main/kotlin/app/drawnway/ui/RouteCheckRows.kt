@@ -97,13 +97,12 @@ private fun CheckRows(
         if (known.busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Said(stringResource(R.string.route_checking))
-        } else if (!route.corrected && question.isEmpty() && !asking) {
+        } else if (!route.corrected && question.isEmpty() && versions == null) {
             OutlinedButton(onClick = actions.check, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
                 Text(stringResource(R.string.route_check))
             }
         }
         known.failure?.let { Said(stringResource(it.text()), failed = true) }
-        if (asking || versions?.compared == true || question.isNotEmpty()) Notes(known) else Found(route, known, actions)
         if (question.isNotEmpty()) {
             Question(question, actions)
         } else if (versions != null) {
@@ -114,6 +113,8 @@ private fun CheckRows(
         } else if (asks && known.problems.isNotEmpty()) {
             AskAgainButton(actions)
         }
+        // After the choice: what it is about is read once the choice is in view.
+        if (asking || versions?.compared == true || question.isNotEmpty()) Notes(known) else Found(route, known, actions)
     }
 }
 

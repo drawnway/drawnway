@@ -99,8 +99,8 @@
     <string name="menu">菜单</string>
     <string name="profile_default_name">驾驶员</string>
     <string name="profile_local">仅保存在此设备上，无需账号。</string>
-    <string name="profile_name">你的名字</string>
-    <string name="profile_change_name">更改你的名字</string>
+    <string name="profile_name">您的名字</string>
+    <string name="profile_change_name">更改您的名字</string>
     <string name="voice">语音</string>
     <string name="talk_full">全部提示</string>
     <string name="talk_less">较少提示</string>
@@ -128,7 +128,7 @@
         <item>丽</item>
         <item>静</item>
     </string-array>
-    <string name="voice_sample">这是你选择的语音。</string>
+    <string name="voice_sample">这是您选择的语音。</string>
     <string name="unmute">开启语音</string>
     <string name="voice_muted">语音已静音</string>
     <string name="voice_output">语音播放位置</string>
@@ -143,7 +143,7 @@
     <string name="share">分享</string>
     <string name="error_name_taken">已有路线使用此名称，请换一个名称。</string>
     <string name="about">关于</string>
-    <string name="about_tagline">严格按照你绘制的路线行驶。</string>
+    <string name="about_tagline">严格按照您绘制的路线行驶。</string>
     <string name="about_version">版本 %1$s</string>
     <string name="about_license">Drawnway 是基于 Apache 2.0 许可证的开源软件。</string>
     <string name="about_map_data">地图数据</string>

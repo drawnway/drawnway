@@ -21,8 +21,7 @@ import app.drawnway.UiState
 import app.drawnway.avoidedHere
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
-import app.drawnway.core.RefusedEntry
-import app.drawnway.core.RefusedPlace
+import app.drawnway.kind
 
 private val TARGET = 56.dp
 
@@ -43,16 +42,6 @@ internal fun enteredName(entered: Entered): String =
         },
     )
 
-@Composable
-private fun entryName(entry: RefusedEntry): String =
-    entry.name ?: stringResource(
-        when (entry.place) {
-            is RefusedPlace.Street -> R.string.avoided_unnamed_street
-            is RefusedPlace.Area -> R.string.avoided_unnamed_area
-            is RefusedPlace.Spot -> R.string.avoided_unnamed_spot
-        },
-    )
-
 /** What is always avoided and matters to this route, each with a way to let it through for this trip. */
 @Composable
 internal fun AvoidedHereRows(
@@ -67,7 +56,7 @@ internal fun AvoidedHereRows(
         Text(stringResource(R.string.avoided_here), style = MaterialTheme.typography.titleSmall)
         for (entry in entries) {
             val lifted = entry.id in state.lifted
-            val name = entryName(entry)
+            val name = shownName(entry, state.refused.filter { it.place.kind() == entry.place.kind() })
             val label = stringResource(if (lifted) R.string.avoided_again else R.string.avoided_lift)
             val spoken = stringResource(R.string.avoided_action_label, label, name)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

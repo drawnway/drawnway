@@ -114,7 +114,7 @@ private fun EntryList(
 
 /** An entry with no name is told by its place, an area by its turn among the areas. */
 @Composable
-private fun shownName(
+internal fun shownName(
     entry: RefusedEntry,
     ofKind: List<RefusedEntry>,
 ): String =

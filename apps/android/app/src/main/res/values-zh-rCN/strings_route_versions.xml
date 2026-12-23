@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="route_still_enters">仍会经过%1$s</string>
-    <string name="avoided_unnamed_street">你避开的街道</string>
-    <string name="avoided_unnamed_spot">你避开的地点</string>
-    <string name="avoided_unnamed_area">你避开的区域</string>
+    <string name="avoided_unnamed_street">您避开的街道</string>
+    <string name="avoided_unnamed_spot">您避开的地点</string>
+    <string name="avoided_unnamed_area">您避开的区域</string>
     <string name="avoided_here">始终避开</string>
     <string name="avoided_lift">本次行程放行</string>
     <string name="avoided_again">重新避开</string>
@@ -19,12 +19,12 @@
     <string name="route_check_server_error">路线服务返回错误</string>
     <string name="way_back_service_error">路线服务返回错误</string>
     <string name="error_no_road_around_named">不经过%1$s无法到达</string>
-    <string name="ask_street">此路线经过你避开的%1$s。</string>
-    <string name="ask_street_unnamed">此路线经过你避开的街道。</string>
-    <string name="ask_spot">此路线途经你避开的%1$s。</string>
-    <string name="ask_spot_unnamed">此路线途经你避开的地点。</string>
-    <string name="ask_area">此路线穿过你避开的%1$s。</string>
-    <string name="ask_area_unnamed">此路线穿过你避开的区域。</string>
+    <string name="ask_street">此路线经过您避开的%1$s。</string>
+    <string name="ask_street_unnamed">此路线经过您避开的街道。</string>
+    <string name="ask_spot">此路线途经您避开的%1$s。</string>
+    <string name="ask_spot_unnamed">此路线途经您避开的地点。</string>
+    <string name="ask_area">此路线穿过您避开的%1$s。</string>
+    <string name="ask_area_unnamed">此路线穿过您避开的区域。</string>
     <string name="ask_wrong_way">此路线在%1$s逆行。</string>
     <string name="ask_wrong_way_unnamed">此路线在单行道上逆行。</string>
     <string name="ask_not_cars">此路线使用了%1$s，该道路不供汽车通行。</string>

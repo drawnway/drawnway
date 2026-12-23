@@ -10,6 +10,7 @@ import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.R
 import app.drawnway.core.RouteProblem
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
@@ -24,6 +25,11 @@ private const val MARKS = "dw-problem-marks"
 private const val IMAGE = "dw-problem"
 
 private const val DASH = 1f
+
+/** Adds a layer under the marks of the problems, whichever comes first: a camera must not hide one. */
+internal fun Style.addUnderProblems(layer: Layer) {
+    if (getLayer(MARKS) == null) addLayer(layer) else addLayerBelow(layer, MARKS)
+}
 
 /**
  * The stretches a car cannot follow, dashed over the route line and as wide, so that they differ by more

@@ -82,6 +82,9 @@ private const val FIT_ANIMATION_MS = 600
 private val VEHICLE_SIZE = 64.dp
 private val FIT_PADDING = 64.dp
 
+/** What the buttons over the map take from its top, so that no end of a route is under them. */
+private val FIT_PADDING_TOP = 136.dp
+
 /**
  * The map with the route line and the vehicle. It draws what it is given and decides nothing.
  *
@@ -297,6 +300,7 @@ private fun FitRoute(
         value = withContext(computeDispatcher) { routeBounds(line) }
     }
     val fitPadding = with(LocalDensity.current) { FIT_PADDING.roundToPx() }
+    val fitTop = with(LocalDensity.current) { FIT_PADDING_TOP.roundToPx() }
     // Once moved by hand the map is the driver's, until there is something else to frame.
     var moved by remember(bounds, following, focus) { mutableStateOf(false) }
     DisposableEffect(map, bounds, following, focus) {
@@ -327,7 +331,10 @@ private fun FitRoute(
             return@LaunchedEffect
         }
         ready.moveCamera(CameraUpdateFactory.newCameraPosition(flat.build()))
-        val edges = intArrayOf(fitPadding, fitPadding, fitPadding, fitPadding)
+        // On a low map the margins give way before the route does.
+        val top = fitTop.coerceAtMost(size.height / 3)
+        val bottom = fitPadding.coerceAtMost(size.height / 6)
+        val edges = intArrayOf(fitPadding, top, fitPadding, bottom)
         ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { position ->
             ready.animateCamera(CameraUpdateFactory.newCameraPosition(position), FIT_ANIMATION_MS)
         }

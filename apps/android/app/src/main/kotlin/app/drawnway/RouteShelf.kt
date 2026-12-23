@@ -84,6 +84,46 @@ internal class RouteShelf(
     /** The file of a saved route alone, which reads nothing else of the library. */
     suspend fun bytes(id: String): ByteArray? = withContext(files) { library.bytes(id) }
 
+    suspend fun fixed(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = withContext(files) { library.fixed(id, reversed) }
+
+    suspend fun keepFixed(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+    ): Boolean =
+        withContext(files) {
+            try {
+                library.keepFixed(id, reversed, bytes)
+                true
+            } catch (e: IOException) {
+                Log.w(TAG, "The corrected route was not kept (${e.javaClass.simpleName})")
+                false
+            }
+        }
+
+    suspend fun answers(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = withContext(files) { library.answers(id, reversed) }
+
+    suspend fun keepAnswers(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+    ): Boolean =
+        withContext(files) {
+            try {
+                library.keepAnswers(id, reversed, bytes)
+                true
+            } catch (e: IOException) {
+                Log.w(TAG, "The answer about a route was not kept (${e.javaClass.simpleName})")
+                false
+            }
+        }
+
     /** The file of a saved route with the entry that names it, or null when it is gone. */
     suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =
         withContext(files) {

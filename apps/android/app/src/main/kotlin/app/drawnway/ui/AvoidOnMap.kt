@@ -1,7 +1,11 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.AVOID_REACH_M
+import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.canAvoid
@@ -26,6 +31,7 @@ import app.drawnway.core.Point
 import app.drawnway.nearestOnLine
 import app.drawnway.nearestRoadName
 import app.drawnway.shownLine
+import app.drawnway.spots
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.PropertyFactory
@@ -39,6 +45,7 @@ import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point as GeoPoint
 
 private const val AVOIDED = "dw-avoided"
+private const val AVOIDED_AREAS = "dw-avoided-areas"
 
 /** Where the vector tiles of the driving styles keep the names of the roads. */
 private const val BASEMAP = "basemap"
@@ -48,9 +55,16 @@ private const val NAME = "name"
 /** The spots the plan stays away from. Handed to the map this way, as the stops are. */
 internal val LocalAvoided = compositionLocalOf<List<Point>> { emptyList() }
 
+/** Where the map was pressed, and whether that is on the line of a route that can go round it. */
+private data class Pressed(
+    val spot: Point,
+    val onRoute: Boolean,
+)
+
 /**
- * What the map does about places, where a long press on the route of a calculated road asks
- * whether to avoid the road there. Shows that question while it is open.
+ * What the map does about places, where a long press on the route of a calculated road, or
+ * anywhere with a route open, asks what to keep away from. Shows that question while it is open.
+ * With no route a long press marks the place, whose card offers the same.
  */
 @Composable
 internal fun rememberAvoidingTarget(
@@ -59,53 +73,69 @@ internal fun rememberAvoidingTarget(
 ): PlaceTarget {
     val line = state.shownLine()
     // A question is about the line it was asked on: it goes with it.
-    var asked by remember(line) { mutableStateOf<Point?>(null) }
-    val names = LocalAlwaysAvoided.current.names
+    var asked by remember(line) { mutableStateOf<Pressed?>(null) }
     val target = placeTarget(state, places.pin)
-    if (!state.canAvoid()) return target
-    asked?.let { spot ->
-        AvoidQuestion(
-            onAvoid = {
-                asked = null
-                names.note(spot)
-                places.roads.avoid(spot)
-            },
-            onDismiss = { asked = null },
-        )
-    }
-    // Away from the route a long press does what it did before.
+    val canAvoid = state.canAvoid()
+    if (!canAvoid && state.phase != Phase.Ready) return target
+    asked?.let { AvoidQuestion(it, places, onDone = { asked = null }) }
+    // Away from the route a long press does what it did before, when it did something.
     val otherwise = target.onLongPress
     return target.copy(
         onLongPress = { pressed, fingerM ->
             // The reach is the finger's: with the whole route on screen a fixed distance is under a pixel.
-            val onRoute = nearestOnLine(line, pressed, maxOf(fingerM, AVOID_REACH_M))
-            if (onRoute != null) asked = onRoute else otherwise?.invoke(pressed, fingerM)
+            val onRoute = if (canAvoid) nearestOnLine(line, pressed, maxOf(fingerM, AVOID_REACH_M)) else null
+            when {
+                onRoute != null -> asked = Pressed(onRoute, onRoute = true)
+                otherwise != null -> otherwise(pressed, fingerM)
+                else -> asked = Pressed(pressed, onRoute = false)
+            }
         },
     )
 }
 
 @Composable
 private fun AvoidQuestion(
-    onAvoid: () -> Unit,
-    onDismiss: () -> Unit,
+    pressed: Pressed,
+    places: PlaceActions,
+    onDone: () -> Unit,
 ) {
+    val names = LocalAlwaysAvoided.current.names
+    val refused = LocalRefused.current
+    val spot = pressed.spot
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.avoid_road_title)) },
-        confirmButton = {
-            TextButton(onClick = onAvoid, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.avoid_road_confirm))
+        onDismissRequest = onDone,
+        title = { Text(stringResource(R.string.refused_list_ask_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // Only for a place on a route that can be asked for again.
+                if (pressed.onRoute) {
+                    MenuRow(stringResource(R.string.avoid_road_confirm)) {
+                        onDone()
+                        names.note(spot)
+                        places.roads.avoid(spot)
+                    }
+                }
+                MenuRow(stringResource(R.string.refused_list_never_here)) {
+                    onDone()
+                    names.note(spot)
+                    refused.refuseSpot(spot, names.of(spot))
+                }
+                MenuRow(stringResource(R.string.refused_list_area_here)) {
+                    onDone()
+                    refused.addAreaAt(spot)
+                }
             }
         },
+        confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.cancel))
             }
         },
     )
 }
 
-/** A "no entry" sign on each spot the route stays away from. */
+/** A "no entry" sign on each spot routes stay away from, and a tint on each area. */
 @Composable
 internal fun AvoidedMarksLayer(
     style: Style?,
@@ -113,15 +143,22 @@ internal fun AvoidedMarksLayer(
 ) {
     val context = LocalContext.current
     val names = LocalAlwaysAvoided.current.names
+    val refused = LocalRefused.current.entries
+    val areas = remember(refused) { areasOf(refused) }
+    val edge = MaterialTheme.colorScheme.onSurface
+    LaunchedEffect(style, areas, edge) {
+        style?.let { showAreas(it, AVOIDED_AREAS, areas, edge) }
+    }
+    val spots = remember(refused, avoided) { (avoided + refused.spots().map { it.point }).distinct() }
     DisposableEffect(style, names) {
         names.read = style?.let { loaded -> { spot -> roadNameAt(loaded, spot) } }
         onDispose { names.read = null }
     }
-    LaunchedEffect(style, avoided) {
+    LaunchedEffect(style, spots) {
         val loaded = style ?: return@LaunchedEffect
         if (loaded.getSource(AVOIDED) == null) {
             // Nothing is added to the map before there is something to show on it.
-            if (avoided.isEmpty()) return@LaunchedEffect
+            if (spots.isEmpty()) return@LaunchedEffect
             ContextCompat.getDrawable(context, R.drawable.ic_map_avoid)?.toBitmap()?.let { loaded.addImage(AVOIDED, it) }
             loaded.addSource(GeoJsonSource(AVOIDED))
             loaded.addLayer(
@@ -132,7 +169,7 @@ internal fun AvoidedMarksLayer(
                 ),
             )
         }
-        val marks = avoided.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
+        val marks = spots.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
         loaded.getSourceAs<GeoJsonSource>(AVOIDED)?.setGeoJson(FeatureCollection.fromFeatures(marks))
     }
 }

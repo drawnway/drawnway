@@ -152,6 +152,7 @@ private fun PlaceCard(
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
         PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
         ReportProblemButton(place.point)
+        RefuseHereButtons(place.point, place.name)
         place.id?.let { id ->
             MarkButtons(id, marks, actions.mark)
             PlaceButton(R.string.place_forget) { actions.forget(id) }

@@ -224,7 +224,7 @@ internal fun SettingsContent(
 
         SettingsPage.Driving -> {
             RoadRouteChoices(preferences, change)
-            AlwaysAvoidedSection()
+            RefusedMenuRow()
             BreakChoices(preferences, change)
         }
 

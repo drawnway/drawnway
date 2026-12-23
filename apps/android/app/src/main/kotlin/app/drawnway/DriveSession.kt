@@ -173,7 +173,7 @@ internal class DriveSession(
             background = { work -> lasting.launch(placeWork) { work() } },
         )
 
-    private val roadService =
+    val roadService =
         RoadService(
             BuildConfig.PLACE_SEARCH_URL,
             BuildConfig.ROAD_ROUTE_URL,
@@ -201,7 +201,7 @@ internal class DriveSession(
                 file = { tile -> roadService.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
                 ask = { query -> roadService.beside(query).bytes },
             ),
-            roadsideCore(dispatchers.core, { core }, clock),
+            roadsideCore(dispatchers.core, dispatchers.compute, { core }, clock),
             File(application.filesDir, "roadside"),
             wallClock,
         )
@@ -214,7 +214,7 @@ internal class DriveSession(
             dispatchers.io,
             online = application::isOnline,
             ask = { request -> roadService.match(request).bytes },
-            core = nativeRoadLimitsCore({ core }, dispatchers.core, clock),
+            core = nativeRoadLimitsCore({ core }, dispatchers.core, dispatchers.compute, clock),
             folder = File(application.filesDir, "limits"),
             counted = shelf::counted,
         )
@@ -233,7 +233,8 @@ internal class DriveSession(
         load is RouteLoad.Loaded
     }
 
-    private val avoidedRoads = KeptAvoided(application, _state)
+    val avoidedRoads = KeptAvoided(application, _state)
+    private val offRefused = OffRefused({ state.value.refusedNow() })
 
     /** The way to a place along the roads, through the driver's stops. */
     val roadTrips =
@@ -246,7 +247,9 @@ internal class DriveSession(
             replace = swapRoute,
             drop = { id -> deleteRoute(id) },
             kept = avoidedRoads,
+            offRefused = offRefused,
             compute = dispatchers.compute,
+            heading = { withContext(dispatchers.core) { core?.offRouteHeading() } },
         )
 
     /** The route the driver draws by tapping the map. */
@@ -257,8 +260,14 @@ internal class DriveSession(
             roadLegs(
                 roadService,
                 options = { state.value.preferences.routeOptions },
-                kept = { state.value.keptAvoided.map { it.point } },
-                streets = { state.value.keptStreets },
+                kept = {
+                    state.value
+                        .refusedNow()
+                        .spots()
+                        .map { it.point }
+                },
+                streets = { state.value.refusedNow().wholeStreets() },
+                off = offRefused::off,
                 compute = dispatchers.compute,
             ),
             open = { gpx, onKept -> open(RouteSource.Fetched(gpx), onKept) },
@@ -276,6 +285,8 @@ internal class DriveSession(
                 clock,
                 choices = { state.value.wayBackChoices() },
                 handOn = { update -> onCore { update } },
+                offRefused,
+                dispatchers.compute,
             ),
             drive,
             roadTrips::reroute,
@@ -305,14 +316,8 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            CheckServices(
-                online = application::isOnline,
-                file = { id -> shelf.bytes(id) },
-                match = roadService::match,
-                way = roadService::route,
-                roads = roadLimits.roads,
-            ),
-            open = { gpx -> open(RouteSource.Fetched(gpx)) },
+            checkServices(application::isOnline, shelf, roadService, roadLimits.roads),
+            open = { open(it) },
         )
 
     /** The maps kept along whole routes. */

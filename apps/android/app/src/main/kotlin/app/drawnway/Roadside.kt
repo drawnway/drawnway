@@ -49,7 +49,7 @@ internal sealed interface AnswerTaken {
     data object OtherRoute : AnswerTaken
 }
 
-/** The core, as far as this needs it. All of it runs on the thread of the core. */
+/** The core, as far as this needs it. What reads files and answers runs off the thread of the core, see [CoreLane]. */
 internal class RoadsideCore(
     /** The files of the roadside data the loaded route runs through. Empty with no route. */
     val tiles: suspend () -> List<RoadTile>,
@@ -65,18 +65,20 @@ internal class RoadsideCore(
     val takeAround: suspend (List<ByteArray>, Point) -> RoadMarks? = { _, _ -> null },
 )
 
-/** Asks the core of the drive on its own [thread]. */
+/** Asks the core of the drive on its own [thread], and hands it what is large to read on [compute]. */
 internal fun roadsideCore(
     thread: CoroutineDispatcher,
+    compute: CoroutineDispatcher,
     core: () -> Core?,
     clock: () -> ULong,
-): RoadsideCore =
-    RoadsideCore(
+): RoadsideCore {
+    val lane = CoreLane(thread, compute, core)
+    return RoadsideCore(
         tiles = { withContext(thread) { core()?.roadTiles().orEmpty() } },
         takeTiles = { load, files ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.setRoadTiles(load, files, clock())
+                    it.setRoadTiles(load, files, clock())
                 } catch (_: CoreException) {
                     null
                 }
@@ -85,27 +87,27 @@ internal fun roadsideCore(
         query = { load -> withContext(thread) { core()?.roadPointsQuery(load) } },
         around = { withContext(thread) { core()?.aroundDue() } },
         takeAround = { files, at ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.setAroundTiles(files, at, clock())
+                    it.setAroundTiles(files, at, clock())
                 } catch (_: CoreException) {
                     null
                 }
             }
         },
         take = { load, answer ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.setRoadPoints(load, answer.direct(), clock())?.let(AnswerTaken::Taken)
-                        ?: AnswerTaken.OtherRoute
+                    AnswerTaken.Taken(it.setRoadPoints(load, answer.direct(), clock()))
                 } catch (_: CoreException.BadRouteFile) {
                     AnswerTaken.Refused
                 } catch (_: CoreException) {
                     AnswerTaken.OtherRoute
                 }
-            }
+            } ?: AnswerTaken.OtherRoute
         },
     )
+}
 
 /** Where what stands beside the roads comes from. Each is null when it gave nothing. */
 internal class RoadsideSources(
@@ -147,8 +149,10 @@ internal class Roadside(
         loading =
             scope.launch {
                 val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
-                // A route opened meanwhile has marks of its own on the way.
-                state.update { if (it.route?.id == route.id) it.copy(roadMarks = marks) else it }
+                // A route opened meanwhile, this one again or backwards too, has marks of its own on the way.
+                state.update {
+                    if (it.route?.id == route.id && it.route?.load == route.load) it.copy(roadMarks = marks) else it
+                }
                 forget(route.id)
             }
     }
@@ -216,7 +220,7 @@ internal class Roadside(
 
             AnswerTaken.Refused -> {
                 // Left there, a kept answer the core refuses would hide the marks until it aged out.
-                withContext(io) { kept?.delete() }
+                withContext(io) { kept.delete() }
                 askService(load, kept)
             }
 

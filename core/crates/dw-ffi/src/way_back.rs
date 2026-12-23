@@ -68,6 +68,17 @@ impl Core {
         advance(&mut self.lock(), Input::WayBackFailed, now_ms)
     }
 
+    /// The way the vehicle moves, in degrees from north, while it is off a route and that is
+    /// known. For [`road_route_request`](crate::road_route_request), so that a route
+    /// calculated again does not begin with a U-turn.
+    #[must_use]
+    pub fn off_route_heading(&self) -> Option<f64> {
+        let state = self.lock();
+        let trip = state.model.trip().filter(|_| !state.model.is_paused());
+        let heading = trip.and_then(Trip::away_at)?.1?;
+        Some(heading.degrees())
+    }
+
     /// The body to send the route service for a way back to the line. None when the driver is
     /// not off a route.
     ///
@@ -176,6 +187,7 @@ mod tests {
             go(u64::from(step) + 1, 0.0, 0.0001 * f64::from(step));
         }
         assert_eq!(core.way_back_request(options(), nothing()).unwrap(), None);
+        assert_eq!(core.off_route_heading(), None);
         assert_eq!(core.take_way_back(ANSWER, 11_500).unwrap().path, []);
         let before = core.lock().route.clone().unwrap();
 
@@ -193,6 +205,9 @@ mod tests {
         assert_eq!(due, 1);
         let asked = core.way_back_request(options(), nothing()).unwrap();
         assert!(asked.unwrap().contains(r#""heading_tolerance""#));
+        // It was driving north east when it left.
+        let heading = core.off_route_heading().unwrap();
+        assert!((0.0..90.0).contains(&heading), "{heading}");
         assert_eq!(core.take_way_back(ANSWER, 22_000).unwrap().path.len(), 3);
         assert!(go(23, 0.001, 0.002).drive.unwrap().way_back);
         assert!(Arc::ptr_eq(&core.lock().route.clone().unwrap(), &before));

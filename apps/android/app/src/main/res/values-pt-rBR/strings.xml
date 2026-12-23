@@ -515,7 +515,6 @@
     <string name="stop_move_up">Mover %1$s para cima</string>
     <string name="stop_move_down">Mover %1$s para baixo</string>
     <string name="stop_remove">Remover %1$s</string>
-    <string name="avoid_road_title">Evitar esta via?</string>
     <string name="avoid_road_confirm">Evitar esta via</string>
     <string name="avoid_road_row">Via evitada %1$d</string>
     <string name="avoid_road_remove">Remover via evitada %1$d</string>
@@ -523,22 +522,17 @@
     <string name="route_checking">Verificando a rota…</string>
     <string name="route_fixing">Procurando um caminho…</string>
     <string name="route_check_none">Nenhum problema encontrado</string>
-    <string name="route_check_kept">Mantido como desenhado</string>
     <string name="route_check_partial">Verificados %1$s de %2$s</string>
     <string name="route_check_one_ways">Mãos das ruas não verificadas</string>
     <string name="route_check_no_road">Não há rua aqui</string>
     <string name="route_check_wrong_way">Contramão</string>
     <string name="route_check_not_cars">Não é via para carros</string>
     <string name="route_check_at">a %1$s</string>
-    <string name="route_check_keep">Manter como desenhado</string>
-    <string name="route_check_fix">Corrigir este trecho</string>
-    <string name="route_check_fix_all">Corrigir tudo</string>
-    <string name="route_check_fixed_name">%1$s (corrigida)</string>
     <string name="route_check_offline">A verificação precisa de conexão</string>
     <string name="route_check_unreachable">O serviço de rotas não respondeu</string>
     <string name="route_check_refused">O serviço de rotas está ocupado. Tente de novo em um minuto</string>
     <string name="route_check_failed">Não foi possível verificar esta rota</string>
-    <string name="route_fix_failed">Nenhum caminho encontrado para este trecho</string>
+    <string name="route_fix_failed">Não foi possível corrigir esta rota</string>
     <plurals name="route_check_problems">
         <item quantity="one">%d problema nesta rota</item>
         <item quantity="many">%d de problemas nesta rota</item>
@@ -546,7 +540,6 @@
     </plurals>
     <string name="avoid_always">Sempre evitar</string>
     <string name="avoid_always_row">Sempre evitar a via %1$d</string>
-    <string name="avoid_always_title">Vias sempre evitadas</string>
     <string name="avoid_always_remove">Deixar de evitar %1$s</string>
     <string name="voice_search">Buscar por voz</string>
     <string name="voice_search_stop">Parar de ouvir</string>

@@ -111,6 +111,20 @@ class RoadServiceTest {
         }
 
     @Test
+    fun noPathIsToldApartFromOtherErrorsOfTheRouter() =
+        runTest {
+            code = 400
+            body = """{"error_code":442,"error":"No path could be found for input"}"""
+            assertEquals(RoadProblem.NoWay, service.route(request).problem)
+            body = """{"error_code":171}"""
+            now += 2_000
+            assertEquals(RoadProblem.NoRoad, service.route(request).problem)
+            body = """{"error_code":154}"""
+            now += 2_000
+            assertEquals(RoadProblem.Nothing, service.route(request).problem)
+        }
+
+    @Test
     fun anAnswerThatIsAnErrorOrTooLargeIsNothing() =
         runTest {
             code = 400

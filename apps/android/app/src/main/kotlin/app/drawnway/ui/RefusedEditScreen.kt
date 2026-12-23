@@ -1,0 +1,61 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+
+/** A bar, a map and a panel: under the map, or beside it in a low or wide window. */
+@Composable
+internal fun RefusedEditScreen(
+    title: String,
+    onBack: () -> Unit,
+    map: @Composable (Modifier) -> Unit,
+    panel: @Composable ColumnScope.() -> Unit,
+) {
+    // Under the map the panel takes at most half the window, so large text leaves a map to tap.
+    val half =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.height
+                .toDp()
+        } / 2
+    Column(Modifier.fillMaxSize()) {
+        RefusedBar(title, onBack)
+        // The bar already keeps clear of the top of the window.
+        Column(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
+            MapAndPanel(
+                map = map,
+                panel = { room ->
+                    val beside = LocalPanelBeside.current
+                    Surface(shadowElevation = 8.dp, modifier = if (beside) room else room.heightIn(max = half)) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier =
+                                Modifier
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(beside)))
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 12.dp),
+                            content = panel,
+                        )
+                    }
+                },
+            )
+        }
+    }
+}

@@ -10,10 +10,12 @@ import app.drawnway.core.Point
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.Update
 import app.drawnway.core.WayBackMode
+import app.drawnway.core.roadLeg
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,7 +46,7 @@ internal val DriveState.pointsBack: Boolean
     get() = offRoute && !wayBack
 
 /** Why a tap on "Way back" gave nothing. */
-enum class WayBackProblem { NoConnection, NoWay }
+enum class WayBackProblem { NoConnection, NoWay, ServiceError }
 
 /**
  * The path back to the route. Whether it is shown is the core's word, in the drive view: a path
@@ -54,6 +56,8 @@ data class WayBackShown(
     val path: List<Point> = emptyList(),
     val asking: Boolean = false,
     val problem: WayBackProblem? = null,
+    /** The refused places the way given still enters. */
+    val entered: List<Entered> = emptyList(),
 )
 
 /** What the screen can do about the way back. */
@@ -73,6 +77,8 @@ internal class WayBackCore(
     val asked: suspend () -> Unit = {},
     /** Tells that it gave nothing. */
     val failed: suspend () -> Unit = {},
+    /** The refused places the path of an answer enters. */
+    val entered: suspend (ByteArray) -> List<Entered> = { emptyList() },
 )
 
 /**
@@ -87,7 +93,7 @@ internal class WayBack(
     /** The drive under way, with what the core wants asked. */
     private val drive: StateFlow<DriveState?> = MutableStateFlow(null),
     /** Puts a new route through the stops left, given how many, under the trip. Null when done. */
-    private val reroute: suspend (Int) -> WayBackProblem? = { WayBackProblem.NoWay },
+    private val reroute: suspend (Int) -> WayBackShown = { WayBackShown(problem = WayBackProblem.NoWay) },
     private val route: suspend (String) -> RoadAnswer,
 ) {
     private val _shown = MutableStateFlow(WayBackShown())
@@ -101,12 +107,12 @@ internal class WayBack(
     fun ask() = start(tapped = true)
 
     fun dismiss() {
-        _shown.update { it.copy(problem = null) }
+        _shown.update { it.copy(problem = null, entered = emptyList()) }
     }
 
     private fun start(tapped: Boolean) {
         if (_shown.value.asking) return
-        _shown.update { it.copy(asking = true, problem = null) }
+        _shown.update { it.copy(asking = true, problem = null, entered = emptyList()) }
         scope.launch(main) {
             var answered = WayBackShown()
             try {
@@ -123,7 +129,7 @@ internal class WayBack(
         val now = drive.value
         val answered =
             if (now?.reroutes == true) {
-                WayBackShown(problem = reroute(now.stopsLeft.toInt()))
+                reroute(now.stopsLeft.toInt())
             } else {
                 pathBack()
             }
@@ -135,16 +141,31 @@ internal class WayBack(
         // Off the route with nowhere to go back to is a failure too: asked again at once it would be the same.
         val body = core.request() ?: return WayBackShown(problem = WayBackProblem.NoWay.takeIf { drive.value?.offRoute == true })
         val answer = route(body)
+        val entered = answer.bytes?.let { core.entered(it) }.orEmpty()
+        // Named before the core guides along the path.
+        _shown.update { it.copy(entered = entered) }
         val path = answer.bytes?.let { core.take(it) }.orEmpty()
         return when {
-            path.isNotEmpty() -> WayBackShown(path = path)
+            path.isNotEmpty() -> {
+                WayBackShown(path = path, entered = entered)
+            }
 
             // Back on the route, or stopped, while the answer was on its way: nobody waits for it.
-            core.request() == null -> WayBackShown()
+            core.request() == null -> {
+                WayBackShown()
+            }
 
-            answer.problem == RoadProblem.Unreachable -> WayBackShown(problem = WayBackProblem.NoConnection)
+            answer.problem == RoadProblem.Unreachable -> {
+                WayBackShown(problem = WayBackProblem.NoConnection)
+            }
 
-            else -> WayBackShown(problem = WayBackProblem.NoWay)
+            answer.problem == RoadProblem.Refused || answer.problem == RoadProblem.Nothing -> {
+                WayBackShown(problem = WayBackProblem.ServiceError)
+            }
+
+            else -> {
+                WayBackShown(problem = WayBackProblem.NoWay)
+            }
         }
     }
 }
@@ -156,8 +177,10 @@ internal class WayBackChoices(
     val off: KeptOff,
 )
 
-internal fun UiState.wayBackChoices(): WayBackChoices =
-    WayBackChoices(preferences.routeOptions, KeptOff(keptAvoided.map { it.point }, keptStreets))
+internal fun UiState.wayBackChoices(): WayBackChoices {
+    val entries = refusedNow()
+    return WayBackChoices(preferences.routeOptions, KeptOff(entries.spots().map { it.point }, entries.wholeStreets()))
+}
 
 internal fun nativeWayBackCore(
     core: () -> Core?,
@@ -166,6 +189,8 @@ internal fun nativeWayBackCore(
     choices: () -> WayBackChoices,
     /** Takes what the core answered besides the path. */
     handOn: (Update) -> Unit,
+    offRefused: OffRefused,
+    compute: CoroutineDispatcher = Dispatchers.Default,
 ): WayBackCore {
     val tell: suspend (Core.(ULong) -> Update) -> Unit = { call ->
         withContext(thread) { quietly { core()?.call(clock()) } }?.let(handOn)
@@ -173,7 +198,7 @@ internal fun nativeWayBackCore(
     return WayBackCore(
         request = {
             val chosen = choices()
-            withContext(thread) { quietly { core()?.wayBackRequest(chosen.options, chosen.off) } }
+            withContext(thread) { quietly { core()?.wayBackRequest(chosen.options, chosen.off) } }?.let(offRefused::off)
         },
         take = { bytes ->
             val taken = withContext(thread) { quietly { core()?.takeWayBack(bytes.direct(), clock()) } }
@@ -182,6 +207,7 @@ internal fun nativeWayBackCore(
         },
         asked = { tell { now -> wayBackAsked(now) } },
         failed = { tell { now -> wayBackFailed(now) } },
+        entered = { bytes -> withContext(compute) { offRefused.entered(quietly { roadLeg(bytes.direct()) }.orEmpty()) } },
     )
 }
 

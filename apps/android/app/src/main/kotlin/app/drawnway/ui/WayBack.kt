@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.Entered
 import app.drawnway.R
 import app.drawnway.WayBackActions
 import app.drawnway.WayBackProblem
@@ -127,14 +128,17 @@ internal fun WayBackOffer(
         .collectAsStateWithLifecycle(false)
     val state by actions.shown.collectAsStateWithLifecycle()
     val stage = wayBackStage(offered, state.asking)
-    if (stage == WayBackStage.Hidden) return
+    if (stage == WayBackStage.Hidden && state.entered.isEmpty()) return
     // A message of an earlier time off the route is not for this one.
     DisposableEffect(actions) { onDispose { actions.dismiss() } }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = actions.ask, enabled = stage == WayBackStage.Offered, modifier = Modifier.heightIn(min = 56.dp)) {
-            Text(stringResource(R.string.way_back), style = MaterialTheme.typography.titleMedium)
+        if (stage != WayBackStage.Hidden) {
+            Button(onClick = actions.ask, enabled = stage == WayBackStage.Offered, modifier = Modifier.heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.way_back), style = MaterialTheme.typography.titleMedium)
+            }
         }
         state.problem?.let { WayBackNote(it, actions.dismiss) }
+        if (state.entered.isNotEmpty()) EnteredNote(state.entered, actions.dismiss)
     }
 }
 
@@ -147,9 +151,28 @@ private fun WayBackNote(
         delay(PROBLEM_MS)
         dismiss()
     }
-    val text = if (problem == WayBackProblem.NoConnection) R.string.way_back_offline else R.string.way_back_none
+    val text =
+        when (problem) {
+            WayBackProblem.NoConnection -> R.string.way_back_offline
+            WayBackProblem.NoWay -> R.string.way_back_none
+            WayBackProblem.ServiceError -> R.string.way_back_service_error
+        }
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
         val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         Text(stringResource(text), modifier = spoken.padding(horizontal = 16.dp, vertical = 10.dp))
+    }
+}
+
+@Composable
+private fun EnteredNote(
+    entered: List<Entered>,
+    dismiss: () -> Unit,
+) {
+    LaunchedEffect(entered) {
+        delay(PROBLEM_MS)
+        dismiss()
+    }
+    Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { StillEntered(entered) }
     }
 }

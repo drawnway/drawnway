@@ -499,7 +499,6 @@
     <string name="stop_move_up">上移 %1$s</string>
     <string name="stop_move_down">下移 %1$s</string>
     <string name="stop_remove">移除 %1$s</string>
-    <string name="avoid_road_title">避开这条路？</string>
     <string name="avoid_road_confirm">避开这条路</string>
     <string name="avoid_road_row">避开的道路 %1$d</string>
     <string name="avoid_road_remove">移除避开的道路 %1$d</string>
@@ -507,28 +506,22 @@
     <string name="route_checking">正在检查路线…</string>
     <string name="route_fixing">正在查找道路…</string>
     <string name="route_check_none">未发现问题</string>
-    <string name="route_check_kept">按绘制的路线保留</string>
     <string name="route_check_partial">已检查 %2$s 中的 %1$s</string>
     <string name="route_check_one_ways">未检查单行道方向</string>
     <string name="route_check_no_road">此处没有道路</string>
     <string name="route_check_wrong_way">单行道逆行</string>
     <string name="route_check_not_cars">不能行车的道路</string>
     <string name="route_check_at">位于 %1$s 处</string>
-    <string name="route_check_keep">保持原样</string>
-    <string name="route_check_fix">修正此路段</string>
-    <string name="route_check_fix_all">全部修正</string>
-    <string name="route_check_fixed_name">%1$s（已修正）</string>
     <string name="route_check_offline">检查需要网络连接</string>
     <string name="route_check_unreachable">路线服务没有响应</string>
     <string name="route_check_refused">路线服务繁忙，请一分钟后再试</string>
     <string name="route_check_failed">无法检查这条路线</string>
-    <string name="route_fix_failed">此路段没有可绕行的道路</string>
+    <string name="route_fix_failed">无法修正此路线</string>
     <plurals name="route_check_problems">
         <item quantity="other">这条路线有 %d 个问题</item>
     </plurals>
     <string name="avoid_always">始终避开</string>
     <string name="avoid_always_row">始终避开道路 %1$d</string>
-    <string name="avoid_always_title">始终避开的道路</string>
     <string name="avoid_always_remove">不再避开%1$s</string>
     <string name="voice_search">语音搜索</string>
     <string name="voice_search_stop">停止聆听</string>

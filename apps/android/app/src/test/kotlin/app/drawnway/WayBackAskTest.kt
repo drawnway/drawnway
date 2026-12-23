@@ -47,11 +47,19 @@ class WayBackAskTest {
         assertEquals(WayBackShown(path = path), shownAfter { RoadAnswer(bytes = byteArrayOf()) })
     }
 
+    @Test
+    fun aServiceErrorIsNotSaidAsNoWay() {
+        val error = shownAfter { RoadAnswer(problem = RoadProblem.Nothing) }
+        assertEquals(WayBackShown(problem = WayBackProblem.ServiceError), error)
+        val none = shownAfter { RoadAnswer(problem = RoadProblem.NoWay) }
+        assertEquals(WayBackShown(problem = WayBackProblem.NoWay), none)
+    }
+
     private val told = mutableListOf<String>()
 
     private fun TestScope.following(
         drive: MutableStateFlow<DriveState?>,
-        reroute: suspend (Int) -> WayBackProblem? = { null },
+        reroute: suspend (Int) -> WayBackShown = { WayBackShown() },
         route: suspend (String) -> RoadAnswer,
     ): WayBack {
         val core =
@@ -91,9 +99,9 @@ class WayBackAskTest {
         runTest {
             val stops = mutableListOf<Int>()
             var paths = 0
-            val reroute: suspend (Int) -> WayBackProblem? = { left ->
+            val reroute: suspend (Int) -> WayBackShown = { left ->
                 stops += left
-                null
+                WayBackShown()
             }
             following(MutableStateFlow(away(due = true, reroutes = true, stops = 2u)), reroute) {
                 paths++

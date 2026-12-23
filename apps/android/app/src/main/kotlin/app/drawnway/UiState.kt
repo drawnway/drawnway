@@ -123,6 +123,8 @@ data class LoadedRoute(
     val toPlace: Point? = null,
     /** A calculated road route, so its end is a destination. */
     val calculated: Boolean = false,
+    /** The corrected version of the route of [id], not its own file. */
+    val corrected: Boolean = false,
     /** Which loading into the core this is. What is read for it is refused once another is loaded. */
     val load: ULong = 0uL,
 ) {
@@ -234,6 +236,12 @@ data class UiState(
     val plan: RoadPlan = RoadPlan(),
     /** What a check of the open route against the map found. */
     val routeCheck: RouteCheckState = RouteCheckState(),
+    /** The corrected version of the open route, beside the line as drawn. */
+    val versions: RouteVersions? = null,
+    /** The entries of [refused] let through for this trip only. */
+    val lifted: Set<UInt> = emptySet(),
+    /** The refused place that left no way, when [problem] says there is none around. */
+    val blocked: Entered? = null,
     /** All the driver refuses to drive, also what is switched off. Kept on the device only. */
     val refused: List<RefusedEntry> = emptyList(),
     /** The roads every calculated route stays off: the spots of [refused] that are on. */

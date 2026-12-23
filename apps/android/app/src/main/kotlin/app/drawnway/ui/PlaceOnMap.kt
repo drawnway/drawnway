@@ -14,6 +14,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.RouteProblem
 import app.drawnway.nav.herePoint
 import app.drawnway.otherLines
+import app.drawnway.problemsOnMap
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -166,7 +167,7 @@ internal fun placeTarget(
     // A place picked from the lists wins over a problem tapped before the lists were opened.
     val picked = (nearby.focus?.position ?: check.focus?.at)?.takeUnless { driving }
     return PlaceTarget(
-        problems = check.problems,
+        problems = state.problemsOnMap(),
         // On the way there the camera follows the vehicle: a look at the place would take the
         // map away from the driver whenever the style is loaded again, as at nightfall.
         // With neither, the vehicle the tracker just found, on a screen with no route to frame.

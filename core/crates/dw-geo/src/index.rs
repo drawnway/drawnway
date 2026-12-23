@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::polyline::closest;
 use crate::{LatLng, Meters, Polyline, Projection};
 
 /// Grid cell size in degrees, about 220 m of latitude.
@@ -75,6 +76,25 @@ impl SegmentIndex {
         let mut nearby = Nearby::default();
         self.find(line, position, radius, &mut nearby);
         nearby.hits
+    }
+
+    /// What [`Polyline::project`] answers, when that is within `radius`, without the look at
+    /// every segment of a long line. `line` must be the line this index was built from.
+    #[must_use]
+    pub fn nearest(
+        &self,
+        line: &Polyline,
+        position: LatLng,
+        radius: Meters,
+        nearby: &mut Nearby,
+    ) -> Option<Projection> {
+        self.find(line, position, radius, nearby);
+        // Chosen among them as `project` chooses, so that ties end the same way.
+        let near = nearby
+            .hits
+            .iter()
+            .filter_map(|hit| line.segment(hit.segment));
+        closest(near, position).filter(|projection| projection.lateral.get() <= radius.get())
     }
 
     /// The same search as [`Self::within`], with the answer left in `nearby.hits`. A caller
@@ -272,6 +292,34 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn the_nearest_is_that_of_the_whole_line(
+            start in (-60.0..60.0f64, -170.0..170.0f64),
+            steps in prop::collection::vec((-0.004..0.004f64, -0.004..0.004f64), 2..60),
+            offset in (-0.004..0.004f64, -0.004..0.004f64),
+            radius in 1.0..400.0f64,
+        ) {
+            let (mut lat, mut lng) = start;
+            let mut points = vec![p(lat, lng)];
+            for (d_lat, d_lng) in steps {
+                lat += d_lat;
+                lng += d_lng;
+                points.push(p(lat, lng));
+            }
+            // And back the same way, so that two passes tie.
+            let back: Vec<LatLng> = points.iter().rev().skip(1).copied().collect();
+            points.extend(back);
+            let Ok(line) = Polyline::new(points) else { return Ok(()); };
+            let index = SegmentIndex::build(&line);
+            let mut nearby = Nearby::default();
+            for position in [p(start.0 + offset.0, start.1 + offset.1), line.points()[1]] {
+                let whole = line.project(position);
+                let expected = (whole.lateral.get() <= radius).then_some(whole);
+                let found = index.nearest(&line, position, Meters::new(radius), &mut nearby);
+                prop_assert_eq!(found, expected);
+            }
+        }
+
         #[test]
         fn matches_a_full_scan(
             start in (-60.0..60.0f64, -170.0..170.0f64),

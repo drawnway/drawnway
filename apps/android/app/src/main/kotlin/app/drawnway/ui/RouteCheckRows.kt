@@ -29,15 +29,19 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.drawnway.CheckFailure
-import app.drawnway.CheckWork
+import app.drawnway.Entered
 import app.drawnway.LoadedRoute
 import app.drawnway.R
 import app.drawnway.RoadActions
 import app.drawnway.RouteCheckState
+import app.drawnway.RouteVersions
 import app.drawnway.UiState
+import app.drawnway.VersionStatus
 import app.drawnway.canBeChecked
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteProblem
+import app.drawnway.question
+import app.drawnway.versionsShown
 
 private val TARGET = 56.dp
 private val GAP = 8.dp
@@ -46,16 +50,19 @@ private val LIST_HEIGHT = 260.dp
 /** What the driver can ask about the roads under a route. */
 class CheckActions(
     val check: () -> Unit,
-    val keep: (RouteProblem) -> Unit,
-    /** Takes the stretch of a problem by road, as a new route of the name given. */
-    val fix: (RouteProblem, String) -> Unit,
-    /** Takes every stretch with a problem by road, as one new route of the name given. */
-    val fixAll: (String) -> Unit,
+    /** The driver's yes: recalculate these stretches. */
+    val recalculate: (List<RouteProblem>) -> Unit,
+    /** The driver keeps the route as drawn. */
+    val keep: () -> Unit,
+    /** Brings the question back. */
+    val again: () -> Unit,
+    /** Chooses the corrected version, or the line as drawn. */
+    val show: (Boolean) -> Unit,
     /** Shows a problem on the map. */
     val focus: (RouteProblem) -> Unit,
 )
 
-/** The other rows under an open route, then its check against the map. */
+/** The other rows under an open route, what is always avoided on it, then its check against the map. */
 @Composable
 internal fun CheckedRouteRows(
     route: LoadedRoute,
@@ -66,8 +73,13 @@ internal fun CheckedRouteRows(
     RouteRows(route, state, roads)
     UncheckedNotice(route, state.routeCheck)
     val known = state.routeCheck.of(route)
+    val versions = state.versionsShown()
+    val entered = (known.problems + versions?.found.orEmpty()).mapNotNullTo(HashSet()) { it.refused }
+    val through = listOfNotNull(route.line.firstOrNull()) + route.stops.map { it.point } + route.line.takeLast(1)
+    val way = if (route.calculated) through else emptyList()
+    AvoidedHereRows(state, way, entered, roads.lift)
     when {
-        route.canBeChecked() -> CheckRows(route, known, actions)
+        route.canBeChecked() -> CheckRows(route, known, versions, state.question(), state.preferences.askToRecalculate, actions)
 
         // A road route follows the map, but may run into what the driver has refused since.
         known.problems.isNotEmpty() -> Found(route, known, actions)
@@ -78,25 +90,36 @@ internal fun CheckedRouteRows(
 private fun CheckRows(
     route: LoadedRoute,
     known: RouteCheckState,
+    versions: RouteVersions?,
+    question: List<RouteProblem>,
+    asks: Boolean,
     actions: CheckActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.fillMaxWidth()) {
-        if (known.busy == null) {
+        if (known.busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Said(stringResource(R.string.route_checking))
+        } else if (!route.corrected) {
             OutlinedButton(onClick = actions.check, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
                 Text(stringResource(R.string.route_check))
             }
-        } else {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Said(stringResource(if (known.busy == CheckWork.Fixing) R.string.route_fixing else R.string.route_checking))
         }
         known.failure?.let { Said(stringResource(it.text()), failed = true) }
-        if (known.check != null) Found(route, known, actions)
+        val compared = versions?.status == VersionStatus.Ready || versions?.status == VersionStatus.NoneFound
+        if (compared || question.isNotEmpty()) Notes(known) else Found(route, known, actions)
+        if (question.isNotEmpty()) {
+            Question(question, actions)
+        } else if (versions != null) {
+            Versions(route.corrected, versions, actions)
+        } else if (asks && !route.corrected && known.problems.isNotEmpty()) {
+            AskAgainButton(actions)
+        }
     }
 }
 
 /** A line of text a screen reader says when it appears. */
 @Composable
-private fun Said(
+internal fun Said(
     text: String,
     failed: Boolean = false,
 ) {
@@ -108,6 +131,17 @@ private fun Said(
     )
 }
 
+/** What the check could not look at. */
+@Composable
+private fun Notes(known: RouteCheckState) {
+    val check = known.check ?: return
+    if (!check.roadsChecked) Said(stringResource(R.string.route_check_no_roads))
+    if (check.roadsChecked && check.checkedM < check.totalM) {
+        Said(stringResource(R.string.route_check_partial, rememberDistanceText(check.checkedM), rememberDistanceText(check.totalM)))
+    }
+    if (check.roadsChecked && !check.oneWaysChecked) Said(stringResource(R.string.route_check_one_ways))
+}
+
 @Composable
 private fun Found(
     route: LoadedRoute,
@@ -117,75 +151,44 @@ private fun Found(
     val check = known.check ?: return
     val problems = known.problems
     var open by rememberSaveable(route.id) { mutableStateOf(false) }
-    if (!check.roadsChecked) Said(stringResource(R.string.route_check_no_roads))
+    Notes(known)
     if (problems.isEmpty()) {
-        if (check.roadsChecked) Said(stringResource(if (check.problems.isEmpty()) R.string.route_check_none else R.string.route_check_kept))
-    } else {
-        TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = TARGET)) {
-            Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
-            Text(pluralStringResource(R.plurals.route_check_problems, problems.size, problems.size))
-            Icon(painterResource(if (open) R.drawable.ic_up else R.drawable.ic_down), null)
-        }
+        if (check.roadsChecked) Said(stringResource(R.string.route_check_none))
+        return
     }
-    if (check.roadsChecked && check.checkedM < check.totalM) {
-        Said(stringResource(R.string.route_check_partial, rememberDistanceText(check.checkedM), rememberDistanceText(check.totalM)))
-    }
-    if (check.roadsChecked && !check.oneWaysChecked) Said(stringResource(R.string.route_check_one_ways))
-    if (open) Problems(route, known, actions)
-}
-
-@Composable
-private fun Problems(
-    route: LoadedRoute,
-    known: RouteCheckState,
-    actions: CheckActions,
-) {
-    val idle = known.busy == null
-    val fixedName = stringResource(R.string.route_check_fixed_name, route.name ?: stringResource(R.string.unnamed_route))
-    if (known.problems.size > 1) {
-        OutlinedButton(
-            onClick = { actions.fixAll(fixedName) },
-            enabled = idle,
-            modifier = Modifier.fillMaxWidth().heightIn(min = TARGET),
-        ) { Text(stringResource(R.string.route_check_fix_all)) }
+    StillEntered(problems.filter { it.refused != null }.map { Entered(it.kind, it.road) }.distinct())
+    TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = TARGET)) {
+        Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
+        Text(pluralStringResource(R.plurals.route_check_problems, problems.size, problems.size))
+        Icon(painterResource(if (open) R.drawable.ic_up else R.drawable.ic_down), null)
     }
     // Bounded, so that a long list leaves the map and the start button in view.
-    Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
-        known.problems.forEach { ProblemRow(it, actions, idle, fixedName) }
+    if (open) {
+        Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+            problems.forEach { ProblemRow(it, actions) }
+        }
     }
 }
 
 @Composable
-private fun ProblemRow(
+internal fun ProblemRow(
     problem: RouteProblem,
     actions: CheckActions,
-    idle: Boolean,
-    fixedName: String,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(GAP),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().clickable { actions.focus(problem) }.heightIn(min = TARGET),
-        ) {
-            Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
-            Column {
-                Text(stringResource(problem.kind.text()), style = MaterialTheme.typography.bodyLarge)
-                val at = stringResource(R.string.route_check_at, rememberDistanceText(problem.fromM))
-                Text(
-                    listOfNotNull(problem.road, at).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
-            TextButton(onClick = { actions.keep(problem) }, modifier = Modifier.heightIn(min = TARGET)) {
-                Text(stringResource(R.string.route_check_keep))
-            }
-            TextButton(onClick = { actions.fix(problem, fixedName) }, enabled = idle, modifier = Modifier.heightIn(min = TARGET)) {
-                Text(stringResource(R.string.route_check_fix))
-            }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(GAP),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { actions.focus(problem) }.heightIn(min = TARGET),
+    ) {
+        Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
+        Column {
+            Text(stringResource(problem.kind.text()), style = MaterialTheme.typography.bodyLarge)
+            val at = stringResource(R.string.route_check_at, rememberDistanceText(problem.fromM))
+            Text(
+                listOfNotNull(problem.road, at).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -200,11 +203,12 @@ private fun ProblemKind.text(): Int =
         ProblemKind.REFUSED_AREA -> R.string.route_check_refused_area
     }
 
-private fun CheckFailure.text(): Int =
+internal fun CheckFailure.text(): Int =
     when (this) {
         CheckFailure.Offline -> R.string.route_check_offline
         CheckFailure.Unreachable -> R.string.route_check_unreachable
         CheckFailure.Refused -> R.string.route_check_refused
+        CheckFailure.ServerError -> R.string.route_check_server_error
         CheckFailure.NotChecked -> R.string.route_check_failed
         CheckFailure.NotFixed -> R.string.route_fix_failed
     }

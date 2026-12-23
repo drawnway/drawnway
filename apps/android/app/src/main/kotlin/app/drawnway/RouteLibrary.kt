@@ -22,6 +22,14 @@ private const val INDEX = "index.tsv"
 
 /** Next to each route file, its small drawing. */
 private const val SKETCH_SUFFIX = ".sketch"
+
+/** Next to a route file, its corrected version for each way it is driven. */
+private const val FIXED_SUFFIX = ".fixed"
+private const val FIXED_BACK_SUFFIX = ".fixed-back"
+
+/** Next to a route file, what the driver chose to drive as drawn, for each way. */
+private const val ANSWERS_SUFFIX = ".answers"
+private const val ANSWERS_BACK_SUFFIX = ".answers-back"
 private const val ID_BYTES = 16
 private const val ID_CHARS = ID_BYTES * 2
 private const val HEX = "0123456789abcdef"
@@ -59,7 +67,7 @@ internal class RouteLibrary(
     private fun sweep(routes: List<SavedRoute>) {
         val named = routes.mapTo(HashSet()) { it.id }
         folder
-            .listFiles { file -> file.name != INDEX && file.name.removeSuffix(SKETCH_SUFFIX) !in named }
+            .listFiles { file -> file.name != INDEX && (file.name.substringBefore('.') !in named || file.name.endsWith(".tmp")) }
             ?.forEach { it.delete() }
     }
 
@@ -110,6 +118,53 @@ internal class RouteLibrary(
         }
     }
 
+    /** Keeps the corrected version of a route beside it. The route's own file is not touched. */
+    @Throws(IOException::class)
+    fun keepFixed(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+    ) = keepBeside(id, if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX, bytes)
+
+    /** The corrected version of a route, or null when there is none. */
+    fun fixed(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = readBeside(id, if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX)
+
+    @Throws(IOException::class)
+    fun keepAnswers(
+        id: String,
+        reversed: Boolean,
+        bytes: ByteArray,
+    ) = keepBeside(id, if (reversed) ANSWERS_BACK_SUFFIX else ANSWERS_SUFFIX, bytes)
+
+    fun answers(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? = readBeside(id, if (reversed) ANSWERS_BACK_SUFFIX else ANSWERS_SUFFIX)
+
+    private fun keepBeside(
+        id: String,
+        suffix: String,
+        bytes: ByteArray,
+    ) = synchronized(CHANGES) {
+        if (fileOf(id) == null) throw IOException("the route is gone")
+        File(folder, id + suffix).writeAtomically(bytes)
+    }
+
+    private fun readBeside(
+        id: String,
+        suffix: String,
+    ): ByteArray? {
+        if (fileOf(id) == null) return null
+        return try {
+            File(folder, id + suffix).takeIf(File::isFile)?.readBytes()
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     /** @throws NameTakenException when another route already has the name. */
     @Throws(IOException::class)
     fun rename(
@@ -130,7 +185,8 @@ internal class RouteLibrary(
             // again. If the index write fails after it, the entry has no file and is not listed.
             val file = fileOf(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
-            File(folder, id + SKETCH_SUFFIX).delete()
+            listOf(SKETCH_SUFFIX, FIXED_SUFFIX, FIXED_BACK_SUFFIX, ANSWERS_SUFFIX, ANSWERS_BACK_SUFFIX)
+                .forEach { File(folder, id + it).delete() }
             write(readIndex().filterNot { it.id == id })
         }
 

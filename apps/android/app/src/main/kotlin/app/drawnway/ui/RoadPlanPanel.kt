@@ -66,6 +66,16 @@ internal fun RoadPreview(
             ChoiceRow(choice, unlit, selected = index == state.plan.selected) { actions.select(index) }
         }
     }
+    StillEntered(
+        state.plan.entered
+            .getOrNull(state.plan.selected)
+            .orEmpty(),
+    )
+    val way =
+        state.plan.chosen
+            ?.line
+            ?.let { line -> listOfNotNull(line.firstOrNull()) + state.plan.stops.map { it.point } + line.takeLast(1) }
+    AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
     Button(onClick = actions.go, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(stringResource(R.string.road_go), fontSize = 20.sp)
     }

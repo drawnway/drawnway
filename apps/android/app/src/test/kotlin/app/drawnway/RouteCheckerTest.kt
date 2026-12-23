@@ -16,10 +16,12 @@ import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -47,10 +49,15 @@ class RouteCheckerTest {
     private var matched = 0
     private var ways = 0
     private var replaced = 1u
+    private var roadProblems = listOf(problem)
+
+    /** The stretches handed to the core, to plan and to join. */
+    private val recalculated = mutableListOf<List<RouteProblem>>()
+    private val answersKept = mutableMapOf<String, ByteArray>()
     private var limitsAsked = 0
     private val roads = MutableStateFlow<KnownRoads?>(null)
     private var answer = CompletableDeferred(RoadAnswer(byteArrayOf(1)))
-    private val opened = mutableListOf<ByteArray>()
+    private val opened = mutableListOf<RouteSource.Saved>()
 
     private val core =
         object : CheckCore {
@@ -74,7 +81,7 @@ class RouteCheckerTest {
                 val known = roads != null
                 val found = refused.map { problem.copy(kind = ProblemKind.REFUSED_SPOT, refused = it.id) }
                 return RouteCheck(
-                    problems = found + listOfNotNull(problem.takeIf { known }),
+                    problems = found + roadProblems.takeIf { known }.orEmpty(),
                     checkedM = if (known) 900.0 else 0.0,
                     totalM = 900.0,
                     oneWaysChecked = known,
@@ -87,7 +94,10 @@ class RouteCheckerTest {
                 problems: List<RouteProblem>,
                 options: RouteOptions,
                 refused: List<RefusedEntry>,
-            ): RouteCorrections = RouteCorrections(problems.map { RouteCorrection(it.fromM, it.toM, "way") }, tooMany = false)
+            ): RouteCorrections {
+                recalculated += problems
+                return RouteCorrections(problems.map { RouteCorrection(it.fromM, it.toM, "way") }, tooMany = false)
+            }
 
             override suspend fun corrected(
                 file: DrivenFile,
@@ -95,7 +105,10 @@ class RouteCheckerTest {
                 answers: List<RouteCorrectionAnswer>,
                 refused: List<RefusedEntry>,
                 name: String,
-            ): CorrectedRoute = CorrectedRoute(name.encodeToByteArray(), replaced, noWayAround = emptyList())
+            ): CorrectedRoute {
+                recalculated += problems
+                return CorrectedRoute(name.encodeToByteArray(), replaced, noWayAround = emptyList())
+            }
         }
 
     private val checker =
@@ -116,6 +129,13 @@ class RouteCheckerTest {
                     answer.await()
                 },
                 roads = roads,
+                fixed = { _, _ -> byteArrayOf(2) },
+                keepFixed = { _, _, _ -> true },
+                answers = { id, reversed -> answersKept["$id/$reversed"] },
+                keepAnswers = { id, reversed, bytes ->
+                    answersKept["$id/$reversed"] = bytes
+                    true
+                },
             ),
             open = { opened += it },
         )
@@ -138,12 +158,12 @@ class RouteCheckerTest {
             check()
 
             assertEquals(1, matched)
-            assertEquals(CheckWork.Checking, shown.busy)
+            assertEquals(true, shown.busy)
 
             answer.complete(RoadAnswer(byteArrayOf(1)))
             runCurrent()
 
-            assertNull(shown.busy)
+            assertFalse(shown.busy)
             assertEquals(listOf(problem), shown.problems)
         }
 
@@ -156,7 +176,7 @@ class RouteCheckerTest {
 
             assertEquals(0, matched)
             assertEquals(CheckFailure.Offline, shown.failure)
-            assertNull(shown.busy)
+            assertFalse(shown.busy)
         }
 
     @Test
@@ -181,7 +201,7 @@ class RouteCheckerTest {
             check()
 
             assertEquals(CheckFailure.NotChecked, shown.failure)
-            assertNull(shown.busy)
+            assertFalse(shown.busy)
         }
 
     @Test
@@ -198,59 +218,189 @@ class RouteCheckerTest {
             assertNull(shown.check)
         }
 
+    private val second = problem.copy(fromM = 500.0, toM = 600.0)
+
+    /** The route as open, with roads known that show [problem]. Nothing is answered yet. */
+    private fun TestScope.opening(preferences: Preferences = Preferences()): Job {
+        state.update { it.copy(preferences = preferences) }
+        roads.value = KnownRoads(route.load, byteArrayOf(1))
+        val following = checker.follow()
+        runCurrent()
+        return following
+    }
+
+    /** The same, and the driver says yes to all of it. */
+    private fun TestScope.accepting(): Job {
+        val following = opening()
+        checker.recalculate(state.value.question())
+        runCurrent()
+        return following
+    }
+
     @Test
-    fun aProblemKeptAsDrawnStaysOffTheListWhenCheckedAgain() =
+    fun nothingIsAskedOfTheServiceBeforeTheDriverSaysYes() =
         checking {
-            check()
-
-            checker.keep(problem)
-            check()
-
-            assertTrue(shown.problems.isEmpty())
-            assertEquals(2, matched)
-        }
-
-    @Test
-    fun aFixOpensTheNewRouteUnderItsName() =
-        checking {
-            check()
-
-            checker.fix(problem, "Test (fixed)")
+            val following = opening(Preferences(onlineLookups = true))
+            advanceTimeBy(BETWEEN_CORRECTIONS_MS * 5)
             runCurrent()
 
-            assertEquals(listOf("Test (fixed)"), opened.map { it.decodeToString() })
+            assertEquals(listOf(problem), state.value.question())
+            assertEquals(0, ways + matched)
+            assertTrue(opened.isEmpty())
+            assertNull(state.value.versions)
+            following.cancel()
         }
 
     @Test
-    fun aFixOpensWhenTheSameLoadIsShownAsACopyMeanwhile() =
+    fun afterYesTheCorrectedVersionIsChosen() =
         checking {
-            val loaded = route.copy(load = 1uL)
-            state.update { it.copy(route = loaded) }
-            check()
+            val following = accepting()
+
+            val versions = checkNotNull(state.value.versions)
+            assertEquals(VersionStatus.Ready, versions.status)
+            assertEquals(listOf(problem), versions.avoided)
+            assertEquals(listOf(true), opened.map { it.corrected })
+            assertEquals(1, ways)
+            assertTrue(state.value.question().isEmpty())
+            following.cancel()
+        }
+
+    @Test
+    fun onlyTheAcceptedStretchesAreRecalculated() =
+        checking {
+            roadProblems = listOf(problem, second)
+            val following = opening()
+
+            checker.recalculate(listOf(second))
+            runCurrent()
+
+            assertEquals(listOf(listOf(second), listOf(second)), recalculated)
+            assertEquals(1, ways)
+            assertEquals(listOf(problem), state.value.versions?.declined)
+            following.cancel()
+        }
+
+    @Test
+    fun aKeptRouteIsNotAskedAboutAgainUntilTheListChanges() =
+        checking {
+            val following = opening()
+
+            checker.keep()
+            runCurrent()
+            assertTrue(state.value.question().isEmpty())
+            // Opened again, with nothing but what is on disk.
+            state.update { it.copy(route = route.copy(load = 3uL), routeCheck = RouteCheckState()) }
+            roads.value = KnownRoads(3uL, byteArrayOf(1))
+            runCurrent()
+            assertTrue(state.value.question().isEmpty())
+            assertEquals(listOf(problem), shown.problems)
+
+            state.update { it.copy(refused = listOf(bridge)) }
+            runCurrent()
+
+            assertEquals(2, state.value.question().size)
+            assertEquals(0, ways)
+            following.cancel()
+        }
+
+    @Test
+    fun startingWithNoAnswerDrivesTheFile() =
+        checking {
+            val following = opening()
+
+            state.update { it.copy(phase = Phase.Driving) }
+            runCurrent()
+            checker.recalculate(listOf(problem))
+            runCurrent()
+
+            assertTrue(state.value.question().isEmpty())
+            assertEquals(route, state.value.route)
+            assertTrue(opened.isEmpty())
+            assertEquals(0, ways)
+            following.cancel()
+        }
+
+    @Test
+    fun asDrawnOpensTheRoutesOwnFile() =
+        checking {
+            val following = accepting()
+            state.update { it.copy(route = route.copy(corrected = true)) }
+            runCurrent()
+
+            checker.show(corrected = false)
+
+            assertFalse(opened.last().corrected)
+            assertEquals("a", opened.last().id)
+            following.cancel()
+        }
+
+    @Test
+    fun withTheSwitchOffTheProblemIsOnlyShown() =
+        checking {
+            val following = opening(Preferences(askToRecalculate = false))
+
+            checker.recalculate(listOf(problem))
+            runCurrent()
+
+            assertTrue(state.value.question().isEmpty())
+            assertEquals(listOf(problem), shown.problems)
+            assertEquals(0, ways)
+            following.cancel()
+        }
+
+    @Test
+    fun aCorrectionThatComesAfterTheDriverSetOffIsDropped() =
+        checking {
             answer = CompletableDeferred()
-            checker.fix(problem, "Test (fixed)")
-            state.update { it.copy(route = loaded.copy(turns = 3)) }
-            runCurrent()
-
-            answer.complete(RoadAnswer(byteArrayOf(1)))
-            runCurrent()
-
-            assertEquals(listOf("Test (fixed)"), opened.map { it.decodeToString() })
-        }
-
-    @Test
-    fun aFixThatComesAfterTheDriverLeftIsDropped() =
-        checking {
-            check()
-            answer = CompletableDeferred()
-            checker.fix(problem, "Test (fixed)")
-            runCurrent()
+            val following = accepting()
 
             state.update { it.copy(phase = Phase.Driving) }
             answer.complete(RoadAnswer(byteArrayOf(1)))
             runCurrent()
 
             assertTrue(opened.isEmpty())
+            assertNull(state.value.versions)
+            following.cancel()
+        }
+
+    @Test
+    fun aCorrectionForAnotherRouteIsDropped() =
+        checking {
+            answer = CompletableDeferred()
+            val following = accepting()
+
+            state.update { it.copy(route = route.copy(id = "b")) }
+            answer.complete(RoadAnswer(byteArrayOf(1)))
+            runCurrent()
+
+            assertTrue(opened.isEmpty())
+            assertNull(state.value.versions)
+            following.cancel()
+        }
+
+    @Test
+    fun aStretchWithNoWayAroundOpensNoRouteAndIsSaid() =
+        checking {
+            replaced = 0u
+            answer = CompletableDeferred(RoadAnswer(problem = RoadProblem.NoWay))
+
+            val following = accepting()
+
+            assertEquals(VersionStatus.NoneFound, state.value.versions?.status)
+            assertTrue(opened.isEmpty())
+            following.cancel()
+        }
+
+    @Test
+    fun anErrorOfTheServiceIsNotSaidAsNoWayAround() =
+        checking {
+            answer = CompletableDeferred(RoadAnswer(problem = RoadProblem.Nothing))
+
+            val following = accepting()
+
+            assertEquals(CheckFailure.ServerError, state.value.versions?.failure)
+            assertTrue(opened.isEmpty())
+            following.cancel()
         }
 
     @Test
@@ -261,21 +411,6 @@ class RouteCheckerTest {
             check()
 
             assertEquals(0, matched)
-        }
-
-    @Test
-    fun aStretchWithNoWayAroundOpensNoRouteAndIsSaid() =
-        checking {
-            check()
-            replaced = 0u
-            answer = CompletableDeferred(RoadAnswer(problem = RoadProblem.Nothing))
-
-            checker.fixAll("Test (fixed)")
-            runCurrent()
-
-            assertEquals(1, ways)
-            assertTrue(opened.isEmpty())
-            assertEquals(CheckFailure.NotFixed, shown.failure)
         }
 
     private val bridge = RefusedEntry(4u, "Bridge", enabled = true, place = RefusedPlace.Spot(Point(0.0, 0.05)))

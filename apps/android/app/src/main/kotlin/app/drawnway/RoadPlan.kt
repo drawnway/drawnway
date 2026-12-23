@@ -33,6 +33,8 @@ data class RoadPlan(
     val streets: List<AvoidedStreet> = emptyList(),
     /** For each of [choices], the crossings and turns without a light. Null where unknown. */
     val unlit: List<Int?> = emptyList(),
+    /** For each of [choices], the refused places it still enters. */
+    val entered: List<List<Entered>> = emptyList(),
 ) {
     internal val chosen: RoadChoice? get() = choices.getOrNull(selected)
 

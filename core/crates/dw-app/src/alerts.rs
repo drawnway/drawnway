@@ -190,9 +190,7 @@ impl Queue {
         let mut nearby = Nearby::default();
         let mut spots: Vec<Spot> = Vec::new();
         for (position, limit_kph) in found {
-            route.near(position, Meters::new(beside_m), &mut nearby);
-            // With nothing that close the nearest place comes back, however far.
-            nearby.hits.retain(|hit| hit.lateral.get() <= beside_m);
+            route.within(position, Meters::new(beside_m), &mut nearby);
             // One spot for each pass of the route by the point: the closest of each.
             let mut pass: Option<(f64, f64)> = None;
             let mut closest = f64::INFINITY;

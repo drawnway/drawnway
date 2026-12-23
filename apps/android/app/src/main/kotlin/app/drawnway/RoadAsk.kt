@@ -26,16 +26,21 @@ internal sealed interface PlanAnswer {
         val stops: List<PlacePin>,
         /** The streets of the plan, with what was learned of them. */
         val streets: List<AvoidedStreet>,
+        /** For each of [choices], the refused places it still enters. */
+        val entered: List<List<Entered>> = emptyList(),
     ) : PlanAnswer
 
     class Failed(
         val problem: Problem,
+        /** The refused place that leaves no way, when it is known. */
+        val blocked: Entered? = null,
     ) : PlanAnswer
 }
 
 /** Where a request goes, asked with other streets each round. */
 private class Way(
     val from: Point,
+    val heading: Double?,
     val destination: PlacePin,
     val plan: RoadPlan,
     val best: Boolean,
@@ -56,6 +61,9 @@ internal class RoadAsk(
     private val here: suspend () -> Point?,
     /** Where requests are written and answers read: up to megabytes, not for the main thread. */
     private val compute: CoroutineDispatcher,
+    private val offRefused: OffRefused,
+    /** The way the vehicle moves while it is off the route under way, in degrees. */
+    private val heading: suspend () -> Double? = { null },
 ) {
     /** [street] is one just picked, to avoid with those of the plan. */
     suspend fun routes(
@@ -66,10 +74,13 @@ internal class RoadAsk(
         val destination = plan.destination ?: return PlanAnswer.Failed(Problem.NoRoad)
         val from = here() ?: return PlanAnswer.Failed(Problem.NoLocation)
         val own = street?.let { withStreet(plan.streets, streets.whole(it)) } ?: plan.streets
-        val way = Way(from, destination, plan, best)
-        val away = own + streetsNear(state.value.keptStreets, own, way.points)
+        val way = Way(from, heading(), destination, plan, best)
+        val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
         val write: suspend (List<AvoidedStreet>) -> String? = { streets -> withContext(compute) { requestFor(way, streets) } }
-        return offStreets(away, own.size, write) { request, streets -> once(way, request, streets) }
+        val answer = offStreets(away, own.size, write) { request, streets -> once(way, request, streets) }
+        if (answer !is PlanAnswer.Routes) return answer
+        val entered = withContext(compute) { answer.choices.map { offRefused.entered(it.gpx) } }
+        return PlanAnswer.Routes(answer.choices, answer.stops, answer.streets, entered)
     }
 
     private suspend fun once(
@@ -80,12 +91,21 @@ internal class RoadAsk(
         val answer = request?.let { service.route(it, bestOrder = way.best) }
         val bytes = answer?.bytes
         // With roads closed by the driver, it may be those that leave no way.
-        val noRoad = if (away.isEmpty() && spots(way).isEmpty()) Problem.NoRoad else Problem.NoRoadAround
         return when {
             bytes != null -> withContext(compute) { read(bytes, way, away) }
-            answer == null || answer.problem == RoadProblem.Nothing -> PlanAnswer.Failed(noRoad)
+            answer == null || answer.problem == RoadProblem.NoRoad -> PlanAnswer.Failed(Problem.NoRoad)
+            answer.problem == RoadProblem.NoWay -> noWay(way, away)
             else -> PlanAnswer.Failed(Problem.RoadService)
         }
+    }
+
+    private suspend fun noWay(
+        way: Way,
+        away: List<AvoidedStreet>,
+    ): PlanAnswer.Failed {
+        val blocked = withContext(compute) { offRefused.at(way.points) }.firstOrNull()
+        val closed = away.isNotEmpty() || spots(way).isNotEmpty() || state.value.refusedNow().isNotEmpty()
+        return PlanAnswer.Failed(if (closed) Problem.NoRoadAround else Problem.NoRoad, blocked)
     }
 
     private fun read(
@@ -111,7 +131,15 @@ internal class RoadAsk(
         stops: List<PlacePin>,
     ): List<PlacePin>? = inOrder(stops, roadStopOrder(bytes.direct(), stops.size.toUInt()).map { it.toInt() })
 
-    private fun spots(way: Way): List<Point> = spotsToAvoid(way.plan.avoided, state.value.keptAvoided.map { it.point }, way.points)
+    private fun spots(way: Way): List<Point> =
+        spotsToAvoid(
+            way.plan.avoided,
+            state.value
+                .refusedNow()
+                .spots()
+                .map { it.point },
+            way.points,
+        )
 
     /** What to ask the route service, with the driver's choices. Null for a point off the Earth. */
     private fun requestFor(
@@ -120,7 +148,8 @@ internal class RoadAsk(
     ): String? =
         try {
             val stops = way.plan.stops.map { it.point }
-            roadRouteRequest(way.from, stops, way.destination.point, state.value.preferences.routeOptions, spots(way), away)
+            val options = state.value.preferences.routeOptions
+            offRefused.off(roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, spots(way), away))
         } catch (_: CoreException) {
             null
         }

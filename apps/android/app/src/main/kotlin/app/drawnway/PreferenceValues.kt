@@ -66,6 +66,7 @@ private const val KEY_AVOID_HIGHWAYS = "avoid_highways"
 private const val KEY_AVOID_TOLLS = "avoid_tolls"
 private const val KEY_UNLIT_COUNTS = "unlit_counts"
 private const val KEY_ONLINE_LOOKUPS = "online_lookups"
+private const val KEY_ASK_RECALCULATE = "ask_recalculate"
 private const val KEY_PLATE = "plate"
 private const val KEY_PLATE_WARNINGS = "plate_warnings"
 private const val KEY_RIDDEN = "ridden_vehicle"
@@ -124,6 +125,7 @@ internal val PREFERENCE_KEYS =
         KEY_AVOID_TOLLS,
         KEY_UNLIT_COUNTS,
         KEY_ONLINE_LOOKUPS,
+        KEY_ASK_RECALCULATE,
         KEY_PLATE,
         KEY_PLATE_WARNINGS,
         KEY_RIDDEN,
@@ -188,6 +190,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_AVOID_TOLLS, avoidTolls.toString())
         put(KEY_UNLIT_COUNTS, unlitCounts.toString())
         put(KEY_ONLINE_LOOKUPS, onlineLookups.toString())
+        put(KEY_ASK_RECALCULATE, askToRecalculate.toString())
         plate?.let { put(KEY_PLATE, it) }
         put(KEY_PLATE_WARNINGS, plateWarnings.toString())
         put(KEY_RIDDEN, ridden.name)
@@ -257,6 +260,7 @@ internal fun preferencesOf(
         avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
         unlitCounts = values.switch(KEY_UNLIT_COUNTS, kept.unlitCounts),
         onlineLookups = values.switch(KEY_ONLINE_LOOKUPS, kept.onlineLookups),
+        askToRecalculate = values.switch(KEY_ASK_RECALCULATE, kept.askToRecalculate),
         plate = values.plate(kept.plate),
         plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),

@@ -35,6 +35,9 @@ const READ_AGAIN_M: f64 = 1_000.0;
 /// How many points told of are remembered. A drive past more than this within reach forgets
 /// the oldest.
 const MAX_TOLD: usize = 64;
+/// Under the meters of a degree of latitude, so a box in degrees is never too small.
+const METERS_PER_DEGREE: f64 = 111_000.0;
+const BOX_SLACK: f64 = 1.02;
 
 fn seconds_of(millis: u64) -> f64 {
     #[expect(
@@ -123,6 +126,19 @@ impl Offset {
             side: (distance * turn.sin()).abs(),
         }
     }
+}
+
+/// Whether `at` can be within `reach_m` of `from`: a box around it, a little wider than the
+/// distance, that no point inside the reach falls out of.
+fn in_box(from: LatLng, at: LatLng, reach_m: f64) -> bool {
+    let reach_deg = reach_m * BOX_SLACK / METERS_PER_DEGREE;
+    let north = (at.lat() - from.lat()).abs();
+    if north > reach_deg {
+        return false;
+    }
+    // A degree of longitude is shortest at the latitude farthest from the equator.
+    let poleward = (from.lat().abs() + reach_deg).min(90.0);
+    from.lng_to(at).abs() * poleward.to_radians().cos() <= reach_deg
 }
 
 /// A drive with no route under way.
@@ -255,10 +271,15 @@ impl FreeDrive {
             .all_points(rule)
             .filter(|point| wanted(point.thing))
             .filter_map(|point| {
+                let reach = point.thing.warn_distance(speed, rule);
+                // Most points of an area are far off: told apart with no trigonometry each.
+                if !in_box(fix.position, point.at, reach) {
+                    return None;
+                }
                 let offset = Offset::of(fix.position, heading, point.at);
                 let near = offset.along > BEHIND_M
                     && offset.side <= point.thing.side_reach()
-                    && offset.distance <= point.thing.warn_distance(speed, rule);
+                    && offset.distance <= reach;
                 near.then_some((point, offset.distance))
             })
             .collect();
@@ -456,6 +477,36 @@ impl FreeDrive {
             over_limit,
             arrived: false,
             arrived_at: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod box_tests {
+    use super::*;
+
+    #[test]
+    fn the_box_keeps_every_point_within_reach() {
+        for lat in [-89.99, -70.0, -23.5, 0.0, 45.0, 69.6, 89.99] {
+            for lng in [-179.999, 0.0, 179.999] {
+                let from = LatLng::new(lat, lng).unwrap();
+                for reach in [15.0, 100.0, 700.0, 2_500.0] {
+                    for degrees in 0..360 {
+                        let way = Bearing::new(f64::from(degrees));
+                        let at = from.destination(way, Meters::new(reach * 0.9999));
+                        assert!(in_box(from, at, reach), "{lat} {lng} {reach} {degrees}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_box_leaves_out_what_is_plainly_far() {
+        let from = LatLng::new(48.8606, 2.3376).unwrap();
+        for degrees in 0..360 {
+            let at = from.destination(Bearing::new(f64::from(degrees)), Meters::new(2_000.0));
+            assert!(!in_box(from, at, 500.0), "{degrees}");
         }
     }
 }

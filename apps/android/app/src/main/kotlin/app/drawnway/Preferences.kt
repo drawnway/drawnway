@@ -276,6 +276,8 @@ data class Preferences(
     val unlitCounts: Boolean = true,
     /** Whether route lines may be sent by the app itself to read about their roads. Off until the driver allows it. */
     val onlineLookups: Boolean = false,
+    /** A route with a problem brings the question whether to recalculate that part. */
+    val askToRecalculate: Boolean = true,
     /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */
@@ -310,18 +312,21 @@ data class TripMarker(
     val startedAtMillis: Long,
     /** The place of a trip straight to one. There is then no route, and [routeId] is empty. */
     val place: PlacePin? = null,
+    /** The trip drove the corrected version of the route. */
+    val corrected: Boolean = false,
 ) {
     /** A trip started long ago is over, whatever happened to the app. */
     fun freshAt(nowMillis: Long): Boolean = nowMillis - startedAtMillis in 0..RESUME_WINDOW_MS
 
     /** Names the route and the direction of the trip, to tell it from any other route that opens. */
-    fun resumeKey(): String = place?.let { placeKey(it.point) } ?: resumeKey(routeId, reversed)
+    fun resumeKey(): String = place?.let { placeKey(it.point) } ?: resumeKey(routeId, reversed, corrected)
 }
 
 internal fun resumeKey(
     routeId: String,
     reversed: Boolean,
-): String = "$routeId/$reversed"
+    corrected: Boolean = false,
+): String = if (corrected) "$routeId/$reversed/corrected" else "$routeId/$reversed"
 
 /** The key of a trip straight to a place: the place itself, which is all such a trip has. */
 private fun placeKey(place: Point): String = "place:${placeText(place)}"
@@ -345,7 +350,7 @@ private const val MAX_TRIP_LAT = 90.0
 private const val MAX_TRIP_LNG = 180.0
 
 /** Null for a route that is not in the library, which no trip can be taken up on. */
-internal fun LoadedRoute.resumeKey(): String? = toPlace?.let(::placeKey) ?: id?.let { resumeKey(it, reversed) }
+internal fun LoadedRoute.resumeKey(): String? = toPlace?.let(::placeKey) ?: id?.let { resumeKey(it, reversed, corrected) }
 
 private const val RESUME_WINDOW_MS = 12 * 60 * 60 * 1000L
 
@@ -467,19 +472,21 @@ class PreferenceStore(
         get() {
             val id = store.getString(KEY_TRIP_ROUTE, null) ?: return null
             val place = decodeTripPlace(store.getString(KEY_TRIP_PLACE, null), store.getString(KEY_TRIP_PLACE_NAME, null))
-            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0), place)
+            val corrected = store.getBoolean(KEY_TRIP_CORRECTED, false)
+            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0), place, corrected)
         }
         set(value) {
             store.edit {
                 if (value == null) {
                     remove(KEY_TRIP_ROUTE).remove(KEY_TRIP_REVERSED).remove(KEY_TRIP_STARTED)
-                    remove(KEY_TRIP_PLACE).remove(KEY_TRIP_PLACE_NAME)
+                    remove(KEY_TRIP_PLACE).remove(KEY_TRIP_PLACE_NAME).remove(KEY_TRIP_CORRECTED)
                 } else {
                     putString(KEY_TRIP_ROUTE, value.routeId)
                     putBoolean(KEY_TRIP_REVERSED, value.reversed)
                     putLong(KEY_TRIP_STARTED, value.startedAtMillis)
                     putString(KEY_TRIP_PLACE, value.place?.point?.let(::encodeTripPlace))
                     putString(KEY_TRIP_PLACE_NAME, value.place?.name)
+                    putBoolean(KEY_TRIP_CORRECTED, value.corrected)
                 }
             }
         }
@@ -505,6 +512,7 @@ class PreferenceStore(
         const val KEY_TRIP_STARTED = "trip_started"
         const val KEY_TRIP_PLACE = "trip_place"
         const val KEY_TRIP_PLACE_NAME = "trip_place_name"
+        const val KEY_TRIP_CORRECTED = "trip_corrected"
         const val KEY_LANGUAGE_HANDED_OVER = "language_handed_over"
     }
 }
@@ -533,6 +541,6 @@ internal fun tripMarkerOf(
     val place = route.toPlace?.let { PlacePin(it, route.name) }
     return when {
         place != null -> TripMarker(routeId = "", reversed = false, startedAtMillis = nowMillis, place = place)
-        else -> route.id?.let { TripMarker(it, route.reversed, nowMillis) }
+        else -> route.id?.let { TripMarker(it, route.reversed, nowMillis, corrected = route.corrected) }
     }
 }

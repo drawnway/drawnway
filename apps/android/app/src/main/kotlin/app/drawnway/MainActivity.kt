@@ -51,6 +51,7 @@ import app.drawnway.ui.LinkTooLongDialog
 import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.Opening
+import app.drawnway.ui.RefusedOr
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import app.drawnway.ui.TripWindowOr
@@ -74,6 +75,7 @@ private var openedBefore = false
 /** The single screen: it hosts [DriveScreen] and owns what only an activity can do. */
 class MainActivity : ComponentActivity() {
     private val binding: DriveViewModel by viewModels()
+    private val refusedList: RefusedListViewModel by viewModels()
 
     /** The language this activity was built with. A different choice rebuilds it. */
     private var shownLanguage: AppLanguage? = null
@@ -187,7 +189,7 @@ class MainActivity : ComponentActivity() {
         keepDriven = session::keepDriven,
         draw = session.drawing::start,
         check =
-            session.routeCheck.let { CheckActions(it::check, it::keep, it::fix, it::fixAll, it::focus) },
+            session.routeCheck.let { CheckActions(it::check, it::recalculate, it::keep, it::askAgain, it::show, it::focus) },
     )
 
     /**
@@ -290,7 +292,12 @@ class MainActivity : ComponentActivity() {
         DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
-            TripWindowOr(this, state, session.drive) { DrawingOr(session.drawing, state, handedToDrawing()) { Main(service, state) } }
+            val list = refusedList.editorOf(session)
+            TripWindowOr(this, state, session.drive) {
+                DrawingOr(session.drawing, state, handedToDrawing()) {
+                    RefusedOr(list, state, handedOver = handedOver != null || handedPlace != null) { Main(service, state) }
+                }
+            }
         }
     }
 
@@ -436,7 +443,8 @@ class MainActivity : ComponentActivity() {
                 if (marker.freshAt(System.currentTimeMillis())) {
                     // A place needs no file read: it is the destination again at once.
                     val opening =
-                        marker.place?.let(session.places::headFor) ?: session.open(RouteSource.Saved(marker.routeId, marker.reversed))
+                        marker.place?.let(session.places::headFor)
+                            ?: session.open(RouteSource.Saved(marker.routeId, marker.reversed, marker.corrected))
                     if (opening) resuming = marker.resumeKey()
                 } else {
                     session.forgetTrip()

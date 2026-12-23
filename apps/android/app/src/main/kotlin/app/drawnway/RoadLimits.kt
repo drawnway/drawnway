@@ -18,7 +18,10 @@ private const val TAG = "RoadLimits"
 private const val SUFFIX = ".limits"
 private const val BACK = "-back"
 
-/** The core, as far as this needs it, for the route of a [LoadedRoute.load]. All of it runs on the thread of the core. */
+/**
+ * The core, as far as this needs it, for the route of a [LoadedRoute.load]. What reads answers runs off
+ * the thread of the core, see [CoreLane].
+ */
 internal class RoadLimitsCore(
     /** What to ask the map service about the route. Null when it is not the one loaded. */
     val request: suspend (load: ULong) -> String?,
@@ -157,19 +160,21 @@ internal class RoadLimitsKeeper(
     }
 }
 
-/** The limits as the native core reads them, each call on its [thread]. */
+/** The limits as the native core reads them: asked on its [thread], and what is large to read on [compute]. */
 internal fun nativeRoadLimitsCore(
     core: () -> Core?,
     thread: CoroutineDispatcher,
+    compute: CoroutineDispatcher,
     clock: () -> ULong,
-): RoadLimitsCore =
-    RoadLimitsCore(
+): RoadLimitsCore {
+    val lane = CoreLane(thread, compute, core)
+    return RoadLimitsCore(
         request = { load -> withContext(thread) { core()?.roadLimitsRequest(load) } },
         turns = { load -> withContext(thread) { core()?.routeTurns(load)?.toInt() } },
         take = { load, answer ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.takeRoadLimits(load, answer.direct(), clock())
+                    it.takeRoadLimits(load, answer.direct(), clock())
                 } catch (e: CoreException) {
                     Log.w(TAG, "The limits cannot be read (${e.javaClass.simpleName})")
                     null
@@ -177,13 +182,14 @@ internal fun nativeRoadLimitsCore(
             }
         },
         restore = { load, kept ->
-            withContext(thread) {
+            lane.call {
                 try {
-                    core()?.restoreRoadLimits(load, kept.direct(), clock()) == true
+                    it.restoreRoadLimits(load, kept.direct(), clock())
                 } catch (e: CoreException) {
                     Log.w(TAG, "The limits kept cannot be used (${e.javaClass.simpleName})")
                     false
                 }
-            }
+            } == true
         },
     )
+}

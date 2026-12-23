@@ -412,6 +412,10 @@ private fun ColumnScope.IdlePanel(
 /** The one line under the buttons: what went wrong, or that the voice is missing. */
 @Composable
 private fun statusText(state: UiState): String? {
+    val blocked = state.blocked
+    if (state.problem == Problem.NoRoadAround && blocked != null) {
+        return stringResource(R.string.error_no_road_around_named, enteredName(blocked))
+    }
     val text =
         when (state.problem) {
             Problem.BadFile -> R.string.error_bad_file

@@ -353,13 +353,15 @@ impl From<RouteOptions> for dw_route::RouteOptions {
 /// The body to send the route service for a road route between two points, through `stops`
 /// in order, staying off the road nearest each of the `avoided` points and off the `streets`.
 /// With no stops the
-/// answer can offer other routes too.
+/// answer can offer other routes too. `heading_deg` is [`Core::off_route_heading`], for a
+/// route asked for again on the move.
 ///
 /// # Errors
 /// [`CoreError::BadPlace`] when a point is not on Earth.
 #[uniffi::export]
 pub fn road_route_request(
     from: Point,
+    heading_deg: Option<f64>,
     stops: Vec<Point>,
     to: Point,
     options: RouteOptions,
@@ -378,8 +380,11 @@ pub fn road_route_request(
         .into_iter()
         .map(place)
         .collect::<Result<Vec<_>, _>>()?;
+    let heading = heading_deg
+        .filter(|degrees| degrees.is_finite())
+        .map(Bearing::new);
     Ok(dw_route::road_route_request(
-        place(from)?,
+        (place(from)?, heading),
         &through,
         place(to)?,
         options.into(),
@@ -1519,17 +1524,26 @@ mod tests {
             vehicle: None,
         };
 
-        let body =
-            road_route_request(here, Vec::new(), here, options, Vec::new(), Vec::new()).unwrap();
+        let body = road_route_request(
+            here,
+            None,
+            Vec::new(),
+            here,
+            options,
+            Vec::new(),
+            Vec::new(),
+        )
+        .unwrap();
 
         assert!(body.contains(r#""costing_options":{"auto":{"shortest":true}}"#));
         assert!(matches!(
-            road_route_request(here, vec![off], here, options, Vec::new(), Vec::new()),
+            road_route_request(here, None, vec![off], here, options, Vec::new(), Vec::new()),
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
             road_route_request(
                 here,
+                None,
                 vec![here; MAX_STOPS + 1],
                 here,
                 options,
@@ -1539,11 +1553,11 @@ mod tests {
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
-            road_route_request(here, Vec::new(), off, options, Vec::new(), Vec::new()),
+            road_route_request(here, None, Vec::new(), off, options, Vec::new(), Vec::new()),
             Err(CoreError::BadPlace)
         ));
         assert!(matches!(
-            road_route_request(here, Vec::new(), here, options, vec![off], Vec::new()),
+            road_route_request(here, None, Vec::new(), here, options, vec![off], Vec::new()),
             Err(CoreError::BadPlace)
         ));
     }

@@ -105,6 +105,9 @@ private fun RefusedEntry.wholeStreet(): AvoidedStreet? =
 internal fun UiState.withRefused(entries: List<RefusedEntry>): UiState =
     copy(refused = entries, keptAvoided = entries.spots(), keptStreets = entries.wholeStreets())
 
+/** The entries in force: switched on, and not lifted for this trip. */
+internal fun UiState.refusedNow(): List<RefusedEntry> = refused.filter { it.enabled && it.id !in lifted }
+
 /** The places the driver refuses, kept on this device only, in the form of the core. Used from the main thread. */
 internal class KeptAvoided(
     private val texts: KeptTexts,

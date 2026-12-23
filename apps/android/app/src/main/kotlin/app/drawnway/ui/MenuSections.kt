@@ -189,6 +189,9 @@ internal fun MapChoices(
         }
     }
     SwitchRow(stringResource(R.string.offer_parking), preferences.offerParking) { on -> change { it.copy(offerParking = on) } }
+    SwitchRow(stringResource(R.string.ask_recalculate), preferences.askToRecalculate) { on ->
+        change { it.copy(askToRecalculate = on) }
+    }
     if (!preferences.flatMap) {
         SwitchRow(stringResource(R.string.buildings_3d), preferences.buildings) { on -> change { it.copy(buildings = on) } }
     }

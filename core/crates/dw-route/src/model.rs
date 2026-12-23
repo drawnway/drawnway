@@ -1,4 +1,4 @@
-use dw_geo::{Kph, LatLng, Meters, Nearby, Polyline, SegmentIndex};
+use dw_geo::{Kph, LatLng, Meters, Nearby, Polyline, Projection, SegmentIndex};
 
 use crate::decisions::{Decision, with_decisions};
 use crate::{RoadLimits, RouteError};
@@ -252,10 +252,28 @@ impl Route {
     /// order. When none is that close the nearest one is given, which still tells how far the
     /// route is and where to rejoin it, so there is always at least one.
     pub fn near(&self, position: LatLng, radius: Meters, nearby: &mut Nearby) {
-        self.index.find(&self.line, position, radius, nearby);
+        self.within(position, radius, nearby);
         if nearby.hits.is_empty() {
             nearby.hits.push(self.line.project(position));
         }
+    }
+
+    /// As [`Self::near`], but with nothing left when no place is that close, so a miss costs
+    /// no look at the whole line.
+    pub fn within(&self, position: LatLng, radius: Meters, nearby: &mut Nearby) {
+        self.index.find(&self.line, position, radius, nearby);
+    }
+
+    /// The closest place of the line to `position`, when it is within `radius`. On a tie the
+    /// earliest one wins.
+    #[must_use]
+    pub fn nearest_within(
+        &self,
+        position: LatLng,
+        radius: Meters,
+        nearby: &mut Nearby,
+    ) -> Option<Projection> {
+        self.index.nearest(&self.line, position, radius, nearby)
     }
 
     #[must_use]
@@ -361,6 +379,22 @@ mod tests {
         ));
         let beyond = vec![maneuver(9_999.0, ManeuverKind::Arrive)];
         assert!(Route::new(line(), beyond, SegmentTable::default()).is_err());
+    }
+
+    #[test]
+    fn within_is_near_without_the_places_that_are_too_far() {
+        let route = Route::new(line(), Vec::new(), SegmentTable::default()).unwrap();
+        let (mut near, mut within) = (Nearby::default(), Nearby::default());
+        for step in 0..40 {
+            let position = LatLng::new(f64::from(step) * 0.000_1, 0.005).unwrap();
+            for radius in [5.0, 30.0, 200.0] {
+                let radius = Meters::new(radius);
+                route.near(position, radius, &mut near);
+                route.within(position, radius, &mut within);
+                near.hits.retain(|hit| hit.lateral <= radius);
+                assert_eq!(within.hits, near.hits);
+            }
+        }
     }
 
     #[test]

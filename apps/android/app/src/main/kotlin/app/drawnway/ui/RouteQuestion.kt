@@ -1,0 +1,166 @@
+package app.drawnway.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.drawnway.CheckFailure
+import app.drawnway.R
+import app.drawnway.RouteVersions
+import app.drawnway.VersionStatus
+import app.drawnway.core.ProblemKind
+import app.drawnway.core.RouteProblem
+
+private val TARGET = 56.dp
+private val GAP = 8.dp
+private val LIST_HEIGHT = 260.dp
+
+@Composable
+internal fun AskAgainButton(actions: CheckActions) {
+    OutlinedButton(onClick = actions.again, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
+        Text(stringResource(R.string.route_version_find))
+    }
+}
+
+/** Asks before anything is changed. With several stretches each has its own choice. */
+@Composable
+internal fun Question(
+    problems: List<RouteProblem>,
+    actions: CheckActions,
+) {
+    val several = problems.size > 1
+    var chosen by remember(problems) { mutableStateOf(emptySet<Int>()) }
+    Column(verticalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.fillMaxWidth()) {
+        if (several) {
+            Said(pluralStringResource(R.plurals.recalculate_parts, problems.size, problems.size))
+            Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+                problems.forEachIndexed { index, problem ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        val label = stringResource(R.string.avoided_action_label, stringResource(R.string.recalculate), sentence(problem))
+                        Checkbox(
+                            checked = index in chosen,
+                            onCheckedChange = { on -> chosen = if (on) chosen + index else chosen - index },
+                            modifier = Modifier.semantics { contentDescription = label },
+                        )
+                        ProblemRow(problem, actions)
+                    }
+                }
+            }
+        } else {
+            val one = problems.single()
+            Text(
+                sentence(one),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier =
+                    Modifier
+                        .clickable { actions.focus(one) }
+                        .heightIn(min = TARGET)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Text(stringResource(R.string.recalculate_part), style = MaterialTheme.typography.titleMedium)
+        }
+        val wide = Modifier.fillMaxWidth().heightIn(min = TARGET)
+        Button(onClick = { actions.recalculate(problems) }, modifier = wide) {
+            Text(stringResource(if (several) R.string.recalculate_all else R.string.recalculate))
+        }
+        if (several) {
+            OutlinedButton(
+                onClick = { actions.recalculate(problems.filterIndexed { index, _ -> index in chosen }) },
+                enabled = chosen.isNotEmpty(),
+                modifier = wide,
+            ) { Text(stringResource(R.string.recalculate_chosen)) }
+        }
+        OutlinedButton(onClick = actions.keep, modifier = wide) { Text(stringResource(R.string.keep_my_route)) }
+    }
+}
+
+/** What is wrong, in a sentence that names the place when it has a name. */
+@Composable
+private fun sentence(problem: RouteProblem): String {
+    val (named, unnamed) =
+        when (problem.kind) {
+            ProblemKind.REFUSED_STREET -> R.string.ask_street to R.string.ask_street_unnamed
+            ProblemKind.REFUSED_SPOT -> R.string.ask_spot to R.string.ask_spot_unnamed
+            ProblemKind.REFUSED_AREA -> R.string.ask_area to R.string.ask_area_unnamed
+            ProblemKind.WRONG_WAY -> R.string.ask_wrong_way to R.string.ask_wrong_way_unnamed
+            ProblemKind.NOT_FOR_CARS -> R.string.ask_not_cars to R.string.ask_not_cars_unnamed
+            ProblemKind.NO_ROAD -> R.string.ask_no_road to R.string.ask_no_road_unnamed
+        }
+    return problem.road?.let { stringResource(named, it) } ?: stringResource(unnamed)
+}
+
+/** The corrected version beside the line as drawn, and what each stretch of it goes around. */
+@Composable
+internal fun Versions(
+    corrected: Boolean,
+    versions: RouteVersions,
+    actions: CheckActions,
+) {
+    when (versions.status) {
+        VersionStatus.Asking -> {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Said(stringResource(R.string.route_fixing))
+        }
+
+        VersionStatus.TooMany -> {
+            Said(stringResource(R.string.route_version_too_many), failed = true)
+            AskAgainButton(actions)
+        }
+
+        VersionStatus.Failed -> {
+            Said(stringResource((versions.failure ?: CheckFailure.NotFixed).text()), failed = true)
+            AskAgainButton(actions)
+        }
+
+        VersionStatus.Ready, VersionStatus.NoneFound -> {
+            if (versions.status == VersionStatus.Ready) {
+                Column(Modifier.selectableGroup()) {
+                    Choice(stringResource(R.string.route_version_corrected), corrected) { actions.show(true) }
+                    Choice(stringResource(R.string.route_version_drawn), !corrected) { actions.show(false) }
+                }
+            }
+            Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+                val avoided = versions.avoided.takeIf { versions.status == VersionStatus.Ready }.orEmpty()
+                ProblemGroup(R.string.route_version_avoids, avoided, actions)
+                ProblemGroup(R.string.route_version_no_way, versions.stillThere, actions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProblemGroup(
+    @StringRes title: Int,
+    problems: List<RouteProblem>,
+    actions: CheckActions,
+) {
+    if (problems.isEmpty()) return
+    Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+    problems.forEach { ProblemRow(it, actions) }
+}

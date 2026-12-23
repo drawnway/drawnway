@@ -40,6 +40,9 @@ class RoadsideTest {
 
     private val fetched = mutableListOf<RoadTile>()
 
+    /** What happens while the core reads the files of a route. */
+    private var whileReading: () -> Unit = {}
+
     /** An answer the core refuses. Null when it takes them all. */
     private var refused: String? = null
 
@@ -70,7 +73,7 @@ class RoadsideTest {
             ),
             RoadsideCore(
                 tiles = { listOf(RoadTile(47u, 72u)) },
-                takeTiles = { _, files -> marks(files.sumOf { it.size }) },
+                takeTiles = { _, files -> marks(files.sumOf { it.size }).also { whileReading() } },
                 query = { load -> "query".takeIf { load == coreLoad } },
                 take = { load, bytes ->
                     when {
@@ -98,6 +101,16 @@ class RoadsideTest {
         scope.advanceUntilIdle()
         return state.value.roadMarks
     }
+
+    @Test
+    fun aLateAnswerForAnEarlierRouteIsNotPutOnTheCurrentOne() =
+        scope.runTest {
+            file = "xx".toByteArray()
+            // The same route driven backwards: its name stays, and it is loaded again.
+            whileReading = { state.value = state.value.copy(route = route("a").copy(load = coreLoad + 1uL)) }
+
+            assertNull(refreshed())
+        }
 
     @Test
     fun aRouteIsAskedAboutOnceAndTheAnswerIsKeptWithIt() =

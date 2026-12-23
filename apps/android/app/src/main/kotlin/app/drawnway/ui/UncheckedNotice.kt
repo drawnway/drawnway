@@ -11,7 +11,7 @@ import app.drawnway.canBeChecked
 
 /** Whether [route] is one brought from outside that nothing has held against the map yet. */
 internal fun RouteCheckState.leavesUnchecked(route: LoadedRoute): Boolean =
-    route.canBeChecked() && of(route).check == null && of(route).busy == null
+    route.canBeChecked() && of(route).check == null && !of(route).busy
 
 /** Said above the button that checks, until the route is checked. */
 @Composable

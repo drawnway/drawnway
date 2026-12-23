@@ -282,9 +282,20 @@ class MainActivity : ComponentActivity() {
         DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
-            TripWindowOr(this, state, session.drive) { DrawingOr(session.drawing, state) { Main(service, state) } }
+            TripWindowOr(this, state, session.drive) { DrawingOr(session.drawing, state, handedToDrawing()) { Main(service, state) } }
         }
     }
+
+    /** Refuses what another app handed over while a route is drawn. Null with nothing handed over. */
+    private fun handedToDrawing(): (() -> Unit)? =
+        if (handedOver == null && handedPlace == null) {
+            null
+        } else {
+            {
+                handedOver = null
+                handedPlace = null
+            }
+        }
 
     /** The app itself: the terms before anything else, then the map with its panel and the tour over it. */
     @Composable
@@ -399,7 +410,7 @@ class MainActivity : ComponentActivity() {
             resuming = null
             // Only that route starts by itself. Another one that got ready meanwhile waits for Start.
             if (state.phase == Phase.Ready && state.route?.resumeKey() == accepted) {
-                session.takenUpNext.set(state.route.toPlace != null)
+                session.takenUpNext.set(true)
                 start()
             } else {
                 session.forgetTrip()

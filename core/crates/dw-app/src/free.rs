@@ -389,7 +389,12 @@ impl FreeDrive {
         let Thing::Camera(kind) = point.thing else {
             return None;
         };
-        let exact = CameraRule::of(&self.points.countries) == CameraRule::Exact;
+        let rule = CameraRule::of(&self.points.countries);
+        if rule == CameraRule::Silent {
+            // The points read since the driver was told of it are of another country too.
+            return None;
+        }
+        let exact = rule == CameraRule::Exact;
         Some(CameraAhead {
             kind,
             distance: exact.then(|| self.distance_to(&point)),

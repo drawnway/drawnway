@@ -101,7 +101,7 @@ internal fun DrawMap(
         addDrawLayers(loaded)
         styled = styleUrl to loaded
     }
-    StartView(map.takeIf { style != null }, drawing, startArea)
+    StartView(map, style != null, drawing, startArea)
     DrawnOn(style, drawing)
     DrawTouches(mapView, map, style, drawing, gestures)
     Box(modifier) {
@@ -114,13 +114,17 @@ internal fun DrawMap(
 @Composable
 private fun StartView(
     map: MapLibreMap?,
+    styled: Boolean,
     drawing: Drawing,
     startArea: () -> MapArea?,
 ) {
     val context = LocalContext.current
+    // The style is loaded again at dusk and dawn, which must not take the driver elsewhere.
+    var placed by remember(map) { mutableStateOf(false) }
     val points by rememberUpdatedState(drawing.trace.points)
-    LaunchedEffect(map) {
-        val ready = map ?: return@LaunchedEffect
+    LaunchedEffect(map, styled) {
+        val ready = map?.takeIf { styled && !placed } ?: return@LaunchedEffect
+        placed = true
         val last = points.lastOrNull()
         val near = startArea()?.takeIf { it.east > it.west && it.east - it.west < NEAR_DEG }
         val view: CameraUpdate? =

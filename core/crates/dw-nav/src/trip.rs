@@ -92,6 +92,14 @@ pub(crate) struct TimeLeft {
     pub stale: bool,
 }
 
+/// Whether the trip was followed from where it began.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Beginning {
+    Seen,
+    /// It goes on with a trip the app was closed on.
+    Unseen,
+}
+
 /// The state of one drive along one route. Small on purpose: the geometry lives in the route.
 #[derive(Debug, Clone)]
 pub struct Trip {
@@ -159,6 +167,7 @@ pub struct Trip {
     pub(crate) pace_ratio: f64,
     /// How far along the route the driver last was while on it.
     pub(crate) left_at: Option<f64>,
+    pub(crate) beginning: Beginning,
     /// The path back to the line, when the driver asked for one.
     pub(crate) way_back: Option<WayBack>,
     /// The time of the first fix the trip accepted.
@@ -223,6 +232,7 @@ impl Trip {
             lights: Vec::new(),
             pace_ratio: 1.0,
             left_at: None,
+            beginning: Beginning::Seen,
             way_back: None,
             started_ms: None,
             latest_ms: None,
@@ -231,6 +241,13 @@ impl Trip {
             nearby: Nearby::default(),
             to_place: None,
         }
+    }
+
+    /// The trip as one that goes on after the app was closed on the way.
+    #[must_use]
+    pub fn taken_up(mut self) -> Self {
+        self.beginning = Beginning::Unseen;
+        self
     }
 
     #[must_use]

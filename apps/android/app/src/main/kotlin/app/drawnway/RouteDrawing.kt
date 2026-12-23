@@ -29,8 +29,8 @@ internal class RouteDrawing(
     private val main: CoroutineDispatcher,
     /** The line by road between two points, or null when there is none to be had. */
     private val byRoad: suspend (Point, Point) -> List<Point>?,
-    /** Opens a route file, which also keeps it. False when the app cannot take one now. */
-    private val open: (ByteArray) -> Boolean,
+    /** Opens a route file and keeps it, and says so, on the main thread, only once it is kept. */
+    private val open: (file: ByteArray, onKept: () -> Unit) -> Unit,
     /** The part of the world the map showed last, where drawing starts. */
     val startArea: () -> MapArea? = { null },
 ) {
@@ -56,13 +56,13 @@ internal class RouteDrawing(
         solving = scope.launch(main) { solve() }
     }
 
-    /** Keeps the line under [name] in the library and opens it. */
+    /** Keeps the line under [name] in the library and opens it. Until it is kept the drawing stays. */
     fun save(name: String) {
         val drawn = _drawing.value ?: return
         val line = drawn.trace.line()
         val clean = cleanName(name) ?: return
         if (drawn.waiting || line.size < 2) return
-        if (open(drawnGpx(clean, line))) close()
+        open(drawnGpx(clean, line), ::close)
     }
 
     private suspend fun solve() {

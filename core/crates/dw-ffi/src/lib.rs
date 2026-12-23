@@ -993,26 +993,21 @@ impl Core {
     /// # Errors
     /// [`CoreError::NoRoute`] when no route was loaded.
     pub fn start_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
-        let mut state = self.lock();
-        let route = state.route.clone().ok_or(CoreError::NoRoute)?;
-        let started = advance(
-            &mut state,
-            Input::StartTrip {
-                route,
-                kind: RouteKind::Drawn,
-            },
-            now_ms,
-        );
-        if let Some(beside) = state.beside.clone() {
-            // Nothing is said or shown from this alone: the answer of the start stands.
-            step(
-                &mut state.model,
-                Input::SetRoadPoints(beside),
-                Timestamp::new(now_ms),
-            );
-        }
-        state.follow_limits(now_ms);
-        Ok(started)
+        self.begin_route(now_ms, |route| Input::StartTrip {
+            route,
+            kind: RouteKind::Drawn,
+        })
+    }
+
+    /// Goes on along the loaded route with a trip the app was closed on.
+    ///
+    /// # Errors
+    /// [`CoreError::NoRoute`] when no route was loaded.
+    pub fn take_up_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
+        self.begin_route(now_ms, |route| Input::TakeUpTrip {
+            route,
+            kind: RouteKind::Drawn,
+        })
     }
 
     /// What to ask the map service for the speed cameras and traffic lights beside the
@@ -1430,6 +1425,27 @@ impl Core {
             Timestamp::new(now_ms),
         );
         marks
+    }
+
+    /// Begins a trip along the loaded route, with what was read beside it.
+    fn begin_route(
+        &self,
+        now_ms: u64,
+        input: impl FnOnce(Arc<Route>) -> Input,
+    ) -> Result<Update, CoreError> {
+        let mut state = self.lock();
+        let route = state.route.clone().ok_or(CoreError::NoRoute)?;
+        let started = advance(&mut state, input(route), now_ms);
+        if let Some(beside) = state.beside.clone() {
+            // Nothing is said or shown from this alone: the answer of the start stands.
+            step(
+                &mut state.model,
+                Input::SetRoadPoints(beside),
+                Timestamp::new(now_ms),
+            );
+        }
+        state.follow_limits(now_ms);
+        Ok(started)
     }
 }
 

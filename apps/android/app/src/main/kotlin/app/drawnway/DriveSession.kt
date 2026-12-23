@@ -131,7 +131,7 @@ internal class DriveSession(
     /** The next start is a drive with no route. */
     var freeNext = false
 
-    /** The next trip to a place is one taken up again after the app was closed on the way. Read once, by that trip. */
+    /** The next trip is one taken up again after the app was closed on the way. Read once, by that trip. */
     val takenUpNext = AtomicBoolean(false)
 
     /** The routes kept in the app. Its changes show up in [state]. */
@@ -296,7 +296,7 @@ internal class DriveSession(
                 streets = { state.value.keptStreets },
                 compute = dispatchers.compute,
             ),
-            open = { gpx -> open(RouteSource.Fetched(gpx)) },
+            open = { gpx, onKept -> open(RouteSource.Fetched(gpx), onKept) },
             startArea = { maps.visible },
         )
 
@@ -490,12 +490,16 @@ internal class DriveSession(
     }
 
     /** Opens a picked file or a route of the library. A picked file that holds a route is kept. */
-    fun open(source: RouteSource): Boolean {
+    fun open(
+        source: RouteSource,
+        onKept: () -> Unit = {},
+    ): Boolean {
         // One load at a time, and none over a trip: two quick taps must not race to be the route.
         val before = _state.getAndUpdate { it.loading() ?: it }
         if (before.loading() == null) return false
         scope.launch(dispatchers.io) {
             val load = loader.load(source)
+            if (load is RouteLoad.Loaded && load.kept) withContext(dispatchers.main) { onKept() }
             // A route that opens takes the screen from a place that was being looked at.
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
             if (load is RouteLoad.Loaded) {
@@ -891,6 +895,7 @@ private fun Core.startOfTrip(
     when {
         free -> startFreeDrive(now)
         toPlace != null -> startTripTo(toPlace, takenUp.getAndSet(false), now)
+        takenUp.getAndSet(false) -> takeUpTrip(now)
         else -> startTrip(now)
     }
 

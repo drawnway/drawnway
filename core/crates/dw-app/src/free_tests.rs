@@ -130,6 +130,19 @@ fn a_camera_ahead_is_told_of_once_and_leaves_the_screen_when_passed() {
 }
 
 #[test]
+fn a_camera_on_the_screen_goes_where_the_law_forbids_the_warning() {
+    let mut drive = Drive::new(cameras(&[at(600.0, 5.0)]));
+    drive.east(0.0, 400.0);
+    assert!(drive.model.drive_view().unwrap().camera.is_some());
+
+    let mut points = cameras(&[at(600.0, 5.0)]);
+    Arc::make_mut(&mut points).countries = vec!["DE".to_owned()];
+    drive.read(points);
+
+    assert_eq!(drive.model.drive_view().unwrap().camera, None);
+}
+
+#[test]
 fn a_camera_behind_beside_or_across_the_way_is_not_told_of() {
     // Behind the start, on a street 60 m to the side, and far off the way ahead.
     let points = cameras(&[at(-100.0, 0.0), at(300.0, 60.0), at(100.0, -200.0)]);

@@ -34,10 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,19 +70,31 @@ import org.maplibre.android.maps.MapLibreMap
 
 private const val TURNED_ROUND = 180f
 
+private const val APP_STATE = "app"
+
 /** The screen of a route being drawn while there is one and no trip is open, and [app] otherwise. */
 @Composable
 internal fun DrawingOr(
     routeDrawing: RouteDrawing,
     state: UiState,
+    /** Refuses what another app handed over, when something was. It needs the drawing out of the way. */
+    refuseHanded: (() -> Unit)?,
     app: @Composable () -> Unit,
 ) {
+    val kept = rememberSaveableStateHolder()
     val drawing = routeDrawing.drawing.collectAsStateWithLifecycle().value
     if (drawing == null || state.phase != Phase.Idle) {
-        app()
+        kept.SaveableStateProvider(APP_STATE, app)
     } else {
         CompositionLocalProvider(LocalUnits provides state.preferences.unitsIn(deviceCountry())) {
             DrawScreen(routeDrawing, drawing)
+        }
+        if (refuseHanded != null) {
+            if (drawing.trace.points.isEmpty()) {
+                LaunchedEffect(routeDrawing) { routeDrawing.close() }
+            } else {
+                DiscardDialog(onDiscard = routeDrawing::close, onDismiss = refuseHanded)
+            }
         }
     }
 }

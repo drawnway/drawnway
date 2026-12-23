@@ -22,7 +22,7 @@ class RouteDrawingTest {
     private val scope = TestScope(dispatcher)
     private val asked = mutableListOf<Pair<Point, Point>>()
     private val answers = mutableListOf<CompletableDeferred<List<Point>?>>()
-    private val opened = mutableListOf<ByteArray>()
+    private val opened = mutableListOf<() -> Unit>()
 
     private val drawing =
         RouteDrawing(
@@ -32,7 +32,7 @@ class RouteDrawingTest {
                 asked += from to end
                 CompletableDeferred<List<Point>?>().also(answers::add).await()
             },
-            open = opened::add,
+            open = { _, onKept -> opened += onKept },
         )
 
     private fun add(point: Point) {
@@ -61,7 +61,7 @@ class RouteDrawingTest {
     }
 
     @Test
-    fun `saving waits for the road, then opens the line and ends the drawing`() {
+    fun `saving waits for the road, and the drawing stays until the route is kept`() {
         drawing.start()
         add(TOWER)
         add(ARCH)
@@ -73,7 +73,8 @@ class RouteDrawingTest {
         answer(listOf(TOWER, ARCH))
         drawing.save("Paris")
 
-        assertEquals(1, opened.size)
+        assertNotNull(drawing.drawing.value)
+        opened.single().invoke()
         assertNull(drawing.drawing.value)
     }
 

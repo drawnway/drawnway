@@ -72,6 +72,12 @@ internal val NoteSending?.maySend: Boolean
     get() =
         this !is NoteSending.Answered || outcome == MapNoteOutcome.TOO_MANY || outcome == MapNoteOutcome.REFUSED
 
+/** What a dialog made again knows of its note: one still [underWay] then was not heard of since. */
+internal fun sendingBefore(
+    underWay: Boolean,
+    answered: MapNoteOutcome?,
+): NoteSending? = (if (underWay) MapNoteOutcome.UNREADABLE else answered)?.let(NoteSending::Answered)
+
 /** Reports a problem of the map at [spot], the place the driver pressed. */
 @Composable
 internal fun ReportProblemButton(spot: Point) {
@@ -110,7 +116,9 @@ private fun ReportDialog(
     var sending by remember { mutableStateOf(false) }
     // Kept past a dialog made again while a note was on its way: nobody heard what became of it.
     var underWay by rememberSaveable { mutableStateOf(false) }
-    var result by remember { mutableStateOf(if (underWay) NoteSending.Answered(MapNoteOutcome.UNREADABLE) else null as NoteSending?) }
+    // Kept too, or a dialog made again would offer to send a note that is already there.
+    var answered by rememberSaveable { mutableStateOf<MapNoteOutcome?>(null) }
+    var result by remember { mutableStateOf(sendingBefore(underWay, answered)) }
     val scope = rememberCoroutineScope()
     val service = remember { NoteService("Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})") }
     val sent = result == NoteSending.Answered(MapNoteOutcome.SENT)
@@ -137,8 +145,11 @@ private fun ReportDialog(
                             sending = true
                             underWay = true
                             result = null
+                            answered = null
                             scope.launch {
-                                result = service.send(note)
+                                val sent = service.send(note)
+                                result = sent
+                                answered = (sent as? NoteSending.Answered)?.outcome
                                 sending = false
                                 underWay = false
                             }

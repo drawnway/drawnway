@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.MAX_PLACE_TEXT
+import app.drawnway.PlaceLookup
 import app.drawnway.PlaceMark
 import app.drawnway.PlacePin
 import app.drawnway.PlaceSearch
@@ -50,7 +51,6 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
 import app.drawnway.placeText
-import kotlinx.coroutines.launch
 
 /** What the screen can do with a place. One value, so it is passed down whole. */
 class PlaceActions(
@@ -186,28 +186,21 @@ private fun PlaceDialog(
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var refused by remember { mutableStateOf<PlaceReadException?>(null) }
-    var search by remember { mutableStateOf<PlaceSearch?>(null) }
-    var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val lookup = remember { PlaceLookup(scope) }
     val type: (String) -> Unit = { typed ->
         // A text too long is not taken at all: cut, it could read as another place.
         val fits = typed.length <= MAX_PLACE_TEXT
         if (fits) text = typed
-        search = null
+        lookup.clear()
         refused = if (fits) null else PlaceReadException.NotCoordinates()
     }
-    val find: (String) -> Unit = { query ->
-        searching = true
-        scope.launch {
-            search = actions.find(query)
-            searching = false
-        }
-    }
+    val find: (String) -> Unit = { query -> lookup.look { actions.find(query) } }
     // What was heard is looked for at once. The driver still picks the place from the list.
     val voice =
         rememberVoiceInput { heard ->
             type(heard)
-            if (!searching) find(heard)
+            find(heard)
         }
     AlertDialog(
         onDismissRequest = onDone,
@@ -219,7 +212,7 @@ private fun PlaceDialog(
                     type(typed)
                 }
                 voice?.let { VoiceSearchStatus(it) }
-                FoundList(search, searching) { found ->
+                FoundList(lookup.found, lookup.searching) { found ->
                     actions.showFound(found)
                     onDone()
                 }
@@ -227,7 +220,7 @@ private fun PlaceDialog(
             }
         },
         confirmButton = {
-            SearchButton(enabled = !searching && text.isNotBlank()) {
+            SearchButton(enabled = !lookup.searching && text.isNotBlank()) {
                 voice?.stop()
                 // Coordinates are read on the device. Anything else is a name to look for.
                 if (actions.show(text) == null) onDone() else find(text)

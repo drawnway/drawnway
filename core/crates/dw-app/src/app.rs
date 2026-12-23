@@ -63,6 +63,11 @@ pub enum Input {
         route: Arc<Route>,
         kind: RouteKind,
     },
+    /// Goes on along a route with a trip the app was closed on. A trip in progress is replaced.
+    TakeUpTrip {
+        route: Arc<Route>,
+        kind: RouteKind,
+    },
     /// Goes on with the trip under way along another route, as when a stop is left out.
     /// What was driven so far is kept. With no trip nothing happens.
     ChangeRoute {
@@ -558,6 +563,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     match input {
         Input::StartTrip { route, kind } => {
             begin(model, Some(Trip::new(route, kind)), None, now, &mut output);
+        }
+        Input::TakeUpTrip { route, kind } => {
+            let trip = Trip::new(route, kind).taken_up();
+            begin(model, Some(trip), None, now, &mut output);
         }
         Input::ChangeRoute { route } => change_route(model, route, &mut output),
         Input::StartTripTo { place, taken_up } => {

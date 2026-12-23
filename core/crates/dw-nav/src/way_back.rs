@@ -5,6 +5,7 @@
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline};
 
+use crate::trip::Beginning;
 use crate::{Deviation, Fix, RouteKind, Trip};
 
 /// The point to rejoin at is at least this far past where the line was left, so that the way
@@ -22,6 +23,8 @@ const SKIP_WEIGHT: f64 = 0.5;
 const HEADING_HALF_M: f64 = 20.0;
 /// A path that starts further from the driver than this is not one for where they are now.
 const START_WITHIN_M: f64 = 100.0;
+/// While the answer was on its way the driver went on, so they may be this far along it.
+const START_ALONG_M: f64 = 500.0;
 /// This far from the path, more than the accuracy of the position, is going another way.
 const AWAY_M: f64 = 60.0;
 const AWAY_FIXES: u32 = 3;
@@ -44,7 +47,8 @@ pub struct WayBackAsk {
     pub to_heading: Bearing,
 }
 
-/// Where along `line` a driver at `driver` should rejoin it, having left it at `left_at`.
+/// Where along `line` a driver at `driver` should join it, having left it at `left_at`, or
+/// from its start on when they were never on it.
 /// Never behind that place, never past the next stop on the way nor past the end. Among the
 /// places ahead, the nearest wins, weighed against how much of the line it would leave out:
 /// that keeps a loop or a road driven both ways from being joined on its way back.
@@ -52,13 +56,14 @@ pub struct WayBackAsk {
 pub fn rejoin_along(
     line: &Polyline,
     driver: LatLng,
-    left_at: Meters,
+    left_at: Option<Meters>,
     next_stop: Option<Meters>,
 ) -> Meters {
     let length = line.length().get();
-    let left_at = left_at.get().clamp(0.0, length);
+    let least_ahead = left_at.map_or(0.0, |_| LEAST_AHEAD_M);
+    let left_at = left_at.map_or(0.0, |at| at.get().clamp(0.0, length));
     let limit = next_stop.map_or(length, Meters::get).clamp(left_at, length);
-    let first = (left_at + LEAST_AHEAD_M).min(limit);
+    let first = (left_at + least_ahead).min(limit);
     let away = driver
         .distance_to(line.point_at(Meters::new(left_at)))
         .get();
@@ -90,10 +95,17 @@ impl Trip {
         let (from, heading) = self.away_at()?;
         let left_at = self
             .left_at
-            .or_else(|| self.cursor.map(|cursor| cursor.along.get()))?;
+            .or_else(|| {
+                // Taken up again off the line, the nearest place on it is the best guess of
+                // where the driver had got to.
+                self.cursor
+                    .filter(|_| self.beginning == Beginning::Unseen)
+                    .map(|cursor| cursor.along.get())
+            })
+            .map(Meters::new);
         let line = self.route.line();
         let next_stop = self.stops.get(self.next_stop).copied().map(Meters::new);
-        let along = rejoin_along(line, from, Meters::new(left_at), next_stop);
+        let along = rejoin_along(line, from, left_at, next_stop);
         Some(WayBackAsk {
             from,
             heading,
@@ -111,7 +123,8 @@ impl Trip {
         let (Some(here), Ok(path)) = (here, Polyline::new(path)) else {
             return false;
         };
-        if path.project(here).lateral.get() > START_WITHIN_M {
+        let nearest = path.project(here);
+        if nearest.lateral.get() > START_WITHIN_M || nearest.along.get() > START_ALONG_M {
             return false;
         }
         self.way_back = Some(WayBack {
@@ -170,7 +183,13 @@ mod tests {
     }
 
     fn rejoin(line: &Polyline, driver: LatLng, left_at: f64, stop: Option<f64>) -> f64 {
-        rejoin_along(line, driver, Meters::new(left_at), stop.map(Meters::new)).get()
+        rejoin_along(
+            line,
+            driver,
+            Some(Meters::new(left_at)),
+            stop.map(Meters::new),
+        )
+        .get()
     }
 
     #[test]
@@ -282,6 +301,55 @@ mod tests {
         assert!(!trip.has_way_back());
         assert!(Arc::ptr_eq(trip.route(), &route));
         assert_eq!(trip.route().line().points(), line_before);
+    }
+
+    /// A trip along a loop of 12 km, begun 150 m beside its last kilometer.
+    fn beside_the_end_of_a_loop() -> Trip {
+        let line = line(&[
+            (0.0, 0.0),
+            (3_000.0, 0.0),
+            (3_000.0, 3_000.0),
+            (0.0, 3_000.0),
+            (0.0, 0.0),
+        ]);
+        let route = Route::new(line, Vec::new(), SegmentTable::default()).unwrap();
+        Trip::new(Arc::new(route), RouteKind::Drawn)
+    }
+
+    fn go_north_beside_it(trip: &mut Trip) {
+        let beside: Vec<(f64, f64)> = (0..10)
+            .map(|i| (-150.0, 900.0 + f64::from(i) * 10.0))
+            .collect();
+        drive(trip, &beside, &mut 0);
+        assert_eq!(trip.deviation(), Deviation::OffRoute);
+    }
+
+    #[test]
+    fn a_driver_who_was_never_on_the_line_is_led_to_its_start() {
+        let mut trip = beside_the_end_of_a_loop();
+        go_north_beside_it(&mut trip);
+
+        let to = trip.way_back_ask().unwrap().to;
+
+        let off = to.distance_to(at(0.0, 0.0)).get();
+        assert!(off < 1.0, "{off} m from the start");
+    }
+
+    #[test]
+    fn a_trip_taken_up_again_off_the_line_goes_on_from_there() {
+        let mut trip = beside_the_end_of_a_loop().taken_up();
+        go_north_beside_it(&mut trip);
+
+        let to = trip.way_back_ask().unwrap().to;
+
+        let off = to.distance_to(at(0.0, 890.0)).get();
+        assert!(off < 60.0, "{off} m from the last kilometer");
+    }
+
+    #[test]
+    fn a_path_that_starts_far_behind_the_driver_is_refused() {
+        let (_, mut trip, _) = off_the_line();
+        assert!(!trip.take_way_back(vec![at(-620.0, 80.0), at(480.0, 80.0), at(480.0, 0.0)]));
     }
 
     #[test]

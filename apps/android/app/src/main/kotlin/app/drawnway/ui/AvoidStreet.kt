@@ -31,13 +31,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.MAX_AVOIDED_STREETS
+import app.drawnway.PlaceLookup
 import app.drawnway.PlaceSearch
 import app.drawnway.R
 import app.drawnway.RoadActions
 import app.drawnway.RoadPlan
 import app.drawnway.core.FoundPlace
 import app.drawnway.isSameAs
-import kotlinx.coroutines.launch
 
 private const val MAX_STREET_TEXT = 100
 private val TOUCH = 48.dp
@@ -105,17 +105,13 @@ private fun StreetDialog(
     onPick: (FoundPlace) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
-    var search by remember { mutableStateOf<PlaceSearch?>(null) }
-    var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val ready = !searching && text.isNotBlank()
+    val lookup = remember { PlaceLookup(scope) }
+    val ready = !lookup.searching && text.isNotBlank()
     val look: () -> Unit = {
         if (ready) {
-            searching = true
-            scope.launch {
-                search = find(text)
-                searching = false
-            }
+            val wanted = text
+            lookup.look { find(wanted) }
         }
     }
     AlertDialog(
@@ -127,7 +123,7 @@ private fun StreetDialog(
                     value = text,
                     onValueChange = {
                         text = it.take(MAX_STREET_TEXT)
-                        search = null
+                        lookup.clear()
                     },
                     label = { Text(stringResource(R.string.avoid_street_hint)) },
                     singleLine = true,
@@ -135,7 +131,7 @@ private fun StreetDialog(
                     keyboardActions = KeyboardActions(onSearch = { look() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                FoundList(search, searching, onPick)
+                FoundList(lookup.found, lookup.searching, onPick)
             }
         },
         confirmButton = { TextButton(onClick = look, enabled = ready) { Text(stringResource(R.string.place_search)) } },

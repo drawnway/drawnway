@@ -21,6 +21,8 @@ const MAX_CIRCLES: usize = 2_000;
 const SHORT_LINK_M: f64 = 40.0;
 /// Bends of the line this close to a roundabout are those of going round it.
 const CIRCLE_BEND_M: f64 = 30.0;
+/// A bend this close to a junction outside the roundabout is a turn made there.
+const OWN_JUNCTION_M: f64 = 15.0;
 /// Past this many, an exit is not counted by anyone.
 const MAX_EXIT: u8 = 15;
 /// Going round for longer than this, the driver is told again when the exit comes. On a shorter
@@ -101,19 +103,22 @@ fn street_of(edge: &Value) -> StreetName {
     }
 }
 
-/// The road a junction leads to, past the short links with no name.
-fn onto(roads: &[Road<'_>]) -> Option<StreetName> {
-    let mut ahead = roads.iter().peekable();
-    while let Some(next) = ahead.next() {
-        let street = street_of(next.raw);
-        let link = street == StreetName::default()
-            && next.length_m < SHORT_LINK_M
-            && ahead.peek().is_some_and(|after| !after.roundabout);
-        if !link {
-            return Some(street);
-        }
+/// For each road, the street a junction leads to by taking it: its own, or the one past the
+/// short links with no name. Read from the last road back, so each is looked at once.
+fn leads_to(roads: &[Road<'_>]) -> Vec<StreetName> {
+    let mut found: Vec<StreetName> = Vec::with_capacity(roads.len());
+    let mut after: Option<&Road<'_>> = None;
+    for road in roads.iter().rev() {
+        let own = street_of(road.raw);
+        let link = own == StreetName::default()
+            && road.length_m < SHORT_LINK_M
+            && after.is_some_and(|after| !after.roundabout);
+        let street = found.last().filter(|_| link).cloned().unwrap_or(own);
+        found.push(street);
+        after = Some(road);
     }
-    None
+    found.reverse();
+    found
 }
 
 /// The side of the motorway a signed exit from `from` to `to` leaves on.
@@ -165,6 +170,7 @@ fn exits_at(road: &Road<'_>) -> Option<u8> {
 /// line matched to them, each with how far along the line it is.
 pub(crate) fn road_signs(edges: &[Value], points: &[(f64, &Value)], length: f64) -> RoadSigns {
     let roads: Vec<Road<'_>> = edges.iter().map(road).collect();
+    let streets = leads_to(&roads);
     let mut signs = RoadSigns::default();
     // Where the roundabout the line is on was entered, and the exits passed since.
     let mut circle: Option<(f64, Option<u8>)> = None;
@@ -206,7 +212,7 @@ pub(crate) fn road_signs(edges: &[Value], points: &[(f64, &Value)], length: f64)
                 });
             }
         }
-        let Some(street) = roads.get(index + 1..).and_then(onto) else {
+        let Some(street) = streets.get(index + 1).cloned() else {
             continue;
         };
         let before = street_of(from.raw);
@@ -266,7 +272,7 @@ impl RoadSigns {
             }
         }
         for circle in &self.circles {
-            Self::go_round(&mut maneuvers, *circle);
+            self.go_round(&mut maneuvers, *circle);
         }
         maneuvers.sort_by(|a, b| a.at.get().total_cmp(&b.at.get()));
         for maneuver in &mut maneuvers {
@@ -287,10 +293,12 @@ impl RoadSigns {
 
     /// Tells a roundabout, and where a long one is left: on the maneuvers the route has for it,
     /// or on some that take the place of the bends guessed from the line going round.
-    fn go_round(maneuvers: &mut Vec<Maneuver>, circle: Circle) {
-        Self::enter(maneuvers, circle);
+    fn go_round(&self, maneuvers: &mut Vec<Maneuver>, circle: Circle) {
+        self.enter(maneuvers, circle);
         let told = maneuvers.iter().any(|maneuver| {
-            takes_a_road(maneuver.kind) && apart(maneuver.at, circle.end) <= CIRCLE_BEND_M
+            takes_a_road(maneuver.kind)
+                && apart(maneuver.at, circle.end) <= CIRCLE_BEND_M
+                && !self.is_beside(circle, maneuver.at)
         });
         if !told && apart(circle.at, circle.end) > LONG_CIRCLE_M {
             maneuvers.push(Maneuver {
@@ -306,7 +314,24 @@ impl RoadSigns {
         }
     }
 
-    fn enter(maneuvers: &mut Vec<Maneuver>, circle: Circle) {
+    /// Whether a place close to a roundabout is at a junction of its own, before the line
+    /// enters it or after the line left it.
+    fn is_beside(&self, circle: Circle, at: Meters) -> bool {
+        let to_circle = apart(at, circle.at).min(apart(at, circle.end));
+        let from = self
+            .ways
+            .partition_point(|way| way.at.get() < at.get() - OWN_JUNCTION_M);
+        self.ways
+            .iter()
+            .skip(from)
+            .take_while(|way| way.at.get() <= at.get() + OWN_JUNCTION_M)
+            .any(|way| {
+                let outside = way.at.get() < circle.at.get() || way.at.get() > circle.end.get();
+                outside && apart(way.at, at) < to_circle
+            })
+    }
+
+    fn enter(&self, maneuvers: &mut Vec<Maneuver>, circle: Circle) {
         let had = maneuvers.iter_mut().find(|maneuver| {
             matches!(maneuver.kind, ManeuverKind::Roundabout { .. })
                 && apart(maneuver.at, circle.at) <= SAME_PLACE_M
@@ -323,6 +348,7 @@ impl RoadSigns {
             !matches!(maneuver.kind, ManeuverKind::Turn | ManeuverKind::Fork)
                 || maneuver.street.is_some()
                 || !round.contains(&maneuver.at.get())
+                || self.is_beside(circle, maneuver.at)
         });
         maneuvers.push(Maneuver {
             at: circle.at,
@@ -624,6 +650,43 @@ mod tests {
                 assert_eq!(told.street, Some(street(Some("Out"), None)));
             }
         }
+    }
+
+    #[test]
+    fn a_turn_at_a_junction_close_to_a_roundabout_is_still_told() {
+        let way = |at: f64, name: &str| Way {
+            at: Meters::new(at),
+            leaves: None,
+            street: street(Some(name), None),
+        };
+        let signs = RoadSigns {
+            ways: vec![way(80.0, "Before"), way(300.0, "Out"), way(320.0, "Next")],
+            circles: vec![Circle {
+                at: Meters::new(100.0),
+                end: Meters::new(300.0),
+                exit: 2,
+                to_left: false,
+            }],
+        };
+
+        let found = signs.applied([82.0, 105.0, 200.0, 295.0, 318.0].map(turn).to_vec());
+
+        let told: Vec<_> = found
+            .iter()
+            .map(|m| {
+                let name = m.street.as_ref().and_then(|street| street.name.as_deref());
+                (m.at.get(), m.kind, name)
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (82.0, ManeuverKind::Turn, Some("Before")),
+                (100.0, ManeuverKind::Roundabout { exit: 2 }, Some("Out")),
+                (300.0, ManeuverKind::OffRamp, Some("Out")),
+                (318.0, ManeuverKind::Turn, Some("Next")),
+            ]
+        );
     }
 
     #[test]

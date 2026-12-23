@@ -2,9 +2,9 @@ package app.drawnway.nav
 
 import app.drawnway.voice.Recorded
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class SpeakerTest {
@@ -35,10 +35,17 @@ class SpeakerTest {
     }
 
     @Test
-    fun theEngineIsNotHeardOnAPromptTheClipsTookOver() {
-        assertTrue(Attempt("7", byEngine = false).tookOver("7"))
-        assertFalse(Attempt("7", byEngine = true).tookOver("7"))
-        assertFalse(Attempt("8", byEngine = false).tookOver("7"))
-        assertFalse(null.tookOver("7"))
+    fun theEngineIsHeardOnlyOnTheTryItWasAskedFor() {
+        val asked = Attempt("7", byEngine = true)
+        assertSame(asked, asked.askedOfEngine("7"))
+        assertNull(Attempt("7", byEngine = false).askedOfEngine("7"))
+        assertNull(asked.askedOfEngine("8"))
+        assertNull(null.askedOfEngine("7"))
+    }
+
+    @Test
+    fun onlyAPromptWithClipsGivesUpOnAnEngineThatDoesNotStart() {
+        assertNotNull(Pending(7uL, "Turn left", "en", part).startLimitMs)
+        assertNull(Pending(7uL, "Turn left", "en", null).startLimitMs)
     }
 }

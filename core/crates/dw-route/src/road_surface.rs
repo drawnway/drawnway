@@ -68,7 +68,7 @@ pub(crate) fn rough_filled(
         };
         stretches.iter().map(span).collect()
     };
-    filled_from(spans(told), &spans(before), gaps, ROUGH_GAP_M)
+    filled_from(spans(told), &spans(before), gaps)
         .into_iter()
         .take(MAX_ROUGH)
         .map(stretch_of)

@@ -238,14 +238,17 @@ pub(crate) fn spans_of<T: Copy + PartialEq>(
     spans
 }
 
+/// Two ends of stretches this close are the same place.
+const TOUCHING_M: f64 = 1.0;
+
 /// The spans `told` by an answer, with those known from `before` where the answer has a gap.
+/// Only pieces that touch become one: between two apart there is a road the answer tells of.
 /// Each list is in route order and does not overlap. What a gap cuts out of a span is kept when
 /// it is no shorter than a stretch with a limit: the whole of it was long enough to be told.
 pub(crate) fn filled_from<T: Copy + PartialEq>(
     told: Vec<Span<T>>,
     before: &[Span<T>],
     gaps: &[(Meters, Meters)],
-    rejoin: f64,
 ) -> Vec<Span<T>> {
     let mut next_gap = 0;
     let mut all = told;
@@ -271,7 +274,7 @@ pub(crate) fn filled_from<T: Copy + PartialEq>(
     let mut filled: Vec<Span<T>> = Vec::with_capacity(all.len());
     for mut span in all {
         if let Some(last) = filled.last_mut() {
-            if last.of == span.of && span.from.get() - last.to.get() <= rejoin {
+            if last.of == span.of && span.from.get() - last.to.get() <= TOUCHING_M {
                 last.to = Meters::new(last.to.get().max(span.to.get()));
                 continue;
             }
@@ -299,7 +302,7 @@ fn limits_filled(
         };
         stretches.iter().map(span).collect()
     };
-    filled_from(spans(told), &spans(before), gaps, MERGE_GAP_M)
+    filled_from(spans(told), &spans(before), gaps)
         .into_iter()
         .take(MAX_STRETCHES)
         .map(stretch_of)
@@ -1008,6 +1011,18 @@ mod tests {
                 (190.0, 590.0, 60, SpeedLimitSource::Signed),
             ]
         );
+    }
+
+    #[test]
+    fn a_limit_known_before_does_not_cross_a_road_now_told_with_none() {
+        let line = east(0.01);
+        let before = read(&line, &[SIGNED], |_| Some(0));
+
+        let after = read(&line, &[SMOOTH], |index| (index == 20).then_some(0));
+        let filled = after.or_known_from(&before);
+
+        assert_eq!(found(&filled).len(), 2);
+        assert_eq!(filled.at(Meters::new(400.0), true), None);
     }
 
     #[test]

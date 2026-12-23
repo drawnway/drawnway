@@ -140,10 +140,10 @@ class RoadLimitsTest {
         }
 
     @Test
-    fun withEverythingFromTheRoadsOffNothingIsAsked() =
+    fun theJunctionPictureAloneSendsNoRoute() =
         scope.runTest {
             state.value =
-                state.value.copy(preferences = state.value.preferences.copy(roadLimits = false, roughAlerts = false, junctionView = false))
+                state.value.copy(preferences = state.value.preferences.copy(roadLimits = false, roughAlerts = false, junctionView = true))
 
             refresh()
             retry()

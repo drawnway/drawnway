@@ -2366,6 +2366,37 @@ fn a_rough_stretch_of_the_route_left_behind_is_not_told_on_the_new_one() {
 }
 
 #[test]
+fn a_turn_told_another_way_is_not_said_as_it_was_before() {
+    let before = route();
+    let mut drive = started(Verbosity::Full);
+    drive.speech_ms = 45_000;
+    let now = drive.along(before.line(), 1_300.0, 1_720.0, 1_000);
+    // The first sentence is still being said, and the one for 300 m waits behind it.
+    let (first, _) = drive.playing.unwrap();
+    assert_eq!(drive.spoken.len(), 1);
+
+    let mut maneuvers = before.maneuvers().to_vec();
+    maneuvers[1].modifier = Some(Modifier::Right);
+    let line = before.line().clone();
+    let after = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let limits = limits_on(&after, 60);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&after),
+            limits,
+        },
+        now,
+    );
+    let result = EffectResult::SpeechDone;
+    drive.send(Input::EffectResult { id: first, result }, now);
+    assert_eq!(drive.spoken.len(), 1);
+
+    drive.along(after.line(), 1_730.0, 1_740.0, now);
+    assert_eq!(drive.spoken.len(), 2);
+    assert!(drive.spoken[1].contains("turn right"), "{:?}", drive.spoken);
+}
+
+#[test]
 fn with_no_trip_a_change_of_route_starts_none() {
     let mut drive = Drive::new(model(Locale::En));
 

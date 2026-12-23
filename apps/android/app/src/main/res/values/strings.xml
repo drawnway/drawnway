@@ -389,7 +389,7 @@
     <string name="zone_average">Average %1$s</string>
     <string name="zone_over">over the limit</string>
     <string name="privacy_roadside">With cameras and traffic lights on, opening a route sends its line once to the Private.coffee Overpass service, which runs on OpenStreetMap data. The answer is kept on this device with the route. Speed bumps and level crossings come only from the map files published for the app, in the countries they cover. Speed cameras are not announced where the law forbids it.</string>
-    <string name="privacy_limits">With the speed limit of the road, the rough surface warning or the picture of hard junctions on, opening a route sends its line once to the routing service to read the limits, the surface and the junctions of the roads. They are kept on this device with the route.</string>
+    <string name="privacy_limits">With the speed limit of the road or the rough surface warning on, opening a route sends its line once to the routing service to read the limits, the surface and the junctions of the roads. They are kept on this device with the route.</string>
     <string name="tracker_title">Locate my vehicle</string>
     <string name="tracker_address_hint" translatable="false">https://</string>
     <string name="tracker_address">Traccar server address</string>

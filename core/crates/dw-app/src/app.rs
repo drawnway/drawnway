@@ -666,8 +666,14 @@ fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits
         .trip
         .as_mut()
         .filter(|trip| trip.kind() != RouteKind::Direct);
+    let speech = &mut model.speech;
     model.road_limits = on_route.map(|trip| {
-        engine.retell(trip, route);
+        let holds = engine.retell(trip, route);
+        // A sentence that waits its turn is about the maneuver as it was. It is made again
+        // with the next position.
+        if !holds && speech.forget_maneuver() {
+            trip.announce_again();
+        }
         limits
     });
 }
@@ -1134,6 +1140,7 @@ fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) 
             text,
             locale,
             clips,
+            of_maneuver: matches!(prompt, Prompt::Maneuver { .. }),
         },
         prompt.priority(),
         now.mono_ms,

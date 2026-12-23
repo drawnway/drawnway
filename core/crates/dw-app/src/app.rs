@@ -713,7 +713,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::EffectResult { id, result } => {
             let known = match result {
                 EffectResult::SpeechDone | EffectResult::SpeechFailed | EffectResult::Cancelled => {
-                    remake_waiting_turn(model);
+                    // Only the end of what is being said lets the next one start.
+                    if model.speech.is_saying(id) {
+                        remake_waiting_turn(model);
+                    }
                     model.speech.finished(
                         id,
                         now.mono_ms,

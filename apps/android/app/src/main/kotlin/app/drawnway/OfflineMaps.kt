@@ -234,9 +234,11 @@ internal class OfflineMaps(
 
     /**
      * Takes the one place there is for a download, for the map of a route still to be cut.
-     * Null, with the reason on screen, when another runs or the last one just ended.
+     * Null, with the reason on screen, when another runs or the last one just ended, and
+     * without one once the app closed: nothing would end it.
      */
     fun claim(routeId: String): DownloadPlace.Claim? {
+        if (closed) return null
         if (!free()) {
             state.refuse()
             return null

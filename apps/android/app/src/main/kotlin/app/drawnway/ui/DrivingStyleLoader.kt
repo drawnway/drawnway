@@ -10,6 +10,9 @@ import org.maplibre.android.maps.Style
 internal const val ROUTE_ONLY_STYLE = "asset://styles/route-only.json"
 private const val STYLE_LOAD_TIMEOUT_MS = 5_000L
 
+/** Closer than this there is nothing more to see, only an empty screen. */
+internal const val CLOSEST_ZOOM = 20.0
+
 /** Gives the renderer a chance to use its cached style, even when offline. */
 internal suspend fun <T : Any> loadDrivingStyle(
     preferred: String,
@@ -25,6 +28,7 @@ internal suspend fun <T : Any> loadDrivingStyle(
     return load(ROUTE_ONLY_STYLE) ?: load(ROUTE_ONLY_STYLE)
 }
 
+/** The style at [uri], with the pictures it asks for by name. Null when it cannot be read. */
 internal suspend fun MapLibreMap.awaitStyle(
     view: MapView,
     uri: String,
@@ -34,7 +38,7 @@ internal suspend fun MapLibreMap.awaitStyle(
     view.addOnDidFailLoadingMapListener(failure)
     return try {
         setStyle(Style.Builder().fromUri(uri)) { result.complete(it) }
-        result.await()
+        result.await()?.also { addRoadNumberImage(it, view.resources.displayMetrics.density) }
     } finally {
         view.removeOnDidFailLoadingMapListener(failure)
         result.cancel()

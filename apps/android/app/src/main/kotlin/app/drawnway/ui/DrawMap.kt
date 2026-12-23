@@ -87,6 +87,7 @@ internal fun DrawMap(
     LaunchedEffect(mapView) {
         mapView.getMapAsync { ready ->
             ready.uiSettings.isCompassEnabled = false
+            ready.setMaxZoomPreference(CLOSEST_ZOOM)
             ready.uiSettings.isRotateGesturesEnabled = false
             ready.uiSettings.isTiltGesturesEnabled = false
             map = ready

@@ -138,6 +138,7 @@ internal fun MapPane(
         mapView.getMapAsync { ready ->
             // The map turns with the vehicle while driving, and the banner owns the top edge.
             ready.uiSettings.isCompassEnabled = false
+            ready.setMaxZoomPreference(CLOSEST_ZOOM)
             map = ready
         }
     }
@@ -147,7 +148,7 @@ internal fun MapPane(
         styled = null
         val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
         credited = loaded.sources.isNotEmpty()
-        addRouteLayers(loaded, context.resources.displayMetrics.density)
+        addRouteLayers(loaded)
         styled = StyleFrom(styleUrl, loaded)
     }
 
@@ -431,11 +432,7 @@ private fun routeBounds(line: List<Point>): LatLngBounds? {
     return builder.build()
 }
 
-private fun addRouteLayers(
-    style: Style,
-    density: Float,
-) {
-    addRoadNumberImage(style, density)
+private fun addRouteLayers(style: Style) {
     // Line metrics let the line be colored by how far along it a point is.
     style.addSource(GeoJsonSource(ROUTE_SOURCE, GeoJsonOptions().withLineMetrics(true)))
     style.addLayer(

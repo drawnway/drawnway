@@ -55,7 +55,7 @@ import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import app.drawnway.ui.TripWindowOr
 import app.drawnway.ui.Welcome
-import app.drawnway.ui.WelcomeStep
+import app.drawnway.ui.blocksTheApp
 import app.drawnway.ui.during
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
@@ -229,6 +229,16 @@ class MainActivity : ComponentActivity() {
 
     private var opening by mutableStateOf(false)
 
+    /** Whether the system bars lie over something dark, as the launch screen is. */
+    private var darkBars = true
+
+    /**
+     * The icons of the system bars, readable over the theme the user chose, which can be another
+     * than the device's. One style for every call: the system asks the first one again each time
+     * the phone turns or its night mode changes, and one with an answer of its own would win.
+     */
+    private val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkBars }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Only a fresh start reads the intent. A rebuilt screen keeps the file still waiting.
@@ -237,14 +247,13 @@ class MainActivity : ComponentActivity() {
         // Once for each start of the app, and only when the driver opened it with nothing in hand.
         opening = savedInstanceState == null && !openedBefore && handedOver == null && handedPlace == null
         openedBefore = true
-        val clear = SystemBarStyle.dark(Color.TRANSPARENT)
-        if (opening) enableEdgeToEdge(clear, clear) else enableEdgeToEdge()
+        enableEdgeToEdge(bars, bars)
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
             var covered by remember { mutableStateOf(opening) }
             connected?.let { if (!covered || !opening) Screen(it) }
             if (opening) {
-                Opening(ready = connected != null, onWritten = { covered = false }, onDone = { opening = false })
+                Opening(ready = connected != null, onDrawn = { covered = false }, onDone = { opening = false })
                 LaunchedEffect(connected) {
                     // A trip under way is never covered.
                     connected?.session?.state?.first { it.phase == Phase.Driving } ?: return@LaunchedEffect
@@ -274,10 +283,9 @@ class MainActivity : ComponentActivity() {
         val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), state.preferences.theme == ThemeChoice.Daylight)
         val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
         LaunchedEffect(dark, opening) {
-            // The icons of the system bars must stay readable over the theme the user chose,
-            // and over the opening, which is dark in both.
-            val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark || opening }
-            enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            // The opening is dark in both themes.
+            darkBars = dark || opening
+            enableEdgeToEdge(bars, bars)
         }
         DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
@@ -307,8 +315,14 @@ class MainActivity : ComponentActivity() {
         val welcome = rememberWelcome()
         // Nothing of the app is reachable before the terms are agreed to, a file handed
         // over by another app included: it waits.
-        if (welcome.step == WelcomeStep.Terms) {
-            Welcome(WelcomeStep.Terms, welcome, state.preferences.language, session::chooseLanguage)
+        welcome.step?.takeIf { it.blocksTheApp() }?.let { step ->
+            Welcome(
+                step,
+                welcome,
+                state.preferences.language,
+                session::chooseLanguage,
+                onLookups = { allowed -> session.choose { it.copy(onlineLookups = allowed) } },
+            )
             return
         }
         HandedOverFile(session, state.phase, state.route != null)

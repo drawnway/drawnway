@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_check_no_roads">Roads and one-way streets not checked</string>
+    <string name="route_check_refused_street">Runs along a street you avoid</string>
+    <string name="route_check_refused_spot">Passes a spot you avoid</string>
+    <string name="route_check_refused_area">Enters an area you avoid</string>
+</resources>

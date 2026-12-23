@@ -45,6 +45,16 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun theTurnsCountedOnTheRoadsReachTheListAndNothingElseChanges() {
+        val id = library.add("counted".toByteArray(), route("Counted"), nowMillis = 10).first().id
+        library.add("other".toByteArray(), route("Other"), nowMillis = 20)
+        val saved = library.count(id, turns = 7)
+        assertEquals(listOf("Other" to 3, "Counted" to 7), saved.map { it.name to it.turns })
+        assertEquals(saved, library.list())
+        assertEquals(saved, library.count("0".repeat(32), turns = 9))
+    }
+
+    @Test
     fun deletingRemovesTheEntryAndTheFile() {
         val id = library.add("gone".toByteArray(), route("Gone"), nowMillis = 10).first().id
         assertEquals(emptyList<SavedRoute>(), library.delete(id))

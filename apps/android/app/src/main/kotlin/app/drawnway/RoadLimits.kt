@@ -6,7 +6,9 @@ import app.drawnway.core.CoreException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,9 +33,19 @@ internal class RoadLimitsCore(
     val turns: suspend (load: ULong) -> Int? = { null },
 )
 
+/** What the core keeps of the roads under the route of a [load]: its limits, and all a check of the route needs. */
+internal class KnownRoads(
+    val load: ULong,
+    val kept: ByteArray,
+)
+
+/** What of the choices decides whether the map service is asked about the roads of a route. */
+internal fun Preferences.asksOfRoads(): List<Boolean> = listOf(onlineLookups, wantsRoadData())
+
 /**
  * The speed limits and rough surfaces along the open route. The map service is asked once for a route, and what
- * the core made of its answer is kept on the device, so the route has them with no network.
+ * the core made of its answer is kept on the device, so the route has them with no network. The same answer
+ * serves the check of the route.
  */
 internal class RoadLimitsKeeper(
     private val state: StateFlow<UiState>,
@@ -54,6 +66,11 @@ internal class RoadLimitsKeeper(
     private val files = io.limitedParallelism(1)
 
     private var loading: Job? = null
+
+    private val known = MutableStateFlow<KnownRoads?>(null)
+
+    /** The roads of the last route they became known of, for its check. */
+    val roads: StateFlow<KnownRoads?> = known.asStateFlow()
 
     /** The route whose limits the core holds. */
     private var held: LoadedRoute? = null
@@ -78,15 +95,25 @@ internal class RoadLimitsKeeper(
         if (loading?.isActive != true && held?.load != state.value.route?.load) refresh()
     }
 
-    /** The open route, if its road data is wanted. A trip straight to a place has no road to read. */
-    private fun wanted(): LoadedRoute? = state.value.route?.takeIf { it.toPlace == null && state.value.preferences.wantsRoadData() }
+    /**
+     * The open route, if its road data is wanted: for its limits, or for the check of a line that did not come
+     * from the router. Nothing without the consent. A trip straight to a place has no road to read.
+     */
+    private fun wanted(): LoadedRoute? {
+        val chosen = state.value.preferences
+        return state.value.route?.takeIf {
+            it.toPlace == null && (chosen.wantsRoadData() || (chosen.onlineLookups && it.canBeChecked()))
+        }
+    }
 
     private suspend fun fromFile(
         load: ULong,
         file: File?,
     ): Boolean {
         val kept = file?.let { withContext(files) { read(it) } }
-        return kept != null && core.restore(load, kept)
+        val whole = kept != null && core.restore(load, kept)
+        if (kept != null && whole) known.value = KnownRoads(load, kept)
+        return whole
     }
 
     private suspend fun fromService(
@@ -95,6 +122,7 @@ internal class RoadLimitsKeeper(
     ): Boolean {
         val answer = if (online()) core.request(load)?.let { ask(it) } else null
         val kept = answer?.let { core.take(load, it) }
+        if (kept != null) known.value = KnownRoads(load, kept)
         if (kept != null && file != null) withContext(files) { write(file, kept) }
         return kept != null
     }

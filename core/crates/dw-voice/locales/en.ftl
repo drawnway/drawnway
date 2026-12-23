@@ -51,6 +51,7 @@ action-arrive = you will arrive at your destination
 status-arrived = you have arrived at your destination
 status-arrived-stop = you have arrived at your stop
 status-off-route = you have left the route
+status-guiding-back = you have left the route, guiding you back
 status-back-on-route = you are back on the route
 status-wrong-way = you are driving the route in the wrong direction
 status-no-road-known = no road to this place is known. Follow the direction and the distance on the screen

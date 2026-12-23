@@ -142,7 +142,7 @@ internal fun guidanceNotice(
                 waitingNotice(state.preferences)
             }
 
-            fix.offRoute -> {
+            fix.pointsBack -> {
                 GuidanceNotice(
                     R.string.off_route,
                     R.drawable.ic_warning,

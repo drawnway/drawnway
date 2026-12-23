@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.drawnway.Hint
@@ -142,18 +143,24 @@ internal fun bannerFrame(
     return BannerFrame(place, if (width == null) 0.dp else start + width.dp + MAP_MARGIN * 2)
 }
 
-/** The padding that centres the camera in the free map, and where that puts the vehicle. */
+/** The padding that puts the camera's focus on the vehicle, and where on the map the vehicle is. */
 internal data class CameraFrame(
     val left: Int,
     val top: Int,
     val right: Int,
     /** The horizontal bias of the vehicle image, 0 at the middle of the map. */
     val vehicleBias: Float,
-)
+    /** The vertical bias of it, 1 at the bottom of the map. */
+    val vehicleDrop: Float,
+) {
+    /** The middle of the vehicle on a map of this [size], in pixels. */
+    fun vehicleAt(size: IntSize): IntOffset = IntOffset((size.width + left - right) / 2, (size.height + top) / 2)
+}
 
 /**
- * The camera of a map of this size in pixels whose vehicle stands [heightFraction] of the way
- * down, with [coveredPx] of its width taken from one side.
+ * The camera of a map of this size in pixels whose vehicle has its middle [heightFraction] of the
+ * way down, with [coveredPx] of its width taken from one side. On a low map the vehicle stands
+ * higher, to leave [belowPx] free under it, but never above the middle.
  */
 internal fun cameraFrame(
     size: IntSize,
@@ -161,17 +168,20 @@ internal fun cameraFrame(
     heightFraction: Float,
     coveredPx: Int,
     fromRight: Boolean,
+    belowPx: Int = 0,
 ): CameraFrame {
-    // Where the middle of the vehicle image lands, placed by the same rule as the image.
-    val centerY = (size.height - vehiclePx) * heightFraction + vehiclePx / 2f
+    val lowest = size.height - vehiclePx / 2f - belowPx
+    val centerY = (size.height * heightFraction).coerceAtMost(lowest)
     // Padding at the top moves the camera's focus down to that point.
     val top = (2 * centerY - size.height).toInt().coerceAtLeast(0)
+    val fall = size.height - vehiclePx
+    val drop = if (fall <= 0) 0f else (top.toFloat() / fall).coerceAtMost(1f)
     val room = (size.width - vehiclePx).coerceAtLeast(0)
     val covered = coveredPx.coerceIn(0, room)
     val left = if (fromRight) 0 else covered
     val right = if (fromRight) covered else 0
     val bias = if (room == 0) 0f else (left - right).toFloat() / room
-    return CameraFrame(left, top, right, bias)
+    return CameraFrame(left, top, right, bias, drop)
 }
 
 /** Tells what is drawn inside which way the map and the panel are arranged. */

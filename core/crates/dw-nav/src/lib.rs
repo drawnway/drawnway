@@ -24,4 +24,4 @@ pub use junction::{
     JunctionBranch, JunctionView, classify_junction, junction_show_from, junction_view,
 };
 pub use trip::{Confidence, Cursor, Deviation, Estimate, Trip};
-pub use way_back::{WayBackAsk, rejoin_along};
+pub use way_back::{WayBackAsk, WayBackNext, rejoin_along};

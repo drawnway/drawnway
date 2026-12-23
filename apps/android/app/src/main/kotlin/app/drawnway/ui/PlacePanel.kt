@@ -47,6 +47,7 @@ import app.drawnway.PlacePin
 import app.drawnway.PlaceSearch
 import app.drawnway.R
 import app.drawnway.RoadActions
+import app.drawnway.askingLocationFirst
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
@@ -138,7 +139,8 @@ private fun PlaceCard(
         modifier = Modifier.semantics { heading() },
     )
     SelectionContainer { Text(placeText(place.point), style = MaterialTheme.typography.bodyLarge) }
-    Button(onClick = { actions.routeTo(place) }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+    val routeTo = askingLocationFirst { actions.routeTo(place) }
+    Button(onClick = routeTo, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(stringResource(R.string.place_route), fontSize = 20.sp)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,10 +1,11 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -12,8 +13,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -22,13 +26,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-
-/** The share of the width it takes, which leaves the vehicle in the middle of the map in sight. */
-private const val WIDTH_SHARE = 0.56f
-private val MAX_WIDTH = 260.dp
-private const val SHAPE = 1.12f
 
 /** The meters the height of the picture covers, and where on it the junction is. */
 private const val SHOWN_M = 130f
@@ -45,10 +47,20 @@ private const val HEAD_HALF_WIDTH_M = 13f
 /** How much is left of the color of a road that only passes by. */
 private const val PASSING_BY = 0.28f
 
-/** The junction to draw, if any. Written by [JunctionQuery] beside the map, read by [JunctionInset]. */
+/** The same of a road that meets the route. In its full color it would be as light as the route. */
+private const val MEETING = 0.5f
+
+/** The junction to draw, if any, and where. Written beside the map, read by [JunctionInset]. */
 @Stable
 internal class JunctionState {
+    /** Written by [JunctionQuery]. */
     var view by mutableStateOf<JunctionPicture?>(null)
+
+    /** Written by [JunctionPlace]. Null while the picture would cover the route ahead. */
+    var place by mutableStateOf<PicturePlace?>(null)
+
+    /** The top edge on the screen the picture hangs from, as wide as it may use. Written by [JunctionInset]. */
+    var slot by mutableStateOf(Rect.Zero)
 }
 
 /**
@@ -66,20 +78,30 @@ internal fun JunctionInset(
     val hud = LocalHudColors.current
     // It lies on navy in the day too, unlike the route on the map.
     val route = routeColorOnNavy(clearColors)
-    Surface(
-        color = hud.surface,
-        contentColor = hud.onSurface,
-        shape = RoundedCornerShape(20.dp),
-        shadowElevation = 6.dp,
+    val meeting = lerp(hud.surface, hud.secondary, MEETING)
+    val passing = lerp(hud.surface, hud.secondary, PASSING_BY)
+    val place = junction.place
+    Box(
+        // The sides are those of the map, which is not mirrored for a language read from the right.
+        contentAlignment = if (place?.side == PictureSide.Left) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight,
         modifier =
             modifier
-                .widthIn(max = MAX_WIDTH / WIDTH_SHARE)
-                .fillMaxWidth(WIDTH_SHARE)
-                .aspectRatio(SHAPE)
+                .fillMaxWidth()
+                .onGloballyPositioned { junction.slot = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), 0f)) }
                 .clearAndSetSemantics { },
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            clipRect { drawJunction(view, JunctionColors(route, hud.secondary, lerp(hud.surface, hud.secondary, PASSING_BY), hud.surface)) }
+        if (place != null) {
+            Surface(
+                color = hud.surface,
+                contentColor = hud.onSurface,
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier.width(with(LocalDensity.current) { place.widthPx.toDp() }).aspectRatio(PICTURE_SHAPE),
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    clipRect { drawJunction(view, JunctionColors(route, meeting, passing, hud.surface)) }
+                }
+            }
         }
     }
 }

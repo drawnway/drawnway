@@ -73,6 +73,9 @@ internal class RoadTrips(
     private val asker = RoadAsk(state, service, streets, here, compute)
     private var asking: Job? = null
 
+    /** The route the last [reroute] put in the library. */
+    private var rerouted: String? = null
+
     val actions =
         RoadActions(
             select = { index -> state.update { it.copy(plan = it.plan.selecting(index)) } },
@@ -136,6 +139,42 @@ internal class RoadTrips(
             // plan's from here on, so a later change of the stops replaces that one and no other.
             if (gpx != null && replace(gpx)) state.update { it.copy(plan = found.copy(draft = it.route?.id?.takeUnless(known::contains))) }
         }
+    }
+
+    /**
+     * Calculates the route under way again from where the driver is, through the [left] stops still
+     * ahead. Only for a calculated route: a line that was drawn or brought in is never replaced.
+     * It is asked for by itself, so a failure is given back and not shown. Null when it is done.
+     */
+    suspend fun reroute(left: Int): WayBackProblem? {
+        val before = state.value
+        val route = before.route?.takeIf { it.calculated }
+        val plan = route?.let { planUnderWay(before.plan, it) }
+        if (plan == null || before.findingRoad || !before.canSkipStop()) return WayBackProblem.NoWay
+        val wanted = plan.copy(stops = plan.stops.takeLast(left.coerceAtLeast(0)), choosing = false, adding = false)
+        return when (val answer = asker.routes(wanted, best = false, street = null)) {
+            is PlanAnswer.Failed -> if (answer.problem == Problem.RoadService) WayBackProblem.NoConnection else WayBackProblem.NoWay
+            is PlanAnswer.Routes -> WayBackProblem.NoWay.takeUnless { takeRerouted(wanted, answer, before) }
+        }
+    }
+
+    private suspend fun takeRerouted(
+        wanted: RoadPlan,
+        answer: PlanAnswer.Routes,
+        before: UiState,
+    ): Boolean {
+        val gpx = answer.choices.firstOrNull()?.gpx
+        val known = savedIds()
+        // The driver may be asking for something else by now, which goes first.
+        val asksElse = state.value.findingRoad || !state.value.stillAsking(before)
+        if (gpx == null || asksElse || !replace(gpx)) return false
+        val opened = state.value.route?.id
+        val plan = wanted.copy(stops = answer.stops, streets = answer.streets, choices = answer.choices, selected = 0, unlit = emptyList())
+        state.update { it.copy(plan = plan.copy(draft = opened?.takeUnless(known::contains))) }
+        // The route the trip began on stays in the library. One that only took its place goes.
+        rerouted?.takeIf { it != opened && it == before.plan.draft }?.let(drop)
+        rerouted = opened?.takeUnless(known::contains)
+        return true
     }
 
     /** Where a street is looked for: along the route shown, not where the driver is. */

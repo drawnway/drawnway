@@ -1,12 +1,14 @@
 //! A way back to the line, for a driver who left it.
 //!
-//! The route is never replaced. A path from the road service is only held beside it, to be
-//! drawn, and it is let go once the driver is back on the line or goes another way.
+//! The route is never replaced. A path from the road service is held beside it as a leg of its
+//! own, with its own turns, and it is let go once the driver is back on the line or goes
+//! another way. The line, its turns and the progress along it stay as they were.
 
 use dw_geo::{Bearing, LatLng, Meters, Polyline};
+use dw_route::{Maneuver, ManeuverKind, infer_maneuvers};
 
 use crate::trip::Beginning;
-use crate::{Deviation, Fix, RouteKind, Trip};
+use crate::{Deviation, Fix, NavEngine, NavEvent, RouteKind, Stage, Trip};
 
 /// The point to rejoin at is at least this far past where the line was left, so that the way
 /// there does not end in a turn back.
@@ -28,12 +30,86 @@ const START_ALONG_M: f64 = 500.0;
 /// This far from the path, more than the accuracy of the position, is going another way.
 const AWAY_M: f64 = 60.0;
 const AWAY_FIXES: u32 = 3;
+/// This much of the line after the path is looked at with it, so that the turn from the path
+/// onto the line is found too.
+const TAIL_M: f64 = 60.0;
+/// A turn found this far past the end of the path is still the one onto the line.
+const JOIN_SLACK_M: f64 = 15.0;
+/// A path that ends further from the line than this joins it by a road that is not known.
+const JOIN_WITHIN_M: f64 = 60.0;
+/// Progress along the path is looked for this far behind and ahead of the last place, so that
+/// a path that turns around on one street is not taken for its way back too early.
+const PROGRESS_BEHIND_M: f64 = 20.0;
+const PROGRESS_AHEAD_M: f64 = 100.0;
 
 /// The path held for the driver.
 #[derive(Debug, Clone)]
 pub(crate) struct WayBack {
     path: Polyline,
+    /// The turns along the path, the one onto the line included, in order.
+    turns: Vec<Maneuver>,
+    /// The position in `turns` of the next one.
+    next: usize,
+    /// How far along the path the driver is.
+    along: f64,
+    announced: Option<(usize, Stage)>,
     away_fixes: u32,
+}
+
+impl WayBack {
+    pub(crate) fn announce_again(&mut self) {
+        self.announced = None;
+    }
+
+    /// How far along the path `position` is, near the last place unless it is not there.
+    fn progress(&self, position: LatLng) -> f64 {
+        let from = (self.along - PROGRESS_BEHIND_M).max(0.0);
+        self.path
+            .slice(
+                Meters::new(from),
+                Meters::new(self.along + PROGRESS_AHEAD_M),
+            )
+            .ok()
+            .map(|near| near.project(position))
+            .filter(|near| near.lateral.get() <= AWAY_M)
+            .map_or_else(
+                || self.path.project(position).along.get(),
+                |near| from + near.along.get(),
+            )
+    }
+}
+
+/// What comes next on the way back.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WayBackNext<'a> {
+    Turn {
+        /// Its position in [`Trip::way_back_turns`].
+        index: usize,
+        maneuver: &'a Maneuver,
+        distance: Meters,
+    },
+    /// No turn is left: the line is this far ahead.
+    Join { distance: Meters },
+}
+
+/// The turns of `path`, with the one onto `line`, which it joins at `join`.
+fn turns_of(path: &Polyline, line: &Polyline, join: Option<f64>) -> Vec<Maneuver> {
+    let length = path.length().get();
+    let tail = join.and_then(|join| {
+        line.slice(Meters::new(join), Meters::new(join + TAIL_M))
+            .ok()
+    });
+    let joined = tail.and_then(|tail| {
+        let points = path.points().iter().chain(tail.points()).copied().collect();
+        Polyline::new(points).ok()
+    });
+    infer_maneuvers(joined.as_ref().unwrap_or(path))
+        .into_iter()
+        .filter(|turn| {
+            !matches!(turn.kind, ManeuverKind::Depart | ManeuverKind::Arrive)
+                && turn.at.get() <= length + JOIN_SLACK_M
+        })
+        .collect()
 }
 
 /// What to ask the road service for: a path from where the driver is to a point of the line.
@@ -93,6 +169,18 @@ impl Trip {
             return None;
         }
         let (from, heading) = self.away_at()?;
+        let line = self.route.line();
+        let along = self.rejoin_from(from);
+        Some(WayBackAsk {
+            from,
+            heading,
+            to: line.point_at(along),
+            to_heading: line.bearing_around(along, Meters::new(HEADING_HALF_M)),
+        })
+    }
+
+    /// Where a driver at `from` should join the line.
+    fn rejoin_from(&self, from: LatLng) -> Meters {
         let left_at = self
             .left_at
             .or_else(|| {
@@ -103,15 +191,20 @@ impl Trip {
                     .map(|cursor| cursor.along.get())
             })
             .map(Meters::new);
-        let line = self.route.line();
         let next_stop = self.stops.get(self.next_stop).copied().map(Meters::new);
-        let along = rejoin_along(line, from, left_at, next_stop);
-        Some(WayBackAsk {
-            from,
-            heading,
-            to: line.point_at(along),
-            to_heading: line.bearing_around(along, Meters::new(HEADING_HALF_M)),
-        })
+        rejoin_along(self.route.line(), from, left_at, next_stop)
+    }
+
+    /// Where along the line a path that ends at `end` joins it.
+    fn joins_at(&self, end: LatLng) -> Option<f64> {
+        let line = self.route.line();
+        let about = self.rejoin_from(end).get();
+        let from = (about - STEP_M).max(0.0);
+        let near = line
+            .slice(Meters::new(from), Meters::new(about + STEP_M))
+            .ok()?
+            .project(end);
+        (near.lateral.get() <= JOIN_WITHIN_M).then(|| from + near.along.get())
     }
 
     /// Holds the path the road service gave. Refused when the driver is no longer off the
@@ -127,8 +220,15 @@ impl Trip {
         if nearest.lateral.get() > START_WITHIN_M || nearest.along.get() > START_ALONG_M {
             return false;
         }
+        let along = nearest.along.get();
+        let join = path.points().last().and_then(|&end| self.joins_at(end));
+        let turns = turns_of(&path, self.route.line(), join);
         self.way_back = Some(WayBack {
+            next: turns.partition_point(|turn| turn.at.get() <= along),
             path,
+            turns,
+            along,
+            announced: None,
             away_fixes: 0,
         });
         true
@@ -145,19 +245,86 @@ impl Trip {
         self.way_back.is_some()
     }
 
-    /// Lets the path go once it has served, or the driver goes another way.
-    pub(crate) fn follow_way_back(&mut self, fix: &Fix) {
-        if self.deviation != Deviation::OffRoute {
-            self.way_back = None;
+    /// The turns of the way back held, in order. Empty with none held.
+    #[must_use]
+    pub fn way_back_turns(&self) -> &[Maneuver] {
+        self.way_back
+            .as_ref()
+            .map_or(&[], |way| way.turns.as_slice())
+    }
+
+    /// What comes next on the way back held.
+    #[must_use]
+    pub fn way_back_next(&self) -> Option<WayBackNext<'_>> {
+        let way = self.way_back.as_ref()?;
+        let left = |at: f64| Meters::new((at - way.along).max(0.0));
+        Some(match way.turns.get(way.next) {
+            Some(maneuver) => WayBackNext::Turn {
+                index: way.next,
+                maneuver,
+                distance: left(maneuver.at.get()),
+            },
+            None => WayBackNext::Join {
+                distance: left(way.path.length().get()),
+            },
+        })
+    }
+}
+
+impl NavEngine {
+    /// Follows the way back held: reports its turns, and lets it go once it has served or the
+    /// driver goes another way.
+    pub(crate) fn follow_way_back(
+        &self,
+        trip: &mut Trip,
+        fix: &Fix,
+        speed_mps: f64,
+        events: &mut Vec<NavEvent>,
+    ) {
+        if trip.deviation != Deviation::OffRoute {
+            trip.way_back = None;
             return;
         }
-        let Some(way) = self.way_back.as_mut() else {
+        let Some(way) = trip.way_back.as_mut() else {
             return;
         };
         let away = way.path.project(fix.position).lateral.get() > AWAY_M + fix.accuracy.get();
-        way.away_fixes = if away { way.away_fixes + 1 } else { 0 };
-        if way.away_fixes >= AWAY_FIXES {
-            self.way_back = None;
+        if away {
+            way.away_fixes += 1;
+            if way.away_fixes >= AWAY_FIXES {
+                trip.way_back = None;
+                events.push(NavEvent::WayBackIgnored);
+            }
+            // Nothing is said of a path the driver may be leaving.
+            return;
+        }
+        way.away_fixes = 0;
+        way.along = way.progress(fix.position);
+        while way
+            .turns
+            .get(way.next)
+            .is_some_and(|turn| turn.at.get() <= way.along)
+        {
+            events.push(NavEvent::WayBackTurnPassed { index: way.next });
+            way.next += 1;
+        }
+        let Some(turn) = way.turns.get(way.next) else {
+            return;
+        };
+        let distance = turn.at.get() - way.along;
+        let Some(stage) = self.stage_at(distance, speed_mps) else {
+            return;
+        };
+        let said = way
+            .announced
+            .is_some_and(|(index, last)| index == way.next && last >= stage);
+        if !said {
+            way.announced = Some((way.next, stage));
+            events.push(NavEvent::AnnounceWayBack {
+                maneuver: way.next,
+                stage,
+                distance: Meters::new(distance),
+            });
         }
     }
 }
@@ -167,10 +334,10 @@ mod tests {
     use std::sync::Arc;
 
     use dw_geo::Kph;
-    use dw_route::{Route, SegmentTable};
+    use dw_route::{Modifier, Route, SegmentTable};
 
     use super::*;
-    use crate::{NavConfig, NavEngine, NavEvent};
+    use crate::NavConfig;
 
     const DEGREE_M: f64 = 111_195.0;
 
@@ -296,8 +463,19 @@ mod tests {
             (560.0, 0.0),
             (580.0, 0.0),
         ];
+        assert_eq!(
+            trip.way_back_turns().len(),
+            2,
+            "right, then left onto the line"
+        );
         let events = drive(&mut trip, &back, &mut clock_s);
-        assert!(events.contains(&NavEvent::BackOnRoute));
+        let joined = events
+            .iter()
+            .position(|event| *event == NavEvent::BackOnRoute)
+            .unwrap();
+        let told = |event: &NavEvent| matches!(event, NavEvent::AnnounceWayBack { .. });
+        assert!(events[..joined].iter().any(told), "{events:?}");
+        assert!(!events[joined..].iter().any(told), "{events:?}");
         assert!(!trip.has_way_back());
         assert!(Arc::ptr_eq(trip.route(), &route));
         assert_eq!(trip.route().line().points(), line_before);
@@ -362,9 +540,60 @@ mod tests {
             (380.0, 190.0),
             (380.0, 220.0),
         ];
-        drive(&mut trip, &elsewhere, &mut clock_s);
+        let events = drive(&mut trip, &elsewhere, &mut clock_s);
         assert!(!trip.has_way_back());
         assert!(Arc::ptr_eq(trip.route(), &route));
+        assert!(events.contains(&NavEvent::WayBackIgnored));
+        assert!(trip.way_back_next().is_none());
+    }
+
+    #[test]
+    fn what_comes_next_is_each_turn_and_then_the_line() {
+        let (_, mut trip, mut clock_s) = off_the_line();
+        assert!(trip.take_way_back(path()));
+        let Some(WayBackNext::Turn {
+            index: 0,
+            maneuver,
+            distance,
+        }) = trip.way_back_next()
+        else {
+            panic!("a turn comes first");
+        };
+        assert_eq!(maneuver.modifier, Some(Modifier::Right));
+        assert!((80.0..120.0).contains(&distance.get()), "{distance:?}");
+
+        drive(
+            &mut trip,
+            &[(410.0, 80.0), (440.0, 80.0), (470.0, 80.0), (480.0, 65.0)],
+            &mut clock_s,
+        );
+        assert!(matches!(
+            trip.way_back_next(),
+            Some(WayBackNext::Turn { index: 1, .. })
+        ));
+    }
+
+    #[test]
+    fn a_path_that_turns_around_on_its_street_is_followed_out_first() {
+        let (_, mut trip, mut clock_s) = off_the_line();
+        // On to the east, around, and back west along the other side.
+        let around = vec![
+            at(380.0, 80.0),
+            at(700.0, 80.0),
+            at(700.0, 88.0),
+            at(300.0, 88.0),
+            at(300.0, 0.0),
+        ];
+        assert!(trip.take_way_back(around));
+        drive(
+            &mut trip,
+            &[(400.0, 85.0), (420.0, 85.0), (440.0, 85.0)],
+            &mut clock_s,
+        );
+        let Some(WayBackNext::Turn { distance, .. }) = trip.way_back_next() else {
+            panic!("the turn around is ahead");
+        };
+        assert!(distance.get() > 200.0, "{distance:?}");
     }
 
     #[test]

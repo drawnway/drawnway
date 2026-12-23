@@ -11,7 +11,7 @@ use dw_app::HazardKind as AppHazardKind;
 use dw_app::Sign as CoreSign;
 use dw_app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
-    Input, Model, RoadLimitShown, Settings, step,
+    Input, Model, RoadLimitShown, Settings, WayBackMode, step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
@@ -20,8 +20,9 @@ use dw_geo::{
 use dw_nav::{RouteKind, Trip};
 use dw_route::{
     DrawnFile, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable, file_extension,
-    found_places as read_found_places, infer_maneuvers, road_points, road_points_in_tiles,
-    road_points_query, road_tiles, route_stops, waypoint_stops, with_stops, with_stops_at,
+    found_places as read_found_places, infer_maneuvers, is_road_route, road_points,
+    road_points_in_tiles, road_points_query, road_tiles, route_stops, waypoint_stops, with_stops,
+    with_stops_at,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -38,6 +39,7 @@ mod limits;
 mod link;
 mod nearby;
 mod note;
+mod refused;
 mod restrictions;
 mod road;
 mod tracker;
@@ -528,6 +530,15 @@ pub struct DriveState {
     /// A path back to the route is held, to be drawn.
     #[uniffi(default = false)]
     pub way_back: bool,
+    /// The route service is to be asked now, by itself, for a way back.
+    #[uniffi(default = false)]
+    pub way_back_due: bool,
+    /// The driver is offered to ask for a way back.
+    #[uniffi(default = false)]
+    pub way_back_offered: bool,
+    /// The way back is a new route through the stops left, not a path to the line.
+    #[uniffi(default = false)]
+    pub reroutes: bool,
 }
 
 /// The speed limit of the road the vehicle is on.
@@ -701,6 +712,8 @@ const DRAWN_TOLERANCE_M: f64 = 1.0;
 struct State {
     model: Model,
     route: Option<Arc<Route>>,
+    /// Whether the loaded route was calculated or is a line of the driver's.
+    kind: RouteKind,
     /// Counts the routes loaded. A route that gained its junctions is still the same loading.
     load: u64,
     /// What the map knows beside the loaded route. It goes with the route.
@@ -948,6 +961,7 @@ impl Core {
             crossing_alerts: true,
             rough_alerts: true,
             road_limit: RoadLimitShown::default(),
+            way_back: WayBackMode::default(),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -956,6 +970,7 @@ impl Core {
             state: Mutex::new(State {
                 model,
                 route: None,
+                kind: RouteKind::Drawn,
                 load: 0,
                 beside: None,
                 limits: None,
@@ -974,6 +989,12 @@ impl Core {
     /// [`CoreError::BadRouteFile`] when the file cannot be read or holds no line to follow.
     pub fn load_route(&self, bytes: &[u8], reversed: bool) -> Result<RouteInfo, CoreError> {
         let (route, mut info) = read_route(bytes, reversed)?;
+        // Turned around it is a line like any other: no service would answer with it.
+        let kind = if !reversed && is_road_route(bytes) {
+            RouteKind::Calculated
+        } else {
+            RouteKind::Drawn
+        };
         // The previous route can be large: it is freed after the lock is released.
         let previous = {
             let mut state = self.lock();
@@ -981,6 +1002,7 @@ impl Core {
             state.beside = None;
             state.limits = None;
             state.load += 1;
+            state.kind = kind;
             info.load = state.load;
             state.route.replace(Arc::new(route))
         };
@@ -993,10 +1015,7 @@ impl Core {
     /// # Errors
     /// [`CoreError::NoRoute`] when no route was loaded.
     pub fn start_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
-        self.begin_route(now_ms, |route| Input::StartTrip {
-            route,
-            kind: RouteKind::Drawn,
-        })
+        self.begin_route(now_ms, |route, kind| Input::StartTrip { route, kind })
     }
 
     /// Goes on along the loaded route with a trip the app was closed on.
@@ -1004,10 +1023,7 @@ impl Core {
     /// # Errors
     /// [`CoreError::NoRoute`] when no route was loaded.
     pub fn take_up_trip(&self, now_ms: u64) -> Result<Update, CoreError> {
-        self.begin_route(now_ms, |route| Input::TakeUpTrip {
-            route,
-            kind: RouteKind::Drawn,
-        })
+        self.begin_route(now_ms, |route, kind| Input::TakeUpTrip { route, kind })
     }
 
     /// What to ask the map service for the speed cameras and traffic lights beside the route
@@ -1321,6 +1337,9 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: hazard.distance.get(),
         }),
         way_back: model.trip().is_some_and(Trip::has_way_back),
+        way_back_due: model.way_back_due(),
+        way_back_offered: model.way_back_offered(),
+        reroutes: model.reroutes(),
         ahead: view.ahead.map(|ahead| AheadPoint {
             position: ahead.position.into(),
             bearing_deg: ahead.bearing.degrees(),
@@ -1447,11 +1466,12 @@ impl Core {
     fn begin_route(
         &self,
         now_ms: u64,
-        input: impl FnOnce(Arc<Route>) -> Input,
+        input: impl FnOnce(Arc<Route>, RouteKind) -> Input,
     ) -> Result<Update, CoreError> {
         let mut state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
-        let started = advance(&mut state, input(route), now_ms);
+        let kind = state.kind;
+        let started = advance(&mut state, input(route, kind), now_ms);
         if let Some(beside) = state.beside.clone() {
             // Nothing is said or shown from this alone: the answer of the start stands.
             step(

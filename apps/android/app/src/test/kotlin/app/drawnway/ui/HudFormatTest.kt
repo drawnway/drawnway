@@ -76,6 +76,7 @@ class HudFormatTest {
         assertEquals(300, glideMillis(40))
         assertEquals(2_000, glideMillis(90_000))
         assertEquals(20, frameCap(saving = true))
+        assertEquals(20, frameCap(saving = true, following = true))
         assertEquals(60, frameCap(saving = false))
     }
 

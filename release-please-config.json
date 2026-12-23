@@ -9,6 +9,7 @@
   "packages": {
     ".": {
       "package-name": "drawnway",
+      "extra-files": ["apps/android/app/build.gradle.kts"],
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [
         {

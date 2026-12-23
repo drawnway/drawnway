@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, Meters, Projection};
-use dw_route::{ManeuverKind, Modifier, Route};
+use dw_route::{Maneuver, ManeuverKind, Modifier, Route};
 
 use crate::matcher::{Expected, Match, match_fix};
 use crate::trip::{CoastFrom, Estimate, PendingJump, TimeLeft, millis_as_seconds};
@@ -148,7 +148,7 @@ impl NavEngine {
         trip.back_toward = Some(fix.position.bearing_to(seen.point));
         let facing = Self::facing(trip, fix, heading, moving);
         self.judge_deviation(trip, fix, seen, facing, events);
-        trip.follow_way_back(fix);
+        self.follow_way_back(trip, fix, speed_mps, events);
 
         let Some((projection, jumped)) = projection else {
             // A good fix in a place not believed yet: the receiver works, the place waits.
@@ -330,7 +330,17 @@ impl NavEngine {
     /// no time to hear the second once the first is made.
     #[must_use]
     pub fn follows(&self, trip: &Trip, index: usize, speed_mps: f64) -> Option<usize> {
-        let maneuvers = trip.route.maneuvers();
+        self.follows_in(trip.route.maneuvers(), index, speed_mps)
+    }
+
+    /// The same as [`Self::follows`], among the turns of any way.
+    #[must_use]
+    pub fn follows_in(
+        &self,
+        maneuvers: &[Maneuver],
+        index: usize,
+        speed_mps: f64,
+    ) -> Option<usize> {
         let first = maneuvers.get(index)?;
         let next = index.checked_add(1)?;
         let second = maneuvers.get(next)?;
@@ -759,20 +769,7 @@ impl NavEngine {
             return;
         }
         let distance = (maneuver.at.get() - along).max(0.0);
-        let now_at = self.config.now_m.max(self.config.now_seconds * speed_mps);
-        let prepare_at = self
-            .config
-            .prepare_m
-            .max(self.config.prepare_seconds * speed_mps);
-        let stage = if distance <= now_at {
-            Stage::Now
-        } else if distance <= prepare_at {
-            Stage::Prepare
-        } else if distance <= self.config.far_m.max(FAR_REACH * prepare_at)
-            && distance >= FAR_GAP * prepare_at
-        {
-            Stage::Far
-        } else {
+        let Some(stage) = self.stage_at(distance, speed_mps) else {
             return;
         };
         let already = trip
@@ -785,6 +782,26 @@ impl NavEngine {
                 stage,
                 distance: Meters::new(distance),
             });
+        }
+    }
+
+    /// The announcement due this far ahead of a maneuver, if any.
+    pub(crate) fn stage_at(&self, distance: f64, speed_mps: f64) -> Option<Stage> {
+        let now_at = self.config.now_m.max(self.config.now_seconds * speed_mps);
+        let prepare_at = self
+            .config
+            .prepare_m
+            .max(self.config.prepare_seconds * speed_mps);
+        if distance <= now_at {
+            Some(Stage::Now)
+        } else if distance <= prepare_at {
+            Some(Stage::Prepare)
+        } else if distance <= self.config.far_m.max(FAR_REACH * prepare_at)
+            && distance >= FAR_GAP * prepare_at
+        {
+            Some(Stage::Far)
+        } else {
+            None
         }
     }
 

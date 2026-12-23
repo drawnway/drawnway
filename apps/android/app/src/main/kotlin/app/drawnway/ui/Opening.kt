@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.graphics.drawscope.Stroke as Pen
 
@@ -50,6 +51,9 @@ private const val WAIT_AT_MOST_MS = 1_500L
 private const val STILL_MS = 700L
 
 private const val FRAMES_BEHIND = 3
+
+/** The scene is on screen after these frames, and the app starts to be put together under it. */
+private const val FRAMES_FIRST = 2
 
 private const val LEAVE_SCALE = 0.35f
 
@@ -73,25 +77,28 @@ private val Teal = Color(0xFF5EEAD4)
  * the mark in the same spot, lights the streets around it, writes the name with the pen of the
  * route, and dives into the map. A tap skips it.
  *
- * The app is put together under it at [onWritten], once the name stands still: doing it while the
- * pen moves would make the writing stutter. [ready] says that the app is there to be shown.
+ * The app is put together under it from [onDrawn] on, as soon as the scene shows, so that the map
+ * loads while the name is written and not after it. [ready] says that the app is there to be shown.
  */
 @Composable
 internal fun Opening(
     ready: Boolean,
-    onWritten: () -> Unit,
+    onDrawn: () -> Unit,
     onDone: () -> Unit,
 ) {
     val art = remember { OpeningArt() }
     val scene = remember { Animatable(0f) }
     val leaving = remember { Animatable(0f) }
     val isReady by rememberUpdatedState(ready)
-    val written by rememberUpdatedState(onWritten)
+    val drawn by rememberUpdatedState(onDrawn)
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(Unit) {
+        launch {
+            repeat(FRAMES_FIRST) { withFrameNanos { } }
+            drawn()
+        }
         scene.animateTo(1f, tween(SCENE_MS, easing = LinearEasing))
         if (currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f) delay(STILL_MS)
-        written()
         withTimeoutOrNull(WAIT_AT_MOST_MS) { snapshotFlow { isReady }.first { it } }
         // The first frames of the app are the slow ones. They pass behind the finished picture.
         repeat(FRAMES_BEHIND) { withFrameNanos { } }
@@ -187,10 +194,10 @@ private fun DrawScope.drawMark(
         // The streets pass behind the mark, not through it.
         drawPath(art.route.path, Navy, style = Pen(ROUTE_BED, cap = StrokeCap.Round, join = StrokeJoin.Round))
         art.route.upTo(drawn, scratch)
-        val green = Brush.linearGradient(listOf(RouteGreen, Teal), RING, GREEN_TO)
+        val green = Brush.linearGradient(listOf(BrandGreen, Teal), RING, GREEN_TO)
         drawPath(scratch, green, style = Pen(ROUTE_PEN, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawCircle(Navy, RING_RADIUS, RING)
-        drawCircle(RouteGreen, RING_RADIUS, RING, style = Pen(RING_PEN))
+        drawCircle(BrandGreen, RING_RADIUS, RING, style = Pen(RING_PEN))
         withTransform({
             translate(ARROW_AT.x, ARROW_AT.y)
             rotate(ARROW_TURN, Offset.Zero)

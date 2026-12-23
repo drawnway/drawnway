@@ -5,10 +5,10 @@ import org.junit.Test
 
 class WayBackTest {
     @Test
-    fun `the button is offered only off the route with no path drawn`() {
-        assertEquals(WayBackStage.Hidden, wayBackStage(offRoute = false, held = false, asking = false))
-        assertEquals(WayBackStage.Hidden, wayBackStage(offRoute = true, held = true, asking = false))
-        assertEquals(WayBackStage.Offered, wayBackStage(offRoute = true, held = false, asking = false))
-        assertEquals(WayBackStage.Asking, wayBackStage(offRoute = true, held = false, asking = true))
+    fun `the button is there when the core offers it and waits while asking`() {
+        assertEquals(WayBackStage.Hidden, wayBackStage(offered = false, asking = false))
+        assertEquals(WayBackStage.Hidden, wayBackStage(offered = false, asking = true))
+        assertEquals(WayBackStage.Offered, wayBackStage(offered = true, asking = false))
+        assertEquals(WayBackStage.Asking, wayBackStage(offered = true, asking = true))
     }
 }

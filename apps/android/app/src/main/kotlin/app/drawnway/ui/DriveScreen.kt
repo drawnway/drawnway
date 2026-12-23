@@ -62,6 +62,7 @@ import app.drawnway.deviceCountry
 import app.drawnway.hint
 import app.drawnway.markedPlaces
 import app.drawnway.placeText
+import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
 import app.drawnway.recentToOffer
 import app.drawnway.resumableRoute
@@ -170,6 +171,7 @@ private fun Content(
                     saving = saving,
                     follow = with(state.preferences) { FollowChoice(northUp, zoom.levels, buildings, flatMap) },
                     coveredStart = banner.covered,
+                    roadName = state.preferences.roadName,
                 )
                 val driving = state.phase == Phase.Driving
                 Column(
@@ -232,7 +234,7 @@ internal fun DriveBanner(
         sign = next.sign,
         distanceText = distanceText,
         street = next.street,
-        offRoute = current.offRoute,
+        offRoute = current.pointsBack,
         onSay = onSay,
         modifier = modifier,
         offRouteBy = away,

@@ -10,6 +10,24 @@ plugins {
 
 val appMinSdk = 26
 
+// Raised by release-please with each release, by way of the comment beside it.
+val appVersionName = "0.1.0" // x-release-please-version
+
+/** Grows with every release: 1.2.3 is 10203. Minor and patch stay under 100. */
+val appVersionCode = appVersionName.substringBefore('-').split('.').fold(0) { code, part -> code * 100 + part.toInt() }
+
+// The commit built, for bug reports. A source archive, or a machine without git, has none.
+val gitCommit: String =
+    runCatching {
+        providers
+            .exec {
+                commandLine("git", "rev-parse", "--short", "HEAD")
+                isIgnoreExitValue = true
+            }.standardOutput.asText
+            .get()
+            .trim()
+    }.getOrDefault("").ifEmpty { "unknown" }
+
 android {
     namespace = "app.drawnway"
     // The Compose libraries in use need the 37.2 platform to compile.
@@ -21,8 +39,9 @@ android {
         applicationId = "app.drawnway"
         minSdk = appMinSdk
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
 
         // Phones are arm64. x86_64 is for emulators on Intel machines. Nothing else is built.
         ndk {
@@ -58,6 +77,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // The released code, installable beside the app and open to the profilers: performance is measured on it.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".benchmark"
         }
     }
 

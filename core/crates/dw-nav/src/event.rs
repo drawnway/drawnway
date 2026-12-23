@@ -32,6 +32,19 @@ pub enum NavEvent {
         rejoin_at: Meters,
     },
     BackOnRoute,
+    /// The turn at this position in the turns of the way back should be announced now. The
+    /// stages are those of [`Self::Announce`], and it is only reported off the route.
+    AnnounceWayBack {
+        maneuver: usize,
+        stage: Stage,
+        distance: Meters,
+    },
+    /// The turn at this position in the turns of the way back is now behind the driver.
+    WayBackTurnPassed {
+        index: usize,
+    },
+    /// The driver went another way than the way back, which was let go.
+    WayBackIgnored,
     /// The driver is following the route backwards.
     WrongWay,
     Arrived,

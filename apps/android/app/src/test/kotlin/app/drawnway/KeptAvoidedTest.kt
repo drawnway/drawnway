@@ -2,8 +2,13 @@ package app.drawnway
 
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Point
+import app.drawnway.core.RefusedEntry
+import app.drawnway.core.RefusedException
+import app.drawnway.core.RefusedPlace
 import app.drawnway.core.StreetStretch
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -37,38 +42,6 @@ class KeptAvoidedTest {
     }
 
     @Test
-    fun whatIsStoredReadsBack() {
-        val spots = listOf(KeptSpot(CONCORDE, "Place de la\tConcorde"), KeptSpot(ARC))
-
-        assertEquals(listOf(KeptSpot(CONCORDE, "Place de la Concorde"), KeptSpot(ARC)), decodeAvoided(encodeAvoided(spots)))
-    }
-
-    @Test
-    fun badAndRepeatedLinesAreLeftOutAndTheRestIsBounded() {
-        val bad =
-            listOf(
-                listOf("x", "2", "name"),
-                listOf("91.0", "2.0", ""),
-                listOf("NaN", "2.0", ""),
-                listOf("48.0"),
-                listOf("48.8656", "2.3212", ""),
-                listOf("48.8656", "2.3212", "again"),
-            ).joinToString("\n") { it.joinToString("\t") }
-        val many = List(MAX_KEPT_AVOIDED + 5) { KeptSpot(Point(1.0, it * 0.001)) }
-
-        assertEquals(listOf(KeptSpot(CONCORDE)), decodeAvoided(bad))
-        assertEquals(MAX_KEPT_AVOIDED, decodeAvoided(encodeAvoided(many)).size)
-    }
-
-    @Test
-    fun aSpotIsKeptOnceAndOnlyWhileThereIsRoom() {
-        val full = List(MAX_KEPT_AVOIDED) { KeptSpot(Point(1.0, it * 0.001)) }
-
-        assertNull(withKept(full, KeptSpot(ARC)))
-        assertNull(withKept(listOf(KeptSpot(ARC)), KeptSpot(ARC, "Arc")))
-    }
-
-    @Test
     fun aSpotTakesTheNameOfAPlaceOrRoadAtIt() {
         val beside = listOf(Point(48.86565, 2.3200), Point(48.86565, 2.3225))
         val farther = listOf(Point(48.8658, 2.3200), Point(48.8658, 2.3225))
@@ -77,21 +50,6 @@ class KeptAvoidedTest {
         assertNull(placeNameAt(listOf(PlacePin(ARC, "Arc")), CONCORDE))
         assertEquals("near", nearestRoadName(listOf("far" to farther, "near" to beside), CONCORDE))
         assertNull(nearestRoadName(listOf("near" to beside), ARC))
-    }
-
-    @Test
-    fun streetsAreReadBackAsTheyWereKept() {
-        val streets =
-            listOf(
-                AvoidedStreet("Rue\tde Rivoli", listOf(LOUVRE, CONCORDE), listOf(ARC)),
-                AvoidedStreet("Quai", listOf(EIFFEL), emptyList()),
-            )
-
-        val back = decodeStreets(encodeStreets(streets))
-
-        // What one route missed is not kept, and a tab in a name does not break the line.
-        assertEquals(listOf(AvoidedStreet("Rue de Rivoli", listOf(LOUVRE, CONCORDE), emptyList()), streets[1]), back)
-        assertEquals(emptyList<AvoidedStreet>(), decodeStreets(listOf("no points", "", "Quai\t99\t2", "Quai\tx").joinToString("\n")))
     }
 
     @Test
@@ -118,5 +76,133 @@ class KeptAvoidedTest {
 
         assertNull(withStreet(listOf(rivoli), rivoli.copy(missed = listOf(ARC))))
         assertNull(withStreet(List(MAX_AVOIDED_STREETS) { rivoli.copy(name = "$it") }, rivoli))
+    }
+
+    private val texts = mutableMapOf<String, String>()
+    private val state = MutableStateFlow(UiState())
+
+    /** Keeps lists by number, as the texts they are written to. One of another text is damaged. */
+    private val core =
+        object : RefusedCore {
+            val lists = mutableListOf<List<RefusedEntry>>()
+            var old: List<RefusedEntry>? = null
+            var full = false
+
+            override fun read(kept: String): List<RefusedEntry> =
+                kept.toIntOrNull()?.let(lists::getOrNull) ?: throw RefusedException.Damaged()
+
+            override fun write(entries: List<RefusedEntry>): String {
+                if (full) throw RefusedException.TooManySpots(50u)
+                var last = entries.maxOfOrNull { it.id } ?: 0u
+                lists += entries.map { if (it.id == 0u) it.copy(id = ++last) else it }
+                return "${lists.lastIndex}"
+            }
+
+            override fun fromOld(
+                spots: String,
+                streets: String,
+            ): List<RefusedEntry> = old ?: throw RefusedException.Damaged()
+        }
+
+    private val kept =
+        KeptAvoided(
+            object : KeptTexts {
+                override fun read(key: String): String? = this@KeptAvoidedTest.texts[key]
+
+                override fun write(texts: Map<String, String?>) =
+                    texts.forEach { (key, text) ->
+                        if (text == null) this@KeptAvoidedTest.texts.remove(key) else this@KeptAvoidedTest.texts[key] = text
+                    }
+            },
+            core,
+            state,
+        )
+
+    private fun entry(
+        id: UInt,
+        place: RefusedPlace,
+    ) = RefusedEntry(id, "Name", enabled = true, place = place)
+
+    @Test
+    fun whatAnEarlierVersionKeptMovesIntoTheListOnce() {
+        texts[OLD_SPOTS_KEY] = "spots"
+        texts[OLD_STREETS_KEY] = "streets"
+        core.old = listOf(entry(1u, RefusedPlace.Spot(CONCORDE)), entry(2u, RefusedPlace.Street(listOf(LOUVRE), null, false)))
+
+        kept.load()
+
+        assertEquals(setOf(LIST_KEY), texts.keys)
+        assertEquals(listOf(KeptSpot(CONCORDE, "Name")), state.value.keptAvoided)
+        assertEquals(listOf(AvoidedStreet("Name", listOf(LOUVRE), emptyList())), state.value.keptStreets)
+
+        core.old = null
+        kept.load()
+        assertEquals(2, state.value.refused.size)
+    }
+
+    @Test
+    fun whatCannotBeMovedIsLeftAsItWas() {
+        texts[OLD_SPOTS_KEY] = "damaged"
+
+        kept.load()
+        kept.keep(ARC, null)
+
+        assertEquals("damaged", texts[OLD_SPOTS_KEY])
+        assertEquals(listOf(KeptSpot(ARC)), state.value.keptAvoided)
+    }
+
+    @Test
+    fun aDamagedListIsPutAsideBeforeANewOneTakesItsPlace() {
+        texts[LIST_KEY] = "damaged"
+
+        kept.load()
+        kept.keep(ARC, null)
+
+        assertEquals("damaged", texts[DAMAGED_KEY])
+        assertEquals("0", texts[LIST_KEY])
+    }
+
+    @Test
+    fun aSpotIsKeptOnceAndForgotten() {
+        kept.keep(ARC, "Avenue")
+        kept.keep(ARC, "Again")
+        assertEquals(listOf(KeptSpot(ARC, "Avenue")), state.value.keptAvoided)
+
+        kept.forget(ARC)
+        assertEquals(emptyList<RefusedEntry>(), state.value.refused)
+    }
+
+    @Test
+    fun oneSwitchedOffIsNotAvoidedAndKeepingItAgainSwitchesItOn() {
+        kept.save(listOf(entry(1u, RefusedPlace.Spot(ARC)).copy(enabled = false)))
+        assertEquals(emptyList<KeptSpot>(), state.value.keptAvoided)
+
+        kept.keep(ARC, null)
+        assertEquals(1, state.value.refused.size)
+        assertEquals(1, state.value.keptAvoided.size)
+    }
+
+    @Test
+    fun aPartOfAStreetIsNotAvoidedAsTheWholeOfIt() {
+        val part = RefusedPlace.Street(listOf(CONCORDE), listOf(LOUVRE, CONCORDE), false)
+        kept.save(listOf(entry(1u, part)))
+        val street = AvoidedStreet("Name", listOf(CONCORDE), listOf(ARC))
+
+        assertEquals(emptyList<AvoidedStreet>(), state.value.keptStreets)
+        kept.keepStreet(street)
+        // What one route missed is not kept.
+        assertEquals(listOf(street.copy(missed = emptyList())), state.value.keptStreets)
+        kept.forgetStreet(street)
+        assertEquals(listOf(part), state.value.refused.map { it.place })
+    }
+
+    @Test
+    fun aListTheCoreDoesNotTakeChangesNothing() {
+        kept.keep(ARC, null)
+        core.full = true
+
+        assertFalse(kept.save(emptyList()))
+        assertEquals(1, state.value.keptAvoided.size)
+        assertEquals("0", texts[LIST_KEY])
     }
 }

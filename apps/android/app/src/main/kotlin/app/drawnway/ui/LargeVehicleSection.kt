@@ -44,7 +44,7 @@ internal fun LargeVehicleSection(
     }
     // Said out loud, so no driver believes a low bridge is being avoided when it is not.
     if (vehicle.size == null) Note(stringResource(R.string.large_vehicle_missing), MaterialTheme.colorScheme.error)
-    Note(stringResource(R.string.large_vehicle_note), MaterialTheme.colorScheme.onSurfaceVariant)
+    Note(stringResource(R.string.large_vehicle_note))
 }
 
 @Composable
@@ -77,10 +77,11 @@ private fun MeasureField(
     )
 }
 
+/** What a switch means, in small print under it. */
 @Composable
-private fun Note(
+internal fun Note(
     text: String,
-    color: Color,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
 }

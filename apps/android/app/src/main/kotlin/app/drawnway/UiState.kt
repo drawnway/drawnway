@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.Point
+import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadMarks
 import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.TripTotals
@@ -233,9 +234,11 @@ data class UiState(
     val plan: RoadPlan = RoadPlan(),
     /** What a check of the open route against the map found. */
     val routeCheck: RouteCheckState = RouteCheckState(),
-    /** The roads every calculated route stays off. Kept on the device only. */
+    /** All the driver refuses to drive, also what is switched off. Kept on the device only. */
+    val refused: List<RefusedEntry> = emptyList(),
+    /** The roads every calculated route stays off: the spots of [refused] that are on. */
     val keptAvoided: List<KeptSpot> = emptyList(),
-    /** The streets always avoided, from end to end. */
+    /** The streets always avoided, from end to end: those of [refused] that are on. */
     val keptStreets: List<AvoidedStreet> = emptyList(),
 ) {
     /** The driver asked for the way to be kept. What a try before it failed with is not said any longer. */

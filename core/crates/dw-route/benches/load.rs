@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::hint::black_box;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
-use dw_geo::{LatLng, Meters, Polyline};
+use dw_geo::{LatLng, Meters, Polygon, Polyline};
 use dw_route::{DrawnFile, Route, SegmentTable, infer_maneuvers};
 
 const POINTS: u32 = 200_000;
@@ -76,6 +76,23 @@ fn noisy_line() -> Polyline {
     Polyline::new(points).unwrap()
 }
 
+/// The most areas a driver can refuse, each of the most corners, spread over the bench road so
+/// that it runs through every one of them.
+fn areas() -> Vec<Polygon> {
+    (0..20)
+        .map(|area| {
+            let middle = 0.5 + f64::from(area);
+            let corners = (0..50)
+                .map(|corner| {
+                    let angle = f64::from(corner) * std::f64::consts::TAU / 50.0;
+                    LatLng::new(angle.sin() * 0.01, middle + angle.cos() * 0.01).unwrap()
+                })
+                .collect();
+            Polygon::new(corners).unwrap()
+        })
+        .collect()
+}
+
 fn load(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("route of 200,000 points");
     group.sample_size(10);
@@ -96,6 +113,16 @@ fn load(criterion: &mut Criterion) {
     });
     group.bench_function("reduce the line for the map", |bencher| {
         bencher.iter(|| black_box(&line).simplified(Meters::new(1.0)));
+    });
+    let areas = areas();
+    group.bench_function("find 20 areas on the line", |bencher| {
+        bencher.iter(|| {
+            let line = black_box(&line);
+            areas
+                .iter()
+                .map(|area| area.stretches(line).len())
+                .sum::<usize>()
+        });
     });
     let noisy = noisy_line();
     group.bench_function("reduce a noisy recording for the map", |bencher| {

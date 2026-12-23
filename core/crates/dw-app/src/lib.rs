@@ -16,6 +16,9 @@ mod surface;
 mod tests;
 mod track;
 mod view;
+mod way_back;
+#[cfg(test)]
+mod way_back_tests;
 mod zones;
 
 pub use alerts::{
@@ -27,4 +30,5 @@ pub use app::{
 };
 pub use effect::{Effect, EffectId, EffectResult};
 pub use view::{DriveView, NextManeuver, RoadLimit, Sign, TripSummary};
+pub use way_back::WayBackMode;
 pub use zones::ZoneAhead;

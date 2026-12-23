@@ -15,6 +15,7 @@ mod geojson;
 mod gpx;
 mod infer;
 mod itn;
+mod keep_off;
 mod kml;
 mod limits;
 mod link;
@@ -22,12 +23,14 @@ mod model;
 mod nearby;
 mod note;
 mod provider;
+mod refused;
 mod request;
 mod restrictions;
 mod road;
 mod road_limits;
 mod road_surface;
 mod signs;
+mod street_part;
 mod tcx;
 mod tracker;
 mod xml;
@@ -36,8 +39,8 @@ pub use avoid_street::{
     AvoidedStreet, MAX_AVOIDED_STREETS, NamedStretch, found_streets, still_along, street_points,
 };
 pub use check::{
-    ProblemKind, RouteCheck, RouteProblem, fix_anchors, read_route_check, route_check_request,
-    splice_route,
+    DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
+    route_check_request,
 };
 pub use crossings::{crossing_count_request, crossing_counts};
 pub use decisions::{Choice, Decision, Keep};
@@ -46,6 +49,10 @@ pub use enforcement::ZoneGate;
 pub use error::RouteError;
 pub use format::file_extension;
 pub use infer::infer_maneuvers;
+pub use keep_off::{
+    CorrectedLine, Correction, CorrectionAnswer, Corrections, MAX_CORRECTIONS, corrected_line,
+    corrections, off_refused,
+};
 pub use limits::{RoadContext, default_limit};
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use model::{
@@ -60,6 +67,10 @@ pub use note::{MAX_NOTE_CHARS, NoteError, NoteKind, NoteRequest, note_request, r
 pub use provider::{
     Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_places, road_points,
     road_points_around, road_points_in_tiles, road_points_query, road_tiles, road_tiles_around,
+};
+pub use refused::{
+    MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedPlace,
+    RefusedStreet, check_route,
 };
 pub use request::{
     MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_leg_request,
@@ -76,4 +87,5 @@ pub use road::{
 pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_request};
 pub use road_surface::{RoughStretch, SurfaceKind};
 pub use signs::RoadSigns;
+pub use street_part::{HouseNumber, StreetMap, street_map, street_query};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};

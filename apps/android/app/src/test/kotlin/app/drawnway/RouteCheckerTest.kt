@@ -1,9 +1,15 @@
 package app.drawnway
 
 import app.drawnway.core.CoreException
+import app.drawnway.core.CorrectedRoute
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
+import app.drawnway.core.RefusedEntry
+import app.drawnway.core.RefusedPlace
 import app.drawnway.core.RouteCheck
+import app.drawnway.core.RouteCorrection
+import app.drawnway.core.RouteCorrectionAnswer
+import app.drawnway.core.RouteCorrections
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.RouteProblem
 import app.drawnway.nav.RoadAnswer
@@ -17,12 +23,18 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RouteCheckerTest {
+    @get:Rule
+    val disk = TemporaryFolder()
+
     private val dispatcher = StandardTestDispatcher()
     private val scope = TestScope(dispatcher)
     private val line = listOf(Point(0.0, 0.0), Point(0.0, 0.1))
@@ -33,39 +45,57 @@ class RouteCheckerTest {
     private var online = true
     private var broken = false
     private var matched = 0
+    private var ways = 0
+    private var replaced = 1u
+    private var limitsAsked = 0
+    private val roads = MutableStateFlow<KnownRoads?>(null)
     private var answer = CompletableDeferred(RoadAnswer(byteArrayOf(1)))
     private val opened = mutableListOf<ByteArray>()
 
     private val core =
         object : CheckCore {
-            override suspend fun request(
-                file: ByteArray,
-                reversed: Boolean,
-            ): String = "match"
+            override suspend fun request(file: DrivenFile): String = "match"
 
             override suspend fun read(
-                file: ByteArray,
-                reversed: Boolean,
+                file: DrivenFile,
                 answer: ByteArray,
+                refused: List<RefusedEntry>,
             ): RouteCheck {
                 if (broken) throw CoreException.NoRoute()
                 return RouteCheck(listOf(problem), 900.0, 900.0, true)
             }
 
-            override suspend fun fixRequest(
-                file: ByteArray,
-                reversed: Boolean,
-                problem: RouteProblem,
-                options: RouteOptions,
-            ): String = "way"
+            /** Every refused place is on the line, and the roads tell of [problem]. */
+            override suspend fun readKept(
+                file: DrivenFile,
+                roads: ByteArray?,
+                refused: List<RefusedEntry>,
+            ): RouteCheck {
+                val known = roads != null
+                val found = refused.map { problem.copy(kind = ProblemKind.REFUSED_SPOT, refused = it.id) }
+                return RouteCheck(
+                    problems = found + listOfNotNull(problem.takeIf { known }),
+                    checkedM = if (known) 900.0 else 0.0,
+                    totalM = 900.0,
+                    oneWaysChecked = known,
+                    roadsChecked = known,
+                )
+            }
 
-            override suspend fun fix(
-                file: ByteArray,
-                reversed: Boolean,
-                problem: RouteProblem,
-                answer: ByteArray,
+            override suspend fun corrections(
+                file: DrivenFile,
+                problems: List<RouteProblem>,
+                options: RouteOptions,
+                refused: List<RefusedEntry>,
+            ): RouteCorrections = RouteCorrections(problems.map { RouteCorrection(it.fromM, it.toM, "way") }, tooMany = false)
+
+            override suspend fun corrected(
+                file: DrivenFile,
+                problems: List<RouteProblem>,
+                answers: List<RouteCorrectionAnswer>,
+                refused: List<RefusedEntry>,
                 name: String,
-            ): ByteArray = name.encodeToByteArray()
+            ): CorrectedRoute = CorrectedRoute(name.encodeToByteArray(), replaced, noWayAround = emptyList())
         }
 
     private val checker =
@@ -81,7 +111,11 @@ class RouteCheckerTest {
                     matched++
                     answer.await()
                 },
-                way = { answer.await() },
+                way = {
+                    ways++
+                    answer.await()
+                },
+                roads = roads,
             ),
             open = { opened += it },
         )
@@ -230,19 +264,100 @@ class RouteCheckerTest {
         }
 
     @Test
-    fun stretchesThatTouchAreReplacedAsOneAndInTheOrderDriven() {
-        val far = problem.copy(fromM = 900.0, toM = 950.0)
-        val near = problem.copy(fromM = 230.0, toM = 300.0)
+    fun aStretchWithNoWayAroundOpensNoRouteAndIsSaid() =
+        checking {
+            check()
+            replaced = 0u
+            answer = CompletableDeferred(RoadAnswer(problem = RoadProblem.Nothing))
 
-        val stretches = stretchesToFix(listOf(far, near, problem))
+            checker.fixAll("Test (fixed)")
+            runCurrent()
 
-        assertEquals(listOf(100.0 to 300.0, 900.0 to 950.0), stretches.map { it.fromM to it.toM })
-    }
+            assertEquals(1, ways)
+            assertTrue(opened.isEmpty())
+            assertEquals(CheckFailure.NotFixed, shown.failure)
+        }
+
+    private val bridge = RefusedEntry(4u, "Bridge", enabled = true, place = RefusedPlace.Spot(Point(0.0, 0.05)))
+
+    /** The route as the core numbers it, and what looks up its roads when it opens. */
+    private val loaded = route.copy(load = 7uL)
+
+    private fun keeper() =
+        RoadLimitsKeeper(
+            state,
+            scope,
+            dispatcher,
+            online = { online },
+            ask = {
+                limitsAsked++
+                byteArrayOf(1)
+            },
+            core = RoadLimitsCore(request = { "limits" }, take = { _, answer -> answer }, restore = { _, _ -> false }),
+            folder = disk.root,
+        )
 
     @Test
-    fun oneTapReplacesNoMoreStretchesThanTheServiceShouldBeAskedFor() {
-        val many = List(MAX_FIXES + 5) { problem.copy(fromM = it * 1_000.0, toM = it * 1_000.0 + 50.0) }
+    fun withoutConsentARouteThatOpensSendsNoRequestAndItsRoadsAreNotChecked() =
+        checking {
+            val following = checker.follow()
+            state.update { it.copy(route = loaded, refused = listOf(bridge), preferences = Preferences(onlineLookups = false)) }
 
-        assertEquals(MAX_FIXES, stretchesToFix(many).size)
-    }
+            keeper().refresh()
+            runCurrent()
+
+            assertEquals(0, matched + ways + limitsAsked)
+            // The spots and areas need no network, so they are held against the line all the same.
+            assertEquals(listOf(4u), shown.problems.map { it.refused })
+            assertFalse(checkNotNull(shown.check).roadsChecked)
+            following.cancel()
+        }
+
+    @Test
+    fun withConsentTheOneRequestForTheLimitsAlsoChecksTheRoute() =
+        checking {
+            val following = checker.follow()
+            val chosen = Preferences(onlineLookups = true, roadLimits = false, roughAlerts = false)
+            state.update { it.copy(route = loaded, preferences = chosen) }
+            val keeper = keeper()
+
+            keeper.refresh()
+            runCurrent()
+            roads.value = keeper.roads.value
+            runCurrent()
+
+            assertEquals(1, limitsAsked)
+            assertEquals(0, matched)
+            assertTrue(checkNotNull(shown.check).roadsChecked)
+            assertEquals(listOf(problem), shown.problems)
+            following.cancel()
+        }
+
+    @Test
+    fun aPlaceRefusedLaterIsLookedForOnTheOpenRouteWithNoRequest() =
+        checking {
+            val following = checker.follow()
+            state.update { it.copy(route = loaded) }
+            roads.value = KnownRoads(7uL, byteArrayOf(1))
+            runCurrent()
+
+            state.update { it.copy(refused = listOf(bridge)) }
+            runCurrent()
+
+            assertEquals(2, shown.problems.size)
+            assertEquals(0, matched)
+            following.cancel()
+        }
+
+    @Test
+    fun theRoadsOfAnotherRouteSayNothingOfThisOne() =
+        checking {
+            val following = checker.follow()
+            roads.value = KnownRoads(6uL, byteArrayOf(1))
+            state.update { it.copy(route = loaded) }
+            runCurrent()
+
+            assertFalse(checkNotNull(shown.check).roadsChecked)
+            following.cancel()
+        }
 }

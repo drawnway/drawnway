@@ -55,6 +55,7 @@ private const val KEY_BUMP_ALERTS = "bump_alerts"
 private const val KEY_CROSSING_ALERTS = "crossing_alerts"
 private const val KEY_ROUGH_ALERTS = "rough_alerts"
 private const val KEY_JUNCTION_VIEW = "junction_view"
+private const val KEY_ROAD_NAME = "road_name"
 private const val KEY_WAY_BACK = "way_back"
 private const val KEY_OFFER_PARKING = "offer_parking"
 private const val KEY_VOLUME = "voice_volume"
@@ -64,6 +65,7 @@ private const val KEY_ROUTE_CHOICE = "route_style"
 private const val KEY_AVOID_HIGHWAYS = "avoid_highways"
 private const val KEY_AVOID_TOLLS = "avoid_tolls"
 private const val KEY_UNLIT_COUNTS = "unlit_counts"
+private const val KEY_ONLINE_LOOKUPS = "online_lookups"
 private const val KEY_PLATE = "plate"
 private const val KEY_PLATE_WARNINGS = "plate_warnings"
 private const val KEY_RIDDEN = "ridden_vehicle"
@@ -111,6 +113,7 @@ internal val PREFERENCE_KEYS =
         KEY_CROSSING_ALERTS,
         KEY_ROUGH_ALERTS,
         KEY_JUNCTION_VIEW,
+        KEY_ROAD_NAME,
         KEY_WAY_BACK,
         KEY_OFFER_PARKING,
         KEY_VOLUME,
@@ -120,6 +123,7 @@ internal val PREFERENCE_KEYS =
         KEY_AVOID_HIGHWAYS,
         KEY_AVOID_TOLLS,
         KEY_UNLIT_COUNTS,
+        KEY_ONLINE_LOOKUPS,
         KEY_PLATE,
         KEY_PLATE_WARNINGS,
         KEY_RIDDEN,
@@ -173,7 +177,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_CROSSING_ALERTS, crossingAlerts.toString())
         put(KEY_ROUGH_ALERTS, roughAlerts.toString())
         put(KEY_JUNCTION_VIEW, junctionView.toString())
-        put(KEY_WAY_BACK, wayBack.toString())
+        put(KEY_ROAD_NAME, roadName.toString())
+        put(KEY_WAY_BACK, wayBack.name)
         put(KEY_OFFER_PARKING, offerParking.toString())
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
@@ -182,6 +187,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_AVOID_HIGHWAYS, avoidHighways.toString())
         put(KEY_AVOID_TOLLS, avoidTolls.toString())
         put(KEY_UNLIT_COUNTS, unlitCounts.toString())
+        put(KEY_ONLINE_LOOKUPS, onlineLookups.toString())
         plate?.let { put(KEY_PLATE, it) }
         put(KEY_PLATE_WARNINGS, plateWarnings.toString())
         put(KEY_RIDDEN, ridden.name)
@@ -240,7 +246,8 @@ internal fun preferencesOf(
         crossingAlerts = values.switch(KEY_CROSSING_ALERTS, kept.crossingAlerts),
         roughAlerts = values.roughAlerts(kept),
         junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
-        wayBack = values.switch(KEY_WAY_BACK, kept.wayBack),
+        roadName = values.switch(KEY_ROAD_NAME, kept.roadName),
+        wayBack = wayBackChoiceOf(values[KEY_WAY_BACK], kept.wayBack),
         offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
         volume = values.choiceOr(KEY_VOLUME, defaults.volume),
         northUp = values[KEY_NORTH_UP] == "true",
@@ -249,6 +256,7 @@ internal fun preferencesOf(
         avoidHighways = values.switch(KEY_AVOID_HIGHWAYS, kept.avoidHighways),
         avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
         unlitCounts = values.switch(KEY_UNLIT_COUNTS, kept.unlitCounts),
+        onlineLookups = values.switch(KEY_ONLINE_LOOKUPS, kept.onlineLookups),
         plate = values.plate(kept.plate),
         plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),

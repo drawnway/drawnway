@@ -1,0 +1,224 @@
+//! When a driver who left the line is led back, and how often the road service is asked.
+//!
+//! The core asks for nothing itself: [`crate::Model::way_back_due`] is state the platform
+//! reads after each step, as with the points around a drive with no route. It answers with
+//! [`crate::Input::WayBackAsked`] and then with a path, a route or an error.
+
+/// The least time between two requests, and the wait after a first error before it doubles.
+const LEAST_WAIT_MS: u64 = 10_000;
+const MOST_WAIT_MS: u64 = 60_000;
+/// Past this many doublings the wait is at its longest.
+const MOST_DOUBLINGS: u32 = 3;
+/// After this many ways ignored in a row the driver is going their own way.
+const MOST_IGNORED: u32 = 3;
+/// A request the platform never answered for stops counting as under way after this.
+const ANSWER_LIMIT_MS: u64 = 60_000;
+/// How long the driver may wait to hear they left the line, so that one sentence can also
+/// say they are led back. Without an answer by then they hear the first part alone.
+const SENTENCE_WAIT_MS: u64 = 4_000;
+/// A new route left before this much of it was driven was not followed.
+const FOLLOWED_M: f64 = 300.0;
+
+/// What is done when the driver leaves the line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WayBackMode {
+    /// A way back is asked for at once.
+    #[default]
+    Automatic,
+    /// Only when the driver taps the button.
+    Ask,
+    /// Nothing is asked for: the line is pointed at, with its distance.
+    Never,
+}
+
+/// The requests for a way back on one trip.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Rejoining {
+    asked_ms: Option<u64>,
+    waiting: bool,
+    /// Errors in a row.
+    errors: u32,
+    /// Ways back in a row the driver did not take.
+    ignored: u32,
+    due: bool,
+    /// When the driver left the line, while they were not told.
+    unsaid_since_ms: Option<u64>,
+    /// How far the trip had gone when a new route took the place of the one left.
+    rerouted_at_m: Option<f64>,
+}
+
+impl Rejoining {
+    fn wait_ms(&self) -> u64 {
+        (LEAST_WAIT_MS << self.errors.min(MOST_DOUBLINGS)).min(MOST_WAIT_MS)
+    }
+
+    fn may_ask(&self, now_ms: u64) -> bool {
+        let since = self.asked_ms.map(|asked| now_ms.saturating_sub(asked));
+        let under_way = self.waiting && since.is_some_and(|since| since < ANSWER_LIMIT_MS);
+        self.ignored < MOST_IGNORED
+            && !under_way
+            && since.is_none_or(|since| since >= self.wait_ms())
+    }
+
+    /// The driver left the line, `driven_m` into the trip. True when the sentence about it
+    /// waits for the way back: `leads` tells that one is asked for at once and then followed.
+    pub(crate) fn left(&mut self, now_ms: u64, driven_m: f64, leads: bool) -> bool {
+        if let Some(from) = self.rerouted_at_m.take() {
+            let followed = driven_m - from >= FOLLOWED_M;
+            self.ignored = if followed { 0 } else { self.ignored + 1 };
+        }
+        let holds = leads && self.errors == 0 && self.may_ask(now_ms);
+        self.unsaid_since_ms = holds.then_some(now_ms);
+        holds
+    }
+
+    /// The driver is on the line again. True when they were told they had left it.
+    pub(crate) fn back(&mut self) -> bool {
+        // On a new route the count goes on until enough of it was driven. See [`Self::left`].
+        if self.rerouted_at_m.is_none() {
+            self.ignored = 0;
+        }
+        self.unsaid_since_ms.take().is_none()
+    }
+
+    pub(crate) fn asked(&mut self, now_ms: u64) {
+        self.asked_ms = Some(now_ms);
+        self.waiting = true;
+        self.due = false;
+    }
+
+    /// A way back came. True when the driver was not told yet that they left the line.
+    pub(crate) fn answered(&mut self) -> bool {
+        self.waiting = false;
+        self.errors = 0;
+        self.unsaid_since_ms.take().is_some()
+    }
+
+    /// No way back came. It is an error only while the driver still needs one.
+    pub(crate) fn failed(&mut self, needed: bool) {
+        self.waiting = false;
+        if needed {
+            self.errors = self.errors.saturating_add(1);
+        }
+    }
+
+    pub(crate) fn ignored(&mut self) {
+        self.ignored = self.ignored.saturating_add(1);
+    }
+
+    /// Another route is under the trip. One that answers a request goes on with the count of
+    /// ways ignored; one the driver chose starts anew.
+    pub(crate) fn route_changed(&mut self, driven_m: f64) -> bool {
+        let answers = self.waiting;
+        if answers {
+            self.answered();
+            self.rerouted_at_m = Some(driven_m);
+        } else {
+            *self = Self::default();
+        }
+        self.due = false;
+        answers
+    }
+
+    /// Works out whether a request is due. `needed` is a driver off the line with no way back.
+    pub(crate) fn judge(&mut self, now_ms: u64, needed: bool, mode: WayBackMode) {
+        self.due = needed && mode == WayBackMode::Automatic && self.may_ask(now_ms);
+    }
+
+    pub(crate) const fn is_due(&self) -> bool {
+        self.due
+    }
+
+    /// Whether the driver has waited long enough to be told only that they left the line.
+    pub(crate) fn tell_left(&mut self, now_ms: u64) -> bool {
+        let errors = self.errors;
+        self.unsaid_since_ms
+            .take_if(|since| errors > 0 || now_ms.saturating_sub(*since) >= SENTENCE_WAIT_MS)
+            .is_some()
+    }
+
+    /// Nothing is left to say of having left the line, as when the trip pauses.
+    pub(crate) fn hush(&mut self) {
+        self.unsaid_since_ms = None;
+    }
+
+    /// Whether the driver is offered a button to ask with, when they need a way back.
+    pub(crate) fn offers(&self, mode: WayBackMode) -> bool {
+        match mode {
+            WayBackMode::Automatic => self.ignored >= MOST_IGNORED || self.errors > 0,
+            WayBackMode::Ask => true,
+            WayBackMode::Never => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The seconds at which a request is due for a driver who stays off the line, when each
+    /// request ends with `answer`.
+    fn asked_at(seconds: u64, mode: WayBackMode, answer: fn(&mut Rejoining)) -> Vec<u64> {
+        let mut rejoining = Rejoining::default();
+        let mut asked = Vec::new();
+        for second in 0..seconds {
+            rejoining.judge(second * 1_000, true, mode);
+            if rejoining.is_due() {
+                asked.push(second);
+                rejoining.asked(second * 1_000);
+                answer(&mut rejoining);
+            }
+        }
+        asked
+    }
+
+    #[test]
+    fn after_errors_the_wait_doubles_up_to_a_minute() {
+        let asked = asked_at(250, WayBackMode::Automatic, |r| r.failed(true));
+        assert_eq!(asked, [0, 20, 60, 120, 180, 240]);
+    }
+
+    #[test]
+    fn after_three_ways_ignored_it_stops_and_offers_the_button() {
+        let ignore = |r: &mut Rejoining| {
+            r.answered();
+            r.ignored();
+        };
+        assert_eq!(asked_at(600, WayBackMode::Automatic, ignore), [0, 10, 20]);
+
+        let mut stopped = Rejoining::default();
+        (0..3).for_each(|_| stopped.ignored());
+        assert!(stopped.offers(WayBackMode::Automatic));
+        stopped.back();
+        assert!(!stopped.offers(WayBackMode::Automatic));
+    }
+
+    #[test]
+    fn ask_and_never_send_nothing() {
+        for mode in [WayBackMode::Ask, WayBackMode::Never] {
+            assert!(asked_at(600, mode, |_| ()).is_empty(), "{mode:?}");
+        }
+        assert!(Rejoining::default().offers(WayBackMode::Ask));
+        assert!(!Rejoining::default().offers(WayBackMode::Never));
+    }
+
+    #[test]
+    fn a_new_route_left_at_once_counts_as_ignored() {
+        let mut rejoining = Rejoining::default();
+        for turn in 0..3_u32 {
+            let driven = f64::from(turn) * 100.0;
+            rejoining.left(0, driven, false);
+            rejoining.asked(0);
+            assert!(rejoining.route_changed(driven));
+        }
+        rejoining.left(100_000, 300.0, false);
+        rejoining.judge(100_000, true, WayBackMode::Automatic);
+        assert!(!rejoining.is_due());
+
+        // One that was followed starts the count over.
+        rejoining.rerouted_at_m = Some(300.0);
+        rejoining.left(200_000, 5_000.0, false);
+        rejoining.judge(200_000, true, WayBackMode::Automatic);
+        assert!(rejoining.is_due());
+    }
+}

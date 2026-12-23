@@ -1,28 +1,36 @@
 package app.drawnway
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
 import androidx.core.content.edit
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Point
+import app.drawnway.core.RefusedEntry
+import app.drawnway.core.RefusedException
+import app.drawnway.core.RefusedPlace
+import app.drawnway.core.readRefused
+import app.drawnway.core.refusedFromOld
+import app.drawnway.core.writeRefused
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
 internal const val MAX_KEPT_AVOIDED = 50
 
+private const val TAG = "KeptAvoided"
 private const val STORE = "avoided_roads"
-private const val KEY = "kept"
-private const val STREETS_KEY = "streets"
-private const val FIELD = '\t'
-private const val FIELDS = 3
-private const val LINE = '\n'
-private const val MAX_NAME = 80
-private const val MAX_STORED_CHARS = 16_000
 
-/** A street has at most 50 stretches, each of two numbers. */
-private const val MAX_STREETS_CHARS = 40_000
-private const val MAX_STRETCHES = 50
-private const val MAX_LAT = 90.0
-private const val MAX_LNG = 180.0
+/** The list, in the form of the core. */
+internal const val LIST_KEY = "refused"
+
+/** A list the core could not read, put aside so that a new one does not take its place. */
+internal const val DAMAGED_KEY = "refused_damaged"
+
+/** What was kept before there was one list. Read once, and left alone when that fails. */
+internal const val OLD_SPOTS_KEY = "kept"
+internal const val OLD_STREETS_KEY = "streets"
+
+private const val MAX_NAME = 80
 
 /** A spot whose road every calculated route stays off. A private place: never logged, never exported. */
 data class KeptSpot(
@@ -30,81 +38,85 @@ data class KeptSpot(
     val name: String? = null,
 )
 
-/** One spot per line, the name last. */
-internal fun encodeAvoided(spots: List<KeptSpot>): String =
-    spots.joinToString(LINE.toString()) { spot ->
-        listOf(spot.point.lat, spot.point.lng, oneLine(spot.name.orEmpty())).joinToString(FIELD.toString())
-    }
+/** The texts of this device the list is kept in. */
+internal interface KeptTexts {
+    fun read(key: String): String?
 
-/** What [encodeAvoided] wrote, read back. Stored text is not trusted: it is bounded, and a bad line is left out. */
-internal fun decodeAvoided(text: String): List<KeptSpot> =
-    text
-        .take(MAX_STORED_CHARS)
-        .lineSequence()
-        .mapNotNull(::decodeSpot)
-        .distinctBy(KeptSpot::point)
-        .take(MAX_KEPT_AVOIDED)
-        .toList()
-
-/** One street per line: its name, then the points of its stretches. */
-internal fun encodeStreets(streets: List<AvoidedStreet>): String =
-    streets.joinToString(LINE.toString()) { street ->
-        val points = street.points.flatMap { listOf(it.lat, it.lng) }.map(Double::toString)
-        (listOf(oneLine(street.name)) + points).joinToString(FIELD.toString())
-    }
-
-/** What [encodeStreets] wrote, read back and bounded as [decodeAvoided] does. */
-internal fun decodeStreets(text: String): List<AvoidedStreet> =
-    text
-        .take(MAX_STREETS_CHARS)
-        .lineSequence()
-        .mapNotNull(::decodeStreet)
-        .take(MAX_AVOIDED_STREETS)
-        .toList()
-
-private fun decodeStreet(line: String): AvoidedStreet? {
-    val fields = line.split(FIELD)
-    val name = fields.first().ifBlank { return null }
-    val points = fields.drop(1).chunked(2).mapNotNull { pair -> pointOf(pair.first(), pair.last()) }
-    return if (points.isEmpty()) null else AvoidedStreet(name.take(MAX_NAME), points.take(MAX_STRETCHES), emptyList())
+    /** Writes all of [texts] at once, or none. Null removes a text. */
+    fun write(texts: Map<String, String?>)
 }
 
-private fun oneLine(text: String): String = text.replace(LINE, ' ').replace('\r', ' ').replace(FIELD, ' ')
-
-private fun pointOf(
-    lat: String,
-    lng: String,
-): Point? {
-    val north = lat.toDoubleOrNull()?.takeIf { it in -MAX_LAT..MAX_LAT }
-    val east = lng.toDoubleOrNull()?.takeIf { it in -MAX_LNG..MAX_LNG }
-    return if (north != null && east != null) Point(north, east) else null
-}
-
-private fun decodeSpot(line: String): KeptSpot? {
-    val fields = line.split(FIELD, limit = FIELDS)
-    if (fields.size != FIELDS) return null
-    val (lat, lng, name) = fields
-    return pointOf(lat, lng)?.let { KeptSpot(it, name.take(MAX_NAME).ifBlank { null }) }
-}
-
-/** The kept spots with one more, or null when there is no room for it or it is there already. */
-internal fun withKept(
-    kept: List<KeptSpot>,
-    spot: KeptSpot,
-): List<KeptSpot>? = if (kept.size < MAX_KEPT_AVOIDED && kept.none { it.point == spot.point }) kept + spot else null
-
-/** The roads always avoided, kept on this device only. Used from the main thread. */
-internal class KeptAvoided(
+private class KeptPreferences(
     context: Context,
+) : KeptTexts {
+    private val appContext = context.applicationContext
+    private val store: SharedPreferences by lazy { appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE) }
+
+    override fun read(key: String): String? = store.getString(key, null)
+
+    override fun write(texts: Map<String, String?>) = store.edit { texts.forEach { (key, text) -> putString(key, text) } }
+}
+
+/** What the core does with the list. Each call throws a [RefusedException] for one it does not take. */
+internal interface RefusedCore {
+    fun read(kept: String): List<RefusedEntry>
+
+    fun write(entries: List<RefusedEntry>): String
+
+    fun fromOld(
+        spots: String,
+        streets: String,
+    ): List<RefusedEntry>
+}
+
+private object NativeRefusedCore : RefusedCore {
+    override fun read(kept: String): List<RefusedEntry> = told { readRefused(kept.encodeToByteArray().direct()) }
+
+    override fun write(entries: List<RefusedEntry>): String = told { writeRefused(entries).decodeToString() }
+
+    override fun fromOld(
+        spots: String,
+        streets: String,
+    ): List<RefusedEntry> = told { refusedFromOld(spots, streets) }
+
+    /** Logs why the core did not take a list, and nothing of what is in it. */
+    private inline fun <T> told(call: () -> T): T =
+        try {
+            call()
+        } catch (e: RefusedException) {
+            Log.w(TAG, "The list is not taken (${e.javaClass.simpleName})")
+            throw e
+        }
+}
+
+/** The spots of the list that are switched on. */
+internal fun List<RefusedEntry>.spots(): List<KeptSpot> =
+    filter { it.enabled }.mapNotNull { entry -> (entry.place as? RefusedPlace.Spot)?.let { KeptSpot(it.point, entry.name) } }
+
+/** The whole streets of the list that are switched on. One refused only in part is not among them. */
+internal fun List<RefusedEntry>.wholeStreets(): List<AvoidedStreet> = filter { it.enabled }.mapNotNull { it.wholeStreet() }
+
+private fun RefusedEntry.wholeStreet(): AvoidedStreet? =
+    (place as? RefusedPlace.Street)
+        ?.takeIf { it.stretch == null }
+        ?.let { AvoidedStreet(name.orEmpty(), it.points, emptyList()) }
+
+/** The state with this list, and what is read of it to ask for a route. */
+internal fun UiState.withRefused(entries: List<RefusedEntry>): UiState =
+    copy(refused = entries, keptAvoided = entries.spots(), keptStreets = entries.wholeStreets())
+
+/** The places the driver refuses, kept on this device only, in the form of the core. Used from the main thread. */
+internal class KeptAvoided(
+    private val texts: KeptTexts,
+    private val core: RefusedCore,
     private val state: MutableStateFlow<UiState>,
 ) {
-    private val appContext = context.applicationContext
-    private val store by lazy { appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE) }
+    constructor(context: Context, state: MutableStateFlow<UiState>) : this(KeptPreferences(context), NativeRefusedCore, state)
 
     fun load() {
-        val kept = decodeAvoided(store.getString(KEY, null).orEmpty())
-        val streets = decodeStreets(store.getString(STREETS_KEY, null).orEmpty())
-        state.update { it.copy(keptAvoided = kept, keptStreets = streets) }
+        val kept = texts.read(LIST_KEY)
+        val entries = if (kept == null) fromOld() else read(kept)
+        state.update { it.withRefused(entries) }
     }
 
     /** Keeps a spot, under the name of a place the app knows there, else of the street. */
@@ -114,26 +126,70 @@ internal class KeptAvoided(
     ) {
         val now = state.value
         val name = placeNameAt(now.places + now.recent, spot) ?: street
-        withKept(now.keptAvoided, KeptSpot(spot, name?.let { wholeText(it, MAX_NAME) }))?.let(::write)
+        add(RefusedPlace.Spot(spot), name) { (it.place as? RefusedPlace.Spot)?.point == spot }
     }
 
-    fun forget(spot: Point) = write(state.value.keptAvoided.filter { it.point != spot })
+    fun forget(spot: Point) = drop { (it.place as? RefusedPlace.Spot)?.point == spot }
 
+    /** Keeps a whole street. What one route missed is of that route, and the next one learns it again. */
     fun keepStreet(street: AvoidedStreet) {
-        // What one route missed is of that route. The next one learns it again if it matters.
-        val plain = street.copy(name = wholeText(street.name, MAX_NAME), missed = emptyList())
-        withStreet(state.value.keptStreets, plain)?.let(::writeStreets)
+        val named = street.copy(name = wholeText(street.name, MAX_NAME))
+        val place = RefusedPlace.Street(points = street.points, stretch = null, oneWay = false)
+        add(place, named.name) { it.wholeStreet()?.isSameAs(named) == true }
     }
 
-    fun forgetStreet(street: AvoidedStreet) = writeStreets(state.value.keptStreets.filterNot(street::isSameAs))
+    fun forgetStreet(street: AvoidedStreet) = drop { it.wholeStreet()?.isSameAs(street) == true }
 
-    private fun writeStreets(streets: List<AvoidedStreet>) {
-        store.edit { putString(STREETS_KEY, encodeStreets(streets)) }
-        state.update { it.copy(keptStreets = streets) }
+    /** Takes a changed list. False when the core does not, as over one of its limits: the list is then as it was. */
+    fun save(entries: List<RefusedEntry>): Boolean =
+        try {
+            val kept = core.write(entries)
+            // Read back for the ids the core gave.
+            val read = core.read(kept)
+            texts.write(mapOf(LIST_KEY to kept))
+            state.update { it.withRefused(read) }
+            true
+        } catch (_: RefusedException) {
+            false
+        }
+
+    /** Adds an entry, or switches the one that is there already back on. */
+    private fun add(
+        place: RefusedPlace,
+        name: String?,
+        isSame: (RefusedEntry) -> Boolean,
+    ) {
+        val entries = state.value.refused
+        if (entries.any(isSame)) {
+            if (entries.none { isSame(it) && it.enabled }) save(entries.map { if (isSame(it)) it.copy(enabled = true) else it })
+        } else {
+            save(entries + RefusedEntry(id = 0u, name = name?.let { wholeText(it, MAX_NAME) }, enabled = true, place = place))
+        }
     }
 
-    private fun write(spots: List<KeptSpot>) {
-        store.edit { putString(KEY, encodeAvoided(spots)) }
-        state.update { it.copy(keptAvoided = spots) }
+    private fun drop(isIt: (RefusedEntry) -> Boolean) {
+        save(state.value.refused.filterNot(isIt))
+    }
+
+    private fun read(kept: String): List<RefusedEntry> =
+        try {
+            core.read(kept)
+        } catch (_: RefusedException) {
+            texts.write(mapOf(DAMAGED_KEY to kept))
+            emptyList()
+        }
+
+    /** Moves what an earlier version kept into the list. It goes only once the list is written. */
+    private fun fromOld(): List<RefusedEntry> {
+        val spots = texts.read(OLD_SPOTS_KEY).orEmpty()
+        val streets = texts.read(OLD_STREETS_KEY).orEmpty()
+        if (spots.isBlank() && streets.isBlank()) return emptyList()
+        return try {
+            val entries = core.fromOld(spots, streets)
+            texts.write(mapOf(LIST_KEY to core.write(entries), OLD_SPOTS_KEY to null, OLD_STREETS_KEY to null))
+            entries
+        } catch (_: RefusedException) {
+            emptyList()
+        }
     }
 }

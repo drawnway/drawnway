@@ -91,7 +91,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-94 clips in metric, 99 in imperial, 142 with both.
+95 clips in metric, 100 in imperial, 143 with both.
 
 #### Sentences
 
@@ -100,6 +100,7 @@ may hold different words in different languages, as word order differs.
 | `status-arrived` | You have arrived at your destination |
 | `status-arrived-stop` | You have arrived at your stop |
 | `status-off-route` | You have left the route |
+| `status-guiding-back` | You have left the route, guiding you back |
 | `status-back-on-route` | You are back on the route |
 | `status-wrong-way` | You are driving the route in the wrong direction |
 | `status-no-road-known` | No road to this place is known. Follow the direction and the distance on the screen |
@@ -252,7 +253,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-94 clips in metric, 99 in imperial, 142 with both.
+95 clips in metric, 100 in imperial, 143 with both.
 
 #### Sentences
 
@@ -261,6 +262,7 @@ may hold different words in different languages, as word order differs.
 | `status-arrived` | Você chegou ao seu destino |
 | `status-arrived-stop` | Você chegou à sua parada |
 | `status-off-route` | Você saiu da rota |
+| `status-guiding-back` | Você saiu da rota, vou guiar você de volta |
 | `status-back-on-route` | Você voltou para a rota |
 | `status-wrong-way` | Você está percorrendo a rota no sentido contrário |
 | `status-no-road-known` | Não há caminho conhecido até este lugar. Siga a direção e a distância na tela |
@@ -413,7 +415,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-94 clips in metric, 99 in imperial, 142 with both.
+95 clips in metric, 100 in imperial, 143 with both.
 
 #### Sentences
 
@@ -422,6 +424,7 @@ may hold different words in different languages, as word order differs.
 | `status-arrived` | Ha llegado a su destino |
 | `status-arrived-stop` | Ha llegado a su parada |
 | `status-off-route` | Ha salido de la ruta |
+| `status-guiding-back` | Ha salido de la ruta, le guío de vuelta |
 | `status-back-on-route` | Ha vuelto a la ruta |
 | `status-wrong-way` | Está recorriendo la ruta en sentido contrario |
 | `status-no-road-known` | No se conoce un camino hasta este lugar. Siga la dirección y la distancia en la pantalla |
@@ -574,7 +577,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-91 clips in metric, 96 in imperial, 139 with both.
+92 clips in metric, 97 in imperial, 140 with both.
 
 #### Sentences
 
@@ -583,6 +586,7 @@ may hold different words in different languages, as word order differs.
 | `status-arrived` | 您已到达目的地 |
 | `status-arrived-stop` | 您已到达途经点 |
 | `status-off-route` | 您已偏离路线 |
+| `status-guiding-back` | 您已偏离路线，正在引导您返回 |
 | `status-back-on-route` | 您已回到路线 |
 | `status-wrong-way` | 您正在逆向行驶 |
 | `status-no-road-known` | 没有通往这个地点的已知道路。请按屏幕上的方向和距离前进 |

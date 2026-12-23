@@ -10,7 +10,10 @@ use std::fmt::Write as _;
 use dw_geo::{Meters, Polyline};
 use serde_json::Value;
 
-use crate::check::{ACCURACY_M, MAX_CHECK_M, MAX_EDGES, OFF_M, SPACING_M, request_shape, samples};
+use crate::check::{
+    ACCURACY_M, DrivenRoads, MAX_CHECK_M, MAX_EDGES, OFF_M, SPACING_M, driven_roads, request_shape,
+    samples,
+};
 use crate::decisions::{
     Decision, Junctions, MAX_DECISIONS, decisions, is_decision, kept_choice, kept_decision,
     tells_junctions,
@@ -82,11 +85,14 @@ pub struct RoadLimits {
     junctions_known: bool,
     /// None for what was kept before they were asked about, and where junctions are not told.
     signs: Option<RoadSigns>,
+    /// None for what was kept before the route was checked with the same question.
+    roads: Option<DrivenRoads>,
     /// The length of the line they are of.
     length: Meters,
 }
 
-/// The body of the one request that asks for the limits along the line. A line longer than
+/// The body of the one request that asks for the limits along the line, and for what
+/// [`route_check_request`](crate::route_check_request) asks. A line longer than
 /// the service takes is asked about as far as that.
 #[must_use]
 pub fn road_limits_request(line: &Polyline) -> String {
@@ -105,7 +111,8 @@ pub fn road_limits_request(line: &Polyline) -> String {
             r#""edge.sign.exit_toward","edge.sign.exit_name","#,
             r#""edge.length","edge.source_percent_along","edge.target_percent_along","edge.begin_heading","edge.end_heading","edge.roundabout","#,
             r#""node.intersecting_edge.begin_heading","node.intersecting_edge.driveability","#,
-            r#""node.intersecting_edge.use","node.intersecting_edge.road_class"]}}}}"#,
+            r#""node.intersecting_edge.use","node.intersecting_edge.road_class","#,
+            r#""edge.traversability","edge.forward"]}}}}"#,
         ),
         radius = OFF_M,
         accuracy = ACCURACY_M,
@@ -368,6 +375,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
+    let driven = driven_roads(&answer, line)?;
     let list = |key: &str| answer.get(key).and_then(Value::as_array);
     let edges = list("edges").ok_or(RouteError::UnknownFormat)?;
     if edges.len() > MAX_EDGES {
@@ -447,6 +455,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         gaps,
         junctions_known,
         signs,
+        roads: Some(driven),
         length: line.length(),
     })
 }
@@ -576,6 +585,9 @@ impl RoadLimits {
         if self.signs.is_none() {
             self.signs.clone_from(&before.signs);
         }
+        if self.roads.is_none() {
+            self.roads.clone_from(&before.roads);
+        }
         self
     }
 
@@ -583,7 +595,14 @@ impl RoadLimits {
     /// before kept, which is still to be used until the service answers.
     #[must_use]
     pub const fn is_whole(&self) -> bool {
-        self.surfaces_known && self.junctions_known && self.signs.is_some()
+        self.surfaces_known && self.junctions_known && self.signs.is_some() && self.roads.is_some()
+    }
+
+    /// What is known of the roads under the line, to check the route with
+    /// [`check_route`](crate::check_route). None where they were not asked about.
+    #[must_use]
+    pub const fn driven_roads(&self) -> Option<&DrivenRoads> {
+        self.roads.as_ref()
     }
 
     /// The streets and signs at the junctions, where they were asked about.
@@ -659,6 +678,9 @@ impl RoadLimits {
         if let Some(signs) = &self.signs {
             signs.keep(&mut text);
         }
+        if let Some(roads) = &self.roads {
+            roads.keep(&mut text);
+        }
         text.into_bytes()
     }
 
@@ -685,6 +707,7 @@ impl RoadLimits {
             _ => return Err(RouteError::UnknownFormat),
         };
         let mut signs = signs_known.then(RoadSigns::default);
+        let mut roads: Option<DrivenRoads> = None;
         let length = length
             .parse::<f64>()
             .ok()
@@ -696,6 +719,10 @@ impl RoadLimits {
         let mut gaps: Vec<(Meters, Meters)> = Vec::new();
         for row in rows {
             if let Some(kept) = signs.as_mut().and_then(|signs| signs.read(row, length)) {
+                kept?;
+                continue;
+            }
+            if let Some(kept) = DrivenRoads::read(&mut roads, row, line) {
                 kept?;
                 continue;
             }
@@ -741,6 +768,7 @@ impl RoadLimits {
             gaps,
             junctions_known,
             signs,
+            roads,
             length: line.length(),
         })
     }
@@ -1197,7 +1225,9 @@ mod tests {
                 "node.intersecting_edge.begin_heading",
                 "node.intersecting_edge.driveability",
                 "node.intersecting_edge.use",
-                "node.intersecting_edge.road_class"
+                "node.intersecting_edge.road_class",
+                "edge.traversability",
+                "edge.forward"
             ])
         );
     }
@@ -1235,6 +1265,13 @@ mod tests {
         let back = RoadLimits::from_bytes(&limits.to_bytes(), &line).unwrap();
         assert_eq!(back.decisions(), limits.decisions());
         assert!(back.is_whole());
+        assert!(back.driven_roads().is_some());
+        // Kept before the route was checked with the same question, it is asked again.
+        let kept = String::from_utf8(limits.to_bytes()).unwrap();
+        let unchecked = kept.split("c\t").next().unwrap();
+        let unchecked = RoadLimits::from_bytes(unchecked.as_bytes(), &line).unwrap();
+        assert!(!unchecked.is_whole() && unchecked.driven_roads().is_none());
+        assert_eq!(unchecked.decisions(), limits.decisions());
         let old = RoadLimits::from_bytes(b"dwlimits2,556\n0,100,60,s\n", &line).unwrap();
         assert!(!old.is_whole());
         assert_eq!(old.is_decision(Meters::new(210.0)), None);

@@ -29,7 +29,8 @@ class RoadsideTest {
     private val now = 400 * DAY_MS
     private val asked = mutableListOf<String>()
     private var answer: ByteArray? = "one camera".toByteArray()
-    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a"))))
+    private val allowed = Preferences(onlineLookups = true)
+    private val state = MutableStateFlow(UiState(route = route("a"), saved = listOf(saved("a")), preferences = allowed))
 
     private fun route(id: String) = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = id)
 

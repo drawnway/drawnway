@@ -52,6 +52,23 @@ internal class RouteShelf(
         shape: List<Float>,
     ) = change { sketch(id, shape) }
 
+    /**
+     * The number of turns the core counts on the open route [load], once it knows its roads. The
+     * list is told too, so that it shows the number the driver saw before starting.
+     */
+    fun counted(
+        load: ULong,
+        turns: Int,
+    ) {
+        val open = state.value.route?.takeIf { it.load == load } ?: return
+        if (open.turns != turns) {
+            state.update { s -> s.route?.takeIf { it.load == load }?.let { s.copy(route = it.copy(turns = turns)) } ?: s }
+        }
+        // Driven backwards a route can have another number of turns. The list shows it as it was saved.
+        val id = open.id?.takeUnless { open.reversed } ?: return
+        if (state.value.saved.any { it.id == id && it.turns != turns }) change { count(id, turns) }
+    }
+
     /** Removes the shared copies that [gone] picks. Each copy sits in a folder of its own. */
     private fun forgetShared(gone: (File) -> Boolean) {
         for (copy in shared.listFiles()?.filter(gone).orEmpty()) {

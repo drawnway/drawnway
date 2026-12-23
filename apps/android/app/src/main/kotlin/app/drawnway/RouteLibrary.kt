@@ -145,6 +145,21 @@ internal class RouteLibrary(
             readIndex()
         }
 
+    /** Corrects the number of turns of a route, once its roads say more than its line did. */
+    @Throws(IOException::class)
+    fun count(
+        id: String,
+        turns: Int,
+    ): List<SavedRoute> =
+        synchronized(CHANGES) {
+            val current = readIndex()
+            if (current.any { it.id == id && it.turns != turns }) {
+                write(current.map { if (it.id == id) it.copy(turns = turns) else it })
+            } else {
+                current
+            }
+        }
+
     private fun writeSketch(
         id: String,
         shape: List<Float>,

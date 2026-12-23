@@ -1,9 +1,13 @@
 package app.drawnway
 
+import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -42,4 +46,97 @@ class WayBackAskTest {
         path = listOf(Point(1.0, 1.0), Point(1.0, 2.0))
         assertEquals(WayBackShown(path = path), shownAfter { RoadAnswer(bytes = byteArrayOf()) })
     }
+
+    private val told = mutableListOf<String>()
+
+    private fun TestScope.following(
+        drive: MutableStateFlow<DriveState?>,
+        reroute: suspend (Int) -> WayBackProblem? = { null },
+        route: suspend (String) -> RoadAnswer,
+    ): WayBack {
+        val core =
+            WayBackCore(
+                request = { "{}".takeIf { wanted } },
+                take = { path },
+                asked = { told += "asked" },
+                failed = { told += "failed" },
+            )
+        return WayBack(backgroundScope, StandardTestDispatcher(testScheduler), core, drive, reroute, route).also { it.follow() }
+    }
+
+    @Test
+    fun itAsksByItselfOnlyWhenTheCoreSaysSoAndOneAtATime() =
+        runTest {
+            val drive = MutableStateFlow<DriveState?>(away(due = false))
+            val answer = CompletableDeferred<RoadAnswer>()
+            val wayBack = following(drive) { answer.await() }
+            testScheduler.runCurrent()
+            assertEquals(emptyList<String>(), told)
+
+            drive.value = away(due = true)
+            testScheduler.runCurrent()
+            drive.value = away(due = true, remainingM = 900.0)
+            testScheduler.runCurrent()
+            assertEquals(listOf("asked"), told)
+
+            // An error goes to the core, and is not shown to a driver who asked for nothing.
+            answer.complete(RoadAnswer(problem = RoadProblem.Unreachable))
+            testScheduler.runCurrent()
+            assertEquals(listOf("asked", "failed"), told)
+            assertEquals(WayBackShown(), wayBack.shown.value)
+        }
+
+    @Test
+    fun aCalculatedRouteIsAskedForAgainWithItsStopsAndNoPathIs() =
+        runTest {
+            val stops = mutableListOf<Int>()
+            var paths = 0
+            val reroute: suspend (Int) -> WayBackProblem? = { left ->
+                stops += left
+                null
+            }
+            following(MutableStateFlow(away(due = true, reroutes = true, stops = 2u)), reroute) {
+                paths++
+                RoadAnswer()
+            }
+            testScheduler.runCurrent()
+
+            assertEquals(listOf(2), stops)
+            assertEquals(0, paths)
+            assertEquals(listOf("asked"), told)
+        }
+
+    @Test
+    fun theOldSwitchBecomesTheChoiceItWas() {
+        assertEquals(WayBackChoice.Automatic, preferencesOf(mapOf("way_back" to "true")).wayBack)
+        assertEquals(WayBackChoice.Never, preferencesOf(mapOf("way_back" to "false")).wayBack)
+        val ask = Preferences(wayBack = WayBackChoice.Ask)
+        assertEquals(WayBackChoice.Ask, preferencesOf(ask.toValues()).wayBack)
+        assertEquals(WayBackChoice.Ask, preferencesOf(emptyMap(), kept = ask).wayBack)
+    }
+
+    private fun away(
+        due: Boolean,
+        reroutes: Boolean = false,
+        stops: UInt = 0u,
+        remainingM: Double = 1_000.0,
+    ) = DriveState(
+        position = Point(0.0, 0.0),
+        bearingDeg = 0.0,
+        speedKph = 40.0,
+        remainingM = remainingM,
+        timeLeftS = null,
+        next = null,
+        turnTowardDeg = 90.0,
+        speeding = false,
+        camera = null,
+        zone = null,
+        ahead = null,
+        offRoute = true,
+        offRouteByM = 80.0,
+        confident = true,
+        wayBackDue = due,
+        reroutes = reroutes,
+        stopsLeft = stops,
+    )
 }

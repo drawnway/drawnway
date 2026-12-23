@@ -48,8 +48,6 @@ import org.maplibre.geojson.Point as GeoPoint
 private const val LINE_SOURCE = "dw-draw-line"
 private const val POINTS_SOURCE = "dw-draw-points"
 private const val PICKED_SOURCE = "dw-draw-picked"
-private const val CASING_WIDTH = 10f
-private const val LINE_WIDTH = 6f
 private const val POINT_RADIUS = 8f
 private const val PICKED_RADIUS = 12f
 private const val POINT_STROKE = 3f
@@ -94,11 +92,13 @@ internal fun DrawMap(
             onMap(ready)
         }
     }
+    val line = LocalRouteColor.current
+    val casing = LocalRouteCasing.current
     LaunchedEffect(map, styleUrl) {
         val ready = map ?: return@LaunchedEffect
         styled = null
         val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
-        addDrawLayers(loaded)
+        addDrawLayers(loaded, line, casing)
         styled = styleUrl to loaded
     }
     StartView(map, style != null, drawing, startArea)
@@ -265,10 +265,14 @@ private class PointDrag(
     }
 }
 
-private fun addDrawLayers(style: Style) {
+private fun addDrawLayers(
+    style: Style,
+    line: Color,
+    casing: Color,
+) {
     listOf(LINE_SOURCE, POINTS_SOURCE, PICKED_SOURCE).forEach { style.addSource(GeoJsonSource(it)) }
-    listOf("dw-draw-casing" to (Navy to CASING_WIDTH), "dw-draw-route" to (RouteGreen to LINE_WIDTH)).forEach { (id, look) ->
-        style.addLayer(
+    listOf("dw-draw-casing" to (casing to routeCasingWidth()), "dw-draw-route" to (line to routeWidth())).forEach { (id, look) ->
+        style.addUnderNames(
             LineLayer(id, LINE_SOURCE).withProperties(
                 PropertyFactory.lineColor(look.first.toArgb()),
                 PropertyFactory.lineWidth(look.second),
@@ -277,19 +281,20 @@ private fun addDrawLayers(style: Style) {
             ),
         )
     }
-    style.addLayer(dots(POINTS_SOURCE, POINT_RADIUS, Color.White))
-    style.addLayer(dots(PICKED_SOURCE, PICKED_RADIUS, RouteGreen))
+    style.addLayer(dots(POINTS_SOURCE, POINT_RADIUS, Color.White, Navy))
+    style.addLayer(dots(PICKED_SOURCE, PICKED_RADIUS, line, casing))
 }
 
 private fun dots(
     source: String,
     radius: Float,
     fill: Color,
+    edge: Color,
 ): CircleLayer =
     CircleLayer(source, source).withProperties(
         PropertyFactory.circleRadius(radius),
         PropertyFactory.circleColor(fill.toArgb()),
-        PropertyFactory.circleStrokeColor(Navy.toArgb()),
+        PropertyFactory.circleStrokeColor(edge.toArgb()),
         PropertyFactory.circleStrokeWidth(POINT_STROKE),
     )
 

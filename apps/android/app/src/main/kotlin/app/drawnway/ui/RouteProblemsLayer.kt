@@ -23,12 +23,10 @@ private const val STRETCHES = "dw-problem-stretches"
 private const val MARKS = "dw-problem-marks"
 private const val IMAGE = "dw-problem"
 
-/** Wider than the route line, so its dashes read over it. */
-private const val WIDTH = 9f
 private const val DASH = 1f
 
 /**
- * The stretches a car cannot follow, dashed over the route line so that they differ by more
+ * The stretches a car cannot follow, dashed over the route line and as wide, so that they differ by more
  * than color, each with a marker at its middle.
  */
 @Composable
@@ -46,9 +44,9 @@ internal fun RouteProblemsLayer(
             ContextCompat.getDrawable(context, R.drawable.ic_map_problem)?.toBitmap()?.let { loaded.addImage(IMAGE, it) }
             loaded.addSource(GeoJsonSource(STRETCHES))
             loaded.addSource(GeoJsonSource(MARKS))
-            loaded.addLayer(
+            loaded.addUnderNames(
                 LineLayer(STRETCHES, STRETCHES).withProperties(
-                    PropertyFactory.lineWidth(WIDTH),
+                    PropertyFactory.lineWidth(routeWidth()),
                     PropertyFactory.lineDasharray(arrayOf(DASH, DASH)),
                 ),
             )

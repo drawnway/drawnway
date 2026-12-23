@@ -258,8 +258,10 @@ data class Preferences(
     val roughAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
-    /** Off the route, a button offers a path back to it, asked of the route service on the tap. */
-    val wayBack: Boolean = true,
+    /** The name of the road the vehicle is on, under it on the map. */
+    val roadName: Boolean = true,
+    /** Off the route, whether a way back to it is asked of the route service. */
+    val wayBack: WayBackChoice = WayBackChoice.Automatic,
     /** Near the end of a road route, car parks there are offered. */
     val offerParking: Boolean = true,
     val volume: VoiceVolume = VoiceVolume.Loud,
@@ -272,6 +274,8 @@ data class Preferences(
     val avoidTolls: Boolean = false,
     /** Each route offered says how many of its crossings and turns have no light. */
     val unlitCounts: Boolean = true,
+    /** Whether route lines may be sent by the app itself to read about their roads. Off until the driver allows it. */
+    val onlineLookups: Boolean = false,
     /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */
@@ -398,12 +402,23 @@ class PreferenceStore(
     val termsAccepted: Int
         get() = store.getInt(KEY_TERMS_VERSION, 0)
 
-    /** The driver took responsibility for voice packs made by others. Not part of the profile. */
+    /**
+     * The driver took responsibility for voice packs made by others. Not part of the profile.
+     * Kept with the version agreed to and the time of it.
+     */
     var voicePackTermsAccepted: Boolean
-        get() = store.getBoolean(KEY_VOICE_PACK_TERMS, false)
+        get() = store.getInt(KEY_VOICE_PACK_TERMS_VERSION, 0) >= VOICE_PACK_TERMS_VERSION
         set(value) {
-            store.edit { putBoolean(KEY_VOICE_PACK_TERMS, value) }
+            store.edit {
+                putInt(KEY_VOICE_PACK_TERMS_VERSION, if (value) VOICE_PACK_TERMS_VERSION else 0)
+                putLong(KEY_VOICE_PACK_TERMS_AT, System.currentTimeMillis())
+            }
         }
+
+    /** Whether the driver answered the first-run question about online lookups. */
+    var lookupsAsked: Boolean
+        get() = store.getBoolean(KEY_LOOKUPS_ASKED, false)
+        set(value) = store.edit { putBoolean(KEY_LOOKUPS_ASKED, value) }
 
     /** Records which terms were agreed to, and when. */
     fun acceptTerms(
@@ -477,7 +492,10 @@ class PreferenceStore(
     private companion object {
         const val KEY_LOCATION_DENIAL = "location_denial"
         const val KEY_NOTIFICATION_OFFER_HANDLED = "notification_offer_handled"
-        const val KEY_VOICE_PACK_TERMS = "voice_pack_terms"
+        const val KEY_VOICE_PACK_TERMS_VERSION = "voice_pack_terms_version"
+        const val KEY_VOICE_PACK_TERMS_AT = "voice_pack_terms_at"
+        const val VOICE_PACK_TERMS_VERSION = 1
+        const val KEY_LOOKUPS_ASKED = "lookups_asked"
         const val KEY_TERMS_VERSION = "terms_version"
         const val KEY_TERMS_AT = "terms_accepted_at"
         const val KEY_TOUR_SEEN = "tour_seen"

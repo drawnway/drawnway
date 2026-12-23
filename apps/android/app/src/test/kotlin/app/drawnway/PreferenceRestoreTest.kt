@@ -64,6 +64,14 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun theRoadNameIsOnByDefaultAndKeptOff() {
+        assertTrue(Preferences().roadName)
+        val off = Preferences(roadName = false)
+        assertEquals(off, preferencesOf(off.toValues()))
+        assertFalse(preferencesOf(emptyMap(), kept = off).roadName)
+    }
+
+    @Test
     fun theRoughSurfaceWarningIsOnByDefaultKeptAndLeftAloneByAnOlderBackup() {
         assertTrue(Preferences().roughAlerts)
         val off = Preferences(roughAlerts = false)

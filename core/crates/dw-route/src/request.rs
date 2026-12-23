@@ -31,7 +31,7 @@ pub enum RouteStyle {
     Comfortable,
     /// Highways are favoured.
     Fastest,
-    /// The least distance. The service then weighs nothing else, so avoiding has no effect.
+    /// The least distance, off the tolls and the highways when these are avoided.
     Shortest,
     /// A longer way is taken over leaving the road.
     FewerTurns,
@@ -119,13 +119,27 @@ impl RouteOptions {
     fn costing(self) -> Vec<String> {
         let mut costing = Vec::new();
         match self.style {
-            RouteStyle::Shortest => return vec![r#""shortest":true"#.to_owned()],
+            RouteStyle::Shortest => {
+                // The scooter costing has no say on highways or tolls.
+                let avoids = self.vehicle_kind != VehicleKind::Scooter
+                    && (self.avoid_highways || self.avoid_tolls);
+                // `shortest` makes the service weigh the length and nothing else, the switches
+                // included. `use_distance` weighs the length in place of the time, and leaves
+                // the factors of tolls and highways in force.
+                costing.push(
+                    if avoids {
+                        r#""use_distance":1.0"#
+                    } else {
+                        r#""shortest":true"#
+                    }
+                    .to_owned(),
+                );
+            }
             RouteStyle::FewerTurns => {
                 costing.push(format!(r#""maneuver_penalty":{FEWER_TURNS_PENALTY_S}"#));
             }
             RouteStyle::Comfortable | RouteStyle::Fastest => {}
         }
-        // The scooter costing has no say on highways or tolls.
         if self.vehicle_kind == VehicleKind::Scooter {
             return costing;
         }
@@ -567,11 +581,21 @@ mod tests {
     }
 
     #[test]
-    fn the_shortest_way_is_weighed_by_distance_alone() {
-        assert_eq!(
-            asked(RouteStyle::Shortest, true, true),
-            with_costing(r#""shortest":true"#)
-        );
+    fn the_shortest_way_still_keeps_off_tolls_and_highways() {
+        for (highways, tolls, members) in [
+            (
+                true,
+                true,
+                r#""use_distance":1.0,"use_highways":0.0,"use_tolls":0.0"#,
+            ),
+            (true, false, r#""use_distance":1.0,"use_highways":0.0"#),
+            (false, true, r#""use_distance":1.0,"use_tolls":0.0"#),
+        ] {
+            let body = asked(RouteStyle::Shortest, highways, tolls);
+            assert_eq!(body, with_costing(members));
+            // With it the service would weigh neither.
+            assert!(!body.contains("shortest"));
+        }
     }
 
     fn avoiding(avoided: &[LatLng]) -> String {

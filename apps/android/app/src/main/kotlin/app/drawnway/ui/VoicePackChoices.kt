@@ -35,6 +35,7 @@ internal fun VoicePackRow(
     onRemove: () -> Unit,
 ) {
     var removing by rememberSaveable(pack.id) { mutableStateOf(false) }
+    var exporting by rememberSaveable(pack.id) { mutableStateOf(false) }
     val shown = LocalResources.current.configuration.locales[0]
     val language = Locale.forLanguageTag(pack.manifest.language).getDisplayName(shown)
     val another = coreLanguage(pack.manifest.language) != coreLanguage(shown.toLanguageTag())
@@ -43,8 +44,22 @@ internal fun VoicePackRow(
     val sample = stringResource(R.string.voice_sample)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 48.dp)) {
         PackButton(stringResource(R.string.voice_pack_play)) { actions.packs.sample(pack, sample) }
-        PackButton(stringResource(R.string.voice_pack_export)) { actions.export(pack) }
+        PackButton(stringResource(R.string.voice_pack_export)) { exporting = true }
         PackButton(stringResource(R.string.delete)) { removing = true }
+    }
+    if (exporting) {
+        AlertDialog(
+            onDismissRequest = { exporting = false },
+            title = { Text(stringResource(R.string.voice_export_title)) },
+            text = { Text(stringResource(R.string.voice_own_notice)) },
+            confirmButton = {
+                PackButton(stringResource(R.string.voice_pack_export)) {
+                    exporting = false
+                    actions.export(pack)
+                }
+            },
+            dismissButton = { PackButton(stringResource(R.string.cancel)) { exporting = false } },
+        )
     }
     if (removing) {
         AlertDialog(

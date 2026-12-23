@@ -1,0 +1,12 @@
+Drawnway
+Copyright the Drawnway authors
+
+Licensed under the Apache License, Version 2.0.
+https://github.com/drawnway/drawnway
+
+Map data: (c) OpenStreetMap contributors, Open Database License (ODbL).
+https://www.openstreetmap.org/copyright
+Map tiles: OpenFreeMap, (c) OpenMapTiles.
+Default speed limits table: values from the OpenStreetMap wiki page "Default speed limits",
+https://wiki.openstreetmap.org/wiki/Default_speed_limits
+CC BY-SA 2.0, https://creativecommons.org/licenses/by-sa/2.0/

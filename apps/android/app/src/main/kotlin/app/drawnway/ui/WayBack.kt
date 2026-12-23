@@ -64,7 +64,7 @@ internal val LocalWayBack = staticCompositionLocalOf<StateFlow<WayBackShown>> { 
  */
 internal fun addWayBackLayer(style: Style) {
     style.addSource(GeoJsonSource(SOURCE))
-    style.addLayer(
+    style.addUnderNames(
         LineLayer("dw-way-back-casing", SOURCE).withProperties(
             PropertyFactory.lineColor(Color.White.toArgb()),
             PropertyFactory.lineWidth(CASING_WIDTH),
@@ -72,7 +72,7 @@ internal fun addWayBackLayer(style: Style) {
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
         ),
     )
-    style.addLayer(
+    style.addUnderNames(
         LineLayer("dw-way-back-line", SOURCE).withProperties(
             PropertyFactory.lineColor(PathColor.toArgb()),
             PropertyFactory.lineWidth(WIDTH),
@@ -106,14 +106,13 @@ internal fun wayBackGeoJson(path: List<Point>): FeatureCollection {
 /** What the screen offers off the route. */
 internal enum class WayBackStage { Hidden, Offered, Asking }
 
-/** The button is for a driver off the route with no path drawn yet. */
+/** Whether the button is [offered] is the core's to say. */
 internal fun wayBackStage(
-    offRoute: Boolean,
-    held: Boolean,
+    offered: Boolean,
     asking: Boolean,
 ): WayBackStage =
     when {
-        !offRoute || held -> WayBackStage.Hidden
+        !offered -> WayBackStage.Hidden
         asking -> WayBackStage.Asking
         else -> WayBackStage.Offered
     }
@@ -124,10 +123,10 @@ internal fun WayBackOffer(
     drive: StateFlow<DriveState?>,
     actions: WayBackActions,
 ) {
-    val off by remember(drive) { drive.map { (it?.offRoute == true) to (it?.wayBack == true) }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(false to false)
+    val offered by remember(drive) { drive.map { it?.wayBackOffered == true }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(false)
     val state by actions.shown.collectAsStateWithLifecycle()
-    val stage = wayBackStage(off.first, off.second, state.asking)
+    val stage = wayBackStage(offered, state.asking)
     if (stage == WayBackStage.Hidden) return
     // A message of an earlier time off the route is not for this one.
     DisposableEffect(actions) { onDispose { actions.dismiss() } }

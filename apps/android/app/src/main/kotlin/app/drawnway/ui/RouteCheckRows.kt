@@ -64,7 +64,14 @@ internal fun CheckedRouteRows(
     actions: CheckActions,
 ) {
     RouteRows(route, state, roads)
-    if (route.canBeChecked()) CheckRows(route, state.routeCheck.of(route), actions)
+    UncheckedNotice(route, state.routeCheck)
+    val known = state.routeCheck.of(route)
+    when {
+        route.canBeChecked() -> CheckRows(route, known, actions)
+
+        // A road route follows the map, but may run into what the driver has refused since.
+        known.problems.isNotEmpty() -> Found(route, known, actions)
+    }
 }
 
 @Composable
@@ -110,8 +117,9 @@ private fun Found(
     val check = known.check ?: return
     val problems = known.problems
     var open by rememberSaveable(route.id) { mutableStateOf(false) }
+    if (!check.roadsChecked) Said(stringResource(R.string.route_check_no_roads))
     if (problems.isEmpty()) {
-        Said(stringResource(if (check.problems.isEmpty()) R.string.route_check_none else R.string.route_check_kept))
+        if (check.roadsChecked) Said(stringResource(if (check.problems.isEmpty()) R.string.route_check_none else R.string.route_check_kept))
     } else {
         TextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = TARGET)) {
             Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
@@ -119,24 +127,31 @@ private fun Found(
             Icon(painterResource(if (open) R.drawable.ic_up else R.drawable.ic_down), null)
         }
     }
-    if (check.checkedM < check.totalM) {
+    if (check.roadsChecked && check.checkedM < check.totalM) {
         Said(stringResource(R.string.route_check_partial, rememberDistanceText(check.checkedM), rememberDistanceText(check.totalM)))
     }
-    if (!check.oneWaysChecked) Said(stringResource(R.string.route_check_one_ways))
-    if (open) {
-        val untitled = stringResource(R.string.unnamed_route)
-        val fixedName = stringResource(R.string.route_check_fixed_name, route.name ?: untitled)
-        // Bounded, so that a long list leaves the map and the start button in view.
-        if (problems.size > 1) {
-            OutlinedButton(
-                onClick = { actions.fixAll(fixedName) },
-                enabled = known.busy == null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = TARGET),
-            ) { Text(stringResource(R.string.route_check_fix_all)) }
-        }
-        Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
-            problems.forEach { ProblemRow(it, actions, idle = known.busy == null, fixedName = fixedName) }
-        }
+    if (check.roadsChecked && !check.oneWaysChecked) Said(stringResource(R.string.route_check_one_ways))
+    if (open) Problems(route, known, actions)
+}
+
+@Composable
+private fun Problems(
+    route: LoadedRoute,
+    known: RouteCheckState,
+    actions: CheckActions,
+) {
+    val idle = known.busy == null
+    val fixedName = stringResource(R.string.route_check_fixed_name, route.name ?: stringResource(R.string.unnamed_route))
+    if (known.problems.size > 1) {
+        OutlinedButton(
+            onClick = { actions.fixAll(fixedName) },
+            enabled = idle,
+            modifier = Modifier.fillMaxWidth().heightIn(min = TARGET),
+        ) { Text(stringResource(R.string.route_check_fix_all)) }
+    }
+    // Bounded, so that a long list leaves the map and the start button in view.
+    Column(Modifier.heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())) {
+        known.problems.forEach { ProblemRow(it, actions, idle, fixedName) }
     }
 }
 
@@ -180,6 +195,9 @@ private fun ProblemKind.text(): Int =
         ProblemKind.NO_ROAD -> R.string.route_check_no_road
         ProblemKind.WRONG_WAY -> R.string.route_check_wrong_way
         ProblemKind.NOT_FOR_CARS -> R.string.route_check_not_cars
+        ProblemKind.REFUSED_STREET -> R.string.route_check_refused_street
+        ProblemKind.REFUSED_SPOT -> R.string.route_check_refused_spot
+        ProblemKind.REFUSED_AREA -> R.string.route_check_refused_area
     }
 
 private fun CheckFailure.text(): Int =

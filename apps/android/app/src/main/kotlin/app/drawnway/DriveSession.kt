@@ -216,11 +216,7 @@ internal class DriveSession(
             ask = { request -> roadService.match(request).bytes },
             core = nativeRoadLimitsCore({ core }, dispatchers.core, clock),
             folder = File(application.filesDir, "limits"),
-            counted = { load, turns ->
-                _state.update { s ->
-                    s.route?.takeIf { it.load == load && it.turns != turns }?.let { s.copy(route = it.copy(turns = turns)) } ?: s
-                }
-            },
+            counted = shelf::counted,
         )
 
     private val followRoute: (LoadedRoute) -> Unit = { route ->
@@ -269,7 +265,7 @@ internal class DriveSession(
             startArea = { maps.visible },
         )
 
-    /** The path back to the route, asked for only when the driver taps. */
+    /** The way back to the route, asked for when the core says so or the driver taps. */
     val wayBack =
         WayBack(
             scope,
@@ -278,12 +274,11 @@ internal class DriveSession(
                 { core },
                 dispatchers.core,
                 clock,
-                choices = {
-                    val now = state.value
-                    WayBackChoices(now.preferences.routeOptions, now.keptAvoided.map { it.point }, now.keptStreets)
-                },
+                choices = { state.value.wayBackChoices() },
                 handOn = { update -> onCore { update } },
             ),
+            drive,
+            roadTrips::reroute,
             roadService::route,
         )
 
@@ -303,7 +298,7 @@ internal class DriveSession(
             wallClock = wallClock,
         )
 
-    /** The check of an imported or drawn route against the map, only when the driver asks. */
+    /** The check of each route that opens, against the map and against what the driver refuses. */
     internal val routeCheck =
         RouteChecker(
             _state,
@@ -315,6 +310,7 @@ internal class DriveSession(
                 file = { id -> shelf.bytes(id) },
                 match = roadService::match,
                 way = roadService::route,
+                roads = roadLimits.roads,
             ),
             open = { gpx -> open(RouteSource.Fetched(gpx)) },
         )
@@ -448,6 +444,8 @@ internal class DriveSession(
         val plateSources =
             PlateSources(fetch = { roadService.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = { core }, wallClock = wallClock)
         watchPlate(application, _state, scope, dispatchers, plateSources)
+        wayBack.follow()
+        routeCheck.follow()
     }
 
     val locationEnabled: Boolean get() = location.isEnabled()
@@ -692,8 +690,8 @@ internal class DriveSession(
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }
         if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
-        if (after.roadMarks != before.roadMarks) roadside.refresh()
-        if (after.wantsRoadData() != before.wantsRoadData()) roadLimits.refresh()
+        if (after.wantsRoadMarks() != before.wantsRoadMarks()) roadside.refresh()
+        if (after.asksOfRoads() != before.asksOfRoads()) roadLimits.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
         if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {

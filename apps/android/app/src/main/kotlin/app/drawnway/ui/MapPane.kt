@@ -30,10 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
 import app.drawnway.VehicleLook
@@ -66,26 +70,17 @@ import org.maplibre.android.maps.AttributionDialogManager
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.LineLayer
-import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point as GeoPoint
 
-private const val ROUTE_SOURCE = "dw-route"
-internal const val ROUTE_LINE_LAYER = "dw-route-line"
-
-/** How far down the map the vehicle sits while driving: more road ahead than behind. */
-private const val VEHICLE_HEIGHT_FRACTION = 0.68f
+/** How far down the map the middle of the vehicle is while driving: more road ahead than behind. */
+private const val VEHICLE_HEIGHT_FRACTION = 0.75f
 private const val FIT_ANIMATION_MS = 600
 private val VEHICLE_SIZE = 64.dp
 private val FIT_PADDING = 64.dp
-private const val CASING_WIDTH = 10f
-private const val LINE_WIDTH = 6f
 
 /**
  * The map with the route line and the vehicle. It draws what it is given and decides nothing.
@@ -122,10 +117,11 @@ internal fun MapPane(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** How much of the map's width, from its start edge, is under the banner during a trip. */
     coveredStart: Dp = 0.dp,
+    /** The name of the road under the vehicle is shown while following it. */
+    roadName: Boolean = false,
 ) {
     val context = LocalContext.current
     val mapView = rememberMapView(context)
-    LaunchedEffect(mapView, saving) { mapView.setMaximumFps(frameCap(saving)) }
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styled by remember { mutableStateOf<StyleFrom?>(null) }
@@ -153,8 +149,15 @@ internal fun MapPane(
     }
 
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
+    // Read only where the picture of a junction is placed, so that moving the map draws nothing again.
+    val mapAt = remember { mutableStateOf(Offset.Zero) }
+    val measured by produceState<MeasuredLine?>(null, line, along, computeDispatcher) {
+        value = withContext(computeDispatcher) { MeasuredLine(line, along) }
+    }
     ReportArea(map, sizePx, onArea)
-    Route(style, drive, line, along, computeDispatcher)
+    RouteLine(style, line, computeDispatcher)
+    TraveledPart(style, drive, measured, computeDispatcher)
+    JunctionPlace(map.takeIf { style != null }, drive, measured, junction, aside = coveredStart > 0.dp) { mapAt.value }
     JunctionQuery(style, drive, line to along, junction, computeDispatcher)
     Places(map, style, Marked(places, marks), place, drive)
     Buildings(style, drive, follow.buildings && !follow.flat, saving)
@@ -163,12 +166,9 @@ internal fun MapPane(
     // the flow through a derived state recomposes only when the answer changes, not every fix.
     val driveState = drive.collectAsStateWithLifecycle()
     val following by remember(driveState) { derivedStateOf { driveState.value != null } }
+    LaunchedEffect(mapView, saving, following) { mapView.setMaximumFps(frameCap(saving, following)) }
     FitRoute(map, style, line, following, place.focus, computeDispatcher)
-
-    val vehiclePx = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
-    val coveredPx = with(LocalDensity.current) { coveredStart.roundToPx() }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val frame = cameraFrame(sizePx, vehiclePx, VEHICLE_HEIGHT_FRACTION, coveredPx, fromRight = rtl)
+    val frame = followFrame(sizePx, coveredStart, roadName)
 
     // While following, a pan or turn by hand would slide the map from under the vehicle.
     LaunchedEffect(map, following) { map?.uiSettings?.setAllGesturesEnabled(!following) }
@@ -177,27 +177,56 @@ internal fun MapPane(
     // than its heading, and a vehicle turned to the heading would point off the road.
     FollowCamera(map.takeIf { style != null }, drive, frame, saving || follow.northUp || follow.flat, follow)
 
-    Box(modifier.onSizeChanged { sizePx = it }) {
+    Box(modifier.onSizeChanged { sizePx = it }.onGloballyPositioned { mapAt.value = it.positionInRoot() }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        if (following) RoadNamePill(rememberRoadName(style, drive, roadName, computeDispatcher), frame, sizePx, vehiclePx())
         if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd))
 
         if (following) {
-            // With north at the top the map does not turn, so the vehicle does. Read where it is
-            // drawn, so a new position turns the picture without building the screen again.
-            val heading = remember(drive) { drive.map { headingOf(it) } }.collectAsStateWithLifecycle(0f)
-            rememberVehicleBitmap(look, vehiclePx)?.let { picture ->
-                Image(
-                    bitmap = picture,
-                    contentDescription = null,
-                    modifier =
-                        Modifier
-                            .size(VEHICLE_SIZE)
-                            .align(BiasAbsoluteAlignment(frame.vehicleBias, 2 * VEHICLE_HEIGHT_FRACTION - 1))
-                            .graphicsLayer { rotationZ = if (follow.northUp) heading.value else 0f },
-                )
-            }
+            Vehicle(drive, look, turns = follow.northUp, Modifier.align(BiasAbsoluteAlignment(frame.vehicleBias, frame.vehicleDrop)))
         }
     }
+}
+
+@Composable
+private fun vehiclePx(): Int = with(LocalDensity.current) { VEHICLE_SIZE.roundToPx() }
+
+/** Where the camera looks and the vehicle stands while following, on a map of this size. */
+@Composable
+private fun followFrame(
+    size: IntSize,
+    coveredStart: Dp,
+    roadName: Boolean,
+): CameraFrame {
+    val density = LocalDensity.current
+    // Beside the panel the map reaches the bottom of the window, where the system draws.
+    val underSystem = if (LocalPanelBeside.current) WindowInsets.safeDrawing.getBottom(density) else 0
+    return cameraFrame(
+        size = size,
+        vehiclePx = vehiclePx(),
+        heightFraction = VEHICLE_HEIGHT_FRACTION,
+        coveredPx = with(density) { coveredStart.roundToPx() },
+        fromRight = LocalLayoutDirection.current == LayoutDirection.Rtl,
+        belowPx = underSystem + if (roadName) density.roomForName() else 0,
+    )
+}
+
+/** The vehicle, drawn over the map. With north at the top the map does not turn, so the vehicle [turns]. */
+@Composable
+private fun Vehicle(
+    drive: StateFlow<DriveState?>,
+    look: VehicleLook,
+    turns: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // Read where it is drawn, so a new position turns the picture without building the screen again.
+    val heading = remember(drive) { drive.map { headingOf(it) } }.collectAsStateWithLifecycle(0f)
+    val picture = rememberVehicleBitmap(look, vehiclePx()) ?: return
+    Image(
+        bitmap = picture,
+        contentDescription = null,
+        modifier = modifier.size(VEHICLE_SIZE).graphicsLayer { rotationZ = if (turns) heading.value else 0f },
+    )
 }
 
 /** A loaded style and the address it was asked for by. */
@@ -205,23 +234,6 @@ private class StyleFrom(
     val url: String,
     val style: Style,
 )
-
-/** Draws the route on the style once the line is ready, off the main thread. */
-@Composable
-private fun RouteLine(
-    style: Style?,
-    line: List<Point>,
-    computeDispatcher: CoroutineDispatcher,
-) {
-    val geoJson by produceState<FeatureCollection?>(null, line, computeDispatcher) {
-        value = withContext(computeDispatcher) { routeGeoJson(line) }
-    }
-    LaunchedEffect(style, geoJson) {
-        val loaded = style ?: return@LaunchedEffect
-        val ready = geoJson ?: return@LaunchedEffect
-        loaded.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(ready)
-    }
-}
 
 /**
  * Who the map data is from, always readable over the map. A touch lists every source of the
@@ -310,19 +322,6 @@ private fun FitRoute(
     }
 }
 
-/** The route as a line, and over it the part already driven. */
-@Composable
-private fun Route(
-    style: Style?,
-    drive: StateFlow<DriveState?>,
-    line: List<Point>,
-    along: List<Double>,
-    computeDispatcher: CoroutineDispatcher,
-) {
-    RouteLine(style, line, computeDispatcher)
-    TraveledPart(style, drive, line, along, computeDispatcher)
-}
-
 /** How the driver wants the map to follow: which way is up and how close. */
 @Immutable
 data class FollowChoice(
@@ -347,40 +346,55 @@ private fun FollowCamera(
     flat: Boolean,
     choice: FollowChoice,
 ) {
-    LaunchedEffect(map, drive, frame, flat, choice) {
+    val screen = LocalLifecycleOwner.current
+    LaunchedEffect(map, drive, frame, flat, choice, screen) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
         var seen: Point? = null
-        var aimed: CameraAim? = null
-        drive.filterNotNull().collect { state ->
-            // The state also changes in ways that move nothing, as a new time left.
-            val aim = cameraAim(state)
-            if (aim == aimed) return@collect
-            aimed = aim
-            val view = followView(state.speedKph, flat, choice.closer)
-            val nowMs = SystemClock.elapsedRealtime()
-            val glide = glideMillis(nowMs - lastFixMs)
-            // A move with no new position, as a pause, is not a fix: it must not shorten the
-            // glide to the next one.
-            if (state.position != seen) {
-                seen = state.position
-                lastFixMs = nowMs
+        var left = false
+        screen.whileShown {
+            var aimed: CameraAim? = null
+            // Back from another app the vehicle is elsewhere: the map is there at once.
+            var jump = left
+            left = true
+            drive.filterNotNull().collect { state ->
+                // The state also changes in ways that move nothing, as a new time left.
+                val aim = cameraAim(state)
+                if (aim == aimed) return@collect
+                aimed = aim
+                val nowMs = SystemClock.elapsedRealtime()
+                val glide = glideMillis(nowMs - lastFixMs)
+                // A move with no new position, as a pause, is not a fix: it must not shorten the
+                // glide to the next one.
+                if (state.position != seen) {
+                    seen = state.position
+                    lastFixMs = nowMs
+                }
+                val view = followView(state.speedKph, flat, choice.closer)
+                val move = CameraUpdateFactory.newCameraPosition(followCamera(aim, view, frame, choice))
+                // Constant speed over the time between two positions: the map glides instead of
+                // surging and stopping once per fix.
+                if (jump) ready.moveCamera(move) else ready.easeCamera(move, glide, false)
+                jump = false
             }
-            val camera =
-                CameraPosition
-                    .Builder()
-                    .target(LatLng(aim.lat, aim.lng))
-                    .zoom(view.zoom)
-                    .tilt(view.tilt)
-                    .bearing(if (choice.northUp) 0.0 else aim.bearingDeg)
-                    .padding(frame.left.toDouble(), frame.top.toDouble(), frame.right.toDouble(), 0.0)
-                    .build()
-            // Constant speed over the time between two positions: the map glides instead of
-            // surging and stopping once per fix.
-            ready.easeCamera(CameraUpdateFactory.newCameraPosition(camera), glide, false)
         }
     }
 }
+
+private fun followCamera(
+    aim: CameraAim,
+    view: FollowView,
+    frame: CameraFrame,
+    choice: FollowChoice,
+): CameraPosition =
+    CameraPosition
+        .Builder()
+        .target(LatLng(aim.lat, aim.lng))
+        .zoom(view.zoom)
+        .tilt(view.tilt)
+        .bearing(if (choice.northUp) 0.0 else aim.bearingDeg)
+        .padding(frame.left.toDouble(), frame.top.toDouble(), frame.right.toDouble(), 0.0)
+        .build()
 
 /** The points drawn on the map that are not the route: its named places and what stands beside it. */
 private class Marked(
@@ -416,14 +430,6 @@ private fun Places(
     }
 }
 
-/** The line as one GeoJSON feature, or an empty collection while there is no line to draw. */
-private fun routeGeoJson(line: List<Point>): FeatureCollection {
-    if (line.size < 2) return FeatureCollection.fromFeatures(emptyList())
-    val points = ArrayList<GeoPoint>(line.size)
-    for (point in line) points.add(GeoPoint.fromLngLat(point.lng, point.lat))
-    return FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(points)))
-}
-
 /** The box around the line, or null when there is no line to frame. */
 private fun routeBounds(line: List<Point>): LatLngBounds? {
     if (line.size < 2) return null
@@ -432,26 +438,10 @@ private fun routeBounds(line: List<Point>): LatLngBounds? {
     return builder.build()
 }
 
+/** The layers of the route and of what stands on it. [TraveledPart] colors the route. */
 private fun addRouteLayers(style: Style) {
-    // Line metrics let the line be colored by how far along it a point is.
-    style.addSource(GeoJsonSource(ROUTE_SOURCE, GeoJsonOptions().withLineMetrics(true)))
-    style.addLayer(
-        LineLayer("dw-route-casing", ROUTE_SOURCE).withProperties(
-            PropertyFactory.lineColor(Navy.toArgb()),
-            PropertyFactory.lineWidth(CASING_WIDTH),
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-        ),
-    )
-    style.addLayer(
-        LineLayer(ROUTE_LINE_LAYER, ROUTE_SOURCE).withProperties(
-            PropertyFactory.lineColor(RouteGreen.toArgb()),
-            PropertyFactory.lineWidth(LINE_WIDTH),
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-        ),
-    )
-    addNearLayer(style, LINE_WIDTH)
+    addRouteLine(style)
+    addNearLayer(style)
     addToPlaceLayer(style)
     addWayBackLayer(style)
     style.addSource(GeoJsonSource(PLACES_SOURCE))

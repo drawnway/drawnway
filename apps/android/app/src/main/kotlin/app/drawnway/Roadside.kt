@@ -143,7 +143,7 @@ internal class Roadside(
         loading?.cancel()
         val route = state.value.route
         state.update { it.copy(roadMarks = null) }
-        if (route == null || route.toPlace != null || !state.value.preferences.roadMarks) return
+        if (route == null || route.toPlace != null || !state.value.preferences.wantsRoadMarks()) return
         loading =
             scope.launch {
                 val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
@@ -159,7 +159,7 @@ internal class Roadside(
      * files do not reach nothing is told.
      */
     fun follow() {
-        if (loading?.isActive == true || !state.value.preferences.roadMarks) return
+        if (loading?.isActive == true || !state.value.preferences.wantsRoadMarks()) return
         loading =
             scope.launch {
                 val due = core.around() ?: return@launch

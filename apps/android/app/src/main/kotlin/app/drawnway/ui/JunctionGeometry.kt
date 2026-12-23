@@ -4,6 +4,7 @@ import app.drawnway.core.Point
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 
 /** How much of the route to each side of a turn is handed to the core with the map roads. */
 private const val WINDOW_M = 90.0
@@ -64,10 +65,13 @@ internal class GeoBox(
 }
 
 /** The box around [points], which must not be empty, with a margin for the roads that meet there. */
-internal fun boxAround(points: List<Point>): GeoBox {
+internal fun boxAround(
+    points: List<Point>,
+    marginM: Double = MARGIN_M,
+): GeoBox {
     val south = points.minOf { it.lat }
     val north = points.maxOf { it.lat }
-    val lat = MARGIN_M / METERS_PER_DEGREE
+    val lat = marginM / METERS_PER_DEGREE
     val lng = lat / cos(south * PI / HALF_TURN_DEG).let { maxOf(abs(it), MIN_LONGITUDE_SCALE) }
     return GeoBox(south - lat, points.minOf { it.lng } - lng, north + lat, points.maxOf { it.lng } + lng)
 }
@@ -100,6 +104,21 @@ internal fun metersFrom(
     to: Point,
 ): Pair<Double, Double> =
     (to.lng - from.lng) * METERS_PER_DEGREE * cos(from.lat * PI / HALF_TURN_DEG) to (to.lat - from.lat) * METERS_PER_DEGREE
+
+/** How far [point] is from the nearest place between [from] and [to], in meters. */
+internal fun metersToStretch(
+    point: Point,
+    from: Point,
+    to: Point,
+): Double {
+    val (startX, startY) = metersFrom(point, from)
+    val (endX, endY) = metersFrom(point, to)
+    val acrossX = endX - startX
+    val acrossY = endY - startY
+    val square = acrossX * acrossX + acrossY * acrossY
+    val share = if (square > 0.0) (-(startX * acrossX + startY * acrossY) / square).coerceIn(0.0, 1.0) else 0.0
+    return hypot(startX + share * acrossX, startY + share * acrossY)
+}
 
 /** The line of the window cut at [endM] along it. */
 internal fun RouteWindow.upTo(endM: Double): List<Point> {

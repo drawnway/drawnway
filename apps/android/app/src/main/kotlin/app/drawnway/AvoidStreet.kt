@@ -7,6 +7,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.StreetStretch
 import app.drawnway.core.foundStreets
 import app.drawnway.core.streetPoints
+import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 
@@ -17,14 +18,28 @@ internal const val MAX_AVOIDED_STREETS = 10
 internal class Streets(
     private val service: RoadService,
 ) {
+    /**
+     * The streets that go by [text], the nearest first. Asked around [near] at first: a name many
+     * towns have fills the wide answer with those of other towns. Everywhere when it is not there.
+     */
     suspend fun find(
         text: String,
         near: Point?,
     ): PlaceSearch {
-        val answer = service.streets(text.trim(), near)
+        val name = text.trim()
+        val around = near?.let { read(service.stretches(name, it), name, it) } as? PlaceSearch.Found
+        if (around != null && around.places.any { searchKey(name) in searchKey(it.name) }) return around
+        return read(service.streets(name, near), name, near)
+    }
+
+    private fun read(
+        answer: RoadAnswer,
+        name: String,
+        near: Point?,
+    ): PlaceSearch {
         val bytes = answer.bytes ?: return PlaceSearch.Failed(answer.problem ?: RoadProblem.Nothing)
         return try {
-            PlaceSearch.Found(foundStreets(bytes.direct()).namedFirst(text))
+            PlaceSearch.Found(foundStreets(bytes.direct(), name, near))
         } catch (_: CoreException) {
             PlaceSearch.Failed(RoadProblem.Nothing)
         }
@@ -44,13 +59,6 @@ internal class Streets(
             }
         return AvoidedStreet(street.name, points.ifEmpty { listOf(street.point) }, emptyList())
     }
-}
-
-/** The streets with [text] in their name before the ones the service only takes for close to it. */
-internal fun List<FoundPlace>.namedFirst(text: String): List<FoundPlace> {
-    val wanted = searchKey(text)
-    val (named, others) = partition { wanted in searchKey(it.name) }
-    return named + others
 }
 
 /** Whether two entries are the same street: one name can be a street in many towns. */

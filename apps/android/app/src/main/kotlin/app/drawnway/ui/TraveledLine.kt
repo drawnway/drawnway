@@ -2,9 +2,8 @@ package app.drawnway.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,22 +43,12 @@ private const val EARTH_RADIUS_M = 6_371_008.8
 private const val NEAR_SHARE = 1.0 / 64.0
 private const val NEAR_MIN_M = 150.0
 
-/** The exact piece around the vehicle, drawn over the route line with the same width. */
-internal fun addNearLayer(
-    style: Style,
-    width: Float,
-) {
+/** The exact piece around the vehicle, drawn over the route line with the same width. [paintRoute] colors it. */
+internal fun addNearLayer(style: Style) {
     style.addSource(GeoJsonSource(NEAR_SOURCE))
-    style.addLayer(
+    style.addUnderNames(
         LineLayer(NEAR_LAYER, NEAR_SOURCE).withProperties(
-            PropertyFactory.lineColor(
-                Expression.match(
-                    Expression.get(PART),
-                    Expression.color(RouteGreen.toArgb()),
-                    Expression.stop(BEHIND, Expression.color(TraveledGray.toArgb())),
-                ),
-            ),
-            PropertyFactory.lineWidth(width),
+            PropertyFactory.lineWidth(routeWidth()),
             // Flat ends: a round one would reach past the cut and over the other color.
             PropertyFactory.lineCap(Property.LINE_CAP_BUTT),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -69,11 +58,13 @@ internal fun addNearLayer(
 
 private const val NEAR_LAYER = "dw-route-near-line"
 
-/** Colors every line that shows the way with [route], the color the driver's choices give it. */
+/** Colors every line that shows the way with [route] in [casing], the colors the theme and the driver's choices give them. */
 private fun paintRoute(
     style: Style,
     route: Int,
+    casing: Int,
 ) {
+    style.getLayerAs<LineLayer>(ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.lineColor(casing))
     style.getLayerAs<LineLayer>(ROUTE_LINE_LAYER)?.setProperties(PropertyFactory.lineColor(route))
     style.getLayerAs<LineLayer>(TO_PLACE_LAYER)?.setProperties(PropertyFactory.lineColor(route))
     style.getLayerAs<LineLayer>(NEAR_LAYER)?.setProperties(
@@ -92,36 +83,43 @@ private fun paintRoute(
 internal fun TraveledPart(
     style: Style?,
     drive: StateFlow<DriveState?>,
-    line: List<Point>,
-    along: List<Double>,
+    /** The line of the route. Null while it is being measured. */
+    measured: MeasuredLine?,
     computeDispatcher: CoroutineDispatcher,
 ) {
-    val measured by produceState<MeasuredLine?>(null, line, along, computeDispatcher) {
-        value = withContext(computeDispatcher) { MeasuredLine(line, along) }
-    }
     val ahead = LocalRouteColor.current.toArgb()
-    LaunchedEffect(style, ahead) { style?.let { paintRoute(it, ahead) } }
-    LaunchedEffect(style, drive, measured, ahead) {
+    val casing = LocalRouteCasing.current.toArgb()
+    val screen = LocalLifecycleOwner.current
+    LaunchedEffect(style, ahead, casing) { style?.let { paintRoute(it, ahead, casing) } }
+    LaunchedEffect(style, drive, measured, ahead, screen) {
         val loaded = style ?: return@LaunchedEffect
         val route = measured ?: return@LaunchedEffect
         val layer = loaded.getLayerAs<LineLayer>(ROUTE_LINE_LAYER) ?: return@LaunchedEffect
         val near = loaded.getSourceAs<GeoJsonSource>(NEAR_SOURCE) ?: return@LaunchedEffect
-        drive.map { it?.remainingM }.distinctUntilChanged().collect { remaining ->
-            val share = traveledShare(remaining, route.lengthMeters)
-            layer.setProperties(
-                PropertyFactory.lineGradient(
-                    Expression.step(
-                        Expression.lineProgress(),
-                        Expression.color(TraveledGray.toArgb()),
-                        Expression.stop(share, Expression.color(ahead)),
-                    ),
-                ),
-            )
-            val parts = withContext(computeDispatcher) { nearGeoJson(route, remaining) }
-            near.setGeoJson(parts)
+        // A new gradient makes the map color the whole line again, and most fixes do not move it.
+        var painted: Float? = null
+        screen.whileShown {
+            drive.map { it?.remainingM }.distinctUntilChanged().collect { remaining ->
+                val share = traveledShare(remaining, route.lengthMeters)
+                if (share != painted) layer.setProperties(PropertyFactory.lineGradient(drivenUpTo(share, ahead)))
+                painted = share
+                val parts = withContext(computeDispatcher) { nearGeoJson(route, remaining) }
+                near.setGeoJson(parts)
+            }
         }
     }
 }
+
+/** Gray up to [share] of the line, and the color of the route after it. */
+private fun drivenUpTo(
+    share: Float,
+    ahead: Int,
+): Expression =
+    Expression.step(
+        Expression.lineProgress(),
+        Expression.color(TraveledGray.toArgb()),
+        Expression.stop(share, Expression.color(ahead)),
+    )
 
 private fun nearGeoJson(
     route: MeasuredLine,

@@ -6,12 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.drawnway.core.DriveState
 import kotlinx.coroutines.flow.StateFlow
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.layers.FillExtrusionLayer
-import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.Property.NONE
 import org.maplibre.android.style.layers.Property.VISIBLE
 import org.maplibre.android.style.layers.PropertyFactory.fillExtrusionBase
@@ -25,8 +25,12 @@ private const val FLAT_LAYER = "buildings"
 private const val BASEMAP = "basemap"
 private const val SOURCE_LAYER = "building"
 private const val MIN_ZOOM = 15f
-private const val OPACITY = 0.85f
-private const val FALLBACK_COLOR = "#d9d3c8"
+
+/** Nearly the color of the ground, and clear enough that a street behind a building still shows. */
+private const val DAY_COLOR = "#f1f2f2"
+private const val DAY_OPACITY = 0.45f
+private const val NIGHT_COLOR = "#22334a"
+private const val NIGHT_OPACITY = 0.55f
 
 /** Above this speed raised buildings are hidden: they cost frames and hide the road ahead. */
 private const val HIDE_ABOVE_KPH = 60.0
@@ -63,27 +67,29 @@ internal fun Buildings(
     // as the one for the night, a speed that crosses a mark must not be missed, or buildings
     // hidden at speed would come back too early. It changes at two speeds, not at every fix.
     var raised by remember { mutableStateOf(buildingsRaised(true, wanted, saving, drive.value?.speedKph)) }
-    LaunchedEffect(drive, wanted, saving) {
-        drive.collect { fix -> raised = buildingsRaised(raised, wanted, saving, fix?.speedKph) }
+    val screen = LocalLifecycleOwner.current
+    LaunchedEffect(drive, wanted, saving, screen) {
+        screen.whileShown { drive.collect { fix -> raised = buildingsRaised(raised, wanted, saving, fix?.speedKph) } }
     }
-    LaunchedEffect(style, raised) { style?.let { raise(it, raised) } }
+    val dark = LocalDarkTheme.current
+    LaunchedEffect(style, raised) { style?.let { raise(it, raised, dark) } }
 }
 
 private fun raise(
     style: Style,
     raised: Boolean,
+    dark: Boolean,
 ) {
     // A style with no such buildings, as one from another map, is left as it is.
-    val flat = style.getLayerAs<FillLayer>(FLAT_LAYER)
-    if (flat == null || style.getSource(BASEMAP) == null) return
+    if (style.getLayer(FLAT_LAYER) == null || style.getSource(BASEMAP) == null) return
     val layer = style.getLayer(RAISED_LAYER)
     if (layer == null && raised) {
         style.addLayerAbove(
             FillExtrusionLayer(RAISED_LAYER, BASEMAP).withSourceLayer(SOURCE_LAYER).apply { minZoom = MIN_ZOOM }.withProperties(
-                fillExtrusionColor(flat.fillColor.value ?: FALLBACK_COLOR),
+                fillExtrusionColor(if (dark) NIGHT_COLOR else DAY_COLOR),
                 fillExtrusionHeight(get("render_height")),
                 fillExtrusionBase(get("render_min_height")),
-                fillExtrusionOpacity(OPACITY),
+                fillExtrusionOpacity(if (dark) NIGHT_OPACITY else DAY_OPACITY),
             ),
             FLAT_LAYER,
         )

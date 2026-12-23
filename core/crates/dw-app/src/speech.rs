@@ -255,6 +255,23 @@ impl SpeechQueue {
         }
     }
 
+    /// Stops and forgets what is about a maneuver. Everything else is still said.
+    pub(crate) fn drop_maneuvers(
+        &mut self,
+        now_ms: u64,
+        ids: &mut EffectIds,
+        effects: &mut Vec<Effect>,
+    ) {
+        self.forget_maneuver();
+        if let Some(current) = self
+            .speaking
+            .take_if(|current| current.topic == Topic::Maneuver)
+        {
+            self.cancel(current.id, effects);
+            self.start_next(now_ms, ids, effects);
+        }
+    }
+
     /// Drops the sentence about a maneuver that waits its turn. False when there is none.
     pub(crate) fn forget_maneuver(&mut self) -> bool {
         self.waiting

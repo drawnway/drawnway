@@ -596,12 +596,16 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             if model.settings.units != units {
                 model.settings.units = units;
                 model.engine.set_place_marks(place_marks(units));
-                // What is being said or waiting names distances in the units before.
-                model.speech.forget_distances(
+                // What is being said or waiting may name the units before. A turn is told again
+                // in the new ones with the next position.
+                let turn_forgotten = model.speech.forget_units(
                     now.mono_ms,
                     &mut model.effect_ids,
                     &mut output.effects,
                 );
+                if turn_forgotten && let Some(trip) = model.trip.as_mut() {
+                    trip.announce_again();
+                }
             }
         }
         Input::SetSpeedTolerance(kph) => {
@@ -746,7 +750,13 @@ fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits
         .filter(|trip| trip.kind() != RouteKind::Direct);
     let speech = &mut model.speech;
     model.road_limits = on_route.map(|trip| {
-        let holds = engine.retell(trip, route);
+        // The sentence that waits keeps the place of its maneuver in the list. With another
+        // junction before it, that place is of another maneuver.
+        let waits_for = speech.waiting_maneuver();
+        let same = waits_for.is_none_or(|index| {
+            trip.route().maneuvers().get(index) == route.maneuvers().get(index)
+        });
+        let holds = engine.retell(trip, route) && same;
         // A sentence that waits its turn is about the maneuver as it was. It is made again
         // with the next position.
         if !holds && speech.forget_maneuver() {
@@ -1349,6 +1359,7 @@ fn say_about(
             locale,
             clips,
             topic,
+            names_units: prompt.names_units(),
         },
         prompt.priority(),
         now.mono_ms,

@@ -148,6 +148,17 @@ impl Prompt {
         }
     }
 
+    /// Whether the sentence is wrong once the driver reads other units: it names a distance
+    /// or a speed.
+    #[must_use]
+    pub fn names_units(&self) -> bool {
+        match self {
+            Self::Maneuver { distance, .. } => distance.is_some(),
+            Self::Place { .. } | Self::Camera { .. } | Self::AverageZone { .. } => true,
+            Self::Status(_) => false,
+        }
+    }
+
     #[must_use]
     pub fn priority(&self) -> Priority {
         match self {

@@ -22,6 +22,7 @@ struct Speaking {
     id: EffectId,
     priority: Priority,
     topic: Topic,
+    names_units: bool,
     started_ms: u64,
 }
 
@@ -48,6 +49,8 @@ pub(crate) struct Utterance {
     pub(crate) locale: Locale,
     pub(crate) clips: Vec<String>,
     pub(crate) topic: Topic,
+    /// It names a distance or a speed, and is wrong once the units change.
+    pub(crate) names_units: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,16 +134,17 @@ impl SpeechQueue {
                 self.start(utterance, priority, now_ms, ids, effects);
             }
             Some(current) => {
-                // What waits does not grow old behind a place reached.
-                let age_at = if current.topic == Topic::Reached {
-                    current.started_ms
-                } else {
-                    now_ms
-                };
-                let replaces = self
-                    .waiting
-                    .as_ref()
-                    .is_none_or(|waiting| !waiting.holds_against(&utterance, priority, age_at));
+                let replaces = self.waiting.as_ref().is_none_or(|waiting| {
+                    // A turn does not grow old behind a place reached.
+                    let behind_place =
+                        current.topic == Topic::Reached && waiting.utterance.topic.is_maneuver();
+                    let age_at = if behind_place {
+                        current.started_ms
+                    } else {
+                        now_ms
+                    };
+                    !waiting.holds_against(&utterance, priority, age_at)
+                });
                 if replaces {
                     let expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
                     self.waiting = Some(Waiting {
@@ -210,13 +214,16 @@ impl SpeechQueue {
     }
 
     /// Takes a place reached out of the line, now that it is told or the platform lost it. A
-    /// prompt that was still of use when the place went ahead of it gets its time anew.
+    /// turn that was still of use when the place went ahead of it gets its time anew: it is
+    /// dropped once made, so it is still ahead. Nothing says that of an alert, which may be
+    /// about a point already passed.
     fn told(&mut self, current: Speaking, now_ms: u64) {
         if current.topic != Topic::Reached {
             return;
         }
         self.reached.pop_front();
         if let Some(waiting) = &mut self.waiting
+            && waiting.utterance.topic.is_maneuver()
             && waiting.expires_ms >= current.started_ms
         {
             waiting.expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
@@ -249,21 +256,32 @@ impl SpeechQueue {
         self.reached.clear();
     }
 
-    /// Stops and forgets what may name a distance. Places reached name none and are still
-    /// told, the next of them at once if the sentence being said was cut.
-    pub(crate) fn forget_distances(
+    /// Stops and forgets what names a distance or a speed, as when the units change. The rest
+    /// is still told, the next of it at once if the sentence being said was cut. True when a
+    /// sentence about a maneuver was among what is forgotten.
+    pub(crate) fn forget_units(
         &mut self,
         now_ms: u64,
         ids: &mut EffectIds,
         effects: &mut Vec<Effect>,
-    ) {
-        self.waiting = None;
-        if let Some(current) = self
-            .speaking
-            .take_if(|current| current.topic != Topic::Reached)
-        {
+    ) -> bool {
+        let waiting = self
+            .waiting
+            .take_if(|waiting| waiting.utterance.names_units);
+        let cut = self.speaking.take_if(|current| current.names_units);
+        if let Some(current) = cut {
             self.cancel(current.id, effects);
             self.start_next(now_ms, ids, effects);
+        }
+        waiting.is_some_and(|waiting| waiting.utterance.topic.is_maneuver())
+            || cut.is_some_and(|current| current.topic.is_maneuver())
+    }
+
+    /// The maneuver the sentence that waits its turn is about.
+    pub(crate) fn waiting_maneuver(&self) -> Option<usize> {
+        match self.waiting.as_ref()?.utterance.topic {
+            Topic::Maneuver(index) => Some(index),
+            Topic::Reached | Topic::Other => None,
         }
     }
 
@@ -292,19 +310,20 @@ impl SpeechQueue {
         effects: &mut Vec<Effect>,
     ) {
         let id = ids.next();
-        let topic = utterance.topic;
-        self.speaking = Some(Speaking {
-            id,
-            priority,
-            topic,
-            started_ms: now_ms,
-        });
         let Utterance {
             text,
             locale,
             clips,
-            ..
+            topic,
+            names_units,
         } = utterance;
+        self.speaking = Some(Speaking {
+            id,
+            priority,
+            topic,
+            names_units,
+            started_ms: now_ms,
+        });
         effects.push(Effect::Speak {
             id,
             text,
@@ -335,6 +354,7 @@ mod tests {
             locale: Locale::En,
             clips: Vec::new(),
             topic: Topic::Other,
+            names_units: false,
         };
         queue.say(utterance, priority, now_ms, ids, &mut effects);
         effects
@@ -351,6 +371,7 @@ mod tests {
                 locale: Locale::En,
                 clips: Vec::new(),
                 topic,
+                names_units: false,
             };
             queue.say(utterance, Priority::Normal, now_ms, &mut ids, &mut effects);
         };
@@ -379,6 +400,7 @@ mod tests {
                 locale: Locale::En,
                 clips: Vec::new(),
                 topic: Topic::Other,
+                names_units: false,
             };
             queue.say(utterance, priority, 0, &mut ids, &mut effects)
         };
@@ -449,6 +471,7 @@ mod tests {
             locale: Locale::En,
             clips: Vec::new(),
             topic,
+            names_units: false,
         };
         let normal = Priority::Normal;
         queue.say(
@@ -502,6 +525,7 @@ mod tests {
             locale: Locale::En,
             clips: Vec::new(),
             topic,
+            names_units: false,
         };
         let normal = Priority::Normal;
         queue.say(
@@ -557,6 +581,7 @@ mod tests {
             locale: Locale::En,
             clips: Vec::new(),
             topic: Topic::Reached,
+            names_units: false,
         };
         queue.say(stop, Priority::Normal, 0, &mut ids, &mut effects);
 
@@ -585,6 +610,7 @@ mod tests {
             locale: Locale::En,
             clips: Vec::new(),
             topic,
+            names_units: false,
         };
         queue.say(utterance, priority, now_ms, ids, &mut effects);
         effects
@@ -713,17 +739,66 @@ mod tests {
         );
     }
 
+    /// A prompt that names a distance or a speed, or one that does not.
+    fn prompt(text: &str, topic: Topic, names_units: bool) -> Utterance {
+        Utterance {
+            text: text.to_owned(),
+            locale: Locale::En,
+            clips: Vec::new(),
+            topic,
+            names_units,
+        }
+    }
+
     #[test]
-    fn a_reached_place_being_said_is_not_cut_when_distances_are_forgotten() {
+    fn a_change_of_units_cuts_only_what_names_them() {
+        for (said_names, waits_names) in
+            [(false, false), (false, true), (true, false), (true, true)]
+        {
+            let mut queue = SpeechQueue::default();
+            let mut ids = EffectIds::default();
+            let mut effects = Vec::new();
+            let said = prompt("back on route", Topic::Other, said_names);
+            let waits = prompt("turn", Topic::Maneuver(1), waits_names);
+            queue.say(said, Priority::Normal, 0, &mut ids, &mut effects);
+            queue.say(waits, Priority::Normal, 0, &mut ids, &mut effects);
+            effects.clear();
+
+            let turn_forgotten = queue.forget_units(1_000, &mut ids, &mut effects);
+
+            assert_eq!(turn_forgotten, waits_names);
+            assert_eq!(!effects.is_empty(), said_names, "{effects:?}");
+            let turn_said = effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::Speak { text, .. } if text == "turn"));
+            assert_eq!(turn_said, said_names && !waits_names);
+            assert_eq!(queue.waiting.is_some(), !said_names && !waits_names);
+        }
+    }
+
+    #[test]
+    fn a_reached_place_being_said_is_not_cut_when_the_units_change() {
         let (mut queue, mut ids) = a_stop_and_a_turn_queued();
         finish(&mut queue, &mut ids, 1_000);
 
         let mut effects = Vec::new();
-        queue.forget_distances(2_000, &mut ids, &mut effects);
+        assert!(!queue.forget_units(2_000, &mut ids, &mut effects));
 
         assert_eq!(effects, Vec::new());
         assert!(queue.speaking.is_some());
-        assert_eq!(queue.waiting, None);
+    }
+
+    #[test]
+    fn an_alert_grows_old_behind_a_reached_place() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        let normal = Priority::Normal;
+        say_about(&mut queue, &mut ids, "stop", Topic::Reached, normal, 0);
+        say_about(&mut queue, &mut ids, "camera", Topic::Other, normal, 0);
+
+        let after = finish(&mut queue, &mut ids, WAITING_EXPIRES_MS + 1);
+
+        assert_eq!(after, Vec::new());
     }
 
     #[test]

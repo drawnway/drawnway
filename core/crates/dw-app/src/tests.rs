@@ -2532,6 +2532,42 @@ fn past_junction(turn_at: Option<f64>, choice: &str) -> (Drive, Arc<Route>) {
 }
 
 #[test]
+fn a_junction_learned_before_a_turn_that_waits_does_not_silence_the_turn() {
+    let line = line(&[(1_000.0, 0.0)]);
+    let turn = Maneuver {
+        at: Meters::new(680.0),
+        kind: ManeuverKind::Turn,
+        modifier: Some(Modifier::Left),
+        street: None,
+    };
+    let plain = Route::new(line, vec![turn], SegmentTable::default()).unwrap();
+    let limits = junction_on(&plain, "r,9");
+    let told = Arc::new(plain.with_decisions(limits.decisions()));
+    assert_eq!(told.maneuvers().len(), plain.maneuvers().len() + 1);
+    let mut drive = Drive::new(model(Locale::En));
+    let kind = RouteKind::Drawn;
+    let route = Arc::new(plain);
+    drive.send(Input::StartTrip { route, kind }, 0);
+    let at = drive.along(told.line(), 0.0, 340.0, 1_000);
+    // Something long is being said when the turn is announced, so the turn waits behind it.
+    drive.speech_ms = 9_000;
+    drive.send(Input::RepeatPrompt, at);
+    let at = drive.along(told.line(), 350.0, 390.0, at);
+
+    let route = Arc::clone(&told);
+    drive.send(Input::SetRoadLimits { route, limits }, at);
+    drive.speech_ms = 1_000;
+    let before = drive.spoken.len();
+    drive.along(told.line(), 400.0, 560.0, at);
+
+    let said = drive.spoken.get(before..).unwrap();
+    assert!(
+        said.iter().any(|text| text.contains("turn left")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn a_fork_the_line_does_not_show_is_told() {
     let (drive, _) = past_junction(None, "r,9");
     let next = drive.model.drive_view().unwrap().next.unwrap();

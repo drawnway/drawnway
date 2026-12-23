@@ -2763,6 +2763,47 @@ fn a_turn_made_while_a_stop_is_being_said_is_not_said_after_it() {
 }
 
 #[test]
+fn an_answer_about_a_later_turn_outlives_the_turn_before_it() {
+    // 1 km east, a left turn, 1.5 km north, a right turn, 500 m east.
+    let maneuver = |at: f64, kind, modifier| Maneuver {
+        at: Meters::new(at),
+        kind,
+        modifier,
+        street: None,
+    };
+    let maneuvers = vec![
+        maneuver(0.0, ManeuverKind::Depart, None),
+        maneuver(1_000.0, ManeuverKind::Turn, Some(Modifier::Left)),
+        maneuver(2_500.0, ManeuverKind::Turn, Some(Modifier::Right)),
+        maneuver(3_000.0, ManeuverKind::Arrive, None),
+    ];
+    let path = line(&[(1_000.0, 0.0), (0.0, 1_500.0), (500.0, 0.0)]);
+    let route = Arc::new(Route::new(path, maneuvers, SegmentTable::default()).unwrap());
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    // The left turn is still being said when the driver asks what follows it, and then makes it.
+    drive.speech_ms = 1_000_000;
+    let now = drive.along(route.line(), 900.0, 990.0, 0);
+    drive.send(Input::SayWhatFollows, now);
+    let now = drive.along(route.line(), 1_000.0, 1_020.0, now);
+    let (left, _) = drive.playing.unwrap();
+    let before = drive.spoken.len();
+
+    let result = EffectResult::SpeechDone;
+    drive.send(Input::EffectResult { id: left, result }, now);
+
+    let said: Vec<&String> = drive.spoken.iter().skip(before).collect();
+    assert!(
+        matches!(said.as_slice(), [text] if text.contains("right")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn a_zone_cut_behind_the_driver_by_a_new_list_is_not_kept() {
     let gate = |at, limit_kph, id: &str| dw_route::ZoneGate {
         position: east_of_se(at),

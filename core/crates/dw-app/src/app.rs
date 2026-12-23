@@ -960,9 +960,9 @@ fn tell(
 ) {
     for (event, (prompt, app_event)) in events.iter().zip(reactions) {
         output.events.extend(app_event);
-        // Only the maneuver ahead is ever announced, so what waits is about the one just made.
-        if matches!(event, NavEvent::ManeuverPassed { .. }) {
-            model.speech.forget_maneuver();
+        // The maneuver is made. What waits may be about a later one, which the driver asked for.
+        if let NavEvent::ManeuverPassed { index } = *event {
+            model.speech.forget_maneuvers_to(index);
         }
         // The place is reached: a turn still waiting to be said is about the way up to it.
         // One that is still ahead is made again with the next position.
@@ -973,7 +973,12 @@ fn tell(
             trip.announce_again();
         }
         if let Some(prompt) = prompt {
-            say(model, &prompt, now, output);
+            let topic = match *event {
+                NavEvent::Announce { maneuver, .. } => Topic::Maneuver(maneuver),
+                NavEvent::Arrived | NavEvent::StopReached => Topic::Reached,
+                _ => Topic::Other,
+            };
+            say_about(model, &prompt, topic, now, output);
         }
     }
 }
@@ -1299,11 +1304,15 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
             } else {
                 Cue::Prepare(left)
             };
-            maneuver_prompt(maneuver, cue, settings.verbosity, settings.units)
-                .map(|prompt| with_what_follows(prompt, &model.engine, trip, index, true))
+            maneuver_prompt(maneuver, cue, settings.verbosity, settings.units).map(|prompt| {
+                (
+                    with_what_follows(prompt, &model.engine, trip, index, true),
+                    index,
+                )
+            })
         });
-    if let Some(prompt) = prompt {
-        say(model, &prompt, now, output);
+    if let Some((prompt, index)) = prompt {
+        say_about(model, &prompt, Topic::Maneuver(index), now, output);
     }
 }
 
@@ -1312,6 +1321,17 @@ fn say_maneuver(model: &mut Model, ahead: usize, now: Timestamp, output: &mut Ou
 ///
 /// True when the sentence is said now. One left waiting may never be heard.
 fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) -> bool {
+    say_about(model, prompt, Topic::Other, now, output)
+}
+
+/// [`say`] for a prompt about a maneuver or a place reached.
+fn say_about(
+    model: &mut Model,
+    prompt: &Prompt,
+    topic: Topic,
+    now: Timestamp,
+    output: &mut Output,
+) -> bool {
     // A prompt that cannot be built is skipped and counted: silence is better than a wrong
     // sentence, and the count says a prompt file is broken.
     let locale = model.settings.spoken_locale();
@@ -1323,11 +1343,6 @@ fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) 
         .catalog
         .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
         .unwrap_or_default();
-    let topic = match prompt {
-        Prompt::Maneuver { .. } => Topic::Maneuver,
-        Prompt::Status(Status::Arrived | Status::StopReached) => Topic::Reached,
-        _ => Topic::Other,
-    };
     model.speech.say(
         Utterance {
             text,

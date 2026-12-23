@@ -744,15 +744,8 @@ fn take_road_limits(model: &mut Model, route: Arc<Route>, limits: Arc<RoadLimits
     model.road_limits = on_route.map(|trip| {
         // The sentence that waits is about a place in the list, and is made again when its turn
         // comes. With another junction before it, its maneuver has another place.
-        let before = Arc::clone(trip.route());
+        let kept = speech.renumber(|index| trip.retold(index, &route));
         engine.retell(trip, route);
-        let after = trip.route().maneuvers();
-        let kept = speech.renumber(|index| {
-            let told = before.maneuvers().get(index)?;
-            after
-                .iter()
-                .position(|maneuver| maneuver.at == told.at && maneuver.kind == told.kind)
-        });
         if !kept {
             trip.announce_again();
         }
@@ -1357,14 +1350,15 @@ fn announce_again(model: &mut Model, index: usize) {
 /// What is being said or waiting may name the units before. A turn is told again in the new ones.
 fn change_spoken_units(model: &mut Model, now: Timestamp, output: &mut Output) {
     remake_waiting_turn(model);
-    let cut = model
-        .speech
-        .forget_units(now.mono_ms, &mut model.effect_ids, &mut output.effects);
+    let cut = model.speech.forget_units(now.mono_ms, &mut output.effects);
     if let Some(index) = cut.filter(|&index| !model.speech.tells_of(index))
         && !say_maneuver_at(model, index, now, output)
     {
         announce_again(model, index);
     }
+    model
+        .speech
+        .go_on(now.mono_ms, &mut model.effect_ids, &mut output.effects);
 }
 
 /// Queues a prompt in the language chosen. One that cannot be built is skipped and counted:

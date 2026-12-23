@@ -67,6 +67,11 @@ struct Waiting {
     expires_ms: u64,
 }
 
+/// Whether it warns of something on the road just ahead, which does not wait well.
+fn is_warning(utterance: &Utterance, priority: Priority) -> bool {
+    priority == Priority::Normal && utterance.topic == Topic::Other
+}
+
 impl Waiting {
     /// Whether it keeps its turn against a new prompt: it is still of use, and either more
     /// urgent or about a turn when the new one is not. A turn counts as told once it is
@@ -146,6 +151,9 @@ impl SpeechQueue {
             // Urgent speech cuts off anything less urgent. Nothing cuts off urgent speech.
             Some(current) if priority == Priority::High && current.priority < Priority::High => {
                 self.cancel(current.id, effects);
+                if current.topic == Topic::Reached {
+                    self.renew_turn(current.started_ms, now_ms);
+                }
                 self.waiting
                     .take_if(|waiting| !waiting.outlives_urgent(&utterance));
                 self.start(utterance, priority, now_ms, ids, effects);
@@ -177,8 +185,9 @@ impl SpeechQueue {
     }
 
     /// Takes a new prompt when the platform never answered for the one before. An urgent
-    /// one is said at once. Otherwise what was waiting goes next, if it still matters, and
-    /// the new prompt takes its place behind it.
+    /// one is said at once, and so is a warning, unless something urgent waits: it is soon of
+    /// no use, and a turn or a place reached can follow it. Otherwise what was waiting goes
+    /// next, if it still matters, and the new prompt takes its place behind it.
     fn say_after_lost(
         &mut self,
         utterance: Utterance,
@@ -196,11 +205,17 @@ impl SpeechQueue {
                     .speaking
                     .is_some_and(|current| current.topic == Topic::Reached);
         }
+        let warning = is_warning(&utterance, priority);
         self.waiting.take_if(|waiting| {
             let kept = priority == Priority::High && waiting.outlives_urgent(&utterance);
             !kept && !waiting.holds_against(&utterance, priority, now_ms)
         });
-        if priority == Priority::High {
+        let urgent_waits = self
+            .waiting
+            .as_ref()
+            .is_some_and(|waiting| waiting.priority == Priority::High);
+        if priority == Priority::High || (warning && !urgent_waits) {
+            self.renew_turn(now_ms, now_ms);
             self.start(utterance, priority, now_ms, ids, effects);
             return true;
         }
@@ -227,18 +242,22 @@ impl SpeechQueue {
         true
     }
 
-    /// Takes a place reached out of the line, now that it is told or the platform lost it. A
-    /// turn that was still of use when the place went ahead of it gets its time anew: it is
-    /// dropped once made, so it is still ahead. Nothing says that of an alert, which may be
-    /// about a point already passed.
+    /// Takes a place reached out of the line, now that it is told or the platform lost it.
     fn told(&mut self, current: Speaking, now_ms: u64) {
         if current.topic != Topic::Reached {
             return;
         }
         self.reached.pop_front();
+        self.renew_turn(current.started_ms, now_ms);
+    }
+
+    /// Gives the turn that waits its time anew, if it was still of use at `ahead_ms`, when
+    /// something else went ahead of it: it is dropped once made, so it is still ahead. Nothing
+    /// says that of an alert, which may be about a point already passed.
+    fn renew_turn(&mut self, ahead_ms: u64, now_ms: u64) {
         if let Some(waiting) = &mut self.waiting
             && waiting.utterance.topic.is_maneuver()
-            && waiting.expires_ms >= current.started_ms
+            && waiting.expires_ms >= ahead_ms
         {
             waiting.expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
         }
@@ -252,9 +271,7 @@ impl SpeechQueue {
             .take()
             .filter(|waiting| waiting.expires_ms >= now_ms);
         let goes_first = waiting.as_ref().is_some_and(|waiting| {
-            let warning =
-                waiting.priority == Priority::Normal && waiting.utterance.topic == Topic::Other;
-            waiting.priority == Priority::High || warning
+            waiting.priority == Priority::High || is_warning(&waiting.utterance, waiting.priority)
         });
         if !goes_first && let Some(reached) = self.reached.front().cloned() {
             self.waiting = waiting;
@@ -274,22 +291,24 @@ impl SpeechQueue {
     }
 
     /// Stops and forgets what names a distance or a speed, as when the units change. A turn that
-    /// waits is kept, for the caller to make again in the new ones first. The rest is still
-    /// told, the next of it at once if the sentence being said was cut. Gives the maneuver of
-    /// the sentence cut, when it was about one.
-    pub(crate) fn forget_units(
-        &mut self,
-        now_ms: u64,
-        ids: &mut EffectIds,
-        effects: &mut Vec<Effect>,
-    ) -> Option<usize> {
+    /// waits is kept, for the caller to make again in the new ones first. Gives the maneuver of
+    /// the sentence cut, when it was about one: it was ahead of what waits, so the caller says
+    /// it again first, and then calls [`Self::go_on`].
+    pub(crate) fn forget_units(&mut self, now_ms: u64, effects: &mut Vec<Effect>) -> Option<usize> {
         self.waiting.take_if(|waiting| {
             waiting.utterance.names_units && !waiting.utterance.topic.is_maneuver()
         });
         let cut = self.speaking.take_if(|current| current.names_units)?;
         self.cancel(cut.id, effects);
-        self.start_next(now_ms, ids, effects);
+        self.renew_turn(now_ms, now_ms);
         cut.topic.maneuver()
+    }
+
+    /// Says what is next in line, unless something is being said.
+    pub(crate) fn go_on(&mut self, now_ms: u64, ids: &mut EffectIds, effects: &mut Vec<Effect>) {
+        if self.speaking.is_none() {
+            self.start_next(now_ms, ids, effects);
+        }
     }
 
     /// Whether the maneuver at `index` is being told, or waits to be.
@@ -420,7 +439,10 @@ mod tests {
         };
         take("stop", Topic::Reached, 0);
         take("turn", Topic::Maneuver(0), 1_000);
-        take("camera", Topic::Other, SPEAKING_LIMIT_MS + 1);
+        // The warning is soon of no use and goes first, the turn right after it.
+        let late = SPEAKING_LIMIT_MS + 1;
+        take("camera", Topic::Other, late);
+        effects.extend(finish(&mut queue, &mut ids, late + WAITING_EXPIRES_MS));
 
         let said: Vec<&str> = effects
             .iter()
@@ -429,7 +451,7 @@ mod tests {
                 Effect::Cancel(_) => None,
             })
             .collect();
-        assert_eq!(said, ["stop", "turn"]);
+        assert_eq!(said, ["stop", "camera", "turn"]);
     }
 
     #[test]
@@ -633,9 +655,15 @@ mod tests {
         assert!(
             matches!(
                 late.as_slice(),
-                [Effect::Cancel(_), Effect::Speak { text, .. }] if text == "stop"
+                [Effect::Cancel(_), Effect::Speak { text, .. }] if text == "turn"
             ),
             "{late:?}"
+        );
+        // A fresh warning goes before the place here too, as in the line.
+        let next = finish(&mut queue, &mut ids, SPEAKING_LIMIT_MS + 2_000);
+        assert!(
+            matches!(next.as_slice(), [Effect::Speak { text, .. }] if text == "stop"),
+            "{next:?}"
         );
     }
 
@@ -801,7 +829,8 @@ mod tests {
             queue.say(waits, Priority::Normal, 0, &mut ids, &mut effects);
             effects.clear();
 
-            assert_eq!(queue.forget_units(1_000, &mut ids, &mut effects), None);
+            assert_eq!(queue.forget_units(1_000, &mut effects), None);
+            queue.go_on(1_000, &mut ids, &mut effects);
 
             assert_eq!(!effects.is_empty(), said_names, "{effects:?}");
             let turn_said = effects
@@ -819,7 +848,8 @@ mod tests {
         finish(&mut queue, &mut ids, 1_000);
 
         let mut effects = Vec::new();
-        assert_eq!(queue.forget_units(2_000, &mut ids, &mut effects), None);
+        assert_eq!(queue.forget_units(2_000, &mut effects), None);
+        queue.go_on(2_000, &mut ids, &mut effects);
 
         assert_eq!(effects, Vec::new());
         assert!(queue.speaking.is_some());
@@ -889,6 +919,31 @@ mod tests {
 
         for expected in ["camera", "stop"] {
             let said = finish(&mut queue, &mut ids, 1_000);
+            assert!(
+                matches!(said.as_slice(), [Effect::Speak { text, .. }] if text == expected),
+                "{said:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_turn_keeps_its_time_when_an_urgent_warning_cuts_a_long_reached_place() {
+        let (mut queue, mut ids) = a_stop_and_a_turn_queued();
+        finish(&mut queue, &mut ids, 4_000);
+        // The turn was fresh when the stop went ahead of it, and is past its first time by now.
+        let cut_at = WAITING_EXPIRES_MS + 1_000;
+        let urgent = Priority::High;
+        say_about(
+            &mut queue,
+            &mut ids,
+            "wrong way",
+            Topic::Other,
+            urgent,
+            cut_at,
+        );
+
+        for (expected, now_ms) in [("stop", cut_at + 2_000), ("turn", cut_at + 4_000)] {
+            let said = finish(&mut queue, &mut ids, now_ms);
             assert!(
                 matches!(said.as_slice(), [Effect::Speak { text, .. }] if text == expected),
                 "{said:?}"

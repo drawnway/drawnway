@@ -2877,6 +2877,52 @@ fn an_answer_cut_by_new_units_is_given_again_in_them() {
 }
 
 #[test]
+fn a_turn_cut_by_new_units_is_said_again_before_the_one_that_waits() {
+    let route = left_and_then_right();
+    let (mut drive, now) = asked_what_follows(&route, true);
+    let before = drive.spoken.len();
+
+    drive.send(Input::SetUnits(Units::Imperial), now);
+    drive.along(route.line(), 805.0, 890.0, now);
+
+    let said = &drive.spoken[before..];
+    assert!(
+        matches!(said, [first, then, ..] if first.contains("turn left") && then.contains("turn right")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn an_answer_cut_by_new_units_is_given_again_when_a_fork_took_the_place_of_its_bend() {
+    let route = left_and_then_right();
+    let (mut drive, now) = asked_what_follows(&route, false);
+    let mut maneuvers = route.maneuvers().to_vec();
+    maneuvers[2].kind = ManeuverKind::Fork;
+    maneuvers[2].modifier = Some(Modifier::SlightRight);
+    maneuvers[2].at = Meters::new(maneuvers[2].at.get() - 5.0);
+    let line = route.line().clone();
+    let told = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let limits = limits_on(&told, 60);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&told),
+            limits,
+        },
+        now,
+    );
+    let before = drive.spoken.len();
+
+    drive.send(Input::SetUnits(Units::Imperial), now);
+    drive.along(told.line(), 805.0, 830.0, now);
+
+    let said = &drive.spoken[before..];
+    assert!(
+        matches!(said, [text] if text.contains("mile") && text.contains("keep right")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn an_answer_that_waits_follows_its_turn_past_a_junction_learned_before_it() {
     let route = left_and_then_right();
     let (mut drive, now) = asked_what_follows(&route, true);

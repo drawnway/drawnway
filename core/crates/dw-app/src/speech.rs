@@ -324,9 +324,14 @@ impl SpeechQueue {
     /// it again first, and then calls [`Self::go_on`].
     pub(crate) fn forget_units(&mut self, now_ms: u64, effects: &mut Vec<Effect>) -> Option<Turn> {
         // One too old to say is no reason to leave out the sentence that is cut.
+        // A turn does not grow old behind a place reached.
+        let age_at = match self.speaking {
+            Some(current) if current.topic == Topic::Reached => current.started_ms,
+            _ => now_ms,
+        };
         self.waiting.take_if(|waiting| {
             let kept = waiting.utterance.topic.is_maneuver() || !waiting.utterance.names_units;
-            !kept || waiting.expires_ms < now_ms
+            !kept || waiting.expires_ms < age_at
         });
         let cut = self.speaking.take_if(|current| current.names_units)?;
         self.cancel(cut.id, effects);
@@ -1055,6 +1060,20 @@ mod tests {
         assert!(
             matches!(then.as_slice(), [Effect::Speak { text, .. }] if text == "again"),
             "{then:?}"
+        );
+    }
+
+    #[test]
+    fn new_units_keep_the_turn_that_waits_behind_a_reached_place() {
+        let (mut queue, mut ids) = a_stop_and_a_turn_queued();
+        finish(&mut queue, &mut ids, 4_000);
+
+        queue.forget_units(WAITING_EXPIRES_MS + 1_000, &mut Vec::new());
+        let turn = finish(&mut queue, &mut ids, WAITING_EXPIRES_MS + 2_000);
+
+        assert!(
+            matches!(turn.as_slice(), [Effect::Speak { text, .. }] if text == "turn"),
+            "{turn:?}"
         );
     }
 }

@@ -142,12 +142,40 @@ internal class Roadside(
     ): RoadMarks? {
         val kept = id?.let { File(folder, "$it.json") }
         val old = kept?.let { withContext(io) { read(it) } }
-        val fresh = old != null && wallClock() - kept.lastModified() < ANSWER_FRESH_MS
-        val asked = if (fresh) null else core.query()?.let { sources.ask(it) }
-        // An answer that cannot be read is not kept, and what was kept before stays in use.
+        val young = kept != null && wallClock() - kept.lastModified() < ANSWER_FRESH_MS
+        val current = old?.takeIf { young }
+        val marks = current?.let { core.take(load, it) }
+        return when {
+            marks != null -> {
+                marks
+            }
+
+            current == null -> {
+                askService(load, kept) ?: old?.let { core.take(load, it) }
+            }
+
+            // Refused for the route, not for what it holds: it stays.
+            state.value.route?.load != load -> {
+                null
+            }
+
+            else -> {
+                // Left there, a kept answer the core refuses would hide the marks until it aged out.
+                withContext(io) { kept?.delete() }
+                askService(load, kept)
+            }
+        }
+    }
+
+    /** One request. An answer that cannot be read is not kept, and what was kept before stays. */
+    private suspend fun askService(
+        load: ULong,
+        kept: File?,
+    ): RoadMarks? {
+        val asked = core.query()?.let { sources.ask(it) }
         val marks = asked?.let { core.take(load, it) }
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }
-        return marks ?: old?.let { core.take(load, it) }
+        return marks
     }
 
     private fun nameOf(tile: RoadTile) = "${tile.x}-${tile.y}.csv"

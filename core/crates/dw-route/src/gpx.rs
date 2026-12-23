@@ -30,8 +30,9 @@ impl DrawnFile {
         self.to_gpx_with_stops(&[])
     }
 
-    /// [`Self::to_gpx`] with the places at `stops` marked as stops of the route.
-    pub(crate) fn to_gpx_with_stops(&self, stops: &[LatLng]) -> String {
+    /// [`Self::to_gpx`] with waypoints marked as stops of the route: `stops` says for each,
+    /// in order, whether it is one. A waypoint it says nothing of is not.
+    pub(crate) fn to_gpx_with_stops(&self, stops: &[bool]) -> String {
         let mut out = String::from(concat!(
             r#"<?xml version="1.0" encoding="UTF-8"?>"#,
             "\n",
@@ -39,11 +40,11 @@ impl DrawnFile {
             "\n"
         ));
         // Writing to a `String` cannot fail, so the results carry nothing.
-        for place in &self.waypoints {
+        for (index, place) in self.waypoints.iter().enumerate() {
             let (lat, lng) = (place.position.lat(), place.position.lng());
             let _ = write!(out, r#"<wpt lat="{lat:.7}" lon="{lng:.7}">"#);
             write_name(&mut out, place.name.as_deref());
-            if stops.contains(&place.position) {
+            if stops.get(index) == Some(&true) {
                 let _ = write!(out, "<type>{STOP_TYPE}</type>");
             }
             out.push_str("</wpt>\n");

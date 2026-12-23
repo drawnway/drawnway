@@ -6,8 +6,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.FilterInputStream
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * Runs [call], which reaches into another app's provider. That app may fail in any way, or
@@ -56,15 +58,50 @@ internal class ProviderInput(
         length: Int,
     ): Int = guarded { super.read(bytes, offset, length) }
 
-    @Suppress("TooGenericExceptionCaught")
     private inline fun guarded(read: () -> Int): Int {
-        val result =
-            try {
-                read()
-            } catch (e: RuntimeException) {
-                throw IOException("the provider failed (${e.javaClass.simpleName})", e)
-            }
-        if (!wanted()) throw IOException("nobody waits for this file")
+        // Looked at first too: a read of a file that opened too late may block for ever.
+        ensureWanted(wanted)
+        val result = fromTheirs(read)
+        ensureWanted(wanted)
         return result
     }
 }
+
+/**
+ * The writing side of [ProviderInput]: no write starts once nobody waits for it, and a failure
+ * of the other app is an IOException.
+ */
+internal class ProviderOutput(
+    target: OutputStream,
+    private val wanted: () -> Boolean,
+) : FilterOutputStream(target) {
+    override fun write(byte: Int) = guarded { out.write(byte) }
+
+    override fun write(
+        bytes: ByteArray,
+        offset: Int,
+        length: Int,
+    ) = guarded { out.write(bytes, offset, length) }
+
+    override fun flush() = fromTheirs { out.flush() }
+
+    override fun close() = fromTheirs { out.close() }
+
+    private inline fun guarded(write: () -> Unit) {
+        ensureWanted(wanted)
+        fromTheirs(write)
+    }
+}
+
+private fun ensureWanted(wanted: () -> Boolean) {
+    if (!wanted()) throw IOException("nobody waits for this file")
+}
+
+/** Runs [call] on a stream of another app, which may throw anything. */
+@Suppress("TooGenericExceptionCaught")
+private inline fun <T> fromTheirs(call: () -> T): T =
+    try {
+        call()
+    } catch (e: RuntimeException) {
+        throw IOException("the provider failed (${e.javaClass.simpleName})", e)
+    }

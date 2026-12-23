@@ -39,6 +39,9 @@ class RoadsideTest {
 
     private val fetched = mutableListOf<RoadTile>()
 
+    /** An answer the core refuses. Null when it takes them all. */
+    private var refused: String? = null
+
     /** What the published files hold for the one tile of the route. Null when they cannot be had. */
     private var file: ByteArray? = null
 
@@ -62,7 +65,7 @@ class RoadsideTest {
                 tiles = { listOf(RoadTile(47u, 72u)) },
                 takeTiles = { _, files -> marks(files.sumOf { it.size }) },
                 query = { "query" },
-                take = { _, bytes -> marks(bytes.size) },
+                take = { _, bytes -> marks(bytes.size).takeUnless { bytes.decodeToString() == refused } },
             ),
             folder = disk.root,
             wallClock = { now },
@@ -108,6 +111,45 @@ class RoadsideTest {
             assertEquals(5, refreshed()?.cameras?.size)
             assertEquals("newer", kept("a").readText())
             assertEquals(2, asked.size)
+        }
+
+    @Test
+    fun aKeptAnswerTheCoreRefusesIsDroppedAndTheServiceAskedOnce() =
+        scope.runTest {
+            kept("a").writeText("partial")
+            kept("a").setLastModified(now - DAY_MS)
+            refused = "partial"
+            answer = null
+
+            assertNull(refreshed())
+
+            assertEquals(1, asked.size)
+            assertFalse(kept("a").exists())
+        }
+
+    @Test
+    fun aRefusedKeptAnswerIsReplacedByWhatTheServiceSaysNow() =
+        scope.runTest {
+            kept("a").writeText("partial")
+            kept("a").setLastModified(now - DAY_MS)
+            refused = "partial"
+            answer = "newer".toByteArray()
+
+            assertEquals(5, refreshed()?.cameras?.size)
+
+            assertEquals(1, asked.size)
+            assertEquals("newer", kept("a").readText())
+        }
+
+    @Test
+    fun anAnswerOfTheServiceTheCoreRefusesIsNotAskedForAgainOrKept() =
+        scope.runTest {
+            refused = "one camera"
+
+            assertNull(refreshed())
+
+            assertEquals(1, asked.size)
+            assertFalse(kept("a").exists())
         }
 
     @Test

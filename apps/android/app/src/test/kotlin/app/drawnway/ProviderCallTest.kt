@@ -5,14 +5,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -58,5 +61,56 @@ class ProviderCallTest {
         assertThrows(IOException::class.java) { ProviderInput(broken) { true }.read() }
         assertThrows(IOException::class.java) { ProviderInput(ByteArrayInputStream(byteArrayOf(1))) { false }.read(ByteArray(1)) }
         assertEquals(1, ProviderInput(ByteArrayInputStream(byteArrayOf(1))) { true }.read())
+    }
+
+    @Test
+    fun noReadIsStartedOnceNobodyWaits() {
+        var reads = 0
+        val counted =
+            object : InputStream() {
+                override fun read(): Int = reads++
+
+                override fun read(
+                    bytes: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int = reads++
+            }
+        val late = ProviderInput(counted) { false }
+
+        assertThrows(IOException::class.java) { late.read() }
+        assertThrows(IOException::class.java) { late.read(ByteArray(1)) }
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun noWriteIsStartedOnceNobodyWaits() {
+        val written = ByteArrayOutputStream()
+        var wanted = true
+        val out = ProviderOutput(written) { wanted }
+        out.write(byteArrayOf(1, 2))
+        wanted = false
+
+        assertThrows(IOException::class.java) { out.write(3) }
+        assertThrows(IOException::class.java) { out.write(byteArrayOf(4)) }
+        assertArrayEquals(byteArrayOf(1, 2), written.toByteArray())
+    }
+
+    @Test
+    fun aDocumentThatThrowsFailsAsAFileDoes() {
+        val broken =
+            object : OutputStream() {
+                override fun write(byte: Int): Unit = throw IllegalStateException("broken")
+
+                override fun flush(): Unit = throw SecurityException("broken")
+
+                override fun close(): Unit = throw IllegalStateException("broken")
+            }
+        val out = ProviderOutput(broken) { true }
+
+        assertThrows(IOException::class.java) { out.write(1) }
+        assertThrows(IOException::class.java) { out.write(byteArrayOf(1)) }
+        assertThrows(IOException::class.java) { out.flush() }
+        assertThrows(IOException::class.java) { out.close() }
     }
 }

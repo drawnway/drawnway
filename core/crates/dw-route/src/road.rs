@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use dw_geo::{LatLng, Meters, Polyline, Seconds};
+use roxmltree::Node;
 use serde_json::Value;
 
 use crate::avoid_street::{NamedStretch, stretches_of_leg};
@@ -199,20 +200,13 @@ pub fn stop_order(bytes: &[u8], stops: usize) -> Option<Vec<usize>> {
 #[must_use]
 pub fn route_stops(bytes: &[u8]) -> Vec<LatLng> {
     // Most files mark none, and are not read a second time.
-    if !bytes
-        .windows(STOP_TYPE.len())
-        .any(|window| window == STOP_TYPE.as_bytes())
-    {
+    if !mentions_stops(bytes) {
         return Vec::new();
     }
     xml::with_document(bytes, |document| {
         Ok(elements(document.root_element())
             .filter(|node| node.tag_name().name() == "wpt")
-            .filter(|node| {
-                elements(*node).any(|child| {
-                    child.tag_name().name() == "type" && child.text() == Some(STOP_TYPE)
-                })
-            })
+            .filter(|node| is_marked_stop(*node))
             .filter_map(|node| {
                 let lat = node.attribute("lat")?.trim().parse().ok()?;
                 let lng = node.attribute("lon")?.trim().parse().ok()?;
@@ -222,6 +216,31 @@ pub fn route_stops(bytes: &[u8]) -> Vec<LatLng> {
             .collect())
     })
     .unwrap_or_default()
+}
+
+/// For each waypoint of a GPX file, in file order, whether it is marked as a stop. Empty
+/// when the file marks none.
+pub(crate) fn stop_marks(bytes: &[u8]) -> Vec<bool> {
+    if !mentions_stops(bytes) {
+        return Vec::new();
+    }
+    xml::with_document(bytes, |document| {
+        Ok(elements(document.root_element())
+            .filter(|node| node.tag_name().name() == "wpt")
+            .map(is_marked_stop)
+            .collect())
+    })
+    .unwrap_or_default()
+}
+
+fn mentions_stops(bytes: &[u8]) -> bool {
+    bytes
+        .windows(STOP_TYPE.len())
+        .any(|window| window == STOP_TYPE.as_bytes())
+}
+
+fn is_marked_stop(node: Node<'_, '_>) -> bool {
+    elements(node).any(|child| child.tag_name().name() == "type" && child.text() == Some(STOP_TYPE))
 }
 
 /// Puts a stop maneuver where the line reaches each stop, in the order they are driven. A

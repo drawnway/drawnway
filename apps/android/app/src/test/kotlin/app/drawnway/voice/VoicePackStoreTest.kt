@@ -1,11 +1,13 @@
 package app.drawnway.voice
 
+import app.drawnway.ProviderInput
 import app.drawnway.nav.readWave
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -13,6 +15,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -221,6 +224,52 @@ class VoicePackStoreTest {
 
         assertEquals(manifest, back.manifest)
         assertArrayEquals(WAVE, back.filesFor(listOf("meters-300"))?.single()?.readBytes())
+    }
+
+    @Test
+    fun anArchiveFetchedToAFileInstallsOnePackAndNothingElseStays() {
+        val store = store()
+        val archive = store.scratch()
+
+        store.fetch(ByteArrayInputStream(zipOf(MANIFEST_NAME to MANIFEST, "meters-300.wav" to WAVE)), archive)
+        assertEquals(emptyList<VoicePack>(), store.list())
+        val pack = (archive.inputStream().use { store.import(it) } as ImportResult.Imported).pack
+        archive.delete()
+
+        assertEquals(listOf(pack.id), folder.list().orEmpty().toList())
+    }
+
+    @Test
+    fun anArchiveTooLargeIsNotFetchedWholeAndIsStillRefused() {
+        val store = store(PackLimits(zipBytes = 100))
+        val archive = store.scratch()
+        val zip = zipOf(MANIFEST_NAME to MANIFEST, "meters-300.wav" to WAVE)
+
+        store.fetch(ByteArrayInputStream(zip), archive)
+
+        assertEquals(101L, archive.length())
+        val result = archive.inputStream().use { store.import(it) }
+        assertEquals(PackProblem.TooLarge, (result as ImportResult.Refused).problem)
+    }
+
+    @Test
+    fun aFetchNobodyWaitsForLeavesNoFile() {
+        val store = store()
+        val archive = store.scratch()
+        val late = ProviderInput(ByteArrayInputStream(WAVE)) { false }
+
+        assertThrows(IOException::class.java) { store.fetch(late, archive) }
+
+        assertFalse(archive.exists())
+    }
+
+    @Test
+    fun whatAStoppedImportLeftIsCleanedUp() {
+        val left = store().scratch().apply { writeText("half") }
+
+        store().cleanUp()
+
+        assertFalse(left.exists())
     }
 
     @Test

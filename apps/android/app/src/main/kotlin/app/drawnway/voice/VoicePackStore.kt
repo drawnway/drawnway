@@ -83,6 +83,29 @@ internal class VoicePackStore(
         if (PACK_ID.matches(id)) File(folder, id).deleteRecursively()
     }
 
+    /** A file of its own for an archive on its way in or out. [cleanUp] drops one left behind. */
+    fun scratch(): File {
+        folder.mkdirs()
+        return File(folder, "$STAGING${UUID.randomUUID()}.zip")
+    }
+
+    /**
+     * Copies an archive to [target] without taking it in, and no further than [import] needs to
+     * see that it is too large. A copy that fails leaves no file.
+     */
+    fun fetch(
+        source: InputStream,
+        target: File,
+    ) {
+        var whole = false
+        try {
+            target.outputStream().use { copyAtMost(source, it, limits.zipBytes + 1) }
+            whole = true
+        } finally {
+            if (!whole) target.delete()
+        }
+    }
+
     /** Takes a ZIP archive in. Nothing of it stays unless all of it passed. */
     fun import(source: InputStream): ImportResult =
         staged { staging ->
@@ -235,6 +258,21 @@ internal class VoicePackStore(
 }
 
 private fun refuse(problem: PackProblem): Nothing = throw Refusal(problem)
+
+private fun copyAtMost(
+    source: InputStream,
+    target: OutputStream,
+    limit: Long,
+) {
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var left = limit
+    while (left > 0) {
+        val read = source.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+        if (read < 0) break
+        target.write(buffer, 0, read)
+        left -= read
+    }
+}
 
 /** What every Ogg file starts with. */
 private const val OGG_MARK = "OggS"

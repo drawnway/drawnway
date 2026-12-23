@@ -15,7 +15,7 @@ use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
-use crate::speech::{SpeechQueue, Utterance};
+use crate::speech::{SpeechQueue, Topic, Utterance};
 use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
 use crate::view::{DriveView, RoadLimit, Sign, TripSummary};
@@ -926,19 +926,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
         .iter()
         .map(|&event| react(&engine, trip, event, settings))
         .collect();
-    // The place is reached: a turn still waiting to be said is about the way up to it.
-    if nav_events
-        .iter()
-        .any(|event| matches!(event, NavEvent::Arrived | NavEvent::StopReached))
-    {
-        model.speech.forget_maneuver();
-    }
-    for (prompt, app_event) in reactions {
-        output.events.extend(app_event);
-        if let Some(prompt) = prompt {
-            say(model, &prompt, now, output);
-        }
-    }
+    tell(model, &nav_events, reactions, now, output);
     if nav_events.contains(&NavEvent::Arrived) {
         if direct {
             model.driven.finish(fix.position);
@@ -955,6 +943,31 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_road(model, now, output);
     watch_surface(model, now, output);
     suggest_break(model, now, output);
+}
+
+/// Tells the screen and the driver what the engine reported, in the order it happened.
+/// `reactions` holds what each of the `events` means.
+fn tell(
+    model: &mut Model,
+    events: &[NavEvent],
+    reactions: Vec<(Option<Prompt>, Option<Event>)>,
+    now: Timestamp,
+    output: &mut Output,
+) {
+    for (event, (prompt, app_event)) in events.iter().zip(reactions) {
+        output.events.extend(app_event);
+        // The place is reached: a turn still waiting to be said is about the way up to it.
+        // One that is still ahead is made again with the next position.
+        if matches!(event, NavEvent::Arrived | NavEvent::StopReached)
+            && model.speech.forget_maneuver()
+            && let Some(trip) = model.trip.as_mut()
+        {
+            trip.announce_again();
+        }
+        if let Some(prompt) = prompt {
+            say(model, &prompt, now, output);
+        }
+    }
 }
 
 /// Where the driver is on the route. Off it nothing is said: the road ahead on the line is not
@@ -1302,12 +1315,17 @@ fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) 
         .catalog
         .clip_sequence(prompt, model.clip_locale.unwrap_or(locale))
         .unwrap_or_default();
+    let topic = match prompt {
+        Prompt::Maneuver { .. } => Topic::Maneuver,
+        Prompt::Status(Status::Arrived | Status::StopReached) => Topic::Reached,
+        _ => Topic::Other,
+    };
     model.speech.say(
         Utterance {
             text,
             locale,
             clips,
-            of_maneuver: matches!(prompt, Prompt::Maneuver { .. }),
+            topic,
         },
         prompt.priority(),
         now.mono_ms,

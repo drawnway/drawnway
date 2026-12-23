@@ -56,6 +56,8 @@ struct Stretch {
 struct Entry {
     along: f64,
     at_ms: u64,
+    /// The last position seen inside the zone.
+    seen: f64,
     average: Option<f64>,
 }
 
@@ -124,14 +126,16 @@ impl Zones {
     }
 
     /// Takes over the zone the driver is in from the list this one replaces, so a list handed
-    /// over again neither enters it a second time nor starts its average anew.
+    /// over again neither enters it a second time nor starts its average anew. A zone that
+    /// now ends behind the driver is not kept: the next position says which one they are in.
     pub(crate) fn carry_on(&mut self, before: &Self) {
         let Some((entry, inside)) = before.entry.zip(before.stretches.get(before.next)) else {
             return;
         };
         // The end of an open zone is only where the app gives up: it does not tell two apart.
         let same = |stretch: &Stretch| {
-            (stretch.start - inside.start).abs() < SAME_PLACE_M
+            entry.seen < stretch.end
+                && (stretch.start - inside.start).abs() < SAME_PLACE_M
                 && stretch.has_end == inside.has_end
                 && (!inside.has_end || (stretch.end - inside.end).abs() < SAME_PLACE_M)
         };
@@ -155,7 +159,10 @@ impl Zones {
             return step;
         };
         match &mut self.entry {
-            Some(entry) => entry.average = average_kph(*entry, along, now_ms),
+            Some(entry) => {
+                entry.seen = along;
+                entry.average = average_kph(*entry, along, now_ms);
+            }
             None if stretch.start <= along => {
                 step.entered = Some(Entered {
                     limit_kph: stretch.limit_kph,
@@ -163,6 +170,7 @@ impl Zones {
                 self.entry = Some(Entry {
                     along,
                     at_ms: now_ms,
+                    seen: along,
                     average: None,
                 });
             }

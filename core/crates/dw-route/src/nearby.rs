@@ -8,8 +8,9 @@ use dw_geo::{LatLng, Meters, Polyline, Projection, SegmentIndex};
 use serde_json::Value;
 
 use crate::provider::query_points;
+use crate::road::stop_marks;
 use crate::xml::{check_size, clean_name};
-use crate::{DrawnFile, RouteError, route_stops};
+use crate::{DrawnFile, RouteError};
 
 /// How far from the line a place may be.
 const BESIDE_M: f64 = 150.0;
@@ -196,10 +197,15 @@ pub fn road_route_gpx(file: &DrawnFile) -> String {
 
 /// The route file that takes the place of `original` with another line: its stops stay
 /// marked, and a road route is still known as one. Driven `reversed` it ends where it
-/// started, which is no destination.
+/// started, which is no destination. The waypoints of `file` are those of `original`, in
+/// the order driven.
 #[must_use]
 pub fn rewritten_gpx(file: &DrawnFile, original: &[u8], reversed: bool) -> String {
-    let gpx = file.to_gpx_with_stops(&route_stops(original));
+    let mut marks = stop_marks(original);
+    if reversed {
+        marks.reverse();
+    }
+    let gpx = file.to_gpx_with_stops(&marks);
     if !reversed && is_road_route(original) {
         gpx.replacen(CREATOR, ROAD_CREATOR, 1)
     } else {
@@ -299,6 +305,7 @@ fn read_place(element: &Value, kind: NearbyKind) -> Option<NearbyPlace> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::route_stops;
 
     /// 2 km east along the equator.
     fn road() -> Polyline {
@@ -470,5 +477,25 @@ mod tests {
         assert!(near_destination(Meters::new(1_000.0)));
         assert!(near_destination(Meters::ZERO));
         assert!(!near_destination(Meters::new(1_001.0)));
+    }
+
+    #[test]
+    fn a_place_that_shares_the_spot_of_a_stop_is_not_written_as_a_stop() {
+        let original = br#"<gpx version="1.1">
+<wpt lat="-23.5503" lon="-46.6339"><name>Bakery</name><type>dw-stop</type></wpt>
+<wpt lat="-23.5503" lon="-46.6339"><name>Cathedral</name></wpt>
+<trk><trkseg><trkpt lat="-23.5503" lon="-46.6345"/><trkpt lat="-23.5503" lon="-46.6330"/></trkseg></trk></gpx>"#;
+        let mut file = DrawnFile::from_gpx(original).unwrap();
+
+        let written = rewritten_gpx(&file, original, false);
+
+        assert_eq!(route_stops(written.as_bytes()).len(), 1);
+        assert!(written.contains("<name>Bakery</name><type>dw-stop</type>"));
+
+        file.waypoints.reverse();
+        let turned = rewritten_gpx(&file, original, true);
+
+        assert_eq!(route_stops(turned.as_bytes()).len(), 1);
+        assert!(turned.contains("<name>Bakery</name><type>dw-stop</type>"));
     }
 }

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dw_geo::{Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Fix, RouteKind};
 use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
@@ -2654,4 +2654,102 @@ fn the_arrival_is_said_over_a_turn_that_waits() {
         drive.spoken.last().map(String::as_str),
         Some("You have arrived at your destination")
     );
+}
+
+/// A place `east_m` meters east of Praça da Sé.
+fn east_of_se(east_m: f64) -> LatLng {
+    LatLng::new(-23.5503, -46.6339)
+        .unwrap()
+        .destination(Bearing::new(90.0), Meters::new(east_m))
+}
+
+/// 1 km east with a stop at 500 m and a left turn at 800 m.
+fn route_with_a_stop_before_a_turn() -> Arc<Route> {
+    let maneuver = |at: f64, kind, modifier| Maneuver {
+        at: Meters::new(at),
+        kind,
+        modifier,
+        street: None,
+    };
+    let maneuvers = vec![
+        maneuver(0.0, ManeuverKind::Depart, None),
+        maneuver(500.0, ManeuverKind::Stop, None),
+        maneuver(800.0, ManeuverKind::Turn, Some(Modifier::Left)),
+        maneuver(1_000.0, ManeuverKind::Arrive, None),
+    ];
+    let line = Polyline::new(vec![east_of_se(0.0), east_of_se(1_000.0)]).unwrap();
+    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+}
+
+#[test]
+fn a_stop_is_said_over_a_turn_that_waits_and_the_turn_is_said_after_it() {
+    let route = route_with_a_stop_before_a_turn();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let now = drive.along(route.line(), 100.0, 100.0, 1_000);
+    // Still being said when the stop is reached.
+    drive.speech_ms = 100_000;
+    drive.send(Input::RepeatPrompt, now);
+    let (first, _) = drive.playing.unwrap();
+    let now = drive.along(route.line(), 110.0, 460.0, now);
+    // One position both reaches the stop and calls the turn.
+    let now = drive.along(route.line(), 510.0, 520.0, now);
+    let before = drive.spoken.len();
+    drive.speech_ms = 2_500;
+
+    drive.send(
+        Input::EffectResult {
+            id: first,
+            result: EffectResult::SpeechDone,
+        },
+        now,
+    );
+    drive.along(route.line(), 530.0, 600.0, now);
+
+    let said: Vec<String> = drive
+        .spoken
+        .iter()
+        .skip(before)
+        .map(|text| text.to_lowercase())
+        .collect();
+    assert!(
+        matches!(
+            said.as_slice(),
+            [stop, turn, ..]
+                if stop.contains("arrived at your stop") && turn.contains("turn left")
+        ),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_zone_cut_behind_the_driver_by_a_new_list_is_not_kept() {
+    let gate = |at, limit_kph, id: &str| dw_route::ZoneGate {
+        position: east_of_se(at),
+        limit_kph: Some(limit_kph),
+        id: id.to_owned(),
+    };
+    let points = |zone_starts| dw_route::RoadPoints {
+        zone_starts,
+        ..dw_route::RoadPoints::default()
+    };
+    let route = Route::bare(Polyline::new(vec![east_of_se(0.0), east_of_se(2_000.0)]).unwrap());
+    let before = points(vec![gate(100.0, 30, "a")]);
+    let mut zones = crate::zones::Zones::on_route(&route, &before);
+    zones.advance(Meters::new(200.0), 0);
+    zones.advance(Meters::new(600.0), 40_000);
+
+    let after = points(vec![gate(100.0, 30, "a"), gate(500.0, 60, "b")]);
+    let mut reloaded = crate::zones::Zones::on_route(&route, &after);
+    reloaded.carry_on(&zones);
+
+    assert_eq!(reloaded.current(), None);
+    let next = reloaded.advance(Meters::new(610.0), 41_000);
+    assert_eq!(next.entered.unwrap().limit_kph, Some(60));
 }

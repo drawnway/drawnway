@@ -3,6 +3,7 @@ package app.drawnway.voice
 import android.util.Log
 import app.drawnway.PreferenceStore
 import app.drawnway.ProviderInput
+import app.drawnway.ProviderOutput
 import app.drawnway.core.CoreException
 import app.drawnway.core.Units
 import app.drawnway.core.voiceClips
@@ -129,8 +130,16 @@ class VoicePacks internal constructor(
     /** [open] gives the archive the driver picked. */
     fun import(open: () -> InputStream?) {
         change {
-            scope.fromProvider(providers) {
-                open()?.use { store.import(ProviderInput(it) { isActive }) } ?: ImportResult.Refused(PackProblem.Failed)
+            val archive = store.scratch()
+            try {
+                // The other app only fills a file. Installing it starts here, after an answer in time.
+                val fetched =
+                    scope.fromProvider(providers) {
+                        open()?.use { store.fetch(ProviderInput(it) { isActive }, archive) }
+                    }
+                if (fetched == null) ImportResult.Refused(PackProblem.Failed) else archive.inputStream().use { store.import(it) }
+            } finally {
+                archive.delete()
             }
         }
     }
@@ -148,10 +157,19 @@ class VoicePacks internal constructor(
         open: () -> OutputStream?,
     ) {
         work {
-            scope.fromProvider(providers) {
-                val target = open()
-                target?.use { store.export(pack, it) }
-                if (target == null) PackProblem.Failed else null
+            val archive = store.scratch()
+            try {
+                // Written here first, so that a delete asked later cannot take clips from under it.
+                archive.outputStream().use { store.export(pack, it) }
+                val copied =
+                    scope.fromProvider(providers) {
+                        open()
+                            ?.let { ProviderOutput(it) { isActive } }
+                            ?.use { target -> archive.inputStream().use { it.copyTo(target) } }
+                    }
+                if (copied == null) PackProblem.Failed else null
+            } finally {
+                archive.delete()
             }
         }
     }

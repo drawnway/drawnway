@@ -111,6 +111,7 @@ impl SpeechQueue {
             Some(current) if now_ms.saturating_sub(current.started_ms) > SPEAKING_LIMIT_MS => {
                 self.cancel(current.id, effects);
                 self.speaking = None;
+                self.renew_behind(current, now_ms);
                 return self.say_after_lost(utterance, priority, now_ms, ids, effects);
             }
             Some(_) if utterance.topic == Topic::Reached => {
@@ -194,15 +195,20 @@ impl SpeechQueue {
             return cancelled.and_then(|at| self.cancelled.remove(at)).is_some();
         };
         self.speaking = None;
-        // A prompt still of use when a place reached went ahead of it gets its time anew.
+        self.renew_behind(current, now_ms);
+        self.start_next(now_ms, ids, effects);
+        true
+    }
+
+    /// A prompt still of use when a place reached went ahead of it gets its time anew, now
+    /// that the place is told or the platform lost it.
+    fn renew_behind(&mut self, current: Speaking, now_ms: u64) {
         if current.topic == Topic::Reached
             && let Some(waiting) = &mut self.waiting
             && waiting.expires_ms >= current.started_ms
         {
             waiting.expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
         }
-        self.start_next(now_ms, ids, effects);
-        true
     }
 
     /// Starts what is next in line: urgent speech, then a place reached, then the rest.
@@ -317,6 +323,34 @@ mod tests {
         };
         queue.say(utterance, priority, now_ms, ids, &mut effects);
         effects
+    }
+
+    #[test]
+    fn a_turn_behind_a_place_the_platform_lost_is_still_said() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        let mut effects = Vec::new();
+        let mut take = |text: &str, topic, now_ms| {
+            let utterance = Utterance {
+                text: text.to_owned(),
+                locale: Locale::En,
+                clips: Vec::new(),
+                topic,
+            };
+            queue.say(utterance, Priority::Normal, now_ms, &mut ids, &mut effects);
+        };
+        take("stop", Topic::Reached, 0);
+        take("turn", Topic::Maneuver, 1_000);
+        take("camera", Topic::Other, SPEAKING_LIMIT_MS + 1);
+
+        let said: Vec<&str> = effects
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::Speak { text, .. } => Some(text.as_str()),
+                Effect::Cancel(_) => None,
+            })
+            .collect();
+        assert_eq!(said, ["stop", "turn"]);
     }
 
     #[test]

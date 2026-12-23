@@ -42,6 +42,9 @@ class RoadsideTest {
     /** An answer the core refuses. Null when it takes them all. */
     private var refused: String? = null
 
+    /** What happens once the core refused an answer. */
+    private var afterRefusal: () -> Unit = {}
+
     /** The loading the core holds. An answer for another one is not taken. */
     private var coreLoad = route("a").load
 
@@ -67,11 +70,11 @@ class RoadsideTest {
             RoadsideCore(
                 tiles = { listOf(RoadTile(47u, 72u)) },
                 takeTiles = { _, files -> marks(files.sumOf { it.size }) },
-                query = { "query" },
+                query = { load -> "query".takeIf { load == coreLoad } },
                 take = { load, bytes ->
                     when {
                         load != coreLoad -> AnswerTaken.OtherRoute
-                        bytes.decodeToString() == refused -> AnswerTaken.Refused
+                        bytes.decodeToString() == refused -> AnswerTaken.Refused.also { afterRefusal() }
                         else -> AnswerTaken.Taken(marks(bytes.size))
                     }
                 },
@@ -188,6 +191,19 @@ class RoadsideTest {
             assertNull(state.value.roadMarks)
             assertTrue(asked.isEmpty())
             assertEquals("good", kept("a").readText())
+        }
+
+    @Test
+    fun aRouteOpenedWhileAKeptAnswerIsRefusedIsNotToldToTheService() =
+        scope.runTest {
+            kept("a").writeText("bad")
+            kept("a").setLastModified(now - DAY_MS)
+            refused = "bad"
+            afterRefusal = { coreLoad += 1uL }
+
+            assertNull(refreshed())
+
+            assertTrue(asked.isEmpty())
         }
 
     @Test

@@ -1010,13 +1010,14 @@ impl Core {
         })
     }
 
-    /// What to ask the map service for the speed cameras and traffic lights beside the
-    /// loaded route. Absent with no route loaded.
+    /// What to ask the map service for the speed cameras and traffic lights beside the route
+    /// of a `load`. Absent when it is not the loaded one: another route is told to nobody on
+    /// its behalf.
     #[must_use]
-    pub fn road_points_query(&self) -> Option<String> {
+    pub fn road_points_query(&self, load: u64) -> Option<String> {
         // The line is walked with the core free: a position must not wait for it.
-        let route = self.lock().route.clone();
-        route.map(|route| road_points_query(route.line()))
+        let route = self.route_of(load).ok()?;
+        Some(road_points_query(route.line()))
     }
 
     /// Takes the answer to [`Self::road_points_query`] for the route of a `load`: from here on the

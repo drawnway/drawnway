@@ -2729,6 +2729,40 @@ fn a_stop_is_said_over_a_turn_that_waits_and_the_turn_is_said_after_it() {
 }
 
 #[test]
+fn a_turn_made_while_a_stop_is_being_said_is_not_said_after_it() {
+    let route = route_with_a_stop_before_a_turn();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let now = drive.along(route.line(), 100.0, 460.0, 1_000);
+    // The stop is still being said when the turn after it is made.
+    drive.speech_ms = 1_000_000;
+    let now = drive.along(route.line(), 470.0, 850.0, now);
+    let (stop, _) = drive.playing.unwrap();
+    let before = drive.spoken.len();
+
+    drive.send(
+        Input::EffectResult {
+            id: stop,
+            result: EffectResult::SpeechDone,
+        },
+        now,
+    );
+
+    let said: Vec<&String> = drive.spoken.iter().skip(before).collect();
+    assert!(
+        said.iter()
+            .all(|text| !text.to_lowercase().contains("left")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn a_zone_cut_behind_the_driver_by_a_new_list_is_not_kept() {
     let gate = |at, limit_kph, id: &str| dw_route::ZoneGate {
         position: east_of_se(at),

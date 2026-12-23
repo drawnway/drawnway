@@ -56,7 +56,7 @@ internal class RoadsideCore(
     /** Hands those files to the core. Null when they are not such files, or another route was loaded. */
     val takeTiles: suspend (load: ULong, files: List<ByteArray>) -> RoadMarks?,
     /** What to ask a map service about the loaded route. Null with no route. */
-    val query: suspend () -> String?,
+    val query: suspend (load: ULong) -> String?,
     /** Hands the answer of a map service to the core. */
     val take: suspend (load: ULong, answer: ByteArray) -> AnswerTaken,
     /** On a drive with no route, the files wanted for where the vehicle is. Null while what was read serves. */
@@ -82,7 +82,7 @@ internal fun roadsideCore(
                 }
             }
         },
-        query = { withContext(thread) { core()?.roadPointsQuery() } },
+        query = { load -> withContext(thread) { core()?.roadPointsQuery(load) } },
         around = { withContext(thread) { core()?.aroundDue() } },
         takeAround = { files, at ->
             withContext(thread) {
@@ -231,7 +231,7 @@ internal class Roadside(
         load: ULong,
         kept: File?,
     ): RoadMarks? {
-        val asked = core.query()?.let { sources.ask(it) } ?: return null
+        val asked = core.query(load)?.let { sources.ask(it) } ?: return null
         val marks = core.take(load, asked).marks
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }
         return marks

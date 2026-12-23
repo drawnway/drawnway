@@ -480,6 +480,25 @@ mod tests {
     }
 
     #[test]
+    fn a_route_turned_around_keeps_the_same_stops_when_the_file_marks_too_many() {
+        let marked = (0..=crate::MAX_STOPS)
+            .map(|at| format!(r#"<wpt lat="-23.55" lon="-46.6{at}"><type>dw-stop</type></wpt>"#))
+            .collect::<Vec<_>>()
+            .concat();
+        let original = format!(
+            r#"<gpx version="1.1">{marked}<trk><trkseg><trkpt lat="-23.55" lon="-46.60"/><trkpt lat="-23.55" lon="-46.69"/></trkseg></trk></gpx>"#
+        );
+        let mut before = route_stops(original.as_bytes());
+        let mut file = DrawnFile::from_gpx(original.as_bytes()).unwrap();
+        file.waypoints.reverse();
+
+        let turned = rewritten_gpx(&file, original.as_bytes(), true);
+
+        before.reverse();
+        assert_eq!(route_stops(turned.as_bytes()), before);
+    }
+
+    #[test]
     fn a_place_that_shares_the_spot_of_a_stop_is_not_written_as_a_stop() {
         let original = br#"<gpx version="1.1">
 <wpt lat="-23.5503" lon="-46.6339"><name>Bakery</name><type>dw-stop</type></wpt>

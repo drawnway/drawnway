@@ -206,28 +206,28 @@ pub fn route_stops(bytes: &[u8]) -> Vec<LatLng> {
     xml::with_document(bytes, |document| {
         Ok(elements(document.root_element())
             .filter(|node| node.tag_name().name() == "wpt")
-            .filter(|node| is_marked_stop(*node))
-            .filter_map(|node| {
-                let lat = node.attribute("lat")?.trim().parse().ok()?;
-                let lng = node.attribute("lon")?.trim().parse().ok()?;
-                LatLng::new(lat, lng).ok()
-            })
+            .filter_map(marked_stop)
             .take(MAX_STOPS)
             .collect())
     })
     .unwrap_or_default()
 }
 
-/// For each waypoint of a GPX file, in file order, whether it is marked as a stop. Empty
+/// For each waypoint of a GPX file, in file order, whether it is one of [`route_stops`]. Empty
 /// when the file marks none.
 pub(crate) fn stop_marks(bytes: &[u8]) -> Vec<bool> {
     if !mentions_stops(bytes) {
         return Vec::new();
     }
+    let mut left = MAX_STOPS;
     xml::with_document(bytes, |document| {
         Ok(elements(document.root_element())
             .filter(|node| node.tag_name().name() == "wpt")
-            .map(is_marked_stop)
+            .map(|node| {
+                let taken = left > 0 && marked_stop(node).is_some();
+                left -= usize::from(taken);
+                taken
+            })
             .collect())
     })
     .unwrap_or_default()
@@ -239,8 +239,14 @@ fn mentions_stops(bytes: &[u8]) -> bool {
         .any(|window| window == STOP_TYPE.as_bytes())
 }
 
-fn is_marked_stop(node: Node<'_, '_>) -> bool {
-    elements(node).any(|child| child.tag_name().name() == "type" && child.text() == Some(STOP_TYPE))
+/// Where a waypoint marked as a stop is.
+fn marked_stop(node: Node<'_, '_>) -> Option<LatLng> {
+    elements(node)
+        .any(|child| child.tag_name().name() == "type" && child.text() == Some(STOP_TYPE))
+        .then_some(())?;
+    let lat = node.attribute("lat")?.trim().parse().ok()?;
+    let lng = node.attribute("lon")?.trim().parse().ok()?;
+    LatLng::new(lat, lng).ok()
 }
 
 /// Puts a stop maneuver where the line reaches each stop, in the order they are driven. A

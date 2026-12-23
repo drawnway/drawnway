@@ -31,12 +31,22 @@ private const val PROVIDER_CALLS = 4
 /** What the screen shows of the recorded voices. */
 data class VoicePacksState(
     val packs: List<VoicePack> = emptyList(),
-    /** A pack is being read or written. */
-    val busy: Boolean = false,
+    /** How many packs are being read or written. */
+    val running: Int = 0,
     /** Why the last pack was not taken or written, until it is read. */
     val problem: PackProblem? = null,
     val termsAccepted: Boolean = false,
-)
+) {
+    val busy get() = running > 0
+
+    internal fun started() = copy(running = running + 1, problem = null)
+
+    /** A task that went well does not hide why another one did not. */
+    internal fun ended(
+        packs: List<VoicePack>,
+        problem: PackProblem?,
+    ) = copy(packs = packs, running = running - 1, problem = problem ?: this.problem)
+}
 
 /** What the packs need from the trip: to name clips in a language, and to be heard. */
 internal class VoiceOut(
@@ -190,7 +200,7 @@ class VoicePacks internal constructor(
     }
 
     private fun work(task: suspend () -> PackProblem?) {
-        _state.update { it.copy(busy = true, problem = null) }
+        _state.update { it.started() }
         scope.launch(files) {
             val problem =
                 try {
@@ -203,7 +213,7 @@ class VoicePacks internal constructor(
                     failed(e)
                 }
             val packs = store.list()
-            _state.update { it.copy(packs = packs, busy = false, problem = problem) }
+            _state.update { it.ended(packs, problem) }
             apply()
         }
     }

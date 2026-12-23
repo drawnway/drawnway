@@ -960,6 +960,10 @@ fn tell(
 ) {
     for (event, (prompt, app_event)) in events.iter().zip(reactions) {
         output.events.extend(app_event);
+        // Only the maneuver ahead is ever announced, so what waits is about the one just made.
+        if matches!(event, NavEvent::ManeuverPassed { .. }) {
+            model.speech.forget_maneuver();
+        }
         // The place is reached: a turn still waiting to be said is about the way up to it.
         // One that is still ahead is made again with the next position.
         if matches!(event, NavEvent::Arrived | NavEvent::StopReached)

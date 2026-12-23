@@ -201,39 +201,7 @@ internal class DriveSession(
                 file = { tile -> roadService.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
                 ask = { query -> roadService.beside(query).bytes },
             ),
-            core =
-                RoadsideCore(
-                    tiles = { withContext(dispatchers.core) { core?.roadTiles().orEmpty() } },
-                    takeTiles = { load, files ->
-                        withContext(dispatchers.core) {
-                            try {
-                                core?.setRoadTiles(load, files, clock())
-                            } catch (_: CoreException) {
-                                null
-                            }
-                        }
-                    },
-                    query = { withContext(dispatchers.core) { core?.roadPointsQuery() } },
-                    around = { withContext(dispatchers.core) { core?.aroundDue() } },
-                    takeAround = { files, at ->
-                        withContext(dispatchers.core) {
-                            try {
-                                core?.setAroundTiles(files, at, clock())
-                            } catch (_: CoreException) {
-                                null
-                            }
-                        }
-                    },
-                    take = { load, answer ->
-                        withContext(dispatchers.core) {
-                            try {
-                                core?.setRoadPoints(load, answer.direct(), clock())
-                            } catch (_: CoreException) {
-                                null
-                            }
-                        }
-                    },
-                ),
+            roadsideCore(dispatchers.core, { core }, clock),
             File(application.filesDir, "roadside"),
             wallClock,
         )

@@ -42,6 +42,9 @@ class RoadsideTest {
     /** An answer the core refuses. Null when it takes them all. */
     private var refused: String? = null
 
+    /** The loading the core holds. An answer for another one is not taken. */
+    private var coreLoad = route("a").load
+
     /** What the published files hold for the one tile of the route. Null when they cannot be had. */
     private var file: ByteArray? = null
 
@@ -65,7 +68,13 @@ class RoadsideTest {
                 tiles = { listOf(RoadTile(47u, 72u)) },
                 takeTiles = { _, files -> marks(files.sumOf { it.size }) },
                 query = { "query" },
-                take = { _, bytes -> marks(bytes.size).takeUnless { bytes.decodeToString() == refused } },
+                take = { load, bytes ->
+                    when {
+                        load != coreLoad -> AnswerTaken.OtherRoute
+                        bytes.decodeToString() == refused -> AnswerTaken.Refused
+                        else -> AnswerTaken.Taken(marks(bytes.size))
+                    }
+                },
             ),
             folder = disk.root,
             wallClock = { now },
@@ -150,6 +159,35 @@ class RoadsideTest {
 
             assertEquals(1, asked.size)
             assertFalse(kept("a").exists())
+        }
+
+    @Test
+    fun aKeptAnswerStaysWhenTheCoreHoldsAnotherRouteBeforeTheScreenShowsIt() =
+        scope.runTest {
+            kept("a").writeText("good")
+            kept("a").setLastModified(now - DAY_MS)
+            coreLoad += 1uL
+
+            assertNull(refreshed())
+
+            assertTrue(asked.isEmpty())
+            assertEquals("good", kept("a").readText())
+        }
+
+    @Test
+    fun aKeptAnswerStaysWhenTheRouteChangesWhileItIsRead() =
+        scope.runTest {
+            kept("a").writeText("good")
+            kept("a").setLastModified(now - DAY_MS)
+
+            roadside.refresh()
+            coreLoad += 1uL
+            state.value = state.value.copy(route = route("b").copy(load = coreLoad))
+            scope.advanceUntilIdle()
+
+            assertNull(state.value.roadMarks)
+            assertTrue(asked.isEmpty())
+            assertEquals("good", kept("a").readText())
         }
 
     @Test

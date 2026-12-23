@@ -2753,3 +2753,60 @@ fn a_zone_cut_behind_the_driver_by_a_new_list_is_not_kept() {
     let next = reloaded.advance(Meters::new(610.0), 41_000);
     assert_eq!(next.entered.unwrap().limit_kph, Some(60));
 }
+
+#[test]
+fn a_zone_whose_known_end_moves_back_past_the_driver_is_still_left() {
+    let gate = |at| dw_route::ZoneGate {
+        position: east_of_se(at),
+        limit_kph: Some(30),
+        id: "a".to_owned(),
+    };
+    let points = |end| dw_route::RoadPoints {
+        zone_starts: vec![gate(100.0)],
+        zone_ends: vec![gate(end)],
+        ..dw_route::RoadPoints::default()
+    };
+    let route = Route::bare(Polyline::new(vec![east_of_se(0.0), east_of_se(2_000.0)]).unwrap());
+    let mut zones = crate::zones::Zones::on_route(&route, &points(600.0));
+    zones.advance(Meters::new(200.0), 0);
+    zones.advance(Meters::new(598.0), 40_000);
+
+    let mut reloaded = crate::zones::Zones::on_route(&route, &points(595.0));
+    reloaded.carry_on(&zones);
+
+    let next = reloaded.advance(Meters::new(610.0), 41_000);
+    assert!(next.left);
+    assert_eq!(next.entered, None);
+}
+
+#[test]
+fn a_units_change_does_not_lose_a_reached_stop_that_waits() {
+    let route = route_with_a_stop_before_a_turn();
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let now = drive.along(route.line(), 100.0, 100.0, 1_000);
+    // Still being said when the stop is reached.
+    drive.speech_ms = 100_000;
+    drive.send(Input::RepeatPrompt, now);
+    let now = drive.along(route.line(), 110.0, 520.0, now);
+    let before = drive.spoken.len();
+
+    drive.send(Input::SetUnits(Units::Imperial), now);
+
+    let said: Vec<String> = drive
+        .spoken
+        .iter()
+        .skip(before)
+        .map(|text| text.to_lowercase())
+        .collect();
+    assert!(
+        matches!(said.as_slice(), [stop] if stop.contains("arrived at your stop")),
+        "{said:?}"
+    );
+}

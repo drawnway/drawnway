@@ -126,15 +126,16 @@ impl Zones {
     }
 
     /// Takes over the zone the driver is in from the list this one replaces, so a list handed
-    /// over again neither enters it a second time nor starts its average anew. A zone that
-    /// now ends behind the driver is not kept: the next position says which one they are in.
+    /// over again neither enters it a second time nor starts its average anew. An open zone
+    /// that now ends behind the driver is not kept: the next position says which one they are
+    /// in. One with a known end is kept, so that position reports it left.
     pub(crate) fn carry_on(&mut self, before: &Self) {
         let Some((entry, inside)) = before.entry.zip(before.stretches.get(before.next)) else {
             return;
         };
         // The end of an open zone is only where the app gives up: it does not tell two apart.
         let same = |stretch: &Stretch| {
-            entry.seen < stretch.end
+            (inside.has_end || entry.seen < stretch.end)
                 && (stretch.start - inside.start).abs() < SAME_PLACE_M
                 && stretch.has_end == inside.has_end
                 && (!inside.has_end || (stretch.end - inside.end).abs() < SAME_PLACE_M)

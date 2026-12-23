@@ -21,6 +21,7 @@ const CANCELLED_KEPT: usize = 256;
 struct Speaking {
     id: EffectId,
     priority: Priority,
+    topic: Topic,
     started_ms: u64,
 }
 
@@ -107,20 +108,10 @@ impl SpeechQueue {
     ) -> bool {
         match self.speaking {
             None => self.start(utterance, priority, now_ms, ids, effects),
-            // The platform never answered for this one. What was waiting goes next, if it
-            // still matters, and the new prompt takes its place behind it.
             Some(current) if now_ms.saturating_sub(current.started_ms) > SPEAKING_LIMIT_MS => {
                 self.cancel(current.id, effects);
                 self.speaking = None;
-                let outdone = self
-                    .waiting
-                    .as_ref()
-                    .is_some_and(|waiting| !waiting.holds_against(&utterance, priority, now_ms));
-                if outdone {
-                    self.waiting = None;
-                }
-                self.start_next(now_ms, ids, effects);
-                return self.say(utterance, priority, now_ms, ids, effects);
+                return self.say_after_lost(utterance, priority, now_ms, ids, effects);
             }
             Some(_) if utterance.topic == Topic::Reached => {
                 self.reached.push_back(utterance);
@@ -132,11 +123,17 @@ impl SpeechQueue {
                 self.waiting = None;
                 self.start(utterance, priority, now_ms, ids, effects);
             }
-            Some(_) => {
+            Some(current) => {
+                // What waits does not grow old behind a place reached.
+                let age_at = if current.topic == Topic::Reached {
+                    current.started_ms
+                } else {
+                    now_ms
+                };
                 let replaces = self
                     .waiting
                     .as_ref()
-                    .is_none_or(|waiting| !waiting.holds_against(&utterance, priority, now_ms));
+                    .is_none_or(|waiting| !waiting.holds_against(&utterance, priority, age_at));
                 if replaces {
                     let expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
                     self.waiting = Some(Waiting {
@@ -151,6 +148,38 @@ impl SpeechQueue {
         true
     }
 
+    /// Takes a new prompt when the platform never answered for the one before. An urgent
+    /// one is said at once. Otherwise what was waiting goes next, if it still matters, and
+    /// the new prompt takes its place behind it.
+    fn say_after_lost(
+        &mut self,
+        utterance: Utterance,
+        priority: Priority,
+        now_ms: u64,
+        ids: &mut EffectIds,
+        effects: &mut Vec<Effect>,
+    ) -> bool {
+        if utterance.topic == Topic::Reached {
+            self.reached.push_back(utterance);
+            self.start_next(now_ms, ids, effects);
+            // It is the last in line: said now only if none is left.
+            return self.reached.is_empty();
+        }
+        let outdone = self
+            .waiting
+            .as_ref()
+            .is_some_and(|waiting| !waiting.holds_against(&utterance, priority, now_ms));
+        if outdone {
+            self.waiting = None;
+        }
+        if priority == Priority::High {
+            self.start(utterance, priority, now_ms, ids, effects);
+            return true;
+        }
+        self.start_next(now_ms, ids, effects);
+        self.say(utterance, priority, now_ms, ids, effects)
+    }
+
     /// Handles the end of an utterance. Returns false when `id` is neither the one being
     /// spoken nor one this queue cancelled, which makes the answer stale.
     pub(crate) fn finished(
@@ -160,11 +189,18 @@ impl SpeechQueue {
         ids: &mut EffectIds,
         effects: &mut Vec<Effect>,
     ) -> bool {
-        if self.speaking.is_none_or(|current| current.id != id) {
+        let Some(current) = self.speaking.filter(|current| current.id == id) else {
             let cancelled = self.cancelled.iter().position(|&known| known == id);
             return cancelled.and_then(|at| self.cancelled.remove(at)).is_some();
-        }
+        };
         self.speaking = None;
+        // A prompt still of use when a place reached went ahead of it gets its time anew.
+        if current.topic == Topic::Reached
+            && let Some(waiting) = &mut self.waiting
+            && waiting.expires_ms >= current.started_ms
+        {
+            waiting.expires_ms = now_ms.saturating_add(WAITING_EXPIRES_MS);
+        }
         self.start_next(now_ms, ids, effects);
         true
     }
@@ -195,6 +231,24 @@ impl SpeechQueue {
         self.reached.clear();
     }
 
+    /// Stops and forgets what may name a distance. Places reached name none and are still
+    /// told, the next of them at once if the sentence being said was cut.
+    pub(crate) fn forget_distances(
+        &mut self,
+        now_ms: u64,
+        ids: &mut EffectIds,
+        effects: &mut Vec<Effect>,
+    ) {
+        self.waiting = None;
+        if let Some(current) = self
+            .speaking
+            .take_if(|current| current.topic != Topic::Reached)
+        {
+            self.cancel(current.id, effects);
+            self.start_next(now_ms, ids, effects);
+        }
+    }
+
     /// Drops the sentence about a maneuver that waits its turn. False when there is none.
     pub(crate) fn forget_maneuver(&mut self) -> bool {
         self.waiting
@@ -211,8 +265,9 @@ impl SpeechQueue {
         effects: &mut Vec<Effect>,
     ) {
         let id = ids.next();
+        let topic = utterance.topic;
         // Urgent or not, nothing cuts off a place reached: it would not be said again.
-        let priority = if utterance.topic == Topic::Reached {
+        let priority = if topic == Topic::Reached {
             Priority::High
         } else {
             priority
@@ -220,6 +275,7 @@ impl SpeechQueue {
         self.speaking = Some(Speaking {
             id,
             priority,
+            topic,
             started_ms: now_ms,
         });
         let Utterance {
@@ -451,5 +507,160 @@ mod tests {
             ),
             "{late:?}"
         );
+    }
+
+    fn say_about(
+        queue: &mut SpeechQueue,
+        ids: &mut EffectIds,
+        text: &str,
+        topic: Topic,
+        priority: Priority,
+        now_ms: u64,
+    ) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let utterance = Utterance {
+            text: text.to_owned(),
+            locale: Locale::En,
+            clips: Vec::new(),
+            topic,
+        };
+        queue.say(utterance, priority, now_ms, ids, &mut effects);
+        effects
+    }
+
+    fn finish(queue: &mut SpeechQueue, ids: &mut EffectIds, now_ms: u64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let speaking = queue.speaking.map(|current| current.id).unwrap();
+        assert!(queue.finished(speaking, now_ms, ids, &mut effects));
+        effects
+    }
+
+    /// "first" being said at 0, with a stop and a turn queued behind it.
+    fn a_stop_and_a_turn_queued() -> (SpeechQueue, EffectIds) {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        for (text, topic) in [
+            ("first", Topic::Other),
+            ("stop", Topic::Reached),
+            ("turn", Topic::Maneuver),
+        ] {
+            say_about(&mut queue, &mut ids, text, topic, Priority::Normal, 0);
+        }
+        (queue, ids)
+    }
+
+    #[test]
+    fn a_turn_does_not_grow_old_while_a_reached_place_goes_ahead_of_it() {
+        let (mut queue, mut ids) = a_stop_and_a_turn_queued();
+        let stop = finish(&mut queue, &mut ids, 4_000);
+        assert!(
+            matches!(stop.as_slice(), [Effect::Speak { text, .. }] if text == "stop"),
+            "{stop:?}"
+        );
+
+        let turn = finish(&mut queue, &mut ids, 7_000);
+
+        assert!(
+            matches!(turn.as_slice(), [Effect::Speak { text, .. }] if text == "turn"),
+            "{turn:?}"
+        );
+    }
+
+    #[test]
+    fn a_turn_held_behind_a_reached_place_is_not_given_up_for_a_later_alert() {
+        let (mut queue, mut ids) = a_stop_and_a_turn_queued();
+        finish(&mut queue, &mut ids, 4_000);
+
+        let later = WAITING_EXPIRES_MS + 1_000;
+        say_about(
+            &mut queue,
+            &mut ids,
+            "camera",
+            Topic::Other,
+            Priority::Normal,
+            later,
+        );
+
+        assert_eq!(
+            queue
+                .waiting
+                .map(|waiting| waiting.utterance.text)
+                .as_deref(),
+            Some("turn")
+        );
+    }
+
+    #[test]
+    fn recovery_says_an_urgent_prompt_before_a_reached_place() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        say(&mut queue, &mut ids, 0);
+        say_about(
+            &mut queue,
+            &mut ids,
+            "stop",
+            Topic::Reached,
+            Priority::Normal,
+            0,
+        );
+
+        let late = SPEAKING_LIMIT_MS + 1;
+        let said = say_as(&mut queue, &mut ids, "wrong way", Priority::High, late);
+
+        assert!(
+            matches!(
+                said.as_slice(),
+                [Effect::Cancel(_), Effect::Speak { text, .. }] if text == "wrong way"
+            ),
+            "{said:?}"
+        );
+        assert_eq!(queue.reached.len(), 1);
+    }
+
+    #[test]
+    fn a_reached_place_said_in_recovery_takes_no_waiting_prompt_away() {
+        let mut queue = SpeechQueue::default();
+        let mut ids = EffectIds::default();
+        say(&mut queue, &mut ids, 0);
+        let waits_at = SPEAKING_LIMIT_MS - 1_000;
+        say_as(&mut queue, &mut ids, "camera", Priority::Normal, waits_at);
+
+        let late = SPEAKING_LIMIT_MS + 1;
+        let said = say_about(
+            &mut queue,
+            &mut ids,
+            "stop",
+            Topic::Reached,
+            Priority::Normal,
+            late,
+        );
+
+        assert!(
+            matches!(
+                said.as_slice(),
+                [Effect::Cancel(_), Effect::Speak { text, .. }] if text == "stop"
+            ),
+            "{said:?}"
+        );
+        assert_eq!(
+            queue
+                .waiting
+                .map(|waiting| waiting.utterance.text)
+                .as_deref(),
+            Some("camera")
+        );
+    }
+
+    #[test]
+    fn a_reached_place_being_said_is_not_cut_when_distances_are_forgotten() {
+        let (mut queue, mut ids) = a_stop_and_a_turn_queued();
+        finish(&mut queue, &mut ids, 1_000);
+
+        let mut effects = Vec::new();
+        queue.forget_distances(2_000, &mut ids, &mut effects);
+
+        assert_eq!(effects, Vec::new());
+        assert!(queue.speaking.is_some());
+        assert_eq!(queue.waiting, None);
     }
 }

@@ -597,7 +597,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 model.settings.units = units;
                 model.engine.set_place_marks(place_marks(units));
                 // What is being said or waiting names distances in the units before.
-                model.speech.clear(&mut output.effects);
+                model.speech.forget_distances(
+                    now.mono_ms,
+                    &mut model.effect_ids,
+                    &mut output.effects,
+                );
             }
         }
         Input::SetSpeedTolerance(kph) => {

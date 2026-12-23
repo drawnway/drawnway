@@ -2391,9 +2391,7 @@ fn a_turn_told_another_way_is_not_said_as_it_was_before() {
     );
     let result = EffectResult::SpeechDone;
     drive.send(Input::EffectResult { id: first, result }, now);
-    assert_eq!(drive.spoken.len(), 1);
-
-    drive.along(after.line(), 1_730.0, 1_740.0, now);
+    // What waited is made again as its turn comes.
     assert_eq!(drive.spoken.len(), 2);
     assert!(drive.spoken[1].contains("turn right"), "{:?}", drive.spoken);
 }
@@ -2798,9 +2796,8 @@ fn a_turn_made_while_a_stop_is_being_said_is_not_said_after_it() {
     );
 }
 
-#[test]
-fn an_answer_about_a_later_turn_outlives_the_turn_before_it() {
-    // 1 km east, a left turn, 1.5 km north, a right turn, 500 m east.
+/// 1 km east, a left turn, 1.5 km north, a right turn, 500 m east.
+fn left_and_then_right() -> Arc<Route> {
     let maneuver = |at: f64, kind, modifier| Maneuver {
         at: Meters::new(at),
         kind,
@@ -2814,7 +2811,30 @@ fn an_answer_about_a_later_turn_outlives_the_turn_before_it() {
         maneuver(3_000.0, ManeuverKind::Arrive, None),
     ];
     let path = line(&[(1_000.0, 0.0), (0.0, 1_500.0), (500.0, 0.0)]);
-    let route = Arc::new(Route::new(path, maneuvers, SegmentTable::default()).unwrap());
+    Arc::new(Route::new(path, maneuvers, SegmentTable::default()).unwrap())
+}
+
+/// The left turn is told to the end, and the driver asks what follows it while something else is
+/// being said if `waits`, or hears the answer at once.
+fn asked_what_follows(route: &Arc<Route>, waits: bool) -> (Drive, u64) {
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(route),
+        kind: RouteKind::Drawn,
+    };
+    drive.send(start, 0);
+    let now = drive.along(route.line(), 600.0, 800.0, 0);
+    drive.speech_ms = 4_000;
+    if waits {
+        drive.send(Input::RepeatPrompt, now);
+    }
+    drive.send(Input::SayWhatFollows, now);
+    (drive, now)
+}
+
+#[test]
+fn an_answer_about_a_later_turn_outlives_the_turn_before_it() {
+    let route = left_and_then_right();
     let mut drive = Drive::new(model(Locale::En));
     let start = Input::StartTrip {
         route: Arc::clone(&route),
@@ -2835,6 +2855,48 @@ fn an_answer_about_a_later_turn_outlives_the_turn_before_it() {
     let said: Vec<&String> = drive.spoken.iter().skip(before).collect();
     assert!(
         matches!(said.as_slice(), [text] if text.contains("right")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn an_answer_cut_by_new_units_is_given_again_in_them() {
+    let route = left_and_then_right();
+    let (mut drive, now) = asked_what_follows(&route, false);
+    let before = drive.spoken.len();
+    assert!(drive.spoken[before - 1].contains("turn right"));
+
+    drive.send(Input::SetUnits(Units::Imperial), now);
+    drive.along(route.line(), 805.0, 830.0, now);
+
+    let said = &drive.spoken[before..];
+    assert!(
+        matches!(said, [text] if text.contains("mile") && text.contains("turn right")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn an_answer_that_waits_follows_its_turn_past_a_junction_learned_before_it() {
+    let route = left_and_then_right();
+    let (mut drive, now) = asked_what_follows(&route, true);
+    let mut maneuvers = route.maneuvers().to_vec();
+    let mut junction = maneuvers[1].clone();
+    junction.at = Meters::new(1_500.0);
+    junction.kind = ManeuverKind::Fork;
+    maneuvers.insert(2, junction);
+    let line = route.line().clone();
+    let told = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let limits = limits_on(&told, 60);
+    let before = drive.spoken.len();
+
+    let route = Arc::clone(&told);
+    drive.send(Input::SetRoadLimits { route, limits }, now);
+    drive.along(told.line(), 805.0, 870.0, now + 1_000);
+
+    let said = &drive.spoken[before..];
+    assert!(
+        matches!(said, [text] if text.contains("turn right")),
         "{said:?}"
     );
 }

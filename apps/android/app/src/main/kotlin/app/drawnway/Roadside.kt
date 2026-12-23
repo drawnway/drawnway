@@ -134,6 +134,9 @@ internal class Roadside(
 ) {
     private var loading: Job? = null
 
+    /** Whether the driver lets the app ask for what is not on the device. */
+    private val mayAsk: Boolean get() = state.value.preferences.onlineLookups
+
     /** The files the open route reads. They stay, however old, while it does. */
     private var inUse: Set<String> = emptySet()
 
@@ -179,7 +182,7 @@ internal class Roadside(
         val last = missed[name]
         if (last != null && wallClock() - last < MISSED_WAIT_MS) return withContext(io) { read(File(File(folder, FILES), name)) }
         val file = fileOf(tile)
-        if (file == null) missed[name] = wallClock() else missed.remove(name)
+        if (file == null && mayAsk) missed[name] = wallClock() else missed.remove(name)
         return file
     }
 
@@ -195,7 +198,7 @@ internal class Roadside(
         val kept = File(File(folder, FILES), nameOf(tile))
         val old = withContext(io) { read(kept) }
         if (old != null && wallClock() - kept.lastModified() < FILE_FRESH_MS) return old
-        val fresh = sources.file(tile)
+        val fresh = if (mayAsk) sources.file(tile) else null
         if (fresh != null) withContext(io) { write(kept, fresh) }
         return fresh ?: old
     }
@@ -235,6 +238,7 @@ internal class Roadside(
         load: ULong,
         kept: File?,
     ): RoadMarks? {
+        if (!mayAsk) return null
         val asked = core.query(load)?.let { sources.ask(it) } ?: return null
         val marks = core.take(load, asked).marks
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }

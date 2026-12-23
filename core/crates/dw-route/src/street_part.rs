@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::RouteError;
 use crate::avoid_street::same_name;
-use crate::refused::RefusedStreet;
+use crate::refused::{MAX_STRETCH_POINTS, RefusedStreet};
 use crate::xml::{check_size, clean_name};
 
 /// How far around the driver's point the street is asked for.
@@ -41,6 +41,8 @@ const MAX_OTHER_SIDE: usize = 25;
 /// this much longer than it is.
 const RELUCTANCE: f64 = 3.0;
 const TOLERANCE_M: f64 = 2.0;
+/// How often the tolerance is doubled for a part with too many bends: up to 128 m.
+const COARSER_TIMES: usize = 7;
 
 /// Fewer different numbers than this say too little of where a number is.
 const MIN_NUMBERS: usize = 5;
@@ -236,6 +238,15 @@ fn nearest_street(ways: Vec<Way>, near: LatLng) -> Vec<Way> {
     street
 }
 
+/// The line with as few points as [`TOLERANCE_M`] allows, or fewer when the list takes no more.
+fn short_enough(line: &Polyline) -> Option<Polyline> {
+    std::iter::successors(Some(TOLERANCE_M), |tolerance| Some(tolerance * 2.0))
+        .take(COARSER_TIMES)
+        .map(|tolerance| line.simplified(Meters::new(tolerance)))
+        .find(|points| points.len() <= MAX_STRETCH_POINTS)
+        .and_then(|points| Polyline::new(points).ok())
+}
+
 fn ends_of(way: &Way) -> [LatLng; 2] {
     let end = way.line.length();
     [way.line.point_at(Meters::ZERO), way.line.point_at(end)]
@@ -277,8 +288,7 @@ impl StreetMap {
     #[must_use]
     pub fn part(&self, from: LatLng, to: LatLng, one_way: bool) -> Option<RefusedStreet> {
         let line = Streets::of(&self.ways, from, to)?.shortest()?;
-        let stretch = Polyline::new(line).ok()?;
-        let stretch = Polyline::new(stretch.simplified(Meters::new(TOLERANCE_M))).ok()?;
+        let stretch = short_enough(&Polyline::new(line).ok()?)?;
         let points = if one_way {
             Vec::new()
         } else {
@@ -504,6 +514,7 @@ impl Eq for Reached {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Refused, RefusedEntry, RefusedPlace};
 
     fn p(lat: f64, lng: f64) -> LatLng {
         LatLng::new(lat, lng).unwrap()
@@ -668,5 +679,26 @@ mod tests {
         assert!(street_map(br#"{"elements":[],"remark":"timeout"}"#, "A", near).is_err());
         assert!(street_map(b"not json", "A", near).is_err());
         assert_eq!(street_map(br#"{"elements":[]}"#, "A", near).unwrap(), None);
+    }
+
+    #[test]
+    fn a_part_with_more_bends_than_the_list_takes_is_kept_all_the_same() {
+        // Bends of 11 m, each far over the tolerance.
+        let bends: Vec<(f64, f64)> = (0..3_000)
+            .map(|step| (f64::from(step % 2) * 0.0001, f64::from(step) * 0.00004))
+            .collect();
+        let (west, east) = (&bends[..=1_500], &bends[1_500..]);
+        let street = read(&[way(west, ""), way(east, "")]);
+
+        let part = street.part(p(0.0, 0.0), p(0.0, 0.1199), true).unwrap();
+
+        assert!(line_of(&part).points().len() <= MAX_STRETCH_POINTS);
+        let entry = RefusedEntry {
+            id: 0,
+            name: Some("Long Street".to_owned()),
+            enabled: true,
+            place: RefusedPlace::Street(part),
+        };
+        assert!(Refused::new(vec![entry]).is_ok());
     }
 }

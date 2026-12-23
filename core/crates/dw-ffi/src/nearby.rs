@@ -71,6 +71,14 @@ pub fn is_road_route_file(bytes: &[u8]) -> bool {
     dw_route::is_road_route(bytes)
 }
 
+/// A route file brought in from outside, as a drawn line even if the app once calculated it.
+/// Absent when it already is one.
+#[uniffi::export]
+#[must_use]
+pub fn brought_in_route(bytes: &[u8]) -> Option<Vec<u8>> {
+    dw_route::without_road_mark(bytes)
+}
+
 /// The query for the car parks around `destination`. Absent for a point off the Earth.
 #[uniffi::export]
 #[must_use]

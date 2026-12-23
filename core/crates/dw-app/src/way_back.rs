@@ -112,10 +112,11 @@ impl Rejoining {
         self.ignored = self.ignored.saturating_add(1);
     }
 
-    /// Another route is under the trip. One that answers a request goes on with the count of
+    /// Another route is under the trip. One `rerouted` that answers a request goes on with the count of
     /// ways ignored; one the driver chose starts anew.
-    pub(crate) fn route_changed(&mut self, now_ms: u64, driven_m: f64) -> bool {
-        let answers = self.waiting
+    pub(crate) fn route_changed(&mut self, now_ms: u64, driven_m: f64, rerouted: bool) -> bool {
+        let answers = rerouted
+            && self.waiting
             && self
                 .asked_ms
                 .is_some_and(|asked| now_ms.saturating_sub(asked) <= ANSWER_LIMIT_MS);
@@ -218,7 +219,7 @@ mod tests {
             let driven = f64::from(turn) * 100.0;
             rejoining.left(0, driven, false);
             rejoining.asked(0);
-            assert!(rejoining.route_changed(0, driven));
+            assert!(rejoining.route_changed(0, driven, true));
         }
         rejoining.left(100_000, 300.0, false);
         rejoining.judge(100_000, true, WayBackMode::Automatic);
@@ -232,11 +233,14 @@ mod tests {
     }
 
     #[test]
-    fn a_route_picked_long_after_a_request_does_not_answer_it() {
+    fn only_a_new_route_soon_after_a_request_answers_it() {
         let mut rejoining = Rejoining::default();
         rejoining.asked(1_000);
-        assert!(!rejoining.route_changed(1_001 + ANSWER_LIMIT_MS, 0.0));
+        assert!(!rejoining.route_changed(1_001 + ANSWER_LIMIT_MS, 0.0, true));
+        // The driver left out a stop meanwhile, which says nothing of the way back.
         rejoining.asked(1_000);
-        assert!(rejoining.route_changed(1_000 + ANSWER_LIMIT_MS, 0.0));
+        assert!(!rejoining.route_changed(2_000, 0.0, false));
+        rejoining.asked(1_000);
+        assert!(rejoining.route_changed(1_000 + ANSWER_LIMIT_MS, 0.0, true));
     }
 }

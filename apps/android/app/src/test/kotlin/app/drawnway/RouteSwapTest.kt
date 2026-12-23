@@ -12,7 +12,7 @@ class RouteSwapTest {
     private val under = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), id = "a", load = 1uL)
     private val new = under.copy(id = "b", load = 2uL)
     private val state = MutableStateFlow(UiState(route = under, phase = Phase.Driving))
-    private val followed = mutableListOf<LoadedRoute>()
+    private val followed = mutableListOf<Pair<LoadedRoute, Boolean>>()
     private val reopened = mutableListOf<RouteSource.Saved>()
     private val dropped = mutableListOf<String>()
     private var whileLoading: () -> Unit = {}
@@ -24,7 +24,7 @@ class RouteSwapTest {
                 whileLoading()
                 RouteLoad.Loaded(new, kept = true)
             },
-            follow = { followed += it },
+            follow = { route, rerouted -> followed += route to rerouted },
             reopen = { reopened += it },
             close = {},
             drop = { dropped += it },
@@ -33,10 +33,10 @@ class RouteSwapTest {
     @Test
     fun aRouteReadUnderTheTripTakesItsPlace() =
         runTest {
-            assertTrue(swap.take(byteArrayOf()))
+            assertTrue(swap.take(byteArrayOf(), rerouted = true))
 
             assertEquals(new, state.value.route)
-            assertEquals(listOf(new), followed)
+            assertEquals(listOf(new to true), followed)
         }
 
     @Test
@@ -44,7 +44,7 @@ class RouteSwapTest {
         runTest {
             whileLoading = { state.update { it.copy(phase = Phase.Ready) } }
 
-            assertFalse(swap.take(byteArrayOf()))
+            assertFalse(swap.take(byteArrayOf(), rerouted = true))
 
             assertEquals(under, state.value.route)
             assertTrue(followed.isEmpty())

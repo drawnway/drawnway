@@ -34,6 +34,7 @@
     <string name="refused_list_add_middle">在中心添加</string>
     <string name="refused_list_crosses">区域的边线相交。请撤销一个顶点。</string>
     <string name="refused_list_too_large">该区域过大，请缩小。</string>
+    <string name="refused_list_only_told">区域过大，无法绕行。路线进入该区域时，应用只会提醒您。</string>
     <string name="refused_list_bad_area">无法使用该区域。</string>
     <string name="refused_list_whole">整条街道</string>
     <string name="refused_list_only_part">仅部分路段</string>

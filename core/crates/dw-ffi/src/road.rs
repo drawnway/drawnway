@@ -80,15 +80,24 @@ pub fn road_stop_order(answer: &[u8], stops: u32) -> Vec<u32> {
 #[uniffi::export]
 impl Core {
     /// Takes the trip under way onto the route just loaded, keeping what was driven. With
-    /// no trip it does nothing.
+    /// no trip it does nothing. `rerouted` says that the driver left the route before and this one
+    /// was asked for because of it.
     ///
     /// # Errors
     /// [`CoreError::NoRoute`] when no route was loaded.
-    pub fn follow_loaded_route(&self, now_ms: u64) -> Result<Update, CoreError> {
+    pub fn follow_loaded_route(&self, now_ms: u64, rerouted: bool) -> Result<Update, CoreError> {
         let mut state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
         let kind = state.kind;
-        let changed = advance(&mut state, Input::ChangeRoute { route, kind }, now_ms);
+        let changed = advance(
+            &mut state,
+            Input::ChangeRoute {
+                route,
+                kind,
+                rerouted,
+            },
+            now_ms,
+        );
         state.follow_limits(now_ms);
         Ok(changed)
     }

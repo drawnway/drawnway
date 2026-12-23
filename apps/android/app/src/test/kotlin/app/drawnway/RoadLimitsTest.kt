@@ -181,6 +181,18 @@ class RoadLimitsTest {
         }
 
     @Test
+    fun withoutConsentWhatIsOnTheDeviceIsStillRead() =
+        scope.runTest {
+            kept("a").writeText("kept")
+            state.value = state.value.copy(preferences = Preferences())
+
+            refresh()
+
+            assertEquals(0, asked)
+            assertEquals(listOf("kept"), restored)
+        }
+
+    @Test
     fun theRoughWarningAloneStillAsksAboutTheRoads() =
         scope.runTest {
             state.value = state.value.copy(preferences = state.value.preferences.copy(roadLimits = false))

@@ -47,11 +47,10 @@ internal data class RefusedNotice(
     val undo: RefusedUndo? = null,
 )
 
-/** What the core says of these corners, or null when they are an area. */
+/** What the core says of these corners, or null when they are an area routes go around. */
 internal fun nativeAreaProblem(corners: List<Point>): AreaProblem? =
     try {
-        checkArea(corners)
-        null
+        if (checkArea(corners)) null else AreaProblem.OnlyTold
     } catch (e: RefusedException) {
         when (e) {
             is RefusedException.CrossesItself -> AreaProblem.CrossesItself
@@ -69,7 +68,7 @@ internal class RefusedListEditor(
     private val entries: () -> List<RefusedEntry>,
     /** Keeps a changed list. False when the core does not take it. */
     private val save: (List<RefusedEntry>) -> Boolean,
-    private val streets: RefusedStreets,
+    streets: RefusedStreets,
     private val check: (List<Point>) -> AreaProblem? = ::nativeAreaProblem,
 ) {
     private val _screen = MutableStateFlow<RefusedScreen?>(null)
@@ -80,6 +79,7 @@ internal class RefusedListEditor(
     private val _notice = MutableStateFlow<RefusedNotice?>(null)
     val notice = _notice.asStateFlow()
 
+    val search = StreetSearch(scope, streets)
     val street = StreetPicker(scope, streets, ::add) { _screen.value = RefusedScreen.Overview }
 
     private var toldLost = false
@@ -121,10 +121,10 @@ internal class RefusedListEditor(
     }
 
     fun addStreet() {
-        if (hasRoom(RefusedKind.Street)) _screen.value = RefusedScreen.Search
+        if (!hasRoom(RefusedKind.Street)) return
+        search.write("")
+        _screen.value = RefusedScreen.Search
     }
-
-    suspend fun findStreet(text: String): PlaceSearch = streets.find(text)
 
     fun pickStreet(found: FoundPlace) {
         street.open(found)
@@ -149,7 +149,7 @@ internal class RefusedListEditor(
     fun saveArea() {
         val now = _screen.value as? RefusedScreen.Area ?: return
         val corners = now.draft.polygon()
-        if (corners.size < MIN_CORNERS || check(corners) != null) return
+        if (corners.size < MIN_CORNERS || check(corners)?.canBeSaved == false) return
         if (add(RefusedPlace.Area(corners), null)) back()
     }
 

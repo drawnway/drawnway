@@ -5,7 +5,7 @@ use dw_geo::{Bearing, LatLng, Meters, Polygon, Polyline};
 use serde_json::{Value, json};
 
 use crate::avoid_street::END_CLEAR_M;
-use crate::check::{FIX_MARGIN_M, fix_anchors, fix_span};
+use crate::check::{FIX_MARGIN_M, OFF_M, fix_anchors, fix_span};
 use crate::refused::{Refused, RefusedPlace, RefusedStreet};
 use crate::request::{MAX_EXCLUDED, RouteOptions, way_back_request};
 use crate::{ProblemKind, RouteError, RouteProblem};
@@ -20,6 +20,11 @@ const MAX_RING_POINTS: usize = 100;
 const SAME_POINT_M: f64 = 1.0;
 /// The distance between the points a part of a street is left out by: about a city block.
 const STREET_STEP_M: f64 = 80.0;
+/// The most points one part of a street is looked at by. A longer part has them further apart.
+const MAX_STREET_STEPS: u32 = 5_000;
+/// What is refused this far from the way gives its room to what is nearer. A way that is long
+/// itself may go around further out: half its length.
+const FAR_M: f64 = 2_000.0;
 /// A corrected stretch starts right beside what it goes around, so only what is on its very
 /// ends is let through.
 const FIX_CLEAR_M: f64 = 10.0;
@@ -126,6 +131,15 @@ fn ring(area: &Polygon) -> Value {
         .collect()
 }
 
+/// Whether the service can be asked to go around an area at all. One too large for it, or over
+/// the 180th meridian, is still found on a route, and no way around it can be had.
+#[must_use]
+pub fn can_go_around(area: &Polygon) -> bool {
+    !area.crosses_antimeridian()
+        && area.perimeter().get() <= MAX_PERIMETER_M
+        && area.corners().len() < MAX_RING_POINTS
+}
+
 /// How far a point is from the straight way through the places of a request.
 fn away_from_way(straight: Option<&Polyline>, way: &[LatLng], point: LatLng) -> f64 {
     let place = way.first().copied().unwrap_or(point);
@@ -138,8 +152,8 @@ fn away_from_way(straight: Option<&Polyline>, way: &[LatLng], point: LatLng) -> 
 /// The refused areas to send, the nearest to the way first, until the service takes no more.
 ///
 /// One that holds a place of the route is left out: with every road there closed the answer
-/// would be that there is no way at all. One over the 180th meridian is not taken by the
-/// service. The check of the answer finds both.
+/// would be that there is no way at all. So is one the service does not take. The check of the
+/// answer finds both.
 fn areas_near<'a>(refused: &'a Refused, way: &[LatLng]) -> Vec<&'a Polygon> {
     let straight = Polyline::new(way.to_vec()).ok();
     let mut near: Vec<(f64, &Polygon)> = refused
@@ -148,7 +162,7 @@ fn areas_near<'a>(refused: &'a Refused, way: &[LatLng]) -> Vec<&'a Polygon> {
             RefusedPlace::Area(area) => Some(area),
             _ => None,
         })
-        .filter(|area| !area.crosses_antimeridian())
+        .filter(|area| can_go_around(area))
         .filter(|area| way.iter().all(|&place| !area.contains(place)))
         .map(|area| {
             let crossed = straight
@@ -178,7 +192,7 @@ fn areas_near<'a>(refused: &'a Refused, way: &[LatLng]) -> Vec<&'a Polygon> {
 }
 
 /// The refused spots and then the points of the refused streets, each kind the nearest to the
-/// way first, without those `known` already and those at a place of the route, which could
+/// way first, and after them what is far from it, without those `known` already and those at a place of the route, which could
 /// then not be reached. How near such a place is, is given for spots and for streets.
 fn points_of(
     refused: &Refused,
@@ -187,7 +201,11 @@ fn points_of(
     (spot_clear_m, street_clear_m): (f64, f64),
 ) -> Vec<Away> {
     let straight = Polyline::new(way.to_vec()).ok();
-    let mut points: Vec<(bool, f64, Away)> = Vec::new();
+    let far_m = straight
+        .as_ref()
+        .map_or(0.0, |line| line.length().get() / 2.0)
+        .max(FAR_M);
+    let mut points: Vec<((bool, bool), f64, Away)> = Vec::new();
     for entry in refused.enabled() {
         let (is_street, found) = match &entry.place {
             RefusedPlace::Spot(point) => (false, vec![(*point, None)]),
@@ -207,8 +225,8 @@ fn points_of(
                     .all(|other| other.distance_to(*point).get() > SAME_POINT_M)
         });
         points.extend(clear.map(|away| {
-            let far = away_from_way(straight.as_ref(), way, away.0);
-            (is_street, far, away)
+            let beside = away_from_way(straight.as_ref(), way, away.0);
+            ((beside > far_m, is_street), beside, away)
         }));
     }
     points.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
@@ -220,12 +238,13 @@ fn street_points_of(street: &RefusedStreet) -> Vec<Away> {
         return street.points.iter().map(|&point| (point, None)).collect();
     };
     let length = stretch.length().get();
+    let step = STREET_STEP_M.max(length / f64::from(MAX_STREET_STEPS));
     // From half a step in: the point on the corner at the end would close the road across.
-    let along = (0..MAX_EXCLUDED).scan(STREET_STEP_M.min(length) / 2.0, |next, _| {
-        let at = *next;
-        *next += STREET_STEP_M;
-        (at < length).then_some(Meters::new(at))
-    });
+    let first = step.min(length) / 2.0;
+    let along = (0..MAX_STREET_STEPS)
+        .map(|index| first + step * f64::from(index))
+        .take_while(|&at| at < length)
+        .map(Meters::new);
     let half = Meters::new(HEADING_HALF_M);
     let mut points: Vec<Away> = along
         .map(|at| {
@@ -347,7 +366,8 @@ pub fn corrections(
 }
 
 /// The line with each stretch the service gave a way around replaced, and the rest as drawn.
-/// A way that itself runs into a refused spot or area is not one, and the line is kept there.
+/// A way that itself runs into a refused spot or area, or that does not reach the line, is not
+/// one, and the line is kept there.
 ///
 /// # Errors
 /// [`RouteError::Geometry`] when what is left is not a line.
@@ -363,18 +383,27 @@ pub fn corrected_line(
     let mut solved: Vec<(f64, f64)> = Vec::new();
     // How far along the line what is written reaches.
     let mut done = 0.0;
-    for answer in &answers {
+    for (index, answer) in answers.iter().enumerate() {
+        let (start, end) = fix_span(line, answer.from, answer.to);
         let Some(way) = answer.way.as_ref().and_then(|way| {
             let way = Polyline::new(way.clone()).ok()?;
-            refused.on_line(&way).is_empty().then_some(way)
+            let usable = reaches(line, (start, end), &way) && refused.on_line(&way).is_empty();
+            usable.then_some(way)
         }) else {
             continue;
         };
-        let (start, end) = fix_span(line, answer.from, answer.to);
-        if start < done || is_as_drawn(line, (start, end), problems, way.points()) {
+        // The next stretch has a way of its own, which is not to be driven past.
+        let ceiling = answers
+            .get(index + 1..)
+            .unwrap_or_default()
+            .iter()
+            .find(|next| next.way.is_some())
+            .map_or(length, |next| fix_span(line, next.from, next.to).0)
+            .max(end);
+        if start < done || is_as_drawn(line, (start, end), problems, &way) {
             continue;
         }
-        let (start, end, way) = without_retraced(line, (start, end), done, way.points());
+        let (start, end, way) = without_retraced(line, (start, end), (done, ceiling), way.points());
         if start > done {
             let kept = line.slice(Meters::new(done), Meters::new(start))?;
             points.extend_from_slice(kept.points());
@@ -411,6 +440,15 @@ pub fn corrected_line(
     })
 }
 
+/// Whether a way starts and ends where the stretch it replaces does. The service answers from the
+/// nearest road it may use, which can be streets away: the line would jump there.
+fn reaches(line: &Polyline, (start, end): (f64, f64), way: &Polyline) -> bool {
+    let near = |point: Option<&LatLng>, at: f64| {
+        point.is_some_and(|point| line.point_at(Meters::new(at)).distance_to(*point).get() <= OFF_M)
+    };
+    near(way.points().first(), start) && near(way.points().last(), end)
+}
+
 /// Whether a way around refused streets is the stretch as it was drawn, as when they are left
 /// open near both ends and there is no other road. Other problems are not judged: the right
 /// side of a road is this near the wrong one.
@@ -418,7 +456,7 @@ fn is_as_drawn(
     line: &Polyline,
     (start, end): (f64, f64),
     problems: &[RouteProblem],
-    way: &[LatLng],
+    way: &Polyline,
 ) -> bool {
     let only_streets = problems
         .iter()
@@ -427,22 +465,26 @@ fn is_as_drawn(
     only_streets
         && line
             .slice(Meters::new(start), Meters::new(end))
-            .is_ok_and(|drawn| {
-                way.iter()
-                    .all(|point| drawn.project(*point).lateral.get().abs() <= RETRACED_M)
-            })
+            .is_ok_and(|drawn| runs_along(way.points(), &drawn) && runs_along(drawn.points(), way))
+}
+
+fn runs_along(points: &[LatLng], line: &Polyline) -> bool {
+    points
+        .iter()
+        .all(|point| line.project(*point).lateral.get().abs() <= RETRACED_M)
 }
 
 /// The ends of a replaced stretch, and the way between them, without what the way drives of
 /// the line itself: back to the last corner before it could turn off, or past the end and back
-/// again. Otherwise the driver would be sent there and back. The start stays after `floor`.
+/// again. Otherwise the driver would be sent there and back. The start stays after `floor`, and
+/// the end before `ceiling`.
 ///
 /// The line is only looked at as far from an end as the way has gone from it: a line can pass
 /// the same street twice, and another pass of it is not being driven back over.
 fn without_retraced<'a>(
     line: &Polyline,
     (mut start, mut end): (f64, f64),
-    floor: f64,
+    (floor, ceiling): (f64, f64),
     way: &'a [LatLng],
 ) -> (f64, f64, &'a [LatLng]) {
     let near = |point: LatLng, from: f64, to: f64| {
@@ -464,14 +506,13 @@ fn without_retraced<'a>(
         }
     }
     let mut last = way.len();
-    let length = line.length().get();
     for (index, pair) in way.windows(2).enumerate().rev() {
         let &[point, after] = pair else { break };
         if index <= first {
             break;
         }
         let expected = end + point.distance_to(after).get();
-        let to = (expected + RETRACED_SLACK_M).min(length);
+        let to = (expected + RETRACED_SLACK_M).min(ceiling);
         match near(point, end.max(expected - RETRACED_SLACK_M), to) {
             Some(at) if at > end + 1.0 => {
                 end = at;
@@ -806,7 +847,8 @@ mod tests {
         let from = line.project(p(0.0, 0.012)).along.get();
         let to = line.project(p(0.0, 0.018)).along.get();
 
-        let (start, end, kept) = without_retraced(&line, (from, to), 0.0, &way);
+        let (start, end, kept) =
+            without_retraced(&line, (from, to), (0.0, line.length().get()), &way);
 
         assert!((start - 1_112.0).abs() < 1.0 && (end - 2_224.0).abs() < 1.0);
         assert_eq!(kept, &way[1..5]);
@@ -830,7 +872,8 @@ mod tests {
             p(0.0, 0.007),
         ];
 
-        let (start, end, kept) = without_retraced(&line, (from, to), 0.0, &way);
+        let (start, end, kept) =
+            without_retraced(&line, (from, to), (0.0, line.length().get()), &way);
 
         assert!(
             (start - from).abs() < 1.0 && (end - to).abs() < 1.0,
@@ -852,12 +895,129 @@ mod tests {
             p(0.0, 0.009),
         ];
 
-        let (start, end, kept) = without_retraced(&line, (from, to), 0.0, &way);
+        let (start, end, kept) =
+            without_retraced(&line, (from, to), (0.0, line.length().get()), &way);
 
         assert!(
             (start - from).abs() < 1.0 && (end - to).abs() < 1.0,
             "{start} {end}"
         );
         assert_eq!(kept, way);
+    }
+
+    /// Longer than the service takes points for, with the way over it near its far end.
+    #[test]
+    fn a_long_street_is_left_out_where_the_way_meets_it() {
+        let stretch = Polyline::new(vec![p(-0.2, 0.05), p(0.01, 0.05)]).unwrap();
+        let street = RefusedPlace::Street(RefusedStreet {
+            points: Vec::new(),
+            stretch: Some(stretch),
+            one_way: true,
+        });
+        let body = leg(&list(vec![street]));
+
+        let points = positions(&body["exclude_locations"]);
+        assert_eq!(points.len(), MAX_EXCLUDED);
+        let near = points[1..]
+            .iter()
+            .map(|point| point.distance_to(p(0.0, 0.05)).get());
+        assert!(near.fold(f64::INFINITY, f64::min) <= STREET_STEP_M);
+    }
+
+    #[test]
+    fn far_spots_leave_room_for_a_street_beside_the_way() {
+        let spots = (0..50).map(|step| RefusedPlace::Spot(p(1.0, f64::from(step) * 0.001)));
+        let beside = p(0.0001, 0.03);
+        let street = RefusedPlace::Street(RefusedStreet {
+            points: vec![beside],
+            stretch: None,
+            one_way: false,
+        });
+        let body = leg(&list(spots.chain([street]).collect()));
+
+        let points = positions(&body["exclude_locations"]);
+        assert_eq!(points.len(), MAX_EXCLUDED);
+        assert!(points.contains(&beside));
+    }
+
+    #[test]
+    fn a_way_that_does_not_reach_the_line_is_not_put_in_it() {
+        let line = east(0.1);
+        let problems = [problem(ProblemKind::NoRoad, 5_000.0, 5_100.0)];
+        // It ends 100 m beside the line.
+        let way = vec![p(0.0, 0.0447), p(0.001, 0.0453), p(0.0009, 0.0461)];
+        let answer = CorrectionAnswer {
+            from: Meters::new(5_000.0),
+            to: Meters::new(5_100.0),
+            way: Some(way),
+        };
+        let same = corrected_line(&line, &problems, vec![answer], &Refused::default()).unwrap();
+        assert_eq!((same.replaced, same.line), (0, line));
+        assert_eq!(same.no_way_around, problems);
+    }
+
+    #[test]
+    fn a_straight_way_past_a_drawn_detour_is_not_the_line_as_drawn() {
+        // North, along a refused street 500 m away, and back.
+        let line = Polyline::new(vec![
+            p(0.0, 0.0),
+            p(0.0, 0.01),
+            p(0.005, 0.01),
+            p(0.005, 0.02),
+            p(0.0, 0.02),
+            p(0.0, 0.03),
+        ])
+        .unwrap();
+        let at = |point| line.project(point).along;
+        let (from, to) = (at(p(0.0, 0.0095)), at(p(0.0, 0.0205)));
+        let street = [problem(ProblemKind::RefusedStreet, from.get(), to.get())];
+        let (start, end) = fix_anchors(&line, from, to);
+        let answer = CorrectionAnswer {
+            from,
+            to,
+            way: Some(vec![start, end]),
+        };
+        let fixed = corrected_line(&line, &street, vec![answer], &Refused::default()).unwrap();
+        assert_eq!(fixed.replaced, 1);
+        assert!(fixed.line.length().get() < 3_400.0);
+    }
+
+    #[test]
+    fn a_way_that_overshoots_does_not_take_the_next_stretch_with_it() {
+        let line = east(0.1);
+        let answer = |from: f64, to: f64, way: Vec<LatLng>| CorrectionAnswer {
+            from: Meters::new(from),
+            to: Meters::new(to),
+            way: Some(way),
+        };
+        let place = |at: f64| line.point_at(Meters::new(at));
+        // The first goes on along the line to 2,600 m and comes back to its end.
+        let first = vec![
+            place(970.0),
+            p(0.002, 0.015),
+            place(2_600.0),
+            place(1_130.0),
+        ];
+        let second = vec![place(1_970.0), p(0.001, 0.018), place(2_130.0)];
+        let answers = vec![
+            answer(1_000.0, 1_100.0, first),
+            answer(2_000.0, 2_100.0, second),
+        ];
+        let problems = [
+            problem(ProblemKind::NoRoad, 1_000.0, 1_100.0),
+            problem(ProblemKind::NoRoad, 2_000.0, 2_100.0),
+        ];
+        let fixed = corrected_line(&line, &problems, answers, &Refused::default()).unwrap();
+        assert_eq!(fixed.replaced, 2);
+    }
+
+    #[test]
+    fn an_area_too_large_for_the_service_is_known_before_it_is_kept() {
+        let area = |side| match square(0.0, 0.0, side) {
+            RefusedPlace::Area(area) => area,
+            _ => panic!("not an area"),
+        };
+        assert!(can_go_around(&area(0.02)));
+        assert!(!can_go_around(&area(0.03)));
     }
 }

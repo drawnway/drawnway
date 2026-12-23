@@ -1,5 +1,8 @@
 package app.drawnway
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedPlace
@@ -34,6 +37,32 @@ internal data class StreetPick(
     val look: List<Point> = emptyList(),
 ) {
     val canSave: Boolean get() = !busy && (!partial || part != null)
+}
+
+private const val MAX_STREET_TEXT = 100
+
+/** The search for a street to avoid. Kept while a street found is looked at, so that Back returns to the others. */
+internal class StreetSearch(
+    scope: CoroutineScope,
+    private val streets: RefusedStreets,
+) {
+    private val lookup = PlaceLookup(scope)
+
+    var text by mutableStateOf("")
+        private set
+    val found: PlaceSearch? get() = lookup.found
+    val searching: Boolean get() = lookup.searching
+    val ready: Boolean get() = !searching && text.isNotBlank()
+
+    fun write(typed: String) {
+        text = typed.take(MAX_STREET_TEXT)
+        lookup.clear()
+    }
+
+    fun look() {
+        val wanted = text
+        if (ready) lookup.look { streets.find(wanted) }
+    }
 }
 
 /** The state of adding one street. One question at a time: a new one drops the one before. Main thread. */

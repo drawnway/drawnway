@@ -38,6 +38,13 @@ class ScreenLayoutTest {
     }
 
     @Test
+    fun withLargeTextTheWholePanelScrolls() {
+        assertTrue(pinsButtons(352f, fontScale = 1.3f))
+        assertFalse(pinsButtons(352f, fontScale = 2f))
+        assertFalse(pinsButtons(null, fontScale = 1f))
+    }
+
+    @Test
     fun anUprightPhoneKeepsTheBannerAcrossTheMapAndATabletBoundsIt() {
         assertEquals(BannerPlace(null, atStart = false), bannerPlace(411f, beside = false))
         assertEquals(BannerPlace(560f, atStart = false), bannerPlace(800f, beside = false))

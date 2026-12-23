@@ -23,8 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,26 +32,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.drawnway.PlaceLookup
 import app.drawnway.R
 import app.drawnway.RefusedListEditor
 import app.drawnway.core.RefusedEntry
 import org.maplibre.android.maps.MapLibreMap
 
-private const val MAX_STREET_TEXT = 100
-
 @Composable
 internal fun RefusedStreetSearch(editor: RefusedListEditor) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
-    val lookup = remember { PlaceLookup(scope) }
-    val ready = !lookup.searching && text.isNotBlank()
-    val look: () -> Unit = {
-        if (ready) {
-            val wanted = text
-            lookup.look { editor.findStreet(wanted) }
-        }
-    }
+    val search = editor.search
     Column(Modifier.fillMaxSize()) {
         RefusedBar(stringResource(R.string.refused_list_add_street), editor::back)
         Column(
@@ -63,25 +49,22 @@ internal fun RefusedStreetSearch(editor: RefusedListEditor) {
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
             OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it.take(MAX_STREET_TEXT)
-                    lookup.clear()
-                },
+                value = search.text,
+                onValueChange = search::write,
                 label = { Text(stringResource(R.string.avoid_street_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { look() }),
+                keyboardActions = KeyboardActions(onSearch = { search.look() }),
                 modifier = Modifier.fillMaxWidth(),
             )
             Button(
-                onClick = look,
-                enabled = ready,
+                onClick = search::look,
+                enabled = search.ready,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.place_search))
             }
-            FoundList(lookup.found, lookup.searching, editor::pickStreet)
+            FoundList(search.found, search.searching, editor::pickStreet)
         }
     }
 }
@@ -111,6 +94,7 @@ internal fun RefusedStreetScreen(
             Choice(stringResource(R.string.refused_list_only_part), pick.partial) { picker.choose(true) }
         }
         if (pick.partial) PartChoices(picker, pick) { middleOf(map)?.let(picker::tap) }
+        if (pick.busy && !pick.partial) Status(stringResource(R.string.place_searching))
         Button(
             onClick = picker::save,
             enabled = pick.canSave,

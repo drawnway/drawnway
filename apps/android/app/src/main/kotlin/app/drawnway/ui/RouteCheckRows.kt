@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -179,7 +180,11 @@ internal fun ProblemRow(
     Row(
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { actions.focus(problem) }.heightIn(min = TARGET),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(R.string.show_on_map), role = Role.Button) { actions.focus(problem) }
+                .heightIn(min = TARGET),
     ) {
         if (solved) {
             Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary)

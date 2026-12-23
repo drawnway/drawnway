@@ -222,10 +222,10 @@ internal class DriveSession(
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
 
-    private val followRoute: (LoadedRoute) -> Unit = { route ->
+    private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
         val now = clock()
-        onCore { followLoadedRoute(now) }
+        onCore { followLoadedRoute(now, rerouted) }
         roadside.refresh()
         roadLimits.refresh()
     }
@@ -660,7 +660,7 @@ internal class DriveSession(
     /** Applies a profile read from a backup, language included. */
     fun restore(values: Map<String, String>) {
         // A backup from before a choice existed leaves that choice as the driver has it now.
-        choose { kept -> preferencesOf(values, kept).copy(country = kept.country) }
+        choose { kept -> preferencesOf(values, kept).copy(country = kept.country, onlineLookups = kept.onlineLookups) }
         syncLanguage()
     }
 
@@ -691,7 +691,7 @@ internal class DriveSession(
             clock().let { now -> onCore { setSpeedTolerance(after.speedMarginKph.toUByte(), now) } }
         }
         if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
-        if (after.wantsRoadMarks() != before.wantsRoadMarks()) roadside.refresh()
+        if (after.asksOfRoadside() != before.asksOfRoadside()) roadside.refresh()
         if (after.asksOfRoads() != before.asksOfRoads()) roadLimits.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
         if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }

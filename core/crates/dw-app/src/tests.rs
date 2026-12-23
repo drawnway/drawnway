@@ -2056,6 +2056,7 @@ fn a_trip_moved_to_another_route_goes_on_without_the_stop() {
         Input::ChangeRoute {
             route: Arc::clone(&other),
             kind: RouteKind::Drawn,
+            rerouted: false,
         },
         now,
     );
@@ -2075,6 +2076,7 @@ fn a_zone_of_the_route_left_behind_is_not_told_on_the_new_one() {
         Input::ChangeRoute {
             route: route(),
             kind: RouteKind::Drawn,
+            rerouted: false,
         },
         now,
     );
@@ -2165,6 +2167,7 @@ fn a_bump_of_the_route_left_behind_is_not_told_on_the_new_one() {
         Input::ChangeRoute {
             route: route(),
             kind: RouteKind::Drawn,
+            rerouted: false,
         },
         now,
     );
@@ -2378,6 +2381,7 @@ fn a_rough_stretch_of_the_route_left_behind_is_not_told_on_the_new_one() {
         Input::ChangeRoute {
             route: route(),
             kind: RouteKind::Drawn,
+            rerouted: false,
         },
         now,
     );
@@ -2426,6 +2430,7 @@ fn with_no_trip_a_change_of_route_starts_none() {
         Input::ChangeRoute {
             route: route(),
             kind: RouteKind::Drawn,
+            rerouted: false,
         },
         0,
     );

@@ -67,7 +67,7 @@ internal fun RefusedAreaScreen(
         AreaButtons(
             editor,
             draft,
-            canSave = polygon.size >= MIN_CORNERS && problem == null,
+            canSave = polygon.size >= MIN_CORNERS && problem?.canBeSaved != false,
         ) { middleOf(map)?.let(tap) }
     }
 }
@@ -140,10 +140,11 @@ private fun AreaNews(
         when {
             problem == AreaProblem.CrossesItself -> stringResource(R.string.refused_list_crosses)
             problem == AreaProblem.TooLarge -> stringResource(R.string.refused_list_too_large)
+            problem == AreaProblem.OnlyTold -> stringResource(R.string.refused_list_only_told)
             problem != null -> stringResource(R.string.refused_list_bad_area)
             draft.full -> stringResource(R.string.refused_list_full_corners, MAX_CORNERS)
             draft.shape == AreaShape.Circle -> stringResource(R.string.refused_list_tap_center)
             else -> stringResource(R.string.refused_list_tap_corners, MIN_CORNERS)
         }
-    Status(news, isError = problem != null)
+    Status(news, isError = problem?.canBeSaved == false)
 }

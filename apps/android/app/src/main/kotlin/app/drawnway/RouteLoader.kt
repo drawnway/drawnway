@@ -6,6 +6,7 @@ import android.util.Log
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.RouteInfo
+import app.drawnway.core.broughtInRoute
 import app.drawnway.core.isRoadRouteFile
 import app.drawnway.core.routeInfo
 import kotlinx.coroutines.CancellationException
@@ -87,7 +88,9 @@ internal class RouteLoader(
             }
 
             is RouteSource.Picked -> {
-                RouteBytes(readFromProvider(source.uri))
+                // A route the app wrote and calculated is a line like any other once it is brought in.
+                val brought = readFromProvider(source.uri)
+                RouteBytes(broughtInRoute(brought.direct()) ?: brought)
             }
         }
 

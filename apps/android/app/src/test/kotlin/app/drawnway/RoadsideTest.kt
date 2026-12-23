@@ -124,6 +124,19 @@ class RoadsideTest {
         }
 
     @Test
+    fun withoutConsentNothingIsAskedAndWhatIsOnTheDeviceIsShown() =
+        scope.runTest {
+            state.value = state.value.copy(preferences = Preferences())
+            assertNull(refreshed())
+
+            kept("a").writeText("old")
+            assertEquals(3, refreshed()?.cameras?.size)
+
+            assertTrue(asked.isEmpty())
+            assertTrue(fetched.isEmpty())
+        }
+
+    @Test
     fun anOldAnswerIsAskedForAgainAndStaysInUseWhenTheServiceIsAway() =
         scope.runTest {
             kept("a").writeText("old")

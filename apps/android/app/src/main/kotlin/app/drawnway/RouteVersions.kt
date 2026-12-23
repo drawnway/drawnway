@@ -40,7 +40,7 @@ data class RouteVersions(
     fun isFor(
         route: LoadedRoute?,
         entries: List<RefusedEntry>,
-    ): Boolean = route != null && route.id == routeId && route.reversed == reversed && refused == entries
+    ): Boolean = route != null && route.id == routeId && route.reversed == reversed && refused.isSameListAs(entries)
 
     /** Read back after a restart: the corrected line is there, what was asked of it is not known. */
     val recalled: Boolean get() = asked.isEmpty()

@@ -108,12 +108,12 @@ internal class RoadLimitsKeeper(
 
     /**
      * The open route, if its road data is wanted: for its limits, or for the check of a line that did not come
-     * from the router. Nothing without the consent. A trip straight to a place has no road to read.
+     * from the router. Without the consent only what is on the device is read. A trip straight to a place has no road to read.
      */
     private fun wanted(): LoadedRoute? {
         val chosen = state.value.preferences
         return state.value.route?.takeIf {
-            it.toPlace == null && (chosen.wantsRoadData() || (chosen.onlineLookups && it.canBeChecked()))
+            it.toPlace == null && (chosen.wantsRoadData() || it.canBeChecked())
         }
     }
 
@@ -131,7 +131,8 @@ internal class RoadLimitsKeeper(
         load: ULong,
         file: File?,
     ): Boolean {
-        val answer = if (online()) core.request(load)?.let { ask(it) } else null
+        val allowed = state.value.preferences.onlineLookups && online()
+        val answer = if (allowed) core.request(load)?.let { ask(it) } else null
         val kept = answer?.let { core.take(load, it) }
         if (kept != null) known.value = KnownRoads(load, kept)
         if (kept != null && file != null) withContext(files) { write(file, kept) }

@@ -198,6 +198,8 @@ private data class Held(
     val route: LoadedRoute?,
     val refused: List<RefusedEntry>,
     val roads: KnownRoads?,
+    /** A list changed during a trip is held against the route again once the trip is over. */
+    val driving: Boolean,
 )
 
 /** What the service answered about a route, to read again when the list of refused places changes. */
@@ -232,11 +234,14 @@ internal class RouteChecker(
     fun follow(): Job =
         scope.launch(main) {
             launch { endLifts() }
-            combine(state.map { it.route to it.refusedNow() }, services.roads) { (route, refused), known ->
-                val held = route?.takeIf { it.hasFile() }
-                Held(held, refused, known?.takeIf { it.load == held?.load })
+            combine(state, services.roads) { now, known ->
+                val held = now.route?.takeIf { it.hasFile() }
+                Held(held, now.refusedNow(), known?.takeIf { it.load == held?.load }, now.phase == Phase.Driving)
             }.distinctUntilChanged { before, now ->
-                before.refused == now.refused && before.roads === now.roads && before.route.isSameLine(now.route)
+                before.refused == now.refused &&
+                    before.roads === now.roads &&
+                    before.driving == now.driving &&
+                    before.route.isSameLine(now.route)
             }.collectLatest { held ->
                 val route = held.route ?: return@collectLatest
                 if (dropStale(route, held.refused)) return@collectLatest
@@ -278,7 +283,7 @@ internal class RouteChecker(
         refused: List<RefusedEntry>,
     ): Boolean {
         val versions = state.value.versions?.takeIf { it.routeId == route.id && it.reversed == route.reversed }
-        if (versions != null) return versions.refused == refused
+        if (versions != null) return versions.refused.isSameListAs(refused)
         val mark = route.id?.let { services.fixedMark(it, route.reversed) }
         return mark == null || mark == listMark(refused)
     }

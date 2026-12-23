@@ -132,7 +132,17 @@ internal fun List<RefusedEntry>.undone(undo: RefusedUndo): List<RefusedEntry> =
 internal enum class AreaShape { Corners, Circle }
 
 /** Why the core does not take an area. */
-internal enum class AreaProblem { CrossesItself, TooLarge, Other }
+internal enum class AreaProblem {
+    CrossesItself,
+    TooLarge,
+
+    /** It is kept all the same: a route through it is told, and no way around it can be asked for. */
+    OnlyTold,
+    Other,
+    ;
+
+    val canBeSaved: Boolean get() = this == OnlyTold
+}
 
 /** An area while it is drawn: its corners one tap at a time, or a circle of a size. */
 internal data class AreaDraft(

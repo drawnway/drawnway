@@ -511,6 +511,7 @@
     <string name="route_check_no_road">此处没有道路</string>
     <string name="route_check_wrong_way">单行道逆行</string>
     <string name="route_check_not_cars">不能行车的道路</string>
+    <string name="show_on_map">在地图上显示</string>
     <string name="route_check_at">位于 %1$s 处</string>
     <string name="route_check_offline">检查需要网络连接</string>
     <string name="route_check_unreachable">路线服务没有响应</string>

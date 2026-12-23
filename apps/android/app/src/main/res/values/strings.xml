@@ -526,6 +526,7 @@
     <string name="route_check_no_road">No road here</string>
     <string name="route_check_wrong_way">Wrong way on a one-way street</string>
     <string name="route_check_not_cars">Not a road for cars</string>
+    <string name="show_on_map">Show on the map</string>
     <string name="route_check_at">at %1$s</string>
     <string name="route_check_offline">The check needs a connection</string>
     <string name="route_check_unreachable">The routing service did not answer</string>

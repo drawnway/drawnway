@@ -34,6 +34,7 @@
     <string name="refused_list_add_middle">Adicionar no centro</string>
     <string name="refused_list_crosses">Os lados da área se cruzam. Desfaça um canto.</string>
     <string name="refused_list_too_large">Esta área é grande demais. Diminua.</string>
+    <string name="refused_list_only_told">Grande demais para desviar. O app só avisa quando uma rota entra nela.</string>
     <string name="refused_list_bad_area">Esta área não pode ser usada.</string>
     <string name="refused_list_whole">Rua inteira</string>
     <string name="refused_list_only_part">Só um trecho</string>

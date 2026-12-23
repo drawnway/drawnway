@@ -13,6 +13,9 @@ private const val PANEL_HEIGHT_SHARE = 0.55f
 
 /** A window lower than this has no room for a part that scrolls above buttons that stay. */
 private const val PINNED_MIN_WINDOW_DP = 480f
+
+/** With text larger than this the buttons alone fill the panel, so all of it scrolls instead. */
+private const val PINNED_MAX_FONT_SCALE = 1.3f
 private val LIST_HEIGHT = 260.dp
 
 /** Whether the panel keeps its main buttons in view and scrolls only what is above them. */
@@ -23,6 +26,12 @@ internal fun pinnedPanelDp(
     windowHeightDp: Float,
     beside: Boolean,
 ): Float? = if (beside || windowHeightDp < PINNED_MIN_WINDOW_DP) null else windowHeightDp * PANEL_HEIGHT_SHARE
+
+/** Whether the buttons of a held panel leave room above them for what scrolls. */
+internal fun pinsButtons(
+    heldDp: Float?,
+    fontScale: Float,
+): Boolean = heldDp != null && fontScale <= PINNED_MAX_FONT_SCALE
 
 /** Holds a long list to a height, unless the panel already scrolls it above its buttons. */
 @Composable

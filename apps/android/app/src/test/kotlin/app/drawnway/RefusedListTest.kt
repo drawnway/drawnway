@@ -132,6 +132,16 @@ class RefusedListTest {
     }
 
     @Test
+    fun anAreaTooLargeToGoAroundIsKeptAllTheSame() {
+        problem = AreaProblem.OnlyTold
+        editor.addArea(LOUVRE)
+
+        editor.saveArea()
+
+        assertTrue(list.single().place is RefusedPlace.Area)
+    }
+
+    @Test
     fun savingAnAreaFromTheMapLeavesTheList() {
         editor.addArea(LOUVRE)
 

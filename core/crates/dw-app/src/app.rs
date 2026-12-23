@@ -74,6 +74,8 @@ pub enum Input {
     ChangeRoute {
         route: Arc<Route>,
         kind: RouteKind,
+        /// It answers a request for a new route, made because the driver left the one before.
+        rerouted: bool,
     },
     /// Start a trip straight to a place no road is known to reach. A trip in progress is
     /// replaced. The trip begins where the first position finds the driver.
@@ -641,7 +643,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             let trip = Trip::new(route, kind).taken_up();
             begin(model, Some(trip), None, now, &mut output);
         }
-        Input::ChangeRoute { route, kind } => change_route(model, route, kind, now, &mut output),
+        Input::ChangeRoute {
+            route,
+            kind,
+            rerouted,
+        } => change_route(model, (route, kind), rerouted, now, &mut output),
         Input::StartTripTo { place, taken_up } => {
             begin(model, None, Some(place), now, &mut output);
             if taken_up {
@@ -665,18 +671,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
         Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetClipLocale(locale) => model.clip_locale = locale,
-        Input::SetUnits(units) => {
-            if model.settings.units != units {
-                model.settings.units = units;
-                model.engine.set_place_marks(place_marks(units));
-                // What is being said or waiting names distances in the units before.
-                model.speech.forget_distances(
-                    now.mono_ms,
-                    &mut model.effect_ids,
-                    &mut output.effects,
-                );
-            }
-        }
+        Input::SetUnits(units) => change_units(model, units, now, &mut output),
         Input::SetSpeedTolerance(kph) => {
             model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
             judge_speed(model, now, &mut output);
@@ -954,10 +949,22 @@ fn begin(
     output.events.push(Event::TripStarted);
 }
 
+fn change_units(model: &mut Model, units: Units, now: Timestamp, output: &mut Output) {
+    if model.settings.units == units {
+        return;
+    }
+    model.settings.units = units;
+    model.engine.set_place_marks(place_marks(units));
+    // What is being said or waiting names distances in the units before.
+    model
+        .speech
+        .forget_distances(now.mono_ms, &mut model.effect_ids, &mut output.effects);
+}
+
 fn change_route(
     model: &mut Model,
-    route: Arc<Route>,
-    kind: RouteKind,
+    (route, kind): (Arc<Route>, RouteKind),
+    rerouted: bool,
     now: Timestamp,
     output: &mut Output,
 ) {
@@ -969,7 +976,7 @@ fn change_route(
     // What was being said, and what was beside the road, belong to the route left behind.
     if model
         .rejoining
-        .route_changed(now.mono_ms, trip.driven().get())
+        .route_changed(now.mono_ms, trip.driven().get(), rerouted)
     {
         // That the driver left the route may still be being said, and is said to its end.
         model

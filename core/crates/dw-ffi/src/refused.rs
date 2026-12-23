@@ -258,14 +258,14 @@ pub fn refused_from_old(spots: &str, streets: &str) -> Result<Vec<RefusedEntry>,
     Ok(entries_of(&Refused::from_old(spots, streets)?))
 }
 
-/// Whether these corners are an area, asked while the driver draws it.
+/// Checks that these corners are an area, asked while the driver draws it. False when no way
+/// around it can be asked for: a route through it is only told.
 ///
 /// # Errors
 /// [`RefusedError`] with what is wrong with it.
 #[uniffi::export]
-pub fn check_area(corners: Vec<Point>) -> Result<(), RefusedError> {
-    Polygon::new(places(corners)?)?;
-    Ok(())
+pub fn check_area(corners: Vec<Point>) -> Result<bool, RefusedError> {
+    Ok(dw_route::can_go_around(&Polygon::new(places(corners)?)?))
 }
 
 /// The body of any route request of this core with what the driver refuses left out of the
@@ -525,6 +525,9 @@ mod tests {
             at(0.001, 0.0),
         ];
         assert_eq!(check_area(corners), Err(RefusedError::CrossesItself));
+        let square = |side| vec![at(0.0, 0.0), at(0.0, side), at(side, side), at(side, 0.0)];
+        assert_eq!(check_area(square(0.01)), Ok(true));
+        assert_eq!(check_area(square(0.03)), Ok(false));
         assert_eq!(
             check_area(vec![at(0.0, 0.0), at(0.001, 0.001)]),
             Err(RefusedError::TooFewCorners { min: 3 })
@@ -577,13 +580,13 @@ mod tests {
         let original = br#"<gpx version="1.1" creator="Drawnway road route">
 <wpt lat="0" lon="0.002"><name>First</name><type>dw-stop</type></wpt>
 <wpt lat="0" lon="0.004"><name>Second</name><type>dw-stop</type></wpt>
-<trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.005"/></trkseg></trk></gpx>"#;
+<trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.2"/></trkseg></trk></gpx>"#;
         // A way from (0, 0) north and back down, in the encoding of the service.
         let way = br#"{"trip":{"legs":[{"shape":"??_ibE_ibE~hbE_ibE"}]}}"#;
         let corrected = |reversed| {
             let answer = RouteCorrectionAnswer {
-                from_m: 200.0,
-                to_m: 300.0,
+                from_m: 0.0,
+                to_m: 22_263.0,
                 answer: Some(way.to_vec()),
             };
             corrected_route(

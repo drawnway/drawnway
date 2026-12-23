@@ -24,10 +24,14 @@ internal fun Preferences.roadAlertSwitches(): List<Any> =
     listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates, wayBack)
 
 /**
- * Whether the map service is asked about the roads of a route: for their limits, surface and junctions.
+ * Whether the roads of a route are of use: for their limits, surface and junctions. What is on the device is
+ * read for it. The map service is asked only with [Preferences.onlineLookups] as well.
  * The junction picture alone does not ask: it is drawn from the map, and only gets better with the answer.
  */
-internal fun Preferences.wantsRoadData(): Boolean = onlineLookups && (roadLimits || roughAlerts)
+internal fun Preferences.wantsRoadData(): Boolean = roadLimits || roughAlerts
 
-/** Whether cameras, lights, bumps and crossings are looked up, and drawn on the map. */
-internal fun Preferences.wantsRoadMarks(): Boolean = onlineLookups && roadMarks
+/** Whether cameras, lights, bumps and crossings are drawn on the map. They are fetched only with [Preferences.onlineLookups] as well. */
+internal fun Preferences.wantsRoadMarks(): Boolean = roadMarks
+
+/** What of the choices decides where cameras, lights, bumps and crossings come from, if at all. */
+internal fun Preferences.asksOfRoadside(): List<Boolean> = listOf(onlineLookups, wantsRoadMarks())

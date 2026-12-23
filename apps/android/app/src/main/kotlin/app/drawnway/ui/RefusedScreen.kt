@@ -51,11 +51,13 @@ internal fun RefusedOr(
     val kept = rememberSaveableStateHolder()
     val screen by editor.screen.collectAsStateWithLifecycle()
     val handle = remember(editor, state.refused) { RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea) }
+    val driving = state.phase == Phase.Driving
+    LaunchedEffect(driving) { if (driving) editor.dismissNotice() }
     LaunchedEffect(handedOver) { if (handedOver) editor.close() }
     LaunchedEffect(editor, state.refusedLost) { if (state.refusedLost) editor.tellLost() }
     CompositionLocalProvider(LocalRefused provides handle) {
         Box(Modifier.fillMaxSize()) {
-            val open = screen?.takeIf { state.phase != Phase.Driving }
+            val open = screen?.takeIf { !driving }
             if (open == null) {
                 kept.SaveableStateProvider(APP_STATE, app)
             } else {
@@ -63,7 +65,8 @@ internal fun RefusedOr(
                     RefusedScreens(editor, open, state)
                 }
             }
-            NoticeBar(editor, Modifier.align(Alignment.BottomCenter))
+            // Over the controls of a trip there is no room for it.
+            if (!driving) NoticeBar(editor, Modifier.align(Alignment.BottomCenter))
         }
     }
 }

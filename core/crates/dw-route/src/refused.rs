@@ -20,7 +20,7 @@ pub const MAX_REFUSED_AREAS: usize = 20;
 /// The most points a street is known by, as many as one request can leave out.
 const MAX_STREET_POINTS: usize = 50;
 /// The most points of the line of a part of a street.
-const MAX_STRETCH_POINTS: usize = 2_000;
+pub(crate) const MAX_STRETCH_POINTS: usize = 2_000;
 
 /// The first line of the kept form. It changes when the form does.
 const KEPT_FORM: &str = "dwrefused1";

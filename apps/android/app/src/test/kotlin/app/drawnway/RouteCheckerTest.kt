@@ -478,6 +478,40 @@ class RouteCheckerTest {
         }
 
     @Test
+    fun aListChangedDuringATripPutsTheCorrectedLineBackOnceItEnds() =
+        checking {
+            marks["a/false"] = listMark(emptyList())
+            state.update { it.copy(route = fixedRoute) }
+            val following = opening()
+            state.update { it.copy(phase = Phase.Driving) }
+            runCurrent()
+
+            state.update { it.copy(refused = listOf(bridge)) }
+            runCurrent()
+            assertEquals(emptyList<RouteSource.Saved>(), opened)
+
+            state.update { it.copy(phase = Phase.Ready) }
+            runCurrent()
+            assertEquals(listOf(false), opened.map { it.corrected })
+            following.cancel()
+        }
+
+    @Test
+    fun anotherNameForAPlaceKeepsTheCorrectedLine() =
+        checking {
+            marks["a/false"] = listMark(listOf(bridge))
+            state.update { it.copy(route = fixedRoute, refused = listOf(bridge)) }
+            val following = opening()
+
+            state.update { it.copy(refused = listOf(bridge.copy(name = "The old bridge"))) }
+            runCurrent()
+
+            assertEquals(emptyList<RouteSource.Saved>(), opened)
+            assertEquals(VersionStatus.Ready, state.value.versionsShown()?.status)
+            following.cancel()
+        }
+
+    @Test
     fun aTripBeingTakenUpAgainKeepsTheCorrectedLineItWasDriving() =
         checking {
             marks["a/false"] = listMark(listOf(bridge))

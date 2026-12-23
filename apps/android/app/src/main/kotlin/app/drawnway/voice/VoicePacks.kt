@@ -2,6 +2,7 @@ package app.drawnway.voice
 
 import android.util.Log
 import app.drawnway.PreferenceStore
+import app.drawnway.Progress
 import app.drawnway.ProviderInput
 import app.drawnway.ProviderOutput
 import app.drawnway.core.CoreException
@@ -143,9 +144,10 @@ class VoicePacks internal constructor(
             val archive = store.scratch()
             try {
                 // The other app only fills a file. Installing it starts here, after an answer in time.
+                val progress = Progress()
                 val fetched =
-                    scope.fromProvider(providers) {
-                        open()?.use { store.fetch(ProviderInput(it) { isActive }, archive) }
+                    scope.fromProvider(providers, progress = progress) {
+                        open()?.use { store.fetch(ProviderInput(it, progress) { isActive }, archive) }
                     }
                 if (fetched == null) ImportResult.Refused(PackProblem.Failed) else archive.inputStream().use { store.import(it) }
             } finally {
@@ -171,10 +173,11 @@ class VoicePacks internal constructor(
             try {
                 // Written here first, so that a delete asked later cannot take clips from under it.
                 archive.outputStream().use { store.export(pack, it) }
+                val progress = Progress()
                 val copied =
-                    scope.fromProvider(providers) {
+                    scope.fromProvider(providers, progress = progress) {
                         open()
-                            ?.let { ProviderOutput(it) { isActive } }
+                            ?.let { ProviderOutput(it, progress) { isActive } }
                             ?.use { target -> archive.inputStream().use { it.copyTo(target) } }
                     }
                 if (copied == null) PackProblem.Failed else null

@@ -224,7 +224,7 @@ mod tests {
             core.start_trip(0).unwrap();
             assert_eq!(core.lock().model.reroutes(), reroutes);
             // Loaded under a trip it is told apart too.
-            core.follow_loaded_route(0).unwrap();
+            core.follow_loaded_route(0, true).unwrap();
             assert_eq!(core.lock().model.reroutes(), reroutes);
         }
     }

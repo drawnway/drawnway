@@ -34,6 +34,7 @@
     <string name="refused_list_add_middle">Add at the centre</string>
     <string name="refused_list_crosses">The sides of the area cross. Undo a corner.</string>
     <string name="refused_list_too_large">This area is too large. Make it smaller.</string>
+    <string name="refused_list_only_told">Too large to route around. The app only warns you when a route enters it.</string>
     <string name="refused_list_bad_area">This area cannot be used.</string>
     <string name="refused_list_whole">Whole street</string>
     <string name="refused_list_only_part">Only a part</string>

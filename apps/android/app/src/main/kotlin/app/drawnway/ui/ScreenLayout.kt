@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -240,6 +241,7 @@ internal fun MapAndPanel(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val beside = panelBeside(maxWidth.value, maxHeight.value)
         val held = if (keepMap) pinnedPanelDp(maxHeight.value, beside) else null
+        val pinned = pinsButtons(held, LocalDensity.current.fontScale)
         val panelWidth = panelWidthDp(maxWidth.value).dp
         if (beside) {
             Row(Modifier.fillMaxSize()) {
@@ -251,7 +253,7 @@ internal fun MapAndPanel(
             // and a route fitted to the map is never hidden behind the panel.
             Column(Modifier.fillMaxSize()) {
                 movingMap(Modifier.weight(1f).fillMaxWidth(), false)
-                movingPanel(Modifier.fillMaxWidth().heightIn(max = held?.dp ?: Dp.Unspecified), false, held != null)
+                movingPanel(Modifier.fillMaxWidth().heightIn(max = held?.dp ?: Dp.Unspecified), false, pinned)
             }
         }
     }

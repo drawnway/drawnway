@@ -301,6 +301,7 @@ fn a_calculated_route_is_calculated_again_once_within_ten_seconds() {
     let another = |from: (f64, f64)| Input::ChangeRoute {
         route: route(&[from, (1_200.0, 0.0), (1_200.0, 1_000.0), (1_000.0, 1_000.0)]),
         kind: RouteKind::Calculated,
+        rerouted: true,
     };
     let before = corner();
     let mut drive = Drive::new(
@@ -327,6 +328,7 @@ fn new_routes_left_one_after_the_other_stop_being_asked_for() {
     let eastward = |from: (f64, f64)| Input::ChangeRoute {
         route: route(&[from, (from.0 + 900.0, from.1)]),
         kind: RouteKind::Calculated,
+        rerouted: true,
     };
     let mut drive = Drive::new(
         &corner(),
@@ -352,6 +354,7 @@ fn a_way_back_asked_for_a_route_that_was_changed_is_not_taken() {
     drive.send(Input::ChangeRoute {
         route: corner(),
         kind: RouteKind::Drawn,
+        rerouted: true,
     });
     // Off the new route too, with nothing asked for it yet.
     for step in 0..10_u32 {

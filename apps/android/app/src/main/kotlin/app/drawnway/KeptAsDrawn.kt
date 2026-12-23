@@ -30,6 +30,9 @@ internal fun listMark(refused: List<RefusedEntry>): Int =
         .toString()
         .hashCode()
 
+/** Whether routes keep off the same places. Another name for one changes nothing on the line. */
+internal fun List<RefusedEntry>.isSameListAs(other: List<RefusedEntry>): Boolean = this == other || listMark(this) == listMark(other)
+
 /** The problems of a route the driver chose to drive as drawn. Kept beside the route. */
 data class KeptAsDrawn(
     val mark: Int,

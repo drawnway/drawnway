@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -76,7 +77,7 @@ internal fun Question(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier =
                     Modifier
-                        .clickable { actions.focus(one) }
+                        .clickable(onClickLabel = stringResource(R.string.show_on_map), role = Role.Button) { actions.focus(one) }
                         .heightIn(min = TARGET)
                         .semantics { liveRegion = LiveRegionMode.Polite },
             )

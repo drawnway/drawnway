@@ -50,8 +50,8 @@ pub use error::RouteError;
 pub use format::file_extension;
 pub use infer::infer_maneuvers;
 pub use keep_off::{
-    CorrectedLine, Correction, CorrectionAnswer, Corrections, MAX_CORRECTIONS, corrected_line,
-    corrections, off_refused,
+    CorrectedLine, Correction, CorrectionAnswer, Corrections, MAX_CORRECTIONS, can_go_around,
+    corrected_line, corrections, off_refused,
 };
 pub use limits::{RoadContext, default_limit};
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
@@ -62,6 +62,7 @@ pub use model::{
 pub use nearby::{
     NearbyKind, NearbyPlace, ParkingKind, along_query, along_still_covers, is_road_route,
     near_destination, parking_near, parking_query, places_along, rewritten_gpx, road_route_gpx,
+    without_road_mark,
 };
 pub use note::{MAX_NOTE_CHARS, NoteError, NoteKind, NoteRequest, note_request, read_note_answer};
 pub use provider::{

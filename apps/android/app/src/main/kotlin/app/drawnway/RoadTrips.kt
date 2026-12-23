@@ -63,7 +63,7 @@ internal class RoadTrips(
     here: suspend () -> Point?,
     private val open: (RouteSource) -> Boolean,
     /** Puts a route under the trip being driven. */
-    private val replace: suspend (ByteArray) -> Boolean,
+    private val replace: suspend (gpx: ByteArray, rerouted: Boolean) -> Boolean,
     /** Takes a route out of the library. */
     private val drop: (String) -> Unit,
     /** The roads always avoided. */
@@ -148,7 +148,8 @@ internal class RoadTrips(
             val gpx = found.chosen?.gpx
             // The route driven so far stays in the library. The one that took its place is the
             // plan's from here on, so a later change of the stops replaces that one and no other.
-            if (gpx != null && replace(gpx)) state.update { it.copy(plan = found.copy(draft = it.route?.id?.takeUnless(known::contains))) }
+            val taken = gpx != null && replace(gpx, false)
+            if (taken) state.update { it.copy(plan = found.copy(draft = it.route?.id?.takeUnless(known::contains))) }
         }
     }
 
@@ -189,7 +190,7 @@ internal class RoadTrips(
         val known = savedIds()
         // The driver may be asking for something else by now, which goes first.
         val asksElse = state.value.findingRoad || !state.value.stillAsking(before)
-        if (gpx == null || asksElse || !replace(gpx)) return false
+        if (gpx == null || asksElse || !replace(gpx, true)) return false
         val opened = state.value.route?.id
         val plan =
             wanted.copy(

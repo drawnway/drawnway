@@ -31,19 +31,22 @@ internal fun RouteLoader.fetching(io: CoroutineDispatcher): suspend (ByteArray) 
 internal class RouteSwap(
     private val state: MutableStateFlow<UiState>,
     private val load: suspend (ByteArray) -> RouteLoad,
-    /** Tells the core to follow the route now shown. */
-    private val follow: (LoadedRoute) -> Unit,
+    /** Tells the core to follow the route now shown, and whether it is one for a driver who left the route. */
+    private val follow: (LoadedRoute, Boolean) -> Unit,
     private val reopen: (RouteSource.Saved) -> Unit,
     private val close: () -> Unit,
     /** Takes a route out of the library. */
     private val drop: (String) -> Unit,
 ) {
-    suspend fun take(gpx: ByteArray): Boolean {
+    suspend fun take(
+        gpx: ByteArray,
+        rerouted: Boolean,
+    ): Boolean {
         val before = state.value
         val read = load(gpx)
         val taken = state.takeRouteUnderTrip(read, before.route)
         if (taken != null) {
-            follow(taken)
+            follow(taken, rerouted)
         } else if (read is RouteLoad.Loaded) {
             discard(read.route, before.saved)
         }

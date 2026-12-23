@@ -527,6 +527,7 @@
     <string name="route_check_no_road">Aquí no hay calle</string>
     <string name="route_check_wrong_way">Sentido contrario</string>
     <string name="route_check_not_cars">No es vía para coches</string>
+    <string name="show_on_map">Mostrar en el mapa</string>
     <string name="route_check_at">a %1$s</string>
     <string name="route_check_offline">La comprobación necesita conexión</string>
     <string name="route_check_unreachable">El servicio de rutas no respondió</string>

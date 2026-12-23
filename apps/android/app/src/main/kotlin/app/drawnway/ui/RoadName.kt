@@ -42,7 +42,7 @@ private const val NAMES_LAYER = "transportation_name"
 private const val READ_WITHIN_M = 1_500.0
 private const val READ_AGAIN_M = 1_000.0
 
-/** With no name found the map is read again no sooner than this: a tile may have come since. */
+/** With no roads found the map is read again no sooner than this: a tile may have come since. */
 private const val READ_AGAIN_MS = 5_000L
 
 /** The vehicle is on a road this near and at most this far from its direction. */
@@ -148,7 +148,8 @@ internal fun rememberRoadName(
                     return@collect
                 }
                 val nowMs = SystemClock.elapsedRealtime()
-                if (reads.isDue(state.position, nowMs, found = name.value != null)) {
+                // Roads around and none under the vehicle: this one has no name, and reading again gives none.
+                if (reads.isDue(state.position, nowMs, found = roads.isNotEmpty())) {
                     // The map is read on the main thread, as it must be. The rest is done off it.
                     val features = loaded.featuresOf(NAMES_LAYER, Expression.has("name"))
                     roads = withContext(computeDispatcher) { namedRoads(features, state.position) }

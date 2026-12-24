@@ -6,11 +6,13 @@ import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFile
 import app.drawnway.core.RegionFileKind
 import app.drawnway.ui.bringLabel
+import app.drawnway.ui.regionDay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 
 class RegionsTest {
     private fun entry(
@@ -70,6 +72,9 @@ class RegionsTest {
         assertTrue(row.outdated)
         assertEquals(RegionStatus.Absent, row.status)
         assertEquals(R.string.region_update, bringLabel(row, withMap = true))
+        // The roads it follows today are still the old ones.
+        assertEquals("2026-12-22", row.made)
+        assertEquals("2027-01-20", rows(listOf(entry("br-sp", made = "2027-01-20"))).single().made)
     }
 
     @Test
@@ -90,6 +95,12 @@ class RegionsTest {
         assertEquals("GB" to "Great Britain", row.entry.country to row.entry.name)
         assertEquals(RegionStatus.Ready, row.status)
         assertEquals(300L, row.keptBytes)
+    }
+
+    @Test
+    fun theDayOfTheDataIsWrittenAsTheLanguageDoes() {
+        assertEquals("Dec 23, 2026", regionDay("2026-12-23", Locale.US))
+        assertEquals("2026-13-99", regionDay("2026-13-99", Locale.US))
     }
 
     @Test

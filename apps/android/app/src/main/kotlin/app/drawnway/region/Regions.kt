@@ -70,6 +70,8 @@ data class RegionRow(
     val bringsMap: Boolean? = null,
     /** The driver is in it. */
     val here: Boolean = false,
+    /** The day of the data that serves: of the one kept, or of the one published when none is. */
+    val made: String = entry.made,
 )
 
 data class RegionsState(
@@ -110,6 +112,7 @@ internal fun rowsOf(
                 withoutMap = kept != null && entry.files.any { it.kind == RegionFileKind.MAP } && kept.file(RegionFileKind.MAP) == null,
                 bringsMap = jobs[entry.id]?.takeIf { !it.state.isFinished }?.withMap,
                 here = entry.id == here,
+                made = kept?.made ?: entry.made,
             )
         }.sortedWith(
             compareByDescending(RegionRow::here).thenByDescending { it.keptBytes > 0 }.thenBy { it.entry.country }.thenBy { it.entry.name },

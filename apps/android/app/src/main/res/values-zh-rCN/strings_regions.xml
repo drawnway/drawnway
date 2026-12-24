@@ -6,6 +6,8 @@
     <string name="regions_map">包含地图</string>
     <string name="region_size">下载 %1$s，占用 %2$s</string>
     <string name="region_ready">已就绪，%1$s</string>
+    <string name="region_made">数据日期：%1$s</string>
+    <string name="regions_credit">地图数据 © OpenStreetMap 贡献者，ODbL</string>
     <string name="region_waiting">正在等待轮到或等待网络</string>
     <string name="region_waiting_wifi">正在等待轮到或等待 Wi-Fi</string>
     <string name="region_progress">%1$s / %2$s</string>

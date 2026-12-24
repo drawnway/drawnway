@@ -6,6 +6,8 @@
     <string name="regions_map">Include the map</string>
     <string name="region_size">%1$s to download, %2$s on the phone</string>
     <string name="region_ready">Ready, %1$s</string>
+    <string name="region_made">Data from %1$s</string>
+    <string name="regions_credit">Map data © OpenStreetMap contributors, ODbL</string>
     <string name="region_waiting">Waiting for its turn or for the network</string>
     <string name="region_waiting_wifi">Waiting for its turn or for Wi-Fi</string>
     <string name="region_progress">%1$s of %2$s</string>

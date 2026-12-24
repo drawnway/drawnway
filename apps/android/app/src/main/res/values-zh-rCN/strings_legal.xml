@@ -54,7 +54,8 @@
     <string name="terms_14">14. 地图备注。您发送的备注会提交给 OpenStreetMap。它是公开、匿名且永久的，并遵循 OpenStreetMap 的规则。只写属实且您有权分享的内容。不要包含姓名或个人信息。</string>
     <string name="terms_15">15. 您自己的服务器。“定位我的车辆”与您选择的 Traccar 服务器通信。只使用您有权使用和跟踪的服务器与车辆。法律要求时请告知驾驶员。位置可能过时或有误。</string>
     <string name="terms_16">16. 他人运营的服务。地图、搜索、路线规划和道路数据来自他人运营的服务，适用其各自的条款。这些服务可能变更、故障或停止，依赖它们的功能也可能随之停止。</string>
-    <string name="terms_17">17. 许可与数据。地图数据 © OpenStreetMap 贡献者，按 Open Database License 授权。地图瓦片由 OpenFreeMap 提供，采用 OpenMapTiles 结构。默认限速来自 OpenStreetMap 维基，CC BY-SA 2.0。其他组件列于“关于”中。报告地图错误：https://www.openstreetmap.org/fixthemap 。名称和标志用于识别本项目。您分发的修改版应用必须使用其他名称和标志。\n\nDrawnway是独立项目，与任何其他导航应用或公司均无隶属、赞助或认可关系。他人的名称和商标归其所有者所有。\n\n如果您认为应用中的某些内容侵犯了您的权利，请通过第1节中的联系方式告诉我们是什么内容以及在哪里。我们会进行核查，并移除不应存在的内容。</string>
+    <string name="terms_17">17. 许可与数据。地图数据 © OpenStreetMap 贡献者，按 Open Database License 授权。在线地图瓦片由 OpenFreeMap 提供，© OpenMapTiles。已下载区域的地图由本项目制作，采用 OpenMapTiles 结构，© OpenMapTiles。默认限速来自 OpenStreetMap 维基，CC BY-SA 2.0。其他组件列于“关于”中。报告地图错误：https://www.openstreetmap.org/fixthemap 。名称和标志用于识别本项目。您分发的修改版应用必须使用其他名称和标志。\n\nDrawnway是独立项目，与任何其他导航应用或公司均无隶属、赞助或认可关系。他人的名称和商标归其所有者所有。\n\n如果您认为应用中的某些内容侵犯了您的权利，请通过第1节中的联系方式告诉我们是什么内容以及在哪里。我们会进行核查，并移除不应存在的内容。</string>
+    <string name="terms_17_1">17.1 已下载的区域。本项目使用 OpenStreetMap 数据制作这些文件，并按 Open Database License 在 GitHub 上发布：https://opendatacommons.org/licenses/odbl/1-0/ 。只要保留署名和许可，您可以复制和转发这些文件。区域显示的是其数据日期当时的道路情况。之后的变化，例如新的单行道或封闭的道路，在新版本发布并由您下载之前不会显示。在法律允许的范围内，我们不承诺更新某个区域或一直提供该区域。下载会使用您的网络连接和手机空间，运营商可能会收取费用。</string>
     <string name="terms_18">18. 不作担保。应用按“现状”和“可用状态”提供。在法律允许的范围内，我们不保证它准确、可用、适合特定用途或没有错误。</string>
     <string name="terms_19">19. 责任。在法律允许的范围内，发布者和贡献者不对因使用或无法使用 Drawnway 造成的损失或损害承担责任。</string>
     <string name="terms_19_keeps">以下内容不被排除或限制：法律不允许限制的人身伤亡责任；欺诈、故意不当行为或重大过失；您作为消费者享有的权利；以及法律规定不得排除的任何其他责任。您仍需对自己的驾驶负责。</string>

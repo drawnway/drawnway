@@ -103,7 +103,9 @@ internal fun rememberArrivalText(timeLeftSeconds: Double): String {
     val twentyFourHours = DateFormat.is24HourFormat(context)
     val minute = arrivalMinute(System.currentTimeMillis(), timeLeftSeconds)
     val pattern = remember(locale, twentyFourHours) { DateFormat.getBestDateTimePattern(locale, if (twentyFourHours) "Hm" else "hm") }
-    return remember(minute, locale, pattern) { formatClock(minute, ZoneId.systemDefault(), locale, pattern) }
+    // Over a zone border the minute of the arrival stays, and the clock it is read on does not.
+    val zone = ZoneId.systemDefault()
+    return remember(minute, zone, locale, pattern) { formatClock(minute, zone, locale, pattern) }
 }
 
 /**

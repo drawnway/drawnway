@@ -4,6 +4,7 @@ import app.drawnway.UnitSystem
 import app.drawnway.steppedAlertKph
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
@@ -38,6 +39,13 @@ class HudFormatTest {
         val minute = arrivalMinute(now, 25 * 60.0)
         assertEquals("14:30", formatClock(minute, zone, Locale.forLanguageTag("pt-BR"), "HH:mm"))
         assertEquals("2:30 PM", formatClock(minute, zone, Locale.US, "h:mm a").replace('\u202f', ' '))
+    }
+
+    @Test
+    fun anArrivalAfterTheClocksChangeIsToldOnTheNewTime() {
+        // Berlin goes from 2:00 to 3:00 on 2026-03-29. At 1:30, with an hour left, it is 3:30.
+        val minute = arrivalMinute(Instant.parse("2026-03-29T00:30:00Z").toEpochMilli(), 3_600.0)
+        assertEquals("03:30", formatClock(minute, ZoneId.of("Europe/Berlin"), Locale.GERMANY, "HH:mm"))
     }
 
     @Test

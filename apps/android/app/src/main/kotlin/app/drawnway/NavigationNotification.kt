@@ -158,7 +158,8 @@ internal class NavigationNotification(
         val minute = notice.arrival ?: return left
         val locale = localized.resources.configuration.locales[0]
         val pattern = DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "Hm" else "hm")
-        return localized.getString(R.string.notice_arrival, formatClock(minute, ZoneId.systemDefault(), locale, pattern), left)
+        return localized
+            .getString(R.string.notice_arrival, formatClock(minute, notice.arrivalZone ?: ZoneId.systemDefault(), locale, pattern), left)
     }
 
     private fun written(distance: ShownDistance): String = formatShown(distance, localized.resources.configuration.locales[0])

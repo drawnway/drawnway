@@ -261,6 +261,9 @@ private fun rejected(cause: Exception): RouteLoad {
     return RouteLoad.BadFile(if (cause is FileTooLargeException) Problem.FileTooLarge else fileProblem(problem))
 }
 
+/** What is at [uri], or null when it is too large or its app does not give it. */
+internal suspend fun ContentResolver.readOrNull(uri: Uri): ByteArray? = (readGuarded(uri) as? ProviderRead.Done)?.bytes
+
 // Any exception of the other app's provider reaches this call, whatever its type.
 @Suppress("TooGenericExceptionCaught")
 private suspend fun ContentResolver.readGuarded(uri: Uri): ProviderRead =

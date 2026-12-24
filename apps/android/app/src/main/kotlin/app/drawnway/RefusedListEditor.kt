@@ -19,6 +19,11 @@ internal sealed interface RefusedScreen {
 
     data object Street : RefusedScreen
 
+    /** Entries looked over before they are shared or added. */
+    data class Pick(
+        val picking: RefusedPicking,
+    ) : RefusedScreen
+
     data class Area(
         val draft: AreaDraft,
         /** Opened by a long press on the map, so leaving goes back there. */
@@ -34,6 +39,9 @@ internal sealed interface RefusedMessage {
     data object Deleted : RefusedMessage
 
     data object NotSaved : RefusedMessage
+
+    /** The file opened holds no list. */
+    data object NotAList : RefusedMessage
 
     /** The kept list could not be read. */
     data object Lost : RefusedMessage
@@ -83,6 +91,8 @@ internal class RefusedListEditor(
     val search = StreetSearch(scope, streets)
     val street = StreetPicker(scope, streets, ::add) { _screen.value = RefusedScreen.Overview }
 
+    val sharing = RefusedSharing(entries, save, { _screen.value = it }) { _notice.value = RefusedNotice(it) }
+
     private var toldLost = false
 
     /** Says once that the kept list could not be read. */
@@ -107,7 +117,7 @@ internal class RefusedListEditor(
                 _screen.value = RefusedScreen.Search
             }
 
-            RefusedScreen.Search -> {
+            RefusedScreen.Search, is RefusedScreen.Pick -> {
                 open()
             }
 

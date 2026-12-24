@@ -87,6 +87,7 @@ private fun RefusedScreens(
             RefusedScreen.Overview -> RefusedOverview(editor, state.refused)
             RefusedScreen.Search -> RefusedStreetSearch(editor)
             RefusedScreen.Street -> RefusedStreetScreen(editor, state.refused)
+            is RefusedScreen.Pick -> RefusedPickScreen(editor, screen.picking)
             is RefusedScreen.Area -> RefusedAreaScreen(editor, screen.draft, state.refused)
         }
     }
@@ -127,6 +128,10 @@ private fun NoticeBar(
 @Composable
 private fun messageText(message: RefusedMessage): String =
     when (message) {
+        RefusedMessage.NotAList -> {
+            stringResource(R.string.refused_share_not_a_list)
+        }
+
         RefusedMessage.Saved -> {
             stringResource(R.string.refused_list_saved)
         }

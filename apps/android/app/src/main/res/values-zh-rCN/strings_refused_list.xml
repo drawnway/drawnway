@@ -60,4 +60,9 @@
     <string name="refused_hours_from">从%1$s开始</string>
     <string name="refused_hours_until">到%1$s结束</string>
     <string name="refused_hours_of">何时避开%1$s</string>
+    <string name="refused_share_open">打开列表</string>
+    <string name="refused_share_send">分享列表</string>
+    <string name="refused_share_look">添加这些地点？</string>
+    <string name="refused_share_add">添加</string>
+    <string name="refused_share_not_a_list">此文件不是避开地点的列表。</string>
 </resources>

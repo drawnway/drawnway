@@ -104,6 +104,7 @@ private fun EntryList(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).heightIn(min = 56.dp),
             ) { Text(stringResource(R.string.refused_list_add)) }
         }
+        item { ShareRow(editor, canShare = entries.isNotEmpty()) }
         for (kind in RefusedKind.entries) {
             val ofKind = entries.filter { it.place.kind() == kind }
             if (ofKind.isEmpty()) continue

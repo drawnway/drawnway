@@ -60,4 +60,9 @@
     <string name="refused_hours_from">Desde las %1$s</string>
     <string name="refused_hours_until">Hasta las %1$s</string>
     <string name="refused_hours_of">Cuándo evitar %1$s</string>
+    <string name="refused_share_open">Abrir una lista</string>
+    <string name="refused_share_send">Compartir la lista</string>
+    <string name="refused_share_look">¿Añadir estos lugares?</string>
+    <string name="refused_share_add">Añadir</string>
+    <string name="refused_share_not_a_list">Este archivo no es una lista de lugares que evitar.</string>
 </resources>

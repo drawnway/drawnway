@@ -78,7 +78,7 @@ class WayBackAskTest {
             testScheduler.advanceUntilIdle()
 
             assertEquals(listOf("around", "through"), sent)
-            assertEquals(WayBackShown(path = path, entered = listOf(area)), wayBack.shown.value)
+            assertEquals(WayBackShown(path = path, entered = listOf(area), through = true), wayBack.shown.value)
         }
 
     private val told = mutableListOf<String>()

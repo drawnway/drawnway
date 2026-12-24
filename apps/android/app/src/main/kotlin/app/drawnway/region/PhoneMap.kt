@@ -74,13 +74,20 @@ internal class PhoneMap(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (regions.isEmpty) return chain.proceed(request)
-        tileOf(request, whole = true)?.let { return request.answeredWith(it, KEEP) }
+        (lettersOf(request) ?: tileOf(request, whole = true))?.let { return request.answeredWith(it, KEEP) }
         return try {
             chain.proceed(request)
         } catch (e: IOException) {
             request.answeredWith(fromDevice(request) ?: throw e, KEEP_FOR_NOW)
         }
     }
+
+    /** The letters never change, so those kept are never asked for again. */
+    private fun lettersOf(request: Request): ByteArray? =
+        request.url
+            .toString()
+            .takeIf(basics::isLetters)
+            ?.let(basics::kept)
 
     private fun fromDevice(request: Request): ByteArray? {
         val url = request.url.toString()

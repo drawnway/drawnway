@@ -188,6 +188,27 @@ class RegionFetchTest {
         }
 
     @Test
+    fun aFilePublishedAgainOnTheSameDayIsBroughtAgain() =
+        runTest {
+            store.keepList(byteArrayOf(1, 2))
+            fetch.fetch(entry()) {}
+            assertArrayEquals(byteArrayOf(1, 2), store.ready().single().covers())
+            published["sp/roads.tar.gz"] = packed(places)
+            ranges.clear()
+            val again = entry()
+            assertNull(fetch.fetch(again.copy(files = again.files.map { it.copy(unpacked = 300_000uL) })) {})
+            assertEquals("only the one that changed", 1, ranges.size)
+            assertArrayEquals(
+                places,
+                store
+                    .ready()
+                    .single()
+                    .file(RegionFileKind.ROADS)
+                    ?.readBytes(),
+            )
+        }
+
+    @Test
     fun whatWasBegunOfAnOlderRegionIsDroppedAndAWholeOneIsNot() =
         runTest {
             val whole = entry(made = "2026-10-01")

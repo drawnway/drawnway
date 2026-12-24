@@ -71,7 +71,7 @@ internal class RegionFetch(
         withContext(io) {
             val folder = store.folderOf(entry)
             folder.mkdirs()
-            val missing = entry.files.filterNot { File(folder, it.kind.fileName).isFile }
+            val missing = entry.files.filterNot { store.has(folder, it) }
             // Left by an app closed while it unpacked. It would be counted as room taken.
             missing.forEach { File(folder, it.kind.fileName + UNPACKING).delete() }
             if (missing.sumOf { needed(folder, it) } + SPARE_BYTES > room(folder)) return@withContext RegionProblem.NoSpace
@@ -114,6 +114,7 @@ internal class RegionFetch(
             }
             check(part, file)
             unpack(part, File(folder, file.kind.fileName), file)
+            store.keepHash(folder, file)
         } catch (e: NotTheFile) {
             part.delete()
             throw e

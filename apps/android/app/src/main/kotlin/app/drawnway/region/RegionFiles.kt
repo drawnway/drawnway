@@ -78,12 +78,13 @@ internal class RegionFiles private constructor(
             true
         }
 
-    /** What the map needs beside its tiles. One that fails is asked for again with the next region. */
-    suspend fun fetchBasics() {
+    /** Brings what the map needs beside its tiles. False when a part of it is not here: the map would not draw. */
+    suspend fun fetchBasics(): Boolean {
         // The letters never change. Where the tiles are does, with each new map.
         for (url in basics.urls.filterNot { basics.isLetters(it) && basics.kept(it) != null }) {
             small(url)?.let { keep(url, it) }
         }
+        return basics.urls.all { basics.kept(it) != null }
     }
 
     private fun keep(

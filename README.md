@@ -44,7 +44,7 @@ the comfortable way and the short way, says what each one costs you, and you pic
 | You want to | With Drawnway |
 |---|---|
 | Take the scenic road on Sunday, when the highway saves 20 minutes | Draw the scenic road, in the app or on Google My Maps. The highway is not suggested again on the way |
-| Never drive through an area where you do not feel safe | Mark the area on the map once. Every route the app calculates goes around it. A route you import warns you that it goes in, and asks |
+| Never drive through an area where you do not feel safe | Mark the area on the map once. Every route the app calculates goes around it, and if the only way back to your line goes in, it tells you. A route you import warns you that it goes in, and asks |
 | Avoid the street that floods, or only the bad half of it | Add the street, or the stretch, to your list. It counts for every trip after that |
 | Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
@@ -84,8 +84,8 @@ landmarks of eight cities in [`docs/samples`](docs/samples).
 
 **No network.** Download a whole region and the phone calculates routes, checks the ones you
 bring, puts stops in the best order, finds streets and places as you type, and draws the map.
-Inside that region the route server is not asked. São Paulo, in Brazil, is the first
-region (553 MB to download, 930 MB on the phone, less without its map). It downloads on Wi-Fi
+Inside that region the route server is asked only when the phone finds no way. São Paulo, in Brazil, is the first
+region (553 MB to download, 940 MB on the phone, less without its map). It downloads on Wi-Fi
 unless you say otherwise, and goes on from where it stopped. In other places, keep the map along
 a route or of the area on screen.
 

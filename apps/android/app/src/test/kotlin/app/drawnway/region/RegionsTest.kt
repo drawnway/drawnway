@@ -60,8 +60,8 @@ class RegionsTest {
         assertEquals(RegionStatus.Waiting(), status(job = RegionJob(WorkInfo.State.RUNNING, null, null), begun = 50))
         val failed = RegionJob(WorkInfo.State.FAILED, 0, RegionProblem.NoSpace)
         assertEquals(RegionStatus.Failed(RegionProblem.NoSpace), status(job = failed))
-        // What was kept before a failed update still serves.
-        assertEquals(RegionStatus.Ready, status(mapOf(kept("br-sp")), failed))
+        // A map that could not be added to a region that serves says why.
+        assertEquals(RegionStatus.Failed(RegionProblem.NoSpace), status(mapOf(kept("br-sp")), failed))
     }
 
     @Test

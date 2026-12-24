@@ -58,6 +58,8 @@ data class WayBackShown(
     val problem: WayBackProblem? = null,
     /** The refused places the way given still enters. */
     val entered: List<Entered> = emptyList(),
+    /** No way kept off all that is refused, so this one may run along it, streets too. */
+    val through: Boolean = false,
 )
 
 /** What the screen can do about the way back. */
@@ -109,12 +111,12 @@ internal class WayBack(
     fun ask() = start(tapped = true)
 
     fun dismiss() {
-        _shown.update { it.copy(problem = null, entered = emptyList()) }
+        _shown.update { it.copy(problem = null, entered = emptyList(), through = false) }
     }
 
     private fun start(tapped: Boolean) {
         if (_shown.value.asking) return
-        _shown.update { it.copy(asking = true, problem = null, entered = emptyList()) }
+        _shown.update { it.copy(asking = true, problem = null, entered = emptyList(), through = false) }
         scope.launch(main) {
             var answered = WayBackShown()
             try {
@@ -141,24 +143,25 @@ internal class WayBack(
      * What is refused can close every way back: the line itself may run along it, when the driver
      * kept the route as it was drawn. Then the way goes through, and what it enters is named.
      */
-    private suspend fun aroundOrThrough(body: String): RoadAnswer {
+    private suspend fun aroundOrThrough(body: String): Pair<RoadAnswer, Boolean> {
+        // Made at the same moment, so that both ask about the same place and the same choices.
+        val through = core.throughAll()
         val around = route(body)
         val closed = around.problem == RoadProblem.NoWay || around.problem == RoadProblem.NoRoad
-        val through = (if (closed) core.throughAll() else null) ?: return around
-        return route(through)
+        return if (closed && through != null) route(through) to true else around to false
     }
 
     private suspend fun pathBack(): WayBackShown {
         // Off the route with nowhere to go back to is a failure too: asked again at once it would be the same.
         val body = core.request() ?: return WayBackShown(problem = WayBackProblem.NoWay.takeIf { drive.value?.offRoute == true })
-        val answer = aroundOrThrough(body)
+        val (answer, through) = aroundOrThrough(body)
         val entered = answer.bytes?.let { core.entered(it) }.orEmpty()
         // Named before the core guides along the path.
-        _shown.update { it.copy(entered = entered) }
+        _shown.update { it.copy(entered = entered, through = through) }
         val path = answer.bytes?.let { core.take(it) }.orEmpty()
         return when {
             path.isNotEmpty() -> {
-                WayBackShown(path = path, entered = entered)
+                WayBackShown(path = path, entered = entered, through = through)
             }
 
             // Back on the route, or stopped, while the answer was on its way: nobody waits for it.

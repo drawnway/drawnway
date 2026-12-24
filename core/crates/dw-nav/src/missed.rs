@@ -83,7 +83,7 @@ impl Trip {
     /// the turn is looked for around the last place they were on the line.
     #[must_use]
     pub fn turn_missed_at(&self, rejoin_at: Meters) -> Option<LatLng> {
-        let left_at = self.left_at.unwrap_or_else(|| rejoin_at.get());
+        let left_at = self.followed_to.unwrap_or_else(|| rejoin_at.get());
         let away = |maneuver: &Maneuver| (maneuver.at.get() - left_at).abs();
         let near = |maneuver: &Maneuver| {
             let past = left_at - maneuver.at.get();

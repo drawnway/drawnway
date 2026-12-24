@@ -575,6 +575,7 @@ impl NavEngine {
         self.estimate_time_left(trip, fix, along, speed_mps);
         if trip.deviation == Deviation::OnRoute {
             trip.left_at = Some(along);
+            trip.followed_to = Some(along);
         }
 
         trip.cursor = Some(Cursor {

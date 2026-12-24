@@ -3,4 +3,5 @@
     <string name="way_back_automatic">Guiarme de vuelta automáticamente</string>
     <string name="way_back_ask">Solo cuando lo toque</string>
     <string name="way_back_never">Nunca, solo señalar la ruta</string>
+    <string name="way_back_through">Toda vuelta pasa por algo que evitas</string>
 </resources>

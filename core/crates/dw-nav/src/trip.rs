@@ -170,6 +170,8 @@ pub struct Trip {
     pub(crate) pace_ratio: f64,
     /// How far along the route the driver last was while on it.
     pub(crate) left_at: Option<f64>,
+    /// The same, but none since the last break: a turn passed meanwhile was not missed.
+    pub(crate) followed_to: Option<f64>,
     pub(crate) beginning: Beginning,
     /// The path back to the line, while the driver is off it and one is held.
     pub(crate) way_back: Option<WayBack>,
@@ -238,6 +240,7 @@ impl Trip {
             lights: Vec::new(),
             pace_ratio: 1.0,
             left_at: None,
+            followed_to: None,
             beginning: Beginning::Seen,
             way_back: None,
             asked_join: None,
@@ -450,6 +453,7 @@ impl Trip {
     /// is bridged with.
     pub fn forget_last_fix(&mut self) {
         self.last_fix = None;
+        self.followed_to = None;
         // The way the vehicle moved before the break says nothing of the way it moves after,
         // and a detour made meanwhile is not a move away from the place.
         self.driven_from = None;

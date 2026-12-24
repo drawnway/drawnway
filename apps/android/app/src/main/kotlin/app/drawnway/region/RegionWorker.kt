@@ -80,11 +80,18 @@ class RegionWorker(
         files: RegionFiles,
         entry: RegionEntry,
     ): RegionProblem? {
-        files.fetchBasics()
-        val problem = fetch(files, entry)
-        // The list kept here can be older than the files: a newer one takes the place of the old.
-        val newer = if (problem == RegionProblem.Broken && files.renewList()) wanted(files) else null
-        if (newer == null || newer == entry) return problem
+        val drawable = files.fetchBasics()
+        if (!drawable && entry.files.any { it.kind == RegionFileKind.MAP }) return RegionProblem.Network
+        return fetch(files, entry).let { if (it == RegionProblem.Broken) again(files, entry) else it }
+    }
+
+    /** The list kept here can be older than the files: a newer one takes the place of the old. */
+    private suspend fun again(
+        files: RegionFiles,
+        entry: RegionEntry,
+    ): RegionProblem? {
+        val newer = if (files.renewList()) wanted(files) else null
+        if (newer == null || newer == entry) return RegionProblem.Broken
         files.store.dropBegunBefore(newer)
         return fetch(files, newer)
     }

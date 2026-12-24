@@ -1739,7 +1739,7 @@ fn a_turn_taken_is_not_the_one_missed() {
         Trip::new(route(line(steps), &kinds), RouteKind::Drawn)
     };
     let missed = |trip: &mut Trip, left_at: f64, rejoin_at: f64| {
-        trip.left_at = Some(left_at);
+        trip.followed_to = Some(left_at);
         let missed = trip.turn_missed_at(Meters::new(rejoin_at));
         missed.map(|place| {
             trip.route
@@ -1758,6 +1758,10 @@ fn a_turn_taken_is_not_the_one_missed() {
     let mut fork = turns(&[(2_000.0, 0.0), (433.0, 250.0)], &[2_000.0]);
     assert_eq!(missed(&mut fork, 2_080.0, 2_150.0), Some(Some(0)));
     assert_eq!(missed(&mut fork, 2_300.0, 2_350.0), None);
+    // Before a pause the vehicle was at the fork. After it, it left the route far from there.
+    fork.followed_to = Some(1_990.0);
+    fork.forget_last_fix();
+    assert_eq!(fork.turn_missed_at(Meters::new(2_350.0)), None);
 }
 
 #[test]

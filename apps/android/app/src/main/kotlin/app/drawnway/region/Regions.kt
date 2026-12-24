@@ -27,6 +27,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private const val TAG_ALL = "region"
+private const val TAG_MAP = "with-map"
+private const val TAG_NO_MAP = "without-map"
 private const val RETRY_S = 30L
 
 /** How a region stands on this device. */
@@ -64,6 +66,8 @@ data class RegionRow(
     val outdated: Boolean = false,
     /** It was brought without its map, which can still be added. */
     val withoutMap: Boolean = false,
+    /** Whether the download under way brings the map. Null with none. */
+    val bringsMap: Boolean? = null,
     /** The driver is in it. */
     val here: Boolean = false,
 )
@@ -83,6 +87,7 @@ internal class RegionJob(
     val problem: RegionProblem?,
     /** Asked for with Wi-Fi only. The choice in the menu may have changed since. */
     val onlyWifi: Boolean = false,
+    val withMap: Boolean = true,
 )
 
 /** Puts together what is published, what is kept and what is on its way. The region around the driver is first. */
@@ -103,6 +108,7 @@ internal fun rowsOf(
                 keptBytes = kept?.bytes ?: 0,
                 outdated = outdated,
                 withoutMap = kept != null && entry.files.any { it.kind == RegionFileKind.MAP } && kept.file(RegionFileKind.MAP) == null,
+                bringsMap = jobs[entry.id]?.takeIf { !it.state.isFinished }?.withMap,
                 here = entry.id == here,
             )
         }.sortedWith(
@@ -130,9 +136,13 @@ private fun statusOf(
         else -> {
             val done = begun(entry)
             when {
-                kept != null -> RegionStatus.Ready
+                // Also over a region that serves, when its map or a newer one did not arrive.
                 job?.problem != null -> RegionStatus.Failed(job.problem)
+
+                kept != null -> RegionStatus.Ready
+
                 done > 0 -> RegionStatus.Paused(done)
+
                 else -> RegionStatus.Absent
             }
         }
@@ -201,6 +211,7 @@ internal class Regions(
                 .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_S, TimeUnit.SECONDS)
                 .addTag(TAG_ALL)
                 .addTag(tagOf(id))
+                .addTag(if (withMap) TAG_MAP else TAG_NO_MAP)
                 .build()
         work.enqueueUniqueWork(tagOf(id), ExistingWorkPolicy.REPLACE, request)
     }
@@ -211,12 +222,12 @@ internal class Regions(
     }
 
     fun delete(id: String) {
+        deleted += id
         val cancelled = work.cancelUniqueWork(tagOf(id))
         scope.launch {
             cancelled.await()
             // The work lets go of the files a moment after it is cancelled.
             files.writer(id).withLock { withContext(io) { files.store.delete(id) } }
-            deleted += id
             // It forgets the end of every download, so not while another region has one to tell.
             if (jobs.none { (other, job) -> other != id && job.problem != null }) work.pruneWork().await()
             show(reload = true)
@@ -252,4 +263,5 @@ private fun jobOf(info: WorkInfo) =
         info.progress.getLong(DONE_BYTES, -1).takeIf { it >= 0 },
         info.outputData.getString(PROBLEM)?.let { name -> RegionProblem.entries.find { it.name == name } },
         info.constraints.requiredNetworkType == NetworkType.UNMETERED,
+        TAG_NO_MAP !in info.tags,
     )

@@ -18,9 +18,14 @@ private const val TAG = "ReadyRegions"
 
 /** What of the kept regions serves the app now. Replaced as a whole when it changes. */
 private class Known(
+    /** As published now. */
     val list: RegionList?,
     val regions: Map<String, ReadyRegion>,
-)
+    /** For each region, the list it was brought with. */
+    private val covers: Map<String, RegionList>,
+) {
+    fun coversOf(id: String): RegionList? = covers[id] ?: list
+}
 
 /**
  * Answers from the regions kept on the device: which file calculates a route, the tiles of the
@@ -30,7 +35,7 @@ internal class ReadyRegions(
     private val store: RegionStore,
 ) {
     @Volatile
-    private var known = Known(null, emptyMap())
+    private var known = Known(null, emptyMap(), emptyMap())
 
     /** The files opened, by path. They stay open: a map asks for dozens of tiles at a time. */
     private val open = ConcurrentHashMap<String, SQLiteDatabase>()
@@ -42,7 +47,8 @@ internal class ReadyRegions(
     @Synchronized
     fun reload() {
         val list = store.list()?.let(::read)
-        val now = Known(list, store.ready().associateBy(ReadyRegion::id))
+        val regions = store.ready().associateBy(ReadyRegion::id)
+        val now = Known(list, regions, regions.mapNotNull { (id, region) -> coversOf(region)?.let { id to it } }.toMap())
         known = now
         val paths = now.regions.values.map { it.folder.path }
         for (path in open.keys.toList()) {
@@ -53,10 +59,8 @@ internal class ReadyRegions(
     /** The file that can calculate what [request] asks, or null when no region kept holds all of it. */
     fun roadsFor(request: String): File? {
         val now = known
-        if (now.regions.isEmpty()) return null
-        return now.list
-            ?.answering(request, now.regions.keys.toList())
-            ?.let(now.regions::get)
+        return now.regions.values
+            .firstOrNull { now.coversOf(it.id)?.answering(request, listOf(it.id)) != null }
             ?.file(RegionFileKind.ROADS)
     }
 
@@ -66,9 +70,8 @@ internal class ReadyRegions(
     /** The search files, that of the region around [near] first. */
     fun places(near: Point?): List<SQLiteDatabase> {
         val now = known
-        val here = near?.let { now.list?.at(it) }
         return now.regions.values
-            .sortedByDescending { it.id == here }
+            .sortedByDescending { region -> near != null && now.coversOf(region.id)?.at(near) == region.id }
             .mapNotNull { it.file(RegionFileKind.PLACES)?.let(::opened) }
     }
 
@@ -84,7 +87,7 @@ internal class ReadyRegions(
     ): ByteArray? {
         val now = known
         for (region in now.regions.values) {
-            val inside = now.list?.holdsTile(region.id, zoom.toUByte(), column.toUInt(), row.toUInt()) == true
+            val inside = now.coversOf(region.id)?.holdsTile(region.id, zoom.toUByte(), column.toUInt(), row.toUInt()) == true
             val file = region.takeIf { inside || !whole }?.file(RegionFileKind.MAP) ?: continue
             val bytes = opened(file)?.let { read(it, zoom, column, row) }
             // One the file has not is empty only where the region has everything.
@@ -127,6 +130,14 @@ internal class ReadyRegions(
             }
         } catch (e: SQLiteException) {
             Log.w(TAG, "A file of a region could not be opened", e)
+            null
+        }
+
+    private fun coversOf(region: ReadyRegion): RegionList? =
+        try {
+            region.covers()?.let(::read)
+        } catch (e: IOException) {
+            Log.w(TAG, "What a region covers could not be read", e)
             null
         }
 

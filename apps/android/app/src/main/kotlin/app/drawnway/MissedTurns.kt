@@ -59,7 +59,7 @@ internal class MissedTurns(
     ) {
         val turn = core.takeMissedTurn()
         if (turn == null || demo || !state.value.preferences.missedTurns) return
-        set(withMissed(state.value.missedTurns, turn))
+        change { withMissed(it, turn) }
         tell()
     }
 
@@ -72,13 +72,16 @@ internal class MissedTurns(
     }
 
     fun forget() {
-        set(emptyList())
+        change { emptyList() }
         tell()
     }
 
     private fun tell() = clock().let { now -> onCore { setMissed(state.value, now) } }
 
-    private fun set(turns: List<Point>) {
+    /** One at a time: a turn is missed on the thread of the core, and forgotten from the menu. */
+    @Synchronized
+    private fun change(how: (List<Point>) -> List<Point>) {
+        val turns = how(state.value.missedTurns)
         store.edit { if (turns.isEmpty()) remove(KEY) else putString(KEY, encodeTurns(turns)) }
         state.update { it.copy(missedTurns = turns) }
     }

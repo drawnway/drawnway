@@ -1,6 +1,8 @@
 package app.drawnway.region
 
-import app.drawnway.core.FoundPlace import app.drawnway.core.Point import org.junit.Assert.assertEquals
+import app.drawnway.core.FoundPlace
+import app.drawnway.core.Point
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test

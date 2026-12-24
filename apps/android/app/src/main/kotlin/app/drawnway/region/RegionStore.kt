@@ -12,6 +12,12 @@ private const val LIST = "list.json"
 private const val READY = "ready"
 private const val PART = ".part"
 
+/** Beside a file, which of those published it is. */
+private const val HASH = ".sha256"
+
+/** The list a region was brought with. It says what the files cover, whatever a newer list says. */
+private const val COVERS = "covers.json"
+
 /** Where each file of a region is kept once it is unpacked. */
 internal val RegionFileKind.fileName: String
     get() =
@@ -32,6 +38,9 @@ internal data class ReadyRegion(
     val country: String = "",
     val name: String = id,
 ) {
+    /** Null for one brought before it was kept. */
+    fun covers(): ByteArray? = File(folder, COVERS).takeIf(File::isFile)?.readBytes()
+
     fun file(kind: RegionFileKind): File? = File(folder, kind.fileName).takeIf(File::isFile)
 }
 
@@ -99,18 +108,34 @@ internal class RegionStore(
         file: RegionFile,
     ): File = File(folder, file.kind.fileName + PART)
 
+    /** Whether the file is here, whole, and the one the list has now: the same day may be published twice. */
+    fun has(
+        folder: File,
+        file: RegionFile,
+    ): Boolean {
+        val hash = File(folder, file.kind.fileName + HASH)
+        return File(folder, file.kind.fileName).isFile && hash.isFile && hash.readText() == file.sha256
+    }
+
+    fun keepHash(
+        folder: File,
+        file: RegionFile,
+    ) = File(folder, file.kind.fileName + HASH).writeText(file.sha256)
+
     /** What of a region that is not whole yet was already downloaded. */
     fun begun(entry: RegionEntry): Long {
         val folder = folderOf(entry)
         return entry.files.sumOf { file ->
-            if (File(folder, file.kind.fileName).isFile) file.bytes.toLong() else partOf(folder, file).length()
+            if (has(folder, file)) file.bytes.toLong() else partOf(folder, file).length()
         }
     }
 
     /** Says that the files of [entry] are whole, and drops the older ones. */
     fun finish(entry: RegionEntry) {
         val folder = folderOf(entry)
-        if (entry.files.any { !File(folder, it.kind.fileName).isFile }) throw IOException("a file of the region is not there")
+        if (entry.files.any { !has(folder, it) }) throw IOException("a file of the region is not there")
+        // Only now: until the last file is here, those of before serve with what they cover.
+        list()?.let { File(folder, COVERS).writeBytes(it) }
         File(folder, READY).writeText("${entry.country}\n${entry.name}")
         folder.parentFile
             ?.listFiles { other -> other.isDirectory && other != folder }

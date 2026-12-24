@@ -123,7 +123,7 @@ private fun RegionLine(
 ) {
     val context = LocalContext.current
     val name = row.entry.name
-    val total = row.entry.wanted(preferences.regionsWithMap).downloadBytes()
+    val total = row.entry.wanted(row.bringsMap ?: preferences.regionsWithMap).downloadBytes()
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 6.dp)) {
         Text(
             text = if (row.here) "$name · ${stringResource(R.string.region_here)}" else name,
@@ -177,7 +177,7 @@ private fun linesOf(
     preferences: Preferences,
     context: Context,
 ): List<String> {
-    val wanted = row.entry.wanted(preferences.regionsWithMap)
+    val wanted = row.entry.wanted(row.bringsMap ?: preferences.regionsWithMap)
     val total = Formatter.formatShortFileSize(context, wanted.downloadBytes())
     val unpacked = Formatter.formatShortFileSize(context, wanted.files.sumOf { it.unpacked.toLong() })
     val status =

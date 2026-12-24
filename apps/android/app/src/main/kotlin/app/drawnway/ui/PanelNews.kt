@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -78,13 +79,19 @@ private fun statusText(state: UiState): String? {
             Problem.NoRoadAround -> R.string.error_no_road_around
             Problem.RoadService -> R.string.error_road_service
             Problem.Other -> R.string.error_generic
-            null -> quietText(state, lowWindow = LocalConfiguration.current.screenHeightDp < LOW_WINDOW)
+            null -> quietText(state, lowWindow = lowWindow(LocalConfiguration.current))
         }
     return text?.let { stringResource(it) }
 }
 
 /** A window lower than this, in dp, has no room over its map for a notice under the turn. */
 private const val LOW_WINDOW = 600
+
+/** What twice the letters add to it, for the turn and the notice grow with them. */
+private const val LOW_WINDOW_LETTERS = 150
+
+private fun lowWindow(window: Configuration): Boolean =
+    window.screenHeightDp < LOW_WINDOW + LOW_WINDOW_LETTERS * (window.fontScale - 1f).coerceAtLeast(0f)
 
 /** With nothing wrong: what the trip lacks, or what just went well. */
 private fun quietText(

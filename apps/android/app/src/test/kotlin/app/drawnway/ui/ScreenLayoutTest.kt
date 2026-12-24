@@ -38,9 +38,17 @@ class ScreenLayoutTest {
     }
 
     @Test
+    fun theFirstScreenScrollsWhereItsRowsMayNotFit() {
+        assertFalse(homeScrolls(windowDp = 914, fontScale = 1f, beside = false))
+        assertTrue(homeScrolls(windowDp = 640, fontScale = 1f, beside = false))
+        assertTrue(homeScrolls(windowDp = 914, fontScale = 1.3f, beside = false))
+        assertFalse(homeScrolls(windowDp = 400, fontScale = 2f, beside = true))
+    }
+
+    @Test
     fun theMapOfTheFirstScreenKeepsItsRoomOrAShareOfALowWindow() {
         assertEquals(272f, leastMapDp(914f, 272f), 0.01f)
-        assertEquals(192f, leastMapDp(640f, 272f), 0.01f)
+        assertEquals(256f, leastMapDp(640f, 272f), 0.01f)
     }
 
     @Test

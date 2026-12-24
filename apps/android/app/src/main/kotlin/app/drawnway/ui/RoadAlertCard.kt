@@ -66,11 +66,8 @@ private val SIGN_RED = Color(0xFFC62828)
 internal fun PointAlertCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
     val hazard = hazardShown(state.camera, state.hazard)
-    if (state.camera == null && hazard == null) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.camera?.let { CameraCard(it) }
-        hazard?.let { HazardCard(it) }
-    }
+    // One card at a time. A hazard is only here beside a long stretch with cameras, whose card comes back after it.
+    if (hazard != null) HazardCard(hazard) else state.camera?.let { CameraCard(it) }
 }
 
 /** The stretch of an average speed the vehicle is in. A camera inside it does not hide it: each has a card of its own. */

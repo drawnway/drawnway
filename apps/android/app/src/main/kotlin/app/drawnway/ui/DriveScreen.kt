@@ -422,12 +422,12 @@ private fun ColumnScope.IdlePanel(
         RoadPlanning(state, actions.places, actions.goNow, actions.search)
         return
     }
-    val toPlace = state.resumable?.place
-    val trip =
-        toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
-    if (trip != null) ResumeOffer(trip, actions.library.resume, actions.library.forgetTrip)
+    TripToResume(state, actions.library)
     state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
     TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
+    val scrolls = homeScrolls()
+    // Where the screen scrolls, bringing a route comes before the list, which may be long.
+    if (scrolls) OwnLine(state, actions)
     if (state.saved.isNotEmpty()) {
         // The buttons below are measured first: on a short window the list
         // gets what is left, never the room of the buttons.
@@ -437,9 +437,30 @@ private fun ColumnScope.IdlePanel(
             offline = rememberRouteMaps(state),
             order = state.preferences.order,
             onOrder = { order -> actions.menu.change { it.copy(order = order) } },
-            modifier = if (homeScrolls()) Modifier.heightIn(max = LIST_IN_SCROLL) else Modifier.weight(1f, fill = false),
+            modifier = if (scrolls) Modifier.heightIn(max = LIST_IN_SCROLL) else Modifier.weight(1f, fill = false),
         )
     }
+    if (!scrolls) OwnLine(state, actions)
+}
+
+/** The trip that was cut short, to take up again. */
+@Composable
+private fun TripToResume(
+    state: UiState,
+    library: LibraryActions,
+) {
+    val toPlace = state.resumable?.place
+    val trip =
+        toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
+    if (trip != null) ResumeOffer(trip, library.resume, library.forgetTrip)
+}
+
+/** The ways to a route of one's own: the drive just made, a file, a drawing. */
+@Composable
+private fun OwnLine(
+    state: UiState,
+    actions: PanelActions,
+) {
     KeepDriven(state.driven, actions.library.keepDriven)
     OwnLineButtons(actions.openRoute, actions.library.draw)
     WhereToDrawButton()

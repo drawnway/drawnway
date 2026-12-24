@@ -73,8 +73,8 @@ internal fun UiState.showsJunction(
     return beside || roomOverMap(mapHeight, beside = false, buttons = false) >= JUNCTION_ROOM
 }
 
-/** The least height the turn needs with the picture of a junction under it. */
-private val JUNCTION_ROOM = 300.dp
+/** The least height for the turn, the picture of a junction under it and one notice. */
+private val JUNCTION_ROOM = 390.dp
 
 /** The height over a map of [mapHeight] that ends before the vehicle, or before the buttons on the first screen. */
 internal fun UiState.roomOverMap(

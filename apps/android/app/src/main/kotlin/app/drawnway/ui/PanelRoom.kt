@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
@@ -45,12 +46,22 @@ internal fun leastMapDp(
     wanted: Float,
 ): Float = wanted.coerceAtMost(windowDp * LEAST_MAP_SHARE)
 
-private const val LEAST_MAP_SHARE = 0.3f
-private const val LARGE_TEXT = 1.3f
+private const val LEAST_MAP_SHARE = 0.4f
+private const val LARGE_TEXT = 1.15f
+
+/** The least height of a window, in dp, that holds the map and every row of the first screen. */
+private const val HOME_WINDOW = 800
 
 /**
- * Whether the first screen scrolls as a whole. With large text its buttons alone fill the window,
- * and would leave no map, and with it no menu and no search.
+ * Whether the first screen scrolls as a whole. In a low window or with large text its rows and
+ * buttons do not fit under the map, and the last ones would be out of reach.
  */
+internal fun homeScrolls(
+    windowDp: Int,
+    fontScale: Float,
+    beside: Boolean,
+): Boolean = !beside && (windowDp < HOME_WINDOW || fontScale > LARGE_TEXT)
+
 @Composable
-internal fun homeScrolls(): Boolean = !LocalPanelBeside.current && LocalDensity.current.fontScale > LARGE_TEXT
+internal fun homeScrolls(): Boolean =
+    homeScrolls(LocalConfiguration.current.screenHeightDp, LocalDensity.current.fontScale, LocalPanelBeside.current)

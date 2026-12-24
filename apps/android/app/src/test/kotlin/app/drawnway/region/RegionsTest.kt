@@ -27,7 +27,7 @@ class RegionsTest {
     private fun kept(
         id: String,
         made: String = "2026-12-22",
-    ) = id to ReadyRegion(id, made, File("/nowhere"), 300)
+    ) = id to ReadyRegion(id, made, File("/nowhere", versionOf(entry(id, made = made))), 300)
 
     private fun rows(
         entries: List<RegionEntry>,
@@ -96,5 +96,13 @@ class RegionsTest {
     fun theMapCanBeLeftOut() {
         assertEquals(300L, entry("br-sp").wanted(true).downloadBytes())
         assertEquals(200L, entry("br-sp").wanted(false).downloadBytes())
+    }
+
+    @Test
+    fun oneBroughtBeforeItWasPublishedAgainTheSameDayIsOutdated() {
+        val before = ReadyRegion("br-sp", "2026-12-22", File("/nowhere", "2026-12-22-ffffffff"), 300)
+        val row = rows(listOf(entry("br-sp")), mapOf("br-sp" to before)).single()
+        assertTrue(row.outdated)
+        assertEquals(300L, row.keptBytes)
     }
 }

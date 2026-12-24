@@ -1,5 +1,6 @@
 package app.drawnway.region
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -59,7 +60,9 @@ internal class MapBasics(
         if (!next.renameTo(fileOf(url))) throw IOException("a file of the map could not be kept")
     }
 
-    private fun fileOf(url: String): File = File(folder, url.substringAfter("://").replace(Regex("[^A-Za-z0-9.-]+"), "_"))
+    /** The map writes the space in the name of the letters as `%20`. */
+    private fun fileOf(url: String): File =
+        File(folder, url.substringAfter("://").replace("%20", " ").replace(Regex("[^A-Za-z0-9.-]+"), "_"))
 }
 
 /**
@@ -71,6 +74,8 @@ internal class PhoneMap(
     private val regions: ReadyRegions,
     private val basics: MapBasics,
 ) : Interceptor {
+    private val tilesHost = basics.tilesUrl.toHttpUrl().host
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (regions.isEmpty) return chain.proceed(request)
@@ -102,11 +107,16 @@ internal class PhoneMap(
         }
     }
 
+    /** Only for the map the regions are cut from. A style may bring tiles of its own from elsewhere. */
     private fun tileOf(
         request: Request,
         whole: Boolean,
     ): ByteArray? {
-        val path = request.url.encodedPath
+        val path =
+            request.url
+                .takeIf { it.host == tilesHost }
+                ?.encodedPath
+                .orEmpty()
         val (zoom, column, row) = TILE_PATH.find(path)?.destructured ?: return null
         return regions.tile(zoom.toInt(), column.toInt(), row.toInt(), whole)
     }

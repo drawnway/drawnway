@@ -452,9 +452,10 @@ impl Trip {
     /// as a jump before it is believed. An estimate under way goes on: it is what the break
     /// is bridged with.
     pub fn forget_last_fix(&mut self) {
-        self.last_fix = None;
-        // Leaving the line already, the turn missed was before the break.
-        if !matches!(self.deviation, Deviation::Leaving { .. }) {
+        let moved_since = self.last_fix.take().is_some();
+        // Leaving the line already, the turn missed was before the break. A second break with no
+        // position between them changes nothing.
+        if moved_since && !matches!(self.deviation, Deviation::Leaving { .. }) {
             self.followed_to = None;
         }
         // The way the vehicle moved before the break says nothing of the way it moves after,

@@ -31,6 +31,15 @@ internal val RegionFileKind.fileName: String
             RegionFileKind.PLACES -> "places.db"
         }
 
+/**
+ * The day of its data, and which roads and places: two published on the same day are never mixed.
+ * The map is not part of it, as it is added to a region already here.
+ */
+internal fun versionOf(entry: RegionEntry): String {
+    val data = entry.files.filter { it.kind != RegionFileKind.MAP }.sortedBy { it.kind }
+    return (listOf(entry.made) + data.map { it.sha256.take(HASH_CHARS) }).joinToString("-")
+}
+
 /** A region whose files are all here, checked and unpacked. */
 internal data class ReadyRegion(
     val id: String,
@@ -42,6 +51,9 @@ internal data class ReadyRegion(
     val country: String = "",
     val name: String = id,
 ) {
+    /** Whether [entry] is published with other roads or places than these, on the same day too. */
+    fun isOlderThan(entry: RegionEntry): Boolean = made < entry.made || (made == entry.made && folder.name != versionOf(entry))
+
     /** Null for one brought before it was kept. */
     fun covers(): ByteArray? = File(folder, COVERS).takeIf(File::isFile)?.readBytes()
 
@@ -105,15 +117,7 @@ internal class RegionStore(
         return ReadyRegion(id, made.name.take(DAY_CHARS), made, bytesIn(made), said.getOrNull(0).orEmpty(), said.getOrNull(1) ?: id)
     }
 
-    /**
-     * The day of its data, and which roads and places: two published on the same day are never mixed.
-     * The map is not part of it, as it is added to a region already here.
-     */
-    fun folderOf(entry: RegionEntry): File {
-        val data = entry.files.filter { it.kind != RegionFileKind.MAP }.sortedBy { it.kind }
-        val name = listOf(entry.made) + data.map { it.sha256.take(HASH_CHARS) }
-        return File(File(root, entry.id), name.joinToString("-"))
-    }
+    fun folderOf(entry: RegionEntry): File = File(File(root, entry.id), versionOf(entry))
 
     fun partOf(
         folder: File,

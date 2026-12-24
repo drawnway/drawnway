@@ -101,7 +101,7 @@ internal fun rowsOf(
     (entries + ready.values.filter { kept -> entries.none { it.id == kept.id } }.map(ReadyRegion::unlisted))
         .map { entry ->
             val kept = ready[entry.id]
-            val outdated = kept != null && kept.made < entry.made
+            val outdated = kept != null && entry.files.isNotEmpty() && kept.isOlderThan(entry)
             RegionRow(
                 entry = entry,
                 status = statusOf(entry, kept.takeUnless { outdated }, jobs[entry.id], begun),
@@ -227,7 +227,8 @@ internal class Regions(
         scope.launch {
             cancelled.await()
             // The work lets go of the files a moment after it is cancelled.
-            files.writer(id).withLock { withContext(io) { files.store.delete(id) } }
+            // Asked for again meanwhile, it stays.
+            files.writer(id).withLock { if (id in deleted) withContext(io) { files.store.delete(id) } }
             // It forgets the end of every download, so not while another region has one to tell.
             if (jobs.none { (other, job) -> other != id && job.problem != null }) work.pruneWork().await()
             show(reload = true)

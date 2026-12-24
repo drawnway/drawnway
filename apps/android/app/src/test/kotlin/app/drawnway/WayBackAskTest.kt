@@ -20,7 +20,7 @@ class WayBackAskTest {
     private fun shownAfter(answer: () -> RoadAnswer): WayBackShown {
         var shown = WayBackShown()
         runTest {
-            val core = WayBackCore(request = { "{}".takeIf { wanted } }, take = { path })
+            val core = WayBackCore(request = { WayBackRequest("{}").takeIf { wanted } }, take = { path })
             val wayBack = WayBack(this, StandardTestDispatcher(testScheduler), core) { answer() }
             wayBack.ask()
             testScheduler.advanceUntilIdle()
@@ -63,10 +63,9 @@ class WayBackAskTest {
             val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
             val core =
                 WayBackCore(
-                    request = { "around" },
+                    request = { WayBackRequest("around", "through") },
                     take = { path },
                     entered = { listOf(area) },
-                    throughAll = { "through" },
                 )
             val sent = mutableListOf<String>()
             val wayBack =
@@ -90,7 +89,7 @@ class WayBackAskTest {
     ): WayBack {
         val core =
             WayBackCore(
-                request = { "{}".takeIf { wanted } },
+                request = { WayBackRequest("{}").takeIf { wanted } },
                 take = { path },
                 asked = { told += "asked" },
                 failed = { told += "failed" },

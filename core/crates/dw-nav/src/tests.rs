@@ -1759,12 +1759,16 @@ fn a_turn_taken_is_not_the_one_missed() {
     assert_eq!(missed(&mut fork, 2_080.0, 2_150.0), Some(Some(0)));
     assert_eq!(missed(&mut fork, 2_300.0, 2_350.0), None);
     // Before a pause the vehicle was at the fork. After it, it left the route far from there.
+    let there = fix_at(&fork.route.line().clone(), 1_990.0, 0);
+    fork.last_fix = Some(there);
     fork.followed_to = Some(1_990.0);
     fork.forget_last_fix();
     assert_eq!(fork.turn_missed_at(Meters::new(2_350.0)), None);
     // Leaving the line when the break began, the turn was missed before it.
+    fork.last_fix = Some(there);
     fork.followed_to = Some(2_000.0);
     fork.deviation = crate::trip::Deviation::Leaving { fixes: 1 };
+    fork.forget_last_fix();
     fork.forget_last_fix();
     assert_eq!(fork.followed_to, Some(2_000.0));
 }

@@ -80,9 +80,8 @@ class RegionWorker(
         files: RegionFiles,
         wanted: WantedRegion,
     ): RegionProblem? {
-        val drawable = files.fetchBasics()
-        if (!drawable && wanted.entry.files.any { it.kind == RegionFileKind.MAP }) return RegionProblem.Network
-        return fetch(files, wanted).let { if (it == RegionProblem.Broken) again(files, wanted) else it }
+        val problem = fetch(files, wanted)
+        return if (problem == RegionProblem.Broken) again(files, wanted) else problem
     }
 
     /** The list kept here can be older than the files: a newer one takes the place of the old. */
@@ -100,6 +99,8 @@ class RegionWorker(
         files: RegionFiles,
         wanted: WantedRegion,
     ): RegionProblem? {
+        val drawable = files.fetchBasics()
+        if (!drawable && wanted.entry.files.any { it.kind == RegionFileKind.MAP }) return RegionProblem.Network
         setProgress(workDataOf(DONE_BYTES to files.store.begun(wanted.entry)))
         return files.fetch.fetch(wanted.entry, wanted.list) { done ->
             setProgress(workDataOf(DONE_BYTES to done))

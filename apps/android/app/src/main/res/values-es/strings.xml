@@ -603,7 +603,7 @@
     <string name="route_avoid_unpaved">Evitar caminos sin asfaltar</string>
     <string name="chip_no_toll">Sin peajes</string>
     <string name="chip_no_ferry">Sin ferris</string>
-    <string name="chip_no_unpaved">Solo asfalto</string>
+    <string name="chip_no_unpaved">Sin caminos de tierra</string>
     <string name="road_ferry">Ferri</string>
     <string name="reason_no_ferry">Sin ferri</string>
     <string name="reason_no_toll">Sin peaje</string>

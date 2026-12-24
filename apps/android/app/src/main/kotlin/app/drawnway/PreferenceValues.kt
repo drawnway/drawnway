@@ -45,6 +45,7 @@ private const val KEY_SPEED_MARGIN = "speed_margin_kph"
 private const val KEY_SPEED_MARGIN_PERCENT = "speed_margin_percent"
 private const val KEY_LIMIT_ONLY_ABOVE = "limit_only_above"
 private const val KEY_BREAK_AFTER = "break_after_min"
+internal const val KEY_MISSED_TURNS = "missed_turns"
 
 /** Written in place of the minutes when no break is to be suggested. */
 private const val NEVER = "off"
@@ -58,6 +59,8 @@ private const val KEY_CROSSING_ALERTS = "crossing_alerts"
 private const val KEY_ROUGH_ALERTS = "rough_alerts"
 private const val KEY_JUNCTION_VIEW = "junction_view"
 private const val KEY_ROAD_NAME = "road_name"
+private const val KEY_REGIONS_WIFI = "regions_on_wifi"
+private const val KEY_REGIONS_MAP = "regions_with_map"
 private const val KEY_WAY_BACK = "way_back"
 private const val KEY_OFFER_PARKING = "offer_parking"
 private const val KEY_VOLUME = "voice_volume"
@@ -111,6 +114,7 @@ internal val PREFERENCE_KEYS =
         KEY_SPEED_MARGIN_PERCENT,
         KEY_LIMIT_ONLY_ABOVE,
         KEY_BREAK_AFTER,
+        KEY_MISSED_TURNS,
         KEY_VIBRATE,
         KEY_ROAD_MARKS,
         KEY_CAMERA_ALERTS,
@@ -121,6 +125,8 @@ internal val PREFERENCE_KEYS =
         KEY_ROUGH_ALERTS,
         KEY_JUNCTION_VIEW,
         KEY_ROAD_NAME,
+        KEY_REGIONS_WIFI,
+        KEY_REGIONS_MAP,
         KEY_WAY_BACK,
         KEY_OFFER_PARKING,
         KEY_VOLUME,
@@ -190,6 +196,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_ROUGH_ALERTS, roughAlerts.toString())
         put(KEY_JUNCTION_VIEW, junctionView.toString())
         put(KEY_ROAD_NAME, roadName.toString())
+        put(KEY_REGIONS_WIFI, regionsOnWifi.toString())
+        put(KEY_REGIONS_MAP, regionsWithMap.toString())
         put(KEY_WAY_BACK, wayBack.name)
         put(KEY_OFFER_PARKING, offerParking.toString())
         put(KEY_VOLUME, volume.name)
@@ -259,6 +267,8 @@ internal fun preferencesOf(
         roughAlerts = values.roughAlerts(kept),
         junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
         roadName = values.switch(KEY_ROAD_NAME, kept.roadName),
+        regionsOnWifi = values.switch(KEY_REGIONS_WIFI, kept.regionsOnWifi),
+        regionsWithMap = values.switch(KEY_REGIONS_MAP, kept.regionsWithMap),
         wayBack = wayBackChoiceOf(values[KEY_WAY_BACK], kept.wayBack),
         offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
         volume = values.choiceOr(KEY_VOLUME, defaults.volume),

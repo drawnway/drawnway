@@ -119,10 +119,15 @@ internal class BudgetInterceptor(
 }
 
 /** The client the map library makes its requests with: its own settings, plus the count. */
-internal fun mapClient(budget: DownloadBudget): Call.Factory =
+internal fun mapClient(
+    budget: DownloadBudget,
+    phone: Interceptor,
+): Call.Factory =
     OkHttpClient
         .Builder()
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = REQUESTS_PER_HOST })
+        // Before the network: what the device has is neither asked for nor counted.
+        .addInterceptor(phone)
         // On the network side, so the bytes counted are the ones that crossed it.
         .addNetworkInterceptor(BudgetInterceptor(budget))
         .build()

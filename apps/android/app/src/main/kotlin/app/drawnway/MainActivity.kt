@@ -52,6 +52,7 @@ import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.Opening
 import app.drawnway.ui.RefusedOr
+import app.drawnway.ui.RegionActions
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.TripActions
 import app.drawnway.ui.TripWindowOr
@@ -509,6 +510,7 @@ class MainActivity : ComponentActivity() {
                 saveBackup = { save.launch(BACKUP_NAME) },
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
+                forgetMissed = session.missed::forget,
                 clearTrips = { session.history.clear(cacheDir) },
                 exportTrips = { shareTrips(session) },
                 learn = learn,
@@ -521,6 +523,7 @@ class MainActivity : ComponentActivity() {
                                 ?.let(session.keepOffline)
                         },
                         delete = { ids -> session.maps.kept.delete { id, _ -> id in ids } },
+                        regions = with(session.regions) { RegionActions(state, ::refresh, ::download, ::pause, ::delete) },
                     ),
                 mapMoved = { session.maps.visible = it },
                 tracker = session.tracker.actions,

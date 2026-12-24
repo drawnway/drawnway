@@ -120,7 +120,7 @@ internal fun nearestRoadName(
         .minByOrNull { it.second }
         ?.first
 
-private fun metersBetween(
+internal fun metersBetween(
     from: Point,
     to: Point,
 ): Double {

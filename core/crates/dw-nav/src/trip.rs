@@ -4,6 +4,7 @@ use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby, Seconds};
 use dw_route::{Maneuver, ManeuverKind, Modifier, RoadLimits, Route};
 
 use crate::arrival::Outlook;
+use crate::missed::Missed;
 use crate::way_back::WayBack;
 use crate::{Fix, RouteKind, Stage};
 
@@ -144,6 +145,8 @@ pub struct Trip {
     /// How far along the route each stop on the way is, and how many are behind.
     pub(crate) stops: Vec<f64>,
     pub(crate) next_stop: usize,
+    /// The turns of the route the driver missed on earlier trips.
+    pub(crate) missed: Missed,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
     /// The speed shown, in meters per second, smoothed over the last readings.
@@ -222,6 +225,7 @@ impl Trip {
             progress_m: 0.0,
             reached_along: None,
             arrived: false,
+            missed: Missed::default(),
             announced: None,
             shown_speed_mps: None,
             last_speed_mps: None,
@@ -326,6 +330,7 @@ impl Trip {
                 .max(past);
         }
         self.route = route;
+        self.find_missed();
     }
 
     /// The next maneuver is announced again, as when what was made to say of it was never said.

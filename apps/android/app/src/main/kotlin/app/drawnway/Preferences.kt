@@ -249,6 +249,8 @@ data class Preferences(
     val limitOnlyAbove: Boolean = false,
     /** After this long at the wheel with no stop a break is suggested. Null for never. */
     val breakAfterMin: Int? = BREAKS_AFTER_MIN[1],
+    /** A turn missed on an earlier trip is told of from farther away. */
+    val missedTurns: Boolean = true,
     /** A short vibration on leaving the route and on arriving. */
     val vibrate: Boolean = true,
     /** Speed cameras and traffic lights beside the route are asked of the map service and drawn. */
@@ -269,6 +271,10 @@ data class Preferences(
     val junctionView: Boolean = true,
     /** The name of the road the vehicle is on, under it on the map. */
     val roadName: Boolean = true,
+    /** Regions are downloaded on Wi-Fi only. */
+    val regionsOnWifi: Boolean = true,
+    /** A region is downloaded with its map, and not only what routes and searches need. */
+    val regionsWithMap: Boolean = true,
     /** Off the route, whether a way back to it is asked of the route service. */
     val wayBack: WayBackChoice = WayBackChoice.Automatic,
     /** Near the end of a road route, car parks there are offered. */

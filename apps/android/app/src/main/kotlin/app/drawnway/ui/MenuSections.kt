@@ -127,6 +127,21 @@ internal fun BreakChoices(
 
 private const val MINUTES_IN_HOUR = 60
 
+/** Whether a turn missed before is told of earlier, and the way to forget those turns. */
+@Composable
+internal fun MissedTurnChoices(
+    preferences: Preferences,
+    hasTurns: Boolean,
+    onForget: () -> Unit,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.missed_turns))
+    SwitchRow(stringResource(R.string.missed_turns_earlier), preferences.missedTurns) { on ->
+        change { it.copy(missedTurns = on) }
+    }
+    if (hasTurns) MenuRow(stringResource(R.string.missed_turns_forget), onClick = onForget)
+}
+
 /** Which road route is asked for when the driver asks for one to a place. */
 @Composable
 internal fun RoadRouteChoices(

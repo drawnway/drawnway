@@ -785,7 +785,7 @@ impl NavEngine {
             return;
         }
         let distance = (maneuver.at.get() - along).max(0.0);
-        let Some(stage) = self.stage_at(distance, speed_mps) else {
+        let Some(stage) = self.stage_on_route(trip, next_maneuver, distance, speed_mps) else {
             return;
         };
         let already = trip

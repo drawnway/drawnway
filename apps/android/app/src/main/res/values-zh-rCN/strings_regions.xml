@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="regions_title">整个地区</string>
+    <string name="regions_intro">无需网络即可规划路线、搜索和查看地图。</string>
+    <string name="regions_wifi">仅通过 Wi-Fi 下载</string>
+    <string name="regions_map">包含地图</string>
+    <string name="region_size">下载 %1$s，占用 %2$s</string>
+    <string name="region_ready">已就绪，%1$s</string>
+    <string name="region_waiting">正在等待轮到或等待网络</string>
+    <string name="region_waiting_wifi">正在等待轮到或等待 Wi-Fi</string>
+    <string name="region_progress">%1$s / %2$s</string>
+    <string name="region_paused">已暂停，%1$s / %2$s</string>
+    <string name="region_space">可用空间不足，需要 %1$s。</string>
+    <string name="region_broken">文件不完整，请重新下载。</string>
+    <string name="region_network">连接已中断，请重试。</string>
+    <string name="region_outdated">有新版本</string>
+    <string name="region_no_map">不含地图</string>
+    <string name="region_here">你在这里</string>
+    <string name="region_download">下载</string>
+    <string name="region_resume">继续</string>
+    <string name="region_pause">暂停</string>
+    <string name="region_update">更新</string>
+    <string name="region_add_map">添加地图</string>
+    <string name="region_getting">正在下载%1$s</string>
+    <string name="regions_unreachable">无法获取地区列表。</string>
+    <string name="regions_retry">重试</string>
+    <string name="region_do">%1$s：%2$s</string>
+    <string name="search_in_regions">已下载的地区</string>
+</resources>

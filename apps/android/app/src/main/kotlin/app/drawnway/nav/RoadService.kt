@@ -83,6 +83,8 @@ enum class RoadProblem {
 internal class RoadAnswer(
     val bytes: ByteArray? = null,
     val problem: RoadProblem? = null,
+    /** The stops as the order that was asked for has them. Null when the answer itself says it. */
+    val order: List<Int>? = null,
 )
 
 /** The language to ask the place search for, from the tag of the app's language. */
@@ -108,6 +110,8 @@ internal class RoadService(
             .Builder()
             .callTimeout(TIMEOUT_S, TimeUnit.SECONDS)
             .build(),
+    /** Calculates on the device, where a region kept there holds everything asked about. */
+    private val phone: PhoneRouter? = null,
 ) {
     private val search = Lane()
     private val routing = Lane()
@@ -187,12 +191,31 @@ internal class RoadService(
         }
 
     /**
-     * Sends a route request as the core wrote it. With [bestOrder] the same server also puts
+     * Calculates a route on the device, or sends the request as the core wrote it. With [bestOrder] the same server also puts
      * the stops in the order that makes the shortest trip.
      */
     suspend fun route(
         request: String,
         bestOrder: Boolean = false,
+    ): RoadAnswer = phoneFirst(phone?.route(request, bestOrder)) { routeOnline(request, bestOrder) }
+
+    /**
+     * What the device answers is final when it is a route. With no way inside the region there
+     * may be one outside it, which only the server knows; when that cannot be reached either,
+     * what the device said stands.
+     */
+    private suspend fun phoneFirst(
+        phone: RoadAnswer?,
+        online: suspend () -> RoadAnswer,
+    ): RoadAnswer {
+        if (phone?.bytes != null) return phone
+        val answer = online()
+        return if (phone != null && answer.problem == RoadProblem.Unreachable) phone else answer
+    }
+
+    private suspend fun routeOnline(
+        request: String,
+        bestOrder: Boolean,
     ): RoadAnswer {
         val body = request.toRequestBody("application/json".toMediaType())
         return ask(
@@ -209,7 +232,9 @@ internal class RoadService(
      * Matches a line to the roads, as the core wrote the request. It is the router's server,
      * so it waits in the same lane, and longer: a long line takes a while.
      */
-    suspend fun match(request: String): RoadAnswer {
+    suspend fun match(request: String): RoadAnswer = phoneFirst(phone?.match(request)) { matchOnline(request) }
+
+    private suspend fun matchOnline(request: String): RoadAnswer {
         val body = request.toRequestBody("application/json".toMediaType())
         val url = routeUrl.removeSuffix("/route") + "/trace_attributes"
         return ask(
@@ -294,8 +319,11 @@ internal class RoadService(
         }
 }
 
-private fun problemOf(error: String): RoadProblem =
-    when (ERROR_CODE.find(error)?.groupValues?.get(1)) {
+private fun problemOf(error: String): RoadProblem = problemOfCode(ERROR_CODE.find(error)?.groupValues?.get(1))
+
+/** What a number the router gives in place of an answer means. */
+internal fun problemOfCode(code: String?): RoadProblem =
+    when (code) {
         NO_PATH -> RoadProblem.NoWay
         in NO_ROAD_THERE -> RoadProblem.NoRoad
         else -> RoadProblem.Nothing

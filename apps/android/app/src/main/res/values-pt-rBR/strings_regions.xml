@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="regions_title">Regiões inteiras</string>
+    <string name="regions_intro">Rotas, busca e mapa sem internet.</string>
+    <string name="regions_wifi">Baixar só no Wi-Fi</string>
+    <string name="regions_map">Incluir o mapa</string>
+    <string name="region_size">%1$s para baixar, %2$s no aparelho</string>
+    <string name="region_ready">Pronta, %1$s</string>
+    <string name="region_waiting">Esperando a vez ou a rede</string>
+    <string name="region_waiting_wifi">Esperando a vez ou o Wi-Fi</string>
+    <string name="region_progress">%1$s de %2$s</string>
+    <string name="region_paused">Pausada, %1$s de %2$s</string>
+    <string name="region_space">Falta espaço livre. São necessários %1$s.</string>
+    <string name="region_broken">O arquivo não chegou inteiro. Baixe de novo.</string>
+    <string name="region_network">A conexão caiu. Tente de novo.</string>
+    <string name="region_outdated">Saiu uma versão mais nova</string>
+    <string name="region_no_map">Sem o mapa</string>
+    <string name="region_here">Você está aqui</string>
+    <string name="region_download">Baixar</string>
+    <string name="region_resume">Continuar</string>
+    <string name="region_pause">Pausar</string>
+    <string name="region_update">Atualizar</string>
+    <string name="region_add_map">Incluir o mapa</string>
+    <string name="region_getting">Baixando %1$s</string>
+    <string name="regions_unreachable">Não foi possível obter a lista de regiões.</string>
+    <string name="regions_retry">Tentar de novo</string>
+    <string name="region_do">%1$s: %2$s</string>
+    <string name="search_in_regions">Nas suas regiões</string>
+</resources>

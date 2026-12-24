@@ -1,0 +1,102 @@
+//! Turns the driver has missed before. They are told of from farther away the next time, on
+//! whatever route comes by the same place.
+
+use std::sync::Arc;
+
+use dw_geo::{LatLng, Meters};
+use dw_route::{Maneuver, ManeuverKind};
+
+use crate::{NavEngine, Stage, Trip};
+
+/// The most places kept. The oldest go first.
+pub const MAX_MISSED_TURNS: usize = 200;
+
+/// A turn within this of a missed one is the same turn. Two lines are drawn through a junction
+/// a few meters apart, and a wide avenue has its corners farther from one another.
+const SAME_PLACE_M: f64 = 40.0;
+
+/// A driver found off the route left it at a turn this near, before or after, or at none.
+const LEFT_AT_M: f64 = 80.0;
+
+/// How much farther away a missed turn is told of.
+const EARLIER: f64 = 1.5;
+
+/// The missed turns, as one trip knows them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Missed {
+    places: Arc<[LatLng]>,
+    /// Which maneuvers of the route are at one of them, in order.
+    maneuvers: Vec<usize>,
+}
+
+/// Whether a driver can miss it: there is no way to miss a start, an end or a halt.
+fn can_be_missed(maneuver: &Maneuver) -> bool {
+    !matches!(
+        maneuver.kind,
+        ManeuverKind::Depart | ManeuverKind::Arrive | ManeuverKind::Stop
+    )
+}
+
+impl Trip {
+    /// The turns missed on earlier trips. Cheap when they are those already known.
+    pub fn know_missed(&mut self, places: &Arc<[LatLng]>) {
+        if !Arc::ptr_eq(&self.missed.places, places) {
+            self.missed.places = Arc::clone(places);
+            self.find_missed();
+        }
+    }
+
+    /// Looks for the missed turns among the maneuvers of the route, as when they change.
+    pub(crate) fn find_missed(&mut self) {
+        let line = self.route.line();
+        let places = &self.missed.places;
+        self.missed.maneuvers = if places.is_empty() {
+            Vec::new()
+        } else {
+            self.route
+                .maneuvers()
+                .iter()
+                .enumerate()
+                .filter(|(_, maneuver)| can_be_missed(maneuver))
+                .filter(|(_, maneuver)| {
+                    let at = line.point_at(maneuver.at);
+                    places
+                        .iter()
+                        .any(|place| place.distance_to(at).get() <= SAME_PLACE_M)
+                })
+                .map(|(index, _)| index)
+                .collect()
+        };
+    }
+
+    /// The turn a driver who left the route near `rejoin_at` did not take, when there is one.
+    #[must_use]
+    pub fn turn_missed_at(&self, rejoin_at: Meters) -> Option<LatLng> {
+        let away = |maneuver: &Maneuver| (maneuver.at.get() - rejoin_at.get()).abs();
+        self.route
+            .maneuvers()
+            .iter()
+            .filter(|maneuver| can_be_missed(maneuver) && away(maneuver) <= LEFT_AT_M)
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+            .map(|maneuver| self.route.line().point_at(maneuver.at))
+    }
+}
+
+impl NavEngine {
+    /// The announcement due this far ahead of a maneuver of the route. The one to act now is
+    /// never early: it names no distance.
+    pub(crate) fn stage_on_route(
+        &self,
+        trip: &Trip,
+        maneuver: usize,
+        distance: f64,
+        speed_mps: f64,
+    ) -> Option<Stage> {
+        let stage = self.stage_at(distance, speed_mps);
+        if stage == Some(Stage::Now) || trip.missed.maneuvers.binary_search(&maneuver).is_err() {
+            return stage;
+        }
+        self.stage_at(distance / EARLIER, speed_mps)
+            .map(|stage| stage.min(Stage::Prepare))
+    }
+}

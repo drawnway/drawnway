@@ -229,6 +229,8 @@ data class UiState(
     val marks: Map<PlaceMark, String> = emptyMap(),
     /** Where the vehicle was left, at the end of the last trip that arrived. */
     val parked: Point? = null,
+    /** The turns the driver missed on earlier trips, newest first. */
+    val missedTurns: List<Point> = emptyList(),
     /** The driver's own tracker server, and where it last saw the vehicle. */
     val tracker: TrackerState = TrackerState(),
     /** A road route to a place was asked for and has not come yet. */

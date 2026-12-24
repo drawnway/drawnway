@@ -1683,3 +1683,47 @@ fn a_turn_already_made_does_not_come_back_as_a_fork() {
 
     assert_eq!(trip.cursor().unwrap().next_maneuver, 1);
 }
+
+fn long_way_to_a_turn() -> Arc<Route> {
+    route(
+        line(&[(2_000.0, 0.0), (0.0, 500.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (2_000.0, ManeuverKind::Turn),
+            (2_500.0, ManeuverKind::Arrive),
+        ],
+    )
+}
+
+#[test]
+fn a_turn_missed_before_is_told_of_from_farther_away() {
+    let route = long_way_to_a_turn();
+    let corner = route.line().point_at(Meters::new(2_010.0));
+    let told = |missed: Vec<LatLng>| {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        trip.know_missed(&missed.into());
+        announced(&run_all(&mut trip, &fixes(route.line(), 0.0, 2_500.0, 0)))
+    };
+    let (first, second) = (told(Vec::new()), told(vec![corner]));
+    let stages = |said: &[(usize, Stage, f64)]| -> Vec<(usize, Stage)> {
+        said.iter().map(|&(m, stage, _)| (m, stage)).collect()
+    };
+    // The same words, only sooner, and the last one where it always is.
+    assert_eq!(stages(&first), stages(&second));
+    assert!(
+        (second[0].2 - 1_500.0).abs() <= SPEED_MPS + 1.0,
+        "{second:?}"
+    );
+    assert!((second[1].2 - 450.0).abs() <= SPEED_MPS + 1.0, "{second:?}");
+    assert_eq!(first[2..], second[2..]);
+}
+
+#[test]
+fn leaving_the_route_at_a_turn_names_the_turn() {
+    let trip = Trip::new(long_way_to_a_turn(), RouteKind::Drawn);
+    let corner = trip.route.line().point_at(Meters::new(2_000.0));
+    assert_eq!(trip.turn_missed_at(Meters::new(1_990.0)), Some(corner));
+    // In the middle of a stretch nothing was missed, and the end cannot be.
+    assert_eq!(trip.turn_missed_at(Meters::new(1_000.0)), None);
+    assert_eq!(trip.turn_missed_at(Meters::new(2_490.0)), None);
+}

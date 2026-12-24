@@ -26,6 +26,7 @@ mod note;
 mod provider;
 mod reasons;
 mod refused;
+mod regions;
 mod rehearsal;
 mod request;
 mod restrictions;
@@ -82,6 +83,10 @@ pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{
     MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedPlace,
     RefusedStreet, check_route,
+};
+pub use regions::{
+    OrderedRequest, Region, RegionFile, RegionFileKind, RegionsError, best_order, matrix_request,
+    read_regions,
 };
 pub use rehearsal::{MAX_REHEARSED, rehearsal};
 pub use request::{

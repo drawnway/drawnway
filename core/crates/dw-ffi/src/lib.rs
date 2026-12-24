@@ -42,6 +42,7 @@ mod link;
 mod nearby;
 mod note;
 mod refused;
+mod regions;
 mod restrictions;
 mod road;
 mod tracker;
@@ -1328,6 +1329,22 @@ impl Core {
     /// suggestion off.
     pub fn set_break_reminder(&self, minutes: Option<u16>, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::SetBreakReminder(minutes), now_ms)
+    }
+
+    /// The turns the driver missed on earlier trips, the newest first. They are told of from
+    /// farther away. A place that is not on Earth is left out.
+    pub fn set_missed_turns(&self, places: Vec<Point>, now_ms: u64) -> Update {
+        let places = places
+            .into_iter()
+            .filter_map(|place| LatLng::new(place.lat, place.lng).ok())
+            .collect();
+        advance(&mut self.lock(), Input::SetMissedTurns(places), now_ms)
+    }
+
+    /// The turn the driver did not take when they last left the route. Given once, and absent
+    /// when they left it at no turn.
+    pub fn take_missed_turn(&self) -> Option<Point> {
+        self.lock().model.take_missed_turn().map(Point::from)
     }
 
     pub fn set_talk(&self, talk: Talk, now_ms: u64) -> Update {

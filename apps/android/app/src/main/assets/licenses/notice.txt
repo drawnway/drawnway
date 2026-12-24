@@ -6,7 +6,8 @@ https://github.com/drawnway/drawnway
 
 Map data: (c) OpenStreetMap contributors, Open Database License (ODbL).
 https://www.openstreetmap.org/copyright
-Map tiles: OpenFreeMap, (c) OpenMapTiles.
+Map tiles: OpenFreeMap, (c) OpenMapTiles. In a downloaded region they are made with Planetiler, in
+the OpenMapTiles schema. https://openmaptiles.org
 Default speed limits table: values from the OpenStreetMap wiki page "Default speed limits",
 https://wiki.openstreetmap.org/wiki/Default_speed_limits
 CC BY-SA 2.0, https://creativecommons.org/licenses/by-sa/2.0/

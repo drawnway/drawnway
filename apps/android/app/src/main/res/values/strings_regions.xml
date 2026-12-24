@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="regions_title">Whole regions</string>
+    <string name="regions_intro">Routes, search and the map with no network.</string>
+    <string name="regions_wifi">Download on Wi-Fi only</string>
+    <string name="regions_map">Include the map</string>
+    <string name="region_size">%1$s to download, %2$s on the phone</string>
+    <string name="region_ready">Ready, %1$s</string>
+    <string name="region_waiting">Waiting for its turn or for the network</string>
+    <string name="region_waiting_wifi">Waiting for its turn or for Wi-Fi</string>
+    <string name="region_progress">%1$s of %2$s</string>
+    <string name="region_paused">Paused, %1$s of %2$s</string>
+    <string name="region_space">Not enough free space. It needs %1$s.</string>
+    <string name="region_broken">The file did not arrive whole. Download it again.</string>
+    <string name="region_network">The connection was lost. Try again.</string>
+    <string name="region_outdated">A newer version is out</string>
+    <string name="region_no_map">Without its map</string>
+    <string name="region_here">You are here</string>
+    <string name="region_download">Download</string>
+    <string name="region_resume">Resume</string>
+    <string name="region_pause">Pause</string>
+    <string name="region_update">Update</string>
+    <string name="region_add_map">Add the map</string>
+    <string name="region_getting">Downloading %1$s</string>
+    <string name="regions_unreachable">The list of regions could not be reached.</string>
+    <string name="regions_retry">Try again</string>
+    <string name="region_do">%1$s: %2$s</string>
+    <string name="search_in_regions">In your regions</string>
+</resources>

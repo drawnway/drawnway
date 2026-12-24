@@ -91,6 +91,8 @@ class MenuActions(
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
     val clearTrips: () -> Unit,
+    /** Wipes the turns missed on earlier trips. */
+    val forgetMissed: () -> Unit,
     /** Hands the trip history, as a table, to the app the driver picks. */
     val exportTrips: () -> Unit,
     /** Shows the tour of the app again. */
@@ -108,6 +110,7 @@ class MenuLists(
     val maps: List<OfflineArea>,
     val hasRoute: Boolean,
     val tracker: TrackerState,
+    val hasMissedTurns: Boolean,
 )
 
 /**

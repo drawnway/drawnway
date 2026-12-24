@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img src="docs/assets/logo.svg" alt="Drawnway" width="420">
-  </picture>
+  <img src="docs/assets/logo.svg" alt="Drawnway" width="420">
 </p>
 
 <p align="center">
@@ -21,7 +18,8 @@
   <a href="CONTRIBUTING.md#ai-assisted-contributions-are-welcome"><img alt="AI-assisted contributions welcome" src="https://img.shields.io/badge/AI--assisted%20PRs-welcome-8A2BE2"></a>
 </p>
 
-No rerouting through side streets the app thinks are faster: the line you drew is the route.
+You know a better way than the app does. Draw it, and Drawnway drives you along it, turn by
+turn, by voice. It never swaps your line for a "faster" one.
 
 <p align="center">
   <img src="docs/assets/screens/route.png" alt="Ways to a place, each with the reason to choose it" width="24%">
@@ -30,50 +28,66 @@ No rerouting through side streets the app thinks are faster: the line you drew i
   <img src="docs/assets/screens/menu.png" alt="The menu, with the choices in groups" width="24%">
 </p>
 
-Free and open source. No ads, no selling of user data, no account.
+Free and open source, with no ads and no account. Your data is not sold.
 
 ## Why
 
-Navigation apps decide the route for you. Draw your own in Google My Maps, or record a track,
-and they will still pull you onto the streets they prefer. Drawnway does the opposite: it takes
-your line as the route, speaks the turns along it, and when you leave it, guides you back to it
-instead of computing a new one. No route yet? Draw one in the app, or see there which free sites
-save one as a file.
+Navigation apps decide the route for you. You can draw a better one on a map site or record it
+as a track, and the app still pulls you onto the streets it prefers. In Drawnway your line is
+the route. Leave it by mistake and the app takes you back to it.
 
-It also finds the way for you when you bring no line, and there the comfortable route comes
-before the shortest one.
+If you have no route yet, draw one in the app or ask for a way to an address. The app offers
+the comfortable way and the short way, says what each one costs you, and you pick.
 
-## What other apps do not do
+## What you can do with it
 
-- **Follows your line exactly.** Import a route drawn in Google My Maps (KML, KMZ) or a GPX,
-  TCX, GeoJSON or TomTom ITN file. Off the line, the app shows how far it is and leads you back.
-- **Checks a drawn route against the map.** A stretch with no road, or the wrong way down a
-  one-way street, is listed with its place. You choose what is recalculated and what stays as
-  drawn. Only a part where cars may not go has to be recalculated, when there is a way around.
-- **Routes for comfort.** Route styles prefer wide roads and crossings with traffic lights.
-  The shortest way is one of the choices, not the only one.
-- **Stops in the order that makes the shortest trip.** Up to eight stops, numbered on the map,
-  moved by hand or put in the best order in one tap. A stop can be left out on the way.
-- **Streets you never want.** Keep a list of streets, spots and areas to stay away from. Every
-  calculated route goes around them, and a route you bring asks before anything changes.
-- **Fits the vehicle.** A van, a motorhome or a truck gives its height, width, length and
-  weight, and the route keeps clear of what it does not fit.
-- **Works with no network.** Keep the map around a route or of the area on screen. A route
-  opened once is followed again offline.
-- **Your voice.** Voice packs made by anyone, with no code inside, and a recorder for your own.
-- **Nothing leaves the phone unasked.** A privacy page says where each kind of data goes.
+| You want to | With Drawnway |
+|---|---|
+| Take the scenic road on Sunday, when the highway saves 20 minutes | Draw the scenic road, in the app or on Google My Maps. The highway is not suggested again on the way |
+| Never drive through an area where you do not feel safe | Mark the area on the map once. Every route the app calculates goes around it. A route you import warns you that it goes in, and asks |
+| Avoid the street that floods, or only the bad half of it | Add the street, or the stretch, to your list. It counts for every trip after that |
+| Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
+| Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
+| Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it |
+| Drive a motorhome or a truck under a low bridge | Give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
+| Drive where there is no signal | Download the region before you go. Routes, the check of your route, the search and the map then work with no network |
+| Hear directions in a voice you like | Record your own, or add a voice pack made by someone else |
+
+## How it treats your route
+
+- **Your line stays as you drew it.** It reads GPX, TCX, GeoJSON and TomTom ITN files, and KML
+  or KMZ from Google My Maps.
+- **It is checked against the map first.** Places with no road, and one-way streets taken the
+  wrong way, are listed one by one. You choose what is recalculated and what stays. The one
+  exception is a part where cars may not go: that has to change before the start, when there is
+  a way around.
+- **Off the line, you are led back.** The app shows how far you are, gives you the way back with
+  turns and voice, and carries on from there.
+- **Nothing leaves the phone unasked.** The privacy page says where each kind of data goes and
+  has a switch for it.
+- **It keeps working with no signal.** A route opened once can be driven with no network. With its
+  region downloaded, the app also finds the way back to the line and calculates new routes on
+  the phone.
 
 ## Features
 
 **Driving.** Voice guidance in stages, a turn banner, a 3D or 2D map, a close view of a hard
 junction in the banner and on the map, speed and the limit of the road (signed, or estimated for the country and marked so),
-a warning speed you choose, speed camera alerts, arrival time, pause and continue, guidance
+a warning speed you choose, speed camera alerts, arrival time, an earlier warning at a turn you
+missed on an earlier trip, pause and continue, guidance
 with the screen off and in the notification, a demo drive.
 
 **Routes.** A library with a drawing of each line, search, sort, rename, reverse, share as the
 file kept or as GPX, open from another app. Other routes to choose from. Places along the way
 (fuel, charging, food, parking) and parking near the destination. Sample routes between
 landmarks of eight cities in [`docs/samples`](docs/samples).
+
+**No network.** Download a whole region and the phone calculates routes, checks the ones you
+bring, puts stops in the best order, finds streets and places as you type, and draws the map.
+Inside that region the route server is not asked. São Paulo, in Brazil, is the first
+region (553 MB to download, 930 MB on the phone, less without its map). It downloads on Wi-Fi
+unless you say otherwise, and goes on from where it stopped. In other places, keep the map along
+a route or of the area on screen.
 
 **Places.** Search by name or address. Coordinates typed as decimal degrees, as degrees, minutes
 and seconds, as a plus code or as a map link, from a `geo:` link, or pressed on the map.
@@ -89,8 +103,7 @@ file. A short tour on the first start, shown again from the menu.
 
 Early development, no app release yet: build it from source (see [Build](#build)). In progress:
 rules for license plate restrictions by city, red light and average speed data, wider coverage
-of the color-blind option. Not there yet: routing and search with no network, live traffic,
-iPhone.
+of the color-blind option, more regions to download. Not there yet: live traffic, iPhone.
 
 Open work is tracked in [issues](https://github.com/drawnway/drawnway/issues), and questions are
 welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
@@ -104,7 +117,9 @@ welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
 - **A thin shell.** The Android app (Kotlin, Jetpack Compose) draws the screens and does the
   I/O the core asks for.
 - **Mature open engines.** [MapLibre](https://maplibre.org) renders the map.
-  [Valhalla](https://github.com/valhalla/valhalla) computes routes when you do not bring one.
+  [Valhalla](https://github.com/valhalla/valhalla) computes routes when you do not bring one, on
+  the phone with [Valhalla Mobile](https://github.com/Rallista/valhalla-mobile) or on a public
+  server, with the same answers.
   Map data is [OpenStreetMap](https://www.openstreetmap.org).
 - **Free public services, used politely.** Map tiles from [OpenFreeMap](https://openfreemap.org),
   routes from the [FOSSGIS](https://www.fossgis.de) Valhalla server, search from
@@ -165,7 +180,7 @@ change the source and glyph URLs in both styles. To use a hosted style, set
 If you change the server, two things follow. An offline map is downloaded for the day style and
 shown in either, so the day and night styles must read the same tile and glyph URLs: a unit
 test checks this for the bundled styles. And the privacy page names OpenFreeMap as the server
-that sees map requests: change the `privacy_map` text in each language to name yours, and
+that sees map requests: change the `privacy_row_map` text in each language to name yours, and
 follow its terms for offline downloads in place of the limits below.
 
 Offline areas are downloaded from the same server, under the
@@ -176,6 +191,11 @@ of the app that refuses the next request, and stops reading an answer, once a do
 50 MB. What the system took off the wire before the app read it, a few kilobytes per
 connection, is outside that count. If you point the app at another server, check its terms and adjust the limits in
 `OfflineMaps.kt`.
+
+Whole regions come from [`drawnway/roadside-data`](https://github.com/drawnway/roadside-data),
+which has the scripts that build them. A tile inside a downloaded region is read from the phone
+and not asked of the server. To host your own, change `REGION_LIST_URL` and `REGION_FILES_URL` in
+`apps/android/app/build.gradle.kts`.
 
 ## Contributing
 
@@ -191,7 +211,8 @@ Report security issues privately, as described in [SECURITY.md](SECURITY.md).
 | Map data | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL |
 | Default speed limits table (`core/crates/dw-route/data/default-limits.csv`) | Values from the OpenStreetMap wiki, [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/), see [the note](docs/default-speed-limits.md) |
 | Driving map styles | [Apache License 2.0](LICENSE) |
-| Map tiles | [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org) |
+| Map tiles | [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org). In a downloaded region, made with [Planetiler](https://github.com/onthegomap/planetiler) in the OpenMapTiles schema |
+| Default speeds in a downloaded region | [OpenStreetMapSpeeds](https://github.com/OpenStreetMapSpeeds/schema), MIT |
 
 The name Drawnway and its logo identify this project. Forks are welcome under the license;
 please use a different name and logo for a modified app you distribute.

@@ -36,6 +36,8 @@ class OfflineActions(
     val downloadRoute: () -> Unit,
     /** Deletes the parts with these ids: an area, or all of one route. */
     val delete: (List<Long>) -> Unit,
+    /** The regions kept whole, for routes and searches with no network. */
+    val regions: RegionActions,
 )
 
 /** The parts of the map kept on the device, and the ways to keep more. */
@@ -105,7 +107,7 @@ internal fun OfflineMapsSection(
 }
 
 @Composable
-private fun DeleteMapDialog(
+internal fun DeleteMapDialog(
     name: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,

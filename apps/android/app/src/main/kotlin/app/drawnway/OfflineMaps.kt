@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.Interceptor
 import org.maplibre.android.MapLibre
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.module.http.HttpRequestUtil
@@ -131,6 +132,8 @@ internal class OfflineMaps(
     private val styleSource: String,
     private val scope: CoroutineScope,
     private val main: CoroutineDispatcher,
+    /** Answers the map from the regions kept on the device. */
+    private val phone: Interceptor,
     /** The time of day, which outlives a restart: the pause between downloads does too. */
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -144,7 +147,9 @@ internal class OfflineMaps(
     private val manager by lazy {
         MapLibre.getInstance(appContext)
         // From here on every request of the map goes through the client that counts.
-        HttpRequestUtil.setOkHttpClient(mapClient(budget))
+        HttpRequestUtil.setOkHttpClient(mapClient(budget, phone))
+        // Told it has no network, the map library asks for nothing, not even for what the device has.
+        MapLibre.setConnected(true)
         // The map server asks every app to say who it is. The map library already does: its
         // requests carry the app's name, version and package as the User-Agent.
         OfflineManager.getInstance(appContext)

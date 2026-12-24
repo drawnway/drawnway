@@ -19,47 +19,47 @@ announce-then = { $said } y luego { $action }
 announce-exit = { $said }, salida { $exit }
 announce-toward = { $said } en dirección a { $toward }
 
-action-continue = continúe recto
-action-u-turn = haga un cambio de sentido
-action-sharp-left = gire cerradamente a la izquierda
-action-left = gire a la izquierda
-action-slight-left = gire ligeramente a la izquierda
-action-slight-right = gire ligeramente a la derecha
-action-right = gire a la derecha
-action-sharp-right = gire cerradamente a la derecha
-action-keep-left = manténgase a la izquierda
-action-keep-middle = manténgase en el centro
-action-keep-right = manténgase a la derecha
-action-merge = incorpórese a la vía
-action-take-ramp = tome el acceso
-action-take-exit = tome la salida
-action-enter-roundabout = entre en la rotonda
-action-leave-roundabout = en la rotonda, salga
+action-continue = continúa recto
+action-u-turn = haz un cambio de sentido
+action-sharp-left = haz un giro cerrado a la izquierda
+action-left = gira a la izquierda
+action-slight-left = gira ligeramente a la izquierda
+action-slight-right = gira ligeramente a la derecha
+action-right = gira a la derecha
+action-sharp-right = haz un giro cerrado a la derecha
+action-keep-left = mantente a la izquierda
+action-keep-middle = mantente en el centro
+action-keep-right = mantente a la derecha
+action-merge = incorpórate a la vía
+action-take-ramp = toma el acceso
+action-take-exit = toma la salida
+action-enter-roundabout = entra en la rotonda
+action-leave-roundabout = en la rotonda, sal
 action-roundabout = { $exit ->
-    [1] en la rotonda, tome la primera salida
-    [2] en la rotonda, tome la segunda salida
-    [3] en la rotonda, tome la tercera salida
-    [4] en la rotonda, tome la cuarta salida
-   *[other] en la rotonda, tome la salida { $exit }
+    [1] en la rotonda, toma la primera salida
+    [2] en la rotonda, toma la segunda salida
+    [3] en la rotonda, toma la tercera salida
+    [4] en la rotonda, toma la cuarta salida
+   *[other] en la rotonda, toma la salida { $exit }
 }
-action-arrive = llegará a su destino
+action-arrive = llegarás a tu destino
 
-status-arrived = ha llegado a su destino
-status-arrived-stop = ha llegado a su parada
-status-off-route = ha salido de la ruta
-status-guiding-back = ha salido de la ruta, le guío de vuelta
-status-back-on-route = ha vuelto a la ruta
-status-wrong-way = está recorriendo la ruta en sentido contrario
-status-no-road-known = no se conoce un camino hasta este lugar. Siga la dirección y la distancia en la pantalla
-status-moving-away = se está alejando del lugar
-status-take-break = lleva mucho tiempo conduciendo. Considere hacer una pausa
+status-arrived = has llegado a tu destino
+status-arrived-stop = has llegado a tu parada
+status-off-route = has salido de la ruta
+status-guiding-back = has salido de la ruta, te guío de vuelta
+status-back-on-route = has vuelto a la ruta
+status-wrong-way = estás recorriendo la ruta en sentido contrario
+status-no-road-known = no se conoce un camino hasta este lugar. Sigue la dirección y la distancia en la pantalla
+status-moving-away = te estás alejando del lugar
+status-take-break = llevas mucho tiempo conduciendo. Considera hacer una pausa
 place-ahead = el lugar está a { $distance }, al frente
-place-right = el lugar está a { $distance }, a su derecha
-place-behind = el lugar está a { $distance }, detrás de usted
-place-left = el lugar está a { $distance }, a su izquierda
+place-right = el lugar está a { $distance }, a tu derecha
+place-behind = el lugar está a { $distance }, detrás de ti
+place-left = el lugar está a { $distance }, a tu izquierda
 camera-ahead = radar a { $distance }
 status-danger-zone = zona de control de velocidad más adelante
-status-red-light = cámara de semáforo en rojo más adelante
+status-red-light = cámara de semáforo más adelante
 status-average-zone = tramo de velocidad media
 status-average-zone-end = fin del tramo de velocidad media
 status-speed-bump = reductor de velocidad más adelante

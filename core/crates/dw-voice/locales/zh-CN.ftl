@@ -11,7 +11,7 @@ announce-now = { $action }
 announce-now-onto = { $action }，进入{ $street }
 announce-then = { $said }，然后{ $action }
 announce-exit = { $said }，{ $exit }号出口
-announce-toward = { $said }，开往{ $toward }
+announce-toward = { $said }，往{ $toward }方向
 
 action-continue = 继续直行
 action-u-turn = 掉头
@@ -24,13 +24,13 @@ action-sharp-right = 向右急转
 action-keep-left = 靠左行驶
 action-keep-middle = 走中间道路
 action-keep-right = 靠右行驶
-action-merge = 并入道路
+action-merge = 并入车道
 action-take-ramp = 进入匝道
 action-take-exit = 从出口驶出
 action-enter-roundabout = 进入环岛
-action-leave-roundabout = 在环岛驶出
+action-leave-roundabout = 驶出环岛
 action-roundabout = 在环岛从第{ $exit }个出口驶出
-action-arrive = 即将到达目的地
+action-arrive = 到达目的地
 
 status-arrived = 您已到达目的地
 status-arrived-stop = 您已到达途经点

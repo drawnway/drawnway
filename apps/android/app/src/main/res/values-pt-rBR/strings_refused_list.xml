@@ -16,7 +16,7 @@
     <string name="refused_list_delete">Excluir %1$s</string>
     <string name="refused_list_saved">Adicionado aos lugares a evitar</string>
     <string name="refused_list_already">Já está na sua lista</string>
-    <string name="refused_list_lost">Não foi possível ler os seus lugares a evitar. Adicione de novo.</string>
+    <string name="refused_list_lost">Não foi possível ler os seus lugares a evitar. Adicione-os de novo.</string>
     <string name="refused_list_deleted">Excluído</string>
     <string name="refused_list_not_saved">Não foi possível salvar a alteração</string>
     <string name="refused_list_full_streets">A lista comporta no máximo %1$d ruas. Exclua uma para adicionar outra.</string>
@@ -33,7 +33,7 @@
     <string name="refused_list_full_corners">Uma área tem no máximo %1$d cantos.</string>
     <string name="refused_list_add_middle">Adicionar no centro</string>
     <string name="refused_list_crosses">Os lados da área se cruzam. Desfaça um canto.</string>
-    <string name="refused_list_too_large">Esta área é grande demais. Diminua.</string>
+    <string name="refused_list_too_large">Esta área é grande demais. Reduza o tamanho.</string>
     <string name="refused_list_only_told">Grande demais para desviar. O app só avisa quando uma rota entra nela.</string>
     <string name="refused_list_bad_area">Esta área não pode ser usada.</string>
     <string name="refused_list_whole">Rua inteira</string>
@@ -45,7 +45,7 @@
     <string name="refused_list_part_offline">Marcar um trecho precisa de conexão. Você ainda pode evitar a rua inteira.</string>
     <string name="refused_list_not_mapped">O mapa não tem o traçado desta rua aqui. Evite a rua inteira ou desenhe uma área.</string>
     <string name="refused_list_try_again">Tentar de novo</string>
-    <string name="refused_list_no_numbers">O mapa tem poucos números de casas aqui. Marque o trecho no mapa.</string>
+    <string name="refused_list_no_numbers">O mapa tem poucos números de casa aqui. Marque o trecho no mapa.</string>
     <string name="refused_list_numbers_known">Ou pelo número, de %1$s a %2$s</string>
     <string name="refused_list_from">De</string>
     <string name="refused_list_to">Até</string>

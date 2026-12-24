@@ -421,58 +421,58 @@ may hold different words in different languages, as word order differs.
 
 | Clip | Say |
 |---|---|
-| `status-arrived` | Ha llegado a su destino |
-| `status-arrived-stop` | Ha llegado a su parada |
-| `status-off-route` | Ha salido de la ruta |
-| `status-guiding-back` | Ha salido de la ruta, le guío de vuelta |
-| `status-back-on-route` | Ha vuelto a la ruta |
-| `status-wrong-way` | Está recorriendo la ruta en sentido contrario |
-| `status-no-road-known` | No se conoce un camino hasta este lugar. Siga la dirección y la distancia en la pantalla |
-| `status-moving-away` | Se está alejando del lugar |
-| `status-take-break` | Lleva mucho tiempo conduciendo. Considere hacer una pausa |
+| `status-arrived` | Has llegado a tu destino |
+| `status-arrived-stop` | Has llegado a tu parada |
+| `status-off-route` | Has salido de la ruta |
+| `status-guiding-back` | Has salido de la ruta, te guío de vuelta |
+| `status-back-on-route` | Has vuelto a la ruta |
+| `status-wrong-way` | Estás recorriendo la ruta en sentido contrario |
+| `status-no-road-known` | No se conoce un camino hasta este lugar. Sigue la dirección y la distancia en la pantalla |
+| `status-moving-away` | Te estás alejando del lugar |
+| `status-take-break` | Llevas mucho tiempo conduciendo. Considera hacer una pausa |
 | `status-danger-zone` | Zona de control de velocidad más adelante |
-| `status-red-light` | Cámara de semáforo en rojo más adelante |
+| `status-red-light` | Cámara de semáforo más adelante |
 | `status-average-zone` | Tramo de velocidad media |
 | `status-average-zone-end` | Fin del tramo de velocidad media |
 | `status-speed-bump` | Reductor de velocidad más adelante |
 | `status-level-crossing` | Paso a nivel más adelante |
 | `status-unpaved` | Camino sin asfaltar más adelante |
 | `status-rough-paving` | Empedrado más adelante |
-| `action-continue` | Continúe recto |
-| `action-u-turn` | Haga un cambio de sentido |
-| `action-sharp-left` | Gire cerradamente a la izquierda |
-| `action-left` | Gire a la izquierda |
-| `action-slight-left` | Gire ligeramente a la izquierda |
-| `action-slight-right` | Gire ligeramente a la derecha |
-| `action-right` | Gire a la derecha |
-| `action-sharp-right` | Gire cerradamente a la derecha |
-| `action-keep-left` | Manténgase a la izquierda |
-| `action-keep-middle` | Manténgase en el centro |
-| `action-keep-right` | Manténgase a la derecha |
-| `action-merge` | Incorpórese a la vía |
-| `action-take-ramp` | Tome el acceso |
-| `action-take-exit` | Tome la salida |
-| `action-enter-roundabout` | Entre en la rotonda |
-| `action-arrive` | Llegará a su destino |
-| `action-roundabout-1` | en la rotonda, tome la primera salida |
-| `action-roundabout-2` | en la rotonda, tome la segunda salida |
-| `action-roundabout-3` | en la rotonda, tome la tercera salida |
-| `action-roundabout-4` | en la rotonda, tome la cuarta salida |
-| `action-roundabout-5` | en la rotonda, tome la salida 5 |
-| `action-roundabout-6` | en la rotonda, tome la salida 6 |
-| `action-roundabout-7` | en la rotonda, tome la salida 7 |
-| `action-roundabout-8` | en la rotonda, tome la salida 8 |
+| `action-continue` | Continúa recto |
+| `action-u-turn` | Haz un cambio de sentido |
+| `action-sharp-left` | Haz un giro cerrado a la izquierda |
+| `action-left` | Gira a la izquierda |
+| `action-slight-left` | Gira ligeramente a la izquierda |
+| `action-slight-right` | Gira ligeramente a la derecha |
+| `action-right` | Gira a la derecha |
+| `action-sharp-right` | Haz un giro cerrado a la derecha |
+| `action-keep-left` | Mantente a la izquierda |
+| `action-keep-middle` | Mantente en el centro |
+| `action-keep-right` | Mantente a la derecha |
+| `action-merge` | Incorpórate a la vía |
+| `action-take-ramp` | Toma el acceso |
+| `action-take-exit` | Toma la salida |
+| `action-enter-roundabout` | Entra en la rotonda |
+| `action-arrive` | Llegarás a tu destino |
+| `action-roundabout-1` | en la rotonda, toma la primera salida |
+| `action-roundabout-2` | en la rotonda, toma la segunda salida |
+| `action-roundabout-3` | en la rotonda, toma la tercera salida |
+| `action-roundabout-4` | en la rotonda, toma la cuarta salida |
+| `action-roundabout-5` | en la rotonda, toma la salida 5 |
+| `action-roundabout-6` | en la rotonda, toma la salida 6 |
+| `action-roundabout-7` | en la rotonda, toma la salida 7 |
+| `action-roundabout-8` | en la rotonda, toma la salida 8 |
 | `announce-ahead-before` | en |
 | `announce-then-between` | y luego |
 | `camera-ahead-before` | radar a |
 | `place-ahead-before` | el lugar está a |
 | `place-ahead-after` | al frente |
 | `place-right-before` | el lugar está a |
-| `place-right-after` | a su derecha |
+| `place-right-after` | a tu derecha |
 | `place-behind-before` | el lugar está a |
-| `place-behind-after` | detrás de usted |
+| `place-behind-after` | detrás de ti |
 | `place-left-before` | el lugar está a |
-| `place-left-after` | a su izquierda |
+| `place-left-after` | a tu izquierda |
 
 #### Metric distances
 
@@ -611,11 +611,11 @@ may hold different words in different languages, as word order differs.
 | `action-keep-left` | 靠左行驶 |
 | `action-keep-middle` | 走中间道路 |
 | `action-keep-right` | 靠右行驶 |
-| `action-merge` | 并入道路 |
+| `action-merge` | 并入车道 |
 | `action-take-ramp` | 进入匝道 |
 | `action-take-exit` | 从出口驶出 |
 | `action-enter-roundabout` | 进入环岛 |
-| `action-arrive` | 即将到达目的地 |
+| `action-arrive` | 到达目的地 |
 | `action-roundabout-1` | 在环岛从第1个出口驶出 |
 | `action-roundabout-2` | 在环岛从第2个出口驶出 |
 | `action-roundabout-3` | 在环岛从第3个出口驶出 |

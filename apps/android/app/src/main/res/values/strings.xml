@@ -269,7 +269,7 @@
     <string name="tour_route_title">Bring your route</string>
     <string name="tour_route_text">Open a GPX or KML file, or share one to this app. The line is followed exactly.</string>
     <string name="tour_place_title">Or search a place</string>
-    <string name="tour_place_text">With a connection, touch %1$s and go there by road. Pick a comfortable, fast or short route, or one with fewer turns.</string>
+    <string name="tour_place_text">With a connection, tap %1$s and go there by road. Pick a comfortable, fast or short route, or one with fewer turns.</string>
     <string name="tour_step">Step %1$d of %2$d: %3$s</string>
     <string name="tour_next">Next</string>
     <string name="tour_done">Done</string>
@@ -321,8 +321,8 @@
     <string name="just_drive">Just drive</string>
     <string name="keep_driven">Save this route</string>
     <string name="driven_kept">Saved to your routes</string>
-    <string name="hint_route_options">Touch the dots beside a route to drive it backwards, rename it or share it.</string>
-    <string name="hint_banner_touch">On a trip, touch the banner to hear the turn again. Hold it to hear the one after.</string>
+    <string name="hint_route_options">Tap the dots beside a route to drive it backwards, rename it or share it.</string>
+    <string name="hint_banner_touch">On a trip, tap the banner to hear the turn again. Hold it to hear the one after.</string>
     <string name="hint_small_window">Leave the app during a trip and the next turn stays in a small window.</string>
     <string name="hints">Show tips</string>
     <string name="hint_seen">Got it</string>
@@ -350,7 +350,7 @@
     <string name="route_avoid_highways">Avoid highways</string>
     <string name="route_avoid_tolls">Avoid tolls</string>
     <string name="error_no_road">No road leads from here to this place</string>
-    <string name="error_road_service">The search and route service did not answer. Try again in a minute</string>
+    <string name="error_road_service">The search and route service did not answer. Try again in a minute.</string>
     <string name="camera_alerts">Warn of speed cameras</string>
     <string name="road_marks">Show cameras, traffic lights, bumps and crossings on the map</string>
     <string name="camera_ahead">Speed camera</string>
@@ -393,14 +393,14 @@
         <item quantity="other">Old position: seen %d days ago</item>
     </plurals>
     <string name="tracker_bad_address">Type an HTTPS server address</string>
-    <string name="tracker_bad_token">This is not a token. Copy it again</string>
+    <string name="tracker_bad_token">This is not a token. Copy it again.</string>
     <string name="tracker_unreachable">The server cannot be reached</string>
     <string name="tracker_refused">The server refused the token</string>
-    <string name="tracker_bad_answer">The server gave no usable answer. Check the address and the token</string>
+    <string name="tracker_bad_answer">The server gave no usable answer. Check the address and the token.</string>
     <string name="tracker_no_devices">The account has no devices</string>
     <string name="tracker_no_position">No position yet</string>
-    <string name="tracker_storage">The token could not be kept safely. Forget it and set it up again</string>
-    <string name="plate_label">Licence plate</string>
+    <string name="tracker_storage">The token could not be kept safely. Forget it and set it up again.</string>
+    <string name="plate_label">License plate</string>
     <string name="plate_warnings">Warn of plate restrictions</string>
     <string name="plate_forget">Forget plate</string>
     <string name="ridden_vehicle">Routes for</string>
@@ -415,7 +415,7 @@
     <string name="large_vehicle_missing">Not in use until all four are filled in.</string>
     <string name="large_vehicle_note">Calculated routes avoid the limits known to OpenStreetMap, which may be incomplete: follow the road signs. These four values are sent to the route service. It does not guarantee clearance.</string>
     <string name="plate_blocked">Your plate cannot drive in %1$s until %2$s</string>
-    <string name="plate_blocked_about">Your plate cannot drive in about the area of %1$s until %2$s</string>
+    <string name="plate_blocked_about">Your plate cannot drive in roughly the area of %1$s until %2$s</string>
     <string name="plate_rules_old">Restriction rules may be out of date</string>
     <string name="notice_turn" translatable="false">%1$s · %2$s</string>
     <string name="notice_arrival">Arrival %1$s · %2$s</string>
@@ -460,7 +460,7 @@
     <string name="voice_record_save">Save voice</string>
     <string name="voice_record_name">Name of the voice</string>
     <string name="voice_record_author">Author</string>
-    <string name="voice_record_license">Licence</string>
+    <string name="voice_record_license">License</string>
     <string name="voice_record_license_default">Personal use</string>
     <string name="voice_record_nothing">Nothing was heard. Try again.</string>
     <string name="voice_record_refused">The microphone is not allowed.</string>
@@ -473,13 +473,13 @@
     <string name="nearby_destination">Parking nearby</string>
     <string name="nearby_a_fuel">Fuel station</string>
     <string name="nearby_a_charging">Charging station</string>
-    <string name="nearby_a_parking">Car park</string>
+    <string name="nearby_a_parking">Parking lot</string>
     <string name="nearby_a_food">Place to eat</string>
     <string name="nearby_off">%1$s off the route</string>
     <string name="nearby_paid">Paid</string>
     <string name="nearby_free">Free</string>
     <string name="nearby_surface">Surface</string>
-    <string name="nearby_multi_storey">Multi-storey</string>
+    <string name="nearby_multi_storey">Multi-story</string>
     <string name="nearby_underground">Underground</string>
     <plurals name="nearby_capacity">
         <item quantity="one">%d space</item>
@@ -517,7 +517,7 @@
     <string name="route_check_at">at %1$s</string>
     <string name="route_check_offline">The check needs a connection</string>
     <string name="route_check_unreachable">The routing service did not answer</string>
-    <string name="route_check_refused">The routing service is busy. Try again in a minute</string>
+    <string name="route_check_refused">The routing service is busy. Try again in a minute.</string>
     <string name="route_check_failed">This route could not be checked</string>
     <string name="route_fix_failed">This route could not be corrected</string>
     <plurals name="route_check_problems">
@@ -530,7 +530,7 @@
     <string name="voice_search">Search by voice</string>
     <string name="voice_search_stop">Stop listening</string>
     <string name="voice_search_listening">Listening</string>
-    <string name="voice_search_no_match">Nothing was understood. Try again</string>
+    <string name="voice_search_no_match">Nothing was understood. Try again.</string>
     <string name="voice_search_no_language">This language is not available for voice search</string>
     <string name="voice_search_failed">Voice search failed</string>
     <string name="draw_route">Draw a route</string>
@@ -632,17 +632,17 @@
     <string name="rehearse">See the hard junctions</string>
     <string name="rehearse_none">This route has no junction that is easy to get wrong</string>
     <string name="rehearse_step">Junction %1$d of %2$d</string>
-    <string name="never_again_hint">Did not like a stretch? Touch and hold it on the map, and your next routes stay off it</string>
+    <string name="never_again_hint">Did not like a stretch? Touch and hold it on the map, and your next routes stay off it.</string>
     <string name="place_more">More options</string>
     <string name="locate_off">Location is off on this device</string>
     <string name="locate_not_allowed">Drawnway is not allowed to use the location</string>
-    <string name="locate_none">No position yet. Try again with a view of the sky</string>
-    <string name="where_to_draw">Where to draw a route</string>
-    <string name="draw_here">In this app, touch “%1$s”. Or use one of these free sites. They are not ours and have their own terms.</string>
-    <string name="draw_site_graphhopper">No account. Choose the car, add the places to pass through in order, then touch GPX.</string>
-    <string name="draw_site_gpx_studio">No account. Good for an exact line: choose the pencil and Motorcycle, as it has no car, touch the map point by point, then export in the File menu.</string>
+    <string name="locate_none">No position yet. Try again with a view of the sky.</string>
+    <string name="where_to_draw">Where to draw a route?</string>
+    <string name="draw_here">In this app, tap “%1$s”. Or use one of these free sites. They are not ours and have their own terms.</string>
+    <string name="draw_site_graphhopper">No account. Choose the car, add the places to pass through in order, then tap GPX.</string>
+    <string name="draw_site_gpx_studio">No account. Good for an exact line: choose the pencil and Motorcycle, as it has no car, tap the map point by point, then export in the File menu.</string>
     <string name="draw_site_my_maps">On a computer, with a Google account. Draw the route, then choose Export to KML/KMZ in the menu of the map.</string>
-    <string name="draw_then_open">Then touch “%1$s” and pick the file, or share the file to this app.</string>
-    <string name="gps_off">Location is off. Touch to turn it on.</string>
+    <string name="draw_then_open">Then tap “%1$s” and pick the file, or share the file to this app.</string>
+    <string name="gps_off">Location is off. Tap to turn it on.</string>
     <string name="gps_silent">No GPS signal. Retrying…</string>
 </resources>

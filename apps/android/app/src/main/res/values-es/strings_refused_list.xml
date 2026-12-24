@@ -16,7 +16,7 @@
     <string name="refused_list_delete">Eliminar %1$s</string>
     <string name="refused_list_saved">Añadido a los lugares que evitar</string>
     <string name="refused_list_already">Ya está en tu lista</string>
-    <string name="refused_list_lost">No se pudieron leer tus lugares que evitar. Añádelos de nuevo.</string>
+    <string name="refused_list_lost">No se pudo leer tu lista de lugares que evitar. Añádelos de nuevo.</string>
     <string name="refused_list_deleted">Eliminado</string>
     <string name="refused_list_not_saved">No se pudo guardar el cambio</string>
     <string name="refused_list_full_streets">La lista admite como máximo %1$d calles. Elimina una para añadir otra.</string>

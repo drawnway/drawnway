@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="way_back_automatic">Guiarme de vuelta automáticamente</string>
-    <string name="way_back_ask">Solo cuando lo toque</string>
+    <string name="way_back_ask">Solo cuando lo pida</string>
     <string name="way_back_never">Nunca, solo señalar la ruta</string>
-    <string name="way_back_through">Toda vuelta pasa por algo que evitas</string>
+    <string name="way_back_through">Todo camino de vuelta pasa por algo que evitas</string>
 </resources>

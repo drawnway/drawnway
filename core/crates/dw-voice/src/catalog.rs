@@ -527,7 +527,7 @@ mod tests {
         );
         assert_eq!(
             catalog.render(&left, Locale::Es).unwrap(),
-            "En 300 metros, gire a la izquierda hacia Main Street"
+            "En 300 metros, gira a la izquierda hacia Main Street"
         );
         assert_eq!(catalog.render(&left, Locale::ZhCn).unwrap(), "300米后左转");
 
@@ -568,7 +568,7 @@ mod tests {
         let arrived = Prompt::Status(Status::Arrived);
         assert_eq!(
             catalog.render(&arrived, Locale::Es).unwrap(),
-            "Ha llegado a su destino"
+            "Has llegado a tu destino"
         );
     }
 
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(say("BR-116", Locale::ZhCn), "300米后左转，进入BR-116");
         assert_eq!(
             say("Rua São João", Locale::Es),
-            "En 300 metros, gire a la izquierda hacia Rua São João"
+            "En 300 metros, gira a la izquierda hacia Rua São João"
         );
         assert_eq!(
             say("Тверская", Locale::PtBr),
@@ -613,9 +613,9 @@ mod tests {
             (
                 Locale::Es,
                 "Santos",
-                "Manténgase a la derecha, salida 12 en dirección a Santos",
+                "Mantente a la derecha, salida 12 en dirección a Santos",
             ),
-            (Locale::ZhCn, "天津", "靠右行驶，12号出口，开往天津"),
+            (Locale::ZhCn, "天津", "靠右行驶，12号出口，往天津方向"),
         ] {
             assert_eq!(catalog.render(&prompt(toward), locale).unwrap(), said);
         }
@@ -631,7 +631,7 @@ mod tests {
         for (locale, said) in [
             (Locale::En, "keep to the middle"),
             (Locale::PtBr, "mantenha-se no meio"),
-            (Locale::Es, "manténgase en el centro"),
+            (Locale::Es, "mantente en el centro"),
             (Locale::ZhCn, "走中间道路"),
         ] {
             assert_eq!(catalog.action(locale, Action::KeepMiddle).unwrap(), said);
@@ -700,7 +700,7 @@ mod tests {
         assert_eq!(say(15, Locale::En), "In 1.5 kilometers, turn right");
         assert_eq!(say(10, Locale::PtBr), "Em 1 quilômetro, vire à direita");
         assert_eq!(say(15, Locale::PtBr), "Em 1,5 quilômetros, vire à direita");
-        assert_eq!(say(15, Locale::Es), "En 1,5 kilómetros, gire a la derecha");
+        assert_eq!(say(15, Locale::Es), "En 1,5 kilómetros, gira a la derecha");
         assert_eq!(say(15, Locale::ZhCn), "1.5公里后右转");
     }
 

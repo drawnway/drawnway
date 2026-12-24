@@ -10,7 +10,7 @@
     <string name="avoided_action_label">%1$s: %2$s</string>
     <string name="route_version_find">Buscar versión corregida</string>
     <string name="route_version_corrected">Corregida</string>
-    <string name="route_version_drawn">Como dibujada</string>
+    <string name="route_version_drawn">Como se dibujó</string>
     <string name="route_version_avoids">Rodea</string>
     <string name="route_version_part">Rodea solo una parte</string>
     <string name="route_version_no_way">Sin camino alternativo</string>

@@ -12,7 +12,7 @@
     <string name="region_waiting_wifi">Esperando a vez ou o Wi-Fi</string>
     <string name="region_progress">%1$s de %2$s</string>
     <string name="region_paused">Pausada, %1$s de %2$s</string>
-    <string name="region_space">Falta espaço livre. São necessários %1$s.</string>
+    <string name="region_space">Espaço livre insuficiente. Precisa de %1$s.</string>
     <string name="region_broken">O arquivo não chegou inteiro. Baixe de novo.</string>
     <string name="region_network">A conexão caiu. Tente de novo.</string>
     <string name="region_outdated">Saiu uma versão mais nova</string>

@@ -196,6 +196,8 @@ internal class DriveSession(
             background = { work -> lasting.launch(placeWork) { work() } },
         )
 
+    private val phoneRouter = PhoneRouter(regionFiles.ready::roadsFor, application::valhalla, scope, dispatchers.io)
+
     val roadService =
         RoadService(
             BuildConfig.PLACE_SEARCH_URL,
@@ -204,7 +206,7 @@ internal class DriveSession(
             agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
             io = dispatchers.io,
             clock = { clock().toLong() },
-            phone = PhoneRouter(regionFiles.ready::roadsFor, application::valhalla, scope, dispatchers.io),
+            phone = phoneRouter,
         )
 
     /** Whether anything can answer a question about roads: the network, or a region kept here. */
@@ -850,6 +852,7 @@ internal class DriveSession(
 
     override fun close() {
         maps.close()
+        phoneRouter.release()
         location.stop()
         demo.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then

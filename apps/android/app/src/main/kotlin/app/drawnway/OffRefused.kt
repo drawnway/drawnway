@@ -35,6 +35,10 @@ internal class OffRefused(
         routeCheckKept(gpx.direct(), false, null, entries).problems
     },
 ) {
+    /** Whether anything is refused now. */
+    val keepsOff: Boolean
+        get() = refused().isNotEmpty()
+
     /** [body], a route request, with what is refused left out of the route. */
     fun off(body: String): String {
         val entries = refused()

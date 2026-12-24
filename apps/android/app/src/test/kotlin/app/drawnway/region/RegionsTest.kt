@@ -55,7 +55,9 @@ class RegionsTest {
         assertEquals(RegionStatus.Paused(50), status(begun = 50))
         assertEquals(RegionStatus.Ready, status(mapOf(kept("br-sp"))))
         assertEquals(RegionStatus.Getting(80), status(job = RegionJob(WorkInfo.State.RUNNING, 80, null), begun = 50))
-        assertEquals(RegionStatus.Waiting, status(job = RegionJob(WorkInfo.State.ENQUEUED, 0, null)))
+        assertEquals(RegionStatus.Waiting(forWifi = true), status(job = RegionJob(WorkInfo.State.ENQUEUED, null, null, onlyWifi = true)))
+        // The system runs it, and it waits for the region before it.
+        assertEquals(RegionStatus.Waiting(), status(job = RegionJob(WorkInfo.State.RUNNING, null, null), begun = 50))
         val failed = RegionJob(WorkInfo.State.FAILED, 0, RegionProblem.NoSpace)
         assertEquals(RegionStatus.Failed(RegionProblem.NoSpace), status(job = failed))
         // What was kept before a failed update still serves.
@@ -76,6 +78,14 @@ class RegionsTest {
         assertTrue(row.withoutMap)
         assertEquals(R.string.region_add_map, bringLabel(row, withMap = true))
         assertNull(bringLabel(row, withMap = false))
+    }
+
+    @Test
+    fun aRegionPublishedNoMoreCanStillBeDeleted() {
+        val row = rows(listOf(entry("br-sp")), mapOf(kept("br-rj"))).first()
+        assertEquals("br-rj" to "BR", row.entry.id to row.entry.country)
+        assertEquals(RegionStatus.Ready, row.status)
+        assertEquals(300L, row.keptBytes)
     }
 
     @Test

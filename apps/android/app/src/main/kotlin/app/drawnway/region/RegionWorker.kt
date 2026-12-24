@@ -23,14 +23,17 @@ import app.drawnway.R
 import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFileKind
 import app.drawnway.withLocales
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private const val TAG = "RegionWorker"
 private const val CHANNEL = "regions"
 
-/** Beside the notifications of the trip, whose numbers are 1 and up. */
-private const val NOTIFICATION = 4_201
+/** Beside the notifications of the trip, whose numbers are 1 and up. Each region has its own from here on. */
+private const val FIRST_NOTIFICATION = 4_201
+private const val NOTIFICATIONS = 1_000
 private const val PERCENT = 100
 
 internal const val REGION_ID = "id"
@@ -57,24 +60,43 @@ class RegionWorker(
 ) : CoroutineWorker(context, parameters) {
     private val texts = context.inAppLanguage()
 
-    override suspend fun doWork(): Result =
-        oneAtATime.withLock {
-            val files = RegionFiles.of(applicationContext)
-            val entry = files.entry(inputData.getString(REGION_ID)) ?: return@withLock failed(RegionProblem.Broken)
-            val wanted = entry.wanted(inputData.getBoolean(WITH_MAP, true))
-            show(wanted, files.store.begun(wanted))
-            files.fetchBasics()
-            val problem =
-                files.fetch.fetch(wanted) { done ->
-                    setProgress(workDataOf(DONE_BYTES to done))
-                    show(wanted, done)
-                }
-            when (problem) {
-                null -> Result.success()
-                RegionProblem.Network -> Result.retry()
-                else -> failed(problem)
-            }
+    override suspend fun doWork(): Result {
+        val files = RegionFiles.of(applicationContext)
+        val wanted = wanted(files) ?: return failed(RegionProblem.Broken)
+        // Before the wait: with no notification the system stops a work that waits for minutes.
+        show(wanted, files.store.begun(wanted))
+        val problem = oneAtATime.withLock { files.writer(wanted.id).withLock { bring(files, wanted) } }
+        return when (problem) {
+            null -> Result.success()
+            RegionProblem.Network -> Result.retry()
+            else -> failed(problem)
         }
+    }
+
+    private suspend fun wanted(files: RegionFiles): RegionEntry? =
+        withContext(Dispatchers.IO) { files.entry(inputData.getString(REGION_ID))?.wanted(inputData.getBoolean(WITH_MAP, true)) }
+
+    private suspend fun bring(
+        files: RegionFiles,
+        entry: RegionEntry,
+    ): RegionProblem? {
+        files.fetchBasics()
+        val problem = fetch(files, entry)
+        // The list kept here can be older than the files: a newer one takes the place of the old.
+        val newer = if (problem == RegionProblem.Broken && files.renewList()) wanted(files) else null
+        return if (newer == null || newer == entry) problem else fetch(files, newer)
+    }
+
+    private suspend fun fetch(
+        files: RegionFiles,
+        entry: RegionEntry,
+    ): RegionProblem? {
+        setProgress(workDataOf(DONE_BYTES to files.store.begun(entry)))
+        return files.fetch.fetch(entry) { done ->
+            setProgress(workDataOf(DONE_BYTES to done))
+            show(entry, done)
+        }
+    }
 
     private fun failed(problem: RegionProblem): Result = Result.failure(workDataOf(PROBLEM to problem.name))
 
@@ -95,7 +117,7 @@ class RegionWorker(
         done: Long,
     ): ForegroundInfo {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        return ForegroundInfo(NOTIFICATION, notification(entry, done), type)
+        return ForegroundInfo(FIRST_NOTIFICATION + entry.id.hashCode().mod(NOTIFICATIONS), notification(entry, done), type)
     }
 
     private fun notification(

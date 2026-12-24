@@ -14,6 +14,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +35,7 @@ class RegionFetchTest {
     private val ranges = mutableListOf<String?>()
     private var knowsRanges = true
     private var online = true
+    private var gone = false
     private var room = Long.MAX_VALUE
 
     /** Answers on the spot, so no request leaves the test. */
@@ -60,8 +62,15 @@ class RegionFetchTest {
                 .Builder()
                 .request(chain.request())
                 .protocol(Protocol.HTTP_1_1)
-                .code(if (knowsRanges) 206 else 200)
-                .message("")
+                .code(
+                    if (gone) {
+                        404
+                    } else if (knowsRanges) {
+                        206
+                    } else {
+                        200
+                    },
+                ).message("")
                 .body(piece.toResponseBody())
                 .build()
         }
@@ -155,6 +164,49 @@ class RegionFetchTest {
             assertEquals(RegionProblem.Broken, fetch.fetch(entry) {})
             assertTrue(store.ready().isEmpty())
         }
+
+    @Test
+    fun aFileThatIsGoneOrCannotBeUnpackedIsNotWaitedFor() =
+        runTest {
+            gone = true
+            val entry = entry()
+            store.partOf(store.folderOf(entry).apply { mkdirs() }, entry.files.first()).writeBytes(ByteArray(1_000))
+            assertEquals(RegionProblem.Broken, fetch.fetch(entry) {})
+            assertEquals(0L, store.begun(entry))
+
+            gone = false
+            published["sp/roads.tar.gz"] = published.getValue("sp/roads.tar.gz").let { it.copyOf(it.size / 2) }
+            assertEquals(RegionProblem.Broken, fetch.fetch(entry()) {})
+            assertTrue(
+                store
+                    .folderOf(entry)
+                    .listFiles()
+                    .orEmpty()
+                    .none { it.name.endsWith(".tmp") },
+            )
+        }
+
+    @Test
+    fun whatWasBegunOfAnOlderRegionIsDroppedAndAWholeOneIsNot() =
+        runTest {
+            val whole = entry(made = "2026-10-01")
+            fetch.fetch(whole) {}
+            val begun = entry(made = "2026-11-01")
+            store.partOf(store.folderOf(begun).apply { mkdirs() }, begun.files.first()).writeBytes(ByteArray(10))
+
+            store.dropBegunBefore(entry())
+
+            assertFalse(store.folderOf(begun).exists())
+            assertEquals("2026-10-01", store.ready().single().made)
+        }
+
+    @Test
+    fun aRegionWithAFileMissingIsNeverMarkedReady() {
+        val entry = entry()
+        store.folderOf(entry).mkdirs()
+        assertThrows(IOException::class.java) { store.finish(entry) }
+        assertTrue(store.ready().isEmpty())
+    }
 
     @Test
     fun withNoRoomNothingIsAskedFor() =

@@ -49,17 +49,18 @@ internal class RegionStore(
             null
         }
 
-    /** Written beside and moved over, so an app closed halfway leaves the old list whole. */
-    fun keepList(bytes: ByteArray) {
+    /** Written beside and moved over, so an app closed halfway leaves the old list whole. False when it was not kept. */
+    fun keepList(bytes: ByteArray): Boolean =
         try {
             root.mkdirs()
             val next = File(root, "$LIST.tmp")
             next.writeBytes(bytes)
             if (!next.renameTo(File(root, LIST))) throw IOException("the list could not be moved into place")
+            true
         } catch (e: IOException) {
             Log.w(TAG, "The list of regions was not kept", e)
+            false
         }
-    }
 
     fun ready(): List<ReadyRegion> =
         root
@@ -91,6 +92,7 @@ internal class RegionStore(
     /** Says that the files of [entry] are whole, and drops the older ones. */
     fun finish(entry: RegionEntry) {
         val folder = folderOf(entry)
+        if (entry.files.any { !File(folder, it.kind.fileName).isFile }) throw IOException("a file of the region is not there")
         if (!File(folder, READY).createNewFile() && !File(folder, READY).isFile) throw IOException("the region could not be marked")
         folder.parentFile
             ?.listFiles { other -> other.isDirectory && other != folder }
@@ -98,11 +100,18 @@ internal class RegionStore(
             .forEach(::drop)
     }
 
-    fun delete(id: String) {
-        root
-            .listFiles { region -> region.isDirectory && region.name == id }
+    /** Drops what was begun of an older [entry] and never became whole. Nothing would go on from it. */
+    fun dropBegunBefore(entry: RegionEntry) {
+        File(root, entry.id)
+            .listFiles { made -> made.isDirectory && made.name < entry.made && !File(made, READY).isFile }
             .orEmpty()
             .forEach(::drop)
+    }
+
+    fun delete(id: String) {
+        val region = root.listFiles { region -> region.isDirectory && region.name == id }.orEmpty().firstOrNull() ?: return
+        region.listFiles(File::isDirectory).orEmpty().forEach(::drop)
+        region.delete()
     }
 
     private fun drop(folder: File) {

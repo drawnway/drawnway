@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import androidx.work.workDataOf
 import app.drawnway.core.Point
 import app.drawnway.core.RegionEntry
@@ -19,7 +20,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val TAG_ALL = "region"
@@ -30,7 +34,9 @@ sealed interface RegionStatus {
     data object Absent : RegionStatus
 
     /** Asked for, and waiting for its turn or for the network the driver chose. */
-    data object Waiting : RegionStatus
+    data class Waiting(
+        val forWifi: Boolean = false,
+    ) : RegionStatus
 
     data class Getting(
         val done: Long,
@@ -72,8 +78,11 @@ data class RegionsState(
 /** What the system says of the work on one region. */
 internal class RegionJob(
     val state: WorkInfo.State,
-    val done: Long,
+    /** How much arrived. Null while it waits for the region before it. */
+    val done: Long?,
     val problem: RegionProblem?,
+    /** Asked for with Wi-Fi only. The choice in the menu may have changed since. */
+    val onlyWifi: Boolean = false,
 )
 
 /** Puts together what is published, what is kept and what is on its way. The region around the driver is first. */
@@ -84,7 +93,7 @@ internal fun rowsOf(
     begun: (RegionEntry) -> Long,
     here: String?,
 ): List<RegionRow> =
-    entries
+    (entries + ready.values.filter { kept -> entries.none { it.id == kept.id } }.map(ReadyRegion::unlisted))
         .map { entry ->
             val kept = ready[entry.id]
             val outdated = kept != null && kept.made < entry.made
@@ -100,6 +109,10 @@ internal fun rowsOf(
             compareByDescending(RegionRow::here).thenByDescending { it.keptBytes > 0 }.thenBy { it.entry.country }.thenBy { it.entry.name },
         )
 
+/** A region kept here that is published no more. It stays in the menu, or it could not be deleted. */
+private fun ReadyRegion.unlisted() =
+    RegionEntry(id = id, country = id.substringBefore('-').uppercase(Locale.ROOT), name = id, made = made, files = emptyList())
+
 private fun statusOf(
     entry: RegionEntry,
     kept: ReadyRegion?,
@@ -108,11 +121,11 @@ private fun statusOf(
 ): RegionStatus =
     when (job?.state) {
         WorkInfo.State.RUNNING -> {
-            RegionStatus.Getting(maxOf(job.done, begun(entry)))
+            if (job.done == null) RegionStatus.Waiting() else RegionStatus.Getting(maxOf(job.done, begun(entry)))
         }
 
         WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
-            RegionStatus.Waiting
+            RegionStatus.Waiting(job.onlyWifi)
         }
 
         else -> {
@@ -136,6 +149,7 @@ internal class Regions(
     private val here: suspend () -> Point?,
 ) {
     private val work = WorkManager.getInstance(context)
+    private val showing = Mutex()
     private val _state = MutableStateFlow(RegionsState())
     val state: StateFlow<RegionsState> = _state.asStateFlow()
 
@@ -194,14 +208,21 @@ internal class Regions(
     }
 
     fun delete(id: String) {
-        work.cancelUniqueWork(tagOf(id))
+        val cancelled = work.cancelUniqueWork(tagOf(id))
         scope.launch {
-            withContext(io) { files.store.delete(id) }
+            cancelled.await()
+            // The work lets go of the files a moment after it is cancelled.
+            files.writer(id).withLock { withContext(io) { files.store.delete(id) } }
+            // What an earlier download said of its end is not of a region that is gone.
+            work.pruneWork().await()
             show(reload = true)
         }
     }
 
-    private suspend fun show(reload: Boolean) {
+    /** One at a time, or what was read first could be shown last. */
+    private suspend fun show(reload: Boolean) = showing.withLock { publish(reload) }
+
+    private suspend fun publish(reload: Boolean) {
         val rows =
             withContext(io) {
                 if (reload) files.ready.reload()
@@ -223,6 +244,7 @@ private fun idOf(info: WorkInfo): String =
 private fun jobOf(info: WorkInfo) =
     RegionJob(
         info.state,
-        info.progress.getLong(DONE_BYTES, 0),
+        info.progress.getLong(DONE_BYTES, -1).takeIf { it >= 0 },
         info.outputData.getString(PROBLEM)?.let { name -> RegionProblem.entries.find { it.name == name } },
+        info.constraints.requiredNetworkType == NetworkType.UNMETERED,
     )

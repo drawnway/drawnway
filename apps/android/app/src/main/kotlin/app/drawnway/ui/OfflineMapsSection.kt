@@ -48,7 +48,7 @@ internal fun OfflineMapsSection(
     actions: OfflineActions,
     onDownload: () -> Unit,
 ) {
-    GroupTitle(stringResource(R.string.offline_maps))
+    GroupTitle(stringResource(R.string.map_parts))
     MenuRow(stringResource(R.string.offline_download_area)) {
         actions.downloadArea()
         onDownload()

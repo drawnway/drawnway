@@ -69,10 +69,13 @@ impl Trip {
         };
     }
 
-    /// The turn a driver who left the route near `rejoin_at` did not take, when there is one.
+    /// The turn a driver found off the route did not take, when there is one. `rejoin_at` is the
+    /// nearest place of the route by then: past a shallow fork that is well down the branch, so
+    /// the turn is looked for around the last place they were on the line.
     #[must_use]
     pub fn turn_missed_at(&self, rejoin_at: Meters) -> Option<LatLng> {
-        let away = |maneuver: &Maneuver| (maneuver.at.get() - rejoin_at.get()).abs();
+        let left_at = self.left_at.unwrap_or_else(|| rejoin_at.get());
+        let away = |maneuver: &Maneuver| (maneuver.at.get() - left_at).abs();
         self.route
             .maneuvers()
             .iter()
@@ -96,7 +99,10 @@ impl NavEngine {
         if stage == Some(Stage::Now) || trip.missed.maneuvers.binary_search(&maneuver).is_err() {
             return stage;
         }
+        // Between two early ones there is a gap where the usual one may still be due, for a
+        // driver who joins the route in it.
         self.stage_at(distance / EARLIER, speed_mps)
             .map(|stage| stage.min(Stage::Prepare))
+            .or(stage)
     }
 }

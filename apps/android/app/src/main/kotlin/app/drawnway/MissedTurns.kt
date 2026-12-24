@@ -60,7 +60,7 @@ internal class MissedTurns(
         val turn = core.takeMissedTurn()
         if (turn == null || demo || !state.value.preferences.missedTurns) return
         set(withMissed(state.value.missedTurns, turn))
-        core.setMissed(state.value, clock())
+        tell()
     }
 
     /** The choice may have changed. The core hears of it at once, mid trip too. */

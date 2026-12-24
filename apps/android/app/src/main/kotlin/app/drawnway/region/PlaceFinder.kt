@@ -2,11 +2,18 @@ package app.drawnway.region
 
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.util.Log
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.metersApart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.Normalizer
 import java.util.Locale
@@ -38,13 +45,16 @@ internal fun wordsOf(text: String): List<String> {
     return WORDS.findAll(plain.replace(SIGNS, " $1 ")).map { it.value }.toList()
 }
 
-/** The ways to read what was typed, the likeliest first. "Rua Augusta 100" has a house number, "Rua 7" does not. */
+/**
+ * The ways to read what was typed, the likeliest first. In "25 de Março" and in "10 Downing Street"
+ * the number is tried as part of the name, then as a house.
+ */
 internal fun queriesOf(text: String): List<PlaceQuery> {
     val words = wordsOf(text).take(MOST_WORDS)
     if (words.sumOf(String::length) < FEWEST_LETTERS) return emptyList()
     val whole = PlaceQuery(words, null)
     val at = words.indexOfLast { it.first().isDigit() }
-    if (at < 1) return listOf(whole)
+    if (at < 0 || words.size < 2) return listOf(whole)
     return listOf(whole, PlaceQuery(words.filterIndexed { index, _ -> index != at }, words[at]))
 }
 
@@ -63,20 +73,25 @@ internal class PlaceFinder(
         here: Point?,
     ): List<FoundPlace> =
         withContext(io) {
-            val queries = queriesOf(text)
-            val files = regions.places(near)
-            // First by name alone: with the area too, a common word brings every street of a quarter.
-            listOf(false, true).firstNotNullOfOrNull { anywhere ->
-                queries.firstNotNullOfOrNull { query -> files.flatMap { ask(it, query, anywhere, near) }.ifEmpty { null } }
+            stoppable { stop ->
+                val queries = queriesOf(text)
+                val files = regions.places(near)
+                // First by name alone: with the area too, a common word brings every street of a quarter.
+                listOf(false, true).firstNotNullOfOrNull { anywhere ->
+                    queries.firstNotNullOfOrNull { query ->
+                        bestOf(files.flatMap { ask(it, query, anywhere, near, stop) }).ifEmpty { null }
+                    }
+                }
             }
-        }.orEmpty().take(SHOWN).map { found -> found.copy(awayM = here?.let { metersApart(it, found.point) }) }
+        }.orEmpty().map { found -> found.copy(awayM = here?.let { metersApart(it, found.point) }) }
 
     private fun ask(
         places: SQLiteDatabase,
         query: PlaceQuery,
         anywhere: Boolean,
         near: Point?,
-    ): List<FoundPlace> =
+        stop: CancellationSignal,
+    ): List<Ranked> =
         try {
             val at = near ?: Point(0.0, 0.0)
             val position = arrayOf((at.lat * SCALE).toLong().toString(), (at.lng * SCALE).toLong().toString())
@@ -84,11 +99,13 @@ internal class PlaceFinder(
                 .rawQuery(
                     if (near == null) FIND else FIND_NEAR,
                     arrayOf(query.number.orEmpty(), query.match(anywhere)) + if (near == null) emptyArray() else position,
+                    stop,
                 ).use { row ->
                     buildList {
                         while (row.moveToNext()) {
-                            val name = if (row.isNull(NUMBER)) row.getString(NAME) else "${row.getString(NAME)}, ${query.number}"
-                            add(FoundPlace(name, row.getString(AREA), Point(row.getLong(LAT) / SCALE, row.getLong(LON) / SCALE), null))
+                            val name = if (row.isNull(NUMBER)) row.getString(NAME) else "${row.getString(NAME)}, ${row.getString(NUMBER)}"
+                            val point = Point(row.getLong(LAT) / SCALE, row.getLong(LON) / SCALE)
+                            add(Ranked(FoundPlace(name, row.getString(AREA), point, null), !row.isNull(NUMBER), row.getDouble(SCORE)))
                         }
                     }
                 }
@@ -102,20 +119,63 @@ internal class PlaceFinder(
         }
 }
 
+/** A place as one file ranks it, to be set among those of the others. */
+internal class Ranked(
+    val place: FoundPlace,
+    val hasHouse: Boolean,
+    val score: Double,
+)
+
+/** The first of all the files together, in the order each of them has. */
+internal fun bestOf(found: List<Ranked>): List<FoundPlace> =
+    found.sortedWith(compareByDescending(Ranked::hasHouse).thenBy(Ranked::score)).take(SHOWN).map(Ranked::place)
+
+/** Runs [search] with a signal that stops it in the middle when nobody waits for it any more, as with each letter typed. */
+private suspend fun <T> stoppable(search: (CancellationSignal) -> T): T =
+    coroutineScope {
+        val stop = CancellationSignal()
+        val watch =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    stop.cancel()
+                }
+            }
+        try {
+            search(stop)
+        } catch (e: OperationCanceledException) {
+            throw CancellationException("the search was given up", e)
+        } finally {
+            watch.cancel()
+        }
+    }
+
 private const val NAME = 0
 private const val AREA = 1
 private const val LAT = 2
 private const val LON = 3
 private const val NUMBER = 4
+private const val SCORE = 5
+
+/** The house of the number typed or, where the map has not that one, the nearest it has within this. */
+private const val NEIGHBOR = 100
 
 /** A short name that matches is nearer to what was typed than a long one. */
-private const val PLACES =
-    "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number FROM words w " +
-        "JOIN place p ON p.id = w.docid JOIN area a ON a.id = p.area " +
-        "LEFT JOIN house h ON h.street = p.id AND h.number = ? WHERE words MATCH ? " +
-        "ORDER BY h.number IS NULL, p.rank + length(p.name) * 0.05"
-private const val FIND = "$PLACES LIMIT $SHOWN"
+private const val RANK = "p.rank + length(p.name) * 0.05"
 
 /** 50 km away counts as much as being five ranks less important. */
-private const val FIND_NEAR =
-    "$PLACES + 10.0 * (abs(p.lat - ?3) + abs(p.lon - ?4)) / (abs(p.lat - ?3) + abs(p.lon - ?4) + 50000) LIMIT $SHOWN"
+private const val RANK_NEAR =
+    "$RANK + 10.0 * (abs(p.lat - ?3) + abs(p.lon - ?4)) / (abs(p.lat - ?3) + abs(p.lon - ?4) + 50000)"
+private const val COLUMNS = "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number"
+private const val PLACES =
+    "FROM words w " +
+        "JOIN place p ON p.id = w.docid JOIN area a ON a.id = p.area " +
+        "LEFT JOIN house h ON h.street = p.id AND h.number = (" +
+        "SELECT n.number FROM house n WHERE n.street = p.id AND ?1 <> '' " +
+        "AND abs(CAST(n.number AS INTEGER) - CAST(?1 AS INTEGER)) <= $NEIGHBOR " +
+        "ORDER BY n.number <> ?1, abs(CAST(n.number AS INTEGER) - CAST(?1 AS INTEGER)), n.number LIMIT 1) " +
+        "WHERE words MATCH ?2 " +
+        "ORDER BY h.number IS NULL, score LIMIT $SHOWN"
+private const val FIND = "$COLUMNS, $RANK AS score $PLACES"
+private const val FIND_NEAR = "$COLUMNS, $RANK_NEAR AS score $PLACES"

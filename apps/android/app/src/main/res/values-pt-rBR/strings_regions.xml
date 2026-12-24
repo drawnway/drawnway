@@ -25,5 +25,6 @@
     <string name="regions_unreachable">Não foi possível obter a lista de regiões.</string>
     <string name="regions_retry">Tentar de novo</string>
     <string name="region_do">%1$s: %2$s</string>
+    <string name="map_parts">Partes do mapa</string>
     <string name="search_in_regions">Nas suas regiões</string>
 </resources>

@@ -9,12 +9,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
 import okhttp3.Response
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipException
 import kotlin.coroutines.coroutineContext
 
 private const val BUFFER_BYTES = 64 * 1024
@@ -25,15 +27,18 @@ private const val PIECE_BYTES = 8L * 1024 * 1024
 /** Left free for the rest of the phone. */
 private const val SPARE_BYTES = 200L * 1024 * 1024
 private const val HTTP_PARTIAL = 206
-private const val HTTP_RANGE = 416
+
+/** The answers that say the file is not there, or not as long as the list says. Asked again they would be the same. */
+private val NOT_THERE = setOf(404, 410, 416)
 private const val PACKED = ".gz"
+private const val UNPACKING = ".tmp"
 
 /** Why a region did not arrive. */
 enum class RegionProblem {
     /** The device has no room for it. Nothing was downloaded. */
     NoSpace,
 
-    /** What arrived is not the file that was published. It is thrown away. */
+    /** What arrived is not the file of the list, or the file is gone. What arrived is thrown away. */
     Broken,
 
     /** The connection was lost, or the server refused. What arrived is kept, to go on from there. */
@@ -67,6 +72,8 @@ internal class RegionFetch(
             val folder = store.folderOf(entry)
             folder.mkdirs()
             val missing = entry.files.filterNot { File(folder, it.kind.fileName).isFile }
+            // Left by an app closed while it unpacked. It would be counted as room taken.
+            missing.forEach { File(folder, it.kind.fileName + UNPACKING).delete() }
             if (missing.sumOf { needed(folder, it) } + SPARE_BYTES > room(folder)) return@withContext RegionProblem.NoSpace
             try {
                 for (file in missing) {
@@ -78,7 +85,7 @@ internal class RegionFetch(
                 RegionProblem.Broken
             } catch (_: IOException) {
                 coroutineContext.ensureActive()
-                RegionProblem.Network
+                if (room(folder) < BUFFER_BYTES) RegionProblem.NoSpace else RegionProblem.Network
             }
         }
 
@@ -97,14 +104,14 @@ internal class RegionFetch(
         tell: suspend () -> Unit,
     ) {
         val part = store.partOf(folder, file)
-        while (part.length() < file.bytes.toLong()) {
-            val before = part.length()
-            val upTo = minOf(before + PIECE_BYTES, file.bytes.toLong())
-            request(file, before, upTo).answered(io) { save(it, part, before, file) }
-            if (part.length() <= before) throw IOException("the server sent nothing")
-            tell()
-        }
         try {
+            while (part.length() < file.bytes.toLong()) {
+                val before = part.length()
+                val upTo = minOf(before + PIECE_BYTES, file.bytes.toLong())
+                request(file, before, upTo).answered(io) { save(it, part, before, file) }
+                if (part.length() <= before) throw IOException("the server sent nothing")
+                tell()
+            }
             check(part, file)
             unpack(part, File(folder, file.kind.fileName), file)
         } catch (e: NotTheFile) {
@@ -138,7 +145,7 @@ internal class RegionFetch(
         from: Long,
         file: RegionFile,
     ) {
-        if (response.code == HTTP_RANGE) throw NotTheFile("the file on the server is shorter than the list says")
+        if (response.code in NOT_THERE) throw NotTheFile("the server has not the file of the list")
         val source =
             response.body?.byteStream()?.takeIf { response.isSuccessful } ?: throw IOException("the server answered ${response.code}")
         val goesOn = response.code == HTTP_PARTIAL
@@ -172,22 +179,29 @@ internal class RegionFetch(
         target: File,
         file: RegionFile,
     ) {
+        if (!file.path.endsWith(PACKED)) return part.moveTo(target)
         val running = coroutineContext
-        val whole =
-            if (file.path.endsWith(PACKED)) {
-                File(target.path + ".tmp").also { next ->
-                    GZIPInputStream(part.inputStream(), BUFFER_BYTES).use { input ->
-                        FileOutputStream(next).use { out ->
-                            input.copyBounded(out, file.unpacked.toLong()) { running.ensureActive() }
-                            out.fd.sync()
-                        }
-                    }
+        val next = File(target.path + UNPACKING)
+        try {
+            GZIPInputStream(part.inputStream(), BUFFER_BYTES).use { input ->
+                FileOutputStream(next).use { out ->
+                    input.copyBounded(out, file.unpacked.toLong()) { running.ensureActive() }
+                    out.fd.sync()
                 }
-            } else {
-                part
             }
-        if (!whole.renameTo(target)) throw IOException("the file could not be moved into place")
+            next.moveTo(target)
+        } catch (_: ZipException) {
+            throw NotTheFile("the file cannot be unpacked")
+        } catch (_: EOFException) {
+            throw NotTheFile("the file ends too soon")
+        } finally {
+            next.delete()
+        }
     }
+}
+
+private fun File.moveTo(target: File) {
+    if (!renameTo(target)) throw IOException("the file could not be moved into place")
 }
 
 /** Copies all of it, or stops at [limit] bytes: a file must not fill the device. */

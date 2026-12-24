@@ -14,6 +14,9 @@ private const val HTTP_NOTHING = 204
 
 /** A day. The map library keeps what it was given for this long before it asks again. */
 private const val KEEP = "max-age=86400"
+
+/** Five minutes, for what stands in for an answer of the network: it may be back by then. */
+private const val KEEP_FOR_NOW = "max-age=300"
 private val TILE_PATH = Regex("""/(\d{1,2})/(\d{1,7})/(\d{1,7})\.pbf$""")
 private val BYTES = "application/octet-stream".toMediaType()
 
@@ -71,11 +74,11 @@ internal class PhoneMap(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (regions.isEmpty) return chain.proceed(request)
-        tileOf(request, whole = true)?.let { return request.answeredWith(it) }
+        tileOf(request, whole = true)?.let { return request.answeredWith(it, KEEP) }
         return try {
             chain.proceed(request)
         } catch (e: IOException) {
-            request.answeredWith(fromDevice(request) ?: throw e)
+            request.answeredWith(fromDevice(request) ?: throw e, KEEP_FOR_NOW)
         }
     }
 
@@ -101,14 +104,17 @@ internal class PhoneMap(
         return regions.tile(zoom.toInt(), column.toInt(), row.toInt(), whole)
     }
 
-    private fun Request.answeredWith(bytes: ByteArray): Response =
+    private fun Request.answeredWith(
+        bytes: ByteArray,
+        keep: String,
+    ): Response =
         Response
             .Builder()
             .request(this)
             .protocol(Protocol.HTTP_1_1)
             .code(if (bytes.isEmpty() && !basics.isLetters(url.toString())) HTTP_NOTHING else HTTP_OK)
             .message("")
-            .header("Cache-Control", KEEP)
+            .header("Cache-Control", keep)
             .body(bytes.toResponseBody(BYTES))
             .build()
 }

@@ -2,6 +2,7 @@ package app.drawnway
 
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
+import app.drawnway.core.ProblemKind
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CompletableDeferred
@@ -54,6 +55,31 @@ class WayBackAskTest {
         val none = shownAfter { RoadAnswer(problem = RoadProblem.NoWay) }
         assertEquals(WayBackShown(problem = WayBackProblem.NoWay), none)
     }
+
+    @Test
+    fun whatIsRefusedGivesWayWhenItClosesEveryWayBack() =
+        runTest {
+            path = listOf(Point(1.0, 1.0), Point(1.0, 2.0))
+            val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
+            val core =
+                WayBackCore(
+                    request = { "around" },
+                    take = { path },
+                    entered = { listOf(area) },
+                    throughAll = { "through" },
+                )
+            val sent = mutableListOf<String>()
+            val wayBack =
+                WayBack(this, StandardTestDispatcher(testScheduler), core) { body ->
+                    sent += body
+                    if (body == "around") RoadAnswer(problem = RoadProblem.NoWay) else RoadAnswer(bytes = byteArrayOf())
+                }
+            wayBack.ask()
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(listOf("around", "through"), sent)
+            assertEquals(WayBackShown(path = path, entered = listOf(area)), wayBack.shown.value)
+        }
 
     private val told = mutableListOf<String>()
 

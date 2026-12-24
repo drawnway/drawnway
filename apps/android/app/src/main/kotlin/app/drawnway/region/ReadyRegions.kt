@@ -39,6 +39,7 @@ internal class ReadyRegions(
         get() = known.regions.isEmpty()
 
     /** Reads again what is kept. Not for the main thread. */
+    @Synchronized
     fun reload() {
         val list = store.list()?.let(::read)
         val now = Known(list, store.ready().associateBy(ReadyRegion::id))
@@ -54,7 +55,7 @@ internal class ReadyRegions(
         val now = known
         if (now.regions.isEmpty()) return null
         return now.list
-            ?.answering(request)
+            ?.answering(request, now.regions.keys.toList())
             ?.let(now.regions::get)
             ?.file(RegionFileKind.ROADS)
     }
@@ -86,11 +87,13 @@ internal class ReadyRegions(
             val inside = now.list?.holdsTile(region.id, zoom.toUByte(), column.toUInt(), row.toUInt()) == true
             val file = region.takeIf { inside || !whole }?.file(RegionFileKind.MAP) ?: continue
             val bytes = opened(file)?.let { read(it, zoom, column, row) }
-            if (bytes != null || inside) return bytes ?: ByteArray(0)
+            // One the file has not is empty only where the region has everything.
+            if (bytes != null && (bytes.isNotEmpty() || inside)) return bytes
         }
         return null
     }
 
+    /** Empty when the file has no such tile, null when it could not be read. */
     private fun read(
         map: SQLiteDatabase,
         zoom: Int,
@@ -104,6 +107,7 @@ internal class ReadyRegions(
                 .rawQuery(TILE, arrayOf(zoom.toString(), column.toString(), fromSouth.toString()))
                 .use { if (it.moveToFirst()) it.getBlob(0) else null }
                 ?.let { packed -> GZIPInputStream(ByteArrayInputStream(packed)).use { it.readBytes() } }
+                ?: ByteArray(0)
         } catch (e: SQLiteException) {
             Log.w(TAG, "A tile could not be read", e)
             null

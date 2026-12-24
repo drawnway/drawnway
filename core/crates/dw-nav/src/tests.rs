@@ -1719,10 +1719,31 @@ fn a_turn_missed_before_is_told_of_from_farther_away() {
 }
 
 #[test]
+fn joining_the_route_between_two_early_words_still_says_one() {
+    let route = long_way_to_a_turn();
+    let corner = route.line().point_at(Meters::new(2_000.0));
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    trip.know_missed(&vec![corner].into());
+    let said = announced(&run_all(
+        &mut trip,
+        &fixes(route.line(), 1_200.0, 2_000.0, 0),
+    ));
+    assert_eq!(said[0].1, Stage::Far, "{said:?}");
+    assert!(said[0].2 > 700.0, "{said:?}");
+}
+
+#[test]
 fn leaving_the_route_at_a_turn_names_the_turn() {
     let trip = Trip::new(long_way_to_a_turn(), RouteKind::Drawn);
     let corner = trip.route.line().point_at(Meters::new(2_000.0));
     assert_eq!(trip.turn_missed_at(Meters::new(1_990.0)), Some(corner));
+    // Past a shallow fork the nearest place of the route is far down the branch.
+    let mut past_a_fork = trip.clone();
+    past_a_fork.left_at = Some(2_040.0);
+    assert_eq!(
+        past_a_fork.turn_missed_at(Meters::new(2_150.0)),
+        Some(corner)
+    );
     // In the middle of a stretch nothing was missed, and the end cannot be.
     assert_eq!(trip.turn_missed_at(Meters::new(1_000.0)), None);
     assert_eq!(trip.turn_missed_at(Meters::new(2_490.0)), None);

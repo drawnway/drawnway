@@ -81,12 +81,17 @@ impl RegionList {
             .map(|region| region.id.clone())
     }
 
-    /// The region whose files can answer a request to the router, as the core wrote it.
+    /// The region, of those `kept` on the device, whose files can answer a request to the
+    /// router, as the core wrote it.
     #[must_use]
-    pub fn answering(&self, request: &str) -> Option<String> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI hands lists over by value"
+    )]
+    pub fn answering(&self, request: &str, kept: Vec<String>) -> Option<String> {
         self.regions
             .iter()
-            .find(|region| region.answers(request))
+            .find(|region| kept.contains(&region.id) && region.answers(request))
             .map(|region| region.id.clone())
     }
 

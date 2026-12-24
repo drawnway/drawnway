@@ -9,10 +9,13 @@ import app.drawnway.core.RegionListException
 import app.drawnway.direct
 import app.drawnway.nav.answered
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "RegionFiles"
@@ -40,6 +43,11 @@ internal class RegionFiles private constructor(
     val fetch = RegionFetch(client, BuildConfig.REGION_FILES_URL, agent, store, io)
     val basics = MapBasics(File(root, ".map"), BuildConfig.MAP_TILES_URL, BuildConfig.MAP_LETTERS_URL, FONT)
 
+    private val writers = ConcurrentHashMap<String, Mutex>()
+
+    /** Held by whoever writes or deletes the files of a region. */
+    fun writer(id: String): Mutex = writers.computeIfAbsent(id) { Mutex() }
+
     /** The published regions, as the kept list has them. Not for the main thread. */
     fun entries(): List<RegionEntry> =
         store
@@ -51,11 +59,24 @@ internal class RegionFiles private constructor(
     fun entry(id: String?): RegionEntry? = entries().find { it.id == id }
 
     /** Downloads the list again. Returns whether a list the app can read arrived. */
-    suspend fun renewList(): Boolean {
-        val bytes = small(BuildConfig.REGION_LIST_URL)?.takeIf { read(it) != null } ?: return false
-        store.keepList(bytes)
-        return true
-    }
+    suspend fun renewList(): Boolean =
+        withContext(io) {
+            val bytes = small(BuildConfig.REGION_LIST_URL)
+            val published = bytes?.let(::read)?.entries().orEmpty()
+            // A list with nothing the app can use would hide what is kept.
+            if (bytes == null || published.isEmpty() || !store.keepList(bytes)) return@withContext false
+            for (entry in published) {
+                val writer = writer(entry.id)
+                // One on its way is left alone: it drops the older ones itself when it is whole.
+                if (!writer.tryLock()) continue
+                try {
+                    store.dropBegunBefore(entry)
+                } finally {
+                    writer.unlock()
+                }
+            }
+            true
+        }
 
     /** What the map needs beside its tiles. One that fails is asked for again with the next region. */
     suspend fun fetchBasics() {

@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.EmptyCoroutineContext
 
 private const val TAG = "PhoneRouter"
 private const val SETTINGS = "engine/valhalla.json"
@@ -53,6 +54,8 @@ private class ValhallaEngine(
             answer()
         } catch (e: ValhallaException.Internal) {
             e.message ?: throw IOException("the engine gave no answer", e)
+        } catch (e: ValhallaException) {
+            throw IOException("the engine answered what cannot be read", e)
         }
 }
 
@@ -89,9 +92,10 @@ internal class PhoneRouter(
         bestOrder: Boolean,
     ): RoadAnswer? =
         ask(request) { engine ->
-            val ordered = if (bestOrder) inBestOrder(engine, request) else null
+            // An order that was asked for and not found is left to the server, not taken for the one typed.
+            val ordered = if (bestOrder) inBestOrder(engine, request) ?: return@ask null else null
             val answer = answerOf(engine.route(ordered?.request ?: request))
-            RoadAnswer(answer.bytes, answer.problem, ordered?.order?.map { it.toInt() } ?: emptyList<Int>().takeIf { bestOrder })
+            RoadAnswer(answer.bytes, answer.problem, ordered?.order?.map { it.toInt() })
         }
 
     suspend fun match(request: String): RoadAnswer? = ask(request) { answerOf(it.match(request)) }
@@ -103,7 +107,7 @@ internal class PhoneRouter(
 
     private suspend fun ask(
         request: String,
-        question: (RoadEngine) -> RoadAnswer,
+        question: (RoadEngine) -> RoadAnswer?,
     ): RoadAnswer? =
         withContext(lane) {
             val roads = roadsFor(request) ?: return@withContext null
@@ -125,6 +129,9 @@ internal class PhoneRouter(
                     }
             }
         }
+
+    /** Lets the engine go, after the question it may be answering. For the end of [scope]. */
+    fun release() = lane.dispatch(EmptyCoroutineContext) { close() }
 
     private fun failed(why: Throwable): RoadAnswer? {
         report(why)

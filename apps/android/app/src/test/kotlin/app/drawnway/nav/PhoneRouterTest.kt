@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -88,6 +89,16 @@ class PhoneRouterTest {
             assertEquals(1, opened)
             assertEquals(0, closed)
             advanceUntilIdle()
+            assertEquals(1, closed)
+        }
+
+    @Test
+    fun theEngineIsLetGoWhenTheTripServiceEnds() =
+        runTest {
+            val router = router()
+            router.route("{}", bestOrder = false)
+            router.release()
+            runCurrent()
             assertEquals(1, closed)
         }
 }

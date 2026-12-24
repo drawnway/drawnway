@@ -25,5 +25,6 @@
     <string name="regions_unreachable">无法获取地区列表。</string>
     <string name="regions_retry">重试</string>
     <string name="region_do">%1$s：%2$s</string>
+    <string name="map_parts">部分地图</string>
     <string name="search_in_regions">已下载的地区</string>
 </resources>

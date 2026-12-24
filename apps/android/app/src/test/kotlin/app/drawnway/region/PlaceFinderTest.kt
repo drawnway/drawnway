@@ -1,6 +1,6 @@
 package app.drawnway.region
 
-import org.junit.Assert.assertEquals
+import app.drawnway.core.FoundPlace import app.drawnway.core.Point import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,8 +22,23 @@ class PlaceFinderTest {
     }
 
     @Test
-    fun aNameThatStartsWithANumberIsOnlyAName() {
-        assertNull(queriesOf("25 de Março").single().number)
+    fun aNumberInFrontIsPartOfTheNameFirstAndThenAHouse() {
+        assertEquals(listOf(null, "10"), queriesOf("10 Downing Street").map { it.number })
+        assertEquals(listOf("25", "de", "marco"), queriesOf("25 de Março").first().words)
+        assertNull(queriesOf("2300").single().number)
+    }
+
+    @Test
+    fun theBestOfEveryFileComesFirst() {
+        fun ranked(
+            name: String,
+            hasHouse: Boolean,
+            score: Double,
+        ) = Ranked(FoundPlace(name, "", Point(0.0, 0.0), null), hasHouse, score)
+        val weak = List(12) { ranked("weak $it", false, 9.0 + it) }
+        val shown = bestOf(weak + ranked("city", false, 1.0) + ranked("house", true, 5.0))
+        assertEquals(listOf("house", "city", "weak 0"), shown.take(3).map { it.name })
+        assertEquals(12, shown.size)
     }
 
     @Test

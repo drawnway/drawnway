@@ -138,7 +138,7 @@ private fun RegionLine(
                 Act(stringResource(R.string.delete), name, onDelete)
             }
             when (row.status) {
-                is RegionStatus.Getting, RegionStatus.Waiting -> {
+                is RegionStatus.Getting, is RegionStatus.Waiting -> {
                     Act(stringResource(R.string.region_pause), name) { actions.pause(row.entry.id) }
                 }
 
@@ -181,8 +181,8 @@ private fun linesOf(
                 stringResource(R.string.region_size, total, unpacked)
             }
 
-            RegionStatus.Waiting -> {
-                stringResource(if (preferences.regionsOnWifi) R.string.region_waiting_wifi else R.string.region_waiting)
+            is RegionStatus.Waiting -> {
+                stringResource(if (status.forWifi) R.string.region_waiting_wifi else R.string.region_waiting)
             }
 
             is RegionStatus.Getting -> {

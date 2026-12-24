@@ -309,6 +309,10 @@ pub struct OrderedRequest {
 pub fn best_order(request: &str, matrix: &[u8]) -> Option<OrderedRequest> {
     let mut body: Value = serde_json::from_str(request).ok()?;
     let places = body.get("locations")?.as_array()?.clone();
+    // The table of times grows with the square of the places.
+    if !(3..=MAX_STOPS + 2).contains(&places.len()) {
+        return None;
+    }
     let times = times_of(matrix, places.len())?;
     let order = shortest_through(&times)?;
     let mut through = vec![places.first()?.clone()];

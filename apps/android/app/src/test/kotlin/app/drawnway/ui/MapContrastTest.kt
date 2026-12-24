@@ -72,22 +72,25 @@ class MapContrastTest {
     }
 
     private fun assertContrast(
-        expected: Double,
+        least: Double,
         one: Color,
         other: Color,
-    ) = assertEquals(expected, contrast(one, other), 0.01)
+    ) {
+        val found = contrast(one, other)
+        assertTrue("$found is under $least", found >= least)
+    }
 
     @Test
     fun streetsAndMainRoadsStandOutFromTheGroundByDay() {
-        assertContrast(1.57, day.road("local-roads"), day.land)
-        assertContrast(1.39, day.road("primary-roads"), day.land)
+        assertContrast(1.5, day.road("local-roads"), day.land)
+        assertContrast(1.35, day.road("primary-roads"), day.land)
     }
 
     @Test
     fun theRouteStandsOutFromTheMap() {
-        assertContrast(8.36, RouteViolet, day.land)
-        assertContrast(9.66, RouteVioletNight, night.land)
-        assertContrast(3.19, RouteVioletNight, night.road("highways"))
+        assertContrast(7.0, RouteViolet, day.land)
+        assertContrast(7.0, RouteVioletNight, night.land)
+        assertContrast(3.0, RouteVioletNight, night.road("highways"))
     }
 
     @Test

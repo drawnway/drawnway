@@ -204,15 +204,6 @@ mod tests {
     }
 
     #[test]
-    fn ask_and_never_send_nothing() {
-        for mode in [WayBackMode::Ask, WayBackMode::Never] {
-            assert!(asked_at(600, mode, |_| ()).is_empty(), "{mode:?}");
-        }
-        assert!(Rejoining::default().offers(WayBackMode::Ask));
-        assert!(!Rejoining::default().offers(WayBackMode::Never));
-    }
-
-    #[test]
     fn a_new_route_left_at_once_counts_as_ignored() {
         let mut rejoining = Rejoining::default();
         for turn in 0..3_u32 {

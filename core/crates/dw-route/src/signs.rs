@@ -497,7 +497,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{RoadLimits, Route, SegmentTable, check, read_road_limits};
+    use crate::{RoadLimits, Route, check, read_road_limits};
 
     /// Eastwards on the equator, about 400 m.
     fn line() -> Polyline {
@@ -541,7 +541,7 @@ mod tests {
     }
 
     fn told(limits: &RoadLimits, maneuvers: Vec<Maneuver>) -> Vec<Maneuver> {
-        let route = Route::new(line(), maneuvers, SegmentTable::default()).unwrap();
+        let route = Route::new(line(), maneuvers).unwrap();
         route.with_road_facts(limits).maneuvers().to_vec()
     }
 
@@ -802,7 +802,7 @@ mod tests {
     fn a_route_counts_forks_as_turns_and_one_place_once() {
         let fork_at = |at| fork(Meters::new(at), Keep::Left);
         let maneuvers = vec![fork_at(100.0), turn(200.0), fork_at(200.0)];
-        let route = Route::new(line(), maneuvers, SegmentTable::default()).unwrap();
+        let route = Route::new(line(), maneuvers).unwrap();
 
         assert_eq!(route.turn_count(), 2);
     }

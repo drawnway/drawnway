@@ -124,6 +124,9 @@ android {
         // MapLibre brings Timber's lint check with it, but the app has no Timber: it logs with
         // android.util.Log, which is what the check would flag in every line.
         disable += "LogNotTimber"
+        // It asks the network for the newest version of each library, which took over half a minute
+        // on a machine that had not asked yet. Dependabot tells the same, once a week.
+        disable += "GradleDependency"
     }
 
     androidResources {

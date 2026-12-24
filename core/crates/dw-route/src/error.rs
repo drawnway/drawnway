@@ -33,8 +33,6 @@ pub enum RouteError {
     TooLong { limit_km: u32 },
     #[error("maneuver {index} is out of order or beyond the end of the line")]
     ManeuverOutOfOrder { index: usize },
-    #[error("attribute ranges must be ordered, non-empty and must not overlap (range {index})")]
-    BadAttributeRange { index: usize },
     #[error(transparent)]
     Geometry(#[from] GeoError),
 }

@@ -221,7 +221,7 @@ impl Trip {
 #[cfg(test)]
 mod tests {
     use dw_geo::{Kph, Polyline};
-    use dw_route::{Maneuver, SegmentTable};
+    use dw_route::Maneuver;
 
     use super::*;
     use crate::{Fix, NavConfig, NavEngine, RouteKind};
@@ -243,7 +243,7 @@ mod tests {
             })
             .collect();
         let line = Polyline::new(points).unwrap();
-        Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+        Arc::new(Route::new(line, maneuvers).unwrap())
     }
 
     /// Limits in the form they are kept with a route: `from,to,kph,s|e`.

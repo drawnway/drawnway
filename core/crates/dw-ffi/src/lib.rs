@@ -20,10 +20,10 @@ use dw_geo::{
 };
 use dw_nav::{RouteKind, Trip};
 use dw_route::{
-    DrawnFile, LineNote, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, SegmentTable,
-    file_extension, found_near, infer_maneuvers, is_road_route, line_notes, notes_along,
-    road_points, road_points_in_tiles, road_points_query, road_tiles, route_stops, waypoint_stops,
-    with_stops, with_stops_at, without_notes,
+    DrawnFile, LineNote, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, file_extension,
+    found_near, infer_maneuvers, is_road_route, line_notes, notes_along, road_points,
+    road_points_in_tiles, road_points_query, road_tiles, route_stops, waypoint_stops, with_stops,
+    with_stops_at, without_notes,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -100,9 +100,9 @@ impl From<RouteError> for CoreError {
             RouteError::BadPoint { .. } => RouteFileProblem::BadPoint,
             RouteError::NoLine => RouteFileProblem::NoLine,
             RouteError::TooLong { .. } => RouteFileProblem::TooLong,
-            RouteError::ManeuverOutOfOrder { .. }
-            | RouteError::BadAttributeRange { .. }
-            | RouteError::Geometry(_) => RouteFileProblem::Unusable,
+            RouteError::ManeuverOutOfOrder { .. } | RouteError::Geometry(_) => {
+                RouteFileProblem::Unusable
+            }
         };
         // The interface carries no error chain, so the whole of it goes into the message.
         Self::BadRouteFile {
@@ -802,7 +802,7 @@ fn read_route(
     } else {
         with_stops(inferred, &line, &stops)
     };
-    let route = Route::new(line, maneuvers, SegmentTable::default())?;
+    let route = Route::new(line, maneuvers)?;
     let (geometry, geometry_along_m) = route
         .line()
         .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Fix, RouteKind};
-use dw_route::{LineNote, Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
+use dw_route::{LineNote, Maneuver, ManeuverKind, Modifier, Route, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{
@@ -47,14 +47,7 @@ fn route() -> Arc<Route> {
         turn,
         plain(2_500.0, ManeuverKind::Arrive),
     ];
-    Arc::new(
-        Route::new(
-            line(&[(2_000.0, 0.0), (0.0, 500.0)]),
-            maneuvers,
-            SegmentTable::default(),
-        )
-        .unwrap(),
-    )
+    Arc::new(Route::new(line(&[(2_000.0, 0.0), (0.0, 500.0)]), maneuvers).unwrap())
 }
 
 fn model(locale: Locale) -> Model {
@@ -382,7 +375,7 @@ fn the_turns_that_come_close_after_the_next_one_are_all_shown_with_it() {
         turn(900.0, Modifier::SlightLeft),
     ];
     let line = line(&[(1_200.0, 0.0)]);
-    let route = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let route = Arc::new(Route::new(line, maneuvers).unwrap());
     let mut drive = Drive::new(model(Locale::En));
     drive.send(
         Input::StartTrip {
@@ -1455,7 +1448,7 @@ fn long_drive(break_after_min: Option<u16>) -> (Drive, Polyline) {
         maneuver(50_000.0, ManeuverKind::Turn, Some(Modifier::Right)),
         maneuver(road.length().get(), ManeuverKind::Arrive, None),
     ];
-    let route = Route::new(road.clone(), maneuvers, SegmentTable::default()).unwrap();
+    let route = Route::new(road.clone(), maneuvers).unwrap();
     let mut drive = Drive::new(model(Locale::En));
     drive.send(Input::SetBreakReminder(break_after_min), 0);
     let start = Input::StartTrip {
@@ -1682,7 +1675,7 @@ fn what_follows_a_turn_close_by_is_said_with_its_distance_and_never_as_now() {
         maneuver(1_515.0, ManeuverKind::Arrive, None),
     ];
     let path = line(&[(1_000.0, 0.0), (0.0, 15.0), (500.0, 0.0)]);
-    let route = Arc::new(Route::new(path, maneuvers, SegmentTable::default()).unwrap());
+    let route = Arc::new(Route::new(path, maneuvers).unwrap());
     let mut drive = Drive::new(model(Locale::En));
     let start = Input::StartTrip {
         route: Arc::clone(&route),
@@ -2007,30 +2000,6 @@ fn a_zone_switched_off_is_neither_said_nor_shown() {
     assert_eq!(drive.spoken, Vec::<String>::new());
 }
 
-#[test]
-fn an_estimated_limit_on_the_road_warns_nobody_of_speeding() {
-    let estimated = dw_route::default_limit("ES", dw_route::RoadContext::Urban).unwrap();
-    let attrs = dw_route::SegmentAttrs {
-        speed_limit: Some(estimated),
-        ..dw_route::SegmentAttrs::default()
-    };
-    let plain = route();
-    let table = SegmentTable::new(vec![(Meters::new(0.0), Meters::new(2_500.0), attrs)]).unwrap();
-    let limited = Route::new(plain.line().clone(), plain.maneuvers().to_vec(), table).unwrap();
-    let mut drive = Drive::new(model(Locale::En));
-    drive.send(
-        Input::StartTrip {
-            route: Arc::new(limited),
-            kind: RouteKind::Calculated,
-        },
-        0,
-    );
-    // 36 km/h, above the estimate of 30 and its margin.
-    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 500.0, 1_000);
-    assert!(!drive.events.contains(&Event::Speeding));
-    assert!(!drive.model.drive_view().unwrap().speeding);
-}
-
 /// 1 km east with a stop half way.
 fn route_with_a_stop() -> Arc<Route> {
     let maneuver = |at: f64, kind| Maneuver {
@@ -2045,7 +2014,7 @@ fn route_with_a_stop() -> Arc<Route> {
         maneuver(1_000.0, ManeuverKind::Arrive),
     ];
     let line = line(&[(1_000.0, 0.0)]);
-    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+    Arc::new(Route::new(line, maneuvers).unwrap())
 }
 
 #[test]
@@ -2439,7 +2408,7 @@ fn a_turn_told_another_way_is_not_said_as_it_was_before() {
     let mut maneuvers = before.maneuvers().to_vec();
     maneuvers[1].modifier = Some(Modifier::Right);
     let line = before.line().clone();
-    let after = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let after = Arc::new(Route::new(line, maneuvers).unwrap());
     let limits = limits_on(&after, 60);
     drive.send(
         Input::SetRoadLimits {
@@ -2571,7 +2540,7 @@ fn past_junction(turn_at: Option<f64>, choice: &str) -> (Drive, Arc<Route>) {
         modifier: Some(Modifier::Left),
         street: None,
     });
-    let plain = Route::new(line, turns.into_iter().collect(), SegmentTable::default()).unwrap();
+    let plain = Route::new(line, turns.into_iter().collect()).unwrap();
     let limits = junction_on(&plain, choice);
     let told = Arc::new(plain.with_decisions(limits.decisions()));
     let mut drive = drive(Locale::PtBr, Verbosity::Full);
@@ -2604,7 +2573,7 @@ fn a_junction_learned_before_a_turn_that_waits_does_not_silence_the_turn() {
         modifier: Some(Modifier::Left),
         street: None,
     };
-    let plain = Route::new(line, vec![turn], SegmentTable::default()).unwrap();
+    let plain = Route::new(line, vec![turn]).unwrap();
     let limits = junction_on(&plain, "r,9");
     let told = Arc::new(plain.with_decisions(limits.decisions()));
     assert_eq!(told.maneuvers().len(), plain.maneuvers().len() + 1);
@@ -2778,7 +2747,7 @@ fn route_with_a_stop_before_a_turn() -> Arc<Route> {
         maneuver(1_000.0, ManeuverKind::Arrive, None),
     ];
     let line = Polyline::new(vec![east_of_se(0.0), east_of_se(1_000.0)]).unwrap();
-    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+    Arc::new(Route::new(line, maneuvers).unwrap())
 }
 
 #[test]
@@ -2877,7 +2846,7 @@ fn left_and_then_right() -> Arc<Route> {
         maneuver(3_000.0, ManeuverKind::Arrive, None),
     ];
     let path = line(&[(1_000.0, 0.0), (0.0, 1_500.0), (500.0, 0.0)]);
-    Arc::new(Route::new(path, maneuvers, SegmentTable::default()).unwrap())
+    Arc::new(Route::new(path, maneuvers).unwrap())
 }
 
 /// The left turn is told to the end, and the driver asks what follows it while something else is
@@ -2967,7 +2936,7 @@ fn an_answer_cut_by_new_units_is_given_again_when_a_fork_took_the_place_of_its_b
     maneuvers[2].modifier = Some(Modifier::SlightRight);
     maneuvers[2].at = Meters::new(maneuvers[2].at.get() - 5.0);
     let line = route.line().clone();
-    let told = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let told = Arc::new(Route::new(line, maneuvers).unwrap());
     let limits = limits_on(&told, 60);
     drive.send(
         Input::SetRoadLimits {
@@ -2998,7 +2967,7 @@ fn an_answer_that_waits_follows_its_turn_past_a_junction_learned_before_it() {
     junction.kind = ManeuverKind::Fork;
     maneuvers.insert(2, junction);
     let line = route.line().clone();
-    let told = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let told = Arc::new(Route::new(line, maneuvers).unwrap());
     let limits = limits_on(&told, 60);
     let before = drive.spoken.len();
 

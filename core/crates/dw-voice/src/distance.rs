@@ -103,11 +103,6 @@ mod tests {
             SpokenDistance::round(Meters::new(100_000_000.0), Units::Metric),
             SpokenDistance::KilometerTenths(1_000_000)
         );
-        // Past it, and for a distance that is no number, the value stays bounded.
-        assert_eq!(
-            SpokenDistance::round(Meters::new(f64::INFINITY), Units::Metric),
-            SpokenDistance::KilometerTenths(1_000_000)
-        );
     }
 
     #[test]

@@ -65,8 +65,7 @@ pub use line_notes::{
 };
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use model::{
-    ExitSign, Maneuver, ManeuverKind, Modifier, RoadClass, Route, SegmentAttrs, SegmentTable,
-    SpeedLimit, SpeedLimitSource, StreetName,
+    ExitSign, Maneuver, ManeuverKind, Modifier, Route, SpeedLimit, SpeedLimitSource, StreetName,
 };
 pub use nearby::{
     NearbyKind, NearbyPlace, ParkingKind, along_query, along_still_covers, is_road_route,

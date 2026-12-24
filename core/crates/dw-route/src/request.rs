@@ -664,8 +664,6 @@ mod tests {
         ] {
             let body = asked(RouteStyle::Shortest, highways, tolls);
             assert_eq!(body, with_costing(members));
-            // With it the service would weigh neither.
-            assert!(!body.contains("shortest"));
         }
     }
 

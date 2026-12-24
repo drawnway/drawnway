@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Timestamp};
 use dw_nav::{Fix, RouteKind};
-use dw_route::{Route, SegmentTable, infer_maneuvers};
+use dw_route::{Route, infer_maneuvers};
 use dw_voice::{Locale, Units};
 
 use crate::{
@@ -22,7 +22,7 @@ fn at(east_m: f64, north_m: f64) -> LatLng {
 fn route(points: &[(f64, f64)]) -> Arc<Route> {
     let line = Polyline::new(points.iter().map(|&(e, n)| at(e, n)).collect()).unwrap();
     let maneuvers = infer_maneuvers(&line);
-    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+    Arc::new(Route::new(line, maneuvers).unwrap())
 }
 
 /// East for a kilometer, then north for one.

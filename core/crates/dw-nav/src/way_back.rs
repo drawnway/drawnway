@@ -342,7 +342,7 @@ mod tests {
     use std::sync::Arc;
 
     use dw_geo::Kph;
-    use dw_route::{Modifier, Route, SegmentTable};
+    use dw_route::{Modifier, Route};
 
     use super::*;
     use crate::NavConfig;
@@ -429,7 +429,7 @@ mod tests {
     /// A trip along 3 km to the east, left at 300 m for a street 80 m to the north.
     fn off_the_line() -> (Arc<Route>, Trip, u64) {
         let line = line(&[(0.0, 0.0), (3_000.0, 0.0)]);
-        let route = Arc::new(Route::new(line, Vec::new(), SegmentTable::default()).unwrap());
+        let route = Arc::new(Route::new(line, Vec::new()).unwrap());
         let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
         let mut clock_s = 0;
         let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
@@ -498,7 +498,7 @@ mod tests {
             (0.0, 3_000.0),
             (0.0, 0.0),
         ]);
-        let route = Route::new(line, Vec::new(), SegmentTable::default()).unwrap();
+        let route = Route::new(line, Vec::new()).unwrap();
         Trip::new(Arc::new(route), RouteKind::Drawn)
     }
 
@@ -608,7 +608,7 @@ mod tests {
     fn a_path_joins_the_pass_that_was_asked_for() {
         // Out 2 km, 100 m aside, and back.
         let line = line(&[(0.0, 0.0), (2_000.0, 0.0), (2_000.0, 100.0), (0.0, 100.0)]);
-        let route = Route::new(line, Vec::new(), SegmentTable::default()).unwrap();
+        let route = Route::new(line, Vec::new()).unwrap();
         let mut trip = Trip::new(Arc::new(route), RouteKind::Drawn);
         let mut clock_s = 0;
         let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();

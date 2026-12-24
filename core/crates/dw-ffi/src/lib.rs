@@ -515,6 +515,10 @@ pub struct NextTurn {
     /// What the sign of that exit says it leads to.
     #[uniffi(default = None)]
     pub toward: Option<String>,
+    /// The signs of those that come close after it, each soon after the one before, for the
+    /// driver to see the whole of it from the start.
+    #[uniffi(default = [])]
+    pub after: Vec<Sign>,
 }
 
 /// What the driving screen shows.
@@ -1368,6 +1372,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             tricky: next.tricky,
             exit_number: next.exit_number,
             toward: next.toward,
+            after: next.after.into_iter().map(Sign::from).collect(),
         }),
         off_route: view.off_route,
         off_route_by_m: view.off_route_by.map(Meters::get),

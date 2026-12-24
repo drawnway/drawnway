@@ -616,4 +616,10 @@
     <string name="locate_off">设备的位置信息已关闭</string>
     <string name="locate_not_allowed">Drawnway 没有使用位置信息的权限</string>
     <string name="locate_none">暂无定位。请到能看见天空的地方再试</string>
+    <string name="where_to_draw">在哪里绘制路线</string>
+    <string name="draw_here">在本应用中，点按“%1$s”。或者使用以下免费网站。它们不属于我们，并有各自的条款。</string>
+    <string name="draw_site_graphhopper">无需账号。选择汽车，按顺序添加途经地点，然后点按 GPX。</string>
+    <string name="draw_site_gpx_studio">无需账号。适合绘制精确路线：选择铅笔和 Motorcycle（没有汽车选项），在地图上逐点点按，然后在 File 菜单中导出。</string>
+    <string name="draw_site_my_maps">在电脑上使用，需要 Google 账号。绘制路线，然后在地图菜单中选择导出为 KML/KMZ。</string>
+    <string name="draw_then_open">然后点按“%1$s”并选择文件，或将文件分享到本应用。</string>
 </resources>

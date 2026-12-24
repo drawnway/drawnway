@@ -95,7 +95,7 @@ internal fun ChoiceList(
     onSelect: (Int) -> Unit,
 ) {
     val reasons = remember(plan.choices, plan.unlit) { choiceReasons(plan.facts()) }
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.selectableGroup().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         plan.choices.forEachIndexed { index, choice ->
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
             ChoiceRow(choice, reasons.getOrNull(index), unlit, selected = index == plan.selected) { onSelect(index) }

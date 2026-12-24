@@ -247,6 +247,9 @@ internal fun DriveBanner(
     drive: StateFlow<DriveState?>,
     onSay: (following: Boolean) -> Unit,
     toPlace: Boolean,
+    /** The hard junction ahead, when there is one and the driver wants to see it. */
+    junction: JunctionState? = null,
+    clearColors: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val current = drive.collectAsStateWithLifecycle().value ?: return
@@ -270,8 +273,10 @@ internal fun DriveBanner(
         modifier = modifier,
         offRouteBy = away,
         backToRoute = turn,
-        then = next.then,
+        then = next.after.ifEmpty { listOfNotNull(next.then) },
         signpost = next.signpost(),
+        junction = junction?.view,
+        clearColors = clearColors,
     )
 }
 
@@ -417,6 +422,7 @@ private fun ColumnScope.IdlePanel(
     }
     KeepDriven(state.driven, actions.library.keepDriven)
     OwnLineButtons(actions.openRoute, actions.library.draw)
+    WhereToDrawButton()
 }
 
 @Composable
@@ -438,8 +444,9 @@ private fun Picking(
 internal fun PrimaryButton(
     label: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Text(label, fontSize = 20.sp)
     }
 }

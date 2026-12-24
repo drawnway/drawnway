@@ -15,9 +15,17 @@ distance-miles-decimal = { $whole ->
 }
 
 announce-ahead = em { $distance }, { $action }
-announce-ahead-onto = em { $distance }, { $action } em { $street }
+announce-ahead-onto = em { $distance }, { $action } { $gender ->
+        [feminine] na
+        [masculine] no
+       *[other] em
+    } { $street }
 announce-now = { $action }
-announce-now-onto = { $action } em { $street }
+announce-now-onto = { $action } { $gender ->
+        [feminine] na
+        [masculine] no
+       *[other] em
+    } { $street }
 announce-then = { $said } e depois { $action }
 announce-exit = { $said }, saída { $exit }
 announce-toward = { $said } sentido { $toward }

@@ -81,6 +81,8 @@ pub struct NextManeuver {
     pub distance: Meters,
     /// What has to be done right after it, when there is no time to be told of it later.
     pub then: Option<Sign>,
+    /// The signs of those that come close after it, each soon after the one before.
+    pub after: Vec<Sign>,
     /// Whether a wrong road is easily taken there. None when the junction is not known.
     pub tricky: Option<bool>,
 }
@@ -105,6 +107,7 @@ impl NextManeuver {
                 .and_then(|street| street.name.clone().or_else(|| street.reference.clone())),
             distance,
             then: None,
+            after: Vec::new(),
             tricky: None,
         }
     }
@@ -123,6 +126,7 @@ impl NextManeuver {
                 toward: None,
                 distance,
                 then: None,
+                after: Vec::new(),
                 tricky: None,
             },
         }

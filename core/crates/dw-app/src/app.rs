@@ -482,6 +482,12 @@ impl Model {
             .follows(trip, cursor.next_maneuver, cursor.speed.meters_per_second())
             .and_then(|index| maneuvers.get(index))
             .map(|maneuver| Sign::of(maneuver.kind, maneuver.modifier));
+        next.after = self
+            .engine
+            .run_after(trip, cursor.next_maneuver)
+            .iter()
+            .map(|maneuver| Sign::of(maneuver.kind, maneuver.modifier))
+            .collect();
         next.tricky = self
             .road_limits
             .as_ref()

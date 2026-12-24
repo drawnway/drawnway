@@ -24,7 +24,21 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # The changelog says what changed. GitHub adds who did it, and who did so for the first time.
+      - name: Credit the people in the release notes
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          gh release view "$TAG" --json body --jq .body > notes.md
+          printf '\n' >> notes.md
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body >> notes.md
+          gh release edit "$TAG" --notes-file notes.md

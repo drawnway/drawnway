@@ -25,6 +25,7 @@ internal fun MenuFooter(
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var showReport by rememberSaveable { mutableStateOf(false) }
     var showTerms by rememberSaveable { mutableStateOf(false) }
+    var showSites by rememberSaveable { mutableStateOf(false) }
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
@@ -34,6 +35,7 @@ internal fun MenuFooter(
         onLearn()
         actions.learn()
     }
+    MenuRow(stringResource(R.string.where_to_draw), onClick = { showSites = true })
     // The menu has no place to report, and the position of the driver must not stand in for one.
     MenuRow(stringResource(R.string.report_problem), onClick = { showReport = true })
     MenuRow(stringResource(R.string.bug_report), onClick = { showBug = true })
@@ -44,6 +46,7 @@ internal fun MenuFooter(
     if (showPrivacy) PrivacyDialog(hasTrips, actions.clearTrips, onDismiss = { showPrivacy = false })
     if (showReport) ReportHowDialog(onDismiss = { showReport = false })
     if (showTerms) LegalDialog(LegalText.Terms, onDismiss = { showTerms = false })
+    if (showSites) WhereToDrawDialog(onDismiss = { showSites = false })
     if (showBug) BugReportDialog(onDismiss = { showBug = false })
     // The build, for whoever is asked which one they have.
     MenuRow(stringResource(R.string.about_version, THIS_BUILD.line), onClick = { context.copy(THIS_BUILD.line) })

@@ -24,9 +24,9 @@
 No rerouting through side streets the app thinks are faster: the line you drew is the route.
 
 <p align="center">
-  <img src="docs/assets/screens/route.png" alt="A route with three numbered stops and the speed cameras along it" width="24%">
-  <img src="docs/assets/screens/drive.png" alt="Driving in 3D: the next stop, the speed, the limit of the road and the arrival time" width="24%">
-  <img src="docs/assets/screens/check.png" alt="A drawn route checked against the map, with each problem and a button to fix it" width="24%">
+  <img src="docs/assets/screens/route.png" alt="Ways to a place, each with the reason to choose it" width="24%">
+  <img src="docs/assets/screens/drive.png" alt="Driving into a roundabout: the map comes closer and the banner shows the roads of the junction" width="24%">
+  <img src="docs/assets/screens/check.png" alt="A drawn route checked against the map: the wrong ways are ticked, to be recalculated before the start" width="24%">
   <img src="docs/assets/screens/menu.png" alt="The menu, with the choices in groups" width="24%">
 </p>
 
@@ -37,7 +37,8 @@ Free and open source. No ads, no selling of user data, no account.
 Navigation apps decide the route for you. Draw your own in Google My Maps, or record a track,
 and they will still pull you onto the streets they prefer. Drawnway does the opposite: it takes
 your line as the route, speaks the turns along it, and when you leave it, guides you back to it
-instead of computing a new one.
+instead of computing a new one. No route yet? Draw one in the app, or see there which free sites
+save one as a file.
 
 It also finds the way for you when you bring no line, and there the comfortable route comes
 before the shortest one.
@@ -47,13 +48,14 @@ before the shortest one.
 - **Follows your line exactly.** Import a route drawn in Google My Maps (KML, KMZ) or a GPX,
   TCX, GeoJSON or TomTom ITN file. Off the line, the app shows how far it is and leads you back.
 - **Checks a drawn route against the map.** A stretch with no road, or the wrong way down a
-  one-way street, is listed with its place. Fix one, fix all, or keep it as drawn.
+  one-way street, is listed with its place. You choose what is recalculated and what stays as
+  drawn. Only a part where cars may not go has to be recalculated, when there is a way around.
 - **Routes for comfort.** Route styles prefer wide roads and crossings with traffic lights.
   The shortest way is one of the choices, not the only one.
 - **Stops in the order that makes the shortest trip.** Up to eight stops, numbered on the map,
   moved by hand or put in the best order in one tap. A stop can be left out on the way.
-- **Avoid one road.** Press the route where you do not want to go and the way is found again
-  around it.
+- **Streets you never want.** Keep a list of streets, spots and areas to stay away from. Every
+  calculated route goes around them, and a route you bring asks before anything changes.
 - **Fits the vehicle.** A van, a motorhome or a truck gives its height, width, length and
   weight, and the route keeps clear of what it does not fit.
 - **Works with no network.** Keep the map around a route or of the area on screen. A route
@@ -64,7 +66,7 @@ before the shortest one.
 ## Features
 
 **Driving.** Voice guidance in stages, a turn banner, a 3D or 2D map, a close view of a hard
-junction, speed and the limit of the road (signed, or estimated for the country and marked so),
+junction in the banner and on the map, speed and the limit of the road (signed, or estimated for the country and marked so),
 a warning speed you choose, speed camera alerts, arrival time, pause and continue, guidance
 with the screen off and in the notification, a demo drive.
 
@@ -81,7 +83,7 @@ and seconds, as a plus code or as a map link, from a `geo:` link, or pressed on 
 
 **Yours to set.** Every feature has its switch, in one menu in groups. English, Brazilian
 Portuguese, Spanish and Simplified Chinese ship together. Choices and routes go into one backup
-file. A tour of six screens on the first start, shown again from the menu.
+file. A short tour on the first start, shown again from the menu.
 
 ## Status
 

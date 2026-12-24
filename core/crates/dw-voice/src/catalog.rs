@@ -107,6 +107,7 @@ impl Catalog {
                 let street = said_in(street).filter(|_| number.is_none() && toward.is_none());
                 if let Some(street) = &street {
                     args.set("street", street.as_str());
+                    args.set("gender", street_gender(street));
                 }
                 // Which exit is not known, but the street it leads onto is.
                 let by_name = *action == Action::EnterRoundabout && street.is_some();
@@ -307,6 +308,44 @@ fn spoken_name(name: &str) -> String {
         .collect()
 }
 
+/// The gender of a street in Portuguese, by the word its name starts with, for the sentence to
+/// say "na Rua" and "no Viaduto". Other languages do not ask for it.
+fn street_gender(name: &str) -> &'static str {
+    const FEMININE: [&str; 15] = [
+        "rua",
+        "r.",
+        "avenida",
+        "av.",
+        "alameda",
+        "praça",
+        "estrada",
+        "rodovia",
+        "travessa",
+        "ponte",
+        "marginal",
+        "via",
+        "ladeira",
+        "passagem",
+        "rotatória",
+    ];
+    const MASCULINE: [&str; 11] = [
+        "viaduto", "túnel", "largo", "beco", "elevado", "corredor", "complexo", "parque",
+        "rodoanel", "acesso", "anel",
+    ];
+    let first = name
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    if FEMININE.contains(&first.as_str()) {
+        "feminine"
+    } else if MASCULINE.contains(&first.as_str()) {
+        "masculine"
+    } else {
+        "unknown"
+    }
+}
+
 /// Whether the voice of a language reads a name: one written in its script. Numbers and signs
 /// are read by all, and so are the capitals of a road number by a Chinese voice.
 fn readable(text: &str, locale: Locale) -> bool {
@@ -503,7 +542,7 @@ mod tests {
         );
         assert_eq!(
             catalog.render(&round, Locale::PtBr).unwrap(),
-            "Em 300 metros, na rotatória, saia em Rua Augusta"
+            "Em 300 metros, na rotatória, saia na Rua Augusta"
         );
 
         let now = Prompt::Maneuver {
@@ -663,6 +702,38 @@ mod tests {
         assert_eq!(say(15, Locale::PtBr), "Em 1,5 quilômetros, vire à direita");
         assert_eq!(say(15, Locale::Es), "En 1,5 kilómetros, gire a la derecha");
         assert_eq!(say(15, Locale::ZhCn), "1.5公里后右转");
+    }
+
+    #[test]
+    fn a_street_is_said_with_its_article_in_portuguese() {
+        let catalog = Catalog::new().unwrap();
+        let say = |street| {
+            let prompt = ahead(Action::Right, SpokenDistance::Meters(300), Some(street));
+            catalog.render(&prompt, Locale::PtBr).unwrap()
+        };
+        assert_eq!(
+            say("Rua da Figueira"),
+            "Em 300 metros, vire à direita na Rua da Figueira"
+        );
+        assert_eq!(
+            say("Viaduto do Chá"),
+            "Em 300 metros, vire à direita no Viaduto do Chá"
+        );
+        assert_eq!(say("BR-050"), "Em 300 metros, vire à direita em BR-050");
+
+        let now = |street: &str| {
+            let prompt = Prompt::Maneuver {
+                action: Action::Right,
+                distance: None,
+                street: Some(street.to_owned()),
+                exit: None,
+                then: None,
+            };
+            catalog.render(&prompt, Locale::PtBr).unwrap()
+        };
+        assert_eq!(now("Av. do Estado"), "Vire à direita na Av. do Estado");
+        assert_eq!(now("Viaduto do Chá"), "Vire à direita no Viaduto do Chá");
+        assert_eq!(now("BR-050"), "Vire à direita em BR-050");
     }
 
     #[test]

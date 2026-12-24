@@ -9,6 +9,7 @@ import app.drawnway.R
 import app.drawnway.core.Point
 import app.drawnway.core.RoadMarks
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -18,6 +19,7 @@ import org.maplibre.geojson.Point as GeoPoint
 
 private const val CAMERAS_SOURCE = "dw-cameras"
 private const val SIGNALS_SOURCE = "dw-signals"
+private const val SIGNALS_LAYER = "dw-signals-layer"
 private const val RED_LIGHTS_SOURCE = "dw-red-lights"
 private const val ZONES_SOURCE = "dw-zones"
 private const val BUMPS_SOURCE = "dw-bumps"
@@ -46,6 +48,8 @@ private const val BUMPS_FROM_ZOOM = 14.5f
 internal fun RoadMarksLayer(
     style: Style?,
     marks: RoadMarks?,
+    /** Without the traffic lights, which stand on the very place a junction is read at. */
+    clear: Boolean,
 ) {
     val context = LocalContext.current
     LaunchedEffect(style, marks) {
@@ -61,7 +65,7 @@ internal fun RoadMarksLayer(
             listOf(SIGNALS_SOURCE, BUMPS_SOURCE, CROSSINGS_SOURCE, ZONES_SOURCE, RED_LIGHTS_SOURCE, CAMERAS_SOURCE).forEach {
                 loaded.addSource(GeoJsonSource(it))
             }
-            loaded.addUnderProblems(symbols("dw-signals-layer", SIGNALS_SOURCE, SIGNAL_IMAGE, SIGNALS_FROM_ZOOM))
+            loaded.addUnderProblems(symbols(SIGNALS_LAYER, SIGNALS_SOURCE, SIGNAL_IMAGE, SIGNALS_FROM_ZOOM))
             loaded.addUnderProblems(symbols("dw-bumps-layer", BUMPS_SOURCE, BUMP_IMAGE, BUMPS_FROM_ZOOM))
             loaded.addUnderProblems(symbols("dw-crossings-layer", CROSSINGS_SOURCE, CROSSING_IMAGE, CAMERAS_FROM_ZOOM))
             loaded.addUnderProblems(symbols("dw-zones-layer", ZONES_SOURCE, ZONE_IMAGE, CAMERAS_FROM_ZOOM, CAMERA_SCALE))
@@ -77,6 +81,10 @@ internal fun RoadMarksLayer(
         show(ZONES_SOURCE, marks?.zones)
         show(RED_LIGHTS_SOURCE, marks?.redLights)
         show(CAMERAS_SOURCE, marks?.cameras)
+    }
+    // After the effect above, which adds the layer once there is something to show.
+    LaunchedEffect(style, marks, clear) {
+        style?.getLayer(SIGNALS_LAYER)?.setProperties(PropertyFactory.visibility(if (clear) Property.NONE else Property.VISIBLE))
     }
 }
 

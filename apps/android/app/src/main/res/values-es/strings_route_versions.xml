@@ -37,6 +37,10 @@
     <string name="recalculate_all">Recalcular todo</string>
     <string name="keep_my_route">Mantener mi ruta</string>
     <string name="ask_recalculate">Preguntar si recalcular cuando una ruta tiene un problema</string>
+    <string name="forbidden_first">Los coches no pueden pasar por un tramo de esta ruta. Recalcula ese tramo para iniciar.</string>
+    <string name="forbidden_choose">Los coches no pueden pasar por parte de esta ruta tal como se dibujó. Elige la corregida para empezar.</string>
+    <string name="forbidden_unsolved">Ahora no se pudo recalcular la parte por donde los coches no pueden pasar. Inténtalo de nuevo o sigue las señales allí.</string>
+    <string name="forbidden_remains">No se encontró un desvío para un tramo donde los coches no pueden pasar. Sigue las señales del lugar.</string>
     <plurals name="recalculate_parts">
         <item quantity="one">%1$d tramo de esta ruta tiene un problema. ¿Recalcularlo?</item>
         <item quantity="other">%1$d tramos de esta ruta tienen problemas. ¿Recalcularlos?</item>

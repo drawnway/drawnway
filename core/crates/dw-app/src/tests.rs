@@ -368,6 +368,40 @@ fn the_drive_view_follows_the_trip() {
 }
 
 #[test]
+fn the_turns_that_come_close_after_the_next_one_are_all_shown_with_it() {
+    let turn = |at, modifier| Maneuver {
+        at: Meters::new(at),
+        kind: ManeuverKind::Fork,
+        modifier: Some(modifier),
+        street: None,
+    };
+    let maneuvers = vec![
+        turn(363.0, Modifier::SlightRight),
+        turn(415.0, Modifier::SlightLeft),
+        turn(516.0, Modifier::SlightRight),
+        turn(900.0, Modifier::SlightLeft),
+    ];
+    let line = line(&[(1_200.0, 0.0)]);
+    let route = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let mut after = |from, to, at| {
+        let at = drive.along(route.line(), from, to, at);
+        (drive.model.drive_view().unwrap().next.unwrap().after, at)
+    };
+    let (far, at) = after(0.0, 100.0, 0);
+    assert_eq!(far, vec![Sign::KeepLeft, Sign::KeepRight]);
+    let (last, _) = after(110.0, 600.0, at);
+    assert_eq!(last, vec![], "the one at 900 m stands alone");
+}
+
+#[test]
 fn fixes_without_a_trip_do_nothing() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));

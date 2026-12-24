@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,14 +13,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.drawnway.Forbidden
 import app.drawnway.LoadedRoute
 import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.forbidden
+import app.drawnway.question
 
 /** A route before it is driven: what is known of it scrolls, and the way to start it stays in view. */
 @Composable
@@ -28,18 +35,42 @@ internal fun ColumnScope.ReadyPanel(
     state: UiState,
     actions: PanelActions,
 ) {
+    val question = state.question()
+    val chosen = rememberSaveable(question) { mutableStateOf(emptySet<Int>()) }
+    val asked = remember(question, chosen) { Asked(question, chosen) }
     if (route != null) {
         val room = if (LocalPanelPinned.current) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = room.fillMaxWidth()) {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
+            // What asks for a decision comes first.
+            CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             LineRows(route.notes, route.turns, actions.library.line)
-            CheckedRouteRows(route, state, actions.places.roads, actions.library.check)
             RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
         }
     }
-    PrimaryButton(stringResource(R.string.start), actions.start)
+    val forbidden = state.forbidden()
+    forbidden.text()?.let { Said(stringResource(it), failed = true) }
+    if (asked.forbidden) {
+        PrimaryButton(stringResource(asked.label), { actions.library.check.recalculate(asked.wanted) })
+    } else {
+        PrimaryButton(
+            stringResource(R.string.start),
+            actions.start,
+            enabled = forbidden != Forbidden.First && forbidden != Forbidden.Choose,
+        )
+    }
     OtherStarts(onChooseAnother = actions.library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
 }
+
+@StringRes
+private fun Forbidden.text(): Int? =
+    when (this) {
+        Forbidden.None -> null
+        Forbidden.First -> R.string.forbidden_first
+        Forbidden.Choose -> R.string.forbidden_choose
+        Forbidden.Unsolved -> R.string.forbidden_unsolved
+        Forbidden.Remains -> R.string.forbidden_remains
+    }
 
 @Composable
 private fun RouteSummary(

@@ -340,15 +340,35 @@ impl NavEngine {
         let first = maneuvers.get(index)?;
         let next = index.checked_add(1)?;
         let second = maneuvers.get(next)?;
-        let told = |kind| {
-            !matches!(
-                kind,
-                ManeuverKind::Depart | ManeuverKind::Arrive | ManeuverKind::Stop
-            )
-        };
         let gap = second.at.get() - first.at.get();
         let within = self.config.then_m.max(self.config.then_seconds * speed_mps);
-        (told(first.kind) && told(second.kind) && gap <= within).then_some(next)
+        (is_told(first.kind) && is_told(second.kind) && gap <= within).then_some(next)
+    }
+
+    /// The maneuvers that come close after one, each soon after the one before: to leave the
+    /// middle roadway for the one beside it and then take the ramp are two choices, and the
+    /// first is only understood with the second in sight. Empty when nothing comes soon.
+    #[must_use]
+    pub fn run_after<'a>(&self, trip: &'a Trip, index: usize) -> &'a [Maneuver] {
+        let maneuvers = trip.route.maneuvers().get(index..).unwrap_or_default();
+        let Some((first, rest)) = maneuvers.split_first() else {
+            return &[];
+        };
+        if !is_told(first.kind) {
+            return &[];
+        }
+        let mut last = first.at.get();
+        let count = rest
+            .iter()
+            .take_while(|next| {
+                let at = next.at.get();
+                let near =
+                    at - last <= self.config.run_gap_m && at - first.at.get() <= self.config.run_m;
+                last = at;
+                near && is_told(next.kind)
+            })
+            .count();
+        rest.get(..count).unwrap_or_default()
     }
 
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
@@ -845,4 +865,12 @@ impl Trip {
         let along = self.shown_along()?;
         Some(Meters::new((maneuver.at.get() - along.get()).max(0.0)))
     }
+}
+
+/// Whether a maneuver is something to do on the road, and not where the trip starts or stops.
+const fn is_told(kind: ManeuverKind) -> bool {
+    !matches!(
+        kind,
+        ManeuverKind::Depart | ManeuverKind::Arrive | ManeuverKind::Stop
+    )
 }

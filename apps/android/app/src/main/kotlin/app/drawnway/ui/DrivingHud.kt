@@ -208,7 +208,8 @@ private fun TripProgress(current: DriveState) {
         text = "${rememberDurationText(timeLeft)} · $distance",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
+        // The distance is not lost when the letters are large.
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
 }

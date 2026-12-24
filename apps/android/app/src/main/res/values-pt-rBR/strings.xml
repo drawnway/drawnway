@@ -638,4 +638,10 @@
     <string name="locate_off">A localização do aparelho está desligada</string>
     <string name="locate_not_allowed">O Drawnway não tem permissão para usar a localização</string>
     <string name="locate_none">Ainda sem posição. Tente de novo com o céu à vista</string>
+    <string name="where_to_draw">Onde desenhar uma rota</string>
+    <string name="draw_here">Neste app, toque em “%1$s”. Ou use um destes sites gratuitos. Eles não são nossos e têm os próprios termos.</string>
+    <string name="draw_site_graphhopper">Sem conta. Escolha o carro, coloque em ordem os lugares por onde passar e toque em GPX.</string>
+    <string name="draw_site_gpx_studio">Sem conta. Bom para uma linha exata: escolha o lápis e Motorcycle, pois não há carro, toque no mapa ponto a ponto e exporte no menu File.</string>
+    <string name="draw_site_my_maps">No computador, com conta Google. Desenhe a rota e escolha Exportar para KML/KMZ no menu do mapa.</string>
+    <string name="draw_then_open">Depois toque em “%1$s” e escolha o arquivo, ou compartilhe o arquivo com este app.</string>
 </resources>

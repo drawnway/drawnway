@@ -638,4 +638,10 @@
     <string name="locate_off">La ubicación del dispositivo está desactivada</string>
     <string name="locate_not_allowed">Drawnway no tiene permiso para usar la ubicación</string>
     <string name="locate_none">Aún sin posición. Inténtalo de nuevo con el cielo a la vista</string>
+    <string name="where_to_draw">Dónde dibujar una ruta</string>
+    <string name="draw_here">En esta app, toca “%1$s”. O usa uno de estos sitios gratuitos. No son nuestros y tienen sus propias condiciones.</string>
+    <string name="draw_site_graphhopper">Sin cuenta. Elige el coche, añade en orden los lugares por donde pasar y toca GPX.</string>
+    <string name="draw_site_gpx_studio">Sin cuenta. Bueno para una línea exacta: elige el lápiz y Motorcycle, pues no hay coche, toca el mapa punto por punto y exporta en el menú File.</string>
+    <string name="draw_site_my_maps">En un ordenador, con cuenta de Google. Dibuja la ruta y elige Exportar a KML/KMZ en el menú del mapa.</string>
+    <string name="draw_then_open">Después toca “%1$s” y elige el archivo, o compártelo con esta app.</string>
 </resources>

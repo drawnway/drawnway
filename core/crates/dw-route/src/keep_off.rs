@@ -33,8 +33,9 @@ const FIX_CLEAR_M: f64 = 10.0;
 const PARTIAL_CLEAR_M: f64 = 400.0;
 
 /// The most stretches of one line that are replaced. More means the file is the wrong one,
-/// and each is a request to a service shared by everyone.
-pub const MAX_CORRECTIONS: usize = 10;
+/// and each is a request to a service shared by everyone. A line driven the other way round
+/// can have many one-way streets against it, and a trip waits for each to be gone around.
+pub const MAX_CORRECTIONS: usize = 30;
 /// How much earlier a way around a refused place leaves the line, and how much later it comes
 /// back, than one around a road that is wrong. The service closes a road that enters an area
 /// over its whole length, also where a route ends on it: closer to the area there is no way.
@@ -690,7 +691,7 @@ mod tests {
         assert!(first.request.contains("exclude_polygons"));
         assert!(first.request.contains(r#""heading":90"#));
 
-        let many: Vec<RouteProblem> = (0..12)
+        let many: Vec<RouteProblem> = (0..32)
             .map(|step| {
                 let from = f64::from(step) * 500.0;
                 problem(ProblemKind::NoRoad, from, from + 100.0)
@@ -703,8 +704,8 @@ mod tests {
 
     #[test]
     fn stretches_never_asked_about_are_told_apart_from_those_with_no_way() {
-        let line = east(0.1);
-        let problems: Vec<RouteProblem> = (0..12)
+        let line = east(0.2);
+        let problems: Vec<RouteProblem> = (0..32)
             .map(|step| {
                 let from = f64::from(step) * 500.0;
                 problem(ProblemKind::NoRoad, from, from + 100.0)

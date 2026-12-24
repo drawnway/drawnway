@@ -37,6 +37,10 @@
     <string name="recalculate_all">全部重新规划</string>
     <string name="keep_my_route">保留我的路线</string>
     <string name="ask_recalculate">路线有问题时询问是否重新规划</string>
+    <string name="forbidden_first">此路线有一段禁止汽车通行。请重新规划该路段后再开始。</string>
+    <string name="forbidden_choose">按原绘路线行驶，有一段禁止汽车通行。请选择修正版后再开始。</string>
+    <string name="forbidden_unsolved">目前无法重新规划禁止汽车通行的路段。请重试，或在该处遵守交通标志。</string>
+    <string name="forbidden_remains">未能绕开一段禁止汽车通行的道路。请遵守现场标志。</string>
     <plurals name="recalculate_parts">
         <item quantity="other">此路线有%1$d处问题。要重新规划吗？</item>
     </plurals>

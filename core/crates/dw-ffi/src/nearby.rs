@@ -2,6 +2,7 @@
 
 use dw_geo::{LatLng, Meters};
 
+use crate::electric::PlugPower;
 use crate::{Core, CoreError, Point};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -45,6 +46,30 @@ pub struct Charger {
     /// The most power of its sockets, in kilowatts.
     pub kw: Option<f64>,
     pub operator: Option<String>,
+    /// The plugs the map names, of the kinds known here.
+    #[uniffi(default = [])]
+    pub plugs: Vec<PlugPower>,
+    /// Whether the map says anything of its sockets.
+    #[uniffi(default = false)]
+    pub mapped: bool,
+}
+
+impl From<Charger> for dw_route::Charger {
+    fn from(charger: Charger) -> Self {
+        Self {
+            kw: charger.kw,
+            operator: charger.operator,
+            plugs: charger
+                .plugs
+                .into_iter()
+                .map(|it| dw_route::PlugPower {
+                    plug: it.plug.into(),
+                    kw: it.kw,
+                })
+                .collect(),
+            mapped: charger.mapped,
+        }
+    }
 }
 
 #[uniffi::export]
@@ -162,6 +187,15 @@ impl From<dw_route::NearbyPlace> for NearbyPlace {
             charger: place.charger.map(|charger| Charger {
                 kw: charger.kw,
                 operator: charger.operator,
+                plugs: charger
+                    .plugs
+                    .into_iter()
+                    .map(|it| PlugPower {
+                        plug: it.plug.into(),
+                        kw: it.kw,
+                    })
+                    .collect(),
+                mapped: charger.mapped,
             }),
         }
     }

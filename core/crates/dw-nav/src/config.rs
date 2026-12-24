@@ -77,6 +77,9 @@ pub struct NavConfig {
     /// The driver is told to act at this distance, or this many seconds ahead if farther.
     pub now_m: f64,
     pub now_seconds: f64,
+    /// Where how long that sentence takes is known, it starts early enough to end this many
+    /// seconds before the maneuver.
+    pub say_margin_s: f64,
     /// A maneuver this soon after another is told together with it.
     pub then_m: f64,
     pub then_seconds: f64,
@@ -141,6 +144,7 @@ impl Default for NavConfig {
             prepare_seconds: 20.0,
             now_m: 40.0,
             now_seconds: 5.0,
+            say_margin_s: 3.0,
             then_m: 60.0,
             then_seconds: 8.0,
             run_gap_m: 120.0,

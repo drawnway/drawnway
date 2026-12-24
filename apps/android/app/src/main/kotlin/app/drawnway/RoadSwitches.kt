@@ -56,7 +56,7 @@ internal fun Preferences.wantsRoadData(): Boolean = roadLimits || roughAlerts
 internal fun Preferences.wantsRoadMarks(): Boolean = roadMarks
 
 /** What of the choices decides where cameras, lights, bumps and crossings come from, if at all. */
-internal fun Preferences.asksOfRoadside(): List<Boolean> = listOf(onlineLookups, wantsRoadMarks(), wantsRoadRules())
+internal fun Preferences.asksOfRoadside(): List<Any> = listOf(onlineLookups, wantsRoadMarks(), wantsRoadRules(), ownTolls)
 
 /** What the two margins of the speed warning come from. */
 internal fun Preferences.speedMargin(): Pair<Int, Int> = speedMarginKph to speedMarginPercent

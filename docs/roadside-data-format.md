@@ -1,11 +1,11 @@
 # Roadside data files
 
-Version 3, 2026-12-22.
+Version 4, 2026-12-24.
 
 One file per Web Mercator tile at zoom 7. UTF-8 text, one point per line:
 
 ```text
-kind,lat,lon,limit,country[,zone]
+kind,lat,lon,limit,country[,zone|heading]
 ```
 
 | Field | Rule |
@@ -14,7 +14,8 @@ kind,lat,lon,limit,country[,zone]
 | `lat`, `lon` | Decimal degrees, WGS 84 |
 | `limit` | km/h as a number, or with `mph`. Empty when unknown. 1 to 200 km/h |
 | `country` | Two letter ISO 3166-1 code |
-| `zone` | Only for `a` and `z`. 1 to 32 of `A-Z a-z 0-9 - _` |
+| `zone` | Sixth field of `a` and `z`. 1 to 32 of `A-Z a-z 0-9 - _` |
+| `heading` | Sixth field of `c` and `r`, optional. The direction of travel the camera watches, whole degrees clockwise from north, 0 to 359 |
 
 | Kind | Meaning | Since |
 |---|---|---|
@@ -27,6 +28,18 @@ kind,lat,lon,limit,country[,zone]
 | `x` | Level crossing of a railway or tram line. `limit` is ignored | 3 |
 
 Versions 2 and 3 only add kinds. An app that reads an older version skips the new lines.
+Version 4 adds `heading`. A file without it is read as before, and an older app ignores it.
+
+## Heading
+
+The app does not tell of a camera on a pass more than 135 degrees from its `heading`. A camera
+with no `heading` is told of both ways. Write it only when the map says one way:
+
+- It is the bearing from the `from` node of an enforcement relation, `maxspeed` or
+  `traffic_signals`, to its `device`, or to `to` when `from` is closer than 20 m to the device.
+- Leave it out when the relations of a device disagree by more than 45 degrees.
+- The `direction` tag of a node is not used. It says where the lens points, which may be toward
+  the traffic or along with it.
 
 ## Zones
 
@@ -46,7 +59,7 @@ osmium tags-filter planet.osm.pbf \
   n/highway=speed_camera n/highway=traffic_signals \
   n/traffic_calming=bump,hump,table,cushion,mini_bumps \
   n/railway=level_crossing,tram_level_crossing \
-  r/enforcement=traffic_signals r/enforcement=average_speed \
+  r/enforcement=traffic_signals r/enforcement=average_speed r/enforcement=maxspeed \
   -o roadside.osm.pbf
 ```
 
@@ -70,5 +83,5 @@ A relation with no `from` or no `to` node is left out. The app does not read `se
 ## Without the files
 
 When a file is missing the app asks an Overpass service about the route. That answer covers
-speed cameras, traffic signals and red light cameras. It has no average speed zones, speed
+speed cameras, traffic signals, red light cameras and the way the cameras look. It has no average speed zones, speed
 bumps or level crossings.

@@ -152,13 +152,7 @@ internal fun DrivingPanel(
             }
         }
         if (trip.ownRoute != null && !trip.paused) RoadClosedButton(trip.ownRoute, trip.closing, actions.closed)
-        // One tap silences the voice and one brings it back, with no menu to open while moving.
-        FilledTonalIconButton(onClick = onMute, modifier = Modifier.size(56.dp)) {
-            Icon(
-                painterResource(if (preferences.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
-                contentDescription = stringResource(if (preferences.muted) R.string.unmute else R.string.mute),
-            )
-        }
+        MuteButton(preferences.muted, onMute)
     }
     if (current != null && trip.lengthM != null) {
         LinearProgressIndicator(
@@ -166,6 +160,7 @@ internal fun DrivingPanel(
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
         )
     }
+    if (current != null && !trip.paused) ChargeDriving(actions.electric)
     // Paused, with no signal or before a position confirms the place again, the time left is an
     // old one: nobody is sent an arrival time from it.
     val stale = trip.paused || trip.signalLost || current?.confident != true

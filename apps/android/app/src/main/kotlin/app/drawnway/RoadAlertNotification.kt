@@ -102,6 +102,7 @@ internal class RoadAlertNotifier(
             .setSmallIcon(R.drawable.ic_warning)
             .setLargeIcon(ContextCompat.getDrawable(context, alert.kind.icon)?.toBitmap(size, size))
             .setContentTitle(localized.getString(alert.kind.line, distance))
+            .setContentText(alert.toll?.let { tollDetail(localized, it) })
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             // It names no place, so it reads the same on a locked screen.
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

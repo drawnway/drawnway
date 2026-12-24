@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.core.Point
 import app.drawnway.core.Tolls
@@ -36,20 +38,36 @@ private sealed interface Toll {
     ) : Toll
 }
 
-/** The tolls and motorway passes of the route, asked for only at a tap: the line goes to the map service for it. */
+/** The money of a trip, and how the driver sets it right. */
+@Immutable
+internal class MoneyActions(
+    val preferences: Preferences,
+    val change: ((Preferences) -> Preferences) -> Unit,
+)
+
+/**
+ * The tolls of the route: those [known] from what is read of every route, or asked for at a tap,
+ * for the line goes to the map service for it. The motorway passes are told only by the latter.
+ */
 @Composable
 internal fun TollRows(
     line: List<Point>,
+    known: Tolls?,
     ask: suspend (List<Point>) -> Tolls?,
+    money: MoneyActions,
 ) {
-    var toll by remember(line) { mutableStateOf<Toll>(Toll.NotAsked) }
+    // A price set right makes an answer from before it wrong.
+    var toll by remember(line, money.preferences.ownTolls) { mutableStateOf<Toll>(Toll.NotAsked) }
     LaunchedEffect(line, toll == Toll.Asking) {
         if (toll == Toll.Asking) toll = Toll.Known(ask(line))
     }
-    when (val now = toll) {
+    val now = toll
+    val told = (now as? Toll.Known)?.tolls ?: known
+    if (told != null) TollSummary(told, money)
+    when (now) {
         Toll.NotAsked -> TollButton { toll = Toll.Asking }
         Toll.Asking -> Text(stringResource(R.string.tolls_asking))
-        is Toll.Known -> now.tolls?.let { TollSummary(it) } ?: TollFailed { toll = Toll.Asking }
+        is Toll.Known -> if (now.tolls == null) TollFailed { toll = Toll.Asking }
     }
 }
 
@@ -67,7 +85,10 @@ private fun TollFailed(onAgain: () -> Unit) {
 }
 
 @Composable
-private fun TollSummary(tolls: Tolls) {
+private fun TollSummary(
+    tolls: Tolls,
+    money: MoneyActions,
+) {
     val locale = LocalResources.current.configuration.locales[0]
     val points = tolls.points.toInt()
     val priced = tolls.priced.toInt()
@@ -98,4 +119,5 @@ private fun TollSummary(tolls: Tolls) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    for (toll in tolls.plazas) TollRow(toll, money)
 }

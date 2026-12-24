@@ -9,6 +9,7 @@ import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadMarks
 import app.drawnway.core.RouteFileProblem
 import app.drawnway.core.RouteNote
+import app.drawnway.core.Tolls
 import app.drawnway.core.TripTotals
 import app.drawnway.core.Update
 
@@ -150,6 +151,15 @@ data class LoadedRoute(
     internal fun isStill(other: LoadedRoute?): Boolean = this === other || (load != 0uL && load == other?.load)
 }
 
+/** The tolls of the route of a [load]. */
+data class RouteTolls(
+    val load: ULong,
+    val tolls: Tolls,
+)
+
+/** The tolls of the open route, or null while they are not known. */
+internal val UiState.tollsNow: Tolls? get() = tolls?.takeIf { it.load == route?.load }?.tolls
+
 /** Whether this device has small windows over other apps at all. Some with little memory do not. */
 internal fun Context.hasSmallWindows(): Boolean = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
@@ -263,6 +273,8 @@ data class UiState(
     val findingRoad: Boolean = false,
     /** The speed cameras and traffic lights beside the open route, once the map told of them. */
     val roadMarks: RoadMarks? = null,
+    /** The tolls of the route last looked into. */
+    val tolls: RouteTolls? = null,
     /** The last places a trip was started to, the newest first. Kept on the device only. */
     val recent: List<PlacePin> = emptyList(),
     /** Where the plate may not drive on the open route. */

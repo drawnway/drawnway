@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.BuildConfig
+import app.drawnway.ElectricActions
 import app.drawnway.FolderActions
 import app.drawnway.LineActions
 import app.drawnway.Phase
@@ -53,6 +54,7 @@ import app.drawnway.WayBackActions
 import app.drawnway.arrivalSide
 import app.drawnway.askingLocationFirst
 import app.drawnway.avoidedOnMap
+import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
@@ -101,9 +103,10 @@ fun DriveScreen(
     val hasRoute = state.route?.line?.isNotEmpty() == true
     val hasMissed = state.missedTurns.isNotEmpty()
     val hasLearned = state.tripStarts.isNotEmpty()
+    val part = state.partNews()
     val lists =
-        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned) {
-            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned)
+        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned, part) {
+            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned, part)
         }
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
@@ -113,15 +116,22 @@ fun DriveScreen(
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
     val back = LocalWayBack provides trip.wayBack.shown
-    CompositionLocalProvider(*shown, always, back, LocalStops provides state.stopsOnMap(), LocalAvoided provides state.avoidedOnMap()) {
+    val closing = LocalCloseNotice provides trip.closeNotice
+    CompositionLocalProvider(
+        *shown,
+        always,
+        back,
+        closing,
+        LocalStops provides state.stopsOnMap(),
+        LocalAvoided provides state.avoidedOnMap(),
+    ) {
         ModalNavigationDrawer(
             drawerState = drawer,
             // A swipe on the map moves the map. The menu opens from its button and closes by a swipe.
             gesturesEnabled = drawer.isOpen,
             drawerContent = {
-                // A download shows its progress and its end on the map screen, behind the menu.
                 AskingToEndTrip(state.phase == Phase.Driving, trip.stop) {
-                    Menu(state.preferences, units, menu, lists, onDownload = { scope.launch { drawer.close() } })
+                    Menu(state.preferences, units, menu, lists, onLearn = { scope.launch { drawer.close() } })
                 }
             },
             modifier = modifier,
@@ -333,6 +343,10 @@ class TripActions(
     val wayBack: WayBackActions = WayBackActions(),
     /** The road ahead is closed. */
     val closed: () -> Unit = {},
+    /** A notice over the map was closed. */
+    val closeNotice: (DriveNotice) -> Unit = {},
+    /** The battery of an electric car on the way. */
+    val electric: ElectricActions = ElectricActions(),
 )
 
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
@@ -428,6 +442,7 @@ private fun Panel(
                     if (state.route?.line?.isNotEmpty() == true) {
                         Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
                     }
+                    ChargeArrived(actions.trip.electric)
                     KeepDriven(state.driven, actions.library.keepDriven)
                     remember(state.route, state.saved) { state.nextStage() }?.let { next ->
                         val name = next.name ?: stringResource(R.string.unnamed_route)

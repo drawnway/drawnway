@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use dw_geo::{LatLng, Polyline};
+use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::check::{ACCURACY_M, MAX_EDGES, NOT_FOR_CARS, OFF_M, request_shape, samples};
@@ -25,6 +25,8 @@ const SIDE_DEG: f64 = 30.0;
 const LIT_M: f64 = 40.0;
 /// Junctions this close are one place, as where a road of two carriageways is crossed.
 const SAME_PLACE_M: f64 = 30.0;
+/// How far before a crossing the road that leads into it is pointed at, to be left out.
+const BEFORE_M: f64 = 15.0;
 /// The junctions of leaving and of arriving are not counted.
 const END_MARGIN_M: f64 = 30.0;
 /// With a larger part of an alternative off the roads, or of its junctions not told, its
@@ -112,11 +114,12 @@ pub fn crossing_count_request(lines: &[Polyline]) -> Option<String> {
 }
 
 /// The unlit crossings and turns of each line, from the answer to
-/// [`crossing_count_request`] for the same lines. None where it cannot be told.
+/// [`crossing_count_request`] for the same lines, each as a spot on the road that leads into
+/// it. None where they cannot be told.
 #[must_use]
-pub fn crossing_counts(answer: &[u8], lines: &[Polyline]) -> Vec<Option<u32>> {
+pub fn unlit_crossings(answer: &[u8], lines: &[Polyline]) -> Vec<Option<Vec<LatLng>>> {
     join(lines)
-        .and_then(|joined| counted(answer, &joined))
+        .and_then(|joined| found(answer, &joined))
         .unwrap_or_else(|| vec![None; lines.len()])
 }
 
@@ -127,7 +130,7 @@ struct Junction<'r, 'a> {
     after: &'r Road<'a>,
 }
 
-fn counted(answer: &[u8], joined: &Joined) -> Option<Vec<Option<u32>>> {
+fn found(answer: &[u8], joined: &Joined) -> Option<Vec<Option<Vec<LatLng>>>> {
     check_size(answer).ok()?;
     let answer: Value = serde_json::from_slice(answer).ok()?;
     let edges = answer.get("edges")?.as_array()?;
@@ -173,12 +176,10 @@ fn counted(answer: &[u8], joined: &Joined) -> Option<Vec<Option<u32>>> {
             .spans
             .iter()
             .map(|&span| {
-                count(
-                    span,
-                    &junctions,
-                    &lights,
-                    share_off_road(span, &along, matched),
-                )
+                let off_road = share_off_road(span, &along, matched);
+                let spots = unlit(span, &junctions, &lights, off_road)?;
+                let point = |at| joined.line.point_at(Meters::new(at));
+                Some(spots.into_iter().map(point).collect())
             })
             .collect(),
     )
@@ -234,12 +235,19 @@ enum Passing {
     Untold,
 }
 
-fn count(span: Span, junctions: &[Junction<'_, '_>], lights: &[f64], off_road: f64) -> Option<u32> {
+/// Where along the joined line the roads that lead into the unlit crossings of `span` are.
+fn unlit(
+    span: Span,
+    junctions: &[Junction<'_, '_>],
+    lights: &[f64],
+    off_road: f64,
+) -> Option<Vec<f64>> {
     if off_road > MAX_UNKNOWN_SHARE {
         return None;
     }
     let inside = span.from + END_MARGIN_M..span.to - END_MARGIN_M;
-    let (mut found, mut seen, mut untold) = (0_u32, 0_u32, 0_u32);
+    let (mut seen, mut untold) = (0_u32, 0_u32);
+    let mut found = Vec::new();
     let mut last: Option<f64> = None;
     for junction in junctions {
         // No roads listed is no junction, unless the list is there and could not be read.
@@ -257,7 +265,7 @@ fn count(span: Span, junctions: &[Junction<'_, '_>], lights: &[f64], off_road: f
             Passing::Untold => untold += 1,
             Passing::Unprotected if !is_lit(lights, junction.at) => {
                 if last.is_none_or(|before| junction.at - before > SAME_PLACE_M) {
-                    found += 1;
+                    found.push(lead_in(junction, span.backwards));
                 }
                 last = Some(junction.at);
             }
@@ -266,8 +274,17 @@ fn count(span: Span, junctions: &[Junction<'_, '_>], lights: &[f64], off_road: f
     }
     let doubtful = f64::from(untold) > f64::from(seen) * MAX_UNKNOWN_SHARE;
     // A zero is a promise, so it takes every junction and every sample to make it.
-    let unsure_zero = found == 0 && (untold > 0 || off_road > 0.0);
+    let unsure_zero = found.is_empty() && (untold > 0 || off_road > 0.0);
     (!doubtful && !unsure_zero).then_some(found)
+}
+
+/// A spot on the road driven before the junction, no further back than half of it.
+fn lead_in(junction: &Junction<'_, '_>, backwards: bool) -> f64 {
+    if backwards {
+        junction.at + BEFORE_M.min(junction.after.length_m / 2.0)
+    } else {
+        junction.at - BEFORE_M.min(junction.before.length_m / 2.0)
+    }
 }
 
 fn is_lit(lights: &[f64], at: f64) -> bool {
@@ -384,6 +401,14 @@ mod tests {
         serde_json::to_vec(&json!({"edges": edges, "matched_points": points})).unwrap()
     }
 
+    fn crossing_counts(answer: &[u8], lines: &[Polyline]) -> Vec<Option<usize>> {
+        let crossings = unlit_crossings(answer, lines);
+        crossings
+            .into_iter()
+            .map(|spots| Some(spots?.len()))
+            .collect()
+    }
+
     const NOWHERE: (f64, f64) = (0.0, 0.0);
 
     fn crossing(class: &str) -> Vec<Value> {
@@ -417,6 +442,28 @@ mod tests {
         let lines = [straight()];
         let answer = answer(&lines, &five_edges(true), 200.0, NOWHERE);
         assert_eq!(crossing_counts(&answer, &lines), [Some(1)]);
+    }
+
+    #[test]
+    fn a_crossing_is_pointed_at_on_the_road_that_leads_into_it() {
+        let north = |answer: &[u8], lines: &[Polyline], line: usize| {
+            let spots = unlit_crossings(answer, lines)[line].clone().unwrap();
+            spots[0].distance_to(at(0.0, 0.0)).get()
+        };
+        let lines = [straight()];
+        let once = answer(&lines, &five_edges(true), 200.0, NOWHERE);
+        // The crossing is at 200 m.
+        assert!((north(&once, &lines, 0) - 185.0).abs() < 1.0);
+
+        let corner = Polyline::new(vec![at(0.0, 0.0), at(400.0, 0.0), at(400.0, 400.0)]).unwrap();
+        let lines = [corner.clone(), corner];
+        let back = answer(&lines, &out_and_back(), 400.0, NOWHERE);
+        for line in 0..2 {
+            assert!(
+                (north(&back, &lines, line) - 385.0).abs() < 1.0,
+                "line {line}"
+            );
+        }
     }
 
     #[test]
@@ -468,12 +515,9 @@ mod tests {
         assert_eq!(crossing_counts(&unreadable, &lines), [None]);
     }
 
-    #[test]
-    fn a_turn_is_counted_as_driven_when_asked_backwards() {
-        let corner = Polyline::new(vec![at(0.0, 0.0), at(400.0, 0.0), at(400.0, 400.0)]).unwrap();
-        let lines = [corner.clone(), corner];
-        // Out and back: north then east onto the larger road, and the same in reverse.
-        let edges = [
+    /// North then east onto the larger road, and the same in reverse.
+    fn out_and_back() -> [Value; 4] {
+        [
             edge(
                 400.0,
                 0.0,
@@ -484,8 +528,14 @@ mod tests {
             edge(400.0, 90.0, "primary", Vec::new(), true),
             edge(400.0, 270.0, "primary", vec![leg(270.0, "primary")], false),
             edge(400.0, 180.0, "residential", Vec::new(), false),
-        ];
-        let answer = answer(&lines, &edges, 400.0, NOWHERE);
+        ]
+    }
+
+    #[test]
+    fn a_turn_is_counted_as_driven_when_asked_backwards() {
+        let corner = Polyline::new(vec![at(0.0, 0.0), at(400.0, 0.0), at(400.0, 400.0)]).unwrap();
+        let lines = [corner.clone(), corner];
+        let answer = answer(&lines, &out_and_back(), 400.0, NOWHERE);
         assert_eq!(crossing_counts(&answer, &lines), [Some(1), Some(1)]);
     }
 

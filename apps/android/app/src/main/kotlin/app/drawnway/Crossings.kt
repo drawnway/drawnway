@@ -1,8 +1,12 @@
 package app.drawnway
 
+import app.drawnway.core.ComfortFacts
+import app.drawnway.core.Detour
+import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
-import app.drawnway.core.roadCrossingCounts
+import app.drawnway.core.mostComfortableRoute
 import app.drawnway.core.roadCrossingsRequest
+import app.drawnway.core.roadUnlitCrossings
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -13,9 +17,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The most times one question is asked again for a way with fewer crossings without a light. */
+private const val MAX_TRIES = 3
+
+/** The most routes shown to choose among. */
+private const val MAX_SHOWN = 3
+
+/** A route with the spots of its crossings without a light, null where they are not known. */
+internal class Counted(
+    val choice: RoadChoice,
+    val entered: List<Entered>,
+    val spots: List<Point>?,
+)
+
 /**
  * Counts the crossings and turns without a light of the routes being chosen among, with one
- * request for all of them. Without an answer the counts stay unknown and nothing is said.
+ * request for all of them. For a comfortable route the way is then asked for again around those
+ * of the best one, a few times, and the one with the fewest goes first. The routes are on the
+ * screen all the while, and any of them can be started.
  *
  * Used from the main thread only.
  */
@@ -23,22 +42,64 @@ internal class CrossingCounts(
     private val state: MutableStateFlow<UiState>,
     private val scope: CoroutineScope,
     private val service: RoadService,
+    /** Asks for the way of a plan again, off the roads that lead into these spots. */
+    private val around: suspend (RoadPlan, List<Point>) -> PlanAnswer.Routes? = { _, _ -> null },
     private val work: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private var job: Job? = null
 
-    fun count(plan: RoadPlan) {
+    /** [done] is told when nothing more will be changed in the routes. */
+    fun count(
+        plan: RoadPlan,
+        done: (RoadPlan) -> Unit = {},
+    ) {
         stop()
         val preferences = state.value.preferences
-        if (!preferences.onlineLookups || !preferences.unlitCounts) return
-        val files = plan.choices.map { it.gpx }
+        if (!preferences.onlineLookups || !preferences.unlitCounts) return done(plan)
         job =
             scope.launch {
-                val request = withContext(work) { roadCrossingsRequest(files) } ?: return@launch
-                val answer = service.match(request).bytes ?: return@launch
-                val counts = withContext(work) { roadCrossingCounts(answer.direct(), files) }
-                state.update { it.copy(plan = it.plan.counted(plan.choices, counts.map { count -> count?.toInt() })) }
+                val counted = counted(plan.choices, plan.entered)
+                val shown = show(plan, counted)
+                done(if (preferences.crossesAtLights) improve(shown, counted, preferences.lightDetour.detour) else shown)
             }
+    }
+
+    private suspend fun improve(
+        plan: RoadPlan,
+        first: List<Counted>,
+        detour: Detour,
+    ): RoadPlan {
+        state.update { it.copy(plan = it.plan.improving(plan.choices, true)) }
+        val found =
+            fewerCrossings(first, bestOf = { routes -> withContext(work) { mostComfortable(routes, detour) } }) { spots ->
+                around(plan, spots)?.let { counted(it.choices, it.entered) }.orEmpty()
+            }
+        val improved = plan.withRoutes(found)
+        state.update { now ->
+            // The driver may have picked one, or moved on to other routes: neither is undone.
+            if (now.plan.choices === plan.choices) now.copy(plan = now.plan.withRoutes(found)) else now
+        }
+        return improved
+    }
+
+    private suspend fun counted(
+        choices: List<RoadChoice>,
+        entered: List<List<Entered>>,
+    ): List<Counted> {
+        val files = choices.map { it.gpx }
+        val request = withContext(work) { roadCrossingsRequest(files) }
+        val answer = request?.let { service.match(it).bytes }
+        val spots = answer?.let { withContext(work) { roadUnlitCrossings(it.direct(), files) } }
+        return choices.mapIndexed { at, choice -> Counted(choice, entered.getOrNull(at).orEmpty(), spots?.getOrNull(at)?.spots) }
+    }
+
+    private fun show(
+        plan: RoadPlan,
+        counted: List<Counted>,
+    ): RoadPlan {
+        val counts = counted.map { it.spots?.size }
+        state.update { it.copy(plan = it.plan.counted(plan.choices, counts)) }
+        return plan.copy(unlit = counts)
     }
 
     /** The choice was made or dropped: the request must not hold up the ones of the drive. */
@@ -47,6 +108,57 @@ internal class CrossingCounts(
         job = null
     }
 }
+
+private fun mostComfortable(
+    routes: List<Counted>,
+    detour: Detour,
+): Int? = mostComfortableRoute(routes.map { ComfortFacts(it.choice.timeS, it.spots?.size?.toUInt()) }, detour)?.toInt()
+
+/**
+ * The routes with the one that has the fewest crossings without a light first. While the best has
+ * any, [ask] looks for a way around all those met so far, a few times at most.
+ */
+internal suspend fun fewerCrossings(
+    first: List<Counted>,
+    tries: Int = MAX_TRIES,
+    bestOf: suspend (List<Counted>) -> Int?,
+    ask: suspend (List<Point>) -> List<Counted>,
+): List<Counted> {
+    var routes = first
+    val met = mutableListOf<Point>()
+    var best = bestOf(routes)?.let(routes::getOrNull)
+    var last = best
+    var left = tries
+    while (left > 0 && !last?.spots.isNullOrEmpty()) {
+        met += last?.spots.orEmpty()
+        val more = ask(met.toList())
+        routes = routes + more
+        best = bestOf(routes)?.let(routes::getOrNull)
+        // The next question goes around what the newest answer met, better or not.
+        last = bestOf(more)?.let(more::getOrNull)
+        left--
+    }
+    val ahead = best ?: return routes.take(MAX_SHOWN)
+    return (listOf(ahead) + first.filter { it !== ahead }).take(MAX_SHOWN)
+}
+
+/** The plan with these routes in place of its own. The one the driver selected stays selected. */
+internal fun RoadPlan.withRoutes(routes: List<Counted>): RoadPlan {
+    val picked = chosen.takeIf { selected != 0 }
+    val choices = routes.map { it.choice }
+    return copy(
+        choices = choices,
+        selected = choices.indexOfFirst { it === picked }.coerceAtLeast(0),
+        unlit = routes.map { it.spots?.size },
+        entered = routes.map { it.entered },
+        improving = false,
+    )
+}
+
+internal fun RoadPlan.improving(
+    of: List<RoadChoice>,
+    on: Boolean,
+): RoadPlan = if (choices === of) copy(improving = on) else this
 
 /** The plan with the counts of [of], unless it has moved on to other routes. */
 internal fun RoadPlan.counted(

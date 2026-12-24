@@ -73,6 +73,18 @@ impl VehicleSize {
         })
     }
 
+    pub(crate) const fn height_m(self) -> f64 {
+        self.height_m
+    }
+
+    pub(crate) const fn width_m(self) -> f64 {
+        self.width_m
+    }
+
+    pub(crate) const fn weight_t(self) -> f64 {
+        self.weight_t
+    }
+
     /// Whether it is over [`LIGHT_UP_TO_T`], where it stops counting as a car.
     pub(crate) const fn is_truck(self) -> bool {
         self.weight_t > LIGHT_UP_TO_T

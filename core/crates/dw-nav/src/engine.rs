@@ -837,8 +837,18 @@ impl NavEngine {
             return;
         }
         let since = *trip.reversing_since_ms.get_or_insert(fix.time_ms);
-        let long_enough = fix.time_ms.saturating_sub(since) >= self.config.wrong_way_after_ms;
-        if long_enough && !trip.wrong_way_reported {
+        trip.reversed_m = if since == fix.time_ms {
+            0.0
+        } else {
+            trip.reversed_m - moved
+        };
+        let lasted_ms = fix.time_ms.saturating_sub(since);
+        // On a road across the route the errors of the positions alone can drift back along it.
+        // Only a vehicle that really covers the route backwards goes the wrong way.
+        let covered =
+            trip.reversed_m >= self.config.wrong_way_min_speed_mps * millis_as_seconds(lasted_ms);
+        let long_enough = lasted_ms >= self.config.wrong_way_after_ms;
+        if long_enough && covered && !trip.wrong_way_reported {
             trip.wrong_way_reported = true;
             events.push(NavEvent::WrongWay);
         }

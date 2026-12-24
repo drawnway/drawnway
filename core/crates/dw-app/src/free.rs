@@ -284,7 +284,8 @@ impl FreeDrive {
                 let offset = Offset::of(fix.position, heading, point.at);
                 let near = offset.along > BEHIND_M
                     && offset.side <= point.thing.side_reach()
-                    && offset.distance <= reach;
+                    && offset.distance <= reach
+                    && !self.watches_the_other_way(&point, heading);
                 near.then_some((point, offset.distance))
             })
             .collect();
@@ -304,6 +305,14 @@ impl FreeDrive {
             .map(|(point, _)| (point.thing, point.at))
             .collect();
         chosen.map(|found| found.map(|(point, distance)| self.tell(point, distance, rule)))
+    }
+
+    fn watches_the_other_way(&self, point: &Point, heading: Bearing) -> bool {
+        matches!(point.thing, Thing::Camera(_))
+            && self
+                .points
+                .watched_way(point.at)
+                .is_some_and(|way| RoadPoints::looks_the_other_way(way, heading))
     }
 
     /// The sentence for an alert could not be said now, so the next of its run is spoken of.

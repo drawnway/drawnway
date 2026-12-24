@@ -157,7 +157,6 @@ internal fun SettingsContent(
     units: UnitSystem,
     actions: MenuActions,
     lists: MenuLists,
-    onDownload: () -> Unit,
 ) {
     val change = actions.change
     when (page) {
@@ -199,12 +198,12 @@ internal fun SettingsContent(
 
         SettingsPage.Offline -> {
             RegionsSection(preferences, actions.offline.regions, change)
-            OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline, onDownload)
+            OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline, lists.part)
         }
 
         SettingsPage.Trips -> {
             TripsSection(lists.trips, actions.exportTrips, actions.clearTrips)
-            TripCostSection(lists.trips, preferences, units, change, actions.saveTrips)
+            TripCostSection(lists.trips, preferences, change, actions.saveTrips)
         }
 
         SettingsPage.Planned -> {

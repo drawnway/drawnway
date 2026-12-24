@@ -89,6 +89,8 @@ internal class WayBackCore(
     val failed: suspend () -> Unit = {},
     /** The refused places the path of an answer enters. */
     val entered: suspend (ByteArray) -> List<Entered> = { emptyList() },
+    /** The driver is headed somewhere else for now: a calculated route is not asked for again. */
+    val detouring: () -> Boolean = { false },
 )
 
 /**
@@ -137,7 +139,7 @@ internal class WayBack(
     private suspend fun answer(): WayBackShown {
         core.asked()
         val now = drive.value
-        val rerouting = now?.takeIf { it.reroutes }
+        val rerouting = now?.takeIf { it.reroutes && !core.detouring() }
         val answered = if (rerouting != null) reroute(rerouting.stopsLeft.toInt()) else pathBack()
         // A request that ends with nothing for the core to take is told to it, also when nobody needs it any more.
         val nothing = if (rerouting != null) answered.problem != null else answered.path.isEmpty()

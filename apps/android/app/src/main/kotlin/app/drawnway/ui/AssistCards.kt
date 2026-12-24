@@ -1,13 +1,10 @@
 package app.drawnway.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
+import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
 import app.drawnway.core.LowEmission
 import app.drawnway.core.TollAhead
@@ -45,26 +42,29 @@ internal fun adviceShown(
 @Composable
 internal fun AdviceCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
-    var closed by rememberSaveable { mutableStateOf<Double?>(null) }
-    when (val advice = adviceShown(state.lowEmission, state.sunGlare, openToll(state.toll, closed))) {
-        is Advice.Toll -> TollCard(advice.toll) { closed = advice.toll.alongM }
-        is Advice.Zone -> LowEmissionCard(advice.zone)
-        Advice.LowSun -> LowSunCard()
+    val close = LocalCloseNotice.current
+    when (val advice = adviceShown(state.lowEmission, state.sunGlare, state.toll)) {
+        is Advice.Toll -> TollCard(advice.toll) { close(DriveNotice.TOLL) }
+        is Advice.Zone -> LowEmissionCard(advice.zone) { close(DriveNotice.LOW_EMISSION) }
+        Advice.LowSun -> LowSunCard { close(DriveNotice.LOW_SUN) }
         null -> Unit
     }
 }
 
 @Composable
-private fun LowEmissionCard(zone: LowEmission) {
+private fun LowEmissionCard(
+    zone: LowEmission,
+    onClose: () -> Unit,
+) {
     val inside = zone.distanceM <= 0.0
     val distance = if (inside) null else rememberDistanceText(zone.distanceM)
     val title = stringResource(if (inside) R.string.low_emission_inside else R.string.low_emission_ahead)
     val spoken = listOfNotNull(title, distance, zone.name).joinToString(", ")
-    NoticeCard(R.drawable.ic_map_low_emission, spoken) { DistanceAndName(distance, title) }
+    NoticeCard(R.drawable.ic_map_low_emission, spoken, onClose) { DistanceAndName(distance, title) }
 }
 
 @Composable
-private fun LowSunCard() {
+private fun LowSunCard(onClose: () -> Unit) {
     val title = stringResource(R.string.low_sun_ahead)
-    NoticeCard(null, title) { DistanceAndName(null, title) }
+    NoticeCard(null, title, onClose) { DistanceAndName(null, title) }
 }

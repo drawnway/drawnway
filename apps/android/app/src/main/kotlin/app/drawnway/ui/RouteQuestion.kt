@@ -132,11 +132,25 @@ private fun sentence(problem: RouteProblem): String {
     val (named, unnamed) =
         when (problem.kind) {
             ProblemKind.REFUSED_STREET -> R.string.ask_street to R.string.ask_street_unnamed
+
             ProblemKind.REFUSED_SPOT -> R.string.ask_spot to R.string.ask_spot_unnamed
+
             ProblemKind.REFUSED_AREA -> R.string.ask_area to R.string.ask_area_unnamed
+
             ProblemKind.WRONG_WAY -> R.string.ask_wrong_way to R.string.ask_wrong_way_unnamed
+
             ProblemKind.NOT_FOR_CARS -> R.string.ask_not_cars to R.string.ask_not_cars_unnamed
+
             ProblemKind.NO_ROAD -> R.string.ask_no_road to R.string.ask_no_road_unnamed
+
+            // A turn is at a junction, which has no name of its own.
+            ProblemKind.BANNED_TURN -> R.string.ask_banned_turn to R.string.ask_banned_turn
+
+            ProblemKind.LOW_BRIDGE -> R.string.ask_low_bridge to R.string.ask_low_bridge_unnamed
+
+            ProblemKind.NARROW_ROAD -> R.string.ask_narrow to R.string.ask_narrow_unnamed
+
+            ProblemKind.WEAK_ROAD -> R.string.ask_weak to R.string.ask_weak_unnamed
         }
     return placeName(problem.road, problem.refused)?.let { stringResource(named, it) } ?: stringResource(unnamed)
 }

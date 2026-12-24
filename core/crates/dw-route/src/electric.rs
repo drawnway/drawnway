@@ -5,15 +5,17 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, SegmentIndex};
 use serde_json::Value;
 
+use crate::energy::{Ground, Profile, Use, meters};
 use crate::nearby::{NearbyKind, NearbyPlace, SAME_PASS_M, read_elements};
+use crate::plugs::{PlugPower, plug_known, plugs_of};
 use crate::provider::query_points;
 use crate::{RouteError, xml::clean_name};
 
 /// How far from the route a charger may be.
 const BESIDE_M: f64 = 1_000.0;
-/// The charge never to go below, in percent.
-const RESERVE: f64 = 10.0;
-/// What is charged over the need, for wind, cold and hills.
+/// The charge to arrive with, in percent, when the driver chose none.
+pub const RESERVE: f64 = 10.0;
+/// What is charged over the need, for wind, traffic and what the estimate misses.
 const MARGIN: f64 = 5.0;
 /// Above this a battery charges slowly, so one leaves here when another charger is within reach.
 const QUICK_UP_TO: f64 = 80.0;
@@ -37,6 +39,10 @@ pub struct Charger {
     /// The most power of its sockets, in kilowatts.
     pub kw: Option<f64>,
     pub operator: Option<String>,
+    /// The plugs the map names, of the kinds known here.
+    pub plugs: Vec<PlugPower>,
+    /// Whether the map says anything of its sockets.
+    pub mapped: bool,
 }
 
 /// The battery of the vehicle and what it has in it.
@@ -47,6 +53,27 @@ pub struct Battery {
     /// The most power it takes.
     pub max_kw: f64,
     pub now_percent: f64,
+    /// The charge never to go below, in percent.
+    pub reserve_percent: f64,
+    /// How cold or hot it is outside.
+    pub temperature_c: f64,
+    /// Real use over estimated use, as learned from this car.
+    pub factor: f64,
+}
+
+impl Battery {
+    pub(crate) fn profile(&self, line: &Polyline, ground: &Ground<'_>) -> Profile {
+        Profile::new(
+            meters(line.length()),
+            Use {
+                kwh: self.kwh,
+                kwh_per_100_km: self.kwh_per_100_km,
+                temperature_c: self.temperature_c,
+                factor: self.factor,
+            },
+            ground,
+        )
+    }
 }
 
 /// A halt to charge at.
@@ -80,7 +107,10 @@ pub(crate) fn charger_of(tags: &Value) -> Charger {
                 || (key.starts_with("socket:") && key.ends_with(":output"));
             output.then(|| power(value.as_str()?)).flatten()
         });
+    let (plugs, mapped) = tags.as_object().map(plugs_of).unwrap_or_default();
     Charger {
+        plugs,
+        mapped,
         kw: powers.max_by(f64::total_cmp),
         operator: tags
             .get("operator")
@@ -90,7 +120,7 @@ pub(crate) fn charger_of(tags: &Value) -> Charger {
 }
 
 /// The largest power of a text such as `22 kW`, `11;22 kW` or `50000 W`, in kilowatts.
-fn power(text: &str) -> Option<f64> {
+pub(crate) fn power(text: &str) -> Option<f64> {
     let watts = !text.to_ascii_lowercase().contains('k');
     text.split(|c: char| !c.is_ascii_digit() && c != '.')
         .filter_map(|number| number.parse::<f64>().ok())
@@ -152,20 +182,28 @@ pub fn chargers_along(answer: &[u8], line: &Polyline) -> Result<Vec<NearbyPlace>
     Ok(found)
 }
 
-/// Where to charge to get to the end of `line`. The `chargers` are those of [`chargers_along`].
-/// With none the plan tells how far the charge there is goes.
+/// Where to charge to get to the end of `line`. The `chargers` are those of [`chargers_along`]
+/// that the car can use. With none the plan tells how far the charge there is goes. The climbs,
+/// descents and speeds of `ground` count.
 #[must_use]
-pub fn charge_plan(line: &Polyline, battery: Battery, chargers: &[NearbyPlace]) -> ChargePlan {
-    let length = line.length().get();
-    let per_m = battery.kwh_per_100_km / 1_000.0 / battery.kwh;
+pub fn charge_plan(
+    line: &Polyline,
+    battery: Battery,
+    chargers: &[NearbyPlace],
+    ground: &Ground<'_>,
+) -> ChargePlan {
+    let length = meters(line.length());
+    let profile = battery.profile(line, ground);
+    let reserve = battery.reserve_percent;
+    let spent = |from: f64, to: f64| profile.used_at(to) - profile.used_at(from);
     let (mut at, mut charge) = (0.0, battery.now_percent);
     let mut stops: Vec<ChargeStop> = Vec::new();
     loop {
-        let reach = at + (charge - RESERVE).max(0.0) / per_m;
+        let reach = profile.reach(at, charge - reserve);
         if reach >= length {
             return ChargePlan {
                 stops,
-                arrive_percent: Some(charge - (length - at) * per_m),
+                arrive_percent: Some((charge - spent(at, length)).min(100.0)),
                 reach: line.length(),
             };
         }
@@ -175,7 +213,7 @@ pub fn charge_plan(line: &Polyline, battery: Battery, chargers: &[NearbyPlace]) 
         } else {
             at + LEAST_HOP_M
         };
-        let next = best_charger(chargers, from, at.midpoint(reach), reach)
+        let next = best_charger(chargers.iter(), from, at.midpoint(reach), reach, &profile)
             .filter(|_| stops.len() < MAX_CHARGES);
         let Some(place) = next else {
             // Nothing within reach: the last battery is filled up, slow as that is.
@@ -183,7 +221,7 @@ pub fn charge_plan(line: &Polyline, battery: Battery, chargers: &[NearbyPlace]) 
                 Some(stop) => {
                     stop.leave_percent = 100.0;
                     stop.minutes = minutes(battery, stop);
-                    charge = 100.0 - stop.place.off.get() * per_m;
+                    charge = 100.0 - stop.place.off.get() * profile.flat_per_m;
                     continue;
                 }
                 None => {
@@ -196,40 +234,55 @@ pub fn charge_plan(line: &Polyline, battery: Battery, chargers: &[NearbyPlace]) 
             }
         };
         let (along, off) = (place.distance.get(), place.off.get());
-        let arrive = charge - (along + off - at) * per_m;
-        let need = (length - along + off) * per_m + RESERVE + MARGIN;
+        let off_cost = off * profile.flat_per_m;
+        let arrive = charge - spent(at, along) - off_cost;
+        let need = profile.need(along) + off_cost + reserve + MARGIN;
         let mut stop = ChargeStop {
             on_route: line.point_at(place.distance),
             place: place.clone(),
-            arrive_percent: arrive,
-            leave_percent: need.min(QUICK_UP_TO).max(arrive),
+            arrive_percent: arrive.min(100.0),
+            leave_percent: need.min(QUICK_UP_TO).max(arrive).min(100.0),
             minutes: 0.0,
         };
         stop.minutes = minutes(battery, &stop);
         at = along;
-        charge = stop.leave_percent - off * per_m;
+        charge = stop.leave_percent - off_cost;
         stops.push(stop);
     }
 }
 
-/// The charger to halt at between `from` and `reach`: one that is past `late` if there is, the quickest kind first, and of these the farthest on.
-fn best_charger(
-    chargers: &[NearbyPlace],
+/// The charger to halt at between `from` and `reach`: one that is past `late` if there is, one
+/// whose plugs are known first, then the quickest kind, and of these the farthest on. The way
+/// off the line to it must be within the reach too.
+pub(crate) fn best_charger<'a>(
+    chargers: impl Iterator<Item = &'a NearbyPlace>,
     from: f64,
     late: f64,
     reach: f64,
-) -> Option<&NearbyPlace> {
+    profile: &Profile,
+) -> Option<&'a NearbyPlace> {
     chargers
-        .iter()
-        .filter(|place| {
-            place.distance.get() >= from && place.distance.get() + place.off.get() <= reach
-        })
+        .filter(|place| within(place, from, reach, profile))
         .max_by(|a, b| {
-            let rank = |place: &NearbyPlace| (place.distance.get() >= late, speed(place));
+            let rank = |place: &NearbyPlace| {
+                (
+                    place.distance.get() >= late,
+                    plug_known(place),
+                    speed(place),
+                )
+            };
             rank(a)
                 .cmp(&rank(b))
                 .then(a.distance.get().total_cmp(&b.distance.get()))
         })
+}
+
+/// Whether a charger is ahead of `from` and can be got to before `reach`.
+pub(crate) fn within(place: &NearbyPlace, from: f64, reach: f64, profile: &Profile) -> bool {
+    let along = place.distance.get();
+    let detour = place.off.get() * profile.flat_per_m;
+    let left = profile.used_at(reach) - profile.used_at(from) - detour;
+    along >= from && along <= reach && left >= 0.0 && profile.reach(from, left) >= along
 }
 
 fn kw_of(place: &NearbyPlace) -> f64 {
@@ -273,6 +326,9 @@ mod tests {
             kwh_per_100_km: 20.0,
             max_kw: 100.0,
             now_percent,
+            reserve_percent: RESERVE,
+            temperature_c: 20.0,
+            factor: 1.0,
         }
     }
 
@@ -293,7 +349,7 @@ mod tests {
     #[test]
     fn a_route_within_reach_needs_no_stop_and_tells_what_is_left() {
         let near = road().slice(Meters::ZERO, Meters::new(100_000.0)).unwrap();
-        let plan = charge_plan(&near, battery(90.0), &[]);
+        let plan = charge_plan(&near, battery(90.0), &[], &Ground::default());
         assert_eq!(plan.stops, []);
         assert!((plan.arrive_percent.unwrap() - 40.0).abs() < 0.1);
     }
@@ -307,7 +363,7 @@ mod tests {
             station(250.0, FAST),
             station(360.0, FAST),
         ]);
-        let plan = charge_plan(&road(), battery(90.0), &known);
+        let plan = charge_plan(&road(), battery(90.0), &known, &Ground::default());
         let km: Vec<f64> = plan
             .stops
             .iter()
@@ -328,7 +384,7 @@ mod tests {
     #[test]
     fn the_battery_is_filled_up_only_where_the_next_charger_is_far() {
         let known = chargers(&[station(120.0, FAST), station(290.0, FAST)]);
-        let plan = charge_plan(&road(), battery(90.0), &known);
+        let plan = charge_plan(&road(), battery(90.0), &known, &Ground::default());
         assert!((plan.stops[0].leave_percent - 100.0).abs() < 1e-9);
         assert_eq!(plan.stops.len(), 2);
         assert!(plan.arrive_percent.is_some());
@@ -336,20 +392,35 @@ mod tests {
 
     #[test]
     fn a_stretch_with_no_charger_is_told_with_how_far_one_gets() {
-        let plan = charge_plan(&road(), battery(60.0), &[]);
+        let plan = charge_plan(&road(), battery(60.0), &[], &Ground::default());
         assert_eq!((plan.stops.len(), plan.arrive_percent), (0, None));
         assert!((plan.reach.get() - 100_000.0).abs() < 1.0);
-        let empty = charge_plan(&road(), battery(5.0), &chargers(&[station(5.0, FAST)]));
+        let empty = charge_plan(
+            &road(),
+            battery(5.0),
+            &chargers(&[station(5.0, FAST)]),
+            &Ground::default(),
+        );
         assert_eq!((empty.stops.len(), empty.arrive_percent), (0, None));
         // Many chargers at one place do not make a plan without end.
         let crowd: Vec<String> = (0..50).map(|_| station(50.0, FAST)).collect();
-        let stuck = charge_plan(&road(), battery(60.0), &chargers(&crowd));
+        let stuck = charge_plan(
+            &road(),
+            battery(60.0),
+            &chargers(&crowd),
+            &Ground::default(),
+        );
         assert_eq!((stuck.stops.len(), stuck.arrive_percent), (1, None));
     }
 
     #[test]
     fn a_charger_right_after_the_start_helps_a_low_battery() {
-        let plan = charge_plan(&road(), battery(13.0), &chargers(&[station(0.5, FAST)]));
+        let plan = charge_plan(
+            &road(),
+            battery(13.0),
+            &chargers(&[station(0.5, FAST)]),
+            &Ground::default(),
+        );
         assert_eq!(plan.stops.len(), 1);
         assert!(plan.reach.get() > 170_000.0);
     }
@@ -366,7 +437,7 @@ mod tests {
             .collect();
         assert_eq!(km, [130.0, 170.0]);
         // 200 km would end 100 km short: the second pass is within reach and nearer the end.
-        let plan = charge_plan(&there_and_back, battery(100.0), &known);
+        let plan = charge_plan(&there_and_back, battery(100.0), &known, &Ground::default());
         assert!((plan.stops[0].place.distance.get() - 170_000.0).abs() < 100.0);
         assert!(plan.arrive_percent.is_some());
     }

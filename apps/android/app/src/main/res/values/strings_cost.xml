@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_details">Details</string>
+    <string name="route_details_less">Fewer details</string>
+    <string name="cost_running">Fuel or energy: about %1$s</string>
+    <string name="cost_tolls">Tolls: about %1$s</string>
+    <string name="cost_both">Fuel or energy and tolls: about %1$s</string>
+    <string name="cost_tolls_unknown">Tolls on this route are not known</string>
+    <string name="toll_correct">Correct the price</string>
+    <string name="toll_paid">What you paid (%1$s)</string>
+    <string name="toll_paid_note">For a car, as you paid it. It stays on this phone and is used from now on. Leave it empty to go back to the price on the map.</string>
+    <string name="toll_price_own">What you paid, %1$s</string>
+    <string name="fuel_work_out">Or work it out</string>
+    <string name="fuel_liters">Liters per 100 km</string>
+    <string name="fuel_km">Km per liter</string>
+    <string name="fuel_mpg_us">Miles per gallon (US)</string>
+    <string name="fuel_mpg_uk">Miles per gallon (UK)</string>
+    <string name="fuel_kwh">kWh per 100 km</string>
+    <string name="fuel_price_liter">Price per liter</string>
+    <string name="fuel_price_gallon">Price per gallon</string>
+    <string name="fuel_price_kwh">Price per kWh</string>
+    <plurals name="cost_unpriced">
+        <item quantity="one">%d toll has no known price</item>
+        <item quantity="other">%d tolls have no known price</item>
+    </plurals>
+</resources>

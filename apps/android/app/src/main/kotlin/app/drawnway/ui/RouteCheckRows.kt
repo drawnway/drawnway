@@ -121,7 +121,12 @@ private fun CheckRows(
             AskAgainButton(actions)
         }
         // After the choice: what it is about is read once the choice is in view.
-        if (asking || versions?.compared == true || question.isNotEmpty()) Notes(known) else Found(route, known, actions)
+        if (asking || versions?.compared == true || question.isNotEmpty()) {
+            Notes(known)
+            MapNotes(known)
+        } else {
+            Found(route, known, actions)
+        }
     }
 }
 
@@ -150,6 +155,20 @@ private fun Notes(known: RouteCheckState) {
     if (check.roadsChecked && !check.oneWaysChecked) Said(stringResource(R.string.route_check_one_ways))
 }
 
+/** What the map does not tell, so that no warning is never taken to mean all is well. */
+@Composable
+private fun MapNotes(known: RouteCheckState) {
+    val check = known.check ?: return
+    if (!check.turnsChecked) Said(stringResource(R.string.route_check_turns))
+    if (known.sized) {
+        Said(stringResource(if (check.sizeChecked) R.string.route_check_size_partly else R.string.route_check_size))
+    }
+    val bridges = check.unmeasuredBridges.toInt()
+    if (bridges > 0) Said(pluralStringResource(R.plurals.route_check_bridges, bridges, bridges))
+    val timed = check.timedTurns.toInt()
+    if (timed > 0) Said(pluralStringResource(R.plurals.route_check_timed_turns, timed, timed))
+}
+
 @Composable
 private fun Found(
     route: LoadedRoute,
@@ -160,6 +179,8 @@ private fun Found(
     val problems = known.problems
     var open by rememberSaveable(route.id) { mutableStateOf(false) }
     Notes(known)
+    // A road route follows the map's own turns and limits.
+    if (!route.calculated) MapNotes(known)
     if (problems.isEmpty()) {
         if (check.roadsChecked) Said(stringResource(R.string.route_check_none))
         return
@@ -217,6 +238,10 @@ private fun ProblemKind.text(): Int =
         ProblemKind.NO_ROAD -> R.string.route_check_no_road
         ProblemKind.WRONG_WAY -> R.string.route_check_wrong_way
         ProblemKind.NOT_FOR_CARS -> R.string.route_check_not_cars
+        ProblemKind.BANNED_TURN -> R.string.route_check_banned_turn
+        ProblemKind.LOW_BRIDGE -> R.string.route_check_low_bridge
+        ProblemKind.NARROW_ROAD -> R.string.route_check_narrow
+        ProblemKind.WEAK_ROAD -> R.string.route_check_weak
         ProblemKind.REFUSED_STREET -> R.string.route_check_refused_street
         ProblemKind.REFUSED_SPOT -> R.string.route_check_refused_spot
         ProblemKind.REFUSED_AREA -> R.string.route_check_refused_area

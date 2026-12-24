@@ -11,6 +11,7 @@ use crate::avoid_street::{AvoidedStreet, known};
 use crate::file_parts::RouteNote;
 pub use assist::{Lane, LaneArrow, LitShare, LowEmission, SignStyle, ZoneOnRoute};
 use dw_app::HazardKind as AppHazardKind;
+use dw_app::KeptStretch;
 use dw_app::Sign as CoreSign;
 use dw_app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
@@ -968,6 +969,8 @@ struct State {
     limits: Option<Arc<RoadLimits>>,
     /// The limits of some hours and the low emission zones of the loaded route.
     rules: Option<Arc<RoadRules>>,
+    /// The stretches of the loaded route with a problem that the driver drives anyway.
+    kept: Arc<[KeptStretch]>,
     /// What the driver wrote on the loaded route.
     notes: Vec<LineNote>,
     /// The last step failed.
@@ -994,6 +997,7 @@ impl State {
         }
         self.follow_limits(now_ms);
         self.follow_rules(now_ms);
+        self.follow_kept(now_ms);
         self.follow_notes(now_ms);
     }
 }
@@ -1286,6 +1290,7 @@ impl Core {
                 beside: None,
                 limits: None,
                 rules: None,
+                kept: Arc::default(),
                 notes: Vec::new(),
                 failed: false,
             }),
@@ -1316,6 +1321,7 @@ impl Core {
             state.beside = None;
             state.limits = None;
             state.rules = None;
+            state.kept = Arc::default();
             state.notes = notes;
             state.load += 1;
             state.kind = kind;
@@ -1583,6 +1589,16 @@ impl Core {
     /// The units the voice speaks distances in. The screen asks [`shown_distance`] itself.
     pub fn set_units(&self, units: Units, now_ms: u64) -> Update {
         advance(&mut self.lock(), Input::SetUnits(units.into()), now_ms)
+    }
+
+    /// The driver is going to a charger, or no longer: leaving the line is then not told.
+    pub fn set_charger_stop(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetChargerStop(on), now_ms)
+    }
+
+    /// Tells the driver that the battery will not take them to the end of the route.
+    pub fn say_charge_short(&self, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SayChargeShort, now_ms)
     }
 
     /// The speed to warn above, in whole km/h. Absent turns the warning off.

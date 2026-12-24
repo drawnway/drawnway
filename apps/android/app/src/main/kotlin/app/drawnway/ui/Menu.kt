@@ -115,13 +115,14 @@ class MenuActions(
 )
 
 /** What the menu lists besides the choices. */
-class MenuLists(
+internal class MenuLists(
     val trips: List<TripEntry>,
     val maps: List<OfflineArea>,
     val hasRoute: Boolean,
     val tracker: TrackerState,
     val hasMissedTurns: Boolean,
     val hasLearnedTrips: Boolean,
+    val part: PartNews,
 )
 
 /**
@@ -130,14 +131,14 @@ class MenuLists(
  * Everything shown here is kept on this device. There is no account behind the profile.
  */
 @Composable
-fun Menu(
+internal fun Menu(
     preferences: Preferences,
     units: UnitSystem,
     actions: MenuActions,
     lists: MenuLists,
     modifier: Modifier = Modifier,
-    /** Called when a map download or the tour was asked for, so the menu can get out of its way. */
-    onDownload: () -> Unit = {},
+    /** Called when the tour was asked for, so the menu can get out of its way. */
+    onLearn: () -> Unit = {},
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
@@ -152,10 +153,10 @@ fun Menu(
                     ProfileHeader(preferences, units, onRename = { renaming = true })
                     SettingsList(preferences, units, lists, onOpen = { open = it })
                     RefusedBadgeRow()
-                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty(), onLearn = onDownload)
+                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty(), onLearn = onLearn)
                 } else {
                     SettingsTitle(page, onBack = { open = null })
-                    SettingsContent(page, preferences, units, actions, lists, onDownload)
+                    SettingsContent(page, preferences, units, actions, lists)
                 }
             }
         }

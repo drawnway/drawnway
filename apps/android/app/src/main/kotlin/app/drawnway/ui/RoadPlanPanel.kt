@@ -61,6 +61,7 @@ internal fun RoadPreview(
     onStart: () -> Unit,
 ) {
     KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
+    if (state.plan.improving) Working(stringResource(R.string.light_looking))
     ChoiceList(state.plan, state.preferences.unlitCounts, actions.select)
     ClosedOnArrival(state.hoursOf(state.plan.destination), state.plan.chosen?.timeS ?: 0.0)
     StillEntered(

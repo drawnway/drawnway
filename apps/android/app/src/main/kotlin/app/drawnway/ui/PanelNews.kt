@@ -1,6 +1,7 @@
 package app.drawnway.ui
 
 import android.content.res.Configuration
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,9 +69,7 @@ private fun statusText(state: UiState): String? {
             Problem.Library -> R.string.error_library
             Problem.RouteNotKept -> R.string.error_route_not_kept
             Problem.Backup -> R.string.error_backup
-            Problem.MapTooLarge -> R.string.error_map_too_large
-            Problem.MapDownload -> R.string.error_map_download
-            Problem.MapWait -> R.string.error_map_wait
+            Problem.MapTooLarge, Problem.MapDownload, Problem.MapWait -> mapProblemText(state.problem)
             Problem.PlaceUnread -> R.string.error_place_unread
             Problem.LinkUnreadable -> R.string.error_link_unreadable
             Problem.LinkNewer -> R.string.error_link_newer
@@ -86,6 +85,15 @@ private fun statusText(state: UiState): String? {
         }
     return text?.let { stringResource(it) }
 }
+
+/** Why a map was not downloaded. */
+@StringRes
+internal fun mapProblemText(problem: Problem): Int =
+    when (problem) {
+        Problem.MapTooLarge -> R.string.error_map_too_large
+        Problem.MapWait -> R.string.error_map_wait
+        else -> R.string.error_map_download
+    }
 
 /** A window lower than this, in dp, has no room over its map for a notice under the turn. */
 private const val LOW_WINDOW = 600

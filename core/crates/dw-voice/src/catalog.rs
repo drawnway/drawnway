@@ -301,6 +301,15 @@ pub(crate) fn status_key(status: Status) -> &'static str {
         Status::LowEmissionZone => "status-low-emission",
         Status::Toll => "status-toll",
         Status::SunGlare => "status-sun-glare",
+        Status::KeptNoRoad => "status-kept-no-road",
+        Status::KeptWrongWay => "status-kept-wrong-way",
+        Status::KeptNotForCars => "status-kept-not-cars",
+        Status::KeptBannedTurn => "status-kept-banned-turn",
+        Status::KeptLowBridge => "status-kept-low-bridge",
+        Status::KeptNarrowRoad => "status-kept-narrow",
+        Status::KeptWeakRoad => "status-kept-weak",
+        Status::KeptRefused => "status-kept-refused",
+        Status::ChargeShort => "status-charge-short",
     }
 }
 
@@ -420,6 +429,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "the list of every prompt there is")]
     fn every_prompt_renders_in_every_locale() {
         let catalog = Catalog::new().unwrap();
         let mut actions = vec![
@@ -475,6 +485,15 @@ mod tests {
             Status::LowEmissionZone,
             Status::Toll,
             Status::SunGlare,
+            Status::KeptNoRoad,
+            Status::KeptWrongWay,
+            Status::KeptNotForCars,
+            Status::KeptBannedTurn,
+            Status::KeptLowBridge,
+            Status::KeptNarrowRoad,
+            Status::KeptWeakRoad,
+            Status::KeptRefused,
+            Status::ChargeShort,
         ]
         .into_iter()
         .map(Prompt::Status)

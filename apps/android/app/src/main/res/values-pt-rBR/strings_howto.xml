@@ -9,9 +9,9 @@
     <string name="howto_avoid">Evitar ruas e áreas</string>
     <string name="howto_avoid_text">1. Em \"%1$s\", abra \"%2$s\" e adicione uma rua ou área.\n2. Toque em \"%4$s\", embaixo do nome, para evitar só em certas horas ou dias.\n3. Se precisar passar por lá uma vez, toque em \"%3$s\" antes de iniciar.</string>
     <string name="howto_electric">Saber se a bateria dá</string>
-    <string name="howto_electric_text">1. Em \"%1$s\", \"%2$s\", ligue \"%3$s\" e preencha a bateria e o consumo.\n2. Abra uma rota e ajuste a bateria que você tem agora. O app mostra quanto sobra na chegada.\n3. Se não der, toque em \"%4$s\". Você vê onde parar, por quanto tempo e com quanto chega.\nÉ uma estimativa: frio, vento e subidas mudam o resultado.</string>
+    <string name="howto_electric_text">1. Em \"%1$s\", \"%2$s\", ligue \"%3$s\" e preencha a bateria e o consumo.\n2. Abra uma rota, toque em \"%5$s\" e ajuste a bateria que você tem agora, a temperatura e as subidas. O app mostra quanto sobra na chegada.\n3. Se não der, toque em \"%4$s\". Você vê onde parar, por quanto tempo e com quanto chega.\nÉ uma estimativa: o vento e o seu jeito de dirigir mudam o resultado.</string>
     <string name="howto_tolls">Saber quanto custam os pedágios</string>
-    <string name="howto_tolls_text">1. Antes de iniciar, toque em \"%1$s\" para somar os preços que o mapa conhece.\n2. No caminho, perto de cada pedágio aparece o preço, com o mês desse preço em letra pequena.\nVale a placa do pedágio.</string>
+    <string name="howto_tolls_text">1. Antes de iniciar, a tela da rota diz quanto dão os pedágios. Toque em \"%1$s\" para ver cada um.\n2. Pagou outro preço? Toque em \"%2$s\": o seu passa a ser usado.\n3. No caminho, perto de cada pedágio aparece o preço, com o mês desse preço em letra pequena.\nVale a placa do pedágio.</string>
     <string name="howto_record">Transformar um passeio em rota</string>
     <string name="howto_record_text">1. Toque em \"%1$s\" e dirija como quiser.\n2. Quando você encerrar, o caminho feito vira uma rota na sua lista.</string>
     <string name="howto_stages">Fazer uma viagem em etapas</string>

@@ -56,6 +56,10 @@ internal fun KeepOffChips(
         // As in the menu: the route service has no say on tolls for these two.
         if (preferences.routeChoice != RouteChoice.Shortest && preferences.ridden != RiddenVehicle.Scooter) {
             KeepOffChip(R.string.chip_no_toll, preferences.avoidTolls, busy) { on -> actions.prefer { it.copy(avoidTolls = on) } }
+            KeepOffChip(R.string.chip_no_highway, preferences.avoidHighways, busy) { on -> actions.prefer { it.copy(avoidHighways = on) } }
+        }
+        if (preferences.routeChoice == RouteChoice.Comfortable) {
+            KeepOffChip(R.string.chip_lights, preferences.lightCrossings, busy) { on -> actions.prefer { it.copy(lightCrossings = on) } }
         }
         KeepOffChip(R.string.chip_no_ferry, preferences.avoidFerries, busy) { on -> actions.prefer { it.copy(avoidFerries = on) } }
         KeepOffChip(R.string.chip_no_unpaved, preferences.avoidUnpaved, busy) { on -> actions.prefer { it.copy(avoidUnpaved = on) } }
@@ -98,7 +102,7 @@ internal fun ChoiceList(
     Column(Modifier.selectableGroup().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         plan.choices.forEachIndexed { index, choice ->
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
-            val why = whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit)
+            val why = whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, alone = plan.choices.size == 1)
             ChoiceRow(choice, why, unlit, selected = index == plan.selected) { onSelect(index) }
         }
     }
@@ -123,16 +127,18 @@ private fun ChoiceReason.text(): Int =
         ChoiceReason.CURVIEST -> R.string.reason_curviest
     }
 
-/** The reason to take a route and, at night, that it is the better lit one. Empty with neither. */
+/** The reason to take a route and, at night, that it is the better lit one. One with neither is another way. */
 @Composable
 private fun whyOf(
     reason: ChoiceReason?,
     lit: Boolean,
+    alone: Boolean,
 ): String =
     listOfNotNull(
         reason?.let { stringResource(it.text()) },
         if (lit) stringResource(R.string.reason_better_lit) else null,
-    ).joinToString(" · ")
+    ).ifEmpty { if (alone) emptyList() else listOf(stringResource(R.string.reason_other)) }
+        .joinToString(" · ")
 
 @Composable
 private fun ChoiceRow(

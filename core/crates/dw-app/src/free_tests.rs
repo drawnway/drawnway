@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Timestamp};
 use dw_nav::Fix;
-use dw_route::{Camera, RoadPoints};
+use dw_route::{Camera, RoadPoints, WatchedWay};
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{CameraKind, Event, HazardKind, Input, Model, RoadLimitShown, Settings, step};
@@ -111,6 +111,27 @@ impl Drive {
     fn told(&self, event: Event) -> usize {
         self.events.iter().filter(|&&one| one == event).count()
     }
+}
+
+#[test]
+fn a_camera_that_looks_the_other_way_is_not_told_of() {
+    let spot = at(600.0, 5.0);
+    let watched = |degrees| {
+        let mut points = Arc::unwrap_or_clone(cameras(&[spot]));
+        points.watched = vec![WatchedWay {
+            position: spot,
+            heading: Bearing::new(degrees),
+        }];
+        Arc::new(points)
+    };
+    let told = |degrees| {
+        let mut drive = Drive::new(watched(degrees));
+        drive.east(0.0, 400.0);
+        drive.told(Event::CameraAhead)
+    };
+
+    assert_eq!(told(EAST + 180.0), 0);
+    assert_eq!(told(EAST), 1);
 }
 
 #[test]

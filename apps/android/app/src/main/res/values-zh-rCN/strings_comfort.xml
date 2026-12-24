@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="light_crossings">在红绿灯处穿过大路</string>
+    <string name="light_crossings_needs">需要开启在线查询和无红绿灯路口计数，两项都在此菜单中。</string>
+    <string name="light_detour_short">最多多用 15% 的时间</string>
+    <string name="light_detour_medium">最多多用 30% 的时间</string>
+    <string name="light_detour_long">最多多用 60% 的时间</string>
+    <string name="light_looking">正在寻找更多路口有红绿灯的路线</string>
+    <string name="chip_lights">走有红绿灯的路口</string>
+    <string name="chip_no_highway">不走高速</string>
+    <string name="reason_other">另一条路线</string>
+</resources>

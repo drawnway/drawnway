@@ -1,6 +1,8 @@
 package app.drawnway
 
 internal const val KEY_ABOARD = "aboard"
+internal const val KEY_LIGHT_CROSSINGS = "light_crossings"
+internal const val KEY_LIGHT_DETOUR = "light_detour"
 
 /** What a calculated route is asked for, and whether missed turns are told of earlier. */
 internal fun MutableMap<String, String>.putRouting(chosen: Preferences) =
@@ -14,6 +16,8 @@ internal fun MutableMap<String, String>.putRouting(chosen: Preferences) =
         put(KEY_ABOARD, aboard.name)
         putAll(electricCar.toValues())
         put(KEY_UNLIT_COUNTS, unlitCounts.toString())
+        put(KEY_LIGHT_CROSSINGS, lightCrossings.toString())
+        put(KEY_LIGHT_DETOUR, lightDetour.name)
         put(KEY_MISSED_TURNS, missedTurns.toString())
         put(KEY_LEARN_TRIPS, learnTrips.toString())
     }
@@ -31,6 +35,8 @@ internal fun Preferences.withRouting(
     aboard = values.choiceOr(KEY_ABOARD, kept.aboard),
     electricCar = ElectricCar.of(values, kept.electricCar),
     unlitCounts = values.switch(KEY_UNLIT_COUNTS, kept.unlitCounts),
+    lightCrossings = values.switch(KEY_LIGHT_CROSSINGS, kept.lightCrossings),
+    lightDetour = values.choiceOr(KEY_LIGHT_DETOUR, kept.lightDetour),
     missedTurns = values.switch(KEY_MISSED_TURNS, kept.missedTurns),
     learnTrips = values.switch(KEY_LEARN_TRIPS, kept.learnTrips),
 )

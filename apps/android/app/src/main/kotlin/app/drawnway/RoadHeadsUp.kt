@@ -25,6 +25,7 @@ internal enum class RoadAlertKind(
     Crossing(R.string.notice_crossing, HazardKind.LEVEL_CROSSING.mapIcon),
     Unpaved(R.string.notice_unpaved, HazardKind.UNPAVED.mapIcon),
     RoughPaving(R.string.notice_rough_paving, HazardKind.ROUGH_PAVING.mapIcon),
+    Toll(R.string.notice_toll, R.drawable.ic_map_toll),
 }
 
 /** The one road alert to show outside the app: what, and how far as written and as measured. */
@@ -32,6 +33,8 @@ internal data class RoadHeadsUp(
     val kind: RoadAlertKind,
     val meters: Double,
     val distance: ShownDistance,
+    /** The price and its date, for a toll. */
+    val toll: TollTag? = null,
 )
 
 internal enum class HeadsUpStep { Show, Update, Cancel, Keep }
@@ -49,7 +52,10 @@ internal fun roadHeadsUp(
     val wanted = !onScreen && state.preferences.roadAlertPopups && state.phase == Phase.Driving
     val followed = wanted && !state.paused && !state.signalLost
     if (!followed || fix == null) return null
-    return roadAlert(fix)?.let { (kind, meters) -> RoadHeadsUp(kind, meters, round(meters, state.preferences)) }
+    return roadAlert(fix)?.let { (kind, meters) ->
+        val toll = fix.toll?.tag.takeIf { kind == RoadAlertKind.Toll }
+        RoadHeadsUp(kind, meters, round(meters, state.preferences), toll)
+    }
 }
 
 /** What to warn of on the road ahead, and how many meters away. Null when nothing has a distance. */
@@ -62,7 +68,8 @@ private fun roadAlert(fix: DriveState): Pair<RoadAlertKind, Double>? {
     } else if (camera != null && cameraM != null) {
         camera.alertKind to cameraM
     } else {
-        null
+        // It asks for money and a lane, not for slowing down: what is on the road comes first.
+        fix.toll?.let { RoadAlertKind.Toll to it.distanceM }
     }
 }
 

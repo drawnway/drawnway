@@ -103,7 +103,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-99 clips in metric, 104 in imperial, 147 with both.
+108 clips in metric, 113 in imperial, 156 with both.
 
 #### Sentences
 
@@ -129,6 +129,15 @@ may hold different words in different languages, as word order differs.
 | `status-camera-near` | Speed camera near the route |
 | `status-low-emission` | Low emission zone ahead |
 | `status-toll` | Toll ahead |
+| `status-kept-no-road` | No road on the map ahead |
+| `status-kept-wrong-way` | One way street against you ahead |
+| `status-kept-not-cars` | Road not for cars ahead |
+| `status-kept-banned-turn` | Turn not allowed ahead |
+| `status-kept-low-bridge` | Low bridge ahead, check that you fit |
+| `status-kept-narrow` | Narrow road ahead, check that you fit |
+| `status-kept-weak` | Weight limit ahead, check your weight |
+| `status-kept-refused` | A place you avoid is ahead |
+| `status-charge-short` | The battery may not last to the end of the route. Charge on the way |
 | `status-sun-glare` | Low sun ahead, it may dazzle you |
 | `action-continue` | Continue straight |
 | `action-u-turn` | Make a U-turn |
@@ -269,7 +278,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-99 clips in metric, 104 in imperial, 147 with both.
+108 clips in metric, 113 in imperial, 156 with both.
 
 #### Sentences
 
@@ -295,6 +304,15 @@ may hold different words in different languages, as word order differs.
 | `status-camera-near` | Radar perto da rota |
 | `status-low-emission` | Zona de baixa emissão à frente |
 | `status-toll` | Pedágio à frente |
+| `status-kept-no-road` | Trecho sem estrada no mapa à frente |
+| `status-kept-wrong-way` | Contramão à frente |
+| `status-kept-not-cars` | Via não permitida para carros à frente |
+| `status-kept-banned-turn` | Conversão proibida à frente |
+| `status-kept-low-bridge` | Altura limitada à frente, confira se o veículo passa |
+| `status-kept-narrow` | Via estreita à frente, confira se o veículo passa |
+| `status-kept-weak` | Limite de peso à frente, confira o peso |
+| `status-kept-refused` | Um lugar que você evita está à frente |
+| `status-charge-short` | A bateria pode não chegar ao fim da rota. Recarregue no caminho |
 | `status-sun-glare` | Sol baixo à frente, pode ofuscar a visão |
 | `action-continue` | Siga em frente |
 | `action-u-turn` | Faça o retorno |
@@ -435,7 +453,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-99 clips in metric, 104 in imperial, 147 with both.
+108 clips in metric, 113 in imperial, 156 with both.
 
 #### Sentences
 
@@ -461,6 +479,15 @@ may hold different words in different languages, as word order differs.
 | `status-camera-near` | Radar cerca de la ruta |
 | `status-low-emission` | Zona de bajas emisiones más adelante |
 | `status-toll` | Peaje más adelante |
+| `status-kept-no-road` | Tramo sin carretera en el mapa más adelante |
+| `status-kept-wrong-way` | Sentido contrario más adelante |
+| `status-kept-not-cars` | Vía no apta para coches más adelante |
+| `status-kept-banned-turn` | Giro prohibido más adelante |
+| `status-kept-low-bridge` | Altura limitada más adelante, comprueba que cabes |
+| `status-kept-narrow` | Vía estrecha más adelante, comprueba que cabes |
+| `status-kept-weak` | Límite de peso más adelante, comprueba tu peso |
+| `status-kept-refused` | Un lugar que evitas está más adelante |
+| `status-charge-short` | Puede que la batería no llegue al final de la ruta. Carga por el camino |
 | `status-sun-glare` | Sol bajo de frente, puede deslumbrar |
 | `action-continue` | Continúa recto |
 | `action-u-turn` | Haz un cambio de sentido |
@@ -601,7 +628,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-96 clips in metric, 101 in imperial, 144 with both.
+105 clips in metric, 110 in imperial, 153 with both.
 
 #### Sentences
 
@@ -627,6 +654,15 @@ may hold different words in different languages, as word order differs.
 | `status-camera-near` | 路线附近有测速摄像头 |
 | `status-low-emission` | 前方是低排放区 |
 | `status-toll` | 前方有收费站 |
+| `status-kept-no-road` | 前方地图上没有道路 |
+| `status-kept-wrong-way` | 前方为逆行路段 |
+| `status-kept-not-cars` | 前方道路禁止汽车通行 |
+| `status-kept-banned-turn` | 前方禁止转弯 |
+| `status-kept-low-bridge` | 前方限高，请确认车辆能否通过 |
+| `status-kept-narrow` | 前方道路狭窄，请确认车辆能否通过 |
+| `status-kept-weak` | 前方限重，请确认车辆重量 |
+| `status-kept-refused` | 前方是您要避开的地点 |
+| `status-charge-short` | 电量可能不够跑完路线，请中途充电 |
 | `status-sun-glare` | 前方太阳较低，小心眩光 |
 | `action-continue` | 继续直行 |
 | `action-u-turn` | 掉头 |

@@ -9,6 +9,8 @@ import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import app.drawnway.core.Curves
+import app.drawnway.core.Detour
+import app.drawnway.core.OwnToll
 import app.drawnway.core.Point
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.RouteStyle
@@ -193,6 +195,16 @@ enum class CurveStrength(
     Most(R.string.curves_most, Curves.MOST),
 }
 
+/** How much longer the driver accepts to drive to cross at lights. */
+enum class LightDetour(
+    @StringRes val label: Int,
+    val detour: Detour,
+) {
+    Short(R.string.light_detour_short, Detour.SHORT),
+    Medium(R.string.light_detour_medium, Detour.MEDIUM),
+    Long(R.string.light_detour_long, Detour.LONG),
+}
+
 /** How many people are in the car, the driver included. */
 enum class Aboard(
     @StringRes val label: Int,
@@ -337,12 +349,17 @@ data class Preferences(
     val avoidUnpaved: Boolean = false,
     /** How many people are usually in the car, for the carpool lanes a route may take. */
     val aboard: Aboard = Aboard.One,
+    /** A comfortable route goes around crossings of a larger road without a light. */
+    val lightCrossings: Boolean = true,
+    val lightDetour: LightDetour = LightDetour.Medium,
     /** Each route offered says how many of its crossings and turns have no light. */
     val unlitCounts: Boolean = true,
     /** Whether route lines may be sent by the app itself to read about their roads. Off until the driver allows it. */
     val onlineLookups: Boolean = false,
     /** A route with a problem brings the question whether to recalculate that part. */
     val askToRecalculate: Boolean = true,
+    /** A stretch with a problem that the driver drives anyway is said before it is reached. */
+    val keptWarnings: Boolean = true,
     /** The licence plate, cleaned. Only its last digit is used, and only on this device. */
     val plate: String? = null,
     /** Whether a route is checked for places where the plate may not drive. */
@@ -357,6 +374,8 @@ data class Preferences(
     val roadAlertPopups: Boolean = true,
     /** What a kilometer costs the driver, in millionths of their currency. Null for no cost log. */
     val tripCostPerKmMicros: Long? = null,
+    /** What the driver paid at tolls, used in place of the prices of the map. */
+    val ownTolls: List<OwnToll> = emptyList(),
     /** Whether events of the calendar with a place are offered as planned drives. Off until the driver turns it on. */
     val calendarDrives: Boolean = false,
     /** The country the device is set to. Read from it each time, never saved with the choices. */
@@ -376,6 +395,9 @@ data class Preferences(
                 curves = curveStrength.curves.takeIf { routeChoice == RouteChoice.Curvy },
                 aboard = aboard.people.toUByte(),
             )
+
+    /** Whether calculated routes look for lights to cross at. They have to be counted for that. */
+    val crossesAtLights: Boolean get() = onlineLookups && unlitCounts && lightCrossings && routeChoice == RouteChoice.Comfortable
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */
     val watchedPlate: String? get() = plate.takeIf { plateWarnings }

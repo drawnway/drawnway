@@ -30,6 +30,7 @@ import app.drawnway.ThemeChoice
 import app.drawnway.UiState
 import app.drawnway.pointsOnMap
 import app.drawnway.shownLine
+import app.drawnway.tollDetail
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.FollowChoice
 import app.drawnway.ui.LocalMapOnTexture
@@ -149,4 +150,7 @@ private fun BoxScope.CarAlert(
 private fun alertText(
     words: Context,
     line: AlertLine,
-): String = line.distance?.let { words.getString(line.text, written(words, it)) } ?: words.getString(line.text)
+): String {
+    val said = line.distance?.let { words.getString(line.text, written(words, it)) } ?: words.getString(line.text)
+    return line.toll?.let { "$said\n${tollDetail(words, it)}" } ?: said
+}

@@ -55,6 +55,14 @@ pub enum ProblemKind {
     WrongWay,
     /// The road under the line is a track, a path or closed to cars.
     NotForCars,
+    /// The line makes a turn the map bans.
+    BannedTurn,
+    /// The vehicle is taller than what the map says fits.
+    LowBridge,
+    /// The vehicle is wider than what the map says fits.
+    NarrowRoad,
+    /// The vehicle is heavier than the road or bridge takes.
+    WeakRoad,
     /// The line runs along a street the driver refuses.
     RefusedStreet,
     /// The line passes a spot the driver refuses.
@@ -417,8 +425,13 @@ impl DrivenRoads {
                 ProblemKind::NoRoad => 'n',
                 ProblemKind::WrongWay => 'w',
                 ProblemKind::NotForCars => 'c',
-                // These are found again each time, from the list as it is then.
-                ProblemKind::RefusedStreet
+                // The refused are found again each time, from the list as it is then, and what
+                // the map rules say is kept on its own.
+                ProblemKind::BannedTurn
+                | ProblemKind::LowBridge
+                | ProblemKind::NarrowRoad
+                | ProblemKind::WeakRoad
+                | ProblemKind::RefusedStreet
                 | ProblemKind::RefusedSpot
                 | ProblemKind::RefusedArea => continue,
             };

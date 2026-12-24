@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.Plug
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,5 +31,21 @@ class ElectricCarTest {
         assertEquals(35.0, car.battery(35)?.nowPercent)
         assertNull(car.copy(on = false).battery(35))
         assertNull(car.with(BatteryMeasure.Power, null).battery(35))
+    }
+
+    @Test
+    fun thePlugsTheReserveAndWhatWasLearnedAreKept() {
+        val chosen = car.copy(reservePercent = 25, outsideC = -5, plugs = setOf(Plug.CCS2), leastKw = 50.0).learn(1.25)
+        assertEquals(chosen, preferencesOf(Preferences(electricCar = chosen).toValues()).electricCar)
+        val battery = chosen.battery(60)
+        assertEquals(25.0, battery?.reservePercent)
+        assertEquals(listOf(1.25), battery?.learned)
+    }
+
+    @Test
+    fun onlyTheLastTripsAreKept() {
+        val learned = (1..12).fold(car) { kept, trip -> kept.learn(1.0 + trip / 100.0) }.learned
+        assertEquals(10, learned.size)
+        assertEquals(1.12, learned.last(), 1e-9)
     }
 }

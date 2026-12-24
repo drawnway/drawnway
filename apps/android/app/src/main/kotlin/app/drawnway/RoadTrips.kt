@@ -79,10 +79,10 @@ internal class RoadTrips(
     /** The way the vehicle moves while it is off the route under way, so a new route leaves that way. */
     heading: suspend () -> Double? = { null },
 ) {
-    private val counts = CrossingCounts(state, scope, service)
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
     private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading)
+    private val counts = CrossingCounts(state, scope, service, asker::around)
     private val costs = AvoidCosts(state, scope, asker::free)
     private var asking: Job? = null
 
@@ -290,14 +290,21 @@ internal class RoadTrips(
 
     /** Several routes to a place are shown to choose from. One is opened at once. */
     private fun take(found: RoadPlan) {
-        if (found.choices.size > 1 && state.value.phase == Phase.Idle) {
+        val idle = state.value.phase == Phase.Idle
+        if (idle && (found.choices.size > 1 || state.value.preferences.crossesAtLights)) {
             state.update { it.copy(plan = found.copy(choosing = true, adding = false), place = null) }
-            counts.count(found)
-            lights.ask(found)
+            counts.count(found, ::afterCounts)
         } else {
             openChosen(found)
         }
         costs.ask(found)
+    }
+
+    /** One route with nothing to choose opens by itself. The street lights are asked about last, of the routes that stay. */
+    private fun afterCounts(shown: RoadPlan) {
+        val now = state.value.plan
+        if (!now.choosing) return
+        if (shown.choices.size > 1) lights.ask(now) else openChosen(now)
     }
 
     private fun openChosen(plan: RoadPlan) {

@@ -88,6 +88,17 @@ pub enum Status {
     Toll,
     /// The low sun is ahead of the driver.
     SunGlare,
+    /// Stretches with a problem that the driver drives anyway, told before each one.
+    KeptNoRoad,
+    KeptWrongWay,
+    KeptNotForCars,
+    KeptBannedTurn,
+    KeptLowBridge,
+    KeptNarrowRoad,
+    KeptWeakRoad,
+    KeptRefused,
+    /// The battery of an electric car will not take the driver to the end of the route.
+    ChargeShort,
 }
 
 /// Where a place is from the moving vehicle. One sentence each in the language files.
@@ -187,6 +198,7 @@ impl Prompt {
             | Self::Status(
                 Status::Arrived
                 | Status::StopReached
+                | Status::ChargeShort
                 | Status::BackOnRoute
                 | Status::NoRoadKnown
                 | Status::TakeBreak
@@ -197,7 +209,15 @@ impl Prompt {
                 | Status::LevelCrossing
                 | Status::CameraNear
                 | Status::LowEmissionZone
-                | Status::Toll,
+                | Status::Toll
+                | Status::KeptNoRoad
+                | Status::KeptWrongWay
+                | Status::KeptNotForCars
+                | Status::KeptBannedTurn
+                | Status::KeptLowBridge
+                | Status::KeptNarrowRoad
+                | Status::KeptWeakRoad
+                | Status::KeptRefused,
             ) => Priority::Normal,
         }
     }

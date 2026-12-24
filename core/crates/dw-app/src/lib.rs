@@ -10,10 +10,12 @@ mod assist;
 #[cfg(test)]
 mod assist_tests;
 mod clock;
+mod closed;
 mod effect;
 mod free;
 #[cfg(test)]
 mod free_tests;
+mod kept;
 mod notes;
 mod speech;
 mod surface;
@@ -34,7 +36,9 @@ pub use app::{
     RoadLimitShown, Settings, step,
 };
 pub use assist::{Assist, Assists, LowEmissionAhead, TollAhead};
+pub use closed::Notice;
 pub use effect::{Effect, EffectId, EffectResult};
+pub use kept::{KeptProblem, KeptStretch};
 pub use view::{DriveView, NextManeuver, RoadLimit, Sign, TripSummary};
 pub use way_back::WayBackMode;
 pub use zones::ZoneAhead;

@@ -3,9 +3,12 @@ package app.drawnway
 import android.util.Log
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
+import app.drawnway.core.OwnToll
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -42,6 +45,8 @@ internal fun roadRulesCore(
     compute: CoroutineDispatcher,
     core: () -> Core?,
     clock: () -> ULong,
+    paid: () -> List<OwnToll>,
+    told: (RouteTolls) -> Unit,
 ): RoadRulesCore {
     val lane = CoreLane(thread, compute, core)
     return RoadRulesCore(
@@ -49,7 +54,7 @@ internal fun roadRulesCore(
         take = { load, answer ->
             lane.call {
                 try {
-                    it.setRoadRules(load, answer.direct(), clock())
+                    told(RouteTolls(load, it.setRoadRules(load, answer.direct(), paid(), clock()).tolls))
                     RulesTaken.Taken
                 } catch (e: CoreException.BadRouteFile) {
                     Log.w(TAG, "The answer about the rules of the route was refused", e)
@@ -65,7 +70,7 @@ internal fun roadRulesCore(
 
 /** The keeper of a drive: the map service that tells what is beside a route, and the answers kept under [files]. */
 internal fun roadRulesKeeper(
-    state: StateFlow<UiState>,
+    state: MutableStateFlow<UiState>,
     dispatchers: DriveDispatchers,
     service: RoadService,
     core: () -> Core?,
@@ -77,7 +82,10 @@ internal fun roadRulesKeeper(
         state,
         dispatchers.io,
         ask = { query -> service.beside(query).bytes },
-        core = roadRulesCore(dispatchers.core, dispatchers.compute, core, clock),
+        core =
+            roadRulesCore(dispatchers.core, dispatchers.compute, core, clock, { state.value.preferences.ownTolls }) { tolls ->
+                state.update { it.copy(tolls = tolls) }
+            },
         folder = File(files, ROAD_RULES),
         wallClock = wallClock,
     )

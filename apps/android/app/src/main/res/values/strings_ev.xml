@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ev_outside">Outside temperature: %1$s</string>
+    <string name="ev_colder">Colder</string>
+    <string name="ev_warmer">Warmer</string>
+    <string name="ev_hills_counted">Climbs and descents are counted.</string>
+    <string name="ev_flat">Heights not known: the road is counted as flat.</string>
+    <string name="ev_count_hills">Count the hills</string>
+    <string name="ev_reserve">Arrive with at least %1$d%%</string>
+    <string name="ev_plugs">Plugs your car takes</string>
+    <string name="ev_plugs_none">With none chosen, every charger is offered.</string>
+    <string name="ev_least_kw">Least charger power (kW)</string>
+    <string name="ev_forget">Forget what was learned</string>
+    <string name="ev_plug_unknown">Plug not on the map</string>
+    <string name="ev_now">Battery about %1$d%%</string>
+    <string name="ev_below_reserve">You arrive with about %1$d%%, under your reserve</string>
+    <string name="ev_not_reached">The battery will not reach the end</string>
+    <string name="ev_less">%1$d%% less</string>
+    <string name="ev_more">%1$d%% more</string>
+    <string name="ev_go">To a charger</string>
+    <string name="ev_none">No charger can be reached with what is left</string>
+    <string name="ev_leave">%1$s: leave the route in %2$s</string>
+    <string name="ev_at">You are at %1$s</string>
+    <string name="ev_going">On the way to %1$s</string>
+    <string name="ev_taken">Taken or broken</string>
+    <string name="ev_back">Back to my route</string>
+    <string name="ev_charged">Charged to %1$d%%</string>
+    <string name="ev_left_question">How much battery is left? %1$d%%</string>
+    <string name="ev_keep">Keep</string>
+    <string name="ev_skip">Skip</string>
+    <string name="ev_celsius" translatable="false">%1$d °C</string>
+    <string name="ev_fahrenheit" translatable="false">%1$d °F</string>
+    <string name="ev_plug_type1" translatable="false">Type 1</string>
+    <string name="ev_plug_type2" translatable="false">Type 2</string>
+    <string name="ev_plug_ccs1" translatable="false">CCS 1</string>
+    <string name="ev_plug_ccs2" translatable="false">CCS 2</string>
+    <string name="ev_plug_chademo" translatable="false">CHAdeMO</string>
+    <string name="ev_plug_nacs" translatable="false">NACS (Tesla)</string>
+    <string name="ev_plug_gb_ac" translatable="false">GB/T AC</string>
+    <string name="ev_plug_gb_dc" translatable="false">GB/T DC</string>
+    <plurals name="ev_learned">
+        <item quantity="one">Learned from %1$d trip</item>
+        <item quantity="other">Learned from %1$d trips</item>
+    </plurals>
+</resources>

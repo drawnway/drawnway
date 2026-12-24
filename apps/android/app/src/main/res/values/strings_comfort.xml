@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="light_crossings">Cross larger roads at traffic lights</string>
+    <string name="light_crossings_needs">Needs the online lookups and the count of crossings without a light, both in this menu.</string>
+    <string name="light_detour_short">Up to 15% longer</string>
+    <string name="light_detour_medium">Up to 30% longer</string>
+    <string name="light_detour_long">Up to 60% longer</string>
+    <string name="light_looking">Looking for a way with more traffic lights to cross at</string>
+    <string name="chip_lights">Cross at lights</string>
+    <string name="chip_no_highway">No highways</string>
+    <string name="reason_other">Another way</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ask_banned_turn">Esta rota faz uma conversão proibida.</string>
+    <string name="ask_low_bridge">Seu veículo pode ser alto demais para %1$s.</string>
+    <string name="ask_low_bridge_unnamed">Seu veículo pode ser alto demais para parte desta rota.</string>
+    <string name="ask_narrow">Seu veículo pode ser largo demais para %1$s.</string>
+    <string name="ask_narrow_unnamed">Seu veículo pode ser largo demais para parte desta rota.</string>
+    <string name="ask_weak">Seu veículo pode ser pesado demais para %1$s.</string>
+    <string name="ask_weak_unnamed">Seu veículo pode ser pesado demais para parte desta rota.</string>
+    <string name="route_check_banned_turn">Conversão proibida</string>
+    <string name="route_check_low_bridge">Ponte baixa ou limite de altura</string>
+    <string name="route_check_narrow">Via estreita para seu veículo</string>
+    <string name="route_check_weak">Limite de peso abaixo do seu veículo</string>
+    <string name="route_check_turns">Conversões proibidas não verificadas</string>
+    <string name="route_check_size">Limites de altura, largura e peso não verificados</string>
+    <string name="route_check_size_partly">A maioria das vias não tem altura, largura ou peso no mapa. Sem aviso não quer dizer que o veículo passa.</string>
+    <string name="kept_warnings">Avisar antes de um problema na minha rota</string>
+    <plurals name="route_check_bridges">
+        <item quantity="one">%1$d ponte sobre esta rota está sem altura no mapa</item>
+        <item quantity="many">%1$d de pontes sobre esta rota estão sem altura no mapa</item>
+        <item quantity="other">%1$d pontes sobre esta rota estão sem altura no mapa</item>
+    </plurals>
+    <plurals name="route_check_timed_turns">
+        <item quantity="one">%1$d conversão aqui é proibida em alguns horários. Observe as placas.</item>
+        <item quantity="many">%1$d de conversões aqui são proibidas em alguns horários. Observe as placas.</item>
+        <item quantity="other">%1$d conversões aqui são proibidas em alguns horários. Observe as placas.</item>
+    </plurals>
+</resources>

@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -26,9 +28,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
 import app.drawnway.RoadAlertKind
+import app.drawnway.TollTag
 import app.drawnway.core.DriveState
 import app.drawnway.core.Sign
 import app.drawnway.pointsBack
+import app.drawnway.tag
+import app.drawnway.tollDetail
 import app.drawnway.windowAlert
 import kotlinx.coroutines.flow.StateFlow
 
@@ -86,7 +91,8 @@ internal fun FloatingSign(
     }
     val alert = windowAlert(current)
     if (alert != null) {
-        FloatingAlert(alert.first, alert.second)
+        val toll = current.toll?.tag.takeIf { alert.first == RoadAlertKind.Toll }
+        FloatingAlert(alert.first, alert.second, toll)
         return
     }
     if (freeDrive) {
@@ -112,11 +118,14 @@ internal fun FloatingSign(
 private fun FloatingAlert(
     kind: RoadAlertKind,
     meters: Double,
+    toll: TollTag?,
 ) {
     val hud = LocalHudColors.current
+    val context = LocalContext.current
     val distance = rememberDistanceText(meters)
-    val spoken = stringResource(kind.line, distance)
-    FloatingDistance(distance, spoken, hud.onSurface, hud.surface) { icon ->
+    val detail = toll?.let { tollDetail(context, it) }
+    val spoken = listOfNotNull(stringResource(kind.line, distance), detail).joinToString(", ")
+    FloatingDistance(distance, spoken, hud.onSurface, hud.surface, detail) { icon ->
         Image(painterResource(kind.icon), contentDescription = null, modifier = icon)
     }
 }
@@ -128,6 +137,8 @@ private fun FloatingDistance(
     spoken: String,
     color: Color,
     surface: Color,
+    /** A second line under the number, for what has more to say than how far it is. */
+    detail: String? = null,
     sign: @Composable (Modifier) -> Unit,
 ) {
     // The window is small and its number already large: it does not grow with the text size.
@@ -143,7 +154,12 @@ private fun FloatingDistance(
                 .clearAndSetSemantics { contentDescription = spoken },
     ) {
         sign(Modifier.size(WINDOW_SIGN))
-        Text(distance, color = color, fontSize = digits, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column {
+            Text(distance, color = color, fontSize = digits, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            detail?.let {
+                Text(it, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

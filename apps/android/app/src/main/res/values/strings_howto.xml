@@ -9,9 +9,9 @@
     <string name="howto_avoid">Avoid streets and areas</string>
     <string name="howto_avoid_text">1. In \"%1$s\", open \"%2$s\" and add a street or an area.\n2. Tap \"%4$s\", under its name, to avoid it only at some hours or days.\n3. If you need to pass there once, tap \"%3$s\" before you start.</string>
     <string name="howto_electric">Know if the battery lasts</string>
-    <string name="howto_electric_text">1. In \"%1$s\", \"%2$s\", turn on \"%3$s\" and fill in the battery and the consumption.\n2. Open a route and set the battery you have now. The app shows what is left at the end.\n3. If it is not enough, tap \"%4$s\". You see where to stop, for how long, and with how much you arrive.\nIt is an estimate: cold, wind and climbs change it.</string>
+    <string name="howto_electric_text">1. In \"%1$s\", \"%2$s\", turn on \"%3$s\" and fill in the battery and the consumption.\n2. Open a route, tap \"%5$s\" and set the battery you have now, the temperature and the hills. The app shows what is left at the end.\n3. If it is not enough, tap \"%4$s\". You see where to stop, for how long, and with how much you arrive.\nIt is an estimate: the wind and the way you drive change it.</string>
     <string name="howto_tolls">Know what the tolls cost</string>
-    <string name="howto_tolls_text">1. Before you start, tap \"%1$s\" to add up the prices the map knows.\n2. On the way, each toll shows its price near it, with the month of that price in small print.\nThe sign at the toll decides.</string>
+    <string name="howto_tolls_text">1. Before you start, the screen of the route says what the tolls come to. Tap \"%1$s\" to see each one.\n2. Paid another price? Tap \"%2$s\": yours is used from then on.\n3. On the way, each toll shows its price near it, with the month of that price in small print.\nThe sign at the toll decides.</string>
     <string name="howto_record">Turn a drive into a route</string>
     <string name="howto_record_text">1. Tap \"%1$s\" and drive as you like.\n2. When you end the drive, the way you took becomes a route in your list.</string>
     <string name="howto_stages">Drive a trip in stages</string>

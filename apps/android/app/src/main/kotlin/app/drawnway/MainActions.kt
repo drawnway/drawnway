@@ -26,10 +26,12 @@ internal fun tripActions(
         pause = session::pause,
         resume = session::resume,
         repeat = session::repeatPrompt,
+        closeNotice = session::closeNotice,
         share = share,
         skipStop = session.roadTrips::skipStop,
         wayBack = WayBackActions(session.wayBack.shown, session.wayBack::ask, session.wayBack::dismiss),
         closed = session.closures::tell,
+        electric = session.electric.actions,
     )
 }
 

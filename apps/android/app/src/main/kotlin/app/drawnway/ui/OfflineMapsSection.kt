@@ -1,12 +1,14 @@
 package app.drawnway.ui
 
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,14 +21,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.KeptEntry
+import app.drawnway.Note
 import app.drawnway.OfflineArea
 import app.drawnway.R
+import app.drawnway.UiState
 import app.drawnway.keptEntries
 import app.drawnway.region.RegionRow
 
@@ -55,25 +61,31 @@ internal fun nothingKept(
     regions: List<RegionRow>,
 ): Boolean = maps.isEmpty() && regions.none { it.keptBytes > 0 }
 
+/** How the last download asked for is going: the [share] done while it runs, then what came of it. */
+internal data class PartNews(
+    val share: Float? = null,
+    @StringRes val words: Int? = null,
+    val failed: Boolean = false,
+)
+
+internal fun UiState.partNews(): PartNews {
+    val wrong = problem?.takeIf { it.isOfMaps }
+    val kept = note?.takeIf { it == Note.MapSaved || it == Note.MapKept || it == Note.MapKeptPartly }
+    return PartNews(mapDownload, wrong?.let(::mapProblemText) ?: kept?.let(::noteText), failed = wrong != null)
+}
+
 /** The parts of the map kept on the device, and the ways to keep more. */
 @Composable
 internal fun OfflineMapsSection(
     maps: List<OfflineArea>,
     hasRoute: Boolean,
     actions: OfflineActions,
-    onDownload: () -> Unit,
+    news: PartNews,
 ) {
     GroupTitle(stringResource(R.string.map_parts))
-    WholeScreenRow(stringResource(R.string.offline_download_area)) {
-        actions.downloadArea()
-        onDownload()
-    }
-    if (hasRoute) {
-        WholeScreenRow(stringResource(R.string.offline_keep_route)) {
-            actions.downloadRoute()
-            onDownload()
-        }
-    }
+    WholeScreenRow(stringResource(R.string.offline_download_area), actions.downloadArea)
+    if (hasRoute) WholeScreenRow(stringResource(R.string.offline_keep_route), actions.downloadRoute)
+    PartNewsRows(news)
     val regions by actions.regions.state.collectAsStateWithLifecycle()
     if (nothingKept(maps, regions.rows)) TripLine(stringResource(R.string.offline_none), null)
     if (maps.isEmpty()) return
@@ -116,6 +128,21 @@ internal fun OfflineMapsSection(
                 onClick = { leaving = map },
                 modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = delete },
             ) { Text(stringResource(R.string.delete)) }
+        }
+    }
+}
+
+/** Under the button that asked, for the map and its own notices are behind the menu. */
+@Composable
+private fun PartNewsRows(news: PartNews) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (news.share != null) {
+            Text(stringResource(R.string.map_downloading), style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(progress = { news.share }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        }
+        if (news.words != null) {
+            val color = if (news.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            Text(stringResource(news.words), color = color, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

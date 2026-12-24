@@ -332,7 +332,12 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 DrawingOr(session.drawing, state, handedToDrawing(), places) {
-                    RefusedOr(list, state, handedOver = isHanded) { Main(service, state) }
+                    RefusedOr(
+                        list,
+                        state,
+                        handedOver = isHanded,
+                        onAllowPhoneVoice = { session.choose { it.copy(phoneVoice = true) } },
+                    ) { Main(service, state) }
                 }
             }
         }

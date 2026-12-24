@@ -6,13 +6,18 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,9 +28,47 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
 import app.drawnway.heardText
+
+/** Whether the driver let the voice service of the phone listen, and what to call when they do. */
+internal data class PhoneVoiceChoice(
+    val allowed: Boolean = false,
+    val allow: () -> Unit = {},
+)
+
+internal val LocalPhoneVoice = compositionLocalOf { PhoneVoiceChoice() }
+
+/** A field for the name of a street, typed or said. What is heard is looked for at once. */
+@Composable
+internal fun StreetField(
+    text: String,
+    onType: (String) -> Unit,
+    onLook: () -> Unit,
+) {
+    val choice = LocalPhoneVoice.current
+    val hear: (String) -> Unit = {
+        onType(it)
+        onLook()
+    }
+    val voice = rememberVoiceInput(hear)
+    OutlinedTextField(
+        value = text,
+        onValueChange = {
+            voice?.stop()
+            onType(it)
+        },
+        label = { Text(stringResource(R.string.avoid_street_hint)) },
+        singleLine = true,
+        trailingIcon = { Mic(voice, choice.allowed, choice.allow, hear) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onLook() }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    voice?.let { VoiceSearchStatus(it) }
+}
 
 /** The microphone of the search: the phone by itself when it can, and its voice service when not. */
 @Composable

@@ -36,7 +36,7 @@ internal fun plainText(text: String): String {
 /**
  * What the device itself knows by the text typed, found with no network: the saved places, the
  * ones driven to and the routes. A name that begins with the text goes first, then the nearest.
- * With nothing typed, the places alone.
+ * With nothing typed, the places alone. With none that has the text, those spelt close to it.
  */
 internal fun localMatches(
     text: String,
@@ -50,9 +50,11 @@ internal fun localMatches(
             recentToOffer(state.recent, state.places).map { LocalMatch.Kept(it, saved = false, away(it.point)) }
     if (wanted.isEmpty()) return places.take(MAX_LOCAL)
     val routes = state.saved.mapNotNull { route -> route.name?.let { LocalMatch.Route(route, it) } }
-    return (places + routes)
-        .map { it to plainText(it.name) }
-        .filter { (_, name) -> wanted in name }
+    val named = (places + routes).map { it to plainText(it.name) }
+    // A name typed right hides those that are only close to it.
+    val right = named.filter { (_, name) -> wanted in name }
+    return right
+        .ifEmpty { named.filter { (_, name) -> isCloseTo(wanted, name) } }
         .sortedWith(
             compareBy(
                 { (_, name) -> !name.startsWith(wanted) },

@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private const val TAG_ALL = "region"
@@ -110,8 +110,7 @@ internal fun rowsOf(
         )
 
 /** A region kept here that is published no more. It stays in the menu, or it could not be deleted. */
-private fun ReadyRegion.unlisted() =
-    RegionEntry(id = id, country = id.substringBefore('-').uppercase(Locale.ROOT), name = id, made = made, files = emptyList())
+private fun ReadyRegion.unlisted() = RegionEntry(id, country, name, made, files = emptyList())
 
 private fun statusOf(
     entry: RegionEntry,
@@ -160,6 +159,9 @@ internal class Regions(
     @Volatile
     private var around: Point? = null
 
+    /** Deleted since they were last asked for: how their last download ended is of no use. */
+    private val deleted: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     init {
         scope.launch(io) { files.ready.reload() }
         scope.launch {
@@ -190,6 +192,7 @@ internal class Regions(
         onlyWifi: Boolean,
         withMap: Boolean,
     ) {
+        deleted -= id
         val network = if (onlyWifi) NetworkType.UNMETERED else NetworkType.CONNECTED
         val request =
             OneTimeWorkRequestBuilder<RegionWorker>()
@@ -213,8 +216,9 @@ internal class Regions(
             cancelled.await()
             // The work lets go of the files a moment after it is cancelled.
             files.writer(id).withLock { withContext(io) { files.store.delete(id) } }
-            // What an earlier download said of its end is not of a region that is gone.
-            work.pruneWork().await()
+            deleted += id
+            // It forgets the end of every download, so not while another region has one to tell.
+            if (jobs.none { (other, job) -> other != id && job.problem != null }) work.pruneWork().await()
             show(reload = true)
         }
     }
@@ -227,7 +231,8 @@ internal class Regions(
             withContext(io) {
                 if (reload) files.ready.reload()
                 val list = files.entries()
-                rowsOf(list, files.store.ready().associateBy(ReadyRegion::id), jobs, files.store::begun, around?.let(files.ready::regionAt))
+                val told = jobs.filterNot { (id, job) -> id in deleted && job.state.isFinished }
+                rowsOf(list, files.store.ready().associateBy(ReadyRegion::id), told, files.store::begun, around?.let(files.ready::regionAt))
             }
         _state.update { it.copy(rows = rows) }
     }

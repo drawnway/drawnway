@@ -84,7 +84,9 @@ class RegionWorker(
         val problem = fetch(files, entry)
         // The list kept here can be older than the files: a newer one takes the place of the old.
         val newer = if (problem == RegionProblem.Broken && files.renewList()) wanted(files) else null
-        return if (newer == null || newer == entry) problem else fetch(files, newer)
+        if (newer == null || newer == entry) return problem
+        files.store.dropBegunBefore(newer)
+        return fetch(files, newer)
     }
 
     private suspend fun fetch(

@@ -106,6 +106,7 @@ class RegionFetchTest {
             assertArrayEquals(roads, ready.file(RegionFileKind.ROADS)?.readBytes())
             assertArrayEquals(places, ready.file(RegionFileKind.PLACES)?.readBytes())
             assertNull(ready.file(RegionFileKind.MAP))
+            assertEquals("BR" to "São Paulo", ready.country to ready.name)
             assertEquals(entry.downloadBytes(), told.last())
             assertEquals(told.sorted(), told)
         }

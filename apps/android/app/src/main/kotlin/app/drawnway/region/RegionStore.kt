@@ -28,6 +28,9 @@ internal data class ReadyRegion(
     val made: String,
     val folder: File,
     val bytes: Long,
+    /** As the list had them, for when it has the region no more. */
+    val country: String = "",
+    val name: String = id,
 ) {
     fun file(kind: RegionFileKind): File? = File(folder, kind.fileName).takeIf(File::isFile)
 }
@@ -50,6 +53,7 @@ internal class RegionStore(
         }
 
     /** Written beside and moved over, so an app closed halfway leaves the old list whole. False when it was not kept. */
+    @Synchronized
     fun keepList(bytes: ByteArray): Boolean =
         try {
             root.mkdirs()
@@ -71,8 +75,22 @@ internal class RegionStore(
                     .listFiles { made -> File(made, READY).isFile }
                     .orEmpty()
                     .maxByOrNull(File::getName)
-                    ?.let { made -> ReadyRegion(region.name, made.name, made, bytesIn(made)) }
+                    ?.let { made -> readyIn(region.name, made) }
             }.sortedBy(ReadyRegion::id)
+
+    private fun readyIn(
+        id: String,
+        made: File,
+    ): ReadyRegion {
+        val said =
+            try {
+                File(made, READY).readLines()
+            } catch (e: IOException) {
+                Log.w(TAG, "The name of a region cannot be read", e)
+                emptyList()
+            }
+        return ReadyRegion(id, made.name, made, bytesIn(made), said.getOrNull(0).orEmpty(), said.getOrNull(1) ?: id)
+    }
 
     fun folderOf(entry: RegionEntry): File = File(File(root, entry.id), entry.made)
 
@@ -93,7 +111,7 @@ internal class RegionStore(
     fun finish(entry: RegionEntry) {
         val folder = folderOf(entry)
         if (entry.files.any { !File(folder, it.kind.fileName).isFile }) throw IOException("a file of the region is not there")
-        if (!File(folder, READY).createNewFile() && !File(folder, READY).isFile) throw IOException("the region could not be marked")
+        File(folder, READY).writeText("${entry.country}\n${entry.name}")
         folder.parentFile
             ?.listFiles { other -> other.isDirectory && other != folder }
             .orEmpty()

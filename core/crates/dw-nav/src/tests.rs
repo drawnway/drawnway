@@ -1733,17 +1733,38 @@ fn joining_the_route_between_two_early_words_still_says_one() {
 }
 
 #[test]
+fn a_turn_taken_is_not_the_one_missed() {
+    let turns = |steps: &[(f64, f64)], at: &[f64]| {
+        let kinds: Vec<_> = at.iter().map(|&at| (at, ManeuverKind::Turn)).collect();
+        Trip::new(route(line(steps), &kinds), RouteKind::Drawn)
+    };
+    let missed = |trip: &mut Trip, left_at: f64, rejoin_at: f64| {
+        trip.left_at = Some(left_at);
+        let missed = trip.turn_missed_at(Meters::new(rejoin_at));
+        missed.map(|place| {
+            trip.route
+                .maneuvers()
+                .iter()
+                .position(|maneuver| trip.route.line().point_at(maneuver.at) == place)
+        })
+    };
+    // Two corners 50 m apart: ten meters past the first, the driver took it.
+    let mut corners = turns(
+        &[(1_950.0, 0.0), (0.0, 50.0), (500.0, 0.0)],
+        &[1_950.0, 2_000.0],
+    );
+    assert_eq!(missed(&mut corners, 1_960.0, 2_000.0), Some(Some(1)));
+    // Past a shallow fork the line and the way straight on stay close for long.
+    let mut fork = turns(&[(2_000.0, 0.0), (433.0, 250.0)], &[2_000.0]);
+    assert_eq!(missed(&mut fork, 2_080.0, 2_150.0), Some(Some(0)));
+    assert_eq!(missed(&mut fork, 2_300.0, 2_350.0), None);
+}
+
+#[test]
 fn leaving_the_route_at_a_turn_names_the_turn() {
     let trip = Trip::new(long_way_to_a_turn(), RouteKind::Drawn);
     let corner = trip.route.line().point_at(Meters::new(2_000.0));
     assert_eq!(trip.turn_missed_at(Meters::new(1_990.0)), Some(corner));
-    // Past a shallow fork the nearest place of the route is far down the branch.
-    let mut past_a_fork = trip.clone();
-    past_a_fork.left_at = Some(2_040.0);
-    assert_eq!(
-        past_a_fork.turn_missed_at(Meters::new(2_150.0)),
-        Some(corner)
-    );
     // In the middle of a stretch nothing was missed, and the end cannot be.
     assert_eq!(trip.turn_missed_at(Meters::new(1_000.0)), None);
     assert_eq!(trip.turn_missed_at(Meters::new(2_490.0)), None);

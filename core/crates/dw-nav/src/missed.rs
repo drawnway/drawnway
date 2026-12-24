@@ -15,8 +15,17 @@ pub const MAX_MISSED_TURNS: usize = 200;
 /// a few meters apart, and a wide avenue has its corners farther from one another.
 const SAME_PLACE_M: f64 = 40.0;
 
-/// A driver found off the route left it at a turn this near, before or after, or at none.
-const LEFT_AT_M: f64 = 80.0;
+/// A driver found off the route left it at a turn no farther ahead than this, or at none.
+const LEFT_BEFORE_M: f64 = 80.0;
+
+/// Nor farther behind than between these. How far depends on how much the route bends there.
+const LEFT_PAST_M: (f64, f64) = (8.0, 150.0);
+
+/// How far to the side of the line a driver may be and still be taken as on it.
+const BESIDE_M: f64 = 50.0;
+
+/// The bend of a turn is that between the ways this far before and after it.
+const BEND_HALF_M: f64 = 15.0;
 
 /// How much farther away a missed turn is told of.
 const EARLIER: f64 = 1.5;
@@ -76,12 +85,36 @@ impl Trip {
     pub fn turn_missed_at(&self, rejoin_at: Meters) -> Option<LatLng> {
         let left_at = self.left_at.unwrap_or_else(|| rejoin_at.get());
         let away = |maneuver: &Maneuver| (maneuver.at.get() - left_at).abs();
+        let near = |maneuver: &Maneuver| {
+            let past = left_at - maneuver.at.get();
+            if past > 0.0 {
+                past <= self.farthest_past(maneuver)
+            } else {
+                -past <= LEFT_BEFORE_M
+            }
+        };
         self.route
             .maneuvers()
             .iter()
-            .filter(|maneuver| can_be_missed(maneuver) && away(maneuver) <= LEFT_AT_M)
+            .filter(|maneuver| can_be_missed(maneuver) && near(maneuver))
             .min_by(|a, b| away(a).total_cmp(&away(b)))
             .map(|maneuver| self.route.line().point_at(maneuver.at))
+    }
+
+    /// How far down the line a driver who went straight on at a turn can still seem to be on
+    /// it. At a sharp one the line falls away at once, so a driver on it past there took the turn.
+    fn farthest_past(&self, maneuver: &Maneuver) -> f64 {
+        let (line, at) = (self.route.line(), maneuver.at.get());
+        let before = line.bearing_at(Meters::new(at - BEND_HALF_M));
+        let bend = line
+            .bearing_at(Meters::new(at + BEND_HALF_M))
+            .difference(before);
+        let (least, most) = LEFT_PAST_M;
+        if bend >= 90.0 {
+            least
+        } else {
+            (BESIDE_M / bend.to_radians().tan()).clamp(least, most)
+        }
     }
 }
 

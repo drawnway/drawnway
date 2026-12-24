@@ -87,17 +87,22 @@ internal fun RegionsSection(
         // The region the driver is in comes first, whatever its country, and says so itself.
         if (row.entry.country != country) {
             country = row.entry.country
-            CountryName(
-                Locale
-                    .Builder()
-                    .setRegion(country)
-                    .build()
-                    .getDisplayCountry(locale),
-            )
+            CountryName(countryName(country, locale))
         }
         RegionLine(row, preferences, actions, onDelete = { leaving = row })
     }
 }
+
+/** Empty for a region whose country is not known. */
+private fun countryName(
+    code: String,
+    locale: Locale,
+): String =
+    Locale
+        .Builder()
+        .setRegion(code)
+        .build()
+        .getDisplayCountry(locale)
 
 @Composable
 private fun CountryName(name: String) {

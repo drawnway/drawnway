@@ -82,8 +82,12 @@ class RegionsTest {
 
     @Test
     fun aRegionPublishedNoMoreCanStillBeDeleted() {
-        val row = rows(listOf(entry("br-sp")), mapOf(kept("br-rj"))).first()
-        assertEquals("br-rj" to "BR", row.entry.id to row.entry.country)
+        val row =
+            rows(
+                listOf(entry("br-sp")),
+                mapOf("great-britain" to ReadyRegion("great-britain", "2026-12-22", File("/nowhere"), 300, "GB", "Great Britain")),
+            ).first()
+        assertEquals("GB" to "Great Britain", row.entry.country to row.entry.name)
         assertEquals(RegionStatus.Ready, row.status)
         assertEquals(300L, row.keptBytes)
     }

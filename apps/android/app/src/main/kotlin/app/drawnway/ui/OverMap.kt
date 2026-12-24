@@ -1,6 +1,8 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -114,12 +116,15 @@ internal fun BoxScope.MapControls(
     if (picking && state.phase == Phase.Idle) {
         PickPin()
     } else if (state.atHome()) {
-        HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter))
+        HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter)) { CommandMic(state, panel, onOpenMenu) }
         if (buttons) HomeButtons(panel.freeDrive, askingLocationFirst(onLocate))
     } else if (state.phase == Phase.Driving) {
         val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
         val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
-        MenuButton(onOpenMenu, corner.padding(bottom = MAP_CREDIT_ROOM))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = corner.padding(bottom = MAP_CREDIT_ROOM)) {
+            MenuButton(onOpenMenu)
+            FloatingCommandMic(state, panel, onOpenMenu)
+        }
     } else {
         MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
     }

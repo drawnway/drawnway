@@ -131,10 +131,12 @@ internal class RefusedListEditor(
         }
     }
 
-    fun addStreet() {
+    /** The search for a street to add, looking for [name] at once when there is one. */
+    fun addStreet(name: String = "") {
         if (!hasRoom(RefusedKind.Street)) return
-        search.write("")
+        search.write(name)
         _screen.value = RefusedScreen.Search
+        search.look()
     }
 
     fun pickStreet(found: FoundPlace) {

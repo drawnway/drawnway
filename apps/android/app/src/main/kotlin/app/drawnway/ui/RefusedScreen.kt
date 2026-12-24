@@ -52,7 +52,10 @@ internal fun RefusedOr(
 ) {
     val kept = rememberSaveableStateHolder()
     val screen by editor.screen.collectAsStateWithLifecycle()
-    val handle = remember(editor, state.refused) { RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea) }
+    val handle =
+        remember(editor, state.refused) {
+            RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea, editor::addStreet)
+        }
     val allow by rememberUpdatedState(onAllowPhoneVoice)
     val phoneVoice = remember(state.preferences.phoneVoice) { PhoneVoiceChoice(state.preferences.phoneVoice) { allow() } }
     val driving = state.phase == Phase.Driving

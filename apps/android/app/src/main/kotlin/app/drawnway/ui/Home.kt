@@ -62,6 +62,7 @@ internal fun HomeBar(
     onMenu: () -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    mic: @Composable () -> Unit = {},
 ) {
     Surface(shape = CircleShape, shadowElevation = 6.dp, modifier = modifier.widthIn(max = BAR_MAX_WIDTH).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -85,6 +86,7 @@ internal fun HomeBar(
                 contentDescription = null,
                 modifier = Modifier.clearAndSetSemantics { }.clickable(role = Role.Button, onClick = onSearch).padding(16.dp),
             )
+            mic()
         }
     }
 }

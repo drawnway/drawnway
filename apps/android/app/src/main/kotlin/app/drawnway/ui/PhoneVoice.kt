@@ -3,9 +3,12 @@ package app.drawnway.ui
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Build
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -77,8 +80,34 @@ internal fun Mic(
     allowed: Boolean,
     onAllow: () -> Unit,
     onHeard: (String) -> Unit,
+    @StringRes label: Int = R.string.voice_search,
+    onTap: () -> Unit = {},
 ) {
-    if (voice != null) MicButton(voice) else PhoneMic(allowed, onAllow, onHeard)
+    if (voice != null) MicButton(voice, label, onTap) else PhoneMic(allowed, onAllow, onHeard, label)
+}
+
+/** Asks for speech in the language of the app. */
+@Composable
+private fun rememberListenIntent(): Intent {
+    val language =
+        LocalResources.current.configuration.locales[0]
+            .toLanguageTag()
+    return remember(language) {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+    }
+}
+
+/** Whether the phone can listen at all: by itself, or with its voice service. */
+@Composable
+internal fun canListen(): Boolean {
+    val context = LocalContext.current
+    val listen = rememberListenIntent()
+    return remember(context, listen) {
+        val alone = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        alone || listen.resolveActivity(context.packageManager) != null
+    }
 }
 
 /**
@@ -91,17 +120,10 @@ private fun PhoneMic(
     allowed: Boolean,
     onAllow: () -> Unit,
     onHeard: (String) -> Unit,
+    @StringRes label: Int,
 ) {
     val context = LocalContext.current
-    val language =
-        LocalResources.current.configuration.locales[0]
-            .toLanguageTag()
-    val listen =
-        remember(language) {
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-        }
+    val listen = rememberListenIntent()
     val here = remember(context) { listen.resolveActivity(context.packageManager) != null }
     if (!here) return
     val screen =
@@ -118,12 +140,12 @@ private fun PhoneMic(
     }
     var asking by rememberSaveable { mutableStateOf(false) }
     IconButton(onClick = { if (allowed) start() else asking = true }, modifier = Modifier.size(48.dp)) {
-        Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(R.string.voice_search))
+        Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(label))
     }
     if (!asking) return
     AlertDialog(
         onDismissRequest = { asking = false },
-        title = { Text(stringResource(R.string.voice_search)) },
+        title = { Text(stringResource(label)) },
         text = { Text(stringResource(R.string.voice_search_phone)) },
         confirmButton = {
             TextButton(

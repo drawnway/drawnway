@@ -37,6 +37,8 @@ internal class RefusedHandle(
     /** Keeps a spot at once, with the name of the place or street there when known. */
     val refuseSpot: (Point, String?) -> Unit = { _, _ -> },
     val addAreaAt: (Point) -> Unit = {},
+    /** Opens the search for a street to add, with its name already looked for. */
+    val lookForStreet: (String) -> Unit = {},
 )
 
 internal val LocalRefused = compositionLocalOf { RefusedHandle() }

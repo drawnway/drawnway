@@ -150,6 +150,7 @@ internal fun SavedRoutes(
                             shareLink = {
                                 if (store.linkNoteSeen) actions.shareLink(route.id) else ask(route.id, Pending.Link)
                             },
+                            pin = actions.pin?.let { pin -> { pin(route.id) } },
                             rename = { ask(route.id, Pending.Rename) },
                             delete = { ask(route.id, Pending.Delete) },
                         ),
@@ -211,6 +212,7 @@ private class RowMenu(
     val shareCode: () -> Unit,
     val change: () -> Unit,
     val wayTo: () -> Unit,
+    val pin: (() -> Unit)?,
     val rename: () -> Unit,
     val delete: () -> Unit,
 )
@@ -274,7 +276,7 @@ private fun RouteMenu(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val items =
-                listOf(
+                listOfNotNull(
                     R.string.drive_reversed to menu.reverse,
                     R.string.offline_keep_route to menu.keepOffline,
                     R.string.share to menu.share,
@@ -283,6 +285,7 @@ private fun RouteMenu(
                     R.string.share_qr to menu.shareCode,
                     R.string.plan_change to menu.change,
                     R.string.join_route to menu.wayTo,
+                    menu.pin?.let { R.string.shortcut_add to it },
                     R.string.rename to menu.rename,
                     R.string.delete to menu.delete,
                 )

@@ -99,6 +99,15 @@ internal class RouteLoader(
             }
         }
 
+    /** One file of several. Null when its app does not give it. */
+    suspend fun readPicked(uri: Uri): ByteArray? =
+        try {
+            readFromProvider(uri)
+        } catch (e: IOException) {
+            Log.w(TAG, "A file of several could not be read (${e.javaClass.simpleName})")
+            null
+        }
+
     /**
      * Reads a file another app serves. That app is not trusted: it may fail in any way, or
      * never answer, and neither may crash this app or leave the screen waiting forever.

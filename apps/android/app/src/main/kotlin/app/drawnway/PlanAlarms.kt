@@ -98,6 +98,12 @@ internal fun plannedRouteOf(intent: Intent?): String? =
     // Opened again from the recent apps, the system sends the old intent once more.
     intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }?.getStringExtra(EXTRA_ROUTE)
 
+/** Opens the app on a saved route, ready to start. */
+internal fun routeOpening(
+    context: Context,
+    id: String,
+): Intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_ROUTE, id)
+
 /** Opens the app, on the place or the saved route of the plan. */
 private fun openingOf(
     context: Context,

@@ -56,7 +56,11 @@ internal fun UiState.rehearsing(): Rehearsal? = rehearsal?.takeIf { phase == Pha
 class LineActions(
     /** Opens the line at an index of a file with several, or all of them joined with null. */
     val openTrack: (Int?) -> Unit = {},
+    /** Keeps every line as a route of its own. One with no name takes that of the list, in the order of the file. */
+    val openEachTrack: (List<String>) -> Unit = {},
     val dropTracks: () -> Unit = {},
+    /** The driver has seen how many routes were brought in. */
+    val broughtSeen: () -> Unit = {},
     /** Writes a note at a place of the open route. */
     val addNote: (Point, String) -> Unit = { _, _ -> },
     val removeNote: (RouteNote) -> Unit = {},
@@ -76,6 +80,7 @@ internal class RouteExtras(
     private val open: (RouteSource) -> Boolean,
     private val compute: CoroutineDispatcher,
     private val heights: suspend (List<Point>) -> RouteHeights?,
+    private val openEachTrack: (List<String>) -> Unit,
     /** The junctions of the route of a loading, read where the core lives. */
     private val junctions: suspend (ULong) -> List<RehearsalStop>,
 ) {
@@ -84,7 +89,9 @@ internal class RouteExtras(
     val actions =
         LineActions(
             openTrack = ::openTrack,
+            openEachTrack = openEachTrack,
             dropTracks = { state.update { it.copy(tracks = null) } },
+            broughtSeen = { state.update { it.copy(brought = null) } },
             addNote = { at, text -> rewrite { withRouteNote(it.direct(), at, text) } },
             removeNote = { note -> rewrite { withoutRouteNote(it.direct(), note.point, note.text) } },
             rehearse = ::rehearse,

@@ -187,6 +187,7 @@ private fun Content(
     }
     if (state.phase != Phase.Driving) EndsDialog(state.endsOn, panel.places.roads)
     state.tracks?.let { TrackDialog(it, panel.library.line) }
+    state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
     if (searchShown) SearchScreen(state, panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
 }
 
@@ -352,6 +353,8 @@ class LibraryActions(
     val forgetTrip: () -> Unit,
     val rename: (String, String) -> Unit,
     val delete: (String) -> Unit,
+    /** Puts the route on the home screen of the phone. Null where that takes none. */
+    val pin: ((String) -> Unit)? = null,
     /** Keeps the map along a route on the device. */
     val keepOffline: (String) -> Unit,
     val dropOffline: (String) -> Unit,

@@ -642,9 +642,22 @@
     <string name="where_am_i">Mostrar onde estou</string>
     <string name="pick_move_map">Mova o mapa até o alfinete ficar no lugar</string>
     <string name="pick_this_place">Usar este lugar</string>
+    <string name="shortcut_add">Adicionar à tela inicial</string>
+    <string name="shortcut_gone">Esta rota foi excluída</string>
     <string name="tracks_title">Este arquivo tem mais de um traçado. Qual deles?</string>
     <string name="tracks_unnamed">Traçado %1$d</string>
     <string name="tracks_join">Todos, unidos na ordem</string>
+    <string name="tracks_each">Cada um como uma rota</string>
+    <plurals name="brought_added">
+        <item quantity="one">%d rota adicionada à sua lista.</item>
+        <item quantity="many">%d de rotas adicionadas à sua lista.</item>
+        <item quantity="other">%d rotas adicionadas à sua lista.</item>
+    </plurals>
+    <plurals name="brought_refused">
+        <item quantity="one">%d não pôde ser aberto como rota.</item>
+        <item quantity="many">%d não puderam ser abertos como rota.</item>
+        <item quantity="other">%d não puderam ser abertos como rota.</item>
+    </plurals>
     <string name="note_write">Escrever uma nota aqui</string>
     <string name="note_title">Nota na rota</string>
     <string name="note_help">A voz lê quando você chegar perto</string>

@@ -239,6 +239,8 @@ data class UiState(
     val place: PlacePin? = null,
     /** The lines of a file just picked that holds several. */
     val tracks: TrackQuestion? = null,
+    /** How bringing in several routes at once ended, until the driver has seen it. */
+    val brought: RoutesBrought? = null,
     /** The hard junctions of the open route, while they are looked at. */
     val rehearsal: Rehearsal? = null,
     /** The places beside the route, while the driver looks for one. */
@@ -337,7 +339,7 @@ internal fun UiState.loading(): UiState? =
     ) {
         null
     } else {
-        copy(phase = Phase.Loading, problem = null, note = null, tracks = null, rehearsal = null, plan = RoadPlan())
+        copy(phase = Phase.Loading, problem = null, note = null, tracks = null, brought = null, rehearsal = null, plan = RoadPlan())
     }
 
 /** The route under the name its library entry has, when it has one. */
@@ -352,7 +354,7 @@ internal fun UiState.withoutRoute(): UiState =
         this
     }
 
-private fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle else Phase.Ready
+internal fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle else Phase.Ready
 
 /**
  * The state after the core answered. An answer that comes after the driver stopped belongs to a

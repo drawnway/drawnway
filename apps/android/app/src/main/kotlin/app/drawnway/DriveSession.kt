@@ -245,6 +245,7 @@ internal class DriveSession(
 
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
+    val manyRoutes = ManyRoutes(_state, scope, loader::readPicked, nativeLinesOf(dispatchers.compute), loader::restore)
 
     private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
@@ -288,7 +289,7 @@ internal class DriveSession(
             drawingFiles(_state, loader, dispatchers.compute, ::open) { id ->
                 // What was asked for along the old line goes, and its map is made again.
                 withContext(dispatchers.io) { forgetAskedFor(application.filesDir, id) }
-                if (state.value.maps.any { it.route?.routeId == id }) keepMap(id, changed = true) else open(RouteSource.Saved(id))
+                if (state.value.maps.any { it.route?.routeId == id }) routeMaps.keep(id, changed = true) else open(RouteSource.Saved(id))
             },
             drafts,
             startArea = { maps.visible },
@@ -377,40 +378,22 @@ internal class DriveSession(
 
     /** The other lines of a file, the notes on a route and the look at its junctions. */
     internal val extras =
-        RouteExtras(_state, scope, shelf, { open(it) }, dispatchers.compute, lineHeights(roadService, dispatchers.compute)) { load ->
-            withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() }
-        }
+        RouteExtras(
+            _state,
+            scope,
+            shelf,
+            { open(it) },
+            dispatchers.compute,
+            lineHeights(roadService, dispatchers.compute),
+            manyRoutes::openEachTrack,
+        ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 
     /** The maps kept along whole routes. */
     private val routeKeeper =
         RouteKeeper(state, maps, scope, dispatchers.main, dispatchers.compute, online = application::isOnline)
 
-    /**
-     * Keeps the map of a saved route, at the driver's tap. The route is opened for it, which
-     * also has the cameras and traffic lights beside it fetched and kept.
-     */
-    val keepOffline: (String) -> Unit = { id -> keepMap(id, changed = false) }
-
-    private fun keepMap(
-        id: String,
-        changed: Boolean,
-    ) {
-        if (changed || state.value.route?.id != id) {
-            open(RouteSource.Saved(id))
-        } else if (state.value.roadMarks == null) {
-            roadside.refresh()
-        }
-        scope.launch(dispatchers.main) {
-            state
-                .first { it.phase != Phase.Loading }
-                .route
-                ?.takeIf { it.id == id }
-                ?.let { routeKeeper.keep(it, changed) }
-        }
-    }
-
-    /** Deletes the map kept for a route. The route stays, and its map can be kept again. */
-    val dropOffline: (String) -> Unit = { id -> routeKeeper.forget(id) }
+    /** Keeps the map of a saved route, at the driver's tap, and deletes it. */
+    val routeMaps = SavedRouteMaps(state, scope, dispatchers.main, routeKeeper, { open(it) }, roadside::refresh)
 
     /** Removes a route from the library, its map with it. */
     val deleteRoute: (String) -> Unit = { id ->

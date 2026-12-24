@@ -102,7 +102,8 @@ internal fun VoicePackTools(
             if (state.termsAccepted) actions.pick() else asking = true
         }
     }
-    MenuRow(stringResource(R.string.voice_record)) { recording = true }
+    // The microphone would hear the guidance.
+    WholeScreenRow(stringResource(R.string.voice_record)) { recording = true }
     if (asking) {
         TermsDialog(onDismiss = { asking = false }) {
             asking = false

@@ -100,7 +100,7 @@ private fun quietText(
     lowWindow: Boolean,
 ): Int? =
     when {
-        lowWindow && state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
+        lowWindow && state.phase == Phase.Driving && state.signalLost -> if (state.signalWeak) R.string.gps_weak else R.string.signal_lost
         state.phase == Phase.Driving && state.breakDue -> R.string.break_due
         state.voiceMissing -> R.string.speech_unavailable
         else -> state.note?.let(::noteText)

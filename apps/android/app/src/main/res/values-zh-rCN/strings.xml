@@ -236,6 +236,11 @@
     <string name="search_none">没有这个名称的路线。</string>
     <string name="speed_unknown">速度未知</string>
     <string name="voice_downloading">正在下载语音文件…</string>
+    <string name="map_on_device">离线地图</string>
+    <string name="follow_again">回到车辆</string>
+    <string name="end_trip">结束行程</string>
+    <string name="end_trip_ask">此操作需要整个屏幕。要结束行程以继续吗？</string>
+    <string name="road_finding">正在计算路线</string>
     <string name="offline_maps">离线地图</string>
     <string name="offline_download_area">下载地图上的区域</string>
     <string name="offline_keep_route">离线保存此路线</string>
@@ -513,6 +518,8 @@
     <string name="avoid_always_row">始终避开道路 %1$d</string>
     <string name="avoid_always_remove">不再避开%1$s</string>
     <string name="voice_search">语音搜索</string>
+    <string name="voice_search_phone">此手机无法自行识别语音。手机的语音服务（通常是 Google）将听取音频，并可能将其发送到自己的服务器。要使用吗？</string>
+    <string name="voice_search_phone_yes">使用</string>
     <string name="voice_search_stop">停止聆听</string>
     <string name="voice_search_listening">正在聆听</string>
     <string name="voice_search_no_match">没有听清，请重试。</string>
@@ -628,4 +635,7 @@
     <string name="draw_then_open">然后点按“%1$s”并选择文件，或将文件分享到本应用。</string>
     <string name="gps_off">位置信息已关闭。点按以开启。</string>
     <string name="gps_silent">无 GPS 信号，正在重试…</string>
+    <string name="gps_weak">GPS 信号弱，到开阔处会改善。</string>
+    <string name="signal_weak_title">GPS 信号弱</string>
+    <string name="signal_weak_note">信号改善后继续导航。开阔处信号更好。</string>
 </resources>

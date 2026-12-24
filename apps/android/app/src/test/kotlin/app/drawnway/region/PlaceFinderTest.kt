@@ -54,4 +54,11 @@ class PlaceFinderTest {
         // Quotes, stars and words the search file gives a meaning to are only letters here.
         assertEquals("name:rua* name:or* name:near*", queriesOf("rua\" OR * NEAR(").single().match(anywhere = false))
     }
+
+    @Test
+    fun aNameWrittenTwoWaysIsFoundInEither() {
+        assertEquals("name:sao* name:lui*", queriesOf("São Luís").single().match(anywhere = false))
+        assertEquals("name:sao* name:lui*", queriesOf("sao luiz").single().match(anywhere = false))
+        assertEquals("name:pere*", queriesOf("Peres").single().match(anywhere = false))
+    }
 }

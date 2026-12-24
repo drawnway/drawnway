@@ -162,6 +162,37 @@ impl Area {
             .fold(0, u64::saturating_add)
     }
 
+    /// The tiles a screen filled by this box draws, none closer than `max_zoom`. The zoom is the
+    /// one at which the box is one or two tiles wide. Empty for a box taller than any screen.
+    #[must_use]
+    pub fn view_tiles(&self, max_zoom: u8) -> Vec<Tile> {
+        let zoom = (0..=max_zoom.min(MAX_ZOOM))
+            .take_while(|&zoom| self.width() * 2_f64.powi(i32::from(zoom)) <= FULL_TURN)
+            .last()
+            .unwrap_or(0);
+        if self.tiles_at(zoom) > MAX_VIEW_TILES {
+            return Vec::new();
+        }
+        let side = 1_u64 << zoom;
+        let (one, other) = self.uncrossed();
+        [Some(one), other]
+            .into_iter()
+            .flatten()
+            .flat_map(|part| {
+                let rows = row(part.north, side)..=row(part.south, side);
+                let (west, east) = (column(part.west, side), column(part.east, side));
+                rows.flat_map(move |row| (west..=east).map(move |column| (column, row)))
+            })
+            .filter_map(|(column, row)| {
+                Some(Tile {
+                    zoom,
+                    column: u32::try_from(column).ok()?,
+                    row: u32::try_from(row).ok()?,
+                })
+            })
+            .collect()
+    }
+
     fn tiles_at(&self, zoom: u8) -> u64 {
         let side = 1_u64 << zoom;
         let (west, east) = (column(self.west, side), column(self.east, side));
@@ -176,6 +207,17 @@ impl Area {
         columns.saturating_mul(bottom.saturating_sub(top) + 1)
     }
 }
+
+/// One square of the map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tile {
+    pub zoom: u8,
+    pub column: u32,
+    pub row: u32,
+}
+
+/// More tiles than any screen shows at once.
+const MAX_VIEW_TILES: u64 = 64;
 
 /// The surroundings of a line, cut into boxes.
 #[derive(Debug, Clone, PartialEq)]
@@ -332,6 +374,21 @@ fn index(share: f64, side: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_view_is_drawn_from_the_tiles_under_it() {
+        let shown = Area::new(0.1, 0.1, 0.3, 0.2).unwrap().view_tiles(14);
+        assert!((1..=8).contains(&shown.len()), "{shown:?}");
+        assert!(shown.iter().all(|tile| tile.zoom == 11));
+        let close = Area::new(0.1, 0.1, 0.1001, 0.1001).unwrap().view_tiles(14);
+        assert!(close.iter().all(|tile| tile.zoom == 14));
+        let across = Area::new(0.1, 179.9, 0.2, -179.9).unwrap().view_tiles(14);
+        assert!(across.iter().any(|tile| tile.column == 0));
+        assert!(across.iter().any(|tile| tile.column > 0));
+        // A strip from pole to pole is no screen.
+        let strip = Area::new(-80.0, 0.0, 80.0, 0.01).unwrap();
+        assert_eq!(strip.view_tiles(14), []);
+    }
 
     fn at(lat: f64, lng: f64) -> LatLng {
         LatLng::new(lat, lng).unwrap()

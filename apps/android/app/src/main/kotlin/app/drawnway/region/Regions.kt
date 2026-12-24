@@ -10,6 +10,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
+import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFileKind
@@ -79,6 +80,8 @@ data class RegionsState(
     val loading: Boolean = false,
     /** The list could not be brought, and none is kept. */
     val unreachable: Boolean = false,
+    /** The map on screen is drawn from the device, with nothing asked of the network. */
+    val drawsMap: Boolean = false,
 )
 
 /** What the system says of the work on one region. */
@@ -187,6 +190,16 @@ internal class Regions(
         }
     }
 
+    /** The part of the map on screen. */
+    @Volatile
+    private var watched: MapArea? = null
+
+    /** Told where the map on screen is each time it comes to rest. */
+    fun watch(area: MapArea) {
+        watched = area
+        _state.update { it.copy(drawsMap = files.ready.mapHolds(area)) }
+    }
+
     /** Brings the list again. Called when the driver opens the page. */
     fun refresh() {
         if (_state.value.loading) return
@@ -249,7 +262,7 @@ internal class Regions(
                 val told = jobs.filterNot { (id, job) -> id in deleted && job.state.isFinished }
                 rowsOf(list, files.store.ready().associateBy(ReadyRegion::id), told, files.store::begun, around?.let(files.ready::regionAt))
             }
-        _state.update { it.copy(rows = rows) }
+        _state.update { it.copy(rows = rows, drawsMap = watched?.let(files.ready::mapHolds) == true) }
     }
 }
 

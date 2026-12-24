@@ -71,6 +71,28 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aCorrectedRouteOpensCorrectedUntilTheDriverGoesBackToTheirLine() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        assertNull(library.chosen(id, reversed = false))
+        library.keepFixed(id, reversed = false, "around".toByteArray(), listMark = 7)
+        assertArrayEquals("around".toByteArray(), library.chosen(id, reversed = false))
+        assertNull(library.chosen(id, reversed = true))
+
+        library.choose(id, reversed = false, corrected = false)
+        assertNull(library.chosen(id, reversed = false))
+        library.choose(id, reversed = false, corrected = true)
+        assertArrayEquals("around".toByteArray(), library.chosen(id, reversed = false))
+
+        // Corrected again after going back: the new yes is the last word.
+        library.choose(id, reversed = false, corrected = false)
+        library.keepFixed(id, reversed = false, "another".toByteArray(), listMark = 7)
+        assertArrayEquals("another".toByteArray(), library.chosen(id, reversed = false))
+        library.choose(id, reversed = false, corrected = false)
+        library.delete(id)
+        assertEquals(listOf("index.tsv"), folder.list()?.toList())
+    }
+
+    @Test
     fun deletingRemovesTheEntryAndTheFile() {
         val id = library.add("gone".toByteArray(), route("Gone"), nowMillis = 10).first().id
         assertEquals(emptyList<SavedRoute>(), library.delete(id))

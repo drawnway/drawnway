@@ -29,9 +29,9 @@ internal fun MenuFooter(
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
-    MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
-    MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
-    MenuRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
+    WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
+    WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
+    WholeScreenRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
         onLearn()
         actions.learn()
     }

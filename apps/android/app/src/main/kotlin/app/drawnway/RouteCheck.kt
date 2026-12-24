@@ -158,6 +158,8 @@ internal class CheckServices(
     /** The answers kept beside a saved route driven one way, or null. */
     val answers: suspend (String, Boolean) -> ByteArray?,
     val keepAnswers: suspend (String, Boolean, ByteArray) -> Boolean,
+    /** Remembers which version of a saved route driven one way the driver left it on: the corrected one or not. */
+    val choose: suspend (String, Boolean, Boolean) -> Unit,
 )
 
 internal fun checkServices(
@@ -176,6 +178,7 @@ internal fun checkServices(
     shelf::fixedMark,
     shelf::answers,
     shelf::keepAnswers,
+    shelf::choose,
 )
 
 private typealias Change = (RouteCheckState) -> RouteCheckState
@@ -386,7 +389,9 @@ internal class RouteChecker(
         val route = now.route?.takeIf { now.phase == Phase.Ready } ?: return
         // The way back to the driver's own line needs nothing but its file.
         if (corrected && now.versionsShown()?.status != VersionStatus.Ready) return
-        if (route.corrected != corrected) openVersion(route, corrected)
+        if (route.corrected == corrected) return
+        route.id?.let { id -> scope.launch(main) { services.choose(id, route.reversed, corrected) } }
+        openVersion(route, corrected)
     }
 
     private fun openVersion(

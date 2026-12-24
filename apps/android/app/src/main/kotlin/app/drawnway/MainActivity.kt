@@ -525,7 +525,10 @@ class MainActivity : ComponentActivity() {
                         delete = { ids -> session.maps.kept.delete { id, _ -> id in ids } },
                         regions = with(session.regions) { RegionActions(state, ::refresh, ::download, ::pause, ::delete) },
                     ),
-                mapMoved = { session.maps.visible = it },
+                mapMoved = {
+                    session.maps.visible = it
+                    session.regions.watch(it)
+                },
                 tracker = session.tracker.actions,
                 voicePacks = voicePacks,
             )

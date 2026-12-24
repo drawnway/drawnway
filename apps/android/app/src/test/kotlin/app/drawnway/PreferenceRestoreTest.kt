@@ -25,6 +25,15 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun theSmallWindowTurnedOffInAnOlderBackupIsTurnedOffAndOnSaysNothing() {
+        val on = Preferences(floatingWindow = true)
+        assertFalse(preferencesOf(mapOf("floating_window" to "false"), kept = on).floatingWindow)
+        assertTrue(preferencesOf(mapOf("floating_window" to "true"), kept = on).floatingWindow)
+        assertFalse(preferencesOf(mapOf("floating_window" to "true"), kept = Preferences(floatingWindow = false)).floatingWindow)
+        assertTrue(preferencesOf(mapOf("floating_window" to "false", "small_window" to "true")).floatingWindow)
+    }
+
+    @Test
     fun aBackupThatHoldsTheChoiceDecidesIt() {
         val off = Preferences(overLockScreen = false)
         assertTrue(preferencesOf(mapOf("over_lock_screen" to "true"), kept = off).overLockScreen)

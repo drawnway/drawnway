@@ -37,7 +37,12 @@ private const val KEY_SPEEDOMETER = "speedometer"
 private const val KEY_ROAD_LIMITS = "road_limits"
 private const val KEY_ROAD_LIMIT_ESTIMATES = "road_limit_estimates"
 private const val KEY_OVER_LOCK = "over_lock_screen"
-private const val KEY_FLOATING = "floating_window"
+
+private const val KEY_FLOATING = "small_window"
+
+/** The first name of it. On was for everybody under this one, chosen or not, so only off says something. */
+private const val KEY_FLOATING_BEFORE = "floating_window"
+private const val KEY_PHONE_VOICE = "phone_voice"
 private const val KEY_HINTS = "hints"
 private const val KEY_MUSIC_BUTTONS = "music_buttons"
 private const val KEY_HINTS_SEEN = "hints_seen"
@@ -107,6 +112,8 @@ internal val PREFERENCE_KEYS =
         KEY_ROAD_LIMIT_ESTIMATES,
         KEY_OVER_LOCK,
         KEY_FLOATING,
+        KEY_FLOATING_BEFORE,
+        KEY_PHONE_VOICE,
         KEY_HINTS,
         KEY_MUSIC_BUTTONS,
         KEY_HINTS_SEEN,
@@ -179,6 +186,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_ROAD_LIMIT_ESTIMATES, roadLimitEstimates.toString())
         put(KEY_OVER_LOCK, overLockScreen.toString())
         put(KEY_FLOATING, floatingWindow.toString())
+        put(KEY_PHONE_VOICE, phoneVoice.toString())
         put(KEY_HINTS, hints.toString())
         put(KEY_MUSIC_BUTTONS, musicButtons.toString())
         put(KEY_HINTS_SEEN, hintsSeen.stored())
@@ -249,7 +257,7 @@ internal fun preferencesOf(
         roadLimits = values.switch(KEY_ROAD_LIMITS, kept.roadLimits),
         roadLimitEstimates = values.switch(KEY_ROAD_LIMIT_ESTIMATES, kept.roadLimitEstimates),
         overLockScreen = values.switch(KEY_OVER_LOCK, kept.overLockScreen),
-        floatingWindow = values.switch(KEY_FLOATING, kept.floatingWindow),
+        floatingWindow = values.switch(KEY_FLOATING, kept.floatingWindow && values[KEY_FLOATING_BEFORE] != "false"),
         hints = values.switch(KEY_HINTS, kept.hints),
         musicButtons = values.switch(KEY_MUSIC_BUTTONS, kept.musicButtons),
         hintsSeen = values[KEY_HINTS_SEEN]?.let(::hintsOf) ?: kept.hintsSeen,
@@ -281,7 +289,7 @@ internal fun preferencesOf(
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),
         largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
         roadAlertPopups = values.switch(KEY_ALERT_POPUPS, kept.roadAlertPopups),
-    ).withRouting(values, kept)
+    ).withRouting(values, kept).copy(phoneVoice = values.switch(KEY_PHONE_VOICE, kept.phoneVoice))
 }
 
 /** The version a set of stored values was written by. Values with no version are the first. */

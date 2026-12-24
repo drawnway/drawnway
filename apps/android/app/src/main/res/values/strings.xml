@@ -244,6 +244,11 @@
     <string name="search_none">No route with that name.</string>
     <string name="speed_unknown">Speed not known</string>
     <string name="voice_downloading">Downloading the voice file…</string>
+    <string name="map_on_device">Offline map</string>
+    <string name="follow_again">Re-center</string>
+    <string name="end_trip">End the trip</string>
+    <string name="end_trip_ask">This needs the whole screen. End the trip to do it?</string>
+    <string name="road_finding">Working out the route</string>
     <string name="offline_maps">Offline maps</string>
     <string name="offline_download_area">Download the area on the map</string>
     <string name="offline_keep_route">Keep this route offline</string>
@@ -529,6 +534,8 @@
     <string name="avoid_always_row">Always avoid road %1$d</string>
     <string name="avoid_always_remove">Stop avoiding %1$s</string>
     <string name="voice_search">Search by voice</string>
+    <string name="voice_search_phone">This phone does not recognize speech by itself. Its voice service, often Google, will hear the audio and may send it to its servers. Use it?</string>
+    <string name="voice_search_phone_yes">Use it</string>
     <string name="voice_search_stop">Stop listening</string>
     <string name="voice_search_listening">Listening</string>
     <string name="voice_search_no_match">Nothing was understood. Try again.</string>
@@ -646,4 +653,7 @@
     <string name="draw_then_open">Then tap “%1$s” and pick the file, or share the file to this app.</string>
     <string name="gps_off">Location is off. Tap to turn it on.</string>
     <string name="gps_silent">No GPS signal. Retrying…</string>
+    <string name="gps_weak">Weak GPS signal. It improves in the open.</string>
+    <string name="signal_weak_title">Weak GPS signal</string>
+    <string name="signal_weak_note">Guidance resumes when it improves. Open sky helps.</string>
 </resources>

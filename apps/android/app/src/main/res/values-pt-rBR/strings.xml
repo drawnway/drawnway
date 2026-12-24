@@ -242,6 +242,11 @@
     <string name="search_none">Nenhuma rota com esse nome.</string>
     <string name="speed_unknown">Velocidade desconhecida</string>
     <string name="voice_downloading">Baixando o arquivo de voz…</string>
+    <string name="map_on_device">Mapa offline</string>
+    <string name="follow_again">Centralizar</string>
+    <string name="end_trip">Encerrar a viagem</string>
+    <string name="end_trip_ask">Isso precisa da tela inteira. Encerrar a viagem para continuar?</string>
+    <string name="road_finding">Calculando a rota</string>
     <string name="offline_maps">Mapas offline</string>
     <string name="offline_download_area">Baixar a área do mapa</string>
     <string name="offline_keep_route">Guardar esta rota offline</string>
@@ -531,6 +536,8 @@
     <string name="avoid_always_row">Sempre evitar a via %1$d</string>
     <string name="avoid_always_remove">Deixar de evitar %1$s</string>
     <string name="voice_search">Buscar por voz</string>
+    <string name="voice_search_phone">Este celular não reconhece a fala sozinho. O serviço de voz dele, em geral o Google, vai ouvir o áudio e pode enviá-lo aos próprios servidores. Usar mesmo assim?</string>
+    <string name="voice_search_phone_yes">Usar</string>
     <string name="voice_search_stop">Parar de ouvir</string>
     <string name="voice_search_listening">Ouvindo</string>
     <string name="voice_search_no_match">Não entendi. Tente de novo.</string>
@@ -650,4 +657,7 @@
     <string name="draw_then_open">Depois toque em “%1$s” e escolha o arquivo, ou compartilhe o arquivo com este app.</string>
     <string name="gps_off">A localização está desligada. Toque para ligar.</string>
     <string name="gps_silent">Sem sinal de GPS. Tentando de novo…</string>
+    <string name="gps_weak">Sinal de GPS fraco. Melhora em lugar aberto.</string>
+    <string name="signal_weak_title">Sinal de GPS fraco</string>
+    <string name="signal_weak_note">A orientação continua quando ele melhorar. Um lugar aberto ajuda.</string>
 </resources>

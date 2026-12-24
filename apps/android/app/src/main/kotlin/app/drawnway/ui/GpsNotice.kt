@@ -44,6 +44,7 @@ internal fun gpsWords(sight: GpsSight): Int? =
     when (sight) {
         GpsSight.Off -> R.string.gps_off
         GpsSight.Silent -> R.string.gps_silent
+        GpsSight.Weak -> R.string.gps_weak
         GpsSight.Unknown, GpsSight.Seen -> null
     }
 
@@ -65,7 +66,8 @@ internal fun GpsNotice(
 ) {
     if (state.phase == Phase.Driving) {
         // The trip has its own watch over the positions.
-        if (state.signalLost && !state.paused) Notice(R.string.gps_silent, onClick = null, modifier)
+        val words = if (state.signalWeak) R.string.gps_weak else R.string.gps_silent
+        if (state.signalLost && !state.paused) Notice(words, onClick = null, modifier)
         return
     }
     val context = LocalContext.current

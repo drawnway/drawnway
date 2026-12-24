@@ -1,6 +1,5 @@
 package app.drawnway
 
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -42,12 +41,12 @@ class NavigationService : Service() {
     }
 
     /**
-     * Swiping the app away keeps a trip that has a notification, which is where the driver stops
-     * it. With notifications off there is no such control, so the trip ends with the screen.
+     * Swiping the app away closes it, and the trip with it. Leaving it any other way keeps the trip
+     * in the background. One closed by a slip is offered again when the app opens.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) stopNavigation()
+        endTrip(offerAgain = true)
     }
 
     /** Called from the visible activity, after the permission dialog has closed. */
@@ -143,9 +142,11 @@ class NavigationService : Service() {
             }
     }
 
-    internal fun stopNavigation() {
+    internal fun stopNavigation() = endTrip(offerAgain = false)
+
+    private fun endTrip(offerAgain: Boolean) {
         updates?.cancel()
-        session.stop()
+        session.stop(offerAgain)
         releaseForeground()
     }
 

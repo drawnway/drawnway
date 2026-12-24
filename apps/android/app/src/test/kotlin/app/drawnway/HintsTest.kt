@@ -9,7 +9,7 @@ class HintsTest {
     private val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
     private val saved = SavedRoute(id = "a", name = "Loop", lengthMeters = 1_200.0, turns = 3, addedAtMillis = 0)
 
-    private fun seen(vararg hints: Hint) = Preferences(hintsSeen = hints.toSet())
+    private fun seen(vararg hints: Hint) = Preferences(hintsSeen = hints.toSet(), floatingWindow = true)
 
     @Test
     fun aTipIsShownWhereItsSubjectIsAtHandAndOnlyUntilSeen() {
@@ -37,10 +37,11 @@ class HintsTest {
 
     @Test
     fun aTipAboutSomethingThatIsNotThereIsLeftForLater() {
-        // Straight to a place there is no turn to hear again, and the window may be turned off.
-        val toPlace = UiState(phase = Phase.Ready, route = route.copy(toPlace = Point(48.0, 2.0)))
+        // Straight to a place there is no turn to hear again, and the window is there only for who asked for it.
+        val toPlace =
+            UiState(phase = Phase.Ready, route = route.copy(toPlace = Point(48.0, 2.0)), preferences = Preferences(floatingWindow = true))
         assertEquals(Hint.SmallWindow, toPlace.hint())
-        assertNull(toPlace.copy(preferences = Preferences(floatingWindow = false)).hint())
+        assertNull(toPlace.copy(preferences = Preferences()).hint())
         // Nor is a window promised on a device that has none.
         assertNull(toPlace.copy(smallWindows = false).hint())
     }

@@ -15,7 +15,7 @@ use crate::{DrawnFile, RouteError};
 /// A road route is a few thousand positions. More than this is not one.
 const MAX_SHAPE_POINTS: usize = 500_000;
 /// Places are a short list to pick from.
-const MAX_PLACES: usize = 20;
+pub(crate) const MAX_PLACES: usize = 20;
 /// The shape of a route keeps six decimals of a degree.
 const SHAPE_SCALE: f64 = 1e6;
 const CHUNK_BITS: u32 = 5;
@@ -219,45 +219,24 @@ pub fn found_places(bytes: &[u8]) -> Result<Vec<FoundPlace>, RouteError> {
     places_of(bytes, MAX_PLACES)
 }
 
-/// As [`found_places`], each with how far it is from `near`, the nearest first. With no place
-/// to measure from they stay in the order of the service.
-///
-/// # Errors
-/// As [`found_places`].
-pub fn found_near(
-    bytes: &[u8],
-    near: Option<LatLng>,
-) -> Result<Vec<(FoundPlace, Option<Meters>)>, RouteError> {
-    let away = |place: &FoundPlace| near.map(|near| near.distance_to(place.position));
-    let mut found: Vec<_> = found_places(bytes)?
-        .into_iter()
-        .map(|place| {
-            let away = away(&place);
-            (place, away)
-        })
-        .collect();
-    // Stable, so two at the same distance stay as the service ranked them.
-    found.sort_by(|(_, a), (_, b)| {
-        let meters = |away: &Option<Meters>| away.map_or(0.0, Meters::get);
-        meters(a).total_cmp(&meters(b))
-    });
-    Ok(found)
-}
-
 /// As [`found_places`], with no more than `limit` places read.
 pub(crate) fn places_of(bytes: &[u8], limit: usize) -> Result<Vec<FoundPlace>, RouteError> {
-    check_size(bytes)?;
-    let answer: Value =
-        serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
-    let features = answer
-        .get("features")
-        .and_then(Value::as_array)
-        .ok_or(RouteError::UnknownFormat)?;
-    Ok(features
+    Ok(places_in(bytes)?
         .iter()
         .filter_map(found_place)
         .take(limit)
         .collect())
+}
+
+/// What a Photon answer lists, not read yet.
+pub(crate) fn places_in(bytes: &[u8]) -> Result<Vec<Value>, RouteError> {
+    check_size(bytes)?;
+    let mut answer: Value =
+        serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
+    match answer.get_mut("features").map(Value::take) {
+        Some(Value::Array(features)) => Ok(features),
+        _ => Err(RouteError::UnknownFormat),
+    }
 }
 
 /// The positions that name `line` in a query, and how far in meters the line they make may
@@ -623,7 +602,7 @@ fn limit_kph(text: &str) -> Option<u16> {
         .then(|| kph.round() as u16)
 }
 
-fn found_place(feature: &Value) -> Option<FoundPlace> {
+pub(crate) fn found_place(feature: &Value) -> Option<FoundPlace> {
     let coordinates = feature.pointer("/geometry/coordinates")?.as_array()?;
     let lng = coordinates.first()?.as_f64()?;
     let lat = coordinates.get(1)?.as_f64()?;

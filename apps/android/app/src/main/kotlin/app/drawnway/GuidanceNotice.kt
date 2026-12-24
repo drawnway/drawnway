@@ -135,7 +135,8 @@ internal fun guidanceNotice(
 
             // The last position is old, so the turn and the distance it gives are too.
             state.signalLost -> {
-                GuidanceNotice(R.string.signal_lost_title, note = R.string.signal_lost)
+                val note = if (state.signalWeak) R.string.signal_weak_note else R.string.signal_lost
+                GuidanceNotice(state.signalTitle() ?: R.string.signal_lost_title, note = note)
             }
 
             fix == null -> {

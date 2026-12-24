@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import android.content.res.Resources
 import android.text.format.DateFormat
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -139,6 +140,13 @@ internal fun DrivingPanel(
                         fontSize = 22.sp,
                         style = MaterialTheme.typography.titleLarge,
                     )
+                    trip.lengthM?.let {
+                        Text(
+                            rememberDistanceText(it),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 // With no route there is no arrival to tell, nor a distance left.
@@ -175,15 +183,17 @@ internal data class TripView(
     val paused: Boolean,
     /** The length of the route, in meters, for the bar that fills as it is driven. */
     val lengthM: Double?,
-    /** No position for a while: the speed held is an old one. */
-    val signalLost: Boolean = false,
+    /** No usable position for a while, by the name to say it with: the speed held is an old one. */
+    @param:StringRes val signalTitle: Int? = null,
     /** The route drives itself. Said on the panel, so a demo is never taken for the road. */
     val demo: Boolean = false,
     /** A stop can be left out: only on a road route, never on a line the driver brought. */
     val canSkipStop: Boolean = false,
     /** A drive with no route. */
     val freeDrive: Boolean = false,
-)
+) {
+    val signalLost: Boolean get() = signalTitle != null
+}
 
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */
 @Composable
@@ -222,14 +232,14 @@ private fun TripProgress(current: DriveState) {
 internal fun SpeedReadout(
     speedKph: Double?,
     speeding: Boolean,
-    signalLost: Boolean,
+    @StringRes signalTitle: Int?,
 ) {
     val units = LocalUnits.current
     // A dash for a speed nobody knows: the last one read is not the speed now.
     val speed = speedKph?.let { shownSpeed(it, units).toString() } ?: "\u2013"
     val unit = speedUnit(units)
     // Only a lost signal is named as one. A pause or a position not believed yet is not.
-    val unknown = stringResource(if (signalLost) R.string.signal_lost_title else R.string.speed_unknown)
+    val unknown = stringResource(signalTitle ?: R.string.speed_unknown)
     val spoken = if (speedKph == null) unknown else "$speed $unit"
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current

@@ -112,7 +112,9 @@ fun DriveScreen(
             gesturesEnabled = drawer.isOpen,
             drawerContent = {
                 // A download shows its progress and its end on the map screen, behind the menu.
-                Menu(state.preferences, units, menu, lists, onDownload = { scope.launch { drawer.close() } })
+                AskingToEndTrip(state.phase == Phase.Driving, trip.stop) {
+                    Menu(state.preferences, units, menu, lists, onDownload = { scope.launch { drawer.close() } })
+                }
             },
             modifier = modifier,
         ) {
@@ -218,6 +220,7 @@ private fun MapWithPanel(
                     marks = state.roadMarks,
                     junction = junction.takeIf { showJunction },
                     drive = drive,
+                    blind = state.signalLost,
                     onArea = {
                         picking.area = it
                         panel.menu.mapMoved(it)
@@ -228,6 +231,7 @@ private fun MapWithPanel(
                     follow = with(state.preferences) { FollowChoice(northUp, zoom.levels, buildings, flatMap) },
                     coveredStart = banner.covered,
                     roadName = state.preferences.roadName,
+                    onDevice = panel.menu.offline.drawsMap(),
                 )
                 val gps = rememberGpsSight(driving = state.phase == Phase.Driving)
                 val top = with(LocalDensity.current) { topInsets.getTop(this).toDp() } + MAP_MARGIN + HOME_BAR_ROOM
@@ -419,7 +423,7 @@ private fun ColumnScope.IdlePanel(
     actions: PanelActions,
 ) {
     state.place?.let { place ->
-        PlacePanel(place, state.marks, actions.places, state.plan.takesStops)
+        PlacePanel(place, state.marks, actions.places, state.plan.takesStops, state.findingRoad)
         return
     }
     if (state.plan.choosing || state.plan.adding) {

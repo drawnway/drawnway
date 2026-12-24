@@ -169,6 +169,7 @@ private fun UiState.arrived(totals: TripTotals?) =
     copy(
         phase = Phase.Arrived,
         signalLost = false,
+        signalWeak = false,
         breakDue = false,
         totals = totals,
         driven = if (totals?.wayDriven == true) DrivenWay.Offered else DrivenWay.None,
@@ -190,6 +191,8 @@ data class UiState(
     val preferences: Preferences = Preferences(),
     /** No position has arrived for a while during the trip. */
     val signalLost: Boolean = false,
+    /** With the signal lost: positions still arrive, all too vague to use. */
+    val signalWeak: Boolean = false,
     /** A break was suggested on this trip and the driver has not stopped since. */
     val breakDue: Boolean = false,
     /** The driver paused guidance. The trip goes on when they continue. */
@@ -349,9 +352,17 @@ internal fun UiState.afterUpdate(
         }
     val next =
         when {
-            CoreEvent.ARRIVED in events -> arrived(totals)
-            lost != signalLost || due != breakDue -> copy(signalLost = lost, breakDue = due)
-            else -> this
+            CoreEvent.ARRIVED in events -> {
+                arrived(totals)
+            }
+
+            lost != signalLost || due != breakDue || update.signalWeak != signalWeak -> {
+                copy(signalLost = lost, signalWeak = update.signalWeak, breakDue = due)
+            }
+
+            else -> {
+                this
+            }
         }
     val paused = update.paused && next.phase == Phase.Driving
     // A pause is the stop that was suggested, however short: the note has done its work.

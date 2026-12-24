@@ -1,3 +1,5 @@
+use dw_geo::Meters;
+
 /// How strictly a route is followed. A drawn route is never replaced, so it tolerates more
 /// distance before the driver is told they left it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -157,6 +159,12 @@ impl Default for NavConfig {
 }
 
 impl NavConfig {
+    /// Whether a position with this accuracy is good enough to be used at all.
+    #[must_use]
+    pub const fn believes(&self, accuracy: Meters) -> bool {
+        accuracy.get().is_finite() && accuracy.get() <= self.max_accuracy_m
+    }
+
     /// Distances at which the driver leaves and rejoins a route of this kind.
     #[must_use]
     pub fn off_route_thresholds(&self, kind: RouteKind, accuracy_m: f64) -> (f64, f64) {

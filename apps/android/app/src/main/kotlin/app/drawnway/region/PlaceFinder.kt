@@ -6,7 +6,9 @@ import android.os.CancellationSignal
 import android.os.OperationCanceledException
 import android.util.Log
 import app.drawnway.core.FoundPlace
+import app.drawnway.core.KnownWord
 import app.drawnway.core.Point
+import app.drawnway.core.meantWord
 import app.drawnway.metersApart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,7 +26,14 @@ private const val TAG = "PlaceFinder"
 private const val SCALE = 100_000.0
 private const val SHOWN = 12
 private const val FEWEST_LETTERS = 2
+
+/** A slip is looked for only in words this long, in both of their ends: one slip leaves one of the ends whole. */
+private const val LONG_WORD = 5
+private const val END = 2
 private const val MOST_WORDS = 8
+
+/** Names written two ways: Luis and Luiz, Perez and Peres. A plural only loses a letter that its beginning does without. */
+private val TWO_WAYS = Regex("""(?<=\p{L}{2})([ieo][sz])$""")
 
 private val MARKS = Regex("""\p{Mn}+""")
 private val SIGNS = Regex("""([\u3040-\u30ff\u3400-\u9fff])""")
@@ -36,7 +45,11 @@ internal class PlaceQuery(
     val number: String?,
 ) {
     /** Every word begins one of the name. With [anywhere], or one of the area it is in. */
-    fun match(anywhere: Boolean): String = words.joinToString(" ") { if (anywhere) "$it*" else "name:$it*" }
+    fun match(anywhere: Boolean): String =
+        words.joinToString(" ") { word ->
+            val start = if (TWO_WAYS.containsMatchIn(word)) word.dropLast(1) else word
+            if (anywhere) "$start*" else "name:$start*"
+        }
 }
 
 /** Small letters with no accents, and each Chinese or Japanese sign a word: as the file was written. */
@@ -74,16 +87,65 @@ internal class PlaceFinder(
     ): List<FoundPlace> =
         withContext(io) {
             stoppable { stop ->
-                val queries = queriesOf(text)
                 val files = regions.places(near)
                 // First by name alone: with the area too, a common word brings every street of a quarter.
-                listOf(false, true).firstNotNullOfOrNull { anywhere ->
-                    queries.firstNotNullOfOrNull { query ->
-                        bestOf(files.flatMap { ask(it, query, anywhere, near, stop) }).ifEmpty { null }
+                val named = { asked: String ->
+                    listOf(false, true).firstNotNullOfOrNull { anywhere ->
+                        queriesOf(asked).firstNotNullOfOrNull { query ->
+                            bestOf(files.flatMap { ask(it, query, anywhere, near, stop) }).ifEmpty { null }
+                        }
                     }
                 }
+                named(text) ?: meant(text, files, stop)?.let(named)
             }
         }.orEmpty().map { found -> found.copy(awayM = here?.let { metersApart(it, found.point) }) }
+
+    /** The text with each slip put right by the names of the regions kept, or null when they know no better. */
+    suspend fun corrected(text: String): String? = withContext(io) { stoppable { stop -> meant(text, regions.places(null), stop) } }
+
+    private fun meant(
+        text: String,
+        files: List<SQLiteDatabase>,
+        stop: CancellationSignal,
+    ): String? {
+        val typed = wordsOf(text).take(MOST_WORDS)
+        val meant =
+            typed.map { word ->
+                if (word.length < LONG_WORD) return@map word
+                val alike = files.flatMap { wordsLike(it, word, stop) }
+                meantWord(word, alike.filter { it.word == word }.sumOf(KnownWord::uses), alike) ?: word
+            }
+        return meant.takeIf { it != typed }?.joinToString(" ")
+    }
+
+    private fun wordsLike(
+        places: SQLiteDatabase,
+        word: String,
+        stop: CancellationSignal,
+    ): List<KnownWord> =
+        reading(emptyList()) {
+            // Of this connection alone, and gone with it: the file is not written to.
+            places.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS temp.vocab USING fts4aux(main, words)")
+            val lengths = arrayOf((word.length - 1).toString(), (word.length + 1).toString())
+            places.rawQuery(WORDS_LIKE, lengths + word.take(END) + word.takeLast(END), stop).use { row ->
+                buildList { while (row.moveToNext()) add(KnownWord(row.getString(0), row.getInt(1).toUInt())) }
+            }
+        }
+
+    private fun <T> reading(
+        nothing: T,
+        read: () -> T,
+    ): T =
+        try {
+            read()
+        } catch (e: SQLiteException) {
+            Log.w(TAG, "The places could not be searched", e)
+            nothing
+        } catch (e: IllegalStateException) {
+            // The region was deleted or replaced while this was asked.
+            Log.w(TAG, "The places were closed", e)
+            nothing
+        }
 
     private fun ask(
         places: SQLiteDatabase,
@@ -92,7 +154,7 @@ internal class PlaceFinder(
         near: Point?,
         stop: CancellationSignal,
     ): List<Ranked> =
-        try {
+        reading(emptyList()) {
             val at = near ?: Point(0.0, 0.0)
             val position = arrayOf((at.lat * SCALE).toLong().toString(), (at.lng * SCALE).toLong().toString())
             places
@@ -109,13 +171,6 @@ internal class PlaceFinder(
                         }
                     }
                 }
-        } catch (e: SQLiteException) {
-            Log.w(TAG, "The places could not be searched", e)
-            emptyList()
-        } catch (e: IllegalStateException) {
-            // The region was deleted or replaced while this was asked.
-            Log.w(TAG, "The places were closed", e)
-            emptyList()
         }
 }
 
@@ -151,6 +206,10 @@ private suspend fun <T> stoppable(search: (CancellationSignal) -> T): T =
         }
     }
 
+/** Words of the length of one, give or take a letter, that begin or end as it does, and how many places have each. */
+private const val WORDS_LIKE =
+    "SELECT term, documents FROM temp.vocab WHERE col = '*' AND length(term) BETWEEN CAST(?1 AS INTEGER) AND CAST(?2 AS INTEGER) " +
+        "AND (substr(term, 1, 2) = ?3 OR substr(term, -2) = ?4)"
 private const val NAME = 0
 private const val AREA = 1
 private const val LAT = 2

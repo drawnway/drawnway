@@ -43,7 +43,7 @@ import app.drawnway.R
  * Raise it, with `legal_effective_date`, when what they say changes in a way that matters:
  * everyone is then asked again.
  */
-internal const val TERMS_VERSION = 2
+internal const val TERMS_VERSION = 3
 
 /** What stands between a new driver and the map. */
 internal enum class WelcomeStep { Terms, Lookups, Tour }

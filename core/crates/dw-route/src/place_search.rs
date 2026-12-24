@@ -1,0 +1,544 @@
+//! Puts what a place search found in the order a driver wants it: what the text names first,
+//! and of those the nearest.
+
+use std::collections::BTreeMap;
+
+use dw_geo::{LatLng, Meters};
+use serde_json::Value;
+
+use crate::error::RouteError;
+use crate::provider::{FoundPlace, MAX_PLACES, found_place, places_in};
+
+/// Two parts of one street or park this near to each other are the same to a driver.
+const SAME_PLACE_M: f64 = 5_000.0;
+/// Two answers give one place at the very same spot.
+const SAME_SPOT_M: f64 = 1.0;
+/// Shorter words, as "de", say nothing about how a name is spelled.
+const LEAST_SPELLED: usize = 4;
+/// A word this long is still known with one letter wrong.
+const LEAST_FORGIVEN: usize = 5;
+/// A word on the map is itself a slip when another one letter away is used this much more.
+const MORE_USED: u32 = 20;
+
+/// A place whose name begins with another word counts as this much further away.
+const BEGINS_OTHERWISE_M: f64 = 5_000.0;
+/// So does one for each word typed that only says where it is, as the city in "hospital campinas".
+const UNNAMED_M: f64 = 5_000.0;
+
+/// Surnames written with an s in Portuguese and a z in Spanish. Listed, as most words that end
+/// like them are plurals.
+const TWO_SPELLINGS: [&str; 16] = [
+    "alvares",
+    "chaves",
+    "fernandes",
+    "gimenes",
+    "gomes",
+    "gonzales",
+    "hernandes",
+    "lopes",
+    "marques",
+    "martines",
+    "mendes",
+    "nunes",
+    "peres",
+    "ramires",
+    "rodrigues",
+    "sanches",
+];
+
+/// A place found, with what decides where in the list it goes.
+struct Candidate {
+    place: FoundPlace,
+    city: Option<String>,
+    /// A town the text is the name of. Who types "Campinas" does not mean the street called so nearby.
+    is_named_town: bool,
+    /// What it is, when it is of a kind drawn in several parts, each with the name of the whole.
+    part_of: Option<String>,
+    /// Where a bus or a taxi waits, which carries the name of what is beside it.
+    is_stop: bool,
+    /// How many of the words typed are neither in its name nor in where it is.
+    missed: usize,
+    /// How many are not in its name.
+    unnamed: usize,
+    away: Option<Meters>,
+    /// Its name begins with another word than the text: the lake of the park and not the park.
+    begins_otherwise: bool,
+}
+
+impl Candidate {
+    /// How far it counts as, when places are put in order.
+    fn reach(&self) -> f64 {
+        let further = if self.begins_otherwise {
+            BEGINS_OTHERWISE_M
+        } else {
+            0.0
+        };
+        // The count is that of the words typed, far below what a float holds exactly.
+        #[expect(clippy::cast_precision_loss, reason = "a handful of words")]
+        let elsewhere = self.unnamed as f64 * UNNAMED_M;
+        self.away
+            .map_or(0.0, |away| away.get() + further + elsewhere)
+    }
+}
+
+/// The places a search found, in the order a driver wants them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ranking {
+    /// Each with how far it is.
+    pub places: Vec<(FoundPlace, Option<Meters>)>,
+    /// Whether any of them has every word typed. When not, one of the words may be a slip.
+    pub all_said: bool,
+}
+
+/// The places in the `answers` of a Photon search for `text`, at most a short list, each with how
+/// far it is from `around`. Those with every word typed come first, and of these the nearest.
+/// With no place to measure from they stay in the order of the service.
+///
+/// # Errors
+/// As [`found_places`](crate::found_places).
+pub fn ranked_places<T: AsRef<[u8]>>(
+    answers: &[T],
+    text: &str,
+    around: Option<LatLng>,
+) -> Result<Ranking, RouteError> {
+    let wanted = words(text);
+    let mut found = Vec::new();
+    for answer in answers {
+        let features = places_in(answer.as_ref())?;
+        found.extend(
+            features
+                .iter()
+                .filter_map(|feature| candidate(feature, &wanted, around)),
+        );
+    }
+    // Stable, so two that are equal in everything stay as the service ranked them.
+    found.sort_by(|a, b| {
+        let order = |it: &Candidate| (it.missed, !it.is_named_town, it.is_stop);
+        order(a)
+            .cmp(&order(b))
+            .then(a.reach().total_cmp(&b.reach()))
+            .then(a.unnamed.cmp(&b.unnamed))
+    });
+    let mut kept: Vec<Candidate> = Vec::new();
+    for next in found {
+        if kept.len() == MAX_PLACES {
+            break;
+        }
+        if !kept.iter().any(|before| same_place(before, &next)) {
+            kept.push(next);
+        }
+    }
+    Ok(Ranking {
+        // As it is sorted, the first has the fewest words missing.
+        all_said: kept.first().is_some_and(|it| it.missed == 0),
+        places: kept.into_iter().map(|it| (it.place, it.away)).collect(),
+    })
+}
+
+/// The text with the last letter of its names written the other way, as Luis and Luiz or Perez
+/// and Peres. The service finds only the spelling it is given. `None` when no word has another.
+#[must_use]
+pub fn other_spelling(text: &str) -> Option<String> {
+    let mut changed = false;
+    let spelled: Vec<String> = text
+        .split_whitespace()
+        .map(|word| {
+            let other = respelled(word);
+            changed |= other.is_some();
+            other.unwrap_or_else(|| word.to_owned())
+        })
+        .collect();
+    changed.then(|| spelled.join(" "))
+}
+
+fn respelled(word: &str) -> Option<String> {
+    if word.chars().count() < LEAST_SPELLED {
+        return None;
+    }
+    let plain = folded(word, false);
+    let other = if ["iz", "ez", "oz"].iter().any(|end| plain.ends_with(end)) {
+        's'
+    } else if plain.ends_with("is") || TWO_SPELLINGS.contains(&plain.as_str()) {
+        'z'
+    } else {
+        return None;
+    };
+    let mut letters = word.chars();
+    letters.next_back();
+    Some(letters.chain([other]).collect())
+}
+
+fn candidate(feature: &Value, wanted: &[String], around: Option<LatLng>) -> Option<Candidate> {
+    let place = found_place(feature)?;
+    let of = |key: &str| feature.get("properties")?.get(key)?.as_str();
+    let (kind, value) = (
+        of("osm_key").unwrap_or_default(),
+        of("osm_value").unwrap_or_default(),
+    );
+    let is_stop = matches!(value, "bus_stop" | "platform" | "taxi");
+    let name = words(&place.name);
+    let detail = words(&place.detail);
+    let has = |all: &[String], word: &str| all.iter().any(|it| says(it, word));
+    let unnamed = wanted.iter().filter(|word| !has(&name, word)).count();
+    let missed = wanted
+        .iter()
+        .filter(|word| !has(&name, word) && !has(&detail, word))
+        .count();
+    let is_town = matches!(value, "city" | "town" | "village" | "municipality");
+    let begins_otherwise =
+        !matches!((name.first(), wanted.first()), (Some(name), Some(typed)) if begins(name, typed));
+    Some(Candidate {
+        begins_otherwise,
+        is_named_town: kind == "place" && is_town && name == wanted,
+        part_of: (!is_stop
+            && matches!(
+                kind,
+                "highway" | "leisure" | "landuse" | "natural" | "waterway" | "place"
+            ))
+        .then(|| kind.to_owned()),
+        city: of("city").map(str::to_owned),
+        away: around.map(|around| around.distance_to(place.position)),
+        place,
+        is_stop,
+        missed,
+        unnamed,
+    })
+}
+
+/// Whether a word of a name is the one typed, or begins with it, as "Avenida" with "av". Names
+/// written with no spaces between the words have it anywhere. A long word may have a slip.
+fn says(word: &str, typed: &str) -> bool {
+    begins(word, typed) || (!typed.is_ascii() && word.contains(typed))
+}
+
+/// Whether a word begins with the one typed, slip or not.
+fn begins(word: &str, typed: &str) -> bool {
+    word.starts_with(typed) || (typed.chars().count() >= LEAST_FORGIVEN && one_slip(word, typed))
+}
+
+/// Whether one letter wrong, missing, too many or changed with the next makes `a` into `b`.
+fn one_slip(a: &str, b: &str) -> bool {
+    let (left, right): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let same = left
+        .iter()
+        .zip(&right)
+        .take_while(|(one, other)| one == other)
+        .count();
+    match (
+        left.get(same..).unwrap_or(&[]),
+        right.get(same..).unwrap_or(&[]),
+    ) {
+        ([], rest) | (rest, []) => rest.len() <= 1,
+        (left @ [first, left_rest @ ..], right @ [second, right_rest @ ..]) => {
+            let turned = matches!(
+                (left_rest, right_rest),
+                ([next, left_end @ ..], [after, right_end @ ..])
+                    if first == after && second == next && left_end == right_end
+            );
+            turned || left_rest == right_rest || left_rest == right || left == right_rest
+        }
+    }
+}
+
+/// The word of `known`, each with how many places have it, that `typed` was meant to be: one
+/// slip away, and far more used than the word as typed. `None` when it stands as it is.
+#[must_use]
+pub fn meant_word(typed: &str, uses: u32, known: &[(String, u32)]) -> Option<String> {
+    if typed.chars().count() < LEAST_FORGIVEN {
+        return None;
+    }
+    // A word is in the list once for each region that has it.
+    let mut together: BTreeMap<&str, u32> = BTreeMap::new();
+    for (word, many) in known {
+        let sum = together.entry(word).or_default();
+        *sum = sum.saturating_add(*many);
+    }
+    together
+        .into_iter()
+        .filter(|&(word, many)| {
+            many > uses.saturating_mul(MORE_USED) && word != typed && one_slip(word, typed)
+        })
+        .max_by_key(|&(_, many)| many)
+        .map(|(word, _)| word.to_owned())
+}
+
+/// Two parts of one street or park, or one place that both answers have.
+fn same_place(a: &Candidate, b: &Candidate) -> bool {
+    let apart = a.place.position.distance_to(b.place.position).get();
+    let near = if a.part_of.is_some() && a.part_of == b.part_of {
+        SAME_PLACE_M
+    } else {
+        SAME_SPOT_M
+    };
+    a.place.name == b.place.name
+        && (a.city == b.city || a.city.is_none() || b.city.is_none())
+        && apart <= near
+}
+
+/// The words of a text, as they are compared: small letters with no accents, and "z" as "s".
+fn words(text: &str) -> Vec<String> {
+    folded(text, true)
+        .split(|letter: char| !letter.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn folded(text: &str, one_s: bool) -> String {
+    text.chars()
+        // The accents of a letter written as two signs.
+        .filter(|letter| !('\u{300}'..='\u{36f}').contains(letter))
+        .flat_map(char::to_lowercase)
+        .map(|letter| match letter {
+            'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
+            'ç' | 'ć' | 'č' => 'c',
+            'è'..='ë' | 'ē' | 'ę' | 'ě' => 'e',
+            'ì'..='ï' | 'ī' => 'i',
+            'ñ' | 'ń' | 'ň' => 'n',
+            'ò'..='ö' | 'ø' | 'ō' | 'ő' => 'o',
+            'ù'..='ü' | 'ū' | 'ů' | 'ű' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'ś' | 'š' | 'ş' => 's',
+            'z' | 'ź' | 'ż' | 'ž' => {
+                if one_s {
+                    's'
+                } else {
+                    'z'
+                }
+            }
+            other => other,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Museu de Arte de São Paulo.
+    fn here() -> Option<LatLng> {
+        LatLng::new(-23.5614, -46.6559).ok()
+    }
+
+    fn feature(name: &str, city: &str, kind: (&str, &str), (lat, lng): (f64, f64)) -> String {
+        format!(
+            r#"{{"geometry":{{"coordinates":[{lng},{lat}]}},"properties":{{"name":"{name}","city":"{city}","osm_key":"{}","osm_value":"{}"}}}}"#,
+            kind.0, kind.1
+        )
+    }
+
+    fn names(features: &[String], text: &str, around: Option<LatLng>) -> Vec<String> {
+        let answer = format!(r#"{{"features":[{}]}}"#, features.join(","));
+        ranked_places(&[answer], text, around)
+            .unwrap()
+            .places
+            .into_iter()
+            .map(|(place, _)| place.name)
+            .collect()
+    }
+
+    const PARK: (&str, &str) = ("leisure", "park");
+    const HOSPITAL: (&str, &str) = ("amenity", "hospital");
+
+    #[test]
+    fn the_nearest_of_that_name_comes_first_and_a_place_in_parts_once() {
+        let found = [
+            feature("Parque Linear Norte", "A", PARK, (-23.50, -46.55)),
+            feature("Parque Linear Norte", "A", PARK, (-23.51, -46.55)),
+            feature("Parque Linear Sul", "A", PARK, (-23.58, -46.66)),
+            feature("Parque Augusta", "A", PARK, (-23.56, -46.65)),
+        ];
+        assert_eq!(
+            names(&found, "parque linear", here()),
+            ["Parque Linear Sul", "Parque Linear Norte", "Parque Augusta"]
+        );
+    }
+
+    #[test]
+    fn the_park_comes_before_the_lake_in_it_and_not_before_what_is_near() {
+        let found = [
+            feature(
+                "Lagoa Parque Ibirapuera",
+                "A",
+                ("natural", "water"),
+                (-23.582, -46.661),
+            ),
+            feature("Parque Ibirapuera", "A", PARK, (-23.588, -46.658)),
+            feature("Parque Ibirapuera", "Far", PARK, (-22.90, -47.06)),
+        ];
+        let answer = format!(r#"{{"features":[{}]}}"#, found.join(","));
+        let ranked = ranked_places(&[answer], "parque ibirapuera", here()).unwrap();
+        let shown: Vec<_> = ranked
+            .places
+            .iter()
+            .map(|(place, away)| {
+                (
+                    place.name.as_str(),
+                    away.is_some_and(|it| it.get() < 5_000.0),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Parque Ibirapuera", true),
+                ("Lagoa Parque Ibirapuera", true),
+                ("Parque Ibirapuera", false)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_park_named_with_no_spaces_comes_before_the_lake_named_after_it() {
+        let found = [
+            feature("湖滨奥林匹克公园", "A", PARK, (-23.562, -46.656)),
+            feature("奥林匹克公园", "A", PARK, (-23.570, -46.656)),
+        ];
+        assert_eq!(
+            names(&found, "奥林匹克公园", here()),
+            ["奥林匹克公园", "湖滨奥林匹克公园"]
+        );
+    }
+
+    #[test]
+    fn a_name_is_found_in_either_spelling_and_before_the_stop_beside_it() {
+        let found = [
+            feature(
+                "Ponto Hospital São Luís",
+                "A",
+                ("amenity", "taxi"),
+                (-23.562, -46.656),
+            ),
+            feature("Hospital Samaritano", "A", HOSPITAL, (-23.561, -46.655)),
+            feature("Hospital São Luiz", "Far", HOSPITAL, (-16.07, -57.68)),
+            feature(
+                "Hospital e Maternidade São Luiz",
+                "B",
+                HOSPITAL,
+                (-23.62, -46.57),
+            ),
+        ];
+        assert_eq!(
+            names(&found, "hospital sao luis", here()),
+            [
+                "Hospital e Maternidade São Luiz",
+                "Hospital São Luiz",
+                "Ponto Hospital São Luís",
+                "Hospital Samaritano"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_word_with_one_slip_is_still_known() {
+        for typed in ["ospital", "hosptal", "hospitall", "hopsital", "hospitel"] {
+            assert!(says("hospital", typed), "{typed}");
+        }
+        assert!(!says("hospital", "hostel"));
+        assert!(!says("rosa", "rose"), "short words are taken as typed");
+        assert!(!says("sao", "sul"));
+    }
+
+    #[test]
+    fn a_word_nobody_uses_is_read_as_the_one_a_slip_away() {
+        let known: Vec<(String, u32)> = [("paulista", 14_544), ("pualista", 1), ("pulista", 1)]
+            .map(|(word, many)| (word.to_owned(), many))
+            .into();
+        assert_eq!(
+            meant_word("pualista", 1, &known).as_deref(),
+            Some("paulista")
+        );
+        assert_eq!(
+            meant_word("paulistas", 0, &known).as_deref(),
+            Some("paulista")
+        );
+        assert_eq!(meant_word("paulista", 14_544, &known), None);
+        assert_eq!(meant_word("santista", 0, &known), None);
+        // Two names a letter apart that are both in use are two names.
+        let both = [("kennedy".to_owned(), 145)];
+        assert_eq!(meant_word("kenedy", 40, &both), None);
+        // Each of two regions has the slip once and the word 30 times.
+        let regions = [
+            ("paulita", 1),
+            ("paulista", 30),
+            ("paulita", 1),
+            ("paulista", 30),
+        ]
+        .map(|(word, many)| (word.to_owned(), many));
+        assert_eq!(
+            meant_word("paulita", 2, &regions).as_deref(),
+            Some("paulista")
+        );
+    }
+
+    #[test]
+    fn a_place_in_both_answers_is_shown_once_and_a_river_is_not_its_town() {
+        let hospital = feature("Hospital São Luiz", "A", HOSPITAL, (-23.62, -46.57));
+        let answer = format!(r#"{{"features":[{hospital}]}}"#);
+        let twice = ranked_places(&[&answer, &answer], "sao luiz", here()).unwrap();
+        assert_eq!(twice.places.len(), 1);
+        let found = [
+            feature("Rio Claro", "A", ("place", "town"), (-22.41, -47.56)),
+            feature("Rio Claro", "A", ("waterway", "river"), (-22.42, -47.57)),
+        ];
+        assert_eq!(names(&found, "rio claro", here()).len(), 2);
+    }
+
+    #[test]
+    fn a_word_that_says_the_city_does_not_send_the_driver_to_another_one() {
+        let found = [
+            feature("Hospital Campinas", "Far", HOSPITAL, (-16.07, -57.68)),
+            feature("Hospital Vera Cruz", "Campinas", HOSPITAL, (-22.9, -47.06)),
+        ];
+        assert_eq!(
+            names(&found, "hospital campinas", here()),
+            ["Hospital Vera Cruz", "Hospital Campinas"]
+        );
+    }
+
+    #[test]
+    fn a_town_comes_before_the_street_named_after_it() {
+        let found = [
+            feature(
+                "Alameda Campinas",
+                "A",
+                ("highway", "residential"),
+                (-23.565, -46.655),
+            ),
+            feature("Campinas", "Campinas", ("place", "city"), (-22.9, -47.06)),
+        ];
+        assert_eq!(
+            names(&found, "campinas", here()),
+            ["Campinas", "Alameda Campinas"]
+        );
+    }
+
+    #[test]
+    fn branches_of_one_name_all_stay_and_so_does_the_order_with_nowhere_to_measure_from() {
+        let shop = ("shop", "supermarket");
+        let found = [
+            feature("Mercado", "A", shop, (-23.58, -46.66)),
+            feature("Mercado", "A", shop, (-23.57, -46.66)),
+        ];
+        assert_eq!(names(&found, "mercado", here()).len(), 2);
+        let answer = format!(r#"{{"features":[{}]}}"#, found.join(","));
+        let unmeasured = ranked_places(&[answer], "mercado", None).unwrap().places;
+        assert!((unmeasured[0].0.position.lat() + 23.58).abs() < 1e-9);
+        assert!(unmeasured[0].1.is_none());
+    }
+
+    #[test]
+    fn only_a_name_that_is_written_two_ways_has_another_spelling() {
+        assert_eq!(
+            other_spelling("Hospital São Luís").as_deref(),
+            Some("Hospital São Luíz")
+        );
+        assert_eq!(
+            other_spelling("rua Perez, 10 Luiz").as_deref(),
+            Some("rua Perez, 10 Luis")
+        );
+        assert_eq!(other_spelling("rua Peres").as_deref(), Some("rua Perez"));
+        assert_eq!(other_spelling("parque linear das flores"), None);
+        assert_eq!(other_spelling(""), None);
+    }
+}

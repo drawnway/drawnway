@@ -732,6 +732,46 @@ fn positions_too_vague_to_use_do_not_count_as_a_signal() {
 }
 
 #[test]
+fn a_weak_signal_is_told_from_none_at_all() {
+    let route = route();
+    let mut drive = Drive::new(model(Locale::En));
+    let start = Input::StartTrip {
+        route: Arc::clone(&route),
+        kind: RouteKind::Drawn,
+    };
+    let vague = |at| {
+        Input::Location(Fix {
+            position: route.line().point_at(Meters::new(0.0)),
+            accuracy: Meters::new(80.0),
+            speed: None,
+            bearing: None,
+            time_ms: at,
+        })
+    };
+    drive.send(start, 0);
+    for second in 1..10 {
+        drive.send(vague(second * 1_000), second * 1_000);
+        assert!(!drive.model.signal_is_weak());
+    }
+    drive.send(Input::Tick, 10_000);
+    assert!(drive.events.contains(&Event::SignalLost));
+    assert!(drive.model.signal_is_weak());
+
+    // The vague positions stop too: ten seconds after the last one there is no signal.
+    assert_eq!(drive.model.wake_at_ms(), Some(19_000));
+    drive.send(Input::Tick, 19_000);
+    assert!(!drive.model.signal_is_weak());
+    assert_eq!(drive.model.wake_at_ms(), None);
+
+    // One comes, and then a good one.
+    drive.send(vague(20_000), 20_000);
+    assert!(drive.model.signal_is_weak());
+    drive.along(route.line(), 0.0, 20.0, 21_000);
+    assert!(drive.events.contains(&Event::SignalBack));
+    assert!(!drive.model.signal_is_weak());
+}
+
+#[test]
 fn a_paused_trip_is_silent_and_picks_up_where_the_driver_resumes() {
     let route = route();
     let mut drive = Drive::new(model(Locale::En));

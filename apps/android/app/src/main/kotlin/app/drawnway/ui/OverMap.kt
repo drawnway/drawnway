@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -70,11 +71,17 @@ internal fun UiState.showsJunction(
     beside: Boolean,
 ): Boolean {
     if (phase != Phase.Driving || paused || !preferences.junctionView) return false
-    return beside || roomOverMap(mapHeight, beside = false, buttons = false) >= JUNCTION_ROOM
+    return roomOverMap(mapHeight, beside, buttons = false) >= if (beside) SIDE_JUNCTION_ROOM else JUNCTION_ROOM
 }
 
 /** The least height for the turn, the picture of a junction under it and one notice. */
 private val JUNCTION_ROOM = 390.dp
+
+/** The same beside the vehicle, where the picture is lower and the notices wait. */
+private val SIDE_JUNCTION_ROOM = 240.dp
+
+/** What the menu button takes in the low corner of the map during a trip, under a banner at the side. */
+private val LOW_MENU_ROOM = MAP_CREDIT_ROOM + 12.dp + 56.dp
 
 /** The height over a map of [mapHeight] that ends before the vehicle, or before the buttons on the first screen. */
 internal fun UiState.roomOverMap(
@@ -85,11 +92,12 @@ internal fun UiState.roomOverMap(
 ): Dp =
     when {
         phase == Phase.Driving && !beside -> mapHeight * VEHICLE_HEIGHT_FRACTION - VEHICLE_SIZE / 2
+        phase == Phase.Driving -> mapHeight - LOW_MENU_ROOM
         atHome() && buttons -> mapHeight - HOME_BUTTONS_ROOM
         else -> mapHeight - MAP_CREDIT_ROOM
     }.coerceAtLeast(0.dp)
 
-/** The buttons over the map outside a trip. While driving the banner owns the top edge, and the menu is not for a moving car. */
+/** The buttons over the map. While driving the banner owns the top edge, so the menu is in the low corner, within reach of the thumb. */
 @Composable
 internal fun BoxScope.MapControls(
     state: UiState,
@@ -107,7 +115,15 @@ internal fun BoxScope.MapControls(
     } else if (state.atHome()) {
         HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter))
         if (buttons) HomeButtons(panel.freeDrive, askingLocationFirst(onLocate))
-    } else if (state.phase != Phase.Driving) {
+    } else if (state.phase == Phase.Driving) {
+        val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
+        val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
+        MenuButton(onOpenMenu, corner.padding(bottom = MAP_CREDIT_ROOM))
+    } else {
         MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
     }
 }
+
+/** The edges the buttons low on the map keep clear of. Beside the panel the map reaches the bottom of the window. */
+internal fun lowInsets(beside: Boolean): WindowInsetsSides =
+    if (beside) WindowInsetsSides.Bottom + WindowInsetsSides.Start else WindowInsetsSides.Horizontal

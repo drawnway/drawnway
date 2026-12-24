@@ -80,14 +80,6 @@ internal fun RoadPreview(
     AvoidedStreets(state.plan, state.findingRoad, actions)
 }
 
-/** On the card of a place while a road route waits for stops. */
-@Composable
-internal fun AddStopButton(onAdd: () -> Unit) {
-    Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-        Text(stringResource(R.string.stop_add_here), fontSize = 20.sp)
-    }
-}
-
 /**
  * The panel while a road route is being put together: the routes to choose among, or the
  * stops and the ways to find the next one.
@@ -101,6 +93,7 @@ internal fun ColumnScope.RoadPlanning(
     onSearch: () -> Unit,
 ) {
     BackHandler(onBack = if (state.plan.choosing) places.roads.cancel else places.roads.backToRoute)
+    if (state.findingRoad) Working(stringResource(R.string.road_finding))
     // The buttons after it are measured first, so a long list scrolls and never pushes them out.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         if (state.plan.choosing) RoadPreview(state, places.roads, onStart) else StopList(state.plan, state.findingRoad, places.roads)
@@ -117,6 +110,7 @@ internal fun RouteRows(
 ) {
     PlateRows(route, state.plateNotice)
     val plan = state.planNow()
+    if (state.findingRoad) Working(stringResource(R.string.road_finding))
     if (route.toPlace == null && plan != null) StopList(plan, state.findingRoad, actions)
 }
 

@@ -178,6 +178,7 @@ internal fun placeActions(
         forgetParked = { session.parked.set(null) },
         share = { share(placeShareText(it)) },
         // Under the name of the place when it is on the map kept, and as any other area when not.
+        allowPhoneVoice = { session.choose { it.copy(phoneVoice = true) } },
         keepMap = { place ->
             val shown = session.maps.visible?.holds(place.point) == true
             session.maps.downloadVisible(if (shown) place.name ?: placeText(place.point) else areaName())

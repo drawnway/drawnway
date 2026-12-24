@@ -3,7 +3,7 @@
 
 use std::f64::consts::PI;
 
-use dw_geo::LatLng;
+use dw_geo::{Area, LatLng};
 use serde_json::Value;
 use thiserror::Error;
 
@@ -22,6 +22,8 @@ const MAX_ID_CHARS: usize = 40;
 const MAX_PATH_CHARS: usize = 120;
 /// What one file may take on the device. A larger number is a mistake in the list.
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// The map has no tiles closer than this: it draws the same ones larger.
+const MAX_MAP_ZOOM: u8 = 14;
 const SHA256_CHARS: usize = 64;
 const DATE_CHARS: usize = 10;
 /// The longest request looked at: a line of 190 km with a point each 20 m is a third of it.
@@ -151,6 +153,16 @@ impl Region {
             let lat = (PI * (1.0 - 2.0 * y)).sinh().atan().to_degrees();
             LatLng::new(lat, x * 360.0 - 180.0).is_ok_and(|at| self.holds(at))
         })
+    }
+
+    /// Whether every tile a screen showing `area` needs lies inside the region.
+    #[must_use]
+    pub fn holds_view(&self, area: &Area) -> bool {
+        let tiles = area.view_tiles(MAX_MAP_ZOOM);
+        !tiles.is_empty()
+            && tiles
+                .iter()
+                .all(|tile| self.holds_tile(tile.zoom, tile.column, tile.row))
     }
 }
 
@@ -466,6 +478,18 @@ mod tests {
         assert!(region.holds_tile(10, 513, 510));
         assert!(!region.holds_tile(10, 511, 510));
         assert!(!region.holds_tile(0, 0, 0));
+    }
+
+    #[test]
+    fn a_view_near_the_edge_needs_a_tile_that_is_not_inside() {
+        let region = one();
+        let view = |south, west, north, east| Area::new(south, west, north, east).unwrap();
+        assert!(region.holds_view(&view(0.40, 0.40, 0.44, 0.42)));
+        // Its middle is inside and its west side is not.
+        assert!(!region.holds_view(&view(0.40, -0.01, 0.44, 0.03)));
+        // All of it is inside, and the tile under it reaches past the edge.
+        assert!(!region.holds_view(&view(0.10, 1.50, 0.50, 1.99)));
+        assert!(!region.holds_view(&view(-60.0, -170.0, 60.0, 170.0)));
     }
 
     #[test]

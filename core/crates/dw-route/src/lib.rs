@@ -23,6 +23,7 @@ mod link;
 mod model;
 mod nearby;
 mod note;
+mod place_search;
 mod provider;
 mod reasons;
 mod refused;
@@ -73,10 +74,10 @@ pub use nearby::{
     without_road_mark,
 };
 pub use note::{MAX_NOTE_CHARS, NoteError, NoteKind, NoteRequest, note_request, read_note_answer};
+pub use place_search::{Ranking, meant_word, other_spelling, ranked_places};
 pub use provider::{
-    Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_near, found_places,
-    road_points, road_points_around, road_points_in_tiles, road_points_query, road_tiles,
-    road_tiles_around,
+    Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_places, road_points,
+    road_points_around, road_points_in_tiles, road_points_query, road_tiles, road_tiles_around,
 };
 pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{

@@ -1,7 +1,12 @@
 package app.drawnway
 
 import app.drawnway.core.Point
+import java.io.File
+import java.io.IOException
 import kotlin.math.cos
+
+/** Next to each route file, its small drawing. */
+internal const val SKETCH_SUFFIX = ".sketch"
 
 /** A drawing has at most this many points, however long the route is. */
 internal const val SKETCH_POINTS = 48
@@ -51,3 +56,19 @@ internal fun sketchFrom(text: String): List<Float> {
 
 private const val HALF_TURN = 180.0
 private const val FULL_TURN = 360.0
+
+internal fun File.writeSketch(
+    id: String,
+    shape: List<Float>,
+): List<Float> {
+    File(this, id + SKETCH_SUFFIX).writeAtomically(sketchText(shape).toByteArray())
+    return shape
+}
+
+/** A drawing that cannot be read is no drawing: the list still shows the route. */
+internal fun File.readSketch(id: String): List<Float> =
+    try {
+        File(this, id + SKETCH_SUFFIX).takeIf(File::isFile)?.let { sketchFrom(it.readText()) }.orEmpty()
+    } catch (_: IOException) {
+        emptyList()
+    }

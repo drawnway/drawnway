@@ -82,6 +82,8 @@ class PlaceActions(
     val openElsewhere: (PlacePin) -> Unit,
     /** Keeps the map on screen on the device, under the name of the place when it is on it. */
     val keepMap: (PlacePin) -> Unit,
+    /** Lets the voice service of the phone hear a search, from now on. */
+    val allowPhoneVoice: () -> Unit,
     /** Road routes and their stops. */
     val roads: RoadActions = RoadActions(),
 )
@@ -94,6 +96,8 @@ internal fun ColumnScope.PlacePanel(
     actions: PlaceActions,
     /** Whether a road route is waiting for stops. */
     takesStops: Boolean = false,
+    /** Whether a route is being worked out. */
+    finding: Boolean = false,
 ) {
     // Asked for this place: when another one takes the screen, the question goes with it.
     var naming by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
@@ -103,8 +107,8 @@ internal fun ColumnScope.PlacePanel(
         modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (takesStops) AddStopButton { actions.roads.addStop(place) }
-        PlaceCard(place, marks, actions) { naming = true }
+        if (takesStops) RouteButton(stringResource(R.string.stop_add_here), finding) { actions.roads.addStop(place) }
+        PlaceCard(place, marks, actions, finding && !takesStops) { naming = true }
     }
     PlaceButton(R.string.close, actions.close)
     if (naming) {
@@ -126,6 +130,7 @@ private fun PlaceCard(
     place: PlacePin,
     marks: Map<PlaceMark, String>,
     actions: PlaceActions,
+    finding: Boolean,
     onName: () -> Unit,
 ) {
     Text(
@@ -144,9 +149,7 @@ private fun PlaceCard(
         }
     }
     val routeTo = askingLocationFirst { actions.routeTo(place) }
-    Button(onClick = routeTo, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-        Text(stringResource(R.string.place_route), fontSize = 20.sp)
-    }
+    RouteButton(stringResource(R.string.place_route), finding, routeTo)
     var more by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
@@ -194,9 +197,9 @@ internal fun FoundList(
     searching: Boolean,
     onPick: (FoundPlace) -> Unit,
 ) {
+    if (searching) return Working(stringResource(R.string.place_searching))
     val status =
         when {
-            searching -> R.string.place_searching
             search is PlaceSearch.Failed -> R.string.error_road_service
             search is PlaceSearch.Found && search.places.isEmpty() -> R.string.place_search_none
             else -> null
@@ -208,6 +211,6 @@ internal fun FoundList(
             modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
-    if (searching || search !is PlaceSearch.Found) return
+    if (search !is PlaceSearch.Found) return
     for (found in search.places) ResultRow(found.name, found.detail, found.awayM, R.drawable.ic_pin) { onPick(found) }
 }

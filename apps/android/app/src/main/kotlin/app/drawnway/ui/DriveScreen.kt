@@ -95,10 +95,9 @@ fun DriveScreen(
     // The map of a route is cut along its line. A place to head for has none.
     val hasRoute = state.route?.line?.isNotEmpty() == true
     val hasMissed = state.missedTurns.isNotEmpty()
-    val driving = state.phase == Phase.Driving
     val lists =
-        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, driving) {
-            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, driving)
+        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed) {
+            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed)
         }
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
@@ -113,7 +112,9 @@ fun DriveScreen(
             gesturesEnabled = drawer.isOpen,
             drawerContent = {
                 // A download shows its progress and its end on the map screen, behind the menu.
-                Menu(state.preferences, units, menu, lists, onDownload = { scope.launch { drawer.close() } })
+                AskingToEndTrip(state.phase == Phase.Driving, trip.stop) {
+                    Menu(state.preferences, units, menu, lists, onDownload = { scope.launch { drawer.close() } })
+                }
             },
             modifier = modifier,
         ) {
@@ -422,7 +423,7 @@ private fun ColumnScope.IdlePanel(
     actions: PanelActions,
 ) {
     state.place?.let { place ->
-        PlacePanel(place, state.marks, actions.places, state.plan.takesStops)
+        PlacePanel(place, state.marks, actions.places, state.plan.takesStops, state.findingRoad)
         return
     }
     if (state.plan.choosing || state.plan.adding) {

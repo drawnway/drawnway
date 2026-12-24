@@ -40,6 +40,7 @@ private const val KEY_OVER_LOCK = "over_lock_screen"
 
 /** Not the first name it had: under that one it was on for everybody, chosen or not. */
 private const val KEY_FLOATING = "small_window"
+private const val KEY_PHONE_VOICE = "phone_voice"
 private const val KEY_HINTS = "hints"
 private const val KEY_MUSIC_BUTTONS = "music_buttons"
 private const val KEY_HINTS_SEEN = "hints_seen"
@@ -109,6 +110,7 @@ internal val PREFERENCE_KEYS =
         KEY_ROAD_LIMIT_ESTIMATES,
         KEY_OVER_LOCK,
         KEY_FLOATING,
+        KEY_PHONE_VOICE,
         KEY_HINTS,
         KEY_MUSIC_BUTTONS,
         KEY_HINTS_SEEN,
@@ -181,6 +183,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_ROAD_LIMIT_ESTIMATES, roadLimitEstimates.toString())
         put(KEY_OVER_LOCK, overLockScreen.toString())
         put(KEY_FLOATING, floatingWindow.toString())
+        put(KEY_PHONE_VOICE, phoneVoice.toString())
         put(KEY_HINTS, hints.toString())
         put(KEY_MUSIC_BUTTONS, musicButtons.toString())
         put(KEY_HINTS_SEEN, hintsSeen.stored())
@@ -283,7 +286,7 @@ internal fun preferencesOf(
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),
         largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
         roadAlertPopups = values.switch(KEY_ALERT_POPUPS, kept.roadAlertPopups),
-    ).withRouting(values, kept)
+    ).withRouting(values, kept).copy(phoneVoice = values.switch(KEY_PHONE_VOICE, kept.phoneVoice))
 }
 
 /** The version a set of stored values was written by. Values with no version are the first. */

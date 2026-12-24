@@ -18,7 +18,6 @@ import app.drawnway.R
 internal fun MenuFooter(
     actions: MenuActions,
     hasTrips: Boolean,
-    driving: Boolean,
     /** Gets the menu out of the way, so that what the tour opens is seen. */
     onLearn: () -> Unit,
 ) {
@@ -30,13 +29,11 @@ internal fun MenuFooter(
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
-    if (!driving) {
-        MenuRow(stringResource(R.string.backup_save), onClick = actions.saveBackup)
-        MenuRow(stringResource(R.string.backup_restore), onClick = actions.restoreBackup)
-        MenuRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
-            onLearn()
-            actions.learn()
-        }
+    WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
+    WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
+    WholeScreenRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
+        onLearn()
+        actions.learn()
     }
     MenuRow(stringResource(R.string.where_to_draw), onClick = { showSites = true })
     // The menu has no place to report, and the position of the driver must not stand in for one.

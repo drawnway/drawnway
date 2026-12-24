@@ -109,15 +109,16 @@ internal fun SearchScreen(
         }
     }
     // What was heard is looked for at once. The driver still picks the place from the list.
-    val voice =
-        rememberVoiceInput { heard ->
-            type(heard)
-            find(heard)
-        }
+    val hear: (String) -> Unit = { heard ->
+        type(heard)
+        find(heard)
+    }
+    val voice = rememberVoiceInput(hear)
     BackHandler(onBack = onDone)
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SearchField(text, voice, onDone, onSearch = { find(text) }) {
+            val mic = @Composable { Mic(voice, state.preferences.phoneVoice, actions.allowPhoneVoice, hear) }
+            SearchField(text, mic, onDone, onSearch = { find(text) }) {
                 voice?.stop()
                 type(it)
             }
@@ -185,7 +186,7 @@ private fun KeptRegionMatches(
 @Composable
 private fun SearchField(
     text: String,
-    voice: VoiceInput?,
+    mic: @Composable () -> Unit,
     onBack: () -> Unit,
     onSearch: () -> Unit,
     onChange: (String) -> Unit,
@@ -209,7 +210,7 @@ private fun SearchField(
                         Icon(painterResource(R.drawable.ic_remove), contentDescription = stringResource(R.string.search_clear))
                     }
                 }
-                voice?.let { MicButton(it) }
+                mic()
             }
         },
         singleLine = true,

@@ -243,6 +243,10 @@
     <string name="speed_unknown">Velocidad desconocida</string>
     <string name="voice_downloading">Descargando el archivo de voz…</string>
     <string name="map_on_device">Mapa sin conexión</string>
+    <string name="follow_again">Centrar</string>
+    <string name="end_trip">Terminar el viaje</string>
+    <string name="end_trip_ask">Esto necesita toda la pantalla. ¿Terminar el viaje para continuar?</string>
+    <string name="road_finding">Calculando la ruta</string>
     <string name="offline_maps">Mapas sin conexión</string>
     <string name="offline_download_area">Descargar el área del mapa</string>
     <string name="offline_keep_route">Guardar esta ruta sin conexión</string>
@@ -532,6 +536,8 @@
     <string name="avoid_always_row">Evitar siempre la vía %1$d</string>
     <string name="avoid_always_remove">Dejar de evitar %1$s</string>
     <string name="voice_search">Buscar por voz</string>
+    <string name="voice_search_phone">Este teléfono no reconoce el habla por sí solo. Su servicio de voz, por lo general Google, oirá el audio y puede enviarlo a sus servidores. ¿Usarlo?</string>
+    <string name="voice_search_phone_yes">Usar</string>
     <string name="voice_search_stop">Dejar de escuchar</string>
     <string name="voice_search_listening">Escuchando</string>
     <string name="voice_search_no_match">No se entendió nada. Inténtalo de nuevo.</string>

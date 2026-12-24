@@ -47,17 +47,18 @@ private val BADGE_AVOID = Color(0xFF9F1239)
 @Composable
 internal fun RefusedBadgeRow() {
     val refused = LocalRefused.current
+    val wholeScreen = LocalWholeScreen.current
     val many =
         refused.entries.size
             .takeIf { it > 0 }
             ?.toString()
-    BadgeRow(stringResource(R.string.refused_list_title), R.drawable.ic_set_avoid, BADGE_AVOID, many, refused.open)
+    BadgeRow(stringResource(R.string.refused_list_title), R.drawable.ic_set_avoid, BADGE_AVOID, many) { wholeScreen(refused.open) }
 }
 
 /** The way into the list from the settings. */
 @Composable
 internal fun RefusedMenuRow() {
-    MenuRow(stringResource(R.string.refused_list_title), LocalRefused.current.open)
+    WholeScreenRow(stringResource(R.string.refused_list_title), LocalRefused.current.open)
 }
 
 /** On the card of a place: the two ways to keep routes away from it. */

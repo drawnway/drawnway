@@ -111,8 +111,6 @@ class MenuLists(
     val hasRoute: Boolean,
     val tracker: TrackerState,
     val hasMissedTurns: Boolean,
-    /** On a trip the menu has no backup and no tour: one changes the routes, the other covers the road ahead. */
-    val driving: Boolean,
 )
 
 /**
@@ -143,7 +141,7 @@ fun Menu(
                     ProfileHeader(preferences, units, onRename = { renaming = true })
                     SettingsList(preferences, units, lists, onOpen = { open = it })
                     RefusedBadgeRow()
-                    MenuFooter(actions, lists.trips.isNotEmpty(), lists.driving, onLearn = onDownload)
+                    MenuFooter(actions, lists.trips.isNotEmpty(), onLearn = onDownload)
                 } else {
                     SettingsTitle(page, onBack = { open = null })
                     SettingsContent(page, preferences, units, actions, lists, onDownload)

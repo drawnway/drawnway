@@ -236,6 +236,8 @@ data class Preferences(
     val overLockScreen: Boolean = true,
     /** The next turn stays in a small window over other apps when the driver leaves this one. Off: it is one more thing to look at. */
     val floatingWindow: Boolean = false,
+    /** The driver lets the voice service of the phone hear a search, where the phone cannot recognize speech by itself. */
+    val phoneVoice: Boolean = false,
     /** Whether the trip screen has buttons for the music another app plays. */
     val musicButtons: Boolean = true,
     /** Whether tips are shown, each one once. */

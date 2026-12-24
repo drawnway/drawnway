@@ -64,12 +64,12 @@ internal fun OfflineMapsSection(
     onDownload: () -> Unit,
 ) {
     GroupTitle(stringResource(R.string.map_parts))
-    MenuRow(stringResource(R.string.offline_download_area)) {
+    WholeScreenRow(stringResource(R.string.offline_download_area)) {
         actions.downloadArea()
         onDownload()
     }
     if (hasRoute) {
-        MenuRow(stringResource(R.string.offline_keep_route)) {
+        WholeScreenRow(stringResource(R.string.offline_keep_route)) {
             actions.downloadRoute()
             onDownload()
         }

@@ -101,7 +101,7 @@ internal fun MapPane(
     line: List<Point>,
     along: List<Double>,
     drive: StateFlow<DriveState?>,
-    /** The vehicle is not seen for a while: the map can be moved by hand until it is again. */
+    /** The vehicle is not seen for a while: a map moved by hand stays so until it is again. */
     blind: Boolean,
     look: VehicleLook,
     modifier: Modifier = Modifier,
@@ -169,19 +169,16 @@ internal fun MapPane(
     // the flow through a derived state recomposes only when the answer changes, not every fix.
     val driveState = drive.collectAsStateWithLifecycle()
     val underway by remember(driveState) { derivedStateOf { driveState.value != null } }
-    val handled = movedByHand(map, blind)
-    val following = underway && !handled
+    val hand = rememberHandHeld(map, underway, blind)
+    val following = underway && !hand.moved
     LaunchedEffect(mapView, saving, following) { mapView.setMaximumFps(frameCap(saving, following)) }
     FitRoute(map, style, line, underway, place.focus, sizePx, computeDispatcher)
     val frame = followFrame(sizePx, coveredStart, roadName)
 
-    // While following, a pan or turn by hand would slide the map from under the vehicle.
-    LaunchedEffect(map, following, blind) { map?.uiSettings?.setAllGesturesEnabled(!following || blind) }
-
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
     FollowCamera(
-        map.takeIf { style != null && !handled },
+        map.takeIf { style != null && !hand.moved },
         drive,
         frame,
         follow.copy(flat = saving || follow.northUp || follow.flat),
@@ -193,6 +190,10 @@ internal fun MapPane(
         if (following) RoadNamePill(rememberRoadName(style, drive, roadName, computeDispatcher), frame, sizePx, vehiclePx())
         if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd), onDevice)
 
+        if (underway && hand.moved) {
+            VehicleOnMap(style, drive, look, vehiclePx())
+            FollowAgain(hand::letGo, Modifier.align(Alignment.BottomEnd))
+        }
         if (following) {
             Vehicle(drive, look, turns = follow.northUp, Modifier.align(BiasAbsoluteAlignment(frame.vehicleBias, frame.vehicleDrop)))
         }

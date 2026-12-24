@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -108,8 +109,14 @@ internal fun BoxScope.MapControls(
         HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter))
         if (buttons) HomeButtons(panel.freeDrive, askingLocationFirst(onLocate))
     } else if (state.phase == Phase.Driving) {
-        MenuButton(onOpenMenu, edge.align(Alignment.BottomStart).padding(bottom = MAP_CREDIT_ROOM))
+        val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
+        val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
+        MenuButton(onOpenMenu, corner.padding(bottom = MAP_CREDIT_ROOM))
     } else {
         MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
     }
 }
+
+/** The edges the buttons low on the map keep clear of. Beside the panel the map reaches the bottom of the window. */
+internal fun lowInsets(beside: Boolean): WindowInsetsSides =
+    if (beside) WindowInsetsSides.Bottom + WindowInsetsSides.Start else WindowInsetsSides.Horizontal

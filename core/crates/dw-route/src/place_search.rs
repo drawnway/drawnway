@@ -18,6 +18,9 @@ const LEAST_FORGIVEN: usize = 5;
 /// A word on the map is itself a slip when another one letter away is used this much more.
 const MORE_USED: u32 = 20;
 
+/// A place whose name begins with another word counts as this much further away.
+const BEGINS_OTHERWISE_M: f64 = 5_000.0;
+
 /// A place found, with what decides where in the list it goes.
 struct Candidate {
     place: FoundPlace,
@@ -33,6 +36,20 @@ struct Candidate {
     /// How many are not in its name.
     unnamed: usize,
     away: Option<Meters>,
+    /// Its name begins with another word than the text: the lake of the park and not the park.
+    begins_otherwise: bool,
+}
+
+impl Candidate {
+    /// How far it counts as, when places are put in order.
+    fn reach(&self) -> f64 {
+        let further = if self.begins_otherwise {
+            BEGINS_OTHERWISE_M
+        } else {
+            0.0
+        };
+        self.away.map_or(0.0, |away| away.get() + further)
+    }
 }
 
 /// The places a search found, in the order a driver wants them.
@@ -68,10 +85,9 @@ pub fn ranked_places<T: AsRef<[u8]>>(
     // Stable, so two that are equal in everything stay as the service ranked them.
     found.sort_by(|a, b| {
         let order = |it: &Candidate| (it.missed, !it.is_named_town, it.is_stop, it.unnamed);
-        let meters = |it: &Candidate| it.away.map_or(0.0, Meters::get);
         order(a)
             .cmp(&order(b))
-            .then(meters(a).total_cmp(&meters(b)))
+            .then(a.reach().total_cmp(&b.reach()))
     });
     let mut kept: Vec<Candidate> = Vec::new();
     for next in found {
@@ -139,7 +155,10 @@ fn candidate(feature: &Value, wanted: &[String], around: Option<LatLng>) -> Opti
         .filter(|word| !has(&name, word) && !has(&detail, word))
         .count();
     let is_town = matches!(value, "city" | "town" | "village" | "municipality");
+    let begins_otherwise =
+        !matches!((name.first(), wanted.first()), (Some(name), Some(typed)) if says(name, typed));
     Some(Candidate {
+        begins_otherwise,
         is_named_town: kind == "place" && is_town && name == wanted,
         part_of: (!is_stop
             && matches!(
@@ -293,6 +312,40 @@ mod tests {
         assert_eq!(
             names(&found, "parque linear", here()),
             ["Parque Linear Sul", "Parque Linear Norte", "Parque Augusta"]
+        );
+    }
+
+    #[test]
+    fn the_park_comes_before_the_lake_in_it_and_not_before_what_is_near() {
+        let found = [
+            feature(
+                "Lagoa Parque Ibirapuera",
+                "A",
+                ("natural", "water"),
+                (-23.582, -46.661),
+            ),
+            feature("Parque Ibirapuera", "A", PARK, (-23.588, -46.658)),
+            feature("Parque Ibirapuera", "Far", PARK, (-22.90, -47.06)),
+        ];
+        let answer = format!(r#"{{"features":[{}]}}"#, found.join(","));
+        let ranked = ranked_places(&[answer], "parque ibirapuera", here()).unwrap();
+        let shown: Vec<_> = ranked
+            .places
+            .iter()
+            .map(|(place, away)| {
+                (
+                    place.name.as_str(),
+                    away.is_some_and(|it| it.get() < 5_000.0),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Parque Ibirapuera", true),
+                ("Lagoa Parque Ibirapuera", true),
+                ("Parque Ibirapuera", false)
+            ]
         );
     }
 

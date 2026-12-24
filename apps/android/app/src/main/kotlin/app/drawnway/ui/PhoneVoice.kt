@@ -1,0 +1,96 @@
+package app.drawnway.ui
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.drawnway.R
+import app.drawnway.heardText
+
+/** The microphone of the search: the phone by itself when it can, and its voice service when not. */
+@Composable
+internal fun Mic(
+    voice: VoiceInput?,
+    allowed: Boolean,
+    onAllow: () -> Unit,
+    onHeard: (String) -> Unit,
+) {
+    if (voice != null) MicButton(voice) else PhoneMic(allowed, onAllow, onHeard)
+}
+
+/**
+ * The microphone of the search on a phone that cannot recognize speech by itself: its own voice
+ * screen listens, and may send the audio to a server. So the driver is told, and asked once.
+ * Nothing shows on a phone with no such screen.
+ */
+@Composable
+private fun PhoneMic(
+    allowed: Boolean,
+    onAllow: () -> Unit,
+    onHeard: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val language =
+        LocalResources.current.configuration.locales[0]
+            .toLanguageTag()
+    val listen =
+        remember(language) {
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        }
+    val here = remember(context) { listen.resolveActivity(context.packageManager) != null }
+    if (!here) return
+    val screen =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            if (result.resultCode == Activity.RESULT_OK) heardText(heard)?.let(onHeard)
+        }
+    val start = {
+        try {
+            screen.launch(listen)
+        } catch (_: ActivityNotFoundException) {
+            // Taken off the phone since this screen opened. The keyboard is still there.
+        }
+    }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { if (allowed) start() else asking = true }, modifier = Modifier.size(48.dp)) {
+        Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(R.string.voice_search))
+    }
+    if (!asking) return
+    AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text(stringResource(R.string.voice_search)) },
+        text = { Text(stringResource(R.string.voice_search_phone)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    asking = false
+                    onAllow()
+                    start()
+                },
+            ) { Text(stringResource(R.string.voice_search_phone_yes)) }
+        },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}

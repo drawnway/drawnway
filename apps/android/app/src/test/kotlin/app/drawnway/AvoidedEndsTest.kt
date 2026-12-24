@@ -25,6 +25,14 @@ class AvoidedEndsTest {
     }
 
     @Test
+    fun `a long street kept as one point is asked about far along it`() {
+        val far = Point(48.8606, 2.3676)
+        val along = listOf(StreetStretch("Rue de Rivoli", far, ends = true))
+
+        assertEquals(listOf<UInt?>(1u), listOf(rivoli).streetsAtEnds(along, listOf(far)).map { it.refused })
+    }
+
+    @Test
     fun `a street of the same name in another town is not asked about`() {
         val along = listOf(StreetStretch("Rue de Rivoli", LOUVRE, ends = true))
         val elsewhere = RefusedEntry(9u, "Rue de Rivoli", true, RefusedPlace.Street(listOf(Point(45.76, 4.83)), null, false))

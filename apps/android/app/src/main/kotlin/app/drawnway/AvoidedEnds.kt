@@ -12,10 +12,16 @@ private const val ON_PART_M = 25.0
 /** The stretches of a street are told by a point each, so a place on it can be this far from the nearest. */
 private const val NEAR_STREET_M = 1_000.0
 
+/** A road of the same name this close is the same street, which can be kept as a single point. */
+private const val SAME_TOWN_M = 20_000.0
+
 /** Whether one of [places] can be on this street, all of which is avoided. */
-internal fun RefusedEntry.passesNear(places: List<Point>): Boolean {
+internal fun RefusedEntry.passesNear(
+    places: List<Point>,
+    within: Double = NEAR_STREET_M,
+): Boolean {
     val street = place as? RefusedPlace.Street ?: return false
-    return enabled && street.stretch == null && street.points.any { at -> places.any { metersBetween(at, it) <= NEAR_STREET_M } }
+    return enabled && street.stretch == null && street.points.any { at -> places.any { metersBetween(at, it) <= within } }
 }
 
 /**
@@ -34,7 +40,7 @@ internal fun List<RefusedEntry>.streetsAtEnds(
             street == null || !entry.enabled -> false
 
             // Another town can have a street of that name.
-            part == null -> entry.name in names && entry.passesNear(places)
+            part == null -> entry.name in names && entry.passesNear(places, SAME_TOWN_M)
 
             else -> places.any { nearestOnLine(part, it, ON_PART_M) != null }
         }

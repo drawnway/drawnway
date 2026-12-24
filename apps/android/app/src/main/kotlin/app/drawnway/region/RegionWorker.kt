@@ -71,7 +71,7 @@ class RegionWorker(
         show(wanted.entry, files.store.begun(wanted.entry))
         val problem = oneAtATime.withLock { files.writer(wanted.entry.id).withLock { bring(files, wanted) } }
         return when (problem) {
-            null -> done(wanted.entry)
+            null -> done(files, wanted.entry)
             RegionProblem.Network -> Result.retry()
             else -> failed(problem)
         }
@@ -112,9 +112,16 @@ class RegionWorker(
         }
     }
 
-    private fun done(entry: RegionEntry): Result {
+    private suspend fun done(
+        files: RegionFiles,
+        asked: RegionEntry,
+    ): Result {
         // One the driver asked for is watched on its page.
-        if (inputData.getBoolean(AUTOMATIC, false)) tellUpdated(entry)
+        if (inputData.getBoolean(AUTOMATIC, false)) {
+            // A newer one than was asked for may have been brought.
+            val kept = withContext(Dispatchers.IO) { files.store.ready() }.firstOrNull { it.id == asked.id }
+            tellUpdated(asked.copy(made = kept?.made ?: asked.made))
+        }
         return Result.success()
     }
 

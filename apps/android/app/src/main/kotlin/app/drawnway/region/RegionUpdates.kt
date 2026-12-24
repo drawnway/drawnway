@@ -26,6 +26,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 private const val WEEKLY = "region-updates"
+
+/** On the downloads nobody asked for, which end with the choice. */
+private const val TAG_AUTOMATIC = "automatic-update"
 private const val EVERY_DAYS = 7L
 private const val RETRY_S = 30L
 
@@ -61,7 +64,7 @@ internal class RegionUpdates(
         scope.launch {
             // Not before the regions were read: to stop it and start it again would begin another week.
             combine(wanted, kept.filterNotNull()) { on, any -> on && any }.distinctUntilChanged().collect { on ->
-                if (on) work.lookWeekly() else work.cancelUniqueWork(WEEKLY)
+                if (on) work.lookWeekly() else work.stopUpdates()
             }
         }
     }
@@ -70,6 +73,11 @@ internal class RegionUpdates(
     fun keeps(any: Boolean) {
         kept.value = any
     }
+}
+
+private fun WorkManager.stopUpdates() {
+    cancelUniqueWork(WEEKLY)
+    cancelAllWorkByTag(TAG_AUTOMATIC)
 }
 
 private fun WorkManager.lookWeekly() {
@@ -101,6 +109,7 @@ internal fun WorkManager.bring(
             .addTag(TAG_ALL)
             .addTag(tagOf(id))
             .addTag(if (withMap) TAG_MAP else TAG_NO_MAP)
+            .apply { if (automatic) addTag(TAG_AUTOMATIC) }
             .build()
     // One the driver asked for goes on as they asked for it.
     enqueueUniqueWork(tagOf(id), if (automatic) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, request)

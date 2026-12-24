@@ -71,7 +71,9 @@ internal fun Guide(
         TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End).heightIn(min = TARGET)) {
             Text(stringResource(R.string.tour_skip))
         }
-        HorizontalPager(state = pager, pageSpacing = 24.dp, modifier = Modifier.weight(1f)) { PageView(pages[it]) }
+        HorizontalPager(state = pager, pageSpacing = 24.dp, modifier = Modifier.weight(1f)) {
+            PageView(pages[it], active = it == pager.settledPage)
+        }
         PageDots(pager.currentPage, pages.size, stringResource(pages[pager.currentPage].title))
         GuideButtons(
             first = pager.currentPage == 0,
@@ -86,11 +88,14 @@ internal fun Guide(
 
 /** The picture over the text, or beside it in a window wider than it is tall. */
 @Composable
-private fun PageView(page: GuidePage) {
+private fun PageView(
+    page: GuidePage,
+    active: Boolean,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Picture(page) }
+                Box(Modifier.weight(1f)) { Picture(page, active) }
                 Words(page, Modifier.weight(1f).verticalScroll(rememberScrollState()))
             }
         } else {
@@ -99,7 +104,7 @@ private fun PageView(page: GuidePage) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             ) {
-                Picture(page)
+                Picture(page, active)
                 Words(page, Modifier.fillMaxWidth())
             }
         }
@@ -107,9 +112,13 @@ private fun PageView(page: GuidePage) {
 }
 
 @Composable
-private fun Picture(page: GuidePage) {
+private fun Picture(
+    page: GuidePage,
+    active: Boolean,
+) {
     GuideArt(
         page,
+        active,
         Modifier
             .widthIn(max = ART_MAX_WIDTH)
             .fillMaxWidth()
@@ -132,6 +141,13 @@ private fun Words(
             modifier = Modifier.semantics { heading() },
         )
         Text(stringResource(page.text, control), style = MaterialTheme.typography.bodyLarge)
+        if (page.moves) {
+            Text(
+                stringResource(R.string.tour_tap),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (page == GuidePage.Route) WhereToDrawButton()
     }
 }

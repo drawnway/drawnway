@@ -289,7 +289,8 @@ fn request(
                 at if at == end => last,
                 _ => None,
             };
-            // A vehicle on the move may be in a tunnel, so its own place is taken as it is.
+            // A vehicle on the move may be in a tunnel, so its own place is taken as it is. One
+            // that stands still with a position has a view of the sky.
             let facing = match heading {
                 Some(heading) => format!(
                     r#","heading":{:.0},"heading_tolerance":{HEADING_TOLERANCE_DEG}"#,

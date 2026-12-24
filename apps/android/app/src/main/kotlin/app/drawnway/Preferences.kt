@@ -287,6 +287,8 @@ data class Preferences(
     val regionsOnWifi: Boolean = true,
     /** A region is downloaded with its map, and not only what routes and searches need. */
     val regionsWithMap: Boolean = true,
+    /** A region kept here is brought again, on Wi-Fi, when a newer one is published. */
+    val regionsUpdated: Boolean = true,
     /** Off the route, whether a way back to it is asked of the route service. */
     val wayBack: WayBackChoice = WayBackChoice.Automatic,
     /** Near the end of a road route, car parks there are offered. */

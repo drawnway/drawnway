@@ -47,7 +47,10 @@ pub fn join_line(legs: &[Vec<LatLng>], from: LatLng) -> Option<LineJoin> {
     let line = lines.get(near.leg)?.as_ref()?;
     let end = line.length();
     let (leg, rest) = if end.get() - near.along < LEG_END_M {
-        (near.leg + 1, legs.get(near.leg + 1)?.clone())
+        // A leg between the two can have no length.
+        let mut after = lines.iter().enumerate().skip(near.leg + 1);
+        let (next, _) = after.find(|(_, line)| line.is_some())?;
+        (next, legs.get(next)?.clone())
     } else {
         let rest = line.slice(Meters::new(near.along), end).ok()?;
         (near.leg, rest.points().to_vec())
@@ -143,5 +146,9 @@ mod tests {
         // On the corner of two legs, all of the second is left.
         let corner = join_line(&legs, p(500.0, 3_000.0)).unwrap();
         assert_eq!((corner.leg, corner.rest), (2, legs[2].clone()));
+
+        let gap = [legs[0].clone(), vec![], legs[1].clone(), legs[2].clone()];
+        let past = join_line(&gap, p(500.0, 1_000.0)).unwrap();
+        assert_eq!((past.leg, past.rest), (2, legs[1].clone()));
     }
 }

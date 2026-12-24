@@ -33,9 +33,24 @@ internal fun Drawing.joined(
     join: RouteJoin?,
 ): Drawing {
     val rest = if (join == null) trace else trace.from(join)
-    if (rest.spots.isEmpty() || !canAdd || rest.spots.first().at == start.at) return copy(asksStart = false)
-    val legs = listOf(DrawnLeg.Waiting(nextLeg)) + rest.legs.map { it.withLock(true) }
-    return changed(Trace(listOf(start) + rest.spots, legs), made = 1, select = null).copy(asksStart = false)
+    if (rest.spots.isEmpty()) return copy(asksStart = false)
+    val kept = rest.copy(legs = rest.legs.map { it.withLock(true) })
+    val whole =
+        if (kept.spots.first().at == start.at) {
+            // Already on the line: there is no way to it.
+            if (join == null) null else kept
+        } else {
+            kept.withRoom()?.let { Trace(listOf(start) + it.spots, listOf(DrawnLeg.Waiting(nextLeg)) + it.legs) }
+        }
+    return (whole?.let { changed(it, made = 1, select = null) } ?: this).copy(asksStart = false)
+}
+
+/** The same line with room for one more point: with none, two legs become one. Null when every point is a stop. */
+private fun Trace.withRoom(): Trace? {
+    if (spots.size < MAX_DRAWN_POINTS) return this
+    val at = (1 until spots.lastIndex).firstOrNull { !spots[it].stop } ?: return null
+    val one = DrawnLeg.ByHand(legs[at].id, legLine(at - 1) + legLine(at).drop(1), locked = true)
+    return Trace(spots.filterIndexed { index, _ -> index != at }, legs.take(at - 1) + one + legs.drop(at + 1))
 }
 
 private fun Trace.from(join: RouteJoin): Trace {

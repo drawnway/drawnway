@@ -38,6 +38,9 @@ internal fun UiState.spotsOff(
 /** Whether this is one of [closedEntries]. */
 internal fun Entered.isClosure(): Boolean = refused != null && refused > UInt.MAX_VALUE - MOST_CLOSED.toUInt()
 
+/** Whether the route that would be taken still runs through a closed road, which is no way around it. */
+internal fun PlanAnswer.Routes.entersClosure(): Boolean = entered.firstOrNull().orEmpty().any(Entered::isClosure)
+
 /**
  * A road ahead the driver sees is closed. It is kept off for the rest of the trip. A calculated
  * route is asked for again around it. A line the driver brought stays as it is: the way back
@@ -51,7 +54,7 @@ internal class Closures(
     private val mark: suspend (Double) -> Point?,
     /** The stops still ahead. */
     private val stopsLeft: () -> Int,
-    /** Puts a new route under the trip, through that many stops. */
+    /** Puts a new route under the trip, through that many stops. One that still enters the closed road is no way. */
     private val reroute: suspend (Int) -> WayBackShown,
 ) {
     fun tell() {
@@ -83,18 +86,20 @@ internal class Closures(
         // The vehicle and the place can be on one block, which has no other way out of it.
         while (problem == WayBackProblem.NoWay && tries < TRIES && state.value.phase == Phase.Driving) {
             val further = mark(FURTHER_M * tries++) ?: break
-            state.update { it.copy(closed = before).withClosed(further) }
+            // The trip may have ended while the core was asked, and its closures with it.
+            state.update { if (it.phase == Phase.Driving) it.copy(closed = before).withClosed(further) else it }
             problem = askAround()
         }
-        if (problem != null) state.update { it.copy(closed = before).withClosed(place) }
-        state.update { if (it.phase == Phase.Driving) it.told(problem) else it }
+        state.update {
+            when {
+                it.phase != Phase.Driving -> it
+                problem == null -> it.told(null)
+                else -> it.copy(closed = before).withClosed(place).told(problem)
+            }
+        }
     }
 
-    /** A new route that still runs through the closed road is no way around it. */
-    private suspend fun askAround(): WayBackProblem? {
-        val shown = reroute(stopsLeft())
-        return shown.problem ?: WayBackProblem.NoWay.takeIf { shown.entered.any(Entered::isClosure) }
-    }
+    private suspend fun askAround(): WayBackProblem? = reroute(stopsLeft()).problem
 }
 
 private fun UiState.told(problem: WayBackProblem?): UiState =

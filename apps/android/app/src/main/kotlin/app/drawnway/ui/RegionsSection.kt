@@ -77,6 +77,7 @@ internal fun RegionsSection(
     TripLine(stringResource(R.string.regions_credit), null)
     SwitchRow(stringResource(R.string.regions_wifi), preferences.regionsOnWifi) { on -> change { it.copy(regionsOnWifi = on) } }
     SwitchRow(stringResource(R.string.regions_map), preferences.regionsWithMap) { on -> change { it.copy(regionsWithMap = on) } }
+    SwitchRow(stringResource(R.string.regions_updated), preferences.regionsUpdated) { on -> change { it.copy(regionsUpdated = on) } }
     if (state.loading &&
         state.rows.isEmpty()
     ) {

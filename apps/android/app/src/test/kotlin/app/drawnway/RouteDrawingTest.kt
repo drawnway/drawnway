@@ -257,4 +257,20 @@ class RouteDrawingTest {
         assertEquals(emptyList<String>(), replaced)
         assertArrayEquals(byteArrayOf(7), before)
     }
+
+    @Test
+    fun `the way to a route goes on after the app was closed, still as another route`() {
+        drawing.wayTo("mine")
+        scope.runCurrent()
+        scope.advanceUntilIdle()
+        val again = drawingWith(drafts())
+        again.restore()
+        scope.advanceUntilIdle()
+
+        again.save("Mine from home")
+        scope.advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), replaced)
+        assertArrayEquals(byteArrayOf(7), before)
+    }
 }

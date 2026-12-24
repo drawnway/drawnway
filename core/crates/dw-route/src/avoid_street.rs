@@ -189,6 +189,8 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
     // The parts follow one another. One that goes back is read for nothing, and could be made
     // to read the whole shape again for every row.
     let mut reached = 0;
+    // Where the last road with a name ends. A leg can go on from there on one without.
+    let mut named_until = 0;
     for maneuver in maneuvers.into_iter().flatten() {
         let index = |key: &str| {
             let index = maneuver.get(key).and_then(Value::as_u64)?;
@@ -209,6 +211,7 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
             if names.is_empty() {
                 continue;
             }
+            named_until = end;
             stretches.extend(middle(part.to_vec()).map(|at| NamedStretch {
                 names,
                 at,
@@ -216,7 +219,9 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
             }));
         }
     }
-    if let Some(last) = stretches.last_mut() {
+    if let Some(last) = stretches.last_mut()
+        && named_until + 1 == shape.len()
+    {
         last.ends = true;
     }
     stretches
@@ -388,6 +393,13 @@ mod tests {
         // The same name in another town is another street.
         let other_town = [street("High Street", &[at(1.0, 1.0)])];
         assert_eq!(still_along(&stretches, &other_town), []);
+        // The last road has no name: the leg ends on none that is known.
+        let unnamed = json!({"maneuvers": [
+            {"begin_shape_index": 0, "end_shape_index": 1, "street_names": ["First"]},
+            {"begin_shape_index": 1, "end_shape_index": shape.len() - 1},
+        ]});
+        assert!(!stretches_of_leg(&unnamed, &shape)[0].ends);
+
         assert_eq!(stretches_of_leg(&json!({}), &shape), []);
 
         // Rows that go over the same part again are not read.

@@ -32,7 +32,10 @@ internal fun List<RefusedEntry>.streetsAtEnds(
         val part = street?.stretch
         when {
             street == null || !entry.enabled -> false
-            part == null -> entry.name in names
+
+            // Another town can have a street of that name.
+            part == null -> entry.name in names && entry.passesNear(places)
+
             else -> places.any { nearestOnLine(part, it, ON_PART_M) != null }
         }
     }.map { Entered(ProblemKind.REFUSED_STREET, it.name, it.id) }

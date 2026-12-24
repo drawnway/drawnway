@@ -89,6 +89,24 @@ class JoinRouteTest {
         }
 
     @Test
+    fun `a driver right on the line gets what is left of it and no way there`() {
+        val joined = received.joined(Spot(HALFWAY), RouteJoin(0u, listOf(HALFWAY, END), 1_300.0))
+
+        assertEquals(listOf(HALFWAY, END), joined.trace.points)
+        assertEquals(null, joined.pending())
+    }
+
+    @Test
+    fun `a route with no room for a point keeps its line all the same`() {
+        val many = (0 until MAX_DRAWN_POINTS).fold(Drawing(followRoads = false)) { drawn, at -> drawn.add(Point(48.0 + at / 100.0, 2.0)) }
+        val joined = many.joined(Spot(HOME), join = null)
+
+        assertEquals(MAX_DRAWN_POINTS, joined.trace.points.size)
+        assertEquals(HOME, joined.trace.points.first())
+        assertEquals(many.trace.line(), joined.trace.line().drop(1))
+    }
+
+    @Test
     fun `leaving from the very start changes nothing`() {
         assertSame(received.trace, received.joined(Spot(START), join = null).trace)
     }

@@ -28,6 +28,9 @@ private const val TAG = "RouteDrawing"
 /** The drawing is kept this long after the last change, so that a row of taps writes it once. */
 private const val DRAFT_AFTER_MS = 700L
 
+/** Before the id of the route a draft was made from, when it is not to take its place. */
+private const val COPY = "copy:"
+
 /**
  * The route the driver is drawing, kept here so that it outlasts the screen. Legs are asked
  * for one at a time, and only those a tap made. Used from the main thread.
@@ -62,7 +65,7 @@ internal class RouteDrawing(
     fun change(id: String) = reopen(id) { show(it.drawing, it) }
 
     /** Opens a saved route to put the way there before it. It becomes another route, and the saved one stays. */
-    fun wayTo(id: String) = reopen(id) { show(it.drawing.copy(asksStart = true), Reopened(it.drawing, it.bytes, id = null)) }
+    fun wayTo(id: String) = reopen(id) { show(it.drawing.copy(asksStart = true), it.asCopyOf(id)) }
 
     private fun reopen(
         id: String,
@@ -92,7 +95,14 @@ internal class RouteDrawing(
         opening =
             scope.launch(main) {
                 val draft = drafts.read() ?: return@launch
-                if (_drawing.value == null) show(draft.drawing, draft.from?.let { files.reopen(it) }?.takeIf { it.id == draft.from })
+                val copied = draft.from?.takeIf { it.startsWith(COPY) }?.removePrefix(COPY)
+                val source =
+                    if (copied != null) {
+                        files.reopen(copied)?.asCopyOf(copied)
+                    } else {
+                        draft.from?.let { files.reopen(it) }?.takeIf { it.id == draft.from }
+                    }
+                if (_drawing.value == null) show(draft.drawing, source)
             }
     }
 
@@ -143,7 +153,7 @@ internal class RouteDrawing(
         drafting =
             scope.launch(main) {
                 delay(DRAFT_AFTER_MS)
-                _drawing.value?.let { drafts.write(it, from?.id) }
+                _drawing.value?.let { drafts.write(it, from?.draftName) }
             }
     }
 
@@ -164,7 +174,12 @@ internal class Reopened(
     val drawing: Drawing,
     val bytes: ByteArray,
     val id: String?,
-)
+    /** What a draft of it is kept under, to find the file it was made from again. */
+    val draftName: String? = id,
+) {
+    /** To be saved as another route, with the notes of this one. */
+    fun asCopyOf(id: String) = Reopened(drawing, bytes, id = null, draftName = COPY + id)
+}
 
 /** Where drawings are read from and kept. */
 internal class DrawingFiles(

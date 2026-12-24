@@ -270,6 +270,11 @@
     <string name="offline_outdated">Feito para um mapa antigo. Baixe de novo.</string>
     <string name="error_map_wait">Um download de mapa por vez. Aguarde um momento e tente de novo.</string>
     <string name="theme_daylight">Pela luz do dia</string>
+    <string name="tour_own_title">Crie a sua própria rota</string>
+    <string name="tour_own_text">Desenhe no mapa o trajeto que você quer. O app segue a sua linha e nunca troca por outra mais rápida.</string>
+    <string name="tour_avoid_title">Evite ruas perigosas</string>
+    <string name="tour_avoid_text">Marque as ruas e áreas por onde você não quer passar. O app desvia delas e avisa quando não há outro caminho.</string>
+    <string name="tour_tap">Toque no desenho para mudar o caminho.</string>
     <string name="tour_route_title">Traga a sua rota</string>
     <string name="tour_route_text">Abra um arquivo GPX ou KML, ou compartilhe um com este app. A linha é seguida exatamente.</string>
     <string name="tour_place_title">Ou busque um lugar</string>

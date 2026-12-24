@@ -1,21 +1,17 @@
 package app.drawnway.region
 
 import android.content.Context
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
-import androidx.work.workDataOf
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFileKind
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,12 +21,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
-private const val TAG_ALL = "region"
-private const val TAG_MAP = "with-map"
-private const val TAG_NO_MAP = "without-map"
-private const val RETRY_S = 30L
+internal const val TAG_ALL = "region"
+internal const val TAG_MAP = "with-map"
+internal const val TAG_NO_MAP = "without-map"
 
 /** How a region stands on this device. */
 sealed interface RegionStatus {
@@ -160,10 +154,13 @@ internal class Regions(
     private val files: RegionFiles,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    /** Whether a newer one is brought without being asked for. */
+    updated: Flow<Boolean>,
     /** Where the driver is, which may take seconds to know. */
     private val here: suspend () -> Point?,
 ) {
     private val work = WorkManager.getInstance(context)
+    private val updates = RegionUpdates(work, scope, updated)
     private val showing = Mutex()
     private val _state = MutableStateFlow(RegionsState())
     val state: StateFlow<RegionsState> = _state.asStateFlow()
@@ -219,17 +216,7 @@ internal class Regions(
         withMap: Boolean,
     ) {
         deleted -= id
-        val network = if (onlyWifi) NetworkType.UNMETERED else NetworkType.CONNECTED
-        val request =
-            OneTimeWorkRequestBuilder<RegionWorker>()
-                .setInputData(workDataOf(REGION_ID to id, WITH_MAP to withMap))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
-                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_S, TimeUnit.SECONDS)
-                .addTag(TAG_ALL)
-                .addTag(tagOf(id))
-                .addTag(if (withMap) TAG_MAP else TAG_NO_MAP)
-                .build()
-        work.enqueueUniqueWork(tagOf(id), ExistingWorkPolicy.REPLACE, request)
+        work.bring(id, onlyWifi, withMap)
     }
 
     /** Stops the download. What arrived stays, to go on from there. */
@@ -262,11 +249,12 @@ internal class Regions(
                 val told = jobs.filterNot { (id, job) -> id in deleted && job.state.isFinished }
                 rowsOf(list, files.store.ready().associateBy(ReadyRegion::id), told, files.store::begun, around?.let(files.ready::regionAt))
             }
+        updates.keeps(rows.any { it.keptBytes > 0 })
         _state.update { it.copy(rows = rows, drawsMap = watched?.let(files.ready::mapHolds) == true) }
     }
 }
 
-private fun tagOf(id: String) = "$TAG_ALL:$id"
+internal fun tagOf(id: String) = "$TAG_ALL:$id"
 
 private fun idOf(info: WorkInfo): String =
     info.tags

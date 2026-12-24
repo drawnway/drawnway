@@ -12,11 +12,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.Locale
 
 class RegionsTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private fun entry(
         id: String,
         country: String = "BR",
@@ -124,5 +129,24 @@ class RegionsTest {
         val row = rows(listOf(entry("br-sp")), mapOf("br-sp" to before)).single()
         assertTrue(row.outdated)
         assertEquals(300L, row.keptBytes)
+    }
+
+    @Test
+    fun onlyAKeptRegionPublishedAgainIsUpdatedAndWithItsMapIfItHadOne() {
+        val published = listOf(entry("br-sp", made = "2027-01-05"), entry("br-rj"), entry("br-mg", made = "2027-01-05"))
+        val made = folder.newFolder("map")
+        File(made, RegionFileKind.MAP.fileName).writeText("tiles")
+        val withMap = ReadyRegion("br-sp", "2026-12-22", made, 300)
+
+        val updates = updatesFor(published, listOf(withMap, kept("br-rj").second, kept("us-ca").second))
+
+        assertEquals(listOf(RegionUpdate("br-sp", withMap = true)), updates)
+        assertEquals(listOf(RegionUpdate("br-mg", withMap = false)), updatesFor(published, listOf(kept("br-mg").second)))
+    }
+
+    @Test
+    fun aRegionPublishedNoMoreIsLeftAsItIs() {
+        val unlisted = entry("br-sp", made = "2027-01-05").copy(files = emptyList())
+        assertEquals(emptyList<RegionUpdate>(), updatesFor(listOf(unlisted), listOf(kept("br-sp").second)))
     }
 }

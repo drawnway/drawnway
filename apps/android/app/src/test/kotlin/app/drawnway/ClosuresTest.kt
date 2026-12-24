@@ -8,6 +8,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val AHEAD = Point(48.8606, 2.3376)
@@ -101,9 +103,20 @@ class ClosuresTest {
     }
 
     @Test
-    fun `a new route through the closed road is not called a way around it`() {
-        val closed = closedEntries(listOf(AHEAD)).single()
-        answer = WayBackShown(entered = listOf(Entered(ProblemKind.REFUSED_SPOT, refused = closed.id)))
+    fun `a new route through the closed road is no way around it`() {
+        val closed = Entered(ProblemKind.REFUSED_SPOT, refused = closedEntries(listOf(AHEAD)).single().id)
+        val avoided = Entered(ProblemKind.REFUSED_SPOT, refused = 1u)
+
+        fun answer(vararg entered: List<Entered>) = PlanAnswer.Routes(emptyList(), emptyList(), emptyList(), entered.toList())
+
+        assertTrue(answer(listOf(avoided, closed)).entersClosure())
+        // Only the first is taken, and what is always avoided is told of in another way.
+        assertFalse(answer(listOf(avoided), listOf(closed)).entersClosure())
+    }
+
+    @Test
+    fun `with no way around it the driver is told`() {
+        answer = WayBackShown(problem = WayBackProblem.NoWay)
 
         assertEquals(Problem.NoWayAroundClosure, tell(calculated = true).problem)
     }

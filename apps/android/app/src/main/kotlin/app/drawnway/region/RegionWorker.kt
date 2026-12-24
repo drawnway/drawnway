@@ -12,6 +12,7 @@ import android.os.LocaleList
 import android.text.format.Formatter
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
@@ -22,6 +23,7 @@ import app.drawnway.PreferenceStore
 import app.drawnway.R
 import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFileKind
+import app.drawnway.ui.regionDay
 import app.drawnway.withLocales
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +32,7 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "RegionWorker"
 private const val CHANNEL = "regions"
+private const val UPDATED = "region-updated"
 
 /** Beside the notifications of the trip, whose numbers are 1 and up. Each region has its own from here on. */
 private const val FIRST_NOTIFICATION = 4_201
@@ -38,6 +41,7 @@ private const val PERCENT = 100
 
 internal const val REGION_ID = "id"
 internal const val WITH_MAP = "map"
+internal const val AUTOMATIC = "automatic"
 internal const val DONE_BYTES = "done"
 internal const val PROBLEM = "problem"
 
@@ -67,7 +71,7 @@ class RegionWorker(
         show(wanted.entry, files.store.begun(wanted.entry))
         val problem = oneAtATime.withLock { files.writer(wanted.entry.id).withLock { bring(files, wanted) } }
         return when (problem) {
-            null -> Result.success()
+            null -> done(wanted.entry)
             RegionProblem.Network -> Result.retry()
             else -> failed(problem)
         }
@@ -108,6 +112,43 @@ class RegionWorker(
         }
     }
 
+    private fun done(entry: RegionEntry): Result {
+        // One the driver asked for is watched on its page.
+        if (inputData.getBoolean(AUTOMATIC, false)) tellUpdated(entry)
+        return Result.success()
+    }
+
+    private fun tellUpdated(entry: RegionEntry) {
+        val context = applicationContext
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        context.makeChannel()
+        val notification =
+            NotificationCompat
+                .Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_set_offline)
+                .setContentTitle(texts.getString(R.string.region_updated, entry.name))
+                .setContentText(texts.getString(R.string.region_made, regionDay(entry.made, texts.resources.configuration.locales[0])))
+                .setAutoCancel(true)
+                .setContentIntent(context.appOpening())
+                .build()
+        try {
+            manager.notify(UPDATED, entry.id.hashCode(), notification)
+        } catch (e: SecurityException) {
+            Log.i(TAG, "Notifications were refused meanwhile", e)
+        }
+    }
+
+    private fun Context.appOpening() =
+        PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun Context.makeChannel() =
+        NotificationManagerCompat
+            .from(this)
+            .createNotificationChannel(
+                NotificationChannel(CHANNEL, texts.getString(R.string.regions_title), NotificationManager.IMPORTANCE_LOW),
+            )
+
     private fun failed(problem: RegionProblem): Result = Result.failure(workDataOf(PROBLEM to problem.name))
 
     /** Without the notification the system gives the work ten minutes at a time, which is enough to go on. */
@@ -135,13 +176,8 @@ class RegionWorker(
         done: Long,
     ): Notification {
         val context = applicationContext
-        context
-            .getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(
-                NotificationChannel(CHANNEL, texts.getString(R.string.regions_title), NotificationManager.IMPORTANCE_LOW),
-            )
+        context.makeChannel()
         val total = entry.downloadBytes().coerceAtLeast(1)
-        val app = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat
             .Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_set_offline)
@@ -155,7 +191,7 @@ class RegionWorker(
             ).setProgress(PERCENT, (done * PERCENT / total).toInt(), false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(app)
+            .setContentIntent(context.appOpening())
             .addAction(0, texts.getString(R.string.region_pause), WorkManager.getInstance(context).createCancelPendingIntent(id))
             .build()
     }

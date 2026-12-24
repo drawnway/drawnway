@@ -86,7 +86,7 @@ internal class RoadTrips(
     private var asking: Job? = null
 
     /** What the last answer was to, asked again when the driver lets it end where they avoid. */
-    private var endsFor: RoadPlan? = null
+    private var endsFor: Asked? = null
 
     /** The route the last [reroute] put in the library. */
     private var rerouted: String? = null
@@ -142,7 +142,7 @@ internal class RoadTrips(
             },
             answerEnds = { allowed ->
                 state.update { if (allowed) it.endsAllowed() else it.endsKept() }
-                if (allowed) endsFor?.let { ask(it, found = ::take) }
+                if (allowed) endsFor?.let { ask(it.plan, it.best, it.street, ::take) }
             },
             prefer = { change ->
                 if (!state.value.findingRoad) {
@@ -180,7 +180,11 @@ internal class RoadTrips(
      * It is asked for by itself, so a failure is given back and not shown. With no problem, what
      * the new route still enters is given.
      */
-    suspend fun reroute(left: Int): WayBackShown {
+    suspend fun reroute(
+        left: Int,
+        /** A route that enters a road the driver closed is not taken: the one under way stays. */
+        offClosures: Boolean = false,
+    ): WayBackShown {
         val before = state.value
         val route = before.route?.takeIf { it.calculated }
         val plan = route?.let { planUnderWay(before.plan, it) }
@@ -193,7 +197,7 @@ internal class RoadTrips(
             }
 
             is PlanAnswer.Routes -> {
-                if (takeRerouted(wanted, answer, before)) {
+                if (!(offClosures && answer.entersClosure()) && takeRerouted(wanted, answer, before)) {
                     WayBackShown(entered = answer.entered.firstOrNull().orEmpty())
                 } else {
                     WayBackShown(problem = WayBackProblem.NoWay)
@@ -332,7 +336,7 @@ internal class RoadTrips(
                 state.update { it.copy(findingRoad = false) }
                 // The driver moved on to something else meanwhile: the answer is to an old question.
                 if (!state.value.stillAsking(before)) return@launch
-                endsFor = wanted
+                endsFor = Asked(wanted, best, street)
                 state.update { it.withEnds(answer.endsOn) }
                 when (answer) {
                     is PlanAnswer.Failed -> {
@@ -355,3 +359,10 @@ internal class RoadTrips(
             place == before.place &&
             planNow()?.destination == before.planNow()?.destination
 }
+
+/** A question to the route service, to be asked again as it was. */
+private class Asked(
+    val plan: RoadPlan,
+    val best: Boolean,
+    val street: FoundPlace?,
+)

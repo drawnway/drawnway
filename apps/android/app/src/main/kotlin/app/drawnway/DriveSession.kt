@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -176,7 +177,7 @@ internal class DriveSession(
 
     /** The regions kept whole on the device. */
     val regions =
-        Regions(application, regionFiles, scope, dispatchers.io) {
+        Regions(application, regionFiles, scope, dispatchers.io, _state.map { it.preferences.regionsUpdated }) {
             herePoint(application, approximate = true) ?: maps.visible?.middleWhenClose()
         }
     val parked = ParkedCar(application, _state)
@@ -321,7 +322,7 @@ internal class DriveSession(
                 dispatchers.compute,
             ),
             drive,
-            roadTrips::reroute,
+            { left -> roadTrips.reroute(left) },
             roadService::route,
         )
 
@@ -332,7 +333,7 @@ internal class DriveSession(
             scope,
             mark = { further -> withContext(dispatchers.core) { core?.markRoadClosed(further) } },
             stopsLeft = { _drive.value?.stopsLeft?.toInt() ?: 0 },
-            reroute = roadTrips::reroute,
+            reroute = { left -> roadTrips.reroute(left, offClosures = true) },
         )
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */

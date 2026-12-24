@@ -20,8 +20,16 @@ class AvoidedEndsTest {
     fun `only a street the route ends on is asked about`() {
         val along = listOf(StreetStretch("Rue de Rivoli", LOUVRE, ends = true), StreetStretch("Rue Royale", CONCORDE))
 
-        assertEquals(listOf<UInt?>(1u), listOf(rivoli, other).streetsAtEnds(along, emptyList()).map { it.refused })
-        assertEquals(emptyList<Entered>(), listOf(rivoli.copy(enabled = false)).streetsAtEnds(along, emptyList()))
+        assertEquals(listOf<UInt?>(1u), listOf(rivoli, other).streetsAtEnds(along, listOf(LOUVRE)).map { it.refused })
+        assertEquals(emptyList<Entered>(), listOf(rivoli.copy(enabled = false)).streetsAtEnds(along, listOf(LOUVRE)))
+    }
+
+    @Test
+    fun `a street of the same name in another town is not asked about`() {
+        val along = listOf(StreetStretch("Rue de Rivoli", LOUVRE, ends = true))
+        val elsewhere = RefusedEntry(9u, "Rue de Rivoli", true, RefusedPlace.Street(listOf(Point(45.76, 4.83)), null, false))
+
+        assertEquals(listOf<UInt?>(1u), listOf(elsewhere, rivoli).streetsAtEnds(along, listOf(LOUVRE)).map { it.refused })
     }
 
     @Test

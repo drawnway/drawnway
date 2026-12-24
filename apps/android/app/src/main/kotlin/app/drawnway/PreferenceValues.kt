@@ -132,6 +132,7 @@ internal val PREFERENCE_KEYS =
         KEY_ROAD_NAME,
         KEY_REGIONS_WIFI,
         KEY_REGIONS_MAP,
+        KEY_REGIONS_UPDATED,
         KEY_WAY_BACK,
         KEY_OFFER_PARKING,
         KEY_VOLUME,

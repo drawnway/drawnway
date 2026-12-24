@@ -29,4 +29,6 @@
     <string name="region_do">%1$s：%2$s</string>
     <string name="map_parts">地图区域</string>
     <string name="search_in_regions">已下载的地区</string>
+    <string name="regions_updated">连接 Wi-Fi 时自动更新</string>
+    <string name="region_updated">%1$s：离线地图已更新</string>
 </resources>

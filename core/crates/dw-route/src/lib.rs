@@ -10,6 +10,7 @@ mod crossings;
 mod curves;
 mod decisions;
 mod drawn;
+mod electric;
 mod enforcement;
 mod error;
 mod format;
@@ -66,6 +67,9 @@ pub use crossings::{crossing_count_request, crossing_counts};
 pub use curves::{Curves, bends};
 pub use decisions::{Choice, Decision, Keep};
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
+pub use electric::{
+    Battery, ChargePlan, ChargeStop, Charger, charge_plan, chargers_along, chargers_query,
+};
 pub use enforcement::ZoneGate;
 pub use error::RouteError;
 pub use format::file_extension;

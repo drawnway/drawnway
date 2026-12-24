@@ -47,6 +47,7 @@ internal fun ColumnScope.ReadyPanel(
             CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             LineRows(route.notes, route.turns, actions.library.line)
             Climbs(route.line, actions.library.line.heights)
+            ChargeRows(route, state.preferences.electricCar, actions.library.line)
             RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
         }
     }

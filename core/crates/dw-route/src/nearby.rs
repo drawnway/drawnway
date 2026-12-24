@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, Projection, SegmentIndex};
 use serde_json::Value;
 
+use crate::electric::{Charger, charger_of};
 use crate::line_notes::{openable, waypoint_marks};
 use crate::provider::query_points;
 use crate::xml::{check_size, clean_name};
@@ -24,7 +25,7 @@ const PARKING_REACH_M: f64 = 500.0;
 const MAX_LISTED: usize = 40;
 /// The most elements asked for and read. The service sends them in no order of distance, so
 /// this is far above the list, for the nearest ones to be among them.
-const MAX_ELEMENTS: usize = 1_000;
+pub(crate) const MAX_ELEMENTS: usize = 1_000;
 /// Hits this close along the line to the first one are the same pass of the route.
 const SAME_PASS_M: f64 = 500.0;
 /// A car park with more spaces than this is a mistake in the map.
@@ -93,6 +94,8 @@ pub struct NearbyPlace {
     pub parking: Option<ParkingKind>,
     /// How many cars fit.
     pub capacity: Option<u32>,
+    /// Only for a charging station.
+    pub charger: Option<Charger>,
 }
 
 /// The query for the places of `kind` beside the next stretch of `line`, from `from` along
@@ -251,7 +254,7 @@ fn stretch(line: &Polyline, from: Meters) -> Option<Polyline> {
 
 /// Where the route first passes a place: a route that comes back would otherwise say the
 /// later, farther time. `hits` are in route order.
-fn first_pass(hits: impl Iterator<Item = Projection>) -> Option<Projection> {
+pub(crate) fn first_pass(hits: impl Iterator<Item = Projection>) -> Option<Projection> {
     let mut hits = hits.peekable();
     let start = hits.peek()?.along.get();
     hits.take_while(|hit| hit.along.get() - start <= SAME_PASS_M)
@@ -264,7 +267,7 @@ fn shortest(mut places: Vec<NearbyPlace>) -> Vec<NearbyPlace> {
     places
 }
 
-fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, RouteError> {
+pub(crate) fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, RouteError> {
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -317,6 +320,9 @@ fn read_place(element: &Value, kind: NearbyKind) -> Option<NearbyPlace> {
         capacity: tag("capacity")
             .and_then(|text| text.trim().parse().ok())
             .filter(|cars| (1..=MAX_CAPACITY).contains(cars)),
+        charger: (kind == NearbyKind::Charging)
+            .then(|| element.get("tags").map(charger_of))
+            .flatten(),
     })
 }
 

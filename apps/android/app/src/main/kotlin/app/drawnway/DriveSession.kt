@@ -390,6 +390,7 @@ internal class DriveSession(
             { open(it) },
             dispatchers.compute,
             lineHeights(roadService, dispatchers.compute),
+            chargeActions({ query -> roadService.beside(query).bytes }, dispatchers.compute),
             manyRoutes::openEachTrack,
         ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 

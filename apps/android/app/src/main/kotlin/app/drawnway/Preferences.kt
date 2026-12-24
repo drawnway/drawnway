@@ -335,6 +335,7 @@ data class Preferences(
     val ridden: RiddenVehicle = RiddenVehicle.Car,
     /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
     val largeVehicle: LargeVehicle = LargeVehicle(),
+    val electricCar: ElectricCar = ElectricCar(),
     /** A road alert drops over other apps while the app is off screen during a trip. */
     val roadAlertPopups: Boolean = true,
     /** What a kilometer costs the driver, in millionths of their currency. Null for no cost log. */

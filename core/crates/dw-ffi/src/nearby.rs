@@ -34,6 +34,17 @@ pub struct NearbyPlace {
     pub fee: Option<bool>,
     pub parking: Option<ParkingKind>,
     pub capacity: Option<u32>,
+    /// Only for a charging station.
+    #[uniffi(default = None)]
+    pub charger: Option<Charger>,
+}
+
+/// What is known of a charging station beside its place.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Charger {
+    /// The most power of its sockets, in kilowatts.
+    pub kw: Option<f64>,
+    pub operator: Option<String>,
 }
 
 #[uniffi::export]
@@ -148,6 +159,10 @@ impl From<dw_route::NearbyPlace> for NearbyPlace {
                 dw_route::ParkingKind::Underground => ParkingKind::Underground,
             }),
             capacity: place.capacity,
+            charger: place.charger.map(|charger| Charger {
+                kw: charger.kw,
+                operator: charger.operator,
+            }),
         }
     }
 }

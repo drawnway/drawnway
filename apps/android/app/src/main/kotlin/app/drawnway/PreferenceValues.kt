@@ -154,7 +154,7 @@ internal val PREFERENCE_KEYS =
         KEY_PLATE_WARNINGS,
         KEY_RIDDEN,
         KEY_ALERT_POPUPS,
-    ) + LargeVehicle.KEYS + TRIP_KEYS + ASSIST_KEYS
+    ) + LargeVehicle.KEYS + ElectricCar.KEYS + TRIP_KEYS + ASSIST_KEYS
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
 internal val SPEED_ALERT_RANGE = 20..200
@@ -219,6 +219,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_RIDDEN, ridden.name)
         put(KEY_ALERT_POPUPS, roadAlertPopups.toString())
         putAll(largeVehicle.toValues())
+        putAll(electricCar.toValues())
         putRouting(this@toValues)
         putTrips(this@toValues)
     } + assistValues() + regionValues()
@@ -288,6 +289,7 @@ internal fun preferencesOf(
         plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),
         largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
+        electricCar = ElectricCar.of(values, kept.electricCar),
         roadAlertPopups = values.switch(KEY_ALERT_POPUPS, kept.roadAlertPopups),
         phoneVoice = values.switch(KEY_PHONE_VOICE, kept.phoneVoice),
     ).withRouting(values, kept).withTrips(values, kept).withAssist(values, kept).withRegions(values, kept)

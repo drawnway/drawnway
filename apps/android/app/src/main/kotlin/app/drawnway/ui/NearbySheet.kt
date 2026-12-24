@@ -157,7 +157,7 @@ internal fun nearbyLine(
 ): String {
     val distance = rememberDistanceText(place.distanceM)
     val details = place.details(target, open).map { detailText(it) }
-    return (listOf(distance) + details).joinToString(" · ")
+    return (listOf(distance) + details + listOfNotNull(chargerText(place))).joinToString(" · ")
 }
 
 @Composable

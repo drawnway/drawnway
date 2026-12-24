@@ -38,6 +38,7 @@ mod avoid_street;
 mod check;
 mod coverage;
 mod crossings;
+mod electric;
 mod file_parts;
 mod junction;
 mod limits;

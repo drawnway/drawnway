@@ -70,6 +70,8 @@ class LineActions(
     val endRehearsal: () -> Unit = {},
     /** How the line climbs. Null when the service gives no answer. */
     val heights: suspend (List<Point>) -> RouteHeights? = { null },
+    /** The range of an electric car on the line. */
+    val charge: ChargeActions = ChargeActions(),
 )
 
 /** The parts of a route file beside its line, and a look at its junctions. Used from the main thread. */
@@ -80,6 +82,7 @@ internal class RouteExtras(
     private val open: (RouteSource) -> Boolean,
     private val compute: CoroutineDispatcher,
     private val heights: suspend (List<Point>) -> RouteHeights?,
+    private val charge: ChargeActions,
     private val openEachTrack: (List<String>) -> Unit,
     /** The junctions of the route of a loading, read where the core lives. */
     private val junctions: suspend (ULong) -> List<RehearsalStop>,
@@ -96,6 +99,7 @@ internal class RouteExtras(
             removeNote = { note -> rewrite { withoutRouteNote(it.direct(), note.point, note.text) } },
             rehearse = ::rehearse,
             heights = heights,
+            charge = charge,
             rehearseNext = { by -> state.update { it.copy(rehearsal = it.rehearsal?.moved(by)) } },
             endRehearsal = { state.update { it.copy(rehearsal = null) } },
         )

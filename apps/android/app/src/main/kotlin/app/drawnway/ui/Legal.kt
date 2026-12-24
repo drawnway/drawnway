@@ -96,6 +96,7 @@ private fun privacy(): List<Paragraph> {
         plain(R.string.privacy_row_overpass),
         plain(R.string.privacy_row_lists),
         plain(R.string.privacy_row_rest),
+        plain(R.string.privacy_row_chargers),
         plain(R.string.privacy_row_hours),
         plain(R.string.privacy_row_planned),
         plain(R.string.privacy_row_calendar),

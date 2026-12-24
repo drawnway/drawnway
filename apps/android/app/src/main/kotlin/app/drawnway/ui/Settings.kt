@@ -178,6 +178,7 @@ internal fun SettingsContent(
         SettingsPage.Vehicle -> {
             RiddenVehicleChoices(preferences, change)
             VehicleChoices(preferences, change)
+            if (preferences.ridden != RiddenVehicle.Scooter) ElectricCarSection(preferences, change)
             // Only a car can be a large one.
             if (preferences.ridden == RiddenVehicle.Car) LargeVehicleSection(preferences, units, change)
             PlateSection(preferences, change)

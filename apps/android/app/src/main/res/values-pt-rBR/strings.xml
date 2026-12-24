@@ -361,7 +361,7 @@
     <string name="route_comfortable">Confortável</string>
     <string name="route_fastest">Mais rápida</string>
     <string name="route_shortest">Mais curta</string>
-    <string name="route_fewer_turns">Menos curvas</string>
+    <string name="route_fewer_turns">Menos conversões</string>
     <string name="route_avoid_highways">Evitar rodovias</string>
     <string name="route_avoid_tolls">Evitar pedágios</string>
     <string name="error_no_road">Nenhuma rua leva daqui até esse lugar</string>
@@ -628,7 +628,7 @@
     <string name="reason_fastest">Mais rápida</string>
     <string name="reason_shortest">Mais curta</string>
     <string name="reason_fewest_unlit">Menos cruzamentos sem semáforo</string>
-    <string name="reason_fewest_turns">Menos curvas</string>
+    <string name="reason_fewest_turns">Menos conversões</string>
     <string name="reason_no_highway">Sem rodovia</string>
     <string name="search_where">Para onde?</string>
     <string name="search_clear">Limpar o texto</string>

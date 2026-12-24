@@ -56,4 +56,14 @@
     <string name="join_near">Desde el punto más cercano</string>
     <string name="join_near_detail">Omite los primeros %1$s</string>
     <string name="join_accept">Conectar</string>
+    <string name="draw_ways">Otros caminos desde aquí</string>
+    <string name="draw_ways_finding">Buscando otros caminos</string>
+    <string name="draw_ways_none">No hay otro camino para este tramo</string>
+    <string name="draw_way">Camino %1$d: %2$s</string>
+    <string name="route_curvy">Carreteras con curvas</string>
+    <string name="curves_title">Tiempo de más por las curvas</string>
+    <string name="curves_few">Hasta un cuarto más</string>
+    <string name="curves_many">Hasta la mitad más</string>
+    <string name="curves_most">Hasta el doble</string>
+    <string name="reason_curviest">Más curvas</string>
 </resources>

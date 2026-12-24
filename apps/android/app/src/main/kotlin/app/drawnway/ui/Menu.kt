@@ -237,6 +237,7 @@ internal fun VoiceChoices(
         }
     }
     SwitchRow(stringResource(R.string.mute), preferences.muted) { muted -> change { it.copy(muted = muted) } }
+    SwitchRow(stringResource(R.string.local_names), preferences.localNames) { on -> change { it.copy(localNames = on) } }
     GroupTitle(stringResource(R.string.volume))
     Column(Modifier.selectableGroup()) {
         for (volume in VoiceVolume.entries) {

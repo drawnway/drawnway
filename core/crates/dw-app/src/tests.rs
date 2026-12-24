@@ -1848,6 +1848,25 @@ fn drive_past_a_camera(countries: &[&str], verbosity: Verbosity) -> Drive {
 }
 
 #[test]
+fn a_street_abroad_is_left_to_the_screen_unless_the_driver_wants_it_said() {
+    let said = |countries: &[&str], local_names: bool| {
+        let mut drive = started(Verbosity::Full);
+        drive.send(Input::SetAssist(crate::Assist::LocalNames, local_names), 0);
+        let points = dw_route::RoadPoints {
+            countries: countries.iter().map(|&code| code.to_owned()).collect(),
+            ..dw_route::RoadPoints::default()
+        };
+        drive.send(Input::SetRoadPoints(Arc::new(points)), 0);
+        drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 1_200.0, 1_000);
+        drive.spoken.first().cloned().unwrap()
+    };
+    let named = "In 1 kilometer, turn left onto Main Street";
+    assert_eq!(said(&["BR"], true), "In 1 kilometer, turn left");
+    assert_eq!(said(&["BR"], false), named);
+    assert_eq!(said(&["US"], true), named);
+}
+
+#[test]
 fn a_speed_camera_on_the_route_is_told_once_with_its_distance() {
     let mut drive = started(Verbosity::AlertsOnly);
     drive.send(Input::SetRoadPoints(camera_at(1_000.0, &["BR"])), 0);

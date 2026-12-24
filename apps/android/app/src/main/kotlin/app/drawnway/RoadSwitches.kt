@@ -34,6 +34,7 @@ internal fun Core.setRoadAlerts(
     setTimedLimits(chosen.timedLimits, nowMs)
     setLowEmissionAlerts(chosen.lowEmissionAlerts, nowMs)
     setSunGlareAlerts(chosen.sunGlareAlerts, nowMs)
+    setLocalNames(chosen.localNames, nowMs)
     // The last one carries the state with every switch in force.
     return setZoneAlerts(chosen.zoneAlerts, nowMs)
 }
@@ -41,7 +42,7 @@ internal fun Core.setRoadAlerts(
 /** All that [setRoadAlerts] tells the core. */
 internal fun Preferences.roadAlertSwitches(): List<Any> =
     listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates, wayBack) +
-        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, sunGlareAlerts)
+        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, sunGlareAlerts, localNames)
 
 /**
  * Whether the roads of a route are of use: for their limits, surface and junctions. What is on the device is

@@ -105,6 +105,8 @@ internal class DrawActions(
     /** Moves the point picked to the middle of the map, as a drag does. */
     val moveHere: (Int) -> Unit,
     val ask: (DrawQuestion) -> Unit,
+    /** Asks for the other ways to drive the leg that starts at a point. */
+    val compareWays: (Int) -> Unit,
     val heights: suspend (List<Point>) -> RouteHeights?,
 )
 
@@ -229,6 +231,7 @@ private fun drawActions(
         addHere = { map.middle()?.let { at -> routeDrawing.edit { it.add(at) } } },
         moveHere = { index -> map.middle()?.let { at -> routeDrawing.edit { it.move(index, at) } } },
         ask = ask,
+        compareWays = routeDrawing::compareWays,
         heights = heights,
     )
 

@@ -27,6 +27,8 @@ pub enum Assist {
     TimedLimits,
     LowEmissionZones,
     SunGlare,
+    /// Street names only by a voice of the language of the country.
+    LocalNames,
 }
 
 /// Which helps are wanted. All are, unless turned off.
@@ -41,6 +43,7 @@ pub struct Assists {
     pub timed_limits: bool,
     pub low_emission: bool,
     pub sun_glare: bool,
+    pub local_names: bool,
 }
 
 impl Default for Assists {
@@ -50,6 +53,7 @@ impl Default for Assists {
             timed_limits: true,
             low_emission: true,
             sun_glare: true,
+            local_names: true,
         }
     }
 }
@@ -61,6 +65,7 @@ impl Assists {
             Assist::TimedLimits => self.timed_limits = on,
             Assist::LowEmissionZones => self.low_emission = on,
             Assist::SunGlare => self.sun_glare = on,
+            Assist::LocalNames => self.local_names = on,
         }
     }
 }

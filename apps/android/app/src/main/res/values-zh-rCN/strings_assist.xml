@@ -12,4 +12,5 @@
     <string name="low_emission_alerts">低排放区提醒</string>
     <string name="sun_glare_alerts">低角度阳光提醒</string>
     <string name="lit_streets">夜间标出照明更好的路线</string>
+    <string name="local_names">仅播报与语音语言一致的街道名</string>
 </resources>

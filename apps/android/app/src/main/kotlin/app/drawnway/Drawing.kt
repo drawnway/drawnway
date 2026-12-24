@@ -108,6 +108,8 @@ internal data class Drawing(
     val incomplete: Boolean = false,
     /** Whether the driver is being asked where they come into the route. */
     val asksStart: Boolean = false,
+    /** The ways asked for to drive one of the legs. */
+    val ways: LegWays? = null,
     internal val nextLeg: Int = 0,
 ) {
     val canUndo: Boolean get() = past.isNotEmpty()

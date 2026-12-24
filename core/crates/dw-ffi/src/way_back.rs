@@ -165,6 +165,7 @@ mod tests {
             avoid_unpaved: false,
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
+            curves: None,
         }
     }
 

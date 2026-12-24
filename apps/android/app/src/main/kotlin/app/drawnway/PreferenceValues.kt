@@ -71,6 +71,7 @@ private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
 private const val KEY_ZOOM = "map_zoom"
 internal const val KEY_ROUTE_CHOICE = "route_style"
+internal const val KEY_CURVES = "route_curves"
 internal const val KEY_AVOID_HIGHWAYS = "avoid_highways"
 internal const val KEY_AVOID_TOLLS = "avoid_tolls"
 internal const val KEY_AVOID_FERRIES = "avoid_ferries"
@@ -141,6 +142,7 @@ internal val PREFERENCE_KEYS =
         KEY_NORTH_UP,
         KEY_ZOOM,
         KEY_ROUTE_CHOICE,
+        KEY_CURVES,
         KEY_AVOID_HIGHWAYS,
         KEY_AVOID_TOLLS,
         KEY_AVOID_FERRIES,

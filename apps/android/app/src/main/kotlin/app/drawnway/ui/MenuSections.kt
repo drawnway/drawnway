@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.drawnway.BREAKS_AFTER_MIN
+import app.drawnway.CurveStrength
 import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
@@ -153,6 +154,16 @@ internal fun RoadRouteChoices(
     Column(Modifier.selectableGroup()) {
         for (choice in RouteChoice.entries) {
             Choice(stringResource(choice.label), preferences.routeChoice == choice) { change { it.copy(routeChoice = choice) } }
+        }
+    }
+    if (preferences.routeChoice == RouteChoice.Curvy) {
+        GroupTitle(stringResource(R.string.curves_title))
+        Column(Modifier.selectableGroup()) {
+            for (strength in CurveStrength.entries) {
+                Choice(stringResource(strength.label), preferences.curveStrength == strength) {
+                    change { it.copy(curveStrength = strength) }
+                }
+            }
         }
     }
     // The shortest way is weighed by distance alone, and the route service has no say on

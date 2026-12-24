@@ -8,6 +8,7 @@ mod catalog;
 mod clips;
 mod distance;
 mod error;
+mod local_names;
 mod locale;
 mod prompt;
 

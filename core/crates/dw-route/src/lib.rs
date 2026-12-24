@@ -7,6 +7,7 @@ mod avoid_street;
 mod check;
 mod conditional;
 mod crossings;
+mod curves;
 mod decisions;
 mod drawn;
 mod enforcement;
@@ -62,6 +63,7 @@ pub use check::{
 };
 pub use conditional::TimedRule;
 pub use crossings::{crossing_count_request, crossing_counts};
+pub use curves::{Curves, bends};
 pub use decisions::{Choice, Decision, Keep};
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use enforcement::ZoneGate;
@@ -117,15 +119,15 @@ pub use regions::{
 pub use rehearsal::{MAX_REHEARSED, rehearsal};
 pub use request::{
     MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_leg_request,
-    road_route_request, way_back_request,
+    road_leg_ways_request, road_route_request, way_back_request,
 };
 pub use restrictions::{
     OutOfDateZone, RestrictedVehicle, RestrictionHit, RestrictionRules, RestrictionsError,
     RouteRestrictions, expected_duration_ms, plate_last_digit,
 };
 pub use road::{
-    MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, road_route_time,
-    route_stops, stop_order, waypoint_stops, with_stops, with_stops_at,
+    LegWay, MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, road_leg_ways,
+    road_route_time, route_stops, stop_order, waypoint_stops, with_stops, with_stops_at,
 };
 pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_requests};
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};

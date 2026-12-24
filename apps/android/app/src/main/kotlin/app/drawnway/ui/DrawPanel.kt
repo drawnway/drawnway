@@ -50,12 +50,15 @@ import app.drawnway.canReorder
 import app.drawnway.canStopMore
 import app.drawnway.closed
 import app.drawnway.goRound
+import app.drawnway.hasRoadAt
 import app.drawnway.lengthMeters
 import app.drawnway.line
 import app.drawnway.returned
 import app.drawnway.shifted
+import app.drawnway.takingWay
 import app.drawnway.toggleLock
 import app.drawnway.toggleStop
+import app.drawnway.waysAt
 
 private const val TURNED_ROUND = 180f
 
@@ -256,8 +259,10 @@ private fun PickedPoint(
             val label = if (leg.locked) R.string.plan_unlock else R.string.plan_lock
             PointButton(label, leg !is DrawnLeg.Waiting) { actions.edit { it.toggleLock(index) } }
         }
+        if (drawing.hasRoadAt(index)) PointButton(R.string.draw_ways, enabled = true) { actions.compareWays(index) }
         PointButton(R.string.draw_remove, free) { actions.edit { it.remove(index) } }
     }
+    drawing.waysAt(index)?.let { ways -> LegWayRows(ways) { way -> actions.edit { it.takingWay(index, way) } } }
 }
 
 @Composable

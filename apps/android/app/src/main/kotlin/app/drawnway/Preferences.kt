@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import app.drawnway.core.Curves
 import app.drawnway.core.Point
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.RouteStyle
@@ -179,6 +180,17 @@ enum class RouteChoice(
     Fastest(R.string.route_fastest, RouteStyle.FASTEST),
     Shortest(R.string.route_shortest, RouteStyle.SHORTEST),
     FewerTurns(R.string.route_fewer_turns, RouteStyle.FEWER_TURNS),
+    Curvy(R.string.route_curvy, RouteStyle.CURVY),
+}
+
+/** How much longer the driver accepts to drive for the curves of the road. */
+enum class CurveStrength(
+    @StringRes val label: Int,
+    val curves: Curves,
+) {
+    Few(R.string.curves_few, Curves.FEW),
+    Many(R.string.curves_many, Curves.MANY),
+    Most(R.string.curves_most, Curves.MOST),
 }
 
 /**
@@ -273,6 +285,8 @@ data class Preferences(
     val lowEmissionAlerts: Boolean = true,
     /** The driver is told of the low sun ahead. */
     val sunGlareAlerts: Boolean = true,
+    /** Street names are said only by a voice of the language of the country. The banner always has them. */
+    val localNames: Boolean = true,
     /** At night the better lit of the routes offered is marked. */
     val litStreets: Boolean = true,
     /** The driver is told of a speed bump ahead. */
@@ -301,6 +315,8 @@ data class Preferences(
     val zoom: MapZoom = MapZoom.Normal,
     /** Which road route is asked for. */
     val routeChoice: RouteChoice = RouteChoice.Comfortable,
+    /** Used with the curvy route only. */
+    val curveStrength: CurveStrength = CurveStrength.Many,
     val avoidHighways: Boolean = false,
     val avoidTolls: Boolean = false,
     val avoidFerries: Boolean = false,
@@ -339,6 +355,7 @@ data class Preferences(
                 largeVehicle.size,
                 avoidFerries = avoidFerries,
                 avoidUnpaved = avoidUnpaved,
+                curves = curveStrength.curves.takeIf { routeChoice == RouteChoice.Curvy },
             )
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */

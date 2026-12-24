@@ -297,6 +297,7 @@ internal class DriveSession(
             },
             drafts,
             startArea = { maps.visible },
+            waysOf = legWays(_state, roadService, offRefused, dispatchers.compute),
         )
 
     /** The way of the last drive, as a route to follow again. */

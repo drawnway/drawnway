@@ -4,6 +4,7 @@ package app.drawnway
 internal fun MutableMap<String, String>.putRouting(chosen: Preferences) =
     with(chosen) {
         put(KEY_ROUTE_CHOICE, routeChoice.name)
+        put(KEY_CURVES, curveStrength.name)
         put(KEY_AVOID_HIGHWAYS, avoidHighways.toString())
         put(KEY_AVOID_TOLLS, avoidTolls.toString())
         put(KEY_AVOID_FERRIES, avoidFerries.toString())
@@ -18,6 +19,7 @@ internal fun Preferences.withRouting(
     kept: Preferences,
 ) = copy(
     routeChoice = values.choiceOr(KEY_ROUTE_CHOICE, kept.routeChoice),
+    curveStrength = values.choiceOr(KEY_CURVES, kept.curveStrength),
     avoidHighways = values.switch(KEY_AVOID_HIGHWAYS, kept.avoidHighways),
     avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
     avoidFerries = values.switch(KEY_AVOID_FERRIES, kept.avoidFerries),

@@ -46,6 +46,8 @@ internal class RouteDrawing(
     private val drafts: DrawingDrafts,
     /** The part of the world the map showed last, where drawing starts. */
     val startArea: () -> MapArea? = { null },
+    /** The ways to drive a leg, the one the service prefers first. */
+    private val waysOf: suspend (LegRequest) -> List<SolvedLeg> = { emptyList() },
 ) {
     private val _drawing = MutableStateFlow<Drawing?>(null)
 
@@ -54,6 +56,7 @@ internal class RouteDrawing(
 
     private var solving: Job? = null
     private var saving: Job? = null
+    private var comparing: Job? = null
     private var opening: Job? = null
     private var drafting: Job? = null
 
@@ -125,6 +128,18 @@ internal class RouteDrawing(
         keepDraft()
         if (solving?.isActive == true) return
         solving = scope.launch(main) { solve() }
+    }
+
+    /** Asks for the other ways to drive the leg that starts at the point [index]. */
+    fun compareWays(index: Int) {
+        val (asking, leg) = _drawing.value?.askingWays(index) ?: return
+        _drawing.value = asking
+        comparing?.cancel()
+        comparing =
+            scope.launch(main) {
+                val ways = waysOf(leg)
+                _drawing.update { it?.withWays(leg.id, ways) }
+            }
     }
 
     /** Keeps the route under [name] in the library and opens it. Until it is kept the drawing stays. */
@@ -258,7 +273,7 @@ internal suspend fun <T : Any> legOrNearest(
 }
 
 /** One leg along the roads, and how long it takes to drive where the service told. */
-internal class SolvedLeg(
+internal data class SolvedLeg(
     val line: List<Point>,
     val seconds: Double? = null,
 )

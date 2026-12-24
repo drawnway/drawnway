@@ -367,6 +367,8 @@ pub struct Model {
     glare_told_ms: Option<u64>,
     /// The signs of the country the map points are of.
     sign_style: Option<SignStyle>,
+    /// The countries of the same points.
+    countries: Vec<String>,
     /// The speed limits along the same route.
     road_limits: Option<Arc<RoadLimits>>,
     /// Which rough stretch the driver was told of. It outlives a new set of limits for the
@@ -446,6 +448,7 @@ impl Model {
             clock: None,
             glare_told_ms: None,
             sign_style: None,
+            countries: Vec::new(),
             road_limits: None,
             rough: RoughWarning::default(),
             notes: NotesAhead::default(),
@@ -923,6 +926,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetAroundPoints { points, at } => {
             if let Some(free) = model.free.as_mut() {
                 model.sign_style = SignStyle::shared(&points.countries);
+                model.countries.clone_from(&points.countries);
                 free.set_points(points, at);
             }
         }
@@ -1007,6 +1011,7 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         .filter(|trip| trip.kind() != RouteKind::Direct)
         .map(Trip::route);
     model.sign_style = route.and_then(|_| SignStyle::shared(&points.countries));
+    model.countries = route.map_or_else(Vec::new, |_| points.countries.clone());
     let before = model.alerts.take();
     model.alerts = route.map(|route| {
         let mut alerts = RoadAlerts::on_route(route, points);
@@ -1204,6 +1209,7 @@ fn begin(
     model.zones = Zones::default();
     model.rules = RulesAhead::default();
     model.sign_style = None;
+    model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.notes = NotesAhead::default();
@@ -1262,6 +1268,7 @@ fn change_route(
     model.zones = Zones::default();
     model.rules = model.rules.for_next_route(along);
     model.sign_style = None;
+    model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.notes = NotesAhead::default();
@@ -2023,7 +2030,12 @@ fn say_about(
 /// silence is better than a wrong sentence, and the count says a prompt file is broken.
 fn utterance(model: &mut Model, prompt: &Prompt, topic: Topic) -> Option<Utterance> {
     let locale = model.settings.spoken_locale();
-    let Ok(text) = model.catalog.render(prompt, locale) else {
+    let named = if model.settings.assists.local_names {
+        prompt.clone().with_local_names(locale, &model.countries)
+    } else {
+        prompt.clone()
+    };
+    let Ok(text) = model.catalog.render(&named, locale) else {
         model.unrendered_prompts += 1;
         return None;
     };

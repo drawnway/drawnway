@@ -107,7 +107,7 @@ internal fun ChoiceList(
 /** What the core compares the routes by. */
 internal fun RoadPlan.facts(): List<ChoiceFacts> =
     choices.mapIndexed { index, choice ->
-        with(choice) { ChoiceFacts(timeS, lengthM, turns, hasHighway, hasToll, hasFerry, unlit.getOrNull(index)?.toUInt()) }
+        with(choice) { ChoiceFacts(timeS, lengthM, turns, hasHighway, hasToll, hasFerry, unlit.getOrNull(index)?.toUInt(), bendsM) }
     }
 
 @StringRes
@@ -120,6 +120,7 @@ private fun ChoiceReason.text(): Int =
         ChoiceReason.FEWEST_UNLIT -> R.string.reason_fewest_unlit
         ChoiceReason.FEWEST_TURNS -> R.string.reason_fewest_turns
         ChoiceReason.NO_HIGHWAY -> R.string.reason_no_highway
+        ChoiceReason.CURVIEST -> R.string.reason_curviest
     }
 
 /** The reason to take a route and, at night, that it is the better lit one. Empty with neither. */

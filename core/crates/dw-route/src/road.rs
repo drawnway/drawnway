@@ -8,11 +8,12 @@ use roxmltree::Node;
 use serde_json::Value;
 
 use crate::avoid_street::{NamedStretch, stretches_of_leg};
+use crate::curves::curviest_first;
 use crate::gpx::write_name;
 use crate::lanes::{lanes_of_trip, with_lane_places};
 use crate::provider::{decode_shape, line_of_trip};
 use crate::reasons::telling_roads;
-use crate::request::RouteOptions;
+use crate::request::{RouteOptions, RouteStyle};
 use crate::xml::{self, check_size, clean_name, elements};
 use crate::{Maneuver, ManeuverKind, NamedPoint, RouteError, road_route_gpx};
 
@@ -62,6 +63,8 @@ pub struct RoadChoice {
     pub via: Option<String>,
     /// The roads it runs along, in order. Empty when the answer was not asked to name them.
     pub roads: Vec<NamedStretch>,
+    /// How much of it runs along bends. Measured only for who asked for a curvy route.
+    pub bends: Option<Meters>,
 }
 
 /// Reads the answer of a route request: the route preferred first, then the others, each
@@ -109,11 +112,15 @@ pub fn road_choices(
         .iter()
         .map(|(_, trip)| roads_by_length(trip))
         .collect();
-    Ok(choices
+    let mut choices: Vec<RoadChoice> = choices
         .into_iter()
         .zip(telling_roads(&roads))
         .map(|((choice, _), via)| RoadChoice { via, ..choice })
-        .collect())
+        .collect();
+    if let RouteStyle::Curvy(curves) = options.style {
+        curviest_first(&mut choices, curves);
+    }
+    Ok(choices)
 }
 
 /// Leaves out the choices that take what is `avoided`, unless all of them do.
@@ -220,6 +227,7 @@ fn choice(
             .unwrap_or(u32::MAX),
         via: None,
         roads: named_roads(trip),
+        bends: None,
     })
 }
 
@@ -453,8 +461,46 @@ pub fn with_stops_at(
 pub fn road_route_time(answer: &[u8]) -> Option<Seconds> {
     check_size(answer).ok()?;
     let answer: Value = serde_json::from_slice(answer).ok()?;
-    let time = answer.get("trip")?.get("summary")?.get("time")?.as_f64()?;
+    time_of_trip(answer.get("trip")?)
+}
+
+fn time_of_trip(trip: &Value) -> Option<Seconds> {
+    let time = trip.get("summary")?.get("time")?.as_f64()?;
     (time.is_finite() && time > 0.0).then(|| Seconds::new(time))
+}
+
+/// One way to drive a leg of a line the driver draws.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LegWay {
+    pub line: Vec<LatLng>,
+    pub time: Option<Seconds>,
+}
+
+/// The ways in the answer to [`road_leg_ways_request`](crate::road_leg_ways_request), the one
+/// the service prefers first. Another way that cannot be read is left out, the first is not.
+///
+/// # Errors
+/// As [`road_choices`].
+pub fn road_leg_ways(bytes: &[u8]) -> Result<Vec<LegWay>, RouteError> {
+    check_size(bytes)?;
+    let answer: Value =
+        serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
+    let way = |trip: &Value| -> Result<LegWay, RouteError> {
+        let (file, _) = line_of_trip(trip, None)?;
+        let points = file.lines.iter().flat_map(|drawn| drawn.line.points());
+        Ok(LegWay {
+            line: points.copied().collect(),
+            time: time_of_trip(trip),
+        })
+    };
+    let first = way(answer.get("trip").ok_or(RouteError::UnknownFormat)?)?;
+    let others = answer.get("alternates").and_then(Value::as_array);
+    let others = others
+        .into_iter()
+        .flatten()
+        .filter_map(|other| way(other.get("trip")?).ok())
+        .take(MAX_ROAD_CHOICES - 1);
+    Ok(std::iter::once(first).chain(others).collect())
 }
 
 #[cfg(test)]
@@ -513,6 +559,20 @@ mod tests {
             .map(|other| format!(r#"{{"trip":{other}}}"#))
             .collect();
         format!(r#"{{"trip":{main},"alternates":[{}]}}"#, others.join(","))
+    }
+
+    #[test]
+    fn the_ways_of_a_leg_come_with_their_times_and_a_broken_one_is_left_out() {
+        let main = trip(&[&[EIFFEL, NOTRE_DAME]], r#""time":600.5"#);
+        let other = trip(&[&[EIFFEL, LOUVRE, NOTRE_DAME]], r#""length":5"#);
+        let body = answer(&main, &["{}".to_owned(), other]);
+
+        let ways = road_leg_ways(body.as_bytes()).unwrap();
+
+        assert_eq!(ways.len(), 2);
+        assert_eq!(ways[0].time, Some(Seconds::new(600.5)));
+        assert_eq!((ways[1].line.len(), ways[1].time), (3, None));
+        assert!(road_leg_ways(b"{}").is_err());
     }
 
     #[test]

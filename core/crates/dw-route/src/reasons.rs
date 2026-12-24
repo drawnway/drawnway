@@ -8,6 +8,8 @@ const SAME_TIME_S: f64 = 60.0;
 const SAME_LENGTH_M: f64 = 100.0;
 /// One turn less is chance: a route with fewer turns has this many less than any other.
 const FEWER_TURNS_BY: u32 = 2;
+/// Bends are told apart from this much more road along them.
+const MORE_BENDS_M: f64 = 500.0;
 
 /// What sets one route apart from all the others offered with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -20,6 +22,7 @@ pub enum ChoiceReason {
     FewestUnlit,
     FewestTurns,
     NoHighway,
+    Curviest,
 }
 
 /// What is known of one of the routes offered.
@@ -34,6 +37,8 @@ pub struct ChoiceFacts {
     pub has_ferry: bool,
     /// The crossings and turns without a light. `None` until they are counted.
     pub unlit: Option<u32>,
+    /// How much of it bends. `None` unless a curvy route was asked for.
+    pub bends: Option<Meters>,
 }
 
 /// The reason of each route, in order. A reason belongs to one route at most, so no two are
@@ -46,6 +51,13 @@ pub fn choice_reasons(choices: &[ChoiceFacts]) -> Vec<Option<ChoiceReason>> {
         return reasons;
     }
     let holders = [
+        // Asked for, so it is told before what comes with any route.
+        (
+            ChoiceReason::Curviest,
+            least(choices, MORE_BENDS_M, |choice| {
+                choice.bends.map(|bends| -bends.get())
+            }),
+        ),
         (
             ChoiceReason::NoFerry,
             only(choices, |choice| !choice.has_ferry),
@@ -155,7 +167,24 @@ mod tests {
             has_toll: false,
             has_ferry: false,
             unlit: None,
+            bends: None,
         }
+    }
+
+    #[test]
+    fn the_curviest_route_is_told_as_such_where_curves_were_asked_for() {
+        let bending = |bends| ChoiceFacts {
+            bends: Some(Meters::new(bends)),
+            ..route(20.0, 5.0)
+        };
+        assert_eq!(
+            choice_reasons(&[bending(4_000.0), bending(1_000.0)]),
+            [Some(ChoiceReason::Curviest), None]
+        );
+        assert_eq!(
+            choice_reasons(&[bending(1_200.0), bending(1_000.0)]),
+            [None, None]
+        );
     }
 
     #[test]

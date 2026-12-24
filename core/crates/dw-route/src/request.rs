@@ -9,6 +9,7 @@ use std::ops::RangeInclusive;
 use dw_geo::{Bearing, LatLng};
 
 use crate::avoid_street::{AvoidedStreet, points_to_avoid};
+use crate::curves::Curves;
 use crate::road::{MAX_ROAD_CHOICES, MAX_STOPS};
 
 /// Seconds a turn onto another road costs when fewer turns are wanted. The service charges 5.
@@ -35,6 +36,8 @@ pub enum RouteStyle {
     Shortest,
     /// A longer way is taken over leaving the road.
     FewerTurns,
+    /// The road that bends the most, for the pleasure of the drive.
+    Curvy(Curves),
 }
 
 /// The size of a large vehicle: a van, a motorhome or a truck.
@@ -146,7 +149,7 @@ impl RouteOptions {
             RouteStyle::FewerTurns => {
                 costing.push(format!(r#""maneuver_penalty":{FEWER_TURNS_PENALTY_S}"#));
             }
-            RouteStyle::Comfortable | RouteStyle::Fastest => {}
+            RouteStyle::Comfortable | RouteStyle::Fastest | RouteStyle::Curvy(_) => {}
         }
         if self.avoid_ferries {
             costing.push(r#""use_ferry":0.0"#.to_owned());
@@ -161,6 +164,8 @@ impl RouteOptions {
             costing.push(r#""use_highways":0.0"#.to_owned());
         } else if self.style == RouteStyle::Fastest {
             costing.push(r#""use_highways":1.0"#.to_owned());
+        } else if let RouteStyle::Curvy(curves) = self.style {
+            costing.push(format!(r#""use_highways":{:.1}"#, curves.use_highways()));
         }
         if self.avoid_tolls {
             costing.push(r#""use_tolls":0.0"#.to_owned());
@@ -229,6 +234,24 @@ pub fn road_leg_request(
         facing: (None, onto),
         ..Extras::default()
     };
+    request(from, &[], to, options, &away, extras)
+}
+
+/// The body of a request for one leg of a drawn line and for the other ways to drive it.
+#[must_use]
+pub fn road_leg_ways_request(
+    from: LatLng,
+    to: LatLng,
+    options: RouteOptions,
+    avoided: &[LatLng],
+    streets: &[AvoidedStreet],
+) -> String {
+    let extras = Extras {
+        others: MAX_ROAD_CHOICES - 1,
+        picked: true,
+        ..Extras::default()
+    };
+    let away = away_from(avoided, streets, &[from, to]);
     request(from, &[], to, options, &away, extras)
 }
 
@@ -432,6 +455,21 @@ mod tests {
     }
 
     #[test]
+    fn the_ways_of_a_leg_are_asked_for_as_the_leg_with_other_routes() {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(48.858_37, 2.294_481).unwrap();
+        let options = RouteOptions::default();
+
+        let ways = road_leg_ways_request(from, to, options, &[], &[]);
+
+        assert!(ways.contains(r#""alternates":2"#));
+        assert_eq!(
+            ways.replace(r#","alternates":2"#, ""),
+            road_leg_request(from, to, options, &[], &[], None)
+        );
+    }
+
+    #[test]
     fn a_drawn_leg_asks_for_no_other_routes() {
         let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
         let to = LatLng::new(48.858_37, 2.294_481).unwrap();
@@ -454,6 +492,17 @@ mod tests {
         let joining = road_leg_request(from, to, options, &[], &[], onto);
         assert_eq!(joining.matches(r#""heading":90"#).count(), 1);
         assert!(joining.contains(r#""lon":2.294481,"heading":90"#));
+    }
+
+    #[test]
+    fn a_curvy_route_leaves_the_highway_the_more_the_more_curves_are_wanted() {
+        let few = asked(RouteStyle::Curvy(Curves::Few), false, false);
+        assert!(few.contains(r#""use_highways":0.3"#));
+        let most = asked(RouteStyle::Curvy(Curves::Most), false, false);
+        assert!(most.contains(r#""use_highways":0.0"#));
+        let avoided = asked(RouteStyle::Curvy(Curves::Few), true, false);
+        assert_eq!(avoided.matches("use_highways").count(), 1);
+        assert!(avoided.contains(r#""use_highways":0.0"#));
     }
 
     fn asked(style: RouteStyle, avoid_highways: bool, avoid_tolls: bool) -> String {

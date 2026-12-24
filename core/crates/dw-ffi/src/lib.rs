@@ -291,12 +291,8 @@ pub fn road_leg_request(
     streets: Vec<AvoidedStreet>,
     onto: Vec<Point>,
 ) -> Result<String, CoreError> {
-    let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
-    let away = avoided
-        .into_iter()
-        .map(place)
-        .collect::<Result<Vec<_>, _>>()?;
-    let onto = onto.into_iter().map(place).collect::<Result<Vec<_>, _>>()?;
+    let away = places(avoided)?;
+    let onto = places(onto)?;
     // The first point alone can be a step to the side.
     let onto = dw_geo::Polyline::new(onto)
         .ok()
@@ -311,6 +307,60 @@ pub fn road_leg_request(
     ))
 }
 
+fn place(point: Point) -> Result<LatLng, CoreError> {
+    LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace)
+}
+
+fn places(points: Vec<Point>) -> Result<Vec<LatLng>, CoreError> {
+    points.into_iter().map(place).collect()
+}
+
+/// The body to send the route service for a leg already drawn, to be offered the other ways to
+/// drive it. [`road_leg_ways`] reads the answer.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a point is not on Earth.
+#[uniffi::export]
+pub fn road_leg_ways_request(
+    from: Point,
+    to: Point,
+    options: RouteOptions,
+    avoided: Vec<Point>,
+    streets: Vec<AvoidedStreet>,
+) -> Result<String, CoreError> {
+    Ok(dw_route::road_leg_ways_request(
+        place(from)?,
+        place(to)?,
+        options.into(),
+        &places(avoided)?,
+        &known(streets)?,
+    ))
+}
+
+/// One way to drive a leg.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LegWay {
+    pub line: Vec<Point>,
+    /// Absent when the service does not tell.
+    pub time_s: Option<f64>,
+}
+
+/// The ways to drive a leg in the answer to [`road_leg_ways_request`], the preferred one first.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the answer holds no line.
+#[uniffi::export]
+pub fn road_leg_ways(answer: &[u8]) -> Result<Vec<LegWay>, CoreError> {
+    let ways = dw_route::road_leg_ways(answer)?;
+    Ok(ways
+        .into_iter()
+        .map(|way| LegWay {
+            line: way.line.into_iter().map(Point::from).collect(),
+            time_s: way.time.map(Seconds::get),
+        })
+        .collect())
+}
+
 /// Which road route to ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RouteStyle {
@@ -318,6 +368,26 @@ pub enum RouteStyle {
     Fastest,
     Shortest,
     FewerTurns,
+    /// The road that bends the most, within what `curves` of the options accepts.
+    Curvy,
+}
+
+/// How much longer a drive may take for its curves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Curves {
+    Few,
+    Many,
+    Most,
+}
+
+impl From<Curves> for dw_route::Curves {
+    fn from(curves: Curves) -> Self {
+        match curves {
+            Curves::Few => Self::Few,
+            Curves::Many => Self::Many,
+            Curves::Most => Self::Most,
+        }
+    }
 }
 
 /// The size of a large vehicle, in metres and metric tons.
@@ -357,6 +427,9 @@ pub struct RouteOptions {
     /// There may then be no route at all, where only an unpaved road leads.
     #[uniffi(default = false)]
     pub avoid_unpaved: bool,
+    /// Used with the curvy style only.
+    #[uniffi(default = None)]
+    pub curves: Option<Curves>,
 }
 
 impl From<VehicleKind> for dw_route::VehicleKind {
@@ -383,6 +456,12 @@ impl From<RouteOptions> for dw_route::RouteOptions {
             RouteStyle::Fastest => dw_route::RouteStyle::Fastest,
             RouteStyle::Shortest => dw_route::RouteStyle::Shortest,
             RouteStyle::FewerTurns => dw_route::RouteStyle::FewerTurns,
+            RouteStyle::Curvy => dw_route::RouteStyle::Curvy(
+                options
+                    .curves
+                    .map(dw_route::Curves::from)
+                    .unwrap_or_default(),
+            ),
         };
         Self {
             style,
@@ -1804,6 +1883,7 @@ mod tests {
             avoid_unpaved: false,
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
+            curves: None,
         };
 
         let body = road_route_request(

@@ -268,6 +268,11 @@ impl Core {
     pub fn set_sun_glare_alerts(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::SunGlare, on, now_ms)
     }
+
+    /// Whether street names are said only by a voice of the language of the country.
+    pub fn set_local_names(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::LocalNames, on, now_ms)
+    }
 }
 
 impl Core {

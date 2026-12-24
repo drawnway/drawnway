@@ -12,4 +12,5 @@
     <string name="low_emission_alerts">Warn of low emission zones</string>
     <string name="sun_glare_alerts">Warn of low sun ahead</string>
     <string name="lit_streets">Point out better lit routes at night</string>
+    <string name="local_names">Say street names only in the language of the voice</string>
 </resources>

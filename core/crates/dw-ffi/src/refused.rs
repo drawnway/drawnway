@@ -594,6 +594,7 @@ mod tests {
             avoid_unpaved: false,
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
+            curves: None,
         };
         let problems = route_check_kept(ROUTE, false, None, vec![area()])
             .unwrap()

@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,11 +29,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.core.Point
 import app.drawnway.region.RegionProblem
 import app.drawnway.region.RegionRow
 import app.drawnway.region.RegionStatus
 import app.drawnway.region.RegionsState
 import app.drawnway.region.downloadBytes
+import app.drawnway.region.missing
 import app.drawnway.region.wanted
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
@@ -48,8 +51,14 @@ class RegionActions(
     val refresh: () -> Unit,
     /** Brings a region: its id, whether on Wi-Fi only, and whether with its map. */
     val download: (String, Boolean, Boolean) -> Unit,
+    /** Brings what is missing of a country, with the same two choices. */
+    val downloadAll: (String, Boolean, Boolean) -> Unit,
     val pause: (String) -> Unit,
     val delete: (String) -> Unit,
+    /** The region a point of the map is in. */
+    val at: (Point) -> String?,
+    /** The lines around each region, to draw them. */
+    val outlines: suspend () -> Map<String, List<List<Point>>>,
 )
 
 /** The regions that can be kept whole, for routes, searches and the map with no network. */
@@ -87,38 +96,19 @@ internal fun RegionsSection(
         TripLine(stringResource(R.string.regions_unreachable), null)
         MenuRow(stringResource(R.string.regions_retry), actions.refresh)
     }
-    val locale = LocalLocale.current.platformLocale
-    var country = ""
-    for (row in state.rows) {
-        // The region the driver is in comes first, whatever its country, and says so itself.
-        if (row.entry.country != country) {
-            country = row.entry.country
-            CountryName(countryName(country, locale))
-        }
-        RegionLine(row, preferences, actions, onDelete = { leaving = row })
+    val (near, others) = state.rows.partition(RegionRow::isAtHand)
+    val line: @Composable (RegionRow) -> Unit = { row -> RegionLine(row, preferences, actions, onDelete = { leaving = row }) }
+    for (row in near) key(row.entry.id) { line(row) }
+    if (state.rows.size > 1) RegionPickerRow(state.rows, actions, line)
+    for ((country, rows) in others.groupBy {
+        it.entry.country
+    }) {
+        key(country) { CountryRows(country, rows, state.rows, preferences, actions, line) }
     }
 }
 
-/** Empty for a region whose country is not known. */
-private fun countryName(
-    code: String,
-    locale: Locale,
-): String =
-    Locale
-        .Builder()
-        .setRegion(code)
-        .build()
-        .getDisplayCountry(locale)
-
-@Composable
-private fun CountryName(name: String) {
-    Text(
-        text = name,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-    )
-}
+/** What concerns the driver now: where they are, what is kept, and what is on its way or was stopped. */
+internal fun RegionRow.isAtHand(): Boolean = here || keptBytes > 0 || status != RegionStatus.Absent
 
 @Composable
 private fun RegionLine(

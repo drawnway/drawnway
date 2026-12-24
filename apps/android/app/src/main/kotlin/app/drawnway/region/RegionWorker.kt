@@ -34,9 +34,11 @@ private const val TAG = "RegionWorker"
 private const val CHANNEL = "regions"
 private const val UPDATED = "region-updated"
 
-/** Beside the notifications of the trip, whose numbers are 1 and up. Each region has its own from here on. */
-private const val FIRST_NOTIFICATION = 4_201
-private const val NOTIFICATIONS = 1_000
+/**
+ * Beside the notifications of the trip, whose numbers are 1 and up. One for all the regions: a
+ * whole country is dozens of them waiting, and only the one that comes has something to tell.
+ */
+private const val NOTIFICATION = 4_201
 private const val PERCENT = 100
 
 internal const val REGION_ID = "id"
@@ -175,7 +177,7 @@ class RegionWorker(
         done: Long,
     ): ForegroundInfo {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        return ForegroundInfo(FIRST_NOTIFICATION + entry.id.hashCode().mod(NOTIFICATIONS), notification(entry, done), type)
+        return ForegroundInfo(NOTIFICATION, notification(entry, done), type)
     }
 
     private fun notification(

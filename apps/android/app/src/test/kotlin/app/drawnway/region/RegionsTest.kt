@@ -2,12 +2,15 @@ package app.drawnway.region
 
 import androidx.work.WorkInfo
 import app.drawnway.R
+import app.drawnway.core.Point
 import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFile
 import app.drawnway.core.RegionFileKind
 import app.drawnway.ui.bringLabel
+import app.drawnway.ui.isAtHand
 import app.drawnway.ui.nothingKept
 import app.drawnway.ui.regionDay
+import app.drawnway.ui.shapesOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,6 +54,32 @@ class RegionsTest {
         val entries = listOf(entry("us-ca", "US"), entry("br-rj"), entry("br-sp"), entry("es-md", "ES"))
         val ids = rows(entries, mapOf(kept("us-ca")), here = "es-md").map { it.entry.id }
         assertEquals(listOf("es-md", "us-ca", "br-rj", "br-sp"), ids)
+    }
+
+    @Test
+    fun aWholeCountryIsWhatIsMissingOfIt() {
+        val entries = listOf(entry("br-ac"), entry("br-rj"), entry("br-sp", made = "2027-01-03"), entry("br-to"), entry("us-ca", "US"))
+        val jobs = mapOf("br-ac" to RegionJob(WorkInfo.State.ENQUEUED, null, null))
+        val missing = rows(entries, mapOf(kept("br-rj"), kept("br-sp")), jobs).missing("BR").map { it.entry.id }
+        // One is on its way, one is kept, and the one kept from an older day is brought again.
+        assertEquals(listOf("br-sp", "br-to"), missing)
+    }
+
+    @Test
+    fun onlyWhatConcernsTheDriverIsShownAtOnce() {
+        val entries = listOf(entry("br-ac"), entry("br-rj"), entry("br-sp"), entry("br-to"))
+        val jobs = mapOf("br-ac" to RegionJob(WorkInfo.State.ENQUEUED, null, null))
+        val atHand = rows(entries, mapOf(kept("br-rj")), jobs, here = "br-sp").filter(RegionRow::isAtHand).map { it.entry.id }
+        assertEquals(setOf("br-ac", "br-rj", "br-sp"), atHand.toSet())
+    }
+
+    @Test
+    fun theMapShowsWhatIsKeptAndWhatIsChosen() {
+        val square = listOf(Point(0.0, 0.0), Point(0.0, 1.0), Point(1.0, 1.0))
+        val outlines = mapOf("br-rj" to listOf(square), "br-sp" to listOf(square, square))
+        val shapes = shapesOf(outlines, rows(listOf(entry("br-rj"), entry("br-sp")), mapOf(kept("br-rj"))), chosen = "br-sp")
+        assertEquals(listOf(3, 1, 2), listOf(shapes.all, shapes.kept, shapes.chosen).map { it.size })
+        assertTrue(shapesOf(outlines, emptyList(), chosen = null).chosen.isEmpty())
     }
 
     @Test

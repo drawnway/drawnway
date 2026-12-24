@@ -64,6 +64,33 @@ internal fun RefusedMap(
     onMap: (MapLibreMap) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
+    PlainMap(
+        focus = focus,
+        drawn = drawing to colors,
+        draw = { style ->
+            showAreas(style, "dw-add-area", drawing.areas, colors.onSurface)
+            showPath(style, "dw-add-path", drawing.path, colors.onSurface)
+            showDots(style, "dw-add-dots", drawing.dots, colors.surface, colors.onSurface)
+        },
+        onTap = onTap,
+        onMap = onMap,
+        modifier = modifier,
+    ) { MiddleMark(Modifier.align(Alignment.Center)) }
+}
+
+/** A map seen from above, north up, with what [draw] puts on it, drawn again when [drawn] changes. */
+@Composable
+internal fun PlainMap(
+    /** What to show, all of it in view. With nothing, where the driver is. */
+    focus: List<Point>,
+    drawn: Any,
+    draw: (Style) -> Unit,
+    onTap: (Point) -> Unit,
+    modifier: Modifier = Modifier,
+    onMap: (MapLibreMap) -> Unit = {},
+    over: @Composable BoxScope.() -> Unit = {},
+) {
     val context = LocalContext.current
     val mapView = rememberMapView(context)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -81,17 +108,12 @@ internal fun RefusedMap(
         placed = true
         ready.moveCamera(viewOf(shown))
     }
-    val colors = MaterialTheme.colorScheme
-    LaunchedEffect(style, drawing, colors) {
-        val loaded = style ?: return@LaunchedEffect
-        showAreas(loaded, "dw-add-area", drawing.areas, colors.onSurface)
-        showPath(loaded, "dw-add-path", drawing.path, colors.onSurface)
-        showDots(loaded, "dw-add-dots", drawing.dots, colors.surface, colors.onSurface)
-    }
+    val drawing by rememberUpdatedState(draw)
+    LaunchedEffect(style, drawn) { style?.let(drawing) }
     MapTaps(map, onTap)
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        MiddleMark(Modifier.align(Alignment.Center))
+        over()
         ZoomButtons(map)
         if (style?.sources?.isNotEmpty() == true) MapCredit(map, Modifier.align(Alignment.BottomEnd))
     }

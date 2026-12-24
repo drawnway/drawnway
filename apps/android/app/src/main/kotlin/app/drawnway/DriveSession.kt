@@ -495,6 +495,7 @@ internal class DriveSession(
 
     init {
         scope.launch { followHours(_state) }
+        scope.launch { followPlaceHours(_state, hoursAsker(roadService, dispatchers.compute)) }
         maps.kept.load()
         places.load()
         avoidedRoads.load()

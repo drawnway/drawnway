@@ -56,6 +56,7 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.hint
+import app.drawnway.hoursOf
 import app.drawnway.middle
 import app.drawnway.placeText
 import app.drawnway.pointsBack
@@ -439,7 +440,7 @@ private fun ColumnScope.IdlePanel(
     actions: PanelActions,
 ) {
     state.place?.let { place ->
-        PlacePanel(place, state.marks, actions.places, state.plan.takesStops, state.findingRoad)
+        PlacePanel(place, state.marks, actions.places, state.plan.takesStops, state.findingRoad, state.hoursOf(place))
         return
     }
     if (state.plan.choosing || state.plan.adding) {

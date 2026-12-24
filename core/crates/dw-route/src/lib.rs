@@ -91,7 +91,8 @@ pub use nearby::{
 };
 pub use note::{MAX_NOTE_CHARS, NoteError, NoteKind, NoteRequest, note_request, read_note_answer};
 pub use opening_hours::{
-    OpenState, RestKind, RestStop, WeekTime, open_state, places_open, rest_query, rest_stops,
+    OpenState, Opening, RestKind, RestStop, WeekTime, open_state, opening_at, place_hours,
+    place_hours_query, places_open, rest_query, rest_stops,
 };
 pub use place_search::{Ranking, meant_word, other_spelling, ranked_places};
 pub use planned::{

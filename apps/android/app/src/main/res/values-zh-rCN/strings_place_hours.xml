@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hours_open">营业中</string>
+    <string name="hours_open_until">营业至 %1$s</string>
+    <string name="hours_closed">已关门</string>
+    <string name="hours_opens_at">已关门，%1$s 开门</string>
+    <string name="hours_closed_on_arrival">您到达时（%1$s）已关门</string>
+</resources>

@@ -97,7 +97,7 @@ internal fun arrivalText(
 
 /** The time of day the trip ends, written again only when its minute changes. */
 @Composable
-private fun rememberArrivalText(timeLeftSeconds: Double): String {
+internal fun rememberArrivalText(timeLeftSeconds: Double): String {
     val context = LocalContext.current
     val locale = LocalResources.current.configuration.locales[0]
     val twentyFourHours = DateFormat.is24HourFormat(context)

@@ -283,6 +283,8 @@ data class UiState(
     val refused: List<RefusedEntry> = emptyList(),
     /** The kept list could not be read, so nothing of it is avoided. */
     val refusedLost: Boolean = false,
+    /** The hours of the place looked at last, when the map has them. */
+    val placeHours: PlaceHours? = null,
     /** The refused places that hold at other hours than now. */
     val outsideHours: Set<UInt> = emptySet(),
     /** The roads every calculated route stays off: the spots of [refused] that are on. */

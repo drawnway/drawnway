@@ -40,7 +40,7 @@ data class RouteVersions(
     fun isFor(
         route: LoadedRoute?,
         entries: List<RefusedEntry>,
-    ): Boolean = route != null && route.id == routeId && route.reversed == reversed && refused.isSameListAs(entries)
+    ): Boolean = route != null && route.id == routeId && route.reversed == reversed && refused.isSameListAs(entries, route.line)
 
     /** Read back after a restart: the corrected line is there, what was asked of it is not known. */
     val recalled: Boolean get() = asked.isEmpty()
@@ -165,7 +165,7 @@ internal fun tripEnded(
         (before.drawnRoute != null && now.drawnRoute != null && before.drawnRoute != now.drawnRoute)
 
 /** The places of an entry, to tell how near a route it is. */
-private fun RefusedPlace.points(): List<Point> =
+internal fun RefusedPlace.points(): List<Point> =
     when (this) {
         is RefusedPlace.Spot -> listOf(point)
         is RefusedPlace.Street -> stretch ?: points

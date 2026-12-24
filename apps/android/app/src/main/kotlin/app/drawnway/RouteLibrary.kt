@@ -186,13 +186,13 @@ internal class RouteLibrary(
         id: String,
         reversed: Boolean,
         bytes: ByteArray,
-        listMark: Int,
+        listMark: String,
     ) = synchronized(CHANGES) {
         val name = if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX
         // Gone first: a crash in between leaves a line with no mark, never one with the mark of another.
         File(folder, id + name + MARK_SUFFIX).delete()
         keepBeside(id, name, bytes)
-        keepBeside(id, name + MARK_SUFFIX, listMark.toString().toByteArray())
+        keepBeside(id, name + MARK_SUFFIX, listMark.toByteArray())
         File(folder, id + name + SET_ASIDE_SUFFIX).delete()
     }
 
@@ -220,7 +220,7 @@ internal class RouteLibrary(
     fun fixedMark(
         id: String,
         reversed: Boolean,
-    ): Int? = folder.readBeside(id, (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + MARK_SUFFIX)?.decodeToString()?.toIntOrNull()
+    ): String? = folder.readBeside(id, (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + MARK_SUFFIX)?.decodeToString()
 
     /** The corrected version of a route, or null when there is none. */
     fun fixed(

@@ -120,17 +120,36 @@ internal class RoadAsk(
     ): List<RoadChoice> {
         val streets = streetsNear(refused.wholeStreets(), emptyList(), way.points)
         if (streets.isEmpty()) return emptyList()
+        return freely(way, emptyList(), streets)
+    }
+
+    /** The way of [plan] with nothing of the list kept off, or null when none is known. The streets of the plan still are. */
+    suspend fun free(plan: RoadPlan): RoadChoice? {
+        val destination = plan.destination ?: return null
+        val from =
+            plan.chosen
+                ?.line
+                ?.firstOrNull() ?: return null
+        return freely(Way(from, heading(), destination, plan, best = false), plan.streets, plan.streets).firstOrNull()
+    }
+
+    private suspend fun freely(
+        way: Way,
+        off: List<AvoidedStreet>,
+        /** Told of, where a route runs along one. */
+        named: List<AvoidedStreet>,
+    ): List<RoadChoice> {
         val stops = way.plan.stops.map { it.point }
         val options = state.value.preferences.routeOptions
         val request =
             try {
-                roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, way.plan.avoided, emptyList())
+                roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, way.plan.avoided, off)
             } catch (_: CoreException) {
                 return emptyList()
             }
         val bytes = service.route(request, bestOrder = false).bytes ?: return emptyList()
         val inOrder = Way(way.from, way.heading, way.destination, way.plan, best = false)
-        return withContext(compute) { (read(bytes, null, inOrder, streets) as? PlanAnswer.Routes)?.choices.orEmpty() }
+        return withContext(compute) { (read(bytes, null, inOrder, named) as? PlanAnswer.Routes)?.choices.orEmpty() }
     }
 
     private suspend fun once(

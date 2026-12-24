@@ -82,6 +82,7 @@ internal fun CheckedRouteRows(
         known.problems.isNotEmpty() -> Found(route, known, actions)
     }
     AvoidedHereRows(state, way, entered, roads.lift)
+    if (route.calculated) AvoidCostRow(state.plan.avoidCost)
 }
 
 @Composable

@@ -123,7 +123,7 @@ internal class RouteShelf(
         id: String,
         reversed: Boolean,
         bytes: ByteArray,
-        listMark: Int,
+        listMark: String,
     ): Boolean =
         withContext(files) {
             try {
@@ -151,7 +151,7 @@ internal class RouteShelf(
     suspend fun fixedMark(
         id: String,
         reversed: Boolean,
-    ): Int? = withContext(files) { library.fixedMark(id, reversed) }
+    ): String? = withContext(files) { library.fixedMark(id, reversed) }
 
     suspend fun answers(
         id: String,

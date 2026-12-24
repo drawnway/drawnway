@@ -13,9 +13,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.drawnway.AvoidCost
 import app.drawnway.Entered
 import app.drawnway.R
 import app.drawnway.RoadActions
@@ -82,6 +85,19 @@ internal fun AvoidedHereRows(
             }
         }
     }
+}
+
+/** What keeping off the list costs, under what is kept off. */
+@Composable
+internal fun AvoidCostRow(cost: AvoidCost?) {
+    if (cost == null) return
+    val time = rememberDurationText(cost.seconds).takeIf { cost.seconds > 0.0 }
+    val length = rememberDistanceText(cost.meters).takeIf { cost.meters > 0.0 }
+    Text(
+        stringResource(R.string.avoided_cost, listOfNotNull(time, length).joinToString(" · ")),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 /** Asks before a route ends on what the driver always avoids. Nothing is let through without a yes. */

@@ -37,14 +37,23 @@ data class RoadPlan(
     val wellLit: RoadChoice? = null,
     /** For each of [choices], the refused places it still enters. */
     val entered: List<List<Entered>> = emptyList(),
+    /** The route there would be with nothing of the list kept off. Null while it is not known. */
+    val free: RoadChoice? = null,
 ) {
     internal val chosen: RoadChoice? get() = choices.getOrNull(selected)
+
+    /** What keeping off the list adds to the route chosen, or null when that is nothing to speak of. */
+    internal val avoidCost: AvoidCost? get() = chosen?.let { costOver(it, free) }
 
     /** Whether a place looked at can be added as a stop: only to a route being previewed or put aside. */
     internal val takesStops: Boolean get() = destination != null && (choosing || adding) && stops.size < MAX_STOPS
 
     internal fun selecting(index: Int): RoadPlan = if (index in choices.indices) copy(selected = index) else this
 }
+
+/** From the start of [line] through the stops to its end. */
+internal fun RoadPlan.waypoints(line: List<Point>): List<Point> =
+    listOfNotNull(line.firstOrNull()) + stops.map { it.point } + line.takeLast(1)
 
 /** The stops with one more at the end, or null when there is no room for it. */
 internal fun stopsWith(

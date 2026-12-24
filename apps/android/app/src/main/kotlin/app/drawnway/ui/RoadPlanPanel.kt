@@ -47,6 +47,7 @@ import app.drawnway.core.RoadChoice
 import app.drawnway.placeText
 import app.drawnway.planNow
 import app.drawnway.recentToOffer
+import app.drawnway.waypoints
 
 private val TARGET = 56.dp
 private val LIST_HEIGHT = 240.dp
@@ -68,8 +69,9 @@ internal fun RoadPreview(
     val way =
         state.plan.chosen
             ?.line
-            ?.let { line -> listOfNotNull(line.firstOrNull()) + state.plan.stops.map { it.point } + line.takeLast(1) }
+            ?.let(state.plan::waypoints)
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
+    AvoidCostRow(state.plan.avoidCost)
     // With a plate to watch, the route opens first: where it may not drive is told there.
     val starts = state.preferences.watchedPlate == null
     PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)

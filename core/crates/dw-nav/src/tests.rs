@@ -1762,6 +1762,11 @@ fn a_turn_taken_is_not_the_one_missed() {
     fork.followed_to = Some(1_990.0);
     fork.forget_last_fix();
     assert_eq!(fork.turn_missed_at(Meters::new(2_350.0)), None);
+    // Leaving the line when the break began, the turn was missed before it.
+    fork.followed_to = Some(2_000.0);
+    fork.deviation = crate::trip::Deviation::Leaving { fixes: 1 };
+    fork.forget_last_fix();
+    assert_eq!(fork.followed_to, Some(2_000.0));
 }
 
 #[test]

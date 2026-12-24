@@ -15,6 +15,10 @@ private const val PART = ".part"
 /** Beside a file, which of those published it is. */
 private const val HASH = ".sha256"
 
+/** How long a day is, as the list writes it. */
+private const val DAY_CHARS = 10
+private const val HASH_CHARS = 8
+
 /** The list a region was brought with. It says what the files cover, whatever a newer list says. */
 private const val COVERS = "covers.json"
 
@@ -45,7 +49,7 @@ internal data class ReadyRegion(
 }
 
 /**
- * The regions kept on the device, one folder each, and inside it one for the day of its data. An
+ * The regions kept on the device, one folder each, and inside it one for each version of its data. An
  * update is brought into a folder of its own, so the old data serves until the new is whole.
  * Every call reads or writes files, so none is for the main thread.
  */
@@ -98,23 +102,37 @@ internal class RegionStore(
                 Log.w(TAG, "The name of a region cannot be read", e)
                 emptyList()
             }
-        return ReadyRegion(id, made.name, made, bytesIn(made), said.getOrNull(0).orEmpty(), said.getOrNull(1) ?: id)
+        return ReadyRegion(id, made.name.take(DAY_CHARS), made, bytesIn(made), said.getOrNull(0).orEmpty(), said.getOrNull(1) ?: id)
     }
 
-    fun folderOf(entry: RegionEntry): File = File(File(root, entry.id), entry.made)
+    /**
+     * The day of its data, and which roads and places: two published on the same day are never mixed.
+     * The map is not part of it, as it is added to a region already here.
+     */
+    fun folderOf(entry: RegionEntry): File {
+        val data = entry.files.filter { it.kind != RegionFileKind.MAP }.sortedBy { it.kind }
+        val name = listOf(entry.made) + data.map { it.sha256.take(HASH_CHARS) }
+        return File(File(root, entry.id), name.joinToString("-"))
+    }
 
     fun partOf(
         folder: File,
         file: RegionFile,
     ): File = File(folder, file.kind.fileName + PART)
 
-    /** Whether the file is here, whole, and the one the list has now: the same day may be published twice. */
+    /** Whether the file is here, whole, and the one the list has now. */
     fun has(
         folder: File,
         file: RegionFile,
     ): Boolean {
         val hash = File(folder, file.kind.fileName + HASH)
-        return File(folder, file.kind.fileName).isFile && hash.isFile && hash.readText() == file.sha256
+        return try {
+            File(folder, file.kind.fileName).isFile && hash.isFile && hash.readText() == file.sha256
+        } catch (e: IOException) {
+            // Deleted while it was looked at.
+            Log.w(TAG, "A file of a region cannot be told", e)
+            false
+        }
     }
 
     fun keepHash(
@@ -148,9 +166,11 @@ internal class RegionStore(
 
     /** Drops what was begun of an older [entry] and never became whole. Nothing would go on from it. */
     fun dropBegunBefore(entry: RegionEntry) {
+        val now = folderOf(entry).name
         File(root, entry.id)
-            .listFiles { made -> made.isDirectory && made.name < entry.made && !File(made, READY).isFile }
-            .orEmpty()
+            .listFiles { made ->
+                made.isDirectory && made.name != now && made.name.take(DAY_CHARS) <= entry.made && !File(made, READY).isFile
+            }.orEmpty()
             .forEach(::drop)
     }
 

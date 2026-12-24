@@ -453,7 +453,10 @@ impl Trip {
     /// is bridged with.
     pub fn forget_last_fix(&mut self) {
         self.last_fix = None;
-        self.followed_to = None;
+        // Leaving the line already, the turn missed was before the break.
+        if !matches!(self.deviation, Deviation::Leaving { .. }) {
+            self.followed_to = None;
+        }
         // The way the vehicle moved before the break says nothing of the way it moves after,
         // and a detour made meanwhile is not a move away from the place.
         self.driven_from = None;

@@ -200,11 +200,20 @@ class RegionFetchTest {
     fun aFilePublishedAgainOnTheSameDayIsBroughtAgain() =
         runTest {
             fetch.fetch(entry()) {}
+            val old = store.ready().single().folder
             published["sp/roads.tar.gz"] = packed(places)
-            ranges.clear()
             val again = entry()
+            fetch.fetch(again) { assertEquals("what is in use is not written over", old, store.ready().single().folder) }
             assertNull(fetch.fetch(again.copy(files = again.files.map { it.copy(unpacked = 300_000uL) })) {})
-            assertEquals("only the one that changed", 1, ranges.size)
+            assertEquals(
+                "the old folder went with its files",
+                1,
+                store
+                    .folderOf(again)
+                    .parentFile
+                    ?.list()
+                    ?.size,
+            )
             assertArrayEquals(
                 places,
                 store

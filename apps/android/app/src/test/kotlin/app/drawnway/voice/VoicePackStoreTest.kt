@@ -70,7 +70,7 @@ class VoicePackStoreTest {
         val pack = (import(zip) as ImportResult.Imported).pack
 
         assertEquals("Test voice", pack.manifest.name)
-        assertEquals(2, pack.clipCount)
+        assertEquals(2, pack.files.size)
         assertEquals(listOf(pack.id), store().list().map { it.id })
     }
 
@@ -132,7 +132,7 @@ class VoicePackStoreTest {
 
         val pack = (import(zip) as ImportResult.Imported).pack
 
-        assertEquals(1, pack.clipCount)
+        assertEquals(1, pack.files.size)
         assertEquals(setOf(MANIFEST_NAME, "meters-300.wav"), File(folder, pack.id).list().orEmpty().toSet())
     }
 

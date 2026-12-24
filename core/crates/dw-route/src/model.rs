@@ -64,18 +64,6 @@ pub struct Maneuver {
     pub street: Option<StreetName>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RoadClass {
-    Motorway,
-    Trunk,
-    Primary,
-    Secondary,
-    Tertiary,
-    Residential,
-    Service,
-    Unpaved,
-}
-
 /// Where a speed limit value comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpeedLimitSource {
@@ -91,55 +79,7 @@ pub struct SpeedLimit {
     pub source: SpeedLimitSource,
 }
 
-/// What is known about a stretch of the route. Everything is optional: a line drawn by hand
-/// starts with no attributes at all.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct SegmentAttrs {
-    pub speed_limit: Option<SpeedLimit>,
-    pub free_flow: Option<Kph>,
-    pub typical: Option<Kph>,
-    pub road_class: Option<RoadClass>,
-    pub toll: bool,
-    pub tunnel: bool,
-}
-
-/// Attributes over distance ranges of the route, ordered and not overlapping. Gaps are allowed.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct SegmentTable {
-    ranges: Vec<(f64, f64, SegmentAttrs)>,
-}
-
-impl SegmentTable {
-    /// # Errors
-    /// [`RouteError::BadAttributeRange`] when a range is empty, not finite, out of order or
-    /// overlaps the one before it.
-    pub fn new(ranges: Vec<(Meters, Meters, SegmentAttrs)>) -> Result<Self, RouteError> {
-        let mut previous_end = 0.0;
-        let mut checked = Vec::with_capacity(ranges.len());
-        for (index, (from, to, attrs)) in ranges.into_iter().enumerate() {
-            let (from, to) = (from.get(), to.get());
-            let valid = from.is_finite() && to.is_finite() && from >= previous_end && to > from;
-            if !valid {
-                return Err(RouteError::BadAttributeRange { index });
-            }
-            previous_end = to;
-            checked.push((from, to, attrs));
-        }
-        Ok(Self { ranges: checked })
-    }
-
-    /// The attributes at a distance along the route, if any are known there. A range holds its
-    /// start and not its end.
-    #[must_use]
-    pub fn at(&self, along: Meters) -> Option<&SegmentAttrs> {
-        let along = along.get();
-        let after = self.ranges.partition_point(|&(from, _, _)| from <= along);
-        let (_, to, attrs) = self.ranges.get(after.checked_sub(1)?)?;
-        (along < *to).then_some(attrs)
-    }
-}
-
-/// A route to follow: one line, with maneuvers and attributes anchored along it.
+/// A route to follow: one line, with maneuvers anchored along it.
 #[derive(Debug, Clone)]
 pub struct Route {
     line: Polyline,
@@ -147,7 +87,6 @@ pub struct Route {
     maneuvers: Vec<Maneuver>,
     /// The maneuvers the route came with, once junctions of the map were added to them.
     came_with: Option<Vec<Maneuver>>,
-    attrs: SegmentTable,
 }
 
 impl Route {
@@ -157,11 +96,7 @@ impl Route {
     /// # Errors
     /// [`RouteError::ManeuverOutOfOrder`] when maneuvers are not ordered along the line or lie
     /// outside it.
-    pub fn new(
-        line: Polyline,
-        maneuvers: Vec<Maneuver>,
-        attrs: SegmentTable,
-    ) -> Result<Self, RouteError> {
+    pub fn new(line: Polyline, maneuvers: Vec<Maneuver>) -> Result<Self, RouteError> {
         let length = line.length().get();
         let mut previous = 0.0;
         for (index, maneuver) in maneuvers.iter().enumerate() {
@@ -178,7 +113,6 @@ impl Route {
             index,
             maneuvers,
             came_with: None,
-            attrs,
         })
     }
 
@@ -195,7 +129,6 @@ impl Route {
             index: self.index.clone(),
             maneuvers: with_decisions(came_with, on_line),
             came_with: Some(came_with.clone()),
-            attrs: self.attrs.clone(),
         }
     }
 
@@ -239,7 +172,6 @@ impl Route {
             index: SegmentIndex::scanning(),
             maneuvers: Vec::new(),
             came_with: None,
-            attrs: SegmentTable::default(),
         }
     }
 
@@ -281,11 +213,6 @@ impl Route {
         &self.maneuvers
     }
 
-    #[must_use]
-    pub fn attrs(&self) -> &SegmentTable {
-        &self.attrs
-    }
-
     /// The first maneuver at or after a distance along the route, with its position in the list.
     #[must_use]
     pub fn next_maneuver(&self, along: Meters) -> Option<(usize, &Maneuver)> {
@@ -316,74 +243,28 @@ mod tests {
         }
     }
 
-    fn limit(kph: f64) -> SegmentAttrs {
-        let speed_limit = SpeedLimit {
-            limit: Kph::new(kph),
-            source: SpeedLimitSource::Signed,
-        };
-        SegmentAttrs {
-            speed_limit: Some(speed_limit),
-            ..SegmentAttrs::default()
-        }
-    }
-
-    #[test]
-    fn table_finds_the_range_and_respects_gaps() {
-        let table = SegmentTable::new(vec![
-            (Meters::new(0.0), Meters::new(100.0), limit(50.0)),
-            (Meters::new(300.0), Meters::new(400.0), limit(80.0)),
-        ])
-        .unwrap();
-        assert_eq!(table.at(Meters::new(0.0)), Some(&limit(50.0)));
-        assert_eq!(table.at(Meters::new(99.9)), Some(&limit(50.0)));
-        assert_eq!(table.at(Meters::new(100.0)), None);
-        assert_eq!(table.at(Meters::new(350.0)), Some(&limit(80.0)));
-        assert_eq!(table.at(Meters::new(400.0)), None);
-        assert_eq!(table.at(Meters::new(-1.0)), None);
-        assert_eq!(SegmentTable::default().at(Meters::new(5.0)), None);
-    }
-
-    #[test]
-    fn table_rejects_bad_ranges() {
-        let overlap = vec![
-            (Meters::new(0.0), Meters::new(100.0), limit(50.0)),
-            (Meters::new(50.0), Meters::new(150.0), limit(50.0)),
-        ];
-        assert!(matches!(
-            SegmentTable::new(overlap),
-            Err(RouteError::BadAttributeRange { index: 1 })
-        ));
-        let empty = vec![(Meters::new(10.0), Meters::new(10.0), limit(50.0))];
-        assert!(matches!(
-            SegmentTable::new(empty),
-            Err(RouteError::BadAttributeRange { index: 0 })
-        ));
-        let nan = vec![(Meters::new(f64::NAN), Meters::new(10.0), limit(50.0))];
-        assert!(SegmentTable::new(nan).is_err());
-    }
-
     #[test]
     fn route_rejects_maneuvers_out_of_order_or_off_the_line() {
         let ordered = vec![
             maneuver(0.0, ManeuverKind::Depart),
             maneuver(1_112.0, ManeuverKind::Turn),
         ];
-        assert!(Route::new(line(), ordered, SegmentTable::default()).is_ok());
+        assert!(Route::new(line(), ordered).is_ok());
         let swapped = vec![
             maneuver(500.0, ManeuverKind::Turn),
             maneuver(100.0, ManeuverKind::Turn),
         ];
         assert!(matches!(
-            Route::new(line(), swapped, SegmentTable::default()),
+            Route::new(line(), swapped),
             Err(RouteError::ManeuverOutOfOrder { index: 1 })
         ));
         let beyond = vec![maneuver(9_999.0, ManeuverKind::Arrive)];
-        assert!(Route::new(line(), beyond, SegmentTable::default()).is_err());
+        assert!(Route::new(line(), beyond).is_err());
     }
 
     #[test]
     fn within_is_near_without_the_places_that_are_too_far() {
-        let route = Route::new(line(), Vec::new(), SegmentTable::default()).unwrap();
+        let route = Route::new(line(), Vec::new()).unwrap();
         let (mut near, mut within) = (Nearby::default(), Nearby::default());
         for step in 0..40 {
             let position = LatLng::new(f64::from(step) * 0.000_1, 0.005).unwrap();
@@ -404,7 +285,7 @@ mod tests {
             maneuver(1_112.0, ManeuverKind::Turn),
             maneuver(2_223.0, ManeuverKind::Arrive),
         ];
-        let route = Route::new(line(), maneuvers, SegmentTable::default()).unwrap();
+        let route = Route::new(line(), maneuvers).unwrap();
         assert_eq!(
             route.next_maneuver(Meters::new(0.0)).map(|(i, _)| i),
             Some(0)

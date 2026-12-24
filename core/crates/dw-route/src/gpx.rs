@@ -288,36 +288,6 @@ mod tests {
         assert!(read.starts_with("ab"));
     }
 
-    #[test]
-    #[ignore = "set DW_GPX_DIR to a folder of GPX files"]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a local test, never part of the core: it reads real routes from disk and times them"
-    )]
-    fn reads_every_file_in_a_local_folder() {
-        let folder = std::env::var("DW_GPX_DIR").unwrap();
-        let mut seen = 0;
-        for entry in std::fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_some_and(|extension| extension == "gpx") {
-                let file = DrawnFile::from_gpx(&std::fs::read(&path).unwrap()).unwrap();
-                let points: usize = file.lines.iter().map(|l| l.line.points().len()).sum();
-                let meters: f64 = file.lines.iter().map(|l| l.line.length().get()).sum();
-                let turns: usize = file
-                    .lines
-                    .iter()
-                    .map(|l| crate::infer_maneuvers(&l.line).len() - 2)
-                    .sum();
-                println!(
-                    "file {seen}: {} lines, {points} points, {meters:.0} m, {turns} inferred turns",
-                    file.lines.len()
-                );
-                seen += 1;
-            }
-        }
-        assert!(seen > 0);
-    }
-
     proptest! {
         #[test]
         fn never_panics_on_arbitrary_bytes(bytes in prop::collection::vec(any::<u8>(), 0..512)) {

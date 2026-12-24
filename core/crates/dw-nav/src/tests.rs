@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline};
-use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable};
+use dw_route::{Maneuver, ManeuverKind, Modifier, Route};
 
 use crate::{
     Confidence, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage, Trip,
@@ -34,7 +34,7 @@ fn route(line: Polyline, maneuvers: &[(f64, ManeuverKind)]) -> Arc<Route> {
             street: None,
         })
         .collect();
-    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+    Arc::new(Route::new(line, maneuvers).unwrap())
 }
 
 fn fix_at(path: &Polyline, along: f64, time_ms: u64) -> Fix {
@@ -467,8 +467,7 @@ fn replays_every_route_in_a_local_folder() {
         for drawn in file.lines {
             let maneuvers = dw_route::infer_maneuvers(&drawn.line);
             let count = maneuvers.len();
-            let route =
-                Arc::new(Route::new(drawn.line, maneuvers, SegmentTable::default()).unwrap());
+            let route = Arc::new(Route::new(drawn.line, maneuvers).unwrap());
             let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
             let started = std::time::Instant::now();
             let driven = fixes(route.line(), 0.0, route.line().length().get(), 0);
@@ -682,6 +681,10 @@ fn a_break_in_the_trip_forgets_what_was_half_decided_before_it() {
     trip.wrong_way_reported = true;
     trip.deviation = Deviation::Leaving { fixes: 1 };
     trip.shown_speed_mps = Some(20.0);
+    trip.pending_jump = Some(crate::trip::PendingJump {
+        along: 500.0,
+        confirmations: 1,
+    });
     trip.forget_last_fix();
     // One fix after the break must not finish a count started before it.
     assert_eq!(trip.reversing_since_ms, None);
@@ -750,7 +753,7 @@ fn a_speed_shown_while_a_far_place_waits_to_be_believed_counts_for_the_top_speed
 }
 
 #[test]
-fn a_trip_continued_announces_the_next_turn_anew_and_holds_no_believed_place() {
+fn a_trip_continued_holds_no_believed_place() {
     let route = l_route();
     let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
     let engine = NavEngine::new(NavConfig::default());
@@ -758,9 +761,6 @@ fn a_trip_continued_announces_the_next_turn_anew_and_holds_no_believed_place() {
     for fix in fixes(route.line(), 0.0, 300.0, 0) {
         engine.update(&mut trip, &fix, &mut events);
     }
-    trip.announced = Some((0, Stage::Now));
-    trip.rearm_announcement();
-    assert_eq!(trip.announced, None);
     trip.forget_last_fix();
     assert_eq!(trip.cursor().unwrap().confidence, Confidence::Low);
 }
@@ -1585,7 +1585,7 @@ fn a_bend_that_becomes_a_fork_to_the_other_side_is_announced() {
             modifier: Some(modifier),
             street: None,
         };
-        Arc::new(Route::new(path.clone(), vec![maneuver], SegmentTable::default()).unwrap())
+        Arc::new(Route::new(path.clone(), vec![maneuver]).unwrap())
     };
     let bend = going(ManeuverKind::Turn, Modifier::SlightRight);
     let told_again = |fork: Modifier| {

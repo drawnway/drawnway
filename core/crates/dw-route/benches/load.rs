@@ -11,7 +11,7 @@ use std::hint::black_box;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use dw_geo::{LatLng, Meters, Polygon, Polyline};
-use dw_route::{DrawnFile, Route, SegmentTable, infer_maneuvers};
+use dw_route::{DrawnFile, Route, infer_maneuvers};
 
 const POINTS: u32 = 200_000;
 
@@ -107,7 +107,7 @@ fn load(criterion: &mut Criterion) {
     group.bench_function("build the route and its index", |bencher| {
         bencher.iter_batched(
             || line.clone(),
-            |line| Route::new(line, Vec::new(), SegmentTable::default()).unwrap(),
+            |line| Route::new(line, Vec::new()).unwrap(),
             BatchSize::LargeInput,
         );
     });

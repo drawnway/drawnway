@@ -13,7 +13,7 @@ use std::sync::Arc;
 use criterion::{Criterion, criterion_group, criterion_main};
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline};
 use dw_nav::{Fix, NavConfig, NavEngine, RouteKind, Trip};
-use dw_route::{Maneuver, ManeuverKind, Route, SegmentTable};
+use dw_route::{Maneuver, ManeuverKind, Route};
 
 /// A winding road of 20,000 points about 11 m apart: a long day's drive.
 fn route() -> Arc<Route> {
@@ -34,7 +34,7 @@ fn route() -> Arc<Route> {
         maneuver(Meters::new(0.0), ManeuverKind::Depart),
         maneuver(line.length(), ManeuverKind::Arrive),
     ];
-    Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap())
+    Arc::new(Route::new(line, maneuvers).unwrap())
 }
 
 /// Feeds the same place again and again, one second apart, as a car stopped there would.

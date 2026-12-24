@@ -90,8 +90,18 @@ class PreferenceRestoreTest {
     @Test
     fun everyChoiceWrittenIsOneTheStoreKeeps() {
         // A key left out of the list is written nowhere: the choice is gone with the app closed.
-        val written = Preferences(profileName = "A", voiceName = "v", plate = "ABC1D23", speedAlertKph = 50).toValues().keys
-        assertEquals(emptySet<String>(), written - PREFERENCE_KEYS.toSet())
+        // Some keys are written only once their choice is made, so each of those is made here.
+        val chosen =
+            Preferences(
+                language = AppLanguage.Spanish,
+                units = UnitSystem.Imperial,
+                profileName = "A",
+                voiceName = "v",
+                plate = "ABC1D23",
+                speedAlertKph = 50,
+                largeVehicle = LargeVehicle(on = true, measures = VehicleMeasure.entries.associateWith { 3.0 }),
+            )
+        assertEquals(emptySet<String>(), chosen.toValues().keys - PREFERENCE_KEYS.toSet())
     }
 
     @Test

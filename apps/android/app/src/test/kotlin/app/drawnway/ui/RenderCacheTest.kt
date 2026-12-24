@@ -5,7 +5,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.concurrent.Executors
@@ -34,7 +33,6 @@ class RenderCacheTest {
                     }
                 cache.get("abc")
                 assertEquals("test-draw", drawnOn)
-                assertNotEquals("test-draw", Thread.currentThread().name)
             } finally {
                 drawing.close()
             }

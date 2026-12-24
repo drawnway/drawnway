@@ -27,7 +27,6 @@ class LargeVehicleTest {
     fun theSizeIsKeptAndABackupFromBeforeItLeavesItAlone() {
         assertEquals(van, preferencesOf(van.toValues()))
         assertEquals(van, preferencesOf(emptyMap(), kept = van))
-        assertEquals(emptySet<String>(), van.toValues().keys - PREFERENCE_KEYS.toSet())
     }
 
     @Test

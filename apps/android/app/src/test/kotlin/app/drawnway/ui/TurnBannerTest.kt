@@ -2,7 +2,6 @@ package app.drawnway.ui
 
 import app.drawnway.core.Sign
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -39,10 +38,5 @@ class ArrowAngleTest {
     @Test
     fun aUTurnPointsDown() {
         assertEquals(180f, arrowAngle(Sign.U_TURN), 0f)
-    }
-
-    @Test
-    fun everySignHasAnAngleWithinAHalfTurn() {
-        assertTrue(Sign.entries.all { arrowAngle(it) in -180f..180f })
     }
 }

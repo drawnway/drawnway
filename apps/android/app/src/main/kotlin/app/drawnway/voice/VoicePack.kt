@@ -22,8 +22,6 @@ class VoicePack(
     val manifest: PackManifest,
     private val clips: Map<String, File>,
 ) {
-    val clipCount: Int get() = clips.size
-
     internal val files: Collection<File> get() = clips.values
 
     /**

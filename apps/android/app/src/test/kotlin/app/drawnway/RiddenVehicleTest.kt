@@ -19,6 +19,5 @@ class RiddenVehicleTest {
         assertEquals(rider, preferencesOf(rider.toValues()))
         assertEquals(rider, preferencesOf(emptyMap(), kept = rider))
         assertEquals(Preferences(), preferencesOf(Preferences().toValues(), kept = rider))
-        assertEquals(emptySet<String>(), rider.toValues().keys - PREFERENCE_KEYS.toSet())
     }
 }

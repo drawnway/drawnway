@@ -67,6 +67,7 @@ internal class MainCarScreen(
             CarCommand.Stop -> service.stopNavigation()
             CarCommand.Pause -> session.pause()
             CarCommand.Resume -> session.resume()
+            CarCommand.Follows -> session.repeatPrompt(following = true)
             CarCommand.Mute, CarCommand.Unmute -> session.choose { it.copy(muted = command == CarCommand.Mute) }
         }
     }

@@ -3,13 +3,15 @@ package app.drawnway.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -86,17 +90,18 @@ private fun Subject(
     onTap: () -> Unit,
 ) {
     val state = stringResource(if (open) R.string.folder_open else R.string.folder_closed)
-    Text(
-        stringResource(subject.title),
-        style = MaterialTheme.typography.titleMedium,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clickable(role = Role.Button, onClick = onTap)
                 .semantics { stateDescription = state }
-                .heightIn(min = 56.dp)
-                .wrapContentHeight(Alignment.CenterVertically),
-    )
+                .heightIn(min = 56.dp),
+    ) {
+        Text(stringResource(subject.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(24.dp).rotate(if (open) OPEN_CHEVRON else 0f))
+    }
     if (!open) return
     val labels = subject.controls.map { stringResource(it) }.toTypedArray()
     Text(stringResource(subject.text, *labels), modifier = Modifier.padding(bottom = 16.dp))

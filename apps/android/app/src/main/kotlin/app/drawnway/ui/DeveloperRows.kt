@@ -86,7 +86,9 @@ private fun RecordingDialog(
             }
         },
         confirmButton = {
-            if (!shown.isNullOrEmpty()) {
+            if (shown.isNullOrEmpty()) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            } else {
                 TextButton(onClick = { scope.launch { context.shareDrive(shown) } }) { Text(stringResource(R.string.share)) }
             }
         },

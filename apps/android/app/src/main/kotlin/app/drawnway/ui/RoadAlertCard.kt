@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -164,6 +165,8 @@ private fun AverageSpeed(
 internal fun NoticeCard(
     @DrawableRes icon: Int?,
     spoken: String,
+    /** Closes the card, for one that may stay longer than it is needed. */
+    onClose: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val hud = LocalHudColors.current
@@ -172,19 +175,32 @@ internal fun NoticeCard(
         contentColor = hud.onSurface,
         shape = RoundedCornerShape(20.dp),
         shadowElevation = 6.dp,
-        modifier =
-            Modifier.clearAndSetSemantics {
-                contentDescription = spoken
-                liveRegion = LiveRegionMode.Polite
-            },
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            icon?.let { Icon(painterResource(it), null, Modifier.size(ALERT_ICON), Color.Unspecified) }
-            content()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        // On what is read only, so that the button beside it is still found.
+                        .clearAndSetSemantics {
+                            contentDescription = spoken
+                            liveRegion = LiveRegionMode.Polite
+                        }.padding(start = 14.dp, end = if (onClose == null) 14.dp else 0.dp, top = 10.dp, bottom = 10.dp),
+            ) {
+                icon?.let { Icon(painterResource(it), null, Modifier.size(ALERT_ICON), Color.Unspecified) }
+                content()
+            }
+            onClose?.let { CloseCard(it) }
         }
+    }
+}
+
+/** As large as the other buttons of the drive: it is tapped at the wheel. */
+@Composable
+private fun CloseCard(onClose: () -> Unit) {
+    IconButton(onClick = onClose, modifier = Modifier.size(56.dp)) {
+        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close), Modifier.size(24.dp))
     }
 }

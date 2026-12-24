@@ -48,7 +48,7 @@ import app.drawnway.SavedRoute
 
 private val TARGET = 48.dp
 private val ROW_HEIGHT = 64.dp
-private const val QUARTER_TURN = 90f
+internal const val OPEN_CHEVRON = 90f
 
 /** A folder of the list. A tap shows or hides its routes. */
 @Composable
@@ -80,7 +80,7 @@ internal fun FolderRow(
         Icon(
             painterResource(R.drawable.ic_chevron),
             contentDescription = null,
-            Modifier.size(24.dp).rotate(if (folder.open) QUARTER_TURN else 0f),
+            Modifier.size(24.dp).rotate(if (folder.open) OPEN_CHEVRON else 0f),
         )
         FolderMenu(folder, actions)
     }

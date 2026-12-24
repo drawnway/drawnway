@@ -16,12 +16,12 @@ internal class SpareRoutes(
     private val scope: CoroutineScope,
     private val drop: (String) -> Unit,
 ) {
-    /** By their entry in the library, with the name each came with once it is known. */
-    private val spare = mutableMapOf<String, String?>()
+    /** By their entry in the library, with what each came as once it is there. */
+    private val spare = mutableMapOf<String, Came?>()
     private var watching: Job? = null
 
     fun add(id: String) {
-        spare[id] = state.value.nameOf(id)
+        spare[id] = state.value.entry(id)
         if (watching?.isActive == true) return
         watching =
             scope.launch {
@@ -35,15 +35,20 @@ internal class SpareRoutes(
 
     private fun clear(now: UiState) {
         val (needed, left) = spare.keys.partition(now::needs)
-        for (id in needed) spare[id] = spare[id] ?: now.nameOf(id)
+        for (id in needed) spare[id] = spare[id] ?: now.entry(id)
         for (id in left) {
-            val name = spare.remove(id)
-            if (name == null || now.nameOf(id) == name) drop(id)
+            val came = spare.remove(id)
+            if (came == null || now.entry(id) == came) drop(id)
         }
     }
 }
 
-private fun UiState.nameOf(id: String): String? = saved.firstOrNull { it.id == id }?.name
+/** The name a route came with. Many come with none, which is not the same as not being there yet. */
+private data class Came(
+    val name: String?,
+)
+
+private fun UiState.entry(id: String): Came? = saved.firstOrNull { it.id == id }?.let { Came(it.name) }
 
 /** Whether the route [id] is open, on its way to be, put aside or offered to be driven on. */
 private fun UiState.needs(id: String): Boolean = phase == Phase.Loading || route?.id == id || plan.asideId == id || resumable?.routeId == id

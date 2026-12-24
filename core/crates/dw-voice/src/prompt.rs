@@ -84,6 +84,8 @@ pub enum Status {
     CameraNear,
     /// The route is about to enter a low emission zone.
     LowEmissionZone,
+    /// A toll is coming up.
+    Toll,
     /// The low sun is ahead of the driver.
     SunGlare,
 }
@@ -194,7 +196,8 @@ impl Prompt {
                 | Status::AverageZoneEnd
                 | Status::LevelCrossing
                 | Status::CameraNear
-                | Status::LowEmissionZone,
+                | Status::LowEmissionZone
+                | Status::Toll,
             ) => Priority::Normal,
         }
     }

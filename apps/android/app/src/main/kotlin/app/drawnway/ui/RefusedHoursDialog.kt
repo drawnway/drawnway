@@ -17,7 +17,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,6 +73,13 @@ private fun Context.clock(minute: UShort): String {
     return DateFormat.getTimeFormat(this).format(time.time)
 }
 
+/** Keeps what was changed while the phone is turned. No numbers stand for always. */
+private val HoursSaver =
+    listSaver<RefusedHours?, Int>(
+        save = { hours -> hours?.let { listOf(it.days.toInt(), it.from.toInt(), it.until.toInt()) }.orEmpty() },
+        restore = { (days, from, until) -> RefusedHours(days.toUByte(), from.toUShort(), until.toUShort()) },
+    )
+
 /** When a place is avoided. */
 @Composable
 internal fun RefusedHoursDialog(
@@ -79,7 +87,7 @@ internal fun RefusedHoursDialog(
     onDismiss: () -> Unit,
     onSave: (RefusedHours?) -> Unit,
 ) {
-    var hours by remember { mutableStateOf(current) }
+    var hours by rememberSaveable(stateSaver = HoursSaver) { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.refused_hours_title)) },

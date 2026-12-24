@@ -1,16 +1,22 @@
 //! Helps beside the guidance, each with a switch: cameras near the route, limits of some
-//! hours, low emission zones and the low sun.
+//! hours, low emission zones, tolls and the low sun.
 
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, sun_position};
-use dw_route::{RoadRules, ZoneStretch};
+use dw_route::{RoadRules, TollPlaza, TollSum, ZoneStretch};
 
 /// The driver is told of a low emission zone this far before it, while there is still a road
 /// to turn off onto.
 const ZONE_NOTICE_M: f64 = 500.0;
 /// Farther than this from where a zone starts, and out of it, it may be told of again.
 const ZONE_FORGOTTEN_M: f64 = 2_000.0;
+/// The driver is told of a toll this long before it, within these bounds: enough to find the money
+/// and the lane.
+const TOLL_NOTICE_S: f64 = 36.0;
+const TOLL_NOTICE_M: (f64, f64) = (400.0, 1_000.0);
+/// This far past a toll it is behind the driver.
+const TOLL_PASSED_M: f64 = 20.0;
 /// The sun dazzles while it is up and no higher than this,
 const GLARE_HEIGHT_DEG: f64 = 20.0;
 /// and no farther than this to either side of the way driven.
@@ -26,6 +32,8 @@ pub enum Assist {
     /// Limits that hold at some hours or days, such as at a school.
     TimedLimits,
     LowEmissionZones,
+    /// A toll coming up, with its price where the map has one.
+    Tolls,
     SunGlare,
     /// Street names only by a voice of the language of the country.
     LocalNames,
@@ -42,6 +50,7 @@ pub struct Assists {
     pub nearby_cameras: bool,
     pub timed_limits: bool,
     pub low_emission: bool,
+    pub tolls: bool,
     pub sun_glare: bool,
     pub local_names: bool,
 }
@@ -52,6 +61,7 @@ impl Default for Assists {
             nearby_cameras: true,
             timed_limits: true,
             low_emission: true,
+            tolls: true,
             sun_glare: true,
             local_names: true,
         }
@@ -64,6 +74,7 @@ impl Assists {
             Assist::NearbyCameras => self.nearby_cameras = on,
             Assist::TimedLimits => self.timed_limits = on,
             Assist::LowEmissionZones => self.low_emission = on,
+            Assist::Tolls => self.tolls = on,
             Assist::SunGlare => self.sun_glare = on,
             Assist::LocalNames => self.local_names = on,
         }
@@ -76,6 +87,16 @@ pub struct LowEmissionAhead {
     /// To where it starts. Zero inside it.
     pub distance: Meters,
     pub name: Option<Arc<str>>,
+}
+
+/// The toll coming up.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TollAhead {
+    pub distance: Meters,
+    /// The price for a car, when the map has one clear price.
+    pub price: Option<TollSum>,
+    /// The year and month of that price in the map, as `2026-03`.
+    pub as_of: Option<String>,
 }
 
 /// A zone the driver was told of.
@@ -92,6 +113,8 @@ pub(crate) struct RulesAhead {
     rules: Option<Arc<RoadRules>>,
     /// Kept when new rules of the same route come, so that a zone is not told of again.
     told: Vec<Told>,
+    /// Where the last toll told of is on this route.
+    toll_told: Option<f64>,
 }
 
 impl RulesAhead {
@@ -115,6 +138,7 @@ impl RulesAhead {
                 .into_iter()
                 .map(|zone| Told { zone, from: None })
                 .collect(),
+            toll_told: None,
         }
     }
 
@@ -179,6 +203,41 @@ impl RulesAhead {
         })
     }
 
+    /// The first toll not yet behind the driver.
+    fn next_toll(&self, along: Meters) -> Option<&TollPlaza> {
+        let tolls = &self.rules.as_ref()?.tolls;
+        let passed = along.get() - TOLL_PASSED_M;
+        tolls.get(tolls.partition_point(|toll| toll.along.get() < passed))
+    }
+
+    /// Moves on to `along`. True once for each toll, when it is near.
+    pub(crate) fn advance_tolls(&mut self, along: Meters, speed: Kph) -> bool {
+        let (least, most) = TOLL_NOTICE_M;
+        let notice = (speed.get() / 3.6 * TOLL_NOTICE_S).clamp(least, most);
+        let at = self.next_toll(along).map(|toll| toll.along.get());
+        // One the driver went back from by far is told of again.
+        self.toll_told = self
+            .toll_told
+            .filter(|told| told - along.get() <= ZONE_FORGOTTEN_M);
+        let near = at.filter(|at| at - along.get() <= notice);
+        let new = near.is_some_and(|at| self.toll_told.is_none_or(|told| (told - at).abs() > 1.0));
+        if new {
+            self.toll_told = near;
+        }
+        new
+    }
+
+    /// The toll told of and not yet behind the driver.
+    pub(crate) fn toll(&self, along: Meters) -> Option<TollAhead> {
+        let next = self.next_toll(along)?;
+        let told = self.toll_told?;
+        ((told - next.along.get()).abs() <= 1.0).then(|| TollAhead {
+            distance: Meters::new((next.along.get() - along.get()).max(0.0)),
+            price: next.price.clone(),
+            as_of: next.as_of.clone(),
+        })
+    }
+
     /// The limit of some hours in force at `along`, on `weekday` at `minute`.
     pub(crate) fn timed_kph(&self, along: Meters, weekday: u8, minute: u16) -> Option<u16> {
         let stretches = &self.rules.as_ref()?.timed;
@@ -219,6 +278,7 @@ mod tests {
         rules.take(Arc::new(RoadRules {
             timed: Vec::new(),
             low_emission: zones,
+            tolls: Vec::new(),
         }));
         rules
     }
@@ -242,6 +302,7 @@ mod tests {
         next.take(Arc::new(RoadRules {
             timed: Vec::new(),
             low_emission: vec![zone(1, 50.0, 700.0), zone(2, 900.0, 1_200.0)],
+            tolls: Vec::new(),
         }));
         assert!(!next.advance(Meters::new(10.0)));
         assert!(next.low_emission(Meters::new(10.0)).is_some());

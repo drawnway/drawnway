@@ -73,6 +73,7 @@ status-danger-zone = zona de fiscalização de velocidade à frente
 status-red-light = câmera de avanço de sinal à frente
 status-camera-near = radar perto da rota
 status-low-emission = zona de baixa emissão à frente
+status-toll = pedágio à frente
 status-sun-glare = sol baixo à frente, pode ofuscar a visão
 status-average-zone = trecho de velocidade média
 status-average-zone-end = fim do trecho de velocidade média

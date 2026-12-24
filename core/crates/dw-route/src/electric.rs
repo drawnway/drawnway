@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, SegmentIndex};
 use serde_json::Value;
 
-use crate::nearby::{MAX_ELEMENTS, NearbyKind, NearbyPlace, first_pass, read_places};
+use crate::nearby::{NearbyKind, NearbyPlace, SAME_PASS_M, read_at_most};
 use crate::provider::query_points;
 use crate::{RouteError, xml::clean_name};
 
@@ -25,6 +25,9 @@ const UNKNOWN_KW: f64 = 11.0;
 const EFFICIENCY: f64 = 0.9;
 /// More than this is a mistake in the map.
 const MAX_KW: f64 = 1_000.0;
+/// The most chargers asked for. An answer this full may lack some, and a plan made without them
+/// would be wrong.
+const MAX_CHARGERS: usize = 5_000;
 /// The most stops one plan has.
 const MAX_CHARGES: usize = 30;
 
@@ -114,27 +117,37 @@ pub fn chargers_query(line: &Polyline) -> String {
     }
     format!(
         "[out:json][timeout:25];nwr(around:{:.0}{around})[amenity=charging_station]\
-         [access!~\"^(private|no)$\"];out center {MAX_ELEMENTS};",
+         [access!~\"^(private|no)$\"];out center {MAX_CHARGERS};",
         BESIDE_M + tolerance
     )
 }
 
-/// Reads the answer to [`chargers_query`], in the order the route comes by them.
+/// Reads the answer to [`chargers_query`], in the order the route comes by them. One that the
+/// route comes by again, as on the way back, is there each time.
 ///
 /// # Errors
-/// As [`places_along`](crate::places_along).
+/// As [`places_along`](crate::places_along), and [`RouteError::UnknownFormat`] for an answer cut short.
 pub fn chargers_along(answer: &[u8], line: &Polyline) -> Result<Vec<NearbyPlace>, RouteError> {
     let index = SegmentIndex::build(line);
-    let mut found: Vec<NearbyPlace> = read_places(answer, NearbyKind::Charging)?
-        .into_iter()
-        .filter_map(|mut place| {
-            let hits = index.within(line, place.position, Meters::new(BESIDE_M));
-            let hit = first_pass(hits.into_iter())?;
-            place.distance = hit.along;
-            place.off = hit.lateral;
-            Some(place)
-        })
-        .collect();
+    let known = read_at_most(answer, NearbyKind::Charging, MAX_CHARGERS)?;
+    if known.len() >= MAX_CHARGERS {
+        return Err(RouteError::UnknownFormat);
+    }
+    let mut found: Vec<NearbyPlace> = Vec::new();
+    for place in known {
+        let hits = index.within(line, place.position, Meters::new(BESIDE_M));
+        let passes = hits.chunk_by(|a, b| b.along.get() - a.along.get() <= SAME_PASS_M);
+        found.extend(passes.filter_map(|pass| {
+            let hit = pass
+                .iter()
+                .min_by(|a, b| a.lateral.get().total_cmp(&b.lateral.get()))?;
+            Some(NearbyPlace {
+                distance: hit.along,
+                off: hit.lateral,
+                ..place.clone()
+            })
+        }));
+    }
     found.sort_by(|a, b| a.distance.get().total_cmp(&b.distance.get()));
     Ok(found)
 }
@@ -156,7 +169,14 @@ pub fn charge_plan(line: &Polyline, battery: Battery, chargers: &[NearbyPlace]) 
                 reach: line.length(),
             };
         }
-        let next = best_charger(chargers, at, reach).filter(|_| stops.len() < MAX_CHARGES);
+        // The first may be right at the start.
+        let from = if stops.is_empty() {
+            0.0
+        } else {
+            at + LEAST_HOP_M
+        };
+        let next = best_charger(chargers, from, at.midpoint(reach), reach)
+            .filter(|_| stops.len() < MAX_CHARGES);
         let Some(place) = next else {
             // Nothing within reach: the last battery is filled up, slow as that is.
             match stops.last_mut().filter(|stop| stop.leave_percent < 100.0) {
@@ -192,15 +212,17 @@ pub fn charge_plan(line: &Polyline, battery: Battery, chargers: &[NearbyPlace]) 
     }
 }
 
-/// The charger to halt at between `at` and `reach`: in the second half of what is left if there
-/// is one, the quickest kind first, and of these the farthest on.
-fn best_charger(chargers: &[NearbyPlace], at: f64, reach: f64) -> Option<&NearbyPlace> {
-    let late = at.midpoint(reach);
+/// The charger to halt at between `from` and `reach`: one that is past `late` if there is, the quickest kind first, and of these the farthest on.
+fn best_charger(
+    chargers: &[NearbyPlace],
+    from: f64,
+    late: f64,
+    reach: f64,
+) -> Option<&NearbyPlace> {
     chargers
         .iter()
         .filter(|place| {
-            place.distance.get() >= at + LEAST_HOP_M
-                && place.distance.get() + place.off.get() <= reach
+            place.distance.get() >= from && place.distance.get() + place.off.get() <= reach
         })
         .max_by(|a, b| {
             let rank = |place: &NearbyPlace| (place.distance.get() >= late, speed(place));
@@ -323,6 +345,37 @@ mod tests {
         let crowd: Vec<String> = (0..50).map(|_| station(50.0, FAST)).collect();
         let stuck = charge_plan(&road(), battery(60.0), &chargers(&crowd));
         assert_eq!((stuck.stops.len(), stuck.arrive_percent), (1, None));
+    }
+
+    #[test]
+    fn a_charger_right_after_the_start_helps_a_low_battery() {
+        let plan = charge_plan(&road(), battery(13.0), &chargers(&[station(0.5, FAST)]));
+        assert_eq!(plan.stops.len(), 1);
+        assert!(plan.reach.get() > 170_000.0);
+    }
+
+    #[test]
+    fn a_charger_passed_again_on_the_way_back_is_used_there() {
+        let at = |km: f64| LatLng::new(0.0, km * 1_000.0 / DEGREE).unwrap();
+        let there_and_back = Polyline::new(vec![at(0.0), at(150.0), at(0.0)]).unwrap();
+        let answer = format!(r#"{{"elements":[{}]}}"#, station(130.0, FAST));
+        let known = chargers_along(answer.as_bytes(), &there_and_back).unwrap();
+        let km: Vec<f64> = known
+            .iter()
+            .map(|place| (place.distance.get() / 1_000.0).round())
+            .collect();
+        assert_eq!(km, [130.0, 170.0]);
+        // 200 km would end 100 km short: the second pass is within reach and nearer the end.
+        let plan = charge_plan(&there_and_back, battery(100.0), &known);
+        assert!((plan.stops[0].place.distance.get() - 170_000.0).abs() < 100.0);
+        assert!(plan.arrive_percent.is_some());
+    }
+
+    #[test]
+    fn an_answer_with_as_many_chargers_as_were_asked_for_is_not_trusted() {
+        let many: Vec<String> = (0..MAX_CHARGERS).map(|_| station(50.0, "")).collect();
+        let answer = format!(r#"{{"elements":[{}]}}"#, many.join(","));
+        assert!(chargers_along(answer.as_bytes(), &road()).is_err());
     }
 
     #[test]

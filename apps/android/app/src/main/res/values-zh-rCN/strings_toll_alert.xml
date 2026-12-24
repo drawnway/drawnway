@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toll_alerts">前方收费站提醒</string>
+    <string name="toll_ahead">收费站</string>
+    <string name="toll_ahead_price">收费站，%1$s</string>
+    <string name="toll_no_price">地图上没有价格</string>
+    <string name="toll_price_undated">地图上的小汽车价格，无日期</string>
+    <string name="toll_price_dated">地图上的小汽车价格，%1$s</string>
+    <string name="tolls_as_of">地图上最早的价格：%1$s</string>
+</resources>

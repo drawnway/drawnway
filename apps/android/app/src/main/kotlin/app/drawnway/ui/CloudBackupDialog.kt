@@ -115,7 +115,9 @@ private fun CloudFolder(
     OutlinedButton(onClick = actions.restore, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_restore))
     }
-    TextButton(onClick = actions.forget, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.cloud_forget)) }
+    TextButton(onClick = actions.forget, enabled = !busy, modifier = Modifier.heightIn(min = TARGET)) {
+        Text(stringResource(R.string.cloud_forget))
+    }
 }
 
 @Composable

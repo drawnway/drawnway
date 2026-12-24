@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toll_alerts">Warn of tolls ahead</string>
+    <string name="toll_ahead">Toll</string>
+    <string name="toll_ahead_price">Toll, %1$s</string>
+    <string name="toll_no_price">No price on the map</string>
+    <string name="toll_price_undated">Car price on the map, no date</string>
+    <string name="toll_price_dated">Car price on the map, %1$s</string>
+    <string name="tolls_as_of">Oldest price on the map: %1$s</string>
+</resources>

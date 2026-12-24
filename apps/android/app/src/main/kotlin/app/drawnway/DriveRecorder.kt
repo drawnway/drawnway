@@ -5,7 +5,9 @@ import app.drawnway.core.LocationFix
 import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,6 +23,9 @@ private const val MAX_FIXES = 40_000
 
 /** What is this near to where a drive began or ended is never shared. */
 internal const val TRIM_M = 500.0
+
+/** A position vaguer than this does not say where a drive began or ended. */
+private const val SURE_M = 50.0
 private const val METERS_PER_DEGREE = 111_320.0
 private const val HALF_TURN = 180.0
 private const val FULL_TURN = 360.0
@@ -57,11 +62,13 @@ internal fun recordedFrom(line: String): RecordedFix? {
 
 /**
  * What of a drive may be shared: nothing near where it began or ended, also when it passed
- * there again on the way, and the time counted from the first position left.
+ * there again on the way, and the time counted from the first position left. The first positions
+ * of a receiver can be far off, so an end is the first or last sure one, and none beyond it is kept.
  */
 internal fun List<RecordedFix>.trimmed(): List<RecordedFix> {
-    val ends = listOfNotNull(firstOrNull(), lastOrNull()).map { it.point }
-    val left = filter { fix -> ends.none { it.metersTo(fix.point) < TRIM_M } }
+    val sure = dropWhile { it.accuracyM > SURE_M }.dropLastWhile { it.accuracyM > SURE_M }
+    val ends = listOfNotNull(sure.firstOrNull(), sure.lastOrNull()).map { it.point }
+    val left = sure.filter { fix -> ends.none { it.metersTo(fix.point) < TRIM_M } }
     val start = left.firstOrNull()?.seconds ?: return emptyList()
     return left.map { it.copy(seconds = it.seconds - start) }
 }
@@ -87,11 +94,16 @@ internal class DriveRecorder(
     private val scope: CoroutineScope,
     /** One at a time, so the positions are written in order. */
     private val lane: CoroutineDispatcher,
+    /** Positions kept of one drive. */
+    private val most: Int = MAX_FIXES,
     private val wanted: () -> Boolean,
 ) {
     /** The trip the file is of, and how many positions it has. Touched on [lane] only. */
     private var trip: Int? = null
     private var written = 0
+
+    /** Where a drive longer than the file is now, so that its true end is cut off too. */
+    private val end = File(file.path + ".end")
 
     val actions = RecordingActions(::read) { scope.launch(lane) { quietly { clear() } } }
 
@@ -106,9 +118,12 @@ internal class DriveRecorder(
                     clear()
                     trip = during
                 }
-                if (written < MAX_FIXES) {
-                    file.appendText(fix.recorded().line() + "\n")
+                val line = fix.recorded().line() + "\n"
+                if (written < most) {
+                    file.appendText(line)
                     written += 1
+                } else if (fix.accuracyM <= SURE_M) {
+                    end.writeText(line)
                 }
             }
         }
@@ -118,12 +133,19 @@ internal class DriveRecorder(
     private fun clear() {
         trip = null
         written = 0
-        if (file.exists() && !file.delete()) throw IOException("the recording was not deleted")
+        val left = listOf(file, end).filter { it.exists() && !it.delete() }
+        if (left.isNotEmpty()) throw IOException("the recording was not deleted")
     }
 
     private suspend fun read(): List<RecordedFix> =
         withContext(lane) {
-            quietly { if (file.isFile) file.readLines().mapNotNull(::recordedFrom).trimmed() else null }.orEmpty()
+            quietly {
+                listOf(file, end)
+                    .filter { it.isFile }
+                    .flatMap { it.readLines() }
+                    .mapNotNull(::recordedFrom)
+                    .trimmed()
+            }.orEmpty()
         }
 
     private fun <T> quietly(work: () -> T): T? =
@@ -140,4 +162,18 @@ internal fun driveRecorder(
     scope: CoroutineScope,
     io: CoroutineDispatcher,
     state: StateFlow<UiState>,
-) = DriveRecorder(File(folder, "last-drive.csv"), scope, io.limitedParallelism(1)) { state.value.preferences.developer.recordsDrives }
+): DriveRecorder {
+    val recorder =
+        DriveRecorder(File(folder, "last-drive.csv"), scope, io.limitedParallelism(1)) { state.value.preferences.developer.recordsDrives }
+    scope.launch { recorder.deleteOnceOff(state.map { it.preferences.developer.on }) }
+    return recorder
+}
+
+/** With the developer options turned off there is no place left to delete the recording at. */
+internal suspend fun DriveRecorder.deleteOnceOff(developer: Flow<Boolean>) {
+    var was = false
+    developer.collect { on ->
+        if (was && !on) actions.delete()
+        was = on
+    }
+}

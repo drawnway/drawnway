@@ -226,6 +226,43 @@ fn a_low_emission_zone_is_warned_of_once_before_it_and_shown_until_left() {
 }
 
 #[test]
+fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
+    let booth = format!(
+        r#"{{"elements":[{{"type":"node","id":1,"lat":0.0,"lon":{},"timestamp":"2026-03-14T10:00:00Z",
+        "tags":{{"barrier":"toll_booth","charge":"14.50 BRL"}}}}]}}"#,
+        at(2_000.0, 0.0).lng()
+    );
+    let tolls = || {
+        Input::SetRoadRules(Arc::new(
+            read_road_rules(booth.as_bytes(), &road()).unwrap(),
+        ))
+    };
+    let mut drive = Drive::new();
+    drive.send(tolls());
+    drive.to(0.0, 1_500.0);
+    assert_eq!(drive.count(Event::TollAhead), 0);
+    assert!(drive.model.drive_view().unwrap().toll.is_none());
+    drive.to(1_510.0, 1_700.0);
+    assert_eq!(drive.spoken, ["Toll ahead"]);
+    let toll = drive.model.drive_view().unwrap().toll.unwrap();
+    assert!((toll.distance.get() - 300.0).abs() < 60.0, "{toll:?}");
+    assert_eq!(toll.price.unwrap().currency, "BRL");
+    assert_eq!(toll.as_of.as_deref(), Some("2026-03"));
+    // The same answer again tells nothing twice.
+    drive.send(tolls());
+    drive.to(1_710.0, 2_100.0);
+    assert!(drive.model.drive_view().unwrap().toll.is_none());
+    assert_eq!(drive.count(Event::TollAhead), 1);
+
+    let mut quiet = Drive::new();
+    quiet.send(Input::SetAssist(Assist::Tolls, false));
+    quiet.send(tolls());
+    quiet.to(0.0, 1_800.0);
+    assert_eq!(quiet.count(Event::TollAhead), 0);
+    assert!(quiet.model.drive_view().unwrap().toll.is_none());
+}
+
+#[test]
 fn a_zone_is_not_warned_of_while_its_switch_is_off() {
     let mut drive = Drive::new();
     drive.send(Input::SetAssist(Assist::LowEmissionZones, false));

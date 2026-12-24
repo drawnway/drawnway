@@ -106,6 +106,10 @@ internal class RouteLoader(
         } catch (e: IOException) {
             Log.w(TAG, "A file of several could not be read (${e.javaClass.simpleName})")
             null
+        } catch (_: SecurityException) {
+            // One file the other app denies does not keep the rest from being read.
+            Log.w(TAG, "A file of several was denied")
+            null
         }
 
     /**

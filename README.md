@@ -91,6 +91,7 @@ emission zones, cameras near the route, low sun in your eyes, a preference for l
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
 there. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,
 ask for the tolls on the route: the sum covers those with a price on the map, and it says how many have none.
+Near each toll the alert shows its price for a car and, in small print, how old that price is on the map.
 
 **On the car screen.** An Android Auto screen with the map, the next turn and your saved routes.
 It is new and not yet tried in a car.

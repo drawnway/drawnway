@@ -15,7 +15,7 @@
     <string name="first_read_privacy">阅读隐私声明</string>
     <string name="first_agree">我同意</string>
     <string name="lookups_title">是否联网查询限速、测速摄像头和道路详情？</string>
-    <string name="lookups_body">打开路线时，应用会把整条路线发送给 FOSSGIS 的路线服务，以读取限速、路面和路口信息并检查路线，还会统计所算路线中无信号灯的路口。应用向 GitHub Pages 请求测速摄像头、红绿灯、减速带和铁路道口的数据文件。路线还会发送给 Overpass 服务器（Private.coffee 或 openstreetmap.fr），用于查询分时段限速和低排放区；夜间用于查询所算路线的道路照明；无法取得上述文件时也会发送。打开某个地点时，应用会把该点发送给 Photon（komoot）以查询地址。</string>
+    <string name="lookups_body">打开路线时，应用会把整条路线发送给 FOSSGIS 的路线服务，以读取限速、路面和路口信息并检查路线，还会统计所算路线中无信号灯的路口。应用向 GitHub Pages 请求测速摄像头、红绿灯、减速带和铁路道口的数据文件。路线还会发送给 Overpass 服务器（Private.coffee 或 openstreetmap.fr），用于查询分时段限速、低排放区和收费站；夜间用于查询所算路线的道路照明；无法取得上述文件时也会发送。打开某个地点时，应用会把该点发送给 Photon（komoot）以查询地址。</string>
     <string name="lookups_after">选择“暂不”后，应用不会自行执行上述任何操作。您可以随时在“菜单”的“速度”中更改。</string>
     <string name="lookups_allow">允许</string>
     <string name="lookups_not_now">暂不</string>
@@ -79,7 +79,7 @@
     <string name="privacy_row_unlit">备选路线。\n时间：显示计算出的备选路线时，用于统计无信号灯的路口。接收方：FOSSGIS。默认：点按“允许”前关闭。阻止方法：关闭“统计无信号灯的路口”，或关闭联网查询。</string>
     <string name="privacy_row_squares">路线周围地图方格的名称。\n时间：打开路线时。接收方：GitHub Pages。默认：点按“允许”前关闭。阻止方法：关闭“在地图上显示测速摄像头、红绿灯、减速带和铁路道口”，或关闭联网查询。</string>
     <string name="privacy_row_around">您周围地图方格的名称。\n时间：无路线驾驶时。接收方：GitHub Pages。默认状态和阻止方法：同路线周围的方格。</string>
-    <string name="privacy_row_overpass">路线。\n时间：仅当无法取得上述地图文件时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。默认状态和阻止方法：同路线周围的方格。打开路线时，还会为分时段限速和低排放区发送路线；夜间会为街道照明发送所提供各条路线的线路。</string>
+    <string name="privacy_row_overpass">路线。\n时间：仅当无法取得上述地图文件时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。默认状态和阻止方法：同路线周围的方格。打开路线时，还会为分时段限速、低排放区和收费站发送路线；夜间会为街道照明发送所提供各条路线的线路。</string>
     <string name="privacy_row_lists">路线、其中的路段或目的地。\n时间：您打开加油、充电、停车或餐饮列表时（发给 Overpass 服务），或检查、修正路线时（发给 FOSSGIS）。默认：使用时。阻止方法：不请求。</string>
     <string name="privacy_row_rest">前方的路线。\n时间：点击“休息点”时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：不点击。</string>
     <string name="privacy_row_chargers">整条路线。\n时间：点击“查找沿途充电站”时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：不点击。电池信息只保存在手机上。</string>
@@ -93,7 +93,7 @@
     <string name="privacy_row_tracker">访问令牌和设备编号。\n时间：您查看或定位车辆时。接收方：您输入的 Traccar 服务器。默认：未设置。阻止方法：“清除服务器和令牌”。</string>
     <string name="privacy_row_cloud">您的备份以及用户名和密码。\n时间：在“备份到我的服务器”中连接、发送或恢复时。接收方：您输入的服务器。密码在手机上加密保存。默认：未设置。阻止方法：“忘记服务器和密码”。备份会保留在服务器上，直到您在那里删除。</string>
     <string name="privacy_row_share">路线、链接、文件、行程列表、地点链接、到达时间。\n时间：您分享它们或在其他应用中打开时。接收方：您选择的应用和人。阻止方法：不分享。</string>
-    <string name="privacy_row_recording">您最近一次行程的位置。\n时间：仅在您打开“开发者”中的记录功能时。数据保留在本机，直到您分享或删除。分享前会去除行程的起点、终点附近位置以及具体时刻。默认：关闭。</string>
+    <string name="privacy_row_recording">您最近一次行程的位置。\n时间：仅在您打开“开发者”中的记录功能时。数据保留在本机，直到您删除或关闭开发者选项。分享前会去除行程的起点、终点附近位置以及具体时刻。默认：关闭。</string>
     <string name="privacy_regions_local">下载地区后的变化。手机中保存了某个地区后，该地区内的路线、路线检查和地图都在手机上处理；只有手机无法给出结果时，才会发送此处列出的请求。联网时，地图仍会向其服务器查询图块的位置，并请求手机上没有的字形。</string>
     <string name="privacy_cameras_alone">仅关闭“测速摄像头提醒”并不会停止路线数据请求。</string>
     <string name="privacy_stays">保存在您手机上的内容。已保存的路线、行程、已保存的地点和最近的地点、家、公司、停车位置、错过的路口、您开始行程的时间、设置、车牌、始终避开的道路、语音录音、已下载的地图，以及跟踪器令牌（加密保存）。这些内容不参与 Android 云备份和设备间迁移。您创建的备份文件可能包含路线、地点、行程、您要避开的地方、语音、设置和车牌：应用不会保护它，请妥善保管。卸载应用会删除其在手机上保存的内容。您导出或分享的文件（包括备份）仍留在您存放的位置。</string>

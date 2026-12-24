@@ -16,7 +16,7 @@ use dw_voice::{
 
 use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
-use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, dazzles};
+use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, TollAhead, dazzles};
 use crate::clock::Clock;
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
@@ -221,6 +221,8 @@ pub enum Event {
     ZoneLeft,
     /// A low emission zone is coming up, or the trip is in one.
     LowEmissionAhead,
+    /// A toll is coming up.
+    TollAhead,
     /// The low sun is ahead.
     SunGlare,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
@@ -359,7 +361,7 @@ pub struct Model {
     alerts: Option<RoadAlerts>,
     /// The average speed zones along the same route.
     zones: Zones,
-    /// The limits of some hours and the low emission zones along the same route.
+    /// The limits of some hours, the low emission zones and the tolls along the same route.
     rules: RulesAhead,
     /// The date and time, once told.
     clock: Option<Clock>,
@@ -521,6 +523,7 @@ impl Model {
         view.zone = self.zone_ahead().filter(|_| !view.off_route);
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.low_emission = self.low_emission_ahead().filter(|_| !view.off_route);
+        view.toll = self.toll_ahead().filter(|_| !view.off_route);
         view.sun_glare = !view.off_route
             && view.confident
             && self.sun_ahead(view.position, view.bearing, view.speed);
@@ -586,6 +589,13 @@ impl Model {
         self.rules
             .low_emission(along)
             .filter(|_| self.settings.assists.low_emission)
+    }
+
+    fn toll_ahead(&self) -> Option<TollAhead> {
+        let along = self.trip.as_ref()?.cursor()?.along;
+        self.rules
+            .toll(along)
+            .filter(|_| self.settings.assists.tolls)
     }
 
     fn sun_ahead(&self, position: LatLng, heading: Bearing, speed: Kph) -> bool {
@@ -819,13 +829,13 @@ impl Model {
 
 impl Model {
     /// Starts over after a step that failed half way, when nothing it was changing can be
-    /// trusted. What the driver chose stays, and a trip goes on as one taken up again: its
-    /// place on the route is found anew from the next position. What was beside the route is
-    /// to be handed over again.
+    /// trusted. What the driver chose stays, and a trip goes on from the place it had got to. With
+    /// `anew`, for when that failed too, the place is found from the next position instead. What
+    /// was beside the route is to be handed over again.
     ///
     /// # Errors
     /// [`VoiceError`] when the built-in prompt files cannot be loaded.
-    pub fn recover(&mut self, now: Timestamp) -> Result<Output, VoiceError> {
+    pub fn recover(&mut self, anew: bool, now: Timestamp) -> Result<Output, VoiceError> {
         let mut output = Output::default();
         let fresh = Self::new(self.settings)?;
         let mut broken = std::mem::replace(self, fresh);
@@ -840,6 +850,9 @@ impl Model {
         if let Some(before) = broken.trip {
             let mut trip = Trip::new(Arc::clone(before.route()), before.kind()).taken_up();
             trip.carry_from(&before);
+            if !anew {
+                trip.go_on_from(&before);
+            }
             begin(self, Some(trip), None, now, &mut output);
         } else if broken.heading_to.is_some() || broken.free.is_some() {
             begin(self, None, broken.heading_to, now, &mut output);
@@ -1370,6 +1383,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_surface(model, now, output);
     watch_notes(model, now, output);
     watch_low_emission(model, now, output);
+    watch_tolls(model, now, output);
     watch_sun(model, now, output);
     suggest_break(model, now, output);
 }
@@ -1542,6 +1556,20 @@ fn watch_low_emission(model: &mut Model, now: Timestamp, output: &mut Output) {
     if model.rules.advance(cursor.along) {
         output.events.push(Event::LowEmissionAhead);
         if let Some(prompt) = alert_prompt(Status::LowEmissionZone, model.settings.verbosity) {
+            say(model, &prompt, now, output);
+        }
+    }
+}
+
+/// Tells the driver of the toll coming up, once. The price is shown and not said.
+fn watch_tolls(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // With the switch off nothing is marked as told, so a toll is told when it goes on.
+    let Some(cursor) = cursor_on_route(model).filter(|_| model.settings.assists.tolls) else {
+        return;
+    };
+    if model.rules.advance_tolls(cursor.along, cursor.speed) {
+        output.events.push(Event::TollAhead);
+        if let Some(prompt) = alert_prompt(Status::Toll, model.settings.verbosity) {
             say(model, &prompt, now, output);
         }
     }

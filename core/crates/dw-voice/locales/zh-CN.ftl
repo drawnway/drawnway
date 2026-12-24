@@ -50,6 +50,7 @@ status-danger-zone = 前方为测速路段
 status-red-light = 前方有闯红灯摄像头
 status-camera-near = 路线附近有测速摄像头
 status-low-emission = 前方是低排放区
+status-toll = 前方有收费站
 status-sun-glare = 前方太阳较低，小心眩光
 status-average-zone = 进入区间测速路段
 status-average-zone-end = 区间测速路段结束

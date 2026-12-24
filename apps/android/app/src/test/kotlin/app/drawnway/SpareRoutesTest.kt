@@ -46,6 +46,22 @@ class SpareRoutesTest {
         }
 
     @Test
+    fun aRouteThatCameWithNoNameStaysOnceTheDriverNamesItOnTheTrip() =
+        runTest {
+            val spares = SpareRoutes(state, backgroundScope, ::drop)
+            state.update { it.copy(saved = it.saved + saved("one").copy(name = null), route = route("one")) }
+            spares.add("one")
+            runCurrent()
+
+            state.update { it.copy(saved = listOf(saved("own"), saved("one").copy(name = "To the lake"))) }
+            runCurrent()
+            state.update { it.copy(phase = Phase.Idle, route = null) }
+            runCurrent()
+
+            assertEquals(listOf("own", "one"), kept())
+        }
+
+    @Test
     fun aRoutePutAsideToLookForAStopStays() =
         runTest {
             val spares = SpareRoutes(state, backgroundScope, ::drop)

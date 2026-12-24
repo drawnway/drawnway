@@ -439,11 +439,8 @@ impl RefusedStreet {
         };
         let mut spans: Vec<(f64, f64)> = Vec::new();
         let mut from = run.from;
-        // Bounded by more steps than the longest line checked has.
-        for _ in 0..10_000 {
-            if from >= run.to {
-                break;
-            }
+        // Each step moves on, and a run is never longer than the part of the line that is checked.
+        while from < run.to {
             let to = (from + SPACING_M).min(run.to);
             if self.is_beside(stretch, line, f64::midpoint(from, to)) {
                 match spans.last_mut() {
@@ -656,6 +653,28 @@ mod tests {
             p(0.001, west),
         ])
         .unwrap()
+    }
+
+    #[test]
+    fn a_stretch_far_into_one_long_road_is_found() {
+        let at = |km: f64| LatLng::new(0.0, km * 1_000.0 / 111_195.0).unwrap();
+        let line = Polyline::new(vec![at(0.0), at(400.0)]).unwrap();
+        let street = RefusedStreet {
+            points: Vec::new(),
+            stretch: Some(Polyline::new(vec![at(300.0), at(302.0)]).unwrap()),
+            one_way: false,
+        };
+        let run = RoadRun {
+            from: 0.0,
+            to: 400_000.0,
+            names: vec!["Motorway".into()],
+        };
+        let found = street.along(&line, &run);
+        assert_eq!(found.len(), 1);
+        assert!(
+            found[0].0 >= 299_900.0 && found[0].1 <= 302_100.0,
+            "{found:?}"
+        );
     }
 
     fn street(name: &str, stretch: Option<Polyline>, one_way: bool) -> RefusedEntry {

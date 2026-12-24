@@ -3,9 +3,7 @@ package app.drawnway.ui
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.os.Build
 import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -99,15 +97,12 @@ private fun rememberListenIntent(): Intent {
     }
 }
 
-/** Whether the phone can listen at all: by itself, or with its voice service. */
+/** Whether the phone has a voice screen of its own to listen with. */
 @Composable
-internal fun canListen(): Boolean {
+internal fun phoneListens(): Boolean {
     val context = LocalContext.current
     val listen = rememberListenIntent()
-    return remember(context, listen) {
-        val alone = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-        alone || listen.resolveActivity(context.packageManager) != null
-    }
+    return remember(context, listen) { listen.resolveActivity(context.packageManager) != null }
 }
 
 /**
@@ -122,10 +117,8 @@ private fun PhoneMic(
     onHeard: (String) -> Unit,
     @StringRes label: Int,
 ) {
-    val context = LocalContext.current
+    if (!phoneListens()) return
     val listen = rememberListenIntent()
-    val here = remember(context) { listen.resolveActivity(context.packageManager) != null }
-    if (!here) return
     val screen =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)

@@ -17,7 +17,10 @@ internal class RouteShortcuts(
 
     /** The home screen asks the driver before it adds it. */
     fun add(route: SavedRoute) {
-        ShortcutManagerCompat.requestPinShortcut(context, shortcut(route.id, labelOf(route.name)), null)
+        val shortcut = shortcut(route.id, labelOf(route.name))
+        // One left greyed by a route that was deleted and is back is refused until it is enabled.
+        ShortcutManagerCompat.enableShortcuts(context, listOf(shortcut))
+        ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
     }
 
     /** A shortcut cannot be taken off the home screen by the app: it stays there greyed, and says why. */
@@ -25,12 +28,17 @@ internal class RouteShortcuts(
         ShortcutManagerCompat.disableShortcuts(context, listOf(PREFIX + id), context.getString(R.string.shortcut_gone))
     }
 
-    /** Gives the shortcuts the names the routes have now. */
+    /** Gives the shortcuts the names the routes have now, and brings back those whose route is back. */
     fun follow(saved: List<SavedRoute>) {
-        val pinned =
+        val (enabled, greyed) =
             ShortcutManagerCompat
                 .getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
-                .filter { it.isEnabled && it.id.startsWith(PREFIX) }
+                .filter { it.id.startsWith(PREFIX) }
+                .partition { it.isEnabled }
+        val back = saved.filter { route -> greyed.any { it.id == PREFIX + route.id } }
+        if (back.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, back.map { shortcut(it.id, labelOf(it.name)) })
+        val pinned =
+            enabled
                 .associate { it.id.removePrefix(PREFIX) to it.shortLabel.toString() }
         val renamed = renamedShortcuts(pinned, saved, ::labelOf)
         if (renamed.isNotEmpty()) ShortcutManagerCompat.updateShortcuts(context, renamed.map { (id, label) -> shortcut(id, label) })

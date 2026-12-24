@@ -9,6 +9,9 @@ import app.drawnway.core.tollsQuery
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
+import java.time.DateTimeException
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
 
@@ -38,4 +41,16 @@ internal fun moneyText(
         NumberFormat.getCurrencyInstance(locale).apply { this.currency = Currency.getInstance(currency) }.format(amount)
     } catch (_: IllegalArgumentException) {
         "${NumberFormat.getNumberInstance(locale).format(amount)} $currency"
+    }
+
+/** The month [asOf], such as `2026-03`, written by [pattern]. */
+internal fun monthText(
+    asOf: String,
+    pattern: String,
+    locale: Locale,
+): String? =
+    try {
+        DateTimeFormatter.ofPattern(pattern, locale).format(YearMonth.parse(asOf))
+    } catch (_: DateTimeException) {
+        null
     }

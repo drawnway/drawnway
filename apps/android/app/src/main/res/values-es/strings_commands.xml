@@ -3,6 +3,7 @@
     <string name="command_say">Decir un comando</string>
     <string name="command_examples">Di, por ejemplo: usar ruta Casa, evitar Calle Mayor, pausar, detener, buscar aparcamiento.</string>
     <string name="command_use">¿Usar la ruta %1$s?</string>
+    <string name="command_use_ends">¿Terminar este viaje y usar la ruta %1$s?</string>
     <string name="command_which">¿Qué ruta?</string>
     <string name="command_yes">Sí</string>
     <string name="command_unknown">No conozco ese comando. No se cambió nada.</string>

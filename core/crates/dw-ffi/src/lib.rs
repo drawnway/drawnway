@@ -29,6 +29,7 @@ use dw_route::{
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
+pub use tolls::TollAhead;
 
 uniffi::setup_scaffolding!();
 
@@ -759,6 +760,9 @@ pub struct DriveState {
     /// The low emission zone the driver was told of, until it is left.
     #[uniffi(default = None)]
     pub low_emission: Option<LowEmission>,
+    /// The toll the driver was told of, until it is behind them.
+    #[uniffi(default = None)]
+    pub toll: Option<TollAhead>,
     /// The low sun is ahead, whatever the weather.
     #[uniffi(default = false)]
     pub sun_glare: bool,
@@ -888,6 +892,8 @@ pub enum CoreEvent {
     ZoneLeft,
     /// A low emission zone is coming up, or the trip is in one.
     LowEmissionAhead,
+    /// A toll is coming up.
+    TollAhead,
     /// The low sun is ahead.
     SunGlare,
     /// The driver has been at the wheel for the time they chose.
@@ -964,6 +970,8 @@ struct State {
     rules: Option<Arc<RoadRules>>,
     /// What the driver wrote on the loaded route.
     notes: Vec<LineNote>,
+    /// The last step failed.
+    failed: bool,
 }
 
 impl State {
@@ -1279,6 +1287,7 @@ impl Core {
                 limits: None,
                 rules: None,
                 notes: Vec::new(),
+                failed: false,
             }),
         }))
     }
@@ -1647,14 +1656,32 @@ fn advance(state: &mut State, input: Input, now_ms: u64) -> Update {
 fn guarded(state: &mut State, now_ms: u64, act: impl FnOnce(&mut Model) -> Output) -> Update {
     // Whatever the step left half done is thrown away by the recovery.
     let done = catch_unwind(AssertUnwindSafe(|| act(&mut state.model)));
-    let output = done.unwrap_or_else(|_| {
-        let output = state.model.recover(Timestamp::new(now_ms));
-        state.hand_beside(now_ms);
-        output.unwrap_or_default()
-    });
+    let output = if let Ok(output) = done {
+        state.failed = false;
+        output
+    } else {
+        recover(state, now_ms)
+    };
     let events = output.events.into_iter().map(CoreEvent::from).collect();
     let effects = output.effects.into_iter().map(CoreEffect::from).collect();
     update(&state.model, events, effects)
+}
+
+fn recover(state: &mut State, now_ms: u64) -> Output {
+    let now = Timestamp::new(now_ms);
+    let again = std::mem::replace(&mut state.failed, true);
+    let mut output = state.model.recover(again, now).unwrap_or_default();
+    // What was read beside the route may be what the core fails on. Guidance goes on without it.
+    let handed = !again && catch_unwind(AssertUnwindSafe(|| state.hand_beside(now_ms))).is_ok();
+    if !handed {
+        (state.beside, state.limits, state.rules) = (None, None, None);
+        state.notes.clear();
+        if !again {
+            let more = state.model.recover(false, now).unwrap_or_default();
+            output.effects.extend(more.effects);
+        }
+    }
+    output
 }
 
 fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Update {
@@ -1712,6 +1739,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: zone.distance.get(),
             name: zone.name.as_deref().map(str::to_owned),
         }),
+        toll: view.toll.map(TollAhead::from),
         sun_glare: view.sun_glare,
         sign_style: view.sign_style.map(SignStyle::from),
         ahead: view.ahead.map(|ahead| AheadPoint {
@@ -1791,6 +1819,7 @@ impl From<Event> for CoreEvent {
             Event::ZoneEntered => Self::ZoneEntered,
             Event::ZoneLeft => Self::ZoneLeft,
             Event::LowEmissionAhead => Self::LowEmissionAhead,
+            Event::TollAhead => Self::TollAhead,
             Event::SunGlare => Self::SunGlare,
         }
     }
@@ -2162,6 +2191,78 @@ mod tests {
             "{spoken}"
         );
         assert!(core.trip_totals_so_far() > before + 600.0);
+    }
+
+    #[test]
+    fn on_a_second_lap_the_trip_goes_on_there_after_the_core_fails() {
+        let degree = 111_195.0;
+        // Two laps of a square of 500 m: each side is driven twice, the same way.
+        let corners = [(0.0, 0.0), (500.0, 0.0), (500.0, 500.0), (0.0, 500.0)];
+        let on_lap = |along: f64| {
+            let sides = [0, 1, 2, 3].map(|side| (corners[side], corners[(side + 1) % 4]));
+            let mut left = along % 2_000.0;
+            for ((east, north), (to_east, to_north)) in sides {
+                if left < 500.0 {
+                    let share = left / 500.0;
+                    let position = (
+                        east + (to_east - east) * share,
+                        north + (to_north - north) * share,
+                    );
+                    return position;
+                }
+                left -= 500.0;
+            }
+            corners[0]
+        };
+        let mut points = String::new();
+        for step in 0..=400 {
+            let (east, north) = on_lap(f64::from(step) * 10.0);
+            let (lat, lon) = (north / degree, east / degree);
+            write!(points, r#"<trkpt lat="{lat}" lon="{lon}"/>"#).unwrap();
+        }
+        let laps = format!("<gpx><trk><trkseg>{points}</trkseg></trk></gpx>");
+        let core = Core::new("en").unwrap();
+        core.load_route(laps.as_bytes(), false).unwrap();
+        core.start_trip(0).unwrap();
+        let drive = |step: u32| {
+            let (east, north) = on_lap(f64::from(step) * 10.0);
+            let time_ms = u64::from(step) * 1_000;
+            let fix = LocationFix {
+                lat: north / degree,
+                lng: east / degree,
+                accuracy_m: 5.0,
+                speed_mps: Some(10.0),
+                bearing_deg: None,
+                time_ms,
+            };
+            core.location(fix, time_ms)
+        };
+        for step in 0..=220 {
+            drive(step);
+        }
+
+        guarded(&mut core.lock(), 220_500, |_| panic!("a defect"));
+
+        let left = drive(221).drive.expect("the trip goes on").remaining_m;
+        assert!((left - 1_790.0).abs() < 30.0, "{left}");
+    }
+
+    #[test]
+    fn a_core_that_fails_twice_in_a_row_goes_on_with_less() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+        core.start_trip(0).unwrap();
+        for step in 0..=30 {
+            on_first_leg(&core, step * 10);
+        }
+        guarded(&mut core.lock(), 30_100, |_| panic!("a defect"));
+
+        let again = guarded(&mut core.lock(), 30_200, |_| panic!("a defect"));
+
+        assert_eq!(again.events, vec![CoreEvent::Recovered]);
+        assert!(again.drive.is_none(), "its place is looked for anew");
+        let drive = on_first_leg(&core, 310).drive.expect("the trip goes on");
+        assert!((drive.remaining_m - 990.0).abs() < 15.0);
     }
 
     #[test]

@@ -65,7 +65,9 @@ class RoadRulesKeeperTest {
             state.value = state.value.copy(preferences = Preferences(onlineLookups = false))
             keeper.fetch(route)
             state.value =
-                state.value.copy(preferences = Preferences(onlineLookups = true, timedLimits = false, lowEmissionAlerts = false))
+                state.value.copy(
+                    preferences = Preferences(onlineLookups = true, timedLimits = false, lowEmissionAlerts = false, tollAlerts = false),
+                )
             keeper.fetch(route)
 
             assertEquals(emptyList<String>(), asked)

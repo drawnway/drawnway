@@ -11,6 +11,12 @@ import java.io.File
 import java.io.IOException
 
 private const val TAG = "RoadRules"
+
+/** The folder of the answers, by the id of the route. */
+internal const val ROAD_RULES = "route-rules"
+
+/** The answers of versions before, which tell of no tolls. */
+private const val ROAD_RULES_OLD = "road-rules"
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /** Hours and zones change seldom: an answer of the map service is good for this long. */
@@ -72,15 +78,15 @@ internal fun roadRulesKeeper(
         dispatchers.io,
         ask = { query -> service.beside(query).bytes },
         core = roadRulesCore(dispatchers.core, dispatchers.compute, core, clock),
-        folder = File(files, "road-rules"),
+        folder = File(files, ROAD_RULES),
         wallClock = wallClock,
     )
 
-/** What of the choices makes the limits of some hours and the low emission zones of use. */
-internal fun Preferences.wantsRoadRules(): Boolean = timedLimits || lowEmissionAlerts
+/** What of the choices makes the limits of some hours, the low emission zones and the tolls of use. */
+internal fun Preferences.wantsRoadRules(): Boolean = timedLimits || lowEmissionAlerts || tollAlerts
 
 /**
- * The limits of some hours and the low emission zones along the open route, asked of the map
+ * The limits of some hours, the low emission zones and the tolls along the open route, asked of the map
  * service once for the route and kept with it. The route is sent only with online lookups on.
  */
 internal class RoadRulesKeeper(
@@ -140,6 +146,7 @@ internal class RoadRulesKeeper(
                 .toSet()
         val now = wallClock()
         withContext(io) {
+            folder.parentFile?.let { File(it, ROAD_RULES_OLD).deleteRecursively() }
             folder
                 .listFiles()
                 ?.filter {

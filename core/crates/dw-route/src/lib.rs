@@ -140,7 +140,7 @@ pub use road_surface::{RoughStretch, SurfaceKind};
 pub use sign_style::SignStyle;
 pub use signs::RoadSigns;
 pub use street_part::{HouseNumber, StreetMap, street_map, street_query};
-pub use tolls::{TollSum, Tolls, tolls_along, tolls_query};
+pub use tolls::{TollPlaza, TollSum, Tolls, tolls_along, tolls_query};
 pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
 pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};

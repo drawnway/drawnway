@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toll_alerts">Avisar sobre pedágios à frente</string>
+    <string name="toll_ahead">Pedágio</string>
+    <string name="toll_ahead_price">Pedágio, %1$s</string>
+    <string name="toll_no_price">Sem preço no mapa</string>
+    <string name="toll_price_undated">Preço de carro no mapa, sem data</string>
+    <string name="toll_price_dated">Preço de carro no mapa, %1$s</string>
+    <string name="tolls_as_of">Preço mais antigo no mapa: %1$s</string>
+</resources>

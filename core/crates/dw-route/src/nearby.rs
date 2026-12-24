@@ -27,7 +27,7 @@ const MAX_LISTED: usize = 40;
 /// this is far above the list, for the nearest ones to be among them.
 pub(crate) const MAX_ELEMENTS: usize = 1_000;
 /// Hits this close along the line to the first one are the same pass of the route.
-const SAME_PASS_M: f64 = 500.0;
+pub(crate) const SAME_PASS_M: f64 = 500.0;
 /// A car park with more spaces than this is a mistake in the map.
 const MAX_CAPACITY: u32 = 100_000;
 
@@ -254,7 +254,7 @@ fn stretch(line: &Polyline, from: Meters) -> Option<Polyline> {
 
 /// Where the route first passes a place: a route that comes back would otherwise say the
 /// later, farther time. `hits` are in route order.
-pub(crate) fn first_pass(hits: impl Iterator<Item = Projection>) -> Option<Projection> {
+fn first_pass(hits: impl Iterator<Item = Projection>) -> Option<Projection> {
     let mut hits = hits.peekable();
     let start = hits.peek()?.along.get();
     hits.take_while(|hit| hit.along.get() - start <= SAME_PASS_M)
@@ -267,7 +267,16 @@ fn shortest(mut places: Vec<NearbyPlace>) -> Vec<NearbyPlace> {
     places
 }
 
-pub(crate) fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, RouteError> {
+fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, RouteError> {
+    read_at_most(answer, kind, MAX_ELEMENTS)
+}
+
+/// Reads the places of an answer, no more than the `most` that were asked for.
+pub(crate) fn read_at_most(
+    answer: &[u8],
+    kind: NearbyKind,
+    most: usize,
+) -> Result<Vec<NearbyPlace>, RouteError> {
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -281,7 +290,7 @@ pub(crate) fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyP
         .ok_or(RouteError::UnknownFormat)?;
     Ok(elements
         .iter()
-        .take(MAX_ELEMENTS)
+        .take(most)
         .filter_map(|element| read_place(element, kind))
         .collect())
 }

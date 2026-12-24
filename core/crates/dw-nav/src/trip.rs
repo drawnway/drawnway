@@ -350,6 +350,36 @@ impl Trip {
         }
     }
 
+    /// Goes on from where `before` had got to on this same route. Found anew from a position, a
+    /// route that takes one road twice would go on from the first time.
+    pub fn go_on_from(&mut self, before: &Self) {
+        let line = self.route.line();
+        let length = line.length().get();
+        let turns = self.route.maneuvers().len();
+        let reached = before.cursor.map(|cursor| cursor.along);
+        // It may be what failed.
+        let Some(along) = reached.filter(|along| (0.0..=length).contains(&along.get())) else {
+            return;
+        };
+        self.cursor = Some(Cursor {
+            along,
+            snapped: line.point_at(along),
+            bearing: line.bearing_around(along, Meters::new(SAME_PLACE_M)),
+            speed: Kph::ZERO,
+            next_maneuver: self
+                .route
+                .next_maneuver(along)
+                .map_or(turns, |(index, _)| index),
+            confidence: Confidence::Low,
+        });
+        self.next_stop = before.next_stop.min(self.stops.len());
+        self.reached_along = Some(along.get());
+        self.furthest_along = Some(along.get());
+        if before.progress_m.is_finite() {
+            self.progress_m = before.progress_m;
+        }
+    }
+
     /// Takes over what was driven on `before`, for a drive that goes on along another route.
     pub fn carry_from(&mut self, before: &Self) {
         self.started_ms = before.started_ms;

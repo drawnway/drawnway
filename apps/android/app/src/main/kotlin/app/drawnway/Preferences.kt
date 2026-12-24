@@ -296,6 +296,7 @@ data class Preferences(
     val timedLimits: Boolean = true,
     /** The driver is warned of low emission zones. */
     val lowEmissionAlerts: Boolean = true,
+    val tollAlerts: Boolean = true,
     /** The driver is told of the low sun ahead. */
     val sunGlareAlerts: Boolean = true,
     /** Street names are said only by a voice of the language of the country. The banner always has them. */

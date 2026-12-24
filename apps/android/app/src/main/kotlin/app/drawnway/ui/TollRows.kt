@@ -47,9 +47,22 @@ internal fun TollRows(
         if (toll == Toll.Asking) toll = Toll.Known(ask(line))
     }
     when (val now = toll) {
-        Toll.NotAsked -> OutlinedButton({ toll = Toll.Asking }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tolls_ask)) }
+        Toll.NotAsked -> TollButton { toll = Toll.Asking }
         Toll.Asking -> Text(stringResource(R.string.tolls_asking))
-        is Toll.Known -> now.tolls?.let { TollSummary(it) } ?: Text(stringResource(R.string.nearby_failed))
+        is Toll.Known -> now.tolls?.let { TollSummary(it) } ?: TollFailed { toll = Toll.Asking }
+    }
+}
+
+@Composable
+private fun TollButton(onClick: () -> Unit) {
+    OutlinedButton(onClick, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tolls_ask)) }
+}
+
+@Composable
+private fun TollFailed(onAgain: () -> Unit) {
+    Column {
+        Text(stringResource(R.string.nearby_failed), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        TollButton(onAgain)
     }
 }
 
@@ -63,6 +76,9 @@ private fun TollSummary(tolls: Tolls) {
         if (priced > 0) {
             val sum = tolls.sums.joinToString(" + ") { moneyText(it.amount, it.currency, locale) }
             Text(stringResource(R.string.tolls_sum, sum), style = MaterialTheme.typography.titleMedium)
+            rememberMonthText(tolls.asOf)?.let {
+                Text(stringResource(R.string.tolls_as_of, it), style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (priced < points) Text(pluralStringResource(R.plurals.tolls_unpriced, points - priced, points - priced))
         if (tolls.passes.isNotEmpty()) {

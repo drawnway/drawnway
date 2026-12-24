@@ -3,6 +3,7 @@
     <string name="command_say">Say a command</string>
     <string name="command_examples">Say, for example: use route Home, avoid Main Street, pause, stop, find parking.</string>
     <string name="command_use">Use the route %1$s?</string>
+    <string name="command_use_ends">End this trip and use the route %1$s?</string>
     <string name="command_which">Which route?</string>
     <string name="command_yes">Yes</string>
     <string name="command_unknown">That is not a command I know. Nothing was changed.</string>

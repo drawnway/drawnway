@@ -5,6 +5,7 @@ private/
 local.properties
 .gradle/
 build/
+__pycache__/
 *.apk
 *.aab
 *.keystore

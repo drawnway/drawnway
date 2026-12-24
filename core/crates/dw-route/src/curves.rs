@@ -10,6 +10,8 @@ const STEP_M: f64 = 25.0;
 const LEAST_BEND_DEG: f64 = 2.0;
 /// More than this in one step is a corner between two streets, not a bend of the road.
 const MOST_BEND_DEG: f64 = 40.0;
+/// More than this in two steps is one too: a bend that tight has a radius of 40 m.
+const CORNER_DEG: f64 = 70.0;
 
 /// How much longer a drive may take for its curves.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -45,17 +47,29 @@ impl Curves {
 /// How much of the `line` runs along bends.
 #[must_use]
 pub fn bends(line: &Polyline) -> Meters {
+    let half = Meters::new(STEP_M / 2.0);
+    let mut before = line.bearing_around(half, half);
+    let mut turns: Vec<f64> = Vec::new();
     let mut along = STEP_M;
-    let mut before = line.bearing_around(Meters::new(STEP_M / 2.0), Meters::new(STEP_M / 2.0));
-    let mut total = 0.0;
     while along + STEP_M <= line.length().get() {
-        let middle = Meters::new(along + STEP_M / 2.0);
-        let now = line.bearing_around(middle, Meters::new(STEP_M / 2.0));
-        if (LEAST_BEND_DEG..=MOST_BEND_DEG).contains(&now.difference(before).abs()) {
-            total += STEP_M;
-        }
+        let now = line.bearing_around(Meters::new(along + STEP_M / 2.0), half);
+        turns.push(now.difference(before));
         before = now;
         along += STEP_M;
+    }
+    // A corner inside a step is shared between it and the one beside.
+    let is_corner = |one: f64, beside: Option<&f64>| {
+        beside.is_some_and(|beside| (one + beside).abs() > CORNER_DEG)
+    };
+    let mut total = 0.0;
+    for (at, turn) in turns.iter().enumerate() {
+        let previous = at.checked_sub(1).and_then(|at| turns.get(at));
+        if (LEAST_BEND_DEG..=MOST_BEND_DEG).contains(&turn.abs())
+            && !is_corner(*turn, previous)
+            && !is_corner(*turn, turns.get(at + 1))
+        {
+            total += STEP_M;
+        }
     }
     Meters::new(total)
 }
@@ -109,12 +123,12 @@ mod tests {
         line(points)
     }
 
-    /// Streets of a town: a corner every 200 m.
-    fn stairs() -> Polyline {
+    /// Streets of a town: a corner every `block` meters.
+    fn stairs(block: f64) -> Polyline {
         line((0..20).map(|corner| {
             (
-                f64::from(corner / 2) * 200.0,
-                f64::from((corner + 1) / 2) * 200.0,
+                f64::from(corner / 2) * block,
+                f64::from((corner + 1) / 2) * block,
             )
         }))
     }
@@ -138,7 +152,11 @@ mod tests {
     fn a_winding_road_bends_and_the_corners_of_a_town_do_not() {
         let road = winding(5);
         assert!(bends(&road).get() > road.length().get() * 0.6);
-        assert!(bends(&stairs()).get() < stairs().length().get() * 0.1);
+        // Wherever in a step the corners fall.
+        for block in [200.0, 207.0, 211.0, 218.0] {
+            let town = stairs(block);
+            assert!(bends(&town).get() < town.length().get() * 0.05, "{block}");
+        }
         assert!(bends(&line([(0.0, 0.0), (0.0, 9_000.0)].into_iter())).get() < 1.0);
         assert!(bends(&line([(0.0, 0.0), (0.0, 5.0)].into_iter())).get() < 1.0);
     }

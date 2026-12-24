@@ -6,6 +6,7 @@ import android.util.Log
 import app.drawnway.voice.VoicePackStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,8 +47,8 @@ internal class Backups(
     /** Writes a backup to a file of the app, for it to be sent somewhere. */
     suspend fun saveTo(file: File): Note = withContext(dispatchers.io) { write { file.outputStream() } }
 
-    /** Restores a backup that was brought to a file of the app. */
-    suspend fun restoreFrom(file: File): Note = withContext(dispatchers.io) { take(file) }
+    /** Restores a backup that was brought to a file of the app. Once begun it is not stopped half way. */
+    suspend fun restoreFrom(file: File): Note = withContext(dispatchers.io + NonCancellable) { take(file) }
 
     // The file belongs to another app's provider, which can fail with any exception, and a
     // damaged zip is reported by the reader as an IllegalArgumentException.
@@ -175,6 +176,7 @@ internal fun restoredOver(
         onlineLookups = kept.onlineLookups,
         phoneVoice = kept.phoneVoice,
         calendarDrives = kept.calendarDrives,
+        learnTrips = kept.learnTrips,
         developer = kept.developer,
     )
 

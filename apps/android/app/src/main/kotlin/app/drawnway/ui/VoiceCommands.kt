@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,18 +62,75 @@ internal fun CommandMic(
     state: UiState,
     panel: PanelActions,
     onOpenMenu: () -> Unit,
+    /** What the microphone sits in. Not drawn on a phone that cannot listen. */
+    frame: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
-    var answer by remember { mutableStateOf<CommandAnswer?>(null) }
-    var shown by remember { mutableStateOf(false) }
     val language =
         LocalResources.current.configuration.locales[0]
             .language
     val reach = CommandReach(panel, onOpenMenu, LocalRefused.current)
-    val settle = { command: VoiceCommand? ->
+    val talk = remember { CommandTalk() }
+    val hear = { text: String -> talk.heard(heardCommand(text, voiceGrammar(language), state.saved), state, reach) }
+    val voice = rememberVoiceInput(hear)
+    val choice = LocalPhoneVoice.current
+    val mic = @Composable { Mic(voice, choice.allowed, choice.allow, hear, R.string.command_say, talk::listen) }
+    if (voice != null || phoneListens()) frame(mic)
+    // On a phone whose own voice screen listens there is nothing to show until it has heard.
+    if (!talk.shown || (voice == null && talk.answer == null)) return
+    CommandDialog(
+        voice,
+        talk.answer,
+        state.phase == Phase.Driving,
+        mic,
+        onYes = { talk.agree(state, reach) },
+        onRoute = { talk.settle(VoiceCommand.UseRoute(listOf(it)), state, reach) },
+        panel.menu.sampleVoice,
+    ) {
+        voice?.stop()
+        talk.dismiss()
+    }
+}
+
+/** What was heard and what the app answered, while the dialog of the command is up. */
+@Stable
+private class CommandTalk {
+    var answer by mutableStateOf<CommandAnswer?>(null)
+        private set
+    var shown by mutableStateOf(false)
+        private set
+
+    fun listen() {
+        // The question stays up while its answer is listened for.
+        if (answer !is CommandAnswer.Ask) answer = null
+        shown = true
+    }
+
+    fun dismiss() {
+        answer = null
+        shown = false
+    }
+
+    fun heard(
+        command: VoiceCommand?,
+        state: UiState,
+        reach: CommandReach,
+    ) {
+        val asking = answer is CommandAnswer.Ask
+        when {
+            asking && command == VoiceCommand.Plain(SpokenAction.Yes) -> agree(state, reach)
+            asking && command == VoiceCommand.Plain(SpokenAction.No) -> dismiss()
+            else -> settle(command, state, reach)
+        }
+    }
+
+    fun settle(
+        command: VoiceCommand?,
+        state: UiState,
+        reach: CommandReach,
+    ) {
         when (val next = answerTo(command, state.phase, state.route != null)) {
             is CommandAnswer.Do -> {
-                answer = null
-                shown = false
+                dismiss()
                 reach.perform(next.command, state.phase)
             }
 
@@ -82,46 +140,17 @@ internal fun CommandMic(
             }
         }
     }
-    val agree = {
+
+    fun agree(
+        state: UiState,
+        reach: CommandReach,
+    ) {
         val asked = (answer as? CommandAnswer.Ask)?.command
-        answer = null
-        shown = false
+        dismiss()
         // The trip may have ended while this was asked.
-        if (asked != null &&
-            answerTo(asked, state.phase, state.route != null) == CommandAnswer.Ask(asked)
-        ) {
+        if (asked != null && answerTo(asked, state.phase, state.route != null) == CommandAnswer.Ask(asked)) {
             reach.perform(asked, state.phase)
         }
-    }
-    val dismiss = {
-        answer = null
-        shown = false
-    }
-    val hear = { text: String ->
-        val command = heardCommand(text, voiceGrammar(language), state.saved)
-        val asking = answer is CommandAnswer.Ask
-        when {
-            asking && command == VoiceCommand.Plain(SpokenAction.Yes) -> agree()
-            asking && command == VoiceCommand.Plain(SpokenAction.No) -> dismiss()
-            else -> settle(command)
-        }
-    }
-    val voice = rememberVoiceInput(hear)
-    val choice = LocalPhoneVoice.current
-    val mic =
-        @Composable {
-            Mic(voice, choice.allowed, choice.allow, hear, R.string.command_say) {
-                // The question stays up while its answer is listened for.
-                if (answer !is CommandAnswer.Ask) answer = null
-                shown = true
-            }
-        }
-    mic()
-    // On a phone whose own voice screen listens there is nothing to show until it has heard.
-    if (!shown || (voice == null && answer == null)) return
-    CommandDialog(voice, answer, mic, onYes = agree, onRoute = { settle(VoiceCommand.UseRoute(listOf(it))) }, panel.menu.sampleVoice) {
-        voice?.stop()
-        dismiss()
     }
 }
 
@@ -132,21 +161,23 @@ internal fun FloatingCommandMic(
     panel: PanelActions,
     onOpenMenu: () -> Unit,
 ) {
-    if (!canListen()) return
-    Surface(shape = CircleShape, shadowElevation = 6.dp, modifier = Modifier.size(56.dp)) { CommandMic(state, panel, onOpenMenu) }
+    CommandMic(state, panel, onOpenMenu) { mic ->
+        Surface(shape = CircleShape, shadowElevation = 6.dp, modifier = Modifier.size(56.dp)) { mic() }
+    }
 }
 
 @Composable
 private fun CommandDialog(
     voice: VoiceInput?,
     answer: CommandAnswer?,
+    driving: Boolean,
     mic: @Composable () -> Unit,
     onYes: () -> Unit,
     onRoute: (SavedRoute) -> Unit,
     say: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val text = answer?.let { answerText(it) }
+    val text = answer?.let { answerText(it, driving) }
     val listening = voice?.state == VoiceSearchState.Listening
     LaunchedEffect(answer, listening) {
         if (listening) return@LaunchedEffect
@@ -186,7 +217,10 @@ private fun CommandDialog(
 }
 
 @Composable
-private fun answerText(answer: CommandAnswer): String? =
+private fun answerText(
+    answer: CommandAnswer,
+    driving: Boolean,
+): String? =
     when (answer) {
         is CommandAnswer.Do -> {
             null
@@ -204,7 +238,8 @@ private fun answerText(answer: CommandAnswer): String? =
             when (val command = answer.command) {
                 is VoiceCommand.UseRoute -> {
                     stringResource(
-                        R.string.command_use,
+                        // Said before the yes: the trip under way ends with it.
+                        if (driving) R.string.command_use_ends else R.string.command_use,
                         command.routes
                             .first()
                             .name

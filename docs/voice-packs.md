@@ -83,6 +83,18 @@ Whoever imports a pack is told that Drawnway neither made nor checked it.
 The app can also make a pack: Settings, Voice, "Record my voice". Its Export button writes an
 archive in this format.
 
+## Offering a pack to the project
+
+Open a pull request that adds the archive to a `voice-packs` folder at the top of the
+repository. Before that, run the check the pull request runs. It needs Python and `ffmpeg`:
+
+```sh
+python3 -I core/tools/check_voice_pack.py my-voice.zip
+```
+
+It refuses a pack with a wrong manifest, without all the sentence clips and one whole set of
+distances, too loud or too quiet, or with a clip more than 6 dB away from the others.
+
 ## Clips
 
 The clips and what to say in each. A pack needs the sentence clips of its language and the

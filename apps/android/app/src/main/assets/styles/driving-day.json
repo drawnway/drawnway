@@ -3887,11 +3887,9 @@
       ],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 110,
-        "text-font": [
-          "Noto Sans Regular"
-        ],
-        "text-field": [
+        "symbol-spacing": 90,
+        "icon-image": "dw-one-way",
+        "icon-rotate": [
           "case",
           [
             "==",
@@ -3901,10 +3899,11 @@
             ],
             -1
           ],
-          "←",
-          "→"
+          180,
+          0
         ],
-        "text-size": [
+        "icon-rotation-alignment": "map",
+        "icon-size": [
           "interpolate",
           [
             "linear"
@@ -3913,18 +3912,11 @@
             "zoom"
           ],
           16,
-          15,
+          0.7,
           19,
-          24
+          1.2
         ],
-        "text-keep-upright": false,
-        "text-rotation-alignment": "map",
-        "text-allow-overlap": false,
-        "text-padding": 12
-      },
-      "paint": {
-        "text-color": "#6f7d8d",
-        "text-opacity": 0.9
+        "icon-padding": 2
       }
     },
     {

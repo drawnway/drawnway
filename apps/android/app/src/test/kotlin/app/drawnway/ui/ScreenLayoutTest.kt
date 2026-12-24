@@ -38,6 +38,12 @@ class ScreenLayoutTest {
     }
 
     @Test
+    fun theMapOfTheFirstScreenKeepsItsRoomOrAShareOfALowWindow() {
+        assertEquals(272f, leastMapDp(914f, 272f), 0.01f)
+        assertEquals(192f, leastMapDp(640f, 272f), 0.01f)
+    }
+
+    @Test
     fun withLargeTextTheWholePanelScrolls() {
         assertTrue(pinsButtons(352f, fontScale = 1.3f))
         assertFalse(pinsButtons(352f, fontScale = 2f))

@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -77,15 +78,22 @@ private fun statusText(state: UiState): String? {
             Problem.NoRoadAround -> R.string.error_no_road_around
             Problem.RoadService -> R.string.error_road_service
             Problem.Other -> R.string.error_generic
-            null -> quietText(state)
+            null -> quietText(state, lowWindow = LocalConfiguration.current.screenHeightDp < LOW_WINDOW)
         }
     return text?.let { stringResource(it) }
 }
 
+/** A window lower than this, in dp, has no room over its map for a notice under the turn. */
+private const val LOW_WINDOW = 600
+
 /** With nothing wrong: what the trip lacks, or what just went well. */
-private fun quietText(state: UiState): Int? =
+private fun quietText(
+    state: UiState,
+    /** The notice over the map may have no room there. */
+    lowWindow: Boolean,
+): Int? =
     when {
-        state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
+        lowWindow && state.phase == Phase.Driving && state.signalLost -> R.string.signal_lost
         state.phase == Phase.Driving && state.breakDue -> R.string.break_due
         state.voiceMissing -> R.string.speech_unavailable
         else -> state.note?.let(::noteText)

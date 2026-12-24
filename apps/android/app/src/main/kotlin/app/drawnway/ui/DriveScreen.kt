@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -203,7 +204,7 @@ private fun MapWithPanel(
             BoxWithConstraints(room) {
                 val banner = bannerFrame(maxWidth, shown = state.phase == Phase.Driving && !state.paused)
                 val junction = remember { JunctionState() }
-                val showJunction = state.phase == Phase.Driving && !state.paused && state.preferences.junctionView
+                val showJunction = state.showsJunction(maxHeight, banner.place.atStart)
                 MapPane(
                     styleUrl = styleUrl,
                     line = state.shownLine(),
@@ -224,21 +225,33 @@ private fun MapWithPanel(
                     coveredStart = banner.covered,
                     roadName = state.preferences.roadName,
                 )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                val gps = rememberGpsSight(driving = state.phase == Phase.Driving)
+                val top = with(LocalDensity.current) { topInsets.getTop(this).toDp() } + MAP_MARGIN + HOME_BAR_ROOM
+                // On a map too low for both, a GPS that sees nothing is told instead of offering what needs it.
+                val told = if (gpsWords(gps) == null) 0.dp else HOME_BAR_ROOM * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val buttons = maxHeight >= top + told + HOME_BUTTONS_ROOM
+                OverMap(
+                    state = state,
+                    drive = drive,
+                    panel = panel,
+                    junction = junction,
+                    showJunction = showJunction,
+                    gps = gps,
                     modifier =
                         Modifier
                             .align(if (banner.place.atStart) Alignment.TopStart else Alignment.TopCenter)
+                            .heightIn(max = state.roomOverMap(maxHeight, banner.place.atStart, buttons))
                             .windowInsetsPadding(topInsets)
                             .padding(MAP_MARGIN)
+                            .padding(top = if (state.atHome()) HOME_BAR_ROOM else 0.dp)
                             .widthIn(max = banner.place.maxWidthDp?.dp ?: Dp.Unspecified),
-                ) { OverMap(state, drive, panel, junction, showJunction) }
-                MapControls(state, panel, picking.on, onOpenMenu, onLocate)
+                )
+                MapControls(state, panel, picking.on, onOpenMenu, onLocate, buttons)
             }
         },
         panel = { room -> Panel(state, drive, panel, picking, room) },
         keepMap = state.phase == Phase.Ready,
+        leastMap = if (state.atHome()) HOME_MAP_ROOM else 0.dp,
     )
 }
 
@@ -350,7 +363,7 @@ private fun Panel(
             modifier =
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(LocalPanelBeside.current)))
-                    .panelScroll(state.phase)
+                    .panelScroll(state.phase, state.atHome())
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             state.hint()?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
@@ -392,6 +405,9 @@ private fun Panel(
     }
 }
 
+/** The list of routes in a screen that scrolls scrolls too, and is no taller than this. */
+private val LIST_IN_SCROLL = 360.dp
+
 /** Before a route is chosen: a trip to take up again, the saved routes and the way to open a file. */
 @Composable
 private fun ColumnScope.IdlePanel(
@@ -421,7 +437,7 @@ private fun ColumnScope.IdlePanel(
             offline = rememberRouteMaps(state),
             order = state.preferences.order,
             onOrder = { order -> actions.menu.change { it.copy(order = order) } },
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = if (homeScrolls()) Modifier.heightIn(max = LIST_IN_SCROLL) else Modifier.weight(1f, fill = false),
         )
     }
     KeepDriven(state.driven, actions.library.keepDriven)

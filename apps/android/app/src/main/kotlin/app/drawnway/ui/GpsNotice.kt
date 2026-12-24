@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,10 +47,20 @@ internal fun gpsWords(sight: GpsSight): Int? =
         GpsSight.Unknown, GpsSight.Seen -> null
     }
 
+/** What the GPS sees before a trip. During one it is not looked for a second time. */
+@Composable
+internal fun rememberGpsSight(driving: Boolean): GpsSight {
+    if (driving) return GpsSight.Unknown
+    val context = LocalContext.current
+    val sights = remember(context) { context.gpsSight() }
+    return sights.collectAsStateWithLifecycle(GpsSight.Unknown, minActiveState = Lifecycle.State.RESUMED).value
+}
+
 /** Says over the map that the GPS is off or silent: before a trip, so that it is known in time, and during one. */
 @Composable
 internal fun GpsNotice(
     state: UiState,
+    sight: GpsSight,
     modifier: Modifier = Modifier,
 ) {
     if (state.phase == Phase.Driving) {
@@ -60,8 +69,6 @@ internal fun GpsNotice(
         return
     }
     val context = LocalContext.current
-    val sights = remember(context) { context.gpsSight() }
-    val sight by sights.collectAsStateWithLifecycle(GpsSight.Unknown, minActiveState = Lifecycle.State.RESUMED)
     val words = gpsWords(sight) ?: return
     Notice(words, onClick = { context.openLocationSettings() }.takeIf { sight == GpsSight.Off }, modifier)
 }

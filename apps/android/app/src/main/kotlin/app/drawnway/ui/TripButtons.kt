@@ -3,6 +3,7 @@ package app.drawnway.ui
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -59,6 +60,9 @@ internal fun TripButtons(
 
 private const val STACKED_FONT_SCALE = 1.5f
 
+/** Less at the sides than usual: on a narrow phone three buttons share the row, and the labels must stay whole. */
+private val LABEL_ROOM = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+
 @Composable
 private fun PauseButton(
     paused: Boolean,
@@ -67,11 +71,11 @@ private fun PauseButton(
 ) {
     // Paused, this button is the way back, so it is the filled one.
     if (paused) {
-        Button(onClick = actions.resume, modifier = modifier.heightIn(min = 56.dp)) {
+        Button(onClick = actions.resume, modifier = modifier.heightIn(min = 56.dp), contentPadding = LABEL_ROOM) {
             Text(stringResource(R.string.resume_continue), fontSize = 18.sp, maxLines = 1)
         }
     } else {
-        OutlinedButton(onClick = actions.pause, modifier = modifier.heightIn(min = 56.dp)) {
+        OutlinedButton(onClick = actions.pause, modifier = modifier.heightIn(min = 56.dp), contentPadding = LABEL_ROOM) {
             Text(stringResource(R.string.pause), fontSize = 18.sp, maxLines = 1)
         }
     }
@@ -82,7 +86,7 @@ private fun StopButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 56.dp)) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 56.dp), contentPadding = LABEL_ROOM) {
         Text(stringResource(R.string.stop), fontSize = 18.sp, maxLines = 1)
     }
 }

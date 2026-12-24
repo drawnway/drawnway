@@ -242,7 +242,7 @@
     <string name="search_routes">Search routes</string>
     <string name="search_none">No route with that name.</string>
     <string name="speed_unknown">Speed not known</string>
-    <string name="voice_downloading">Downloading the voice…</string>
+    <string name="voice_downloading">Downloading the voice file…</string>
     <string name="offline_maps">Offline maps</string>
     <string name="offline_download_area">Download the area on the map</string>
     <string name="offline_keep_route">Keep this route offline</string>

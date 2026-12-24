@@ -76,9 +76,9 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point as GeoPoint
 
 /** How far down the map the middle of the vehicle is while driving: more road ahead than behind. */
-private const val VEHICLE_HEIGHT_FRACTION = 0.75f
+internal const val VEHICLE_HEIGHT_FRACTION = 0.75f
 private const val FIT_ANIMATION_MS = 600
-private val VEHICLE_SIZE = 64.dp
+internal val VEHICLE_SIZE = 64.dp
 private val FIT_PADDING = 64.dp
 
 /** What the buttons over the map take from its top, so that no end of a route is under them. */

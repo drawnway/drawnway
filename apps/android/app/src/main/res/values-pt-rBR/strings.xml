@@ -240,7 +240,7 @@
     <string name="search_routes">Buscar rotas</string>
     <string name="search_none">Nenhuma rota com esse nome.</string>
     <string name="speed_unknown">Velocidade desconhecida</string>
-    <string name="voice_downloading">Baixando a voz…</string>
+    <string name="voice_downloading">Baixando o arquivo de voz…</string>
     <string name="offline_maps">Mapas offline</string>
     <string name="offline_download_area">Baixar a área do mapa</string>
     <string name="offline_keep_route">Guardar esta rota offline</string>

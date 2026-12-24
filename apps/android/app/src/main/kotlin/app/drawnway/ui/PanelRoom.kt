@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 /** The most of an upright window the panel may take when the map above it matters. */
@@ -37,3 +38,19 @@ internal fun pinsButtons(
 @Composable
 internal fun Modifier.listInPanel(): Modifier =
     if (LocalPanelPinned.current) this else heightIn(max = LIST_HEIGHT).verticalScroll(rememberScrollState())
+
+/** What the map keeps of a window this high, of the [wanted], in dp. No more than a share of a low window. */
+internal fun leastMapDp(
+    windowDp: Float,
+    wanted: Float,
+): Float = wanted.coerceAtMost(windowDp * LEAST_MAP_SHARE)
+
+private const val LEAST_MAP_SHARE = 0.3f
+private const val LARGE_TEXT = 1.3f
+
+/**
+ * Whether the first screen scrolls as a whole. With large text its buttons alone fill the window,
+ * and would leave no map, and with it no menu and no search.
+ */
+@Composable
+internal fun homeScrolls(): Boolean = !LocalPanelBeside.current && LocalDensity.current.fontScale > LARGE_TEXT

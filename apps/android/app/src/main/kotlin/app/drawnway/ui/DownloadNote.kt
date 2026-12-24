@@ -52,12 +52,20 @@ internal fun DownloadNote(
     }
 }
 
-/** What is being fetched for later use: a voice, a map. */
+/** That a voice is being fetched for later use. */
 @Composable
-internal fun Downloads(
+internal fun VoiceDownload(
     state: UiState,
     modifier: Modifier = Modifier,
 ) {
     if (state.voiceDownloading) DownloadNote(stringResource(R.string.voice_downloading), null, modifier)
+}
+
+/** How much of a map is on the device already, while it is being fetched. */
+@Composable
+internal fun MapDownload(
+    state: UiState,
+    modifier: Modifier = Modifier,
+) {
     state.mapDownload?.let { DownloadNote(stringResource(R.string.map_downloading), it, modifier) }
 }

@@ -94,8 +94,15 @@ internal fun mapInsets(beside: Boolean): WindowInsetsSides =
  * a panel that keeps its buttons in view.
  */
 @Composable
-internal fun Modifier.panelScroll(phase: Phase): Modifier =
-    if (phase == Phase.Idle || LocalPanelPinned.current) this else verticalScroll(rememberScrollState())
+internal fun Modifier.panelScroll(
+    phase: Phase,
+    home: Boolean = false,
+): Modifier =
+    when {
+        LocalPanelPinned.current -> this
+        phase == Phase.Idle && !(home && homeScrolls()) -> this
+        else -> verticalScroll(rememberScrollState())
+    }
 
 /** How wide the panel beside the map is: a share of the window, within what its buttons need. */
 internal fun panelWidthDp(widthDp: Float): Float = (widthDp * PANEL_SHARE).coerceIn(PANEL_MIN_DP, PANEL_MAX_DP)
@@ -228,6 +235,8 @@ internal fun MapAndPanel(
     panel: @Composable (Modifier) -> Unit,
     /** Whether a panel under the map leaves the map its share of the window, whatever it has to say. */
     keepMap: Boolean = false,
+    /** What the map keeps of a tall window whatever the panel has to list. */
+    leastMap: Dp = 0.dp,
 ) {
     // Turning the phone moves the two from one arrangement to the other. They move as they
     // are: the map is not built again, and a dialog open in the panel stays open.
@@ -242,6 +251,7 @@ internal fun MapAndPanel(
         val beside = panelBeside(maxWidth.value, maxHeight.value)
         val held = if (keepMap) pinnedPanelDp(maxHeight.value, beside) else null
         val pinned = pinsButtons(held, LocalDensity.current.fontScale)
+        val most = held?.dp ?: (maxHeight - leastMapDp(maxHeight.value, leastMap.value).dp)
         val panelWidth = panelWidthDp(maxWidth.value).dp
         if (beside) {
             Row(Modifier.fillMaxSize()) {
@@ -253,7 +263,7 @@ internal fun MapAndPanel(
             // and a route fitted to the map is never hidden behind the panel.
             Column(Modifier.fillMaxSize()) {
                 movingMap(Modifier.weight(1f).fillMaxWidth(), false)
-                movingPanel(Modifier.fillMaxWidth().heightIn(max = held?.dp ?: Dp.Unspecified), false, pinned)
+                movingPanel(Modifier.fillMaxWidth().heightIn(max = most), false, pinned)
             }
         }
     }

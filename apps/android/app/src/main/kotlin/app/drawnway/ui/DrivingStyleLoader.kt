@@ -38,7 +38,11 @@ internal suspend fun MapLibreMap.awaitStyle(
     view.addOnDidFailLoadingMapListener(failure)
     return try {
         setStyle(Style.Builder().fromUri(uri)) { result.complete(it) }
-        result.await()?.also { addRoadNumberImage(it, view.resources.displayMetrics.density) }
+        result.await()?.also {
+            val density = view.resources.displayMetrics.density
+            addRoadNumberImage(it, density)
+            addOneWayImage(it, density)
+        }
     } finally {
         view.removeOnDidFailLoadingMapListener(failure)
         result.cancel()

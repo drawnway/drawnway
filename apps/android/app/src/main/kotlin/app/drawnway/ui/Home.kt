@@ -41,6 +41,18 @@ import app.drawnway.UiState
 private val BAR_HEIGHT = 56.dp
 private val BAR_MAX_WIDTH = 560.dp
 
+/** Under the lower edge of the map: its credit, which must stay readable. */
+internal val MAP_CREDIT_ROOM = 36.dp
+
+/** The buttons over the lower edge, with the credit under them and a gap above. */
+internal val HOME_BUTTONS_ROOM = BAR_HEIGHT + MAP_CREDIT_ROOM + 8.dp
+
+/** The search over the upper edge, with a gap under it. */
+internal val HOME_BAR_ROOM = BAR_HEIGHT + 8.dp
+
+/** What the first screen leaves to the map: the search, one notice and the buttons, one under the other. */
+internal val HOME_MAP_ROOM = 272.dp
+
 /** Whether the first screen is up, with nothing chosen, looked at or being put together. */
 internal fun UiState.atHome(): Boolean = phase == Phase.Idle && place == null && !plan.choosing && !plan.adding
 
@@ -87,7 +99,7 @@ internal fun BoxScope.HomeButtons(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         // Above the credit of the map, which must stay readable.
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 36.dp),
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = MAP_CREDIT_ROOM),
     ) {
         Surface(onClick = onDrive, shape = CircleShape, shadowElevation = 6.dp, modifier = Modifier.semantics { role = Role.Button }) {
             Row(

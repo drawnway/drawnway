@@ -63,6 +63,13 @@ enum class Problem {
 
     /** The place search or the route service did not answer, or asked to be left alone. */
     RoadService,
+
+    /** A drive that was to be recorded was too short, or hardly seen. */
+    NothingRecorded,
+
+    /** A road was told to be closed with none ahead: off the route, or at its end. */
+    NothingToClose,
+    NoWayAroundClosure,
     Other,
     ;
 
@@ -88,6 +95,12 @@ enum class Note {
 
     /** A place another app handed over cannot show while a route is open. */
     PlaceWaits,
+
+    /** The road ahead is closed and the route is the driver's own: the way back goes around it. */
+    ClosureKept,
+
+    /** The road ahead is closed and a new route goes around it. */
+    ClosureAround,
 }
 
 /** What the core found wrong with a file, as the problem the panel names. */
@@ -201,6 +214,8 @@ data class UiState(
     val demo: Boolean = false,
     /** A drive with no route: the vehicle, its speed and what is beside the road ahead. */
     val freeDrive: Boolean = false,
+    /** The name the way of this drive is to be kept under. Null when it is not being recorded. */
+    val recording: String? = null,
     /** What the trip that just ended came to. */
     val totals: TripTotals? = null,
     /** Whether this device can keep the trip in a small window over other apps. */
@@ -226,6 +241,8 @@ data class UiState(
     val rehearsal: Rehearsal? = null,
     /** The places beside the route, while the driver looks for one. */
     val nearby: NearbyState = NearbyState(),
+    /** The places to take a break at, when the driver asked for them. */
+    val rest: RestState = RestState(),
     /** The places saved, newest first. */
     val places: List<PlacePin> = emptyList(),
     /** The saved places the driver goes to most, each by the id of its place. */
@@ -252,6 +269,10 @@ data class UiState(
     val versions: RouteVersions? = null,
     /** The entries of [refused] let through for this trip only. */
     val lifted: Set<UInt> = emptySet(),
+    /** The roads the driver found closed on this trip. */
+    val closed: List<Point> = emptyList(),
+    /** A closure was just told of, and a way around it is being looked for. */
+    val closing: Boolean = false,
     /** The refused place that left no way, when [problem] says there is none around. */
     val blocked: Entered? = null,
     /** All the driver refuses to drive, also what is switched off. Kept on the device only. */

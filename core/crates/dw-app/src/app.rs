@@ -5,7 +5,10 @@ use dw_nav::{
     Confidence, Cursor, Deviation, Fix, MAX_MISSED_TURNS, NavConfig, NavEngine, NavEvent,
     RouteKind, Side, Stage, Trip, WayBackAsk, WayBackNext,
 };
-use dw_route::{LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
+use dw_route::{
+    LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, RoadRules, Route, SignStyle,
+    SpeedLimitSource,
+};
 use dw_voice::{
     Catalog, Cue, Locale, Priority, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
     alert_prompt, camera_prompt, maneuver_prompt, place_prompt, status_prompt, zone_prompt,
@@ -13,6 +16,8 @@ use dw_voice::{
 
 use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
+use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, dazzles};
+use crate::clock::Clock;
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
 use crate::notes::NotesAhead;
@@ -55,6 +60,9 @@ const BREAK_PAUSE_MS: u64 = 10 * 60_000;
 /// At this speed or above the driver is taken to be driving, and not waiting somewhere.
 const MOVING_KPH: f64 = 5.0;
 const MINUTE_MS: u64 = 60_000;
+
+/// The low sun is spoken of no more than this often.
+const GLARE_REPEAT_MS: u64 = 30 * 60_000;
 
 /// A driver who stays over the limit is told again this often.
 const SPEED_REPEAT_MS: u64 = 120_000;
@@ -158,6 +166,18 @@ pub enum Input {
     },
     /// What of the limit of the road is shown.
     SetRoadLimitShown(RoadLimitShown),
+    /// The date and time now, as milliseconds since 1970 UTC, and how far the clock of the
+    /// place is from UTC, in minutes. Limits of some hours and the low sun need it. Sent at
+    /// the start of a trip and when the zone or the clock changes.
+    SetClock {
+        unix_ms: i64,
+        utc_offset_min: i16,
+    },
+    /// The limits of some hours and the low emission zones along the route of the trip under
+    /// way. Without a trip on a route they are dropped.
+    SetRoadRules(Arc<RoadRules>),
+    /// Whether one of the helps of [`Assists`] is wanted.
+    SetAssist(Assist, bool),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -197,6 +217,10 @@ pub enum Event {
     ZoneEntered,
     /// The average speed zone the driver was in is behind them.
     ZoneLeft,
+    /// A low emission zone is coming up, or the trip is in one.
+    LowEmissionAhead,
+    /// The low sun is ahead.
+    SunGlare,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
     /// chose, less a little so the warning does not flicker.
     SpeedOk,
@@ -250,6 +274,8 @@ pub struct Settings {
     pub road_limit: RoadLimitShown,
     /// What is done when the driver leaves the route.
     pub way_back: WayBackMode,
+    /// Helps with a switch each, all on unless turned off.
+    pub assists: Assists,
 }
 
 /// What of the limit of the road the driver wants to see.
@@ -281,6 +307,7 @@ impl Default for Settings {
             rough_alerts: true,
             road_limit: RoadLimitShown::default(),
             way_back: WayBackMode::default(),
+            assists: Assists::default(),
         }
     }
 }
@@ -291,6 +318,10 @@ impl Settings {
             CameraKind::Speed => self.camera_alerts,
             CameraKind::RedLight => self.red_light_alerts,
         }
+    }
+
+    fn wants_near_cameras(self) -> bool {
+        self.camera_alerts && self.assists.nearby_cameras
     }
 
     fn warns(self, kind: HazardKind) -> bool {
@@ -326,6 +357,14 @@ pub struct Model {
     alerts: Option<RoadAlerts>,
     /// The average speed zones along the same route.
     zones: Zones,
+    /// The limits of some hours and the low emission zones along the same route.
+    rules: RulesAhead,
+    /// The date and time, once told.
+    clock: Option<Clock>,
+    /// When the low sun was last spoken of.
+    glare_told_ms: Option<u64>,
+    /// The signs of the country the map points are of.
+    sign_style: Option<SignStyle>,
     /// The speed limits along the same route.
     road_limits: Option<Arc<RoadLimits>>,
     /// Which rough stretch the driver was told of. It outlives a new set of limits for the
@@ -401,6 +440,10 @@ impl Model {
             trip: None,
             alerts: None,
             zones: Zones::default(),
+            rules: RulesAhead::default(),
+            clock: None,
+            glare_told_ms: None,
+            sign_style: None,
             road_limits: None,
             rough: RoughWarning::default(),
             notes: NotesAhead::default(),
@@ -457,7 +500,12 @@ impl Model {
     #[must_use]
     pub fn drive_view(&self) -> Option<DriveView> {
         if let Some(free) = &self.free {
-            return free.view(self.speeding, !self.signal_lost);
+            let mut view = free.view(self.speeding, !self.signal_lost)?;
+            view.sign_style = self.sign_style;
+            view.sun_glare = free
+                .course()
+                .is_some_and(|course| self.sun_ahead(view.position, course, view.speed));
+            return Some(view);
         }
         let mut view = self.trip.as_ref().and_then(DriveView::of)?;
         self.look_past_next(&mut view);
@@ -467,6 +515,11 @@ impl Model {
         view.hazard = self.hazard_ahead().filter(|_| !view.off_route);
         view.zone = self.zone_ahead().filter(|_| !view.off_route);
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
+        view.low_emission = self.low_emission_ahead().filter(|_| !view.off_route);
+        view.sun_glare = !view.off_route
+            && view.confident
+            && self.sun_ahead(view.position, view.bearing, view.speed);
+        view.sign_style = self.sign_style;
         view.ahead = self.trip.as_ref().and_then(|trip| self.engine.ahead(trip));
         Some(view)
     }
@@ -516,9 +569,34 @@ impl Model {
     fn camera_ahead(&self) -> Option<CameraAhead> {
         let along = self.trip.as_ref()?.cursor()?.along;
         let settings = self.settings;
-        self.alerts
-            .as_ref()?
-            .ahead(along, |kind| settings.wants(kind))
+        self.alerts.as_ref()?.ahead(
+            along,
+            |kind| settings.wants(kind),
+            settings.wants_near_cameras(),
+        )
+    }
+
+    fn low_emission_ahead(&self) -> Option<LowEmissionAhead> {
+        let along = self.trip.as_ref()?.cursor()?.along;
+        self.rules
+            .low_emission(along)
+            .filter(|_| self.settings.assists.low_emission)
+    }
+
+    fn sun_ahead(&self, position: LatLng, heading: Bearing, speed: Kph) -> bool {
+        let now = self.last_position_ms;
+        self.settings.assists.sun_glare
+            && self
+                .clock
+                .is_some_and(|clock| dazzles(position, heading, speed, clock.unix_ms(now)))
+    }
+
+    /// The limit of this hour at `along`, as of the last position.
+    fn timed_limit(&self, along: Meters) -> Option<u16> {
+        let (weekday, minute) = self.clock?.local(self.last_position_ms);
+        self.rules
+            .timed_kph(along, weekday, minute)
+            .filter(|_| self.settings.assists.timed_limits)
     }
 
     fn hazard_ahead(&self) -> Option<HazardAhead> {
@@ -558,8 +636,9 @@ impl Model {
         let chosen = f64::from(self.settings.speed_limit_kph?);
         let signed = || {
             let along = cursor_on_route(self)?.along;
-            let stretch = self.road_limits.as_ref()?.at(along, false)?;
-            Some(f64::from(stretch.kph))
+            let kph = self.timed_limit(along);
+            let kph = kph.or_else(|| Some(self.road_limits.as_ref()?.at(along, false)?.kph))?;
+            Some(f64::from(kph))
         };
         Some(signed().unwrap_or(chosen))
     }
@@ -572,6 +651,12 @@ impl Model {
         };
         // The signs beside the route say nothing of the road a driver off it is on.
         let along = cursor_on_route(self)?.along;
+        if let Some(kph) = self.timed_limit(along) {
+            return Some(RoadLimit {
+                kph,
+                estimated: false,
+            });
+        }
         let stretch = self.road_limits.as_ref()?.at(along, estimates)?;
         Some(RoadLimit {
             kph: stretch.kph,
@@ -603,6 +688,12 @@ impl Model {
             .as_mut()
             .filter(|_| !paused)
             .and_then(Trip::way_back_ask)
+    }
+
+    /// The driver sees that the road ahead is closed: the place, for requests to keep off it.
+    /// None when there is no road ahead to speak of. See [`Trip::mark_closed`].
+    pub fn mark_closed(&mut self) -> Option<LatLng> {
+        self.trip.as_mut().and_then(Trip::mark_closed)
     }
 
     /// Whether the road service is to be asked now for a way back: a path to the line of a
@@ -655,6 +746,16 @@ impl Model {
             return None;
         }
         self.driven.to_gpx()
+    }
+
+    /// The stretches seen of a way [`Self::driven_gpx`] cannot give because part of it was not
+    /// seen. Empty in every other case.
+    #[must_use]
+    pub fn driven_parts(&self) -> Vec<Vec<LatLng>> {
+        if self.active() {
+            return Vec::new();
+        }
+        self.driven.parts()
     }
 
     /// Whether [`Self::driven_gpx`] has a way to give.
@@ -771,6 +872,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetWayBackMode(mode) => model.settings.way_back = mode,
         Input::SetAroundPoints { points, at } => {
             if let Some(free) = model.free.as_mut() {
+                model.sign_style = SignStyle::shared(&points.countries);
                 free.set_points(points, at);
             }
         }
@@ -785,22 +887,16 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             judge_speed(model, now, &mut output);
         }
         Input::Tick => tick(model, now, &mut output),
+        help @ (Input::SetClock { .. } | Input::SetRoadRules(_) | Input::SetAssist(..)) => {
+            take_help(model, help, now);
+        }
         Input::SetVerbosity(verbosity) => {
             model.settings.verbosity = verbosity;
             if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {
                 model.speech.clear(&mut output.effects);
             }
         }
-        Input::EffectResult { id, result } => {
-            let known = match result {
-                EffectResult::SpeechDone | EffectResult::SpeechFailed | EffectResult::Cancelled => {
-                    speech_ended(model, id, now, &mut output.effects)
-                }
-            };
-            if !known {
-                model.stale_results += 1;
-            }
-        }
+        Input::EffectResult { id, result } => effect_ended(model, id, result, now, &mut output),
     }
     watch_way_back(model, now, &mut output);
     output.wake_at_ms = model.wake_at_ms();
@@ -860,6 +956,7 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         .as_ref()
         .filter(|trip| trip.kind() != RouteKind::Direct)
         .map(Trip::route);
+    model.sign_style = route.and_then(|_| SignStyle::shared(&points.countries));
     let before = model.alerts.take();
     model.alerts = route.map(|route| {
         let mut alerts = RoadAlerts::on_route(route, points);
@@ -919,6 +1016,50 @@ fn watch_way_back(model: &mut Model, now: Timestamp, output: &mut Output) {
     let known = needed && !model.signal_lost;
     let mode = model.settings.way_back;
     model.rejoining.judge(now.mono_ms, known, mode);
+}
+
+/// Takes the answer of the platform to an effect.
+fn effect_ended(
+    model: &mut Model,
+    id: EffectId,
+    result: EffectResult,
+    now: Timestamp,
+    output: &mut Output,
+) {
+    let known = match result {
+        EffectResult::SpeechDone | EffectResult::SpeechFailed | EffectResult::Cancelled => {
+            speech_ended(model, id, now, &mut output.effects)
+        }
+    };
+    if !known {
+        model.stale_results += 1;
+    }
+}
+
+/// Takes what the helps of [`Assists`] are told.
+fn take_help(model: &mut Model, input: Input, now: Timestamp) {
+    match input {
+        Input::SetClock {
+            unix_ms,
+            utc_offset_min,
+        } => model.clock = Some(Clock::new(unix_ms, utc_offset_min, now.mono_ms)),
+        Input::SetRoadRules(rules) => take_road_rules(model, rules),
+        Input::SetAssist(assist, on) => model.settings.assists.set(assist, on),
+        // Every other input is taken by `step` itself.
+        _ => {}
+    }
+}
+
+/// Keeps what holds on stretches of the route of the trip. A trip straight to a place has
+/// no route.
+fn take_road_rules(model: &mut Model, rules: Arc<RoadRules>) {
+    let on_route = model
+        .trip
+        .as_ref()
+        .is_some_and(|trip| trip.kind() != RouteKind::Direct);
+    if on_route {
+        model.rules.take(rules);
+    }
 }
 
 /// Keeps the limits for a trip along a route, and tells its junctions from here on. A trip
@@ -1011,6 +1152,8 @@ fn begin(
     model.trip = trip;
     model.alerts = None;
     model.zones = Zones::default();
+    model.rules = RulesAhead::default();
+    model.sign_style = None;
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.notes = NotesAhead::default();
@@ -1066,6 +1209,8 @@ fn change_route(
     }
     model.alerts = None;
     model.zones = Zones::default();
+    model.rules = RulesAhead::default();
+    model.sign_style = None;
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.notes = NotesAhead::default();
@@ -1166,6 +1311,8 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_road(model, now, output);
     watch_surface(model, now, output);
     watch_notes(model, now, output);
+    watch_low_emission(model, now, output);
+    watch_sun(model, now, output);
     suggest_break(model, now, output);
 }
 
@@ -1327,6 +1474,49 @@ fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
     );
 }
 
+/// Tells the driver of the low emission zone coming up, once.
+fn watch_low_emission(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // With the switch off nothing is marked as told, so a zone is told when it goes on.
+    let Some(cursor) = cursor_on_route(model).filter(|_| model.settings.assists.low_emission)
+    else {
+        return;
+    };
+    if model.rules.advance(cursor.along) {
+        output.events.push(Event::LowEmissionAhead);
+        if let Some(prompt) = alert_prompt(Status::LowEmissionZone, model.settings.verbosity) {
+            say(model, &prompt, now, output);
+        }
+    }
+}
+
+/// Tells the driver that the low sun is ahead, now and then.
+fn watch_sun(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let told_lately = model
+        .glare_told_ms
+        .is_some_and(|told| now.mono_ms.saturating_sub(told) < GLARE_REPEAT_MS);
+    if told_lately {
+        return;
+    }
+    let heading = match model.free.as_ref() {
+        Some(free) => (free.position())
+            .zip(free.course())
+            .zip(free.speed())
+            .map(|((position, course), speed)| (position, course, speed)),
+        None => cursor_on_route(model)
+            .filter(|cursor| cursor.confidence == Confidence::High)
+            .map(|cursor| (cursor.snapped, cursor.bearing, cursor.speed)),
+    };
+    let ahead =
+        heading.is_some_and(|(position, course, speed)| model.sun_ahead(position, course, speed));
+    if ahead {
+        model.glare_told_ms = Some(now.mono_ms);
+        output.events.push(Event::SunGlare);
+        if let Some(prompt) = alert_prompt(Status::SunGlare, model.settings.verbosity) {
+            say(model, &prompt, now, output);
+        }
+    }
+}
+
 /// Tells the driver of the next camera, bump and crossing once, when it is near enough to
 /// matter, and of the average speed zones entered and left. Off the route nothing is said.
 fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
@@ -1339,7 +1529,7 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
         .as_mut()
         .map(|alerts| {
             (
-                alerts.advance(cursor.along, cursor.speed),
+                alerts.advance(cursor.along, cursor.speed, settings.wants_near_cameras()),
                 alerts.advance_hazards(cursor.along, cursor.speed, |kind| settings.warns(kind)),
             )
         })
@@ -1348,7 +1538,7 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
         if !settings.wants(camera.kind) {
             continue;
         }
-        tell_camera(model, camera.kind, camera.distance, now, output);
+        tell_camera(model, camera, now, output);
     }
     for hazard in hazards.into_iter().flatten().flatten() {
         let said = tell_hazard(model, hazard.kind, hazard.spoken, now, output);
@@ -1394,6 +1584,7 @@ fn on_free_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut O
     }
     judge_speed(model, now, output);
     watch_around(model, now, output);
+    watch_sun(model, now, output);
     suggest_break(model, now, output);
 }
 
@@ -1409,7 +1600,15 @@ fn watch_around(model: &mut Model, now: Timestamp, output: &mut Output) {
     });
     for alert in alerts.into_iter().flatten() {
         match alert.thing {
-            Thing::Camera(kind) => tell_camera(model, kind, alert.distance, now, output),
+            Thing::Camera(kind) => {
+                let camera = CameraAhead {
+                    kind,
+                    distance: alert.distance,
+                    limit_kph: None,
+                    near: false,
+                };
+                tell_camera(model, camera, now, output);
+            }
             Thing::Hazard(kind) => {
                 let said = tell_hazard(model, kind, alert.spoken, now, output);
                 // As on a route: the next bump of a run not spoken of is.
@@ -1424,17 +1623,13 @@ fn watch_around(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
 }
 
-fn tell_camera(
-    model: &mut Model,
-    kind: CameraKind,
-    distance: Option<Meters>,
-    now: Timestamp,
-    output: &mut Output,
-) {
+fn tell_camera(model: &mut Model, camera: CameraAhead, now: Timestamp, output: &mut Output) {
     let settings = model.settings;
     output.events.push(Event::CameraAhead);
-    let prompt = match kind {
-        CameraKind::Speed => camera_prompt(distance, settings.verbosity, settings.units),
+    let prompt = match camera.kind {
+        // Worded as near: it may be a camera of another road, so no distance is said.
+        CameraKind::Speed if camera.near => alert_prompt(Status::CameraNear, settings.verbosity),
+        CameraKind::Speed => camera_prompt(camera.distance, settings.verbosity, settings.units),
         CameraKind::RedLight => alert_prompt(Status::RedLight, settings.verbosity),
     };
     if let Some(prompt) = prompt {

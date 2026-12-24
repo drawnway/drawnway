@@ -80,6 +80,12 @@ pub enum Status {
     Unpaved,
     /// A stretch of cobbles or setts is coming up.
     RoughPaving,
+    /// A speed camera stands near the route, not on it: it may be of another road.
+    CameraNear,
+    /// The route is about to enter a low emission zone.
+    LowEmissionZone,
+    /// The low sun is ahead of the driver.
+    SunGlare,
 }
 
 /// Where a place is from the moving vehicle. One sentence each in the language files.
@@ -169,9 +175,9 @@ impl Prompt {
                 Status::OffRoute | Status::GuidingBack | Status::WrongWay | Status::MovingAway,
             ) => Priority::High,
             // They wait their turn and never take the place of an instruction that is waiting.
-            Self::Status(Status::SpeedBump | Status::Unpaved | Status::RoughPaving) => {
-                Priority::Low
-            }
+            Self::Status(
+                Status::SpeedBump | Status::Unpaved | Status::RoughPaving | Status::SunGlare,
+            ) => Priority::Low,
             Self::Maneuver { .. }
             | Self::Place { .. }
             | Self::Camera { .. }
@@ -186,7 +192,9 @@ impl Prompt {
                 | Status::RedLight
                 | Status::AverageZone
                 | Status::AverageZoneEnd
-                | Status::LevelCrossing,
+                | Status::LevelCrossing
+                | Status::CameraNear
+                | Status::LowEmissionZone,
             ) => Priority::Normal,
         }
     }

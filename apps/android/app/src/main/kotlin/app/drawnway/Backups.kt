@@ -157,7 +157,13 @@ internal class Backups(
 internal fun restoredOver(
     kept: Preferences,
     values: Map<String, String>,
-): Preferences = preferencesOf(values, kept).copy(country = kept.country, onlineLookups = kept.onlineLookups, phoneVoice = kept.phoneVoice)
+): Preferences =
+    preferencesOf(values, kept).copy(
+        country = kept.country,
+        onlineLookups = kept.onlineLookups,
+        phoneVoice = kept.phoneVoice,
+        calendarDrives = kept.calendarDrives,
+    )
 
 /** What a backup holds beside the choices, the places and the routes. */
 internal class BackupRest(

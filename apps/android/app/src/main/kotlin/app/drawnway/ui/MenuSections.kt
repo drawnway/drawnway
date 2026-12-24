@@ -62,6 +62,7 @@ internal fun SpeedChoices(
     SwitchRow(stringResource(R.string.crossing_alerts), preferences.crossingAlerts) { on -> change { it.copy(crossingAlerts = on) } }
     SwitchRow(stringResource(R.string.rough_alerts), preferences.roughAlerts) { on -> change { it.copy(roughAlerts = on) } }
     SwitchRow(stringResource(R.string.road_marks), preferences.roadMarks) { on -> change { it.copy(roadMarks = on) } }
+    AssistAlertChoices(preferences, change)
     val alert = preferences.speedAlertKph
     SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->
         change { it.copy(speedAlertKph = if (on) FIRST_ALERT_KPH else null) }
@@ -168,6 +169,7 @@ internal fun RoadRouteChoices(
     SwitchRow(stringResource(R.string.route_avoid_ferries), preferences.avoidFerries) { on -> change { it.copy(avoidFerries = on) } }
     SwitchRow(stringResource(R.string.route_avoid_unpaved), preferences.avoidUnpaved) { on -> change { it.copy(avoidUnpaved = on) } }
     SwitchRow(stringResource(R.string.road_unlit_counts), preferences.unlitCounts) { on -> change { it.copy(unlitCounts = on) } }
+    SwitchRow(stringResource(R.string.lit_streets), preferences.litStreets) { on -> change { it.copy(litStreets = on) } }
 }
 
 /** The warning speed with a button on each side to lower and raise it. */

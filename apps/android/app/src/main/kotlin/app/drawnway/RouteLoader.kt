@@ -8,6 +8,7 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.RouteInfo
 import app.drawnway.core.broughtInRoute
 import app.drawnway.core.isRoadRouteFile
+import app.drawnway.core.readPlannedRoute
 import app.drawnway.core.routeInfo
 import app.drawnway.core.routeTracks
 import kotlinx.coroutines.CancellationException
@@ -134,6 +135,35 @@ internal class RouteLoader(
             Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")
             false
         }
+
+    /** Puts the file of a route the driver changed in the place of the one before. */
+    suspend fun replace(
+        id: String,
+        bytes: ByteArray,
+        name: String,
+    ): Boolean =
+        try {
+            val route = withContext(dispatchers.compute) { routeInfo(bytes.direct()).toLoaded(false) }
+            shelf.replace(id, bytes, route.copy(name = name))
+        } catch (e: CoreException) {
+            Log.w(TAG, "A changed route was rejected (${e.javaClass.simpleName})")
+            false
+        }
+
+    /** A saved route as a drawing. One that was not planned here opens as its line, to be kept as another route. */
+    suspend fun reopen(id: String): Reopened? {
+        val (entry, bytes) = shelf.open(id) ?: return null
+        return try {
+            withContext(dispatchers.compute) {
+                val planned = readPlannedRoute(bytes.direct())?.toDrawing()
+                val drawing = planned ?: drawingOn(routeInfo(bytes.direct()).geometry)
+                drawing?.let { Reopened(it.copy(name = entry.name.orEmpty()), bytes, id.takeIf { planned != null }) }
+            }
+        } catch (e: CoreException) {
+            Log.w(TAG, "A route could not be changed (${e.javaClass.simpleName})")
+            null
+        }
+    }
 
     private suspend fun parse(
         bytes: ByteArray,

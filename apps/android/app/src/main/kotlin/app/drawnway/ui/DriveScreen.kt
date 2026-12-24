@@ -49,6 +49,7 @@ import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.WayBackActions
+import app.drawnway.arrivalSide
 import app.drawnway.askingLocationFirst
 import app.drawnway.avoidedOnMap
 import app.drawnway.core.DriveState
@@ -84,6 +85,7 @@ fun DriveScreen(
     onStart: () -> Unit,
     onDemo: () -> Unit,
     onFreeDrive: () -> Unit,
+    onRecord: () -> Unit,
     trip: TripActions,
     nearby: NearbyActions,
     onGoNow: () -> Unit,
@@ -102,7 +104,8 @@ fun DriveScreen(
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
-    val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places)
+    val signs = providedSignStyle(state)
+    val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
     val back = LocalWayBack provides trip.wayBack.shown
     CompositionLocalProvider(*shown, always, back, LocalStops provides state.stopsOnMap(), LocalAvoided provides state.avoidedOnMap()) {
@@ -128,7 +131,7 @@ fun DriveScreen(
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
                 panel =
-                    PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, onFreeDrive, trip, nearby, onGoNow) {
+                    PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, onFreeDrive, onRecord, trip, nearby, onGoNow) {
                         searching = true
                     },
                 searching = searching,
@@ -149,6 +152,8 @@ internal class PanelActions(
     val demo: () -> Unit,
     /** Drives with no route. */
     val freeDrive: () -> Unit,
+    /** Drives with no route and makes one of the way driven. */
+    val record: () -> Unit,
     val trip: TripActions,
     val nearby: NearbyActions,
     /** Opens the calculated route selected and starts the trip. */
@@ -300,6 +305,7 @@ internal fun DriveBanner(
         backToRoute = turn,
         then = next.after.ifEmpty { listOfNotNull(next.then) },
         signpost = next.signpost(),
+        lanes = laneRowOf(next.lanes.takeUnless { current.pointsBack }.orEmpty()),
         junction = junction?.view,
         clearColors = clearColors,
     )
@@ -318,6 +324,8 @@ class TripActions(
     val skipStop: (Int) -> Unit = {},
     /** The path back to the route, asked for by hand while off it. */
     val wayBack: WayBackActions = WayBackActions(),
+    /** The road ahead is closed. */
+    val closed: () -> Unit = {},
 )
 
 /** What the list of saved routes can ask for. One value, so the screen passes it down whole. */
@@ -330,6 +338,10 @@ class LibraryActions(
     /** Hands the route to another app as a GPX file, whatever format it was imported in. */
     val shareGpx: (String) -> Unit,
     val shareLink: (String) -> Unit,
+    /** Shows the route as a code for a phone beside this one. */
+    val shareCode: (String) -> Unit,
+    /** Opens the route on the drawing screen, to be changed. */
+    val change: (String) -> Unit,
     /** Takes up the trip the app was closed under. */
     val resume: () -> Unit,
     val forgetTrip: () -> Unit,
@@ -400,7 +412,7 @@ private fun Panel(
                 }
 
                 Phase.Arrived -> {
-                    ArrivedSummary(state.totals, actions.trip.share)
+                    ArrivedSummary(state.totals, actions.trip.share, state.arrivalSide())
                     if (state.route?.line?.isNotEmpty() == true) {
                         Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
                     }
@@ -470,7 +482,7 @@ private fun OwnLine(
     actions: PanelActions,
 ) {
     KeepDriven(state.driven, actions.library.keepDriven)
-    OwnLineButtons(actions.openRoute, actions.library.draw)
+    OwnLineButtons(actions.openRoute, actions.library.draw, askingLocationFirst(actions.record))
     WhereToDrawButton()
 }
 

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rest_ahead">Rest stops</string>
+    <string name="rest_none">No rest area or toilet is on the map ahead.</string>
+    <string name="rest_area">Rest area</string>
+    <string name="rest_toilets">Toilets</string>
+    <string name="place_open">Open now</string>
+    <string name="place_closed">Closed now</string>
+    <string name="arrived_on_left">Your destination is on the left</string>
+    <string name="arrived_on_right">Your destination is on the right</string>
+    <string name="trips_save_file">Save as CSV file</string>
+    <string name="trip_cost_per_km">Cost per km</string>
+    <string name="trip_cost_per_mile">Cost per mile</string>
+    <string name="trip_cost_total">Total cost: %1$s</string>
+    <string name="planned_drives">Planned drives</string>
+    <string name="planned_none">No planned drives.</string>
+    <string name="planned_new">Plan a drive</string>
+    <string name="planned_no_targets">Save a place or a route first.</string>
+    <string name="planned_delete">Delete</string>
+    <string name="planned_save">Save</string>
+    <string name="planned_arrive">Arrive at</string>
+    <string name="planned_leave">Leave at</string>
+    <string name="planned_minutes">Drive time in minutes</string>
+    <string name="planned_passed">The time to leave has passed.</string>
+    <string name="planned_leave_at">Leave: %1$s</string>
+    <string name="calendar_switch">Drives from the calendar</string>
+    <string name="calendar_explain">Drawnway reads the events of the next two weeks on this phone and shows those with a place. A place is searched only when you tap Plan.</string>
+    <string name="calendar_continue">Continue</string>
+    <string name="calendar_none">No event with a place in the next two weeks.</string>
+    <string name="calendar_plan">Plan</string>
+    <string name="calendar_not_found">The place was not found.</string>
+</resources>

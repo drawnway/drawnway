@@ -16,13 +16,20 @@ private const val HALF_CIRCLE_DEG = 180.0
 internal fun Trace.line(): List<Point> {
     if (points.size < 2) return points
     val line = ArrayList<Point>()
-    legs.forEachIndexed { index, leg ->
-        val part = if (leg is DrawnLeg.Road) leg.line else listOf(points[index], points[index + 1])
+    for (index in legs.indices) {
         // Where one leg ends the next begins: the point is written once.
-        for (point in part) if (line.lastOrNull() != point) line.add(point)
+        for (point in legLine(index)) if (line.lastOrNull() != point) line.add(point)
     }
     return line
 }
+
+/** The line of one leg, both ends included. */
+internal fun Trace.legLine(index: Int): List<Point> =
+    when (val leg = legs[index]) {
+        is DrawnLeg.Road -> leg.line
+        is DrawnLeg.ByHand -> leg.line
+        is DrawnLeg.Straight, is DrawnLeg.Waiting -> listOf(points[index], points[index + 1])
+    }
 
 internal fun lengthMeters(line: List<Point>): Double = line.zipWithNext(::metersApart).sum()
 

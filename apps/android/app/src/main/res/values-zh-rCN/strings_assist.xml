@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lanes_spoken">可用车道：从左数第 %1$s 条，共 %2$d 条</string>
+    <string name="low_emission_ahead">低排放区</string>
+    <string name="low_emission_inside">正在低排放区内</string>
+    <string name="low_sun_ahead">前方低角度阳光</string>
+    <string name="camera_near">路线附近有摄像头</string>
+    <string name="notice_camera_near">%1$s后路线附近有摄像头</string>
+    <string name="reason_better_lit">照明更好</string>
+    <string name="nearby_camera_alerts">路线附近摄像头提醒</string>
+    <string name="timed_limits">分时段限速</string>
+    <string name="low_emission_alerts">低排放区提醒</string>
+    <string name="sun_glare_alerts">低角度阳光提醒</string>
+    <string name="lit_streets">夜间标出照明更好的路线</string>
+</resources>

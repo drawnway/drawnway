@@ -16,6 +16,13 @@ const UNIX_TO_J2000_DAYS: f64 = 10_957.5;
 /// century, which is seconds of error in the time of a sunset.
 #[must_use]
 pub fn sun_elevation_deg(place: LatLng, unix_ms: i64) -> f64 {
+    sun_position(place, unix_ms).0
+}
+
+/// The height of the sun over the horizon, as [`sun_elevation_deg`], and the direction it
+/// stands in, in degrees clockwise from north.
+#[must_use]
+pub fn sun_position(place: LatLng, unix_ms: i64) -> (f64, f64) {
     #[expect(
         clippy::cast_precision_loss,
         reason = "milliseconds of any date in use fit the 53 bits a f64 holds exactly"
@@ -39,10 +46,14 @@ pub fn sun_elevation_deg(place: LatLng, unix_ms: i64) -> f64 {
 
     let lat = place.lat().to_radians();
     // Rounding can carry the sine a hair past one when the sun is straight overhead.
-    (lat.sin() * declination.sin() + lat.cos() * declination.cos() * hour_angle.cos())
-        .clamp(-1.0, 1.0)
-        .asin()
-        .to_degrees()
+    let elevation = (lat.sin() * declination.sin()
+        + lat.cos() * declination.cos() * hour_angle.cos())
+    .clamp(-1.0, 1.0)
+    .asin()
+    .to_degrees();
+    let east = -declination.cos() * hour_angle.sin();
+    let north = lat.cos() * declination.sin() - lat.sin() * declination.cos() * hour_angle.cos();
+    (elevation, east.atan2(north).to_degrees().rem_euclid(360.0))
 }
 
 /// Whether it is night at `place` at `unix_ms` milliseconds since 1970 UTC.
@@ -74,6 +85,17 @@ mod tests {
         let equator = LatLng::new(0.0, 0.0).unwrap();
         let overhead = sun_elevation_deg(equator, in_2026(MARCH_20, 12, 7));
         assert!(overhead > 89.0, "{overhead}");
+    }
+
+    #[test]
+    fn the_sun_rises_in_the_east_sets_in_the_west_and_stands_north_of_the_tropic_at_noon() {
+        let masp = LatLng::new(-23.5614, -46.6559).unwrap();
+        // 07:00, 12:00 and 17:00 of the local time, three hours behind UTC.
+        let towards = |hour: i64| sun_position(masp, in_2026(MARCH_20, hour + 3, 0)).1;
+        assert!((towards(7) - 87.0).abs() < 8.0, "{}", towards(7));
+        assert!((towards(17) - 273.0).abs() < 8.0, "{}", towards(17));
+        let noon = towards(12);
+        assert!(!(20.0..340.0).contains(&noon), "{noon}");
     }
 
     #[test]

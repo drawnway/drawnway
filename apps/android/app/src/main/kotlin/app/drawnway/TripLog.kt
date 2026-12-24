@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -22,6 +23,9 @@ private const val MAX_NAME = 80
 private const val FIELDS = 5
 private const val ARRIVED_FIELD = 3
 private const val NAME_FIELD = 4
+private const val OVER_FIELD = 5
+private const val COST_FIELD = 6
+private const val FIELDS_WITH_COST = 7
 private const val NEW_SUFFIX = ".new"
 
 /** Shorter than this is a start by mistake, not a trip worth keeping. */
@@ -35,6 +39,10 @@ data class TripEntry(
     val arrived: Boolean,
     /** The name of the route driven, if it had one. */
     val name: String?,
+    /** Seconds over the speed the driver chose to be warned at. Null when none was chosen. */
+    val overLimitS: Double? = null,
+    /** What a kilometer cost when the trip ended, in millionths of the driver's currency. */
+    val costPerKmMicros: Long? = null,
 )
 
 /**
@@ -111,18 +119,28 @@ internal fun decodeTrips(text: String): List<TripEntry> =
 
 private fun TripEntry.line(): String {
     val shown = name.orEmpty().filterNot { it == '\t' || it == '\n' || it == '\r' }.take(MAX_NAME)
-    return listOf(endedAtMillis, distanceM, durationS, arrived, shown).joinToString("\t")
+    // The two figures that came later stand after the name, and only when there are any.
+    val later = if (overLimitS == null && costPerKmMicros == null) emptyList() else listOf(overLimitS ?: "", costPerKmMicros ?: "")
+    return (listOf(endedAtMillis, distanceM, durationS, arrived, shown) + later).joinToString("\t")
 }
 
 /** A line of the file as a trip, or null for one that is damaged. */
 private fun entryOf(line: String): TripEntry? {
-    val fields = line.split('\t', limit = FIELDS)
-    if (fields.size != FIELDS) return null
+    val fields = line.split('\t')
+    if (fields.size != FIELDS && fields.size != FIELDS_WITH_COST) return null
     val ended = fields[0].toLongOrNull()
     val distance = fields[1].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
     val duration = fields[2].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
     if (ended == null || distance == null || duration == null) return null
-    return TripEntry(ended, distance, duration, fields[ARRIVED_FIELD] == "true", fields[NAME_FIELD].take(MAX_NAME).ifBlank { null })
+    return TripEntry(
+        endedAtMillis = ended,
+        distanceM = distance,
+        durationS = duration,
+        arrived = fields[ARRIVED_FIELD] == "true",
+        name = fields[NAME_FIELD].take(MAX_NAME).ifBlank { null },
+        overLimitS = fields.getOrNull(OVER_FIELD)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 },
+        costPerKmMicros = fields.getOrNull(COST_FIELD)?.toLongOrNull()?.takeIf { it in COST_PER_KM_MICROS },
+    )
 }
 
 private const val METERS_PER_KM = 1000.0
@@ -140,7 +158,10 @@ internal fun tripsCsv(
     zone: ZoneId,
 ): String =
     buildString {
-        append("ended,distance_km,duration_min,arrived,route\n")
+        // Columns for what came later are written only when a trip has them.
+        val later = trips.any { it.overLimitS != null || it.costPerKmMicros != null }
+        append("ended,distance_km,duration_min,arrived,route")
+        append(if (later) ",over_limit_min,cost\n" else "\n")
         for (trip in trips) {
             val ended = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(trip.endedAtMillis).atZone(zone).withNano(0))
             val km = String.format(Locale.ROOT, "%.2f", trip.distanceM / METERS_PER_KM)
@@ -151,7 +172,9 @@ internal fun tripsCsv(
                 .append(',')
                 .append(minutes)
                 .append(',')
-            append(if (trip.arrived) "yes" else "no").append(',').append(csvText(trip.name.orEmpty())).append('\n')
+            append(if (trip.arrived) "yes" else "no").append(',').append(csvText(trip.name.orEmpty()))
+            if (later) append(',').append(overMinutes(trip)).append(',').append(tripCost(trip)?.toPlainString().orEmpty())
+            append('\n')
         }
     }
 
@@ -239,7 +262,7 @@ internal class TripHistory(
         name: String?,
     ) {
         if (totals.distanceM < MIN_TRIP_M) return
-        val entry = TripEntry(wallClock(), totals.distanceM, totals.durationS, totals.arrived, name)
+        val entry = tripEntryOf(totals, name, state.value.preferences, wallClock())
         change { add(entry) }
     }
 
@@ -261,6 +284,12 @@ internal class TripHistory(
         cache: File,
         zone: ZoneId,
     ): File? = withContext(inOrder) { writeShared(sharedTripsFile(cache), tripsCsv(state.value.trips, zone)) }
+
+    /** Writes the history as a table to the file the driver picked. Answers whether it was written. */
+    suspend fun saveCsv(
+        open: () -> OutputStream?,
+        zone: ZoneId,
+    ): Boolean = withContext(inOrder) { writeCsv(open, tripsCsv(state.value.trips, zone)) }
 
     private fun change(work: TripLog.() -> List<TripEntry>) {
         scope.launch(inOrder) { changed(work) }

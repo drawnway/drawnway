@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -69,14 +70,22 @@ private fun MapLifecycle(mapView: MapView) {
     }
 }
 
+/**
+ * Whether the map draws into a texture. A window on a private display, as on the car screen,
+ * needs it: the surface of its own the map draws on otherwise does not always reach such a display.
+ */
+internal val LocalMapOnTexture = staticCompositionLocalOf { false }
+
 /** The map of the library, tied to the life of the screen. */
 @Composable
 internal fun rememberMapView(context: Context): MapView {
+    val onTexture = LocalMapOnTexture.current
     val mapView =
         remember {
             MapLibre.getInstance(context)
             // The library's own button for the map sources is too small to hit. The credit does its job.
-            MapView(context, MapLibreMapOptions.createFromAttributes(context).attributionEnabled(false)).apply { onCreate(null) }
+            val options = MapLibreMapOptions.createFromAttributes(context).attributionEnabled(false).textureMode(onTexture)
+            MapView(context, options).apply { onCreate(null) }
         }
     // Given up in the reverse order: a map that was destroyed must not be told of memory.
     MapLifecycle(mapView)

@@ -7,7 +7,7 @@ use roxmltree::Node;
 
 use crate::line_notes::Mark;
 use crate::xml::{self, LocalName, elements, name_of, push_line};
-use crate::{DrawnFile, NamedPoint, RouteError};
+use crate::{DrawnFile, NamedPoint, RouteError, planned};
 
 impl DrawnFile {
     /// Reads the tracks, routes and waypoints of a GPX file. Each track and each route becomes
@@ -100,6 +100,8 @@ pub(crate) fn read(root: Node<'_, '_>) -> Result<DrawnFile, RouteError> {
                 let positions = positions(points, &mut point_index)?;
                 push_line(&mut lines, name_of(node), positions)?;
             }
+            // The points of a plan are written beside the line made from them.
+            "rte" if planned::is_plan(node) => {}
             "rte" => {
                 let points = elements(node).filter(|child| child.has_tag_name_local("rtept"));
                 let positions = positions(points, &mut point_index)?;

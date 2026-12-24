@@ -21,6 +21,7 @@ internal enum class MapRank(
     Alert(notice = true),
     Zone(notice = true),
     WayBack(notice = true),
+    Advice(notice = true),
     Download(notice = true),
     Nearby(notice = false),
 }

@@ -45,6 +45,7 @@ internal fun ColumnScope.ReadyPanel(
             // What asks for a decision comes first.
             CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             LineRows(route.notes, route.turns, actions.library.line)
+            Climbs(route.line, actions.library.line.heights)
             RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
         }
     }

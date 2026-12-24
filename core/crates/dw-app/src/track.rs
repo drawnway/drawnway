@@ -31,37 +31,54 @@ const MOVED_WHILE_PAUSED_M: f64 = 50.0;
 /// A way shorter than this is a parked vehicle and its drifting receiver, not a route.
 const SHORTEST_WAY_M: f64 = 100.0;
 
+/// Past this many stretches seen apart the signal came and went all the way: what is left is
+/// no drive to put together again.
+const MAX_PARTS: usize = 40;
+
+/// How much of the way was seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    Whole,
+    /// Stretches of it, with others between them that nobody saw.
+    InParts,
+    /// Too little to tell the way: its beginning is missing, or most of it.
+    Hardly,
+}
+
 /// The positions of a trip, far enough apart to be worth keeping and never more than
 /// [`MAX_POINTS`] of them. A route made of them is followed line by line later, so a track
 /// with a stretch nobody saw is no route at all: see [`Self::to_gpx`].
 #[derive(Debug)]
 pub struct DrivenTrack {
+    /// The way since it was last lost sight of, or all of it.
     points: Vec<LatLng>,
+    /// The stretches seen before that one.
+    earlier: Vec<Vec<LatLng>>,
     tolerance_m: f64,
     /// The vehicle was not followed since the last position kept: the trip was paused or the
     /// signal was gone.
     unseen: bool,
-    /// A stretch of the way was not seen.
-    broken: bool,
+    seen: Seen,
+    /// The next position kept begins a stretch of its own.
+    apart: bool,
 }
 
 impl Default for DrivenTrack {
     fn default() -> Self {
         Self {
             points: Vec::new(),
+            earlier: Vec::new(),
             tolerance_m: FIRST_TOLERANCE_M,
             unseen: false,
-            broken: false,
+            seen: Seen::Whole,
+            apart: false,
         }
     }
 }
 
 impl DrivenTrack {
     pub fn clear(&mut self) {
-        self.points.clear();
-        self.tolerance_m = FIRST_TOLERANCE_M;
-        self.unseen = false;
-        self.broken = false;
+        *self = Self::default();
     }
 
     /// The trip was paused or the signal went: the vehicle is not followed until positions
@@ -73,7 +90,7 @@ impl DrivenTrack {
     /// Part of the way was driven before this track began, as on a trip taken up again after
     /// the app was closed: what follows is not the whole way, however well it is seen.
     pub const fn break_off(&mut self) {
-        self.broken = true;
+        self.seen = Seen::Hardly;
     }
 
     /// Keeps the position of a moving vehicle that is a step away from the last one kept,
@@ -113,13 +130,31 @@ impl DrivenTrack {
     /// A vehicle found away from where it was last followed was driven there unseen.
     const fn judge_unseen(&mut self, moved: f64) {
         if self.unseen && moved > MOVED_WHILE_PAUSED_M {
-            self.broken = true;
+            self.part();
+        }
+    }
+
+    /// What is kept from here on is a stretch of its own.
+    const fn part(&mut self) {
+        self.apart = true;
+        if matches!(self.seen, Seen::Whole) {
+            self.seen = Seen::InParts;
         }
     }
 
     fn push(&mut self, position: LatLng, moved: f64) {
         if moved > GAP_M {
-            self.broken = true;
+            self.part();
+        }
+        if self.apart {
+            self.apart = false;
+            if self.earlier.len() + 1 >= MAX_PARTS {
+                self.seen = Seen::Hardly;
+            }
+            let seen = std::mem::take(&mut self.points);
+            if self.seen == Seen::InParts {
+                self.earlier.push(seen);
+            }
         }
         if self.points.len() >= MAX_POINTS {
             self.reduce();
@@ -151,22 +186,38 @@ impl DrivenTrack {
                 return;
             }
         }
-        self.broken = true;
+        self.seen = Seen::Hardly;
         self.points.truncate(MAX_POINTS / 2);
     }
 
     /// Whether the positions kept make a way that can be followed again: all of it seen, and
     /// long enough to be one.
     pub fn is_whole(&self) -> bool {
-        !self.broken && self.length_m() >= SHORTEST_WAY_M
+        self.seen == Seen::Whole && self.length_m() >= SHORTEST_WAY_M
     }
 
     fn length_m(&self) -> f64 {
-        self.points
+        length_of(&self.points)
+    }
+
+    /// The stretches that were seen, in order, of a way that was not seen whole: roads can be
+    /// looked for between them. Empty for a way that is whole or tells too little.
+    pub fn parts(&self) -> Vec<Vec<LatLng>> {
+        if self.seen != Seen::InParts {
+            return Vec::new();
+        }
+        let parts: Vec<Vec<LatLng>> = self
+            .earlier
             .iter()
-            .zip(self.points.iter().skip(1))
-            .map(|(from, to)| from.distance_to(*to).get())
-            .sum()
+            .chain([&self.points])
+            .filter(|part| part.len() >= 2)
+            .cloned()
+            .collect();
+        let seen: f64 = parts.iter().map(|part| length_of(part)).sum();
+        if seen < SHORTEST_WAY_M {
+            return Vec::new();
+        }
+        parts
     }
 
     /// The track as a route file. Absent when it is not [whole](Self::is_whole): a line drawn
@@ -183,6 +234,13 @@ impl DrivenTrack {
         };
         Some(file.to_gpx())
     }
+}
+
+fn length_of(line: &[LatLng]) -> f64 {
+    line.iter()
+        .zip(line.iter().skip(1))
+        .map(|(from, to)| from.distance_to(*to).get())
+        .sum()
 }
 
 #[cfg(test)]
@@ -292,7 +350,7 @@ mod tests {
 
         // And the next trip starts with nothing held against it.
         detour.clear();
-        assert!(!detour.broken && !detour.unseen);
+        assert!(detour.seen == Seen::Whole && !detour.unseen);
     }
 
     #[test]
@@ -314,15 +372,15 @@ mod tests {
             "{}",
             track.tolerance_m
         );
-        assert!(track.broken);
+        assert_eq!(track.seen, Seen::Hardly);
         assert_eq!(track.to_gpx(), None);
 
         // The widest is for the whole trip: a track that used it up is not reduced again.
         let mut straight = driven_north(1_000, 10);
         straight.tolerance_m = WIDEST_TOLERANCE_M * 2.0;
         straight.points = vec![start(); MAX_POINTS];
-        straight.record(north_of(start(), 2_000.0), GOOD, true);
-        assert!(straight.broken);
+        straight.record(north_of(start(), 200.0), GOOD, true);
+        assert_eq!(straight.seen, Seen::Hardly);
     }
 
     #[test]
@@ -373,5 +431,41 @@ mod tests {
             .map(|&corner| line.project(corner).lateral.get())
             .fold(0.0, f64::max);
         assert!(farthest < 3.0, "{farthest}");
+    }
+
+    #[test]
+    fn a_way_seen_in_two_stretches_gives_both_and_no_line_between_them() {
+        let mut track = driven_north(500, 20);
+        assert_eq!(track.parts(), Vec::<Vec<LatLng>>::new(), "whole so far");
+        let out = north_of(start(), 1_500.0);
+        track.lose_sight();
+        track.record(out, GOOD, true);
+        track.record(north_of(out, 200.0), GOOD, true);
+
+        let parts = track.parts();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].first(), Some(&north_of(start(), 0.0)));
+        assert_eq!(parts[1], [out, north_of(out, 200.0)]);
+        assert!(track.to_gpx().is_none());
+        track.clear();
+        assert_eq!(track.parts(), Vec::<Vec<LatLng>>::new());
+    }
+
+    #[test]
+    fn stretches_that_tell_too_little_are_not_given() {
+        let mut late = driven_north(500, 20);
+        late.break_off();
+        assert!(late.parts().is_empty(), "its beginning was not seen");
+
+        let mut lost = DrivenTrack::default();
+        for index in 0..100 {
+            let from = north_of(start(), f64::from(index) * 1_000.0);
+            lost.record(from, GOOD, true);
+            lost.record(north_of(from, 100.0), GOOD, true);
+        }
+        assert!(
+            lost.parts().is_empty(),
+            "the signal came and went all the way"
+        );
     }
 }

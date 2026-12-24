@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use crate::alerts::{CameraAhead, HazardAhead};
+use crate::assist::LowEmissionAhead;
 use crate::zones::ZoneAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{Confidence, Deviation, Estimate, Trip, WayBackNext};
-use dw_route::{Maneuver, ManeuverKind, Modifier};
+use dw_route::{Lane, Maneuver, ManeuverKind, Modifier, SignStyle};
 
 /// The picture for the turn banner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -85,6 +88,8 @@ pub struct NextManeuver {
     pub after: Vec<Sign>,
     /// Whether a wrong road is easily taken there. None when the junction is not known.
     pub tricky: Option<bool>,
+    /// The lanes before the maneuver, left to right. None where the map does not tell them.
+    pub lanes: Option<Arc<[Lane]>>,
 }
 
 impl NextManeuver {
@@ -109,6 +114,7 @@ impl NextManeuver {
             then: None,
             after: Vec::new(),
             tricky: None,
+            lanes: None,
         }
     }
 
@@ -128,6 +134,7 @@ impl NextManeuver {
                 then: None,
                 after: Vec::new(),
                 tricky: None,
+                lanes: None,
             },
         }
     }
@@ -143,6 +150,10 @@ pub struct RoadLimit {
 }
 
 /// Everything the driving screen shows. It is state, rebuilt after each step, never an event.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "separate facts the screen shows, not one state"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DriveView {
     /// Where the map draws the vehicle: on the route line or, off the route, where it is.
@@ -178,6 +189,12 @@ pub struct DriveView {
     pub zone: Option<ZoneAhead>,
     /// None off the route, with no data for this stretch or with the sign turned off.
     pub road_limit: Option<RoadLimit>,
+    /// The low emission zone the driver was told of, until it is left.
+    pub low_emission: Option<LowEmissionAhead>,
+    /// The low sun is ahead of the vehicle, whatever the weather.
+    pub sun_glare: bool,
+    /// The family of road signs of the country of the route. None where it is not known.
+    pub sign_style: Option<SignStyle>,
     /// Where the vehicle will be when the next position is due, for the map to glide to. None
     /// when that would be a guess. Everything else here is about `position`.
     pub ahead: Option<Estimate>,
@@ -189,10 +206,9 @@ impl DriveView {
         let cursor = trip.cursor()?;
         let on_route = || {
             let maneuver = trip.route().maneuvers().get(cursor.next_maneuver)?;
-            Some(NextManeuver::of(
-                maneuver,
-                trip.distance_to_next_maneuver()?,
-            ))
+            let mut next = NextManeuver::of(maneuver, trip.distance_to_next_maneuver()?);
+            next.lanes = trip.route().lanes_for(maneuver).map(Arc::clone);
+            Some(next)
         };
         let next = trip
             .way_back_next()
@@ -225,6 +241,9 @@ impl DriveView {
             hazard: None,
             zone: None,
             road_limit: None,
+            low_emission: None,
+            sun_glare: false,
+            sign_style: None,
             ahead: None,
         })
     }

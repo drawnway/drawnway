@@ -5,6 +5,7 @@
 
 mod avoid_street;
 mod check;
+mod conditional;
 mod crossings;
 mod decisions;
 mod drawn;
@@ -13,17 +14,22 @@ mod error;
 mod format;
 mod geojson;
 mod gpx;
+mod heights;
 mod infer;
 mod itn;
 mod keep_off;
 mod kml;
+mod lanes;
 mod limits;
 mod line_notes;
 mod link;
+mod lit;
 mod model;
 mod nearby;
 mod note;
+mod opening_hours;
 mod place_search;
+mod planned;
 mod provider;
 mod reasons;
 mod refused;
@@ -33,12 +39,16 @@ mod request;
 mod restrictions;
 mod road;
 mod road_limits;
+mod road_rules;
 mod road_surface;
+mod sign_style;
 mod signs;
 mod street_part;
 mod tcx;
+mod tour;
 mod tracker;
 mod tracks;
+mod way_match;
 mod xml;
 
 pub use avoid_street::{
@@ -48,23 +58,27 @@ pub use check::{
     DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
     route_check_request,
 };
+pub use conditional::TimedRule;
 pub use crossings::{crossing_count_request, crossing_counts};
 pub use decisions::{Choice, Decision, Keep};
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use enforcement::ZoneGate;
 pub use error::RouteError;
 pub use format::file_extension;
+pub use heights::{HeightAt, Heights, heights, heights_request};
 pub use infer::infer_maneuvers;
 pub use keep_off::{
     CorrectedLine, Correction, CorrectionAnswer, Corrections, MAX_CORRECTIONS, can_go_around,
     corrected_line, corrections, off_refused,
 };
+pub use lanes::{Lane, LaneArrow, LanePlace, route_lanes};
 pub use limits::{RoadContext, default_limit};
 pub use line_notes::{
     LineNote, MAX_LINE_NOTE_CHARS, MAX_LINE_NOTES, line_notes, marked_gpx, notes_along,
     with_line_note, without_line_note, without_notes,
 };
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
+pub use lit::{LitShare, MAX_LIT_ROUTE_M, better_lit, lit_query, read_lit};
 pub use model::{
     ExitSign, Maneuver, ManeuverKind, Modifier, Route, SpeedLimit, SpeedLimitSource, StreetName,
 };
@@ -74,10 +88,17 @@ pub use nearby::{
     without_road_mark,
 };
 pub use note::{MAX_NOTE_CHARS, NoteError, NoteKind, NoteRequest, note_request, read_note_answer};
+pub use opening_hours::{
+    OpenState, RestKind, RestStop, WeekTime, open_state, places_open, rest_query, rest_stops,
+};
 pub use place_search::{Ranking, meant_word, other_spelling, ranked_places};
+pub use planned::{
+    MAX_PLAN_POINTS, PlanLeg, PlanLegKind, PlanPoint, PlannedRoute, planned_gpx, planned_route,
+};
 pub use provider::{
-    Camera, FoundPlace, HAZARD_REACH_M, RoadPoints, RoadTile, found_places, road_points,
-    road_points_around, road_points_in_tiles, road_points_query, road_tiles, road_tiles_around,
+    Camera, FoundPlace, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, RoadTile, found_places,
+    road_points, road_points_around, road_points_in_tiles, road_points_query, road_tiles,
+    road_tiles_around,
 };
 pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{
@@ -102,8 +123,11 @@ pub use road::{
     waypoint_stops, with_stops, with_stops_at,
 };
 pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_request};
+pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
+pub use sign_style::SignStyle;
 pub use signs::RoadSigns;
 pub use street_part::{HouseNumber, StreetMap, street_map, street_query};
+pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
 pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};

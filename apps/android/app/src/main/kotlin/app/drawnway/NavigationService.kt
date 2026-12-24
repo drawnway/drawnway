@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 private const val TAG = "NavigationService"
@@ -131,7 +132,8 @@ class NavigationService : Service() {
                 val alertChanges =
                     launch {
                         val tags = notificationLocaleTags(session.state, deviceLocales)
-                        roadAlerts.follow(roadHeadsUps(session.state, session.drive, session.onScreen, tags))
+                        val seen = combine(session.onScreen, session.onCarScreen) { phone, car -> phone || car }
+                        roadAlerts.follow(roadHeadsUps(session.state, session.drive, seen, tags))
                     }
                 guidanceNotices(session.state, session.drive).collect { notification.update(notice = it) }
                 // Nothing is ahead once the trip is over, so the alert goes before the last prompt ends.
@@ -143,6 +145,9 @@ class NavigationService : Service() {
     }
 
     internal fun stopNavigation() = endTrip(offerAgain = false)
+
+    /** Ends the guidance because the car was given to another app. The trip is offered again. */
+    internal fun yieldNavigation() = endTrip(offerAgain = true)
 
     private fun endTrip(offerAgain: Boolean) {
         updates?.cancel()

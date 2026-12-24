@@ -18,6 +18,7 @@ dw-geo.workspace = true
 dw-nav.workspace = true
 dw-route.workspace = true
 dw-voice.workspace = true
+qrcode.workspace = true
 thiserror.workspace = true
 uniffi.workspace = true
 

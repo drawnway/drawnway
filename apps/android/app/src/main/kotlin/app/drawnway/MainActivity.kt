@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
 import android.speech.tts.TextToSpeech
-import android.text.format.DateUtils
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -40,10 +39,13 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.drawnway.core.CoreException
+import app.drawnway.core.QrSquares
+import app.drawnway.core.qrSquares
 import app.drawnway.core.routeAsGpx
 import app.drawnway.core.routeFileExtension
 import app.drawnway.ui.CheckActions
 import app.drawnway.ui.DrawingOr
+import app.drawnway.ui.DrawingPlaces
 import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
@@ -54,7 +56,7 @@ import app.drawnway.ui.Opening
 import app.drawnway.ui.RefusedOr
 import app.drawnway.ui.RegionActions
 import app.drawnway.ui.ReplaceRouteDialog
-import app.drawnway.ui.TripActions
+import app.drawnway.ui.RouteQrDialog
 import app.drawnway.ui.TripWindowOr
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.blocksTheApp
@@ -65,7 +67,6 @@ import app.drawnway.ui.rememberVoicePackActions
 import app.drawnway.ui.rememberWelcome
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.time.ZoneId
@@ -97,6 +98,9 @@ class MainActivity : ComponentActivity() {
 
     /** A saved route whose line did not fit a link, to be offered as a file instead. */
     private var tooLongForLink by mutableStateOf<String?>(null)
+
+    /** The code of a route, shown until it is closed. */
+    private var routeCode by mutableStateOf<QrSquares?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -177,6 +181,11 @@ class MainActivity : ComponentActivity() {
         share = { share(session, it, asGpx = false) },
         shareGpx = { share(session, it, asGpx = true) },
         shareLink = { id -> lifecycleScope.launch { shareRouteLink(session, id, ::shareText, { tooLongForLink = id }) } },
+        shareCode = { id ->
+            val show = { link: String -> qrSquares(link)?.let { routeCode = it } ?: run { tooLongForLink = id } }
+            lifecycleScope.launch { shareRouteLink(session, id, show, { tooLongForLink = id }) }
+        },
+        change = session.drawing::change,
         resume = {
             session.state.value.resumable
                 ?.let(onResume)
@@ -187,7 +196,7 @@ class MainActivity : ComponentActivity() {
         keepOffline = session.keepOffline,
         dropOffline = session.dropOffline,
         close = session::closeRoute,
-        keepDriven = session::keepDriven,
+        keepDriven = session.drivenWay::keep,
         draw = session.drawing::start,
         line = session.extras.actions,
         check =
@@ -303,7 +312,15 @@ class MainActivity : ComponentActivity() {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
             TripWindowOr(this, state, session.drive) {
-                DrawingOr(session.drawing, state, handedToDrawing()) {
+                val places =
+                    remember(session) {
+                        DrawingPlaces(
+                            placeActions(this@MainActivity, session, ::shareText, ::areaName),
+                            { session.places.read(it) },
+                            session.extras.actions.heights,
+                        )
+                    }
+                DrawingOr(session.drawing, state, handedToDrawing(), places) {
                     RefusedOr(list, state, handedOver = handedOver != null || handedPlace != null) { Main(service, state) }
                 }
             }
@@ -342,6 +359,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         HandedOverFile(session, state.phase, state.route != null)
+        RouteQrDialog(routeCode) { routeCode = null }
         LinkTooLongDialog(tooLongForLink, { tooLongForLink = null }) { share(session, it, asGpx = false) }
         HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
         val picker =
@@ -357,6 +375,10 @@ class MainActivity : ComponentActivity() {
             startNavigation()
         }
         val startTrip = { startAs(false, false) }
+        val record = {
+            session.recordNext = getString(R.string.record_name, momentText())
+            startAs(false, true)
+        }
         val resume = resumeAction(session, state, startTrip)
         val menu = menuActions(session, welcome::learn)
         val library = remember(session, resume) { libraryActions(session, resume) }
@@ -364,12 +386,7 @@ class MainActivity : ComponentActivity() {
         // the core decides whether it is a route.
         val openRoute = { picker.launch(arrayOf("*/*")) }
         val tour = welcome.step.during(state.phase)
-        val trip =
-            remember(service, session) {
-                val skip = session.roadTrips::skipStop
-                val wayBack = WayBackActions(session.wayBack.shown, session.wayBack::ask, session.wayBack::dismiss)
-                TripActions(service::stopNavigation, session::pause, session::resume, session::repeatPrompt, ::shareText, skip, wayBack)
-            }
+        val trip = remember(service, session) { tripActions(service, ::shareText) }
         DriveScreen(
             state = state,
             drive = session.drive,
@@ -378,10 +395,14 @@ class MainActivity : ComponentActivity() {
             menu = menu,
             places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
             onStart = startTrip,
-            onFreeDrive = { startAs(false, true) },
+            onFreeDrive = {
+                session.recordNext = null
+                startAs(false, true)
+            },
+            onRecord = record,
             onDemo = { startAs(true, false) },
             trip = trip,
-            nearby = remember(session) { nearbyActions(session.nearby) },
+            nearby = remember(session) { nearbyActions(session.nearby, session.rest) },
             onGoNow = goNowAction(session, state, startTrip),
             // Under the tour the app stays as it was, map and menu, but out of reach of a
             // screen reader too.
@@ -391,10 +412,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** A name for the part of the map on screen that tells it from one kept another day. */
-    private fun areaName(): String {
-        val day = DateUtils.formatDateTime(this, System.currentTimeMillis(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
-        return "${getString(R.string.offline_area)}, $day"
-    }
+    private fun areaName(): String = "${getString(R.string.offline_area)}, ${momentText()}"
 
     /** Opens a file another app handed over. One that arrives during a trip or a load waits. */
     @Composable
@@ -463,28 +481,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Opens the calculated route selected and starts on it, with no tap in between. */
-    @Composable
-    private fun goNowAction(
-        session: DriveSession,
-        state: UiState,
-        start: () -> Unit,
-    ): () -> Unit {
-        var going by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(going, state.phase) {
-            if (!going || state.phase == Phase.Loading) return@LaunchedEffect
-            going = false
-            // One that did not open says why, and nothing starts.
-            if (state.phase == Phase.Ready && state.route?.calculated == true) start()
-        }
-        return remember(session) {
-            {
-                session.roadTrips.actions.go()
-                going = session.state.value.phase == Phase.Loading
-            }
-        }
-    }
-
     @Composable
     private fun menuActions(
         session: DriveSession,
@@ -513,6 +509,8 @@ class MainActivity : ComponentActivity() {
                 forgetMissed = session.missed::forget,
                 clearTrips = { session.history.clear(cacheDir) },
                 exportTrips = { shareTrips(session) },
+                saveTrips = { saveTrips(this, session, it) },
+                planned = plannedActions(this, session),
                 learn = learn,
                 offline =
                     OfflineActions(

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rest_ahead">Paradas para descanso</string>
+    <string name="rest_none">O mapa não mostra área de descanso nem banheiro à frente.</string>
+    <string name="rest_area">Área de descanso</string>
+    <string name="rest_toilets">Banheiro</string>
+    <string name="place_open">Aberto agora</string>
+    <string name="place_closed">Fechado agora</string>
+    <string name="arrived_on_left">Seu destino fica à esquerda</string>
+    <string name="arrived_on_right">Seu destino fica à direita</string>
+    <string name="trips_save_file">Salvar como arquivo CSV</string>
+    <string name="trip_cost_per_km">Custo por km</string>
+    <string name="trip_cost_per_mile">Custo por milha</string>
+    <string name="trip_cost_total">Custo total: %1$s</string>
+    <string name="planned_drives">Viagens planejadas</string>
+    <string name="planned_none">Nenhuma viagem planejada.</string>
+    <string name="planned_new">Planejar viagem</string>
+    <string name="planned_no_targets">Salve um lugar ou uma rota antes.</string>
+    <string name="planned_delete">Excluir</string>
+    <string name="planned_save">Salvar</string>
+    <string name="planned_arrive">Chegar às</string>
+    <string name="planned_leave">Sair às</string>
+    <string name="planned_minutes">Tempo de viagem em minutos</string>
+    <string name="planned_passed">A hora de sair já passou.</string>
+    <string name="planned_leave_at">Saída: %1$s</string>
+    <string name="calendar_switch">Viagens da agenda</string>
+    <string name="calendar_explain">O Drawnway lê neste telefone os eventos das próximas duas semanas e mostra os que têm lugar. Um lugar só é pesquisado quando você toca em Planejar.</string>
+    <string name="calendar_continue">Continuar</string>
+    <string name="calendar_none">Nenhum evento com lugar nas próximas duas semanas.</string>
+    <string name="calendar_plan">Planejar</string>
+    <string name="calendar_not_found">O lugar não foi encontrado.</string>
+</resources>

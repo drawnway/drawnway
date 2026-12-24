@@ -47,6 +47,8 @@ internal data class GuidanceNotice(
 internal data class CameraNotice(
     val distance: ShownDistance?,
     val redLight: Boolean = false,
+    /** Near the route, not on it. */
+    val near: Boolean = false,
 )
 
 internal data class HazardNotice(
@@ -64,16 +66,26 @@ internal fun alertLine(notice: GuidanceNotice): AlertLine? {
     val camera = notice.camera
     val hazard = notice.hazard
     return when {
-        camera?.distance != null -> AlertLine(if (camera.redLight) R.string.notice_red_light else R.string.notice_camera, camera.distance)
+        camera?.distance != null && !camera.near -> AlertLine(cameraLine(camera), camera.distance)
 
-        // A stretch where speed is checked may last long, so what is on the road comes before it.
+        // A stretch where speed is checked may last long, and a camera near the route is not on
+        // it, so what is on the road comes before both.
         hazard != null -> AlertLine(hazard.kind.noticeLine, hazard.distance)
+
+        camera?.distance != null -> AlertLine(cameraLine(camera), camera.distance)
 
         camera != null -> AlertLine(R.string.camera_zone, null)
 
         else -> null
     }
 }
+
+private fun cameraLine(camera: CameraNotice): Int =
+    when {
+        camera.near -> R.string.notice_camera_near
+        camera.redLight -> R.string.notice_red_light
+        else -> R.string.notice_camera
+    }
 
 /** The bar of the notification moves in this many steps, so it is not drawn again at every position. */
 internal const val PROGRESS_STEPS = 20
@@ -176,7 +188,7 @@ private fun onRouteNotice(
         arrival = fix.timeLeftS?.let { arrivalMinute(nowMillis, it) },
         camera =
             fix.camera?.let { camera ->
-                CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT)
+                CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT, camera.near)
             },
         hazard = hazardShown(fix.camera, fix.hazard)?.let { HazardNotice(it.kind, round(it.distanceM, preferences)) },
         progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, fix.remainingM),

@@ -74,6 +74,9 @@ private fun statusText(state: UiState): String? {
             Problem.PlaceUnread -> R.string.error_place_unread
             Problem.LinkUnreadable -> R.string.error_link_unreadable
             Problem.LinkNewer -> R.string.error_link_newer
+            Problem.NothingRecorded -> R.string.record_nothing
+            Problem.NothingToClose -> R.string.closed_nothing_ahead
+            Problem.NoWayAroundClosure -> R.string.closed_no_way
             Problem.PlacesFull -> R.string.error_places_full
             Problem.NoRoad -> R.string.error_no_road
             Problem.NoRoadAround -> R.string.error_no_road_around

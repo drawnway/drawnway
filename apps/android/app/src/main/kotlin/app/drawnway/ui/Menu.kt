@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -95,6 +96,9 @@ class MenuActions(
     val forgetMissed: () -> Unit,
     /** Hands the trip history, as a table, to the app the driver picks. */
     val exportTrips: () -> Unit,
+    /** Writes the trip history, as a table, to the file the driver picked. */
+    val saveTrips: (Uri) -> Unit,
+    val planned: PlannedActions,
     /** Shows the tour of the app again. */
     val learn: () -> Unit,
     val offline: OfflineActions,

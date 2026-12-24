@@ -1,13 +1,8 @@
 package app.drawnway.ui
 
-import android.graphics.PointF
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,12 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.drawnway.Drawing
+import app.drawnway.Trace
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
+import app.drawnway.legLine
 import app.drawnway.line
 import app.drawnway.nav.herePoint
 import org.maplibre.android.camera.CameraUpdate
@@ -42,37 +37,32 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
-import kotlin.math.hypot
 import org.maplibre.geojson.Point as GeoPoint
 
-private const val LINE_SOURCE = "dw-draw-line"
-private const val POINTS_SOURCE = "dw-draw-points"
+internal const val LINE_SOURCE = "dw-draw-line"
+internal const val POINTS_SOURCE = "dw-draw-points"
+private const val LOCKED_SOURCE = "dw-draw-locked"
+private const val STOPS_SOURCE = "dw-draw-stops"
 private const val PICKED_SOURCE = "dw-draw-picked"
 private const val POINT_RADIUS = 8f
+private const val STOP_RADIUS = 10f
 private const val PICKED_RADIUS = 12f
+private const val LOCKED_WIDTH = 3f
 private const val POINT_STROKE = 3f
 private const val START_ZOOM = 15.0
 
 /** A view wider than this, in degrees, says nothing of where the driver means to draw. */
 private const val NEAR_DEG = 2.0
 
-/** Half of the smallest target a finger can be asked to hit. */
-private val REACH = 24.dp
-
-/** What a finger does on the map of a drawing. */
-internal class DrawGestures(
-    val add: (Point) -> Unit,
-    val select: (Int) -> Unit,
-    val move: (Int, Point) -> Unit,
-)
-
-/** The map under a drawing: a tap adds a point, and a point held is dragged. */
+/** The map under a drawing: a tap adds a point, a point is dragged, and the line is held and pulled. */
 @Composable
 internal fun DrawMap(
     styleUrl: String,
     drawing: Drawing,
     startArea: () -> MapArea?,
     gestures: DrawGestures,
+    /** Whether a finger draws the line itself, and the map stays still. */
+    byHand: Boolean,
     onMap: (MapLibreMap) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -103,7 +93,7 @@ internal fun DrawMap(
     }
     StartView(map, style != null, drawing, startArea)
     DrawnOn(style, drawing)
-    DrawTouches(mapView, map, style, drawing, gestures)
+    DrawTouches(mapView, map, style, drawing, gestures, byHand)
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (style?.sources?.isNotEmpty() == true) MapCredit(map, Modifier.align(Alignment.BottomEnd))
@@ -145,123 +135,16 @@ private fun DrawnOn(
     LaunchedEffect(style, drawing.trace, drawing.selected) {
         val loaded = style ?: return@LaunchedEffect
         showLine(loaded, drawing.trace.line())
+        showLocked(loaded, drawing.trace)
         showPoints(loaded, POINTS_SOURCE, drawing.trace.points)
+        showPoints(
+            loaded,
+            STOPS_SOURCE,
+            drawing.trace.spots
+                .filter { it.stop }
+                .map { it.at },
+        )
         showPoints(loaded, PICKED_SOURCE, listOfNotNull(drawing.selected?.let(drawing.trace.points::getOrNull)))
-    }
-}
-
-@Composable
-private fun DrawTouches(
-    mapView: MapView,
-    map: MapLibreMap?,
-    style: Style?,
-    drawing: Drawing,
-    gestures: DrawGestures,
-) {
-    val points by rememberUpdatedState(drawing.trace.points)
-    val now by rememberUpdatedState(gestures)
-    val reachPx = with(LocalDensity.current) { REACH.toPx() }
-    DisposableEffect(mapView, map, style) {
-        if (map == null || style == null) return@DisposableEffect onDispose {}
-        val tap =
-            MapLibreMap.OnMapClickListener { at ->
-                now.add(Point(at.latitude, at.longitude))
-                true
-            }
-        val drag =
-            PointDrag(
-                map = map,
-                reachPx = reachPx,
-                slopPx = ViewConfiguration.get(mapView.context).scaledTouchSlop.toFloat(),
-                points = { points },
-                preview = { showPoints(style, POINTS_SOURCE, it) },
-                gestures = { now },
-            )
-        map.addOnMapClickListener(tap)
-        mapView.setOnTouchListener(drag)
-        onDispose {
-            map.removeOnMapClickListener(tap)
-            mapView.setOnTouchListener(null)
-        }
-    }
-}
-
-/**
- * Takes a touch that starts on a point, so the map stays still under it: let go where it was,
- * it picks the point, and let go elsewhere, it moves it. Every other touch is the map's.
- */
-private class PointDrag(
-    private val map: MapLibreMap,
-    private val reachPx: Float,
-    private val slopPx: Float,
-    private val points: () -> List<Point>,
-    private val preview: (List<Point>) -> Unit,
-    private val gestures: () -> DrawGestures,
-) : View.OnTouchListener {
-    private var held: Int? = null
-    private var down = PointF()
-    private var dragged = false
-
-    /** A second finger came down: the rest of this touch does nothing. */
-    private var given = false
-
-    override fun onTouch(
-        view: View,
-        event: MotionEvent,
-    ): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) start(event)
-        val index = held ?: return false
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> drag(index, event)
-            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> giveUp()
-            MotionEvent.ACTION_UP -> finish(view, index, event)
-        }
-        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) held = null
-        return true
-    }
-
-    private fun start(event: MotionEvent) {
-        down = PointF(event.x, event.y)
-        dragged = false
-        given = false
-        held =
-            points()
-                .map { map.projection.toScreenLocation(LatLng(it.lat, it.lng)) }
-                .withIndex()
-                .map { (index, at) -> index to hypot(at.x - event.x, at.y - event.y) }
-                .filter { it.second <= reachPx }
-                .minByOrNull { it.second }
-                ?.first
-    }
-
-    private fun drag(
-        index: Int,
-        event: MotionEvent,
-    ) {
-        dragged = dragged || hypot(event.x - down.x, event.y - down.y) > slopPx
-        if (given || !dragged) return
-        val to = under(event)
-        preview(points().mapIndexed { at, point -> if (at == index) to else point })
-    }
-
-    private fun finish(
-        view: View,
-        index: Int,
-        event: MotionEvent,
-    ) {
-        if (given) return
-        view.performClick()
-        if (dragged) gestures().move(index, under(event)) else gestures().select(index)
-    }
-
-    private fun giveUp() {
-        given = true
-        preview(points())
-    }
-
-    private fun under(event: MotionEvent): Point {
-        val at = map.projection.fromScreenLocation(PointF(event.x, event.y))
-        return Point(at.latitude, at.longitude)
     }
 }
 
@@ -270,7 +153,7 @@ private fun addDrawLayers(
     line: Color,
     casing: Color,
 ) {
-    listOf(LINE_SOURCE, POINTS_SOURCE, PICKED_SOURCE).forEach { style.addSource(GeoJsonSource(it)) }
+    listOf(LINE_SOURCE, LOCKED_SOURCE, POINTS_SOURCE, STOPS_SOURCE, PICKED_SOURCE).forEach { style.addSource(GeoJsonSource(it)) }
     listOf("dw-draw-casing" to (casing to routeCasingWidth()), "dw-draw-route" to (line to routeWidth())).forEach { (id, look) ->
         style.addUnderNames(
             LineLayer(id, LINE_SOURCE).withProperties(
@@ -281,7 +164,14 @@ private fun addDrawLayers(
             ),
         )
     }
+    style.addUnderNames(
+        LineLayer(LOCKED_SOURCE, LOCKED_SOURCE).withProperties(
+            PropertyFactory.lineColor(casing.toArgb()),
+            PropertyFactory.lineWidth(LOCKED_WIDTH),
+        ),
+    )
     style.addLayer(dots(POINTS_SOURCE, POINT_RADIUS, Color.White, Navy))
+    style.addLayer(dots(STOPS_SOURCE, STOP_RADIUS, Navy, Color.White))
     style.addLayer(dots(PICKED_SOURCE, PICKED_RADIUS, line, casing))
 }
 
@@ -298,7 +188,19 @@ private fun dots(
         PropertyFactory.circleStrokeWidth(POINT_STROKE),
     )
 
-private fun showLine(
+/** A second line inside the route marks what no change may touch. */
+private fun showLocked(
+    style: Style,
+    trace: Trace,
+) {
+    val locked =
+        trace.legs.indices.filter { trace.legs[it].locked }.map { index ->
+            Feature.fromGeometry(LineString.fromLngLats(trace.legLine(index).map { GeoPoint.fromLngLat(it.lng, it.lat) }))
+        }
+    style.getSourceAs<GeoJsonSource>(LOCKED_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(locked))
+}
+
+internal fun showLine(
     style: Style,
     line: List<Point>,
 ) {
@@ -310,7 +212,7 @@ private fun showLine(
     }
 }
 
-private fun showPoints(
+internal fun showPoints(
     style: Style,
     id: String,
     points: List<Point>,

@@ -261,7 +261,11 @@ internal class RouteChecker(
             .map { it.tripSubject() }
             .distinctUntilChanged()
             .collect { now ->
-                if (tripEnded(before, now)) state.update { if (it.lifted.isEmpty()) it else it.copy(lifted = emptySet()) }
+                if (tripEnded(before, now)) {
+                    state.update {
+                        if (it.lifted.isEmpty() && it.closed.isEmpty()) it else it.copy(lifted = emptySet(), closed = emptyList())
+                    }
+                }
                 before = now
             }
     }

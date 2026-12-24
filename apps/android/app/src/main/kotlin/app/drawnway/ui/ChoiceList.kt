@@ -98,7 +98,8 @@ internal fun ChoiceList(
     Column(Modifier.selectableGroup().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         plan.choices.forEachIndexed { index, choice ->
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
-            ChoiceRow(choice, reasons.getOrNull(index), unlit, selected = index == plan.selected) { onSelect(index) }
+            val why = whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit)
+            ChoiceRow(choice, why, unlit, selected = index == plan.selected) { onSelect(index) }
         }
     }
 }
@@ -121,10 +122,21 @@ private fun ChoiceReason.text(): Int =
         ChoiceReason.NO_HIGHWAY -> R.string.reason_no_highway
     }
 
+/** The reason to take a route and, at night, that it is the better lit one. Empty with neither. */
+@Composable
+private fun whyOf(
+    reason: ChoiceReason?,
+    lit: Boolean,
+): String =
+    listOfNotNull(
+        reason?.let { stringResource(it.text()) },
+        if (lit) stringResource(R.string.reason_better_lit) else null,
+    ).joinToString(" · ")
+
 @Composable
 private fun ChoiceRow(
     choice: RoadChoice,
-    reason: ChoiceReason?,
+    why: String,
     unlit: Int?,
     selected: Boolean,
     onSelect: () -> Unit,
@@ -150,7 +162,7 @@ private fun ChoiceRow(
                 modifier = Modifier.weight(MAIN_SHARE).padding(end = 12.dp),
             )
             Column(Modifier.weight(1f)) {
-                reason?.let { Text(stringResource(it.text()), style = MaterialTheme.typography.titleMedium) }
+                if (why.isNotEmpty()) Text(why, style = MaterialTheme.typography.titleMedium)
                 if (rest.isNotEmpty()) Text(rest, style = MaterialTheme.typography.bodyMedium)
                 if (uses.isNotEmpty()) Text(uses, style = MaterialTheme.typography.bodySmall)
             }

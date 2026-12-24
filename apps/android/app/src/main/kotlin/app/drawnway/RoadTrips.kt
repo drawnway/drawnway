@@ -78,6 +78,7 @@ internal class RoadTrips(
     heading: suspend () -> Double? = { null },
 ) {
     private val counts = CrossingCounts(state, scope, service)
+    private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
     private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading)
     private var asking: Job? = null
@@ -91,6 +92,7 @@ internal class RoadTrips(
             go = { openChosen(state.value.plan) },
             cancel = {
                 counts.stop()
+                lights.stop()
                 if (state.value.findingRoad) asking?.cancel()
                 state.update { it.copy(plan = RoadPlan(), findingRoad = false) }
             },
@@ -271,6 +273,7 @@ internal class RoadTrips(
         if (found.choices.size > 1 && state.value.phase == Phase.Idle) {
             state.update { it.copy(plan = found.copy(choosing = true, adding = false), place = null) }
             counts.count(found)
+            lights.ask(found)
         } else {
             openChosen(found)
         }
@@ -279,6 +282,7 @@ internal class RoadTrips(
     private fun openChosen(plan: RoadPlan) {
         val chosen = plan.chosen ?: return
         counts.stop()
+        lights.stop()
         val known = savedIds()
         if (open(RouteSource.Fetched(chosen.gpx))) {
             // Opening a route clears the plan of the one before, so this one is set after.
@@ -310,6 +314,7 @@ internal class RoadTrips(
     ) {
         if (state.value.findingRoad) return
         counts.stop()
+        lights.stop()
         state.update { it.copy(findingRoad = true, problem = null) }
         val before = state.value
         asking =

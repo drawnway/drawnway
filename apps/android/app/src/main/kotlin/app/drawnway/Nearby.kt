@@ -8,6 +8,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.nearbyStillCovers
 import app.drawnway.core.parkingPlaces
 import app.drawnway.core.parkingQuery
+import app.drawnway.core.placesOpen
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.time.ZoneId
 import java.util.Locale
 
 private const val TAG = "Nearby"
@@ -48,6 +50,14 @@ internal class NearbyCore(
     val read: suspend (ByteArray, NearbyAsk) -> List<NearbyPlace>?,
     /** Whether an answer asked from the first distance serves at the second, on a route of the third. */
     val covers: suspend (Double, Double, Double) -> Boolean,
+    /** Which places of an answer are open now, of those whose hours are understood. */
+    val open: suspend (ByteArray) -> Map<Point, Boolean> = { emptyMap() },
+)
+
+/** A list as it was read, and which of its places are open. */
+private class ReadList(
+    val places: List<NearbyPlace>,
+    val open: Map<Point, Boolean>,
 )
 
 /** The core of the session. All of it runs on [on], the thread of the core. */
@@ -67,7 +77,18 @@ internal fun nearbyCore(
         },
         read = { answer, ask -> withContext(on) { readPlaces(core(), answer, ask) } },
         covers = { asked, from, length -> withContext(on) { nearbyStillCovers(asked, from, length) } },
+        open = { answer -> withContext(on) { openNow(answer, localWeekTime(System.currentTimeMillis(), ZoneId.systemDefault())) } },
     )
+
+private fun openNow(
+    answer: ByteArray,
+    now: LocalWeekTime,
+): Map<Point, Boolean> =
+    try {
+        placesOpen(answer.direct(), now.weekday, now.minute).associate { it.position to it.open }
+    } catch (_: CoreException) {
+        emptyMap()
+    }
 
 private fun readPlaces(
     core: Core?,
@@ -128,7 +149,8 @@ internal class Nearby(
                 state.update {
                     val now = it.nearby
                     if (now.route !== route || now.target != target) return@update it
-                    it.copy(nearby = now.copy(places = found.orEmpty(), asking = false, failed = found == null))
+                    val places = found?.places.orEmpty()
+                    it.copy(nearby = now.copy(places = places, openNow = found?.open.orEmpty(), asking = false, failed = found == null))
                 }
             }
     }
@@ -137,7 +159,7 @@ internal class Nearby(
     private suspend fun find(
         route: LoadedRoute,
         target: NearbyTarget,
-    ): List<NearbyPlace>? {
+    ): ReadList? {
         val driving = state.value.phase == Phase.Driving
         val from = outside.remaining()?.takeIf { driving }?.let { (route.lengthMeters - it).coerceAtLeast(0.0) } ?: 0.0
         val request = NearbyAsk(target, from, route.destination())
@@ -149,19 +171,24 @@ internal class Nearby(
         file: File,
         route: LoadedRoute,
         request: NearbyAsk,
-    ): List<NearbyPlace>? {
+    ): ReadList? {
         val old = withContext(io) { readKept(file) } ?: return null
         val serves = request.target == NearbyTarget.Destination || core.covers(old.fromM, request.fromM, route.lengthMeters)
-        return if (serves) core.read(old.answer, request) else null
+        return if (serves) found(old.answer, request) else null
     }
+
+    private suspend fun found(
+        answer: ByteArray,
+        request: NearbyAsk,
+    ): ReadList? = core.read(answer, request)?.let { ReadList(it, core.open(answer)) }
 
     /** An answer that cannot be read is not kept. */
     private suspend fun fromService(
         kept: File?,
         request: NearbyAsk,
-    ): List<NearbyPlace>? {
+    ): ReadList? {
         val answer = core.query(request)?.let { outside.ask(it) }
-        val places = answer?.let { core.read(it, request) }
+        val places = answer?.let { found(it, request) }
         if (kept != null && places != null) withContext(io) { write(kept, request.fromM, answer) }
         return places
     }

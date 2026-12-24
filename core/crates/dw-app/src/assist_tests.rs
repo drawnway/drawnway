@@ -1,0 +1,296 @@
+use std::sync::Arc;
+
+use dw_geo::{LatLng, Meters, Polyline, Timestamp};
+use dw_nav::{Fix, RouteKind};
+use dw_route::{Camera, RoadPoints, RoadRules, Route, SignStyle, read_road_rules};
+use dw_voice::{Locale, Units, Verbosity};
+
+use crate::{Assist, Effect, EffectResult, Event, Input, Model, Output, Settings, step};
+
+const DEGREE_M: f64 = 111_195.0;
+/// Thursday, 2026-12-24 12:00 UTC.
+const NOON: i64 = 1_798_113_600_000;
+
+fn at(east_m: f64, north_m: f64) -> LatLng {
+    LatLng::new(north_m / DEGREE_M, east_m / DEGREE_M).unwrap()
+}
+
+/// 3 km due east along the equator.
+fn road() -> Polyline {
+    Polyline::new(vec![at(0.0, 0.0), at(3_000.0, 0.0)]).unwrap()
+}
+
+struct Drive {
+    model: Model,
+    now_ms: u64,
+    spoken: Vec<String>,
+    events: Vec<Event>,
+}
+
+impl Drive {
+    fn new() -> Self {
+        let settings = Settings {
+            locale: Some(Locale::En),
+            verbosity: Verbosity::AlertsOnly,
+            units: Units::Metric,
+            break_after_min: None,
+            ..Settings::default()
+        };
+        let mut drive = Self {
+            model: Model::new(settings).unwrap(),
+            now_ms: 0,
+            spoken: Vec::new(),
+            events: Vec::new(),
+        };
+        let route = Arc::new(Route::new(road(), Vec::new()).unwrap());
+        drive.send(Input::StartTrip {
+            route,
+            kind: RouteKind::Drawn,
+        });
+        drive
+    }
+
+    fn send(&mut self, input: Input) {
+        let Output {
+            events, effects, ..
+        } = step(&mut self.model, input, Timestamp::new(self.now_ms));
+        self.events.extend(events);
+        for effect in effects {
+            if let Effect::Speak { id, text, .. } = effect {
+                self.spoken.push(text);
+                let result = EffectResult::SpeechDone;
+                self.send(Input::EffectResult { id, result });
+            }
+        }
+    }
+
+    /// Positions every second at 10 m/s from `from_m` up to `to_m` east.
+    fn to(&mut self, from_m: f64, to_m: f64) {
+        let mut east = from_m;
+        while east <= to_m {
+            self.now_ms += 1_000;
+            self.send(Input::Location(Fix {
+                position: at(east, 0.0),
+                accuracy: Meters::new(5.0),
+                speed: Some(dw_geo::Kph::from_meters_per_second(10.0)),
+                bearing: Some(dw_geo::Bearing::new(90.0)),
+                time_ms: self.now_ms,
+            }));
+            east += 10.0;
+        }
+    }
+
+    fn count(&self, wanted: Event) -> usize {
+        self.events.iter().filter(|&&event| event == wanted).count()
+    }
+}
+
+fn camera(north_m: f64, countries: &[&str]) -> Input {
+    Input::SetRoadPoints(Arc::new(RoadPoints {
+        cameras: vec![Camera {
+            position: at(1_000.0, north_m),
+            limit_kph: Some(40),
+        }],
+        countries: countries.iter().map(|&code| code.to_owned()).collect(),
+        ..RoadPoints::default()
+    }))
+}
+
+#[test]
+fn a_camera_near_the_route_is_told_as_near_with_no_limit() {
+    let mut drive = Drive::new();
+    drive.send(camera(80.0, &["BR"]));
+    drive.to(0.0, 800.0);
+
+    let ahead = drive.model.drive_view().unwrap().camera.unwrap();
+    assert!(ahead.near);
+    assert_eq!(ahead.limit_kph, None);
+    assert_eq!(drive.spoken, ["Speed camera near the route"]);
+    drive.to(810.0, 1_200.0);
+    assert_eq!(drive.count(Event::CameraAhead), 1);
+    assert!(drive.model.drive_view().unwrap().camera.is_none());
+}
+
+#[test]
+fn no_camera_near_is_told_too_far_off_with_a_switch_off_or_where_only_a_zone_may_be() {
+    let quiet: [(f64, &str, Option<Input>); 4] = [
+        (130.0, "BR", None),
+        (80.0, "FR", None),
+        (
+            80.0,
+            "BR",
+            Some(Input::SetAssist(Assist::NearbyCameras, false)),
+        ),
+        (80.0, "BR", Some(Input::SetCameraAlerts(false))),
+    ];
+    for (north, country, switch) in quiet {
+        let mut drive = Drive::new();
+        if let Some(switch) = switch {
+            drive.send(switch);
+        }
+        drive.send(camera(north, &[country]));
+        drive.to(0.0, 1_200.0);
+        assert_eq!(drive.count(Event::CameraAhead), 0, "{north} {country}");
+    }
+}
+
+/// A school limit of 30 between 1 000 and 2 000 m, from 07:00 to 17:00 on week days, and a
+/// low emission zone from 1 500 to 2 500 m.
+fn rules() -> Arc<RoadRules> {
+    let geometry = |points: &[(f64, f64)]| {
+        let points: Vec<String> = points
+            .iter()
+            .map(|&(east, north)| {
+                let point = at(east, north);
+                format!(r#"{{"lat":{},"lon":{}}}"#, point.lat(), point.lng())
+            })
+            .collect();
+        points.join(",")
+    };
+    let school = geometry(&[(1_000.0, 0.0), (2_000.0, 0.0)]);
+    let zone = geometry(&[
+        (1_500.0, -100.0),
+        (2_500.0, -100.0),
+        (2_500.0, 100.0),
+        (1_500.0, 100.0),
+        (1_500.0, -100.0),
+    ]);
+    let answer = format!(
+        r#"{{"elements":[
+        {{"type":"way","id":1,"tags":{{"maxspeed:conditional":"30 @ (Mo-Fr 07:00-17:00)"}},"geometry":[{school}]}},
+        {{"type":"way","id":2,"tags":{{"boundary":"low_emission_zone"}},"geometry":[{zone}]}}]}}"#
+    );
+    Arc::new(read_road_rules(answer.as_bytes(), &road()).unwrap())
+}
+
+fn clock(hour: i64) -> Input {
+    Input::SetClock {
+        unix_ms: NOON + (hour - 12) * 3_600_000,
+        utc_offset_min: 0,
+    }
+}
+
+fn limit_at_1500(clock_input: Option<Input>, switch: Option<Input>) -> Option<u16> {
+    let mut drive = Drive::new();
+    drive.send(Input::SetRoadRules(rules()));
+    for input in [clock_input, switch].into_iter().flatten() {
+        drive.send(input);
+    }
+    drive.to(1_200.0, 1_500.0);
+    let view = drive.model.drive_view().unwrap();
+    view.road_limit.map(|limit| limit.kph)
+}
+
+#[test]
+fn a_limit_of_some_hours_holds_at_its_time_only() {
+    assert_eq!(limit_at_1500(Some(clock(9)), None), Some(30));
+    assert_eq!(limit_at_1500(Some(clock(18)), None), None);
+    // With no time told, nothing is guessed.
+    assert_eq!(limit_at_1500(None, None), None);
+    let off = Input::SetAssist(Assist::TimedLimits, false);
+    assert_eq!(limit_at_1500(Some(clock(9)), Some(off)), None);
+}
+
+#[test]
+fn a_limit_of_some_hours_is_what_the_speed_is_judged_against() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetRoadRules(rules()));
+    drive.send(clock(9));
+    drive.send(Input::SetSpeedLimit(Some(100)));
+    drive.to(0.0, 900.0);
+    assert_eq!(drive.count(Event::Speeding), 0);
+    // 36 km/h in the school zone, over its 30.
+    drive.to(910.0, 1_300.0);
+    assert_eq!(drive.count(Event::Speeding), 1);
+}
+
+#[test]
+fn a_low_emission_zone_is_warned_of_once_before_it_and_shown_until_left() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetRoadRules(rules()));
+    drive.to(0.0, 900.0);
+    assert_eq!(drive.count(Event::LowEmissionAhead), 0);
+    drive.to(910.0, 1_200.0);
+    assert_eq!(drive.spoken, ["Low emission zone ahead"]);
+    let ahead = drive.model.drive_view().unwrap().low_emission.unwrap();
+    assert!((ahead.distance.get() - 300.0).abs() < 60.0, "{ahead:?}");
+    drive.to(1_210.0, 2_000.0);
+    // The same rules again tell nothing twice.
+    drive.send(Input::SetRoadRules(rules()));
+    drive.to(2_010.0, 2_200.0);
+    let inside = drive.model.drive_view().unwrap().low_emission.unwrap();
+    assert_eq!(inside.distance, Meters::ZERO);
+    drive.to(2_210.0, 2_700.0);
+    assert!(drive.model.drive_view().unwrap().low_emission.is_none());
+    assert_eq!(drive.count(Event::LowEmissionAhead), 1);
+}
+
+#[test]
+fn a_zone_is_not_warned_of_while_its_switch_is_off() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetAssist(Assist::LowEmissionZones, false));
+    drive.send(Input::SetRoadRules(rules()));
+    drive.to(0.0, 1_800.0);
+    assert_eq!(drive.count(Event::LowEmissionAhead), 0);
+    drive.send(Input::SetAssist(Assist::LowEmissionZones, true));
+    drive.to(1_810.0, 1_850.0);
+    assert_eq!(drive.count(Event::LowEmissionAhead), 1);
+}
+
+/// Midnight UTC of the equinox, Friday 2026-03-20. On the equator at the meridian of Greenwich
+/// the sun then rises due east at about 06:00.
+const EQUINOX: i64 = 1_773_964_800_000;
+
+fn equinox(hour: i64) -> Input {
+    Input::SetClock {
+        unix_ms: EQUINOX + hour * 3_600_000,
+        utc_offset_min: 0,
+    }
+}
+
+#[test]
+fn the_low_sun_ahead_is_shown_and_told_once_in_a_while() {
+    let mut drive = Drive::new();
+    drive.send(equinox(7));
+    drive.to(0.0, 100.0);
+    assert!(drive.model.drive_view().unwrap().sun_glare);
+    drive.to(110.0, 200.0);
+    assert_eq!(drive.count(Event::SunGlare), 1);
+    assert_eq!(drive.spoken, ["Low sun ahead, it may dazzle you"]);
+    drive.now_ms += 31 * 60_000;
+    // The clock is told again: half an hour on, the sun would stand too high.
+    drive.send(equinox(7));
+    drive.to(210.0, 300.0);
+    assert_eq!(drive.count(Event::SunGlare), 2);
+}
+
+#[test]
+fn a_high_or_set_or_hidden_sun_and_a_switch_off_tell_nothing() {
+    let off = Input::SetAssist(Assist::SunGlare, false);
+    let quiet = [
+        vec![equinox(12)],
+        vec![equinox(0)],
+        // Setting in the west, behind a vehicle that drives east.
+        vec![equinox(17)],
+        vec![equinox(7), off],
+        vec![],
+    ];
+    for inputs in quiet {
+        let mut drive = Drive::new();
+        for input in inputs {
+            drive.send(input);
+        }
+        drive.to(0.0, 100.0);
+        assert!(!drive.model.drive_view().unwrap().sun_glare);
+        assert_eq!(drive.count(Event::SunGlare), 0);
+    }
+}
+
+#[test]
+fn the_signs_are_those_of_the_country_of_the_route() {
+    let mut drive = Drive::new();
+    drive.send(camera(500.0, &["US"]));
+    drive.to(0.0, 50.0);
+    let style = drive.model.drive_view().unwrap().sign_style;
+    assert_eq!(style, Some(SignStyle::Mutcd));
+}

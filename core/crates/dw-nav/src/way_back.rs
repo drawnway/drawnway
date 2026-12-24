@@ -42,6 +42,13 @@ const JOIN_WITHIN_M: f64 = 60.0;
 const PROGRESS_BEHIND_M: f64 = 20.0;
 const PROGRESS_AHEAD_M: f64 = 100.0;
 
+/// A closure told of from the wheel is taken to be this far ahead: past the hood, and not
+/// yet around the next corner.
+const CLOSED_AHEAD_M: f64 = 60.0;
+/// With a turn this near it is the street turned into that is seen to be closed.
+const CLOSED_AFTER_TURN_WITHIN_M: f64 = 150.0;
+const CLOSED_PAST_TURN_M: f64 = 25.0;
+
 /// The path held for the driver.
 #[derive(Debug, Clone)]
 pub(crate) struct WayBack {
@@ -183,6 +190,31 @@ impl Trip {
         })
     }
 
+    /// The driver sees that the road ahead is closed. The route stays as it is: from here on a
+    /// way back joins it past that place, which is given. None off the route, with no line, and
+    /// where the route ends first.
+    pub fn mark_closed(&mut self) -> Option<LatLng> {
+        if self.kind == RouteKind::Direct || self.arrived || self.deviation == Deviation::OffRoute {
+            return None;
+        }
+        let along = self.cursor?.along.get();
+        let line = self.route.line();
+        let turn = self
+            .route
+            .maneuvers()
+            .iter()
+            .filter(|turn| !matches!(turn.kind, ManeuverKind::Depart | ManeuverKind::Arrive))
+            .map(|turn| turn.at.get())
+            .find(|at| *at > along)
+            .filter(|at| at - along <= CLOSED_AFTER_TURN_WITHIN_M);
+        let at = turn.map_or(along + CLOSED_AHEAD_M, |at| at + CLOSED_PAST_TURN_M);
+        if at >= line.length().get() {
+            return None;
+        }
+        self.closed_at = Some(at);
+        Some(line.point_at(Meters::new(at)))
+    }
+
     /// Where a driver at `from` should join the line.
     fn rejoin_from(&self, from: LatLng) -> Meters {
         let left_at = self
@@ -196,6 +228,17 @@ impl Trip {
             })
             .map(Meters::new);
         let next_stop = self.stops.get(self.next_stop).copied().map(Meters::new);
+        // Joined before the closure, the line would only lead into it again. A stop before it
+        // is still one to be driven to.
+        let closed = self
+            .closed_at
+            .map(Meters::new)
+            .filter(|at| next_stop.is_none_or(|stop| stop > *at));
+        let left_at = match (left_at, closed) {
+            (Some(left), Some(closed)) if closed > left => Some(closed),
+            (None, Some(closed)) => Some(closed),
+            _ => left_at,
+        };
         rejoin_along(self.route.line(), from, left_at, next_stop)
     }
 
@@ -645,5 +688,45 @@ mod tests {
         assert_eq!(trip.way_back_path(), held.as_deref());
         let mut fresh = Trip::new(route, RouteKind::Drawn);
         assert!(!fresh.take_way_back(path()));
+    }
+
+    #[test]
+    fn past_a_closed_road_the_line_is_joined_after_it() {
+        let line = line(&[(0.0, 0.0), (3_000.0, 0.0)]);
+        let route = Arc::new(Route::new(line, Vec::new()).unwrap());
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        assert!(trip.mark_closed().is_none(), "no position yet");
+        let mut clock_s = 0;
+        let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
+        drive(&mut trip, &on, &mut clock_s);
+
+        let closed = trip.mark_closed().unwrap();
+        assert!(
+            closed.distance_to(at(360.0, 0.0)).get() < 15.0,
+            "{closed:?}"
+        );
+
+        let off: Vec<(f64, f64)> = (1..=8).map(|i| (300.0, f64::from(i) * 10.0)).collect();
+        drive(&mut trip, &off, &mut clock_s);
+        let ask = trip.way_back_ask().unwrap();
+        let past = at(0.0, 0.0).distance_to(ask.to).get();
+        assert!(past >= 450.0, "joined at {past} m");
+        assert!(Arc::ptr_eq(trip.route(), &route));
+        assert!(trip.mark_closed().is_none(), "off the route");
+    }
+
+    #[test]
+    fn with_a_turn_just_ahead_the_street_after_it_is_the_closed_one() {
+        let line = line(&[(0.0, 0.0), (400.0, 0.0), (400.0, 2_000.0)]);
+        let turns = infer_maneuvers(&line);
+        let route = Route::new(line, turns).unwrap();
+        let mut trip = Trip::new(Arc::new(route), RouteKind::Drawn);
+        let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
+        drive(&mut trip, &on, &mut 0);
+        let closed = trip.mark_closed().unwrap();
+        assert!(
+            closed.distance_to(at(400.0, 25.0)).get() < 5.0,
+            "{closed:?}"
+        );
     }
 }

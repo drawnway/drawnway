@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::avoid_street::{AvoidedStreet, known};
 use crate::file_parts::RouteNote;
+pub use assist::{Lane, LaneArrow, LitShare, LowEmission, SignStyle, ZoneOnRoute};
 use dw_app::HazardKind as AppHazardKind;
 use dw_app::Sign as CoreSign;
 use dw_app::{
@@ -20,10 +21,10 @@ use dw_geo::{
 };
 use dw_nav::{NavConfig, RouteKind, Trip};
 use dw_route::{
-    DrawnFile, LineNote, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, file_extension,
-    infer_maneuvers, is_road_route, line_notes, notes_along, road_points, road_points_in_tiles,
-    road_points_query, road_tiles, route_stops, waypoint_stops, with_stops, with_stops_at,
-    without_notes,
+    DrawnFile, LineNote, MAX_STOPS, RoadLimits, RoadPoints, RoadRules, Route, RouteError,
+    file_extension, infer_maneuvers, is_road_route, line_notes, notes_along, road_points,
+    road_points_in_tiles, road_points_query, road_tiles, route_lanes, route_stops, waypoint_stops,
+    with_stops, with_stops_at, without_notes,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -31,6 +32,7 @@ use dw_voice::{Locale, SpokenDistance, Verbosity};
 uniffi::setup_scaffolding!();
 
 mod around;
+mod assist;
 mod avoid_street;
 mod check;
 mod coverage;
@@ -41,6 +43,9 @@ mod limits;
 mod link;
 mod nearby;
 mod note;
+mod opening_hours;
+mod planned;
+mod qr;
 mod refused;
 mod regions;
 mod restrictions;
@@ -585,6 +590,9 @@ pub struct NextTurn {
     /// driver to see the whole of it from the start.
     #[uniffi(default = [])]
     pub after: Vec<Sign>,
+    /// The lanes before the maneuver, left to right. Empty where the map does not tell them.
+    #[uniffi(default = [])]
+    pub lanes: Vec<Lane>,
 }
 
 /// What the driving screen shows.
@@ -640,6 +648,15 @@ pub struct DriveState {
     /// The way back is a new route through the stops left, not a path to the line.
     #[uniffi(default = false)]
     pub reroutes: bool,
+    /// The low emission zone the driver was told of, until it is left.
+    #[uniffi(default = None)]
+    pub low_emission: Option<LowEmission>,
+    /// The low sun is ahead, whatever the weather.
+    #[uniffi(default = false)]
+    pub sun_glare: bool,
+    /// The road signs of the country of the route. None where the map points do not tell it.
+    #[uniffi(default = None)]
+    pub sign_style: Option<SignStyle>,
 }
 
 /// The speed limit of the road the vehicle is on.
@@ -683,6 +700,9 @@ pub struct CameraAhead {
     pub distance_m: Option<f64>,
     /// The speed it enforces, in km/h, when the map says it.
     pub limit_kph: Option<u16>,
+    /// It stands near the route, not on it: to be worded as near, with no speed.
+    #[uniffi(default = false)]
+    pub near: bool,
 }
 
 /// A thing on the road itself to slow down for.
@@ -726,6 +746,9 @@ pub struct RoadMarks {
     /// Level crossings of a railway or a tram line.
     #[uniffi(default = [])]
     pub crossings: Vec<Point>,
+    /// The road signs of the country of these points. None where they do not tell it.
+    #[uniffi(default = None)]
+    pub sign_style: Option<SignStyle>,
 }
 
 /// Something that happened once.
@@ -753,6 +776,10 @@ pub enum CoreEvent {
     ZoneEntered,
     /// The average speed zone the driver was in is behind them.
     ZoneLeft,
+    /// A low emission zone is coming up, or the trip is in one.
+    LowEmissionAhead,
+    /// The low sun is ahead.
+    SunGlare,
     /// The driver has been at the wheel for the time they chose.
     BreakSuggested,
     /// The vehicle stood long enough to be the break that was suggested.
@@ -823,6 +850,8 @@ struct State {
     beside: Option<Arc<RoadPoints>>,
     /// The speed limits along the loaded route. They go with it.
     limits: Option<Arc<RoadLimits>>,
+    /// The limits of some hours and the low emission zones of the loaded route.
+    rules: Option<Arc<RoadRules>>,
     /// What the driver wrote on the loaded route.
     notes: Vec<LineNote>,
 }
@@ -869,7 +898,13 @@ fn read_route(
     } else {
         with_stops(inferred, &line, &stops)
     };
-    let route = Route::new(line, maneuvers)?;
+    // Turned around, the lanes are of the other side of the road.
+    let lanes = if reversed {
+        Vec::new()
+    } else {
+        route_lanes(bytes)
+    };
+    let route = Route::new(line, maneuvers)?.with_lanes(&lanes);
     let (geometry, geometry_along_m) = route
         .line()
         .simplified_measured(Meters::new(DRAWN_TOLERANCE_M))
@@ -1090,6 +1125,7 @@ impl Core {
             rough_alerts: true,
             road_limit: RoadLimitShown::default(),
             way_back: WayBackMode::default(),
+            assists: dw_app::Assists::default(),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -1102,6 +1138,7 @@ impl Core {
                 load: 0,
                 beside: None,
                 limits: None,
+                rules: None,
                 notes: Vec::new(),
             }),
         }))
@@ -1130,6 +1167,7 @@ impl Core {
             // What was beside the route before says nothing of this one.
             state.beside = None;
             state.limits = None;
+            state.rules = None;
             state.notes = notes;
             state.load += 1;
             state.kind = kind;
@@ -1313,6 +1351,17 @@ impl Core {
         self.lock().model.driven_gpx().map(String::into_bytes)
     }
 
+    /// The stretches seen of the last drive when part of it was not seen, in the order driven.
+    /// Empty when [`Self::driven_route_gpx`] has the whole of it, and when they tell too little.
+    pub fn driven_parts(&self) -> Vec<Vec<Point>> {
+        self.lock()
+            .model
+            .driven_parts()
+            .into_iter()
+            .map(|part| part.into_iter().map(Point::from).collect())
+            .collect()
+    }
+
     /// What the last trip came to. Absent before a trip ends and while one runs.
     pub fn trip_totals(&self) -> Option<TripTotals> {
         let state = self.lock();
@@ -1464,6 +1513,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             exit_number: next.exit_number,
             toward: next.toward,
             after: next.after.into_iter().map(Sign::from).collect(),
+            lanes: assist::lanes(next.lanes.as_deref()),
         }),
         off_route: view.off_route,
         off_route_by_m: view.off_route_by.map(Meters::get),
@@ -1482,6 +1532,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             },
             distance_m: camera.distance.map(Meters::get),
             limit_kph: camera.limit_kph,
+            near: camera.near,
         }),
         hazard: view.hazard.map(|hazard| HazardAhead {
             kind: match hazard.kind {
@@ -1496,6 +1547,12 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         way_back_due: model.way_back_due(),
         way_back_offered: model.way_back_offered(),
         reroutes: model.reroutes(),
+        low_emission: view.low_emission.map(|zone| LowEmission {
+            distance_m: zone.distance.get(),
+            name: zone.name.as_deref().map(str::to_owned),
+        }),
+        sun_glare: view.sun_glare,
+        sign_style: view.sign_style.map(SignStyle::from),
         ahead: view.ahead.map(|ahead| AheadPoint {
             position: ahead.position.into(),
             bearing_deg: ahead.bearing.degrees(),
@@ -1571,6 +1628,8 @@ impl From<Event> for CoreEvent {
             Event::HazardAhead => Self::HazardAhead,
             Event::ZoneEntered => Self::ZoneEntered,
             Event::ZoneLeft => Self::ZoneLeft,
+            Event::LowEmissionAhead => Self::LowEmissionAhead,
+            Event::SunGlare => Self::SunGlare,
         }
     }
 }
@@ -1638,6 +1697,7 @@ impl Core {
             );
         }
         state.follow_limits(now_ms);
+        state.follow_rules(now_ms);
         state.follow_notes(now_ms);
         Ok(started)
     }

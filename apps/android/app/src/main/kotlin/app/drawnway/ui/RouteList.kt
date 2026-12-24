@@ -144,6 +144,8 @@ internal fun SavedRoutes(
                             keepOffline = { actions.keepOffline(route.id) },
                             share = { actions.share(route.id) },
                             shareGpx = { actions.shareGpx(route.id) },
+                            change = { actions.change(route.id) },
+                            shareCode = { actions.shareCode(route.id) },
                             shareLink = {
                                 if (store.linkNoteSeen) actions.shareLink(route.id) else ask(route.id, Pending.Link)
                             },
@@ -205,6 +207,8 @@ private class RowMenu(
     val share: () -> Unit,
     val shareGpx: () -> Unit,
     val shareLink: () -> Unit,
+    val shareCode: () -> Unit,
+    val change: () -> Unit,
     val rename: () -> Unit,
     val delete: () -> Unit,
 )
@@ -265,6 +269,8 @@ private fun RouteMenu(
                     R.string.share to menu.share,
                     R.string.share_gpx to menu.shareGpx,
                     R.string.share_link to menu.shareLink,
+                    R.string.share_qr to menu.shareCode,
+                    R.string.plan_change to menu.change,
                     R.string.rename to menu.rename,
                     R.string.delete to menu.delete,
                 )

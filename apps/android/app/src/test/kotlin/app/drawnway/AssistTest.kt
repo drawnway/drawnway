@@ -1,0 +1,75 @@
+package app.drawnway
+
+import app.drawnway.core.CameraAhead
+import app.drawnway.core.CameraKind
+import app.drawnway.core.HazardAhead
+import app.drawnway.core.HazardKind
+import app.drawnway.core.Point
+import app.drawnway.core.RoadChoice
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+class AssistTest {
+    private fun choice() = RoadChoice(ByteArray(0), listOf(Point(0.0, 0.0), Point(0.0, 1.0)), 60.0, 100.0, false, false, emptyList())
+
+    @Test
+    fun theHelpsOfTheRoadAreOnByDefaultAndKeptInTheBackup() {
+        val fresh = preferencesOf(emptyMap())
+        assertTrue(fresh.nearbyCameraAlerts && fresh.timedLimits && fresh.lowEmissionAlerts && fresh.sunGlareAlerts && fresh.litStreets)
+        val off =
+            Preferences(
+                nearbyCameraAlerts = false,
+                timedLimits = false,
+                lowEmissionAlerts = false,
+                sunGlareAlerts = false,
+                litStreets = false,
+            )
+        assertEquals(off, preferencesOf(off.toValues()))
+        assertEquals(off, preferencesOf(emptyMap(), kept = off))
+        assertTrue(PREFERENCE_KEYS.containsAll(ASSIST_KEYS))
+    }
+
+    @Test
+    fun theRulesAreWantedWhileEitherSwitchIsOnAndASwitchOfTheirsAsksAgain() {
+        assertTrue(Preferences(timedLimits = false).wantsRoadRules())
+        assertTrue(Preferences(lowEmissionAlerts = false).wantsRoadRules())
+        val none = Preferences(timedLimits = false, lowEmissionAlerts = false)
+        assertFalse(none.wantsRoadRules())
+        assertFalse(none.asksOfRoadside() == Preferences().asksOfRoadside())
+        assertFalse(Preferences(sunGlareAlerts = false).roadAlertSwitches() == Preferences().roadAlertSwitches())
+    }
+
+    @Test
+    fun theOffsetOfTheClockFollowsTheZoneAndItsSummerTime() {
+        val winter = Instant.parse("2026-01-15T12:00:00Z").toEpochMilli()
+        val summer = Instant.parse("2026-07-15T12:00:00Z").toEpochMilli()
+        assertEquals(60.toShort(), utcOffsetMinutes(winter, ZoneId.of("Europe/Paris")))
+        assertEquals(120.toShort(), utcOffsetMinutes(summer, ZoneId.of("Europe/Paris")))
+        assertEquals((-180).toShort(), utcOffsetMinutes(summer, ZoneId.of("America/Sao_Paulo")))
+        assertEquals(345.toShort(), utcOffsetMinutes(summer, ZoneId.of("Asia/Kathmandu")))
+    }
+
+    @Test
+    fun aCameraNearTheRouteIsSaidToBeNearWithNoSpeedAndHidesNoHazard() {
+        val camera = CameraAhead(CameraKind.SPEED, distanceM = 200.0, limitKph = 60u, near = true)
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 100.0)
+        assertSame(bump, hazardShown(camera, bump))
+        assertNull(hazardShown(camera.copy(near = false), bump))
+    }
+
+    @Test
+    fun theBetterLitRouteIsMarkedUnlessTheRoutesHaveChanged() {
+        val offered = listOf(choice(), choice())
+        val plan = RoadPlan(choices = offered)
+        val marked = plan.wellLitAt(offered, 1)
+        assertSame(offered[1], marked.wellLit)
+        assertEquals(0, marked.selected)
+        assertNull(plan.wellLitAt(listOf(choice()), 0).wellLit)
+    }
+}

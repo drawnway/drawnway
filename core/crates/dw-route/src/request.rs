@@ -326,9 +326,14 @@ fn request(
     } else {
         format!(r#","exclude_locations":[{}]"#, excluded.join(","))
     };
-    let directions = if extras.names { "maneuvers" } else { "none" };
+    // The lanes are of the turns, so they come only where those are named.
+    let directions = if extras.names {
+        r#"maneuvers","turn_lanes":true"#
+    } else {
+        r#"none""#
+    };
     format!(
-        r#"{{"locations":[{}],"costing":"{model}","directions_type":"{directions}","units":"kilometers"{alternates}{costing_options}{exclude_locations}}}"#,
+        r#"{{"locations":[{}],"costing":"{model}","directions_type":"{directions},"units":"kilometers"{alternates}{costing_options}{exclude_locations}}}"#,
         locations.join(","),
     )
 }
@@ -337,7 +342,7 @@ fn request(
 mod tests {
     use super::*;
 
-    const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"maneuvers","units":"kilometers","alternates":2}"#;
+    const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"maneuvers","turn_lanes":true,"units":"kilometers","alternates":2}"#;
 
     #[test]
     fn a_route_asked_for_on_the_move_leaves_the_way_the_vehicle_faces() {
@@ -421,7 +426,7 @@ mod tests {
         assert_eq!(
             leg,
             route.replace(r#","alternates":2"#, "").replace(
-                r#""directions_type":"maneuvers""#,
+                r#""directions_type":"maneuvers","turn_lanes":true"#,
                 r#""directions_type":"none""#
             )
         );
@@ -569,7 +574,7 @@ mod tests {
         );
         assert_eq!(
             body,
-            r#"{"locations":[{"lat":1.000000,"lon":2.000000,"type":"break"},{"lat":3.000000,"lon":2.000000,"type":"break"},{"lat":2.000000,"lon":2.000000,"type":"break"},{"lat":4.000000,"lon":2.000000,"type":"break"}],"costing":"auto","directions_type":"maneuvers","units":"kilometers"}"#
+            r#"{"locations":[{"lat":1.000000,"lon":2.000000,"type":"break"},{"lat":3.000000,"lon":2.000000,"type":"break"},{"lat":2.000000,"lon":2.000000,"type":"break"},{"lat":4.000000,"lon":2.000000,"type":"break"}],"costing":"auto","directions_type":"maneuvers","turn_lanes":true,"units":"kilometers"}"#
         );
     }
 

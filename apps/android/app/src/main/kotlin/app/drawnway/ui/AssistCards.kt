@@ -1,0 +1,55 @@
+package app.drawnway.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.R
+import app.drawnway.core.DriveState
+import app.drawnway.core.LowEmission
+import kotlinx.coroutines.flow.StateFlow
+
+/** What the trip says of the way beside the road's own alerts, one at a time. */
+internal sealed interface Advice {
+    data class Zone(
+        val zone: LowEmission,
+    ) : Advice
+
+    data object LowSun : Advice
+}
+
+/** A zone still ahead comes first. Inside one the card stays for long, so the sun is told over it. */
+internal fun adviceShown(
+    zone: LowEmission?,
+    sunGlare: Boolean,
+): Advice? =
+    when {
+        zone != null && zone.distanceM > 0.0 -> Advice.Zone(zone)
+        sunGlare -> Advice.LowSun
+        else -> zone?.let(Advice::Zone)
+    }
+
+@Composable
+internal fun AdviceCard(drive: StateFlow<DriveState?>) {
+    val state = drive.collectAsStateWithLifecycle().value ?: return
+    when (val advice = adviceShown(state.lowEmission, state.sunGlare)) {
+        is Advice.Zone -> LowEmissionCard(advice.zone)
+        Advice.LowSun -> LowSunCard()
+        null -> Unit
+    }
+}
+
+@Composable
+private fun LowEmissionCard(zone: LowEmission) {
+    val inside = zone.distanceM <= 0.0
+    val distance = if (inside) null else rememberDistanceText(zone.distanceM)
+    val title = stringResource(if (inside) R.string.low_emission_inside else R.string.low_emission_ahead)
+    val spoken = listOfNotNull(title, distance, zone.name).joinToString(", ")
+    NoticeCard(R.drawable.ic_map_low_emission, spoken) { DistanceAndName(distance, title) }
+}
+
+@Composable
+private fun LowSunCard() {
+    val title = stringResource(R.string.low_sun_ahead)
+    NoticeCard(null, title) { DistanceAndName(null, title) }
+}

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.net.toUri
 import app.drawnway.core.MapArea
+import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
 import app.drawnway.ui.NearbyActions
 import app.drawnway.ui.PlaceActions
@@ -119,7 +120,7 @@ internal fun HandedOverPlace(
             // A route file that came in the same intent may have begun to open a moment ago.
             // Then the place is kept, and this runs again when that is over.
             phase == Phase.Idle -> {
-                if (places.free()) {
+                if (places.isFree) {
                     if (places.show(text, go = asksForGuidance(text), typed = false) != null) places.notShown(read = false)
                     taken()
                 }
@@ -148,7 +149,46 @@ internal fun HandedOverPlace(
     }
 }
 
-internal fun nearbyActions(nearby: Nearby): NearbyActions = NearbyActions(nearby::show, nearby::pick, nearby::focus, nearby::close)
+internal fun nearbyActions(
+    nearby: Nearby,
+    rest: RestStops,
+): NearbyActions = NearbyActions(nearby::show, nearby::pick, nearby::focus, nearby::close, rest::show, rest::close)
+
+/** The search of a screen that only wants a place from it: whatever is picked goes to [pick]. */
+internal fun PlaceActions.picking(
+    read: (String) -> PlacePin,
+    pick: (PlacePin) -> Unit,
+): PlaceActions =
+    PlaceActions(
+        show = { text ->
+            try {
+                pick(read(text))
+                null
+            } catch (refused: PlaceReadException) {
+                refused
+            }
+        },
+        pin = {},
+        find = find,
+        findKept = findKept,
+        showFound = { found -> pick(PlacePin(found.point, found.name)) },
+        routeTo = {},
+        open = {},
+        look = pick,
+        addressOf = addressOf,
+        close = {},
+        headFor = {},
+        save = { _, _ -> },
+        forget = {},
+        mark = { _, _ -> },
+        clearRecent = clearRecent,
+        forgetParked = {},
+        share = {},
+        copy = {},
+        openElsewhere = {},
+        keepMap = {},
+        allowPhoneVoice = allowPhoneVoice,
+    )
 
 /** What the screen can do with a place, with the parts only an activity can do. */
 internal fun placeActions(

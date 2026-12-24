@@ -7,7 +7,7 @@ use dw_app::{CameraRule, Input, shown_cameras, shown_red_lights, step};
 use dw_geo::{LatLng, Timestamp};
 use dw_route::{RoadPoints, road_points_around, road_tiles_around};
 
-use crate::{Core, CoreError, Point, RoadMarks, RoadTile, Update, advance};
+use crate::{Core, CoreError, Point, RoadMarks, RoadTile, SignStyle, Update, advance};
 
 /// The files of the roadside data wanted for where the vehicle is.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -42,6 +42,7 @@ impl RoadMarks {
             signals: points.signals.iter().copied().map(point).collect(),
             bumps: points.bumps.iter().copied().map(point).collect(),
             crossings: points.crossings.iter().copied().map(point).collect(),
+            sign_style: dw_route::SignStyle::shared(&points.countries).map(SignStyle::from),
         }
     }
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_refresh">刷新</string>
+    <string name="car_routes">路线</string>
+    <string name="car_places">地点</string>
+    <string name="car_choose">使用此路线</string>
+    <string name="car_next_route">下一条路线</string>
+    <string name="car_loading">正在加载</string>
+    <string name="car_setup_title">请在手机上完成设置</string>
+    <string name="car_setup_text">请在停车后操作。</string>
+    <string name="car_home_text">请选择路线或地点。</string>
+    <string name="car_route_of">路线 %1$d/%2$d</string>
+    <string name="car_decide_on_phone">请停车后在手机上查看此路线</string>
+    <string name="car_stop_first">请先结束当前行程</string>
+    <string name="car_no_routes">没有已保存的路线</string>
+    <string name="car_no_places">没有已保存或最近的地点</string>
+    <string name="car_no_results">未找到结果</string>
+    <string name="car_search_results">搜索结果</string>
+    <string name="car_recent">最近</string>
+    <string name="car_problem_permission">请停车后在手机上允许定位</string>
+    <string name="car_problem_location_off">请在手机上开启定位</string>
+    <string name="car_problem_no_gps">没有 GPS 信号</string>
+    <string name="car_problem_no_road">未找到道路路线</string>
+    <string name="car_problem_road_service">路线服务没有响应</string>
+    <string name="car_problem_other">操作失败。请停车后查看手机。</string>
+</resources>

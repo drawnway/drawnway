@@ -170,6 +170,8 @@ pub struct Trip {
     pub(crate) pace_ratio: f64,
     /// How far along the route the driver last was while on it.
     pub(crate) left_at: Option<f64>,
+    /// The furthest place along the line the driver told is closed.
+    pub(crate) closed_at: Option<f64>,
     /// The same, but none since the last break: a turn passed meanwhile was not missed.
     pub(crate) followed_to: Option<f64>,
     pub(crate) beginning: Beginning,
@@ -240,6 +242,7 @@ impl Trip {
             lights: Vec::new(),
             pace_ratio: 1.0,
             left_at: None,
+            closed_at: None,
             followed_to: None,
             beginning: Beginning::Seen,
             way_back: None,

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.LoadedRoute
 import app.drawnway.NearbyState
 import app.drawnway.NearbyTarget
 import app.drawnway.Phase
@@ -56,6 +57,7 @@ internal fun NearbyOnMap(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End, modifier = modifier) {
         // A trip straight to a place has no line to look along.
         if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
+        RestChip(state, route, actions)
         if (state.phase == Phase.Driving && state.preferences.offerParking && route.destination() != null) {
             ParkingOffer(drive) { actions.pick(NearbyTarget.Destination) }
         }
@@ -72,6 +74,19 @@ internal fun NearbyOnMap(
         }
     }
     if (nearby.open) NearbySheet(nearby, actions)
+}
+
+/** The way to the rest stops ahead, offered while a break is suggested, and their list. */
+@Composable
+private fun RestChip(
+    state: UiState,
+    route: LoadedRoute,
+    actions: NearbyActions,
+) {
+    // A place to head for has no line to look along.
+    if (state.breakDue && route.toPlace == null) Chip(R.string.rest_ahead, actions.showRest)
+    val rest = state.rest.of(route)
+    if (rest.open) RestSheet(rest, actions.showRest, actions.closeRest)
 }
 
 @Composable
@@ -103,7 +118,8 @@ private fun PickedCard(
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
         Column(Modifier.padding(12.dp)) {
             Text(nearbyName(place), style = MaterialTheme.typography.titleMedium)
-            Text(nearbyLine(place, nearby.target ?: NearbyTarget.Parking), style = MaterialTheme.typography.bodyMedium)
+            val line = nearbyLine(place, nearby.target ?: NearbyTarget.Parking, nearby.openNow[place.position])
+            Text(line, style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onClose, modifier = Modifier.heightIn(min = CHIP_HEIGHT)) { Text(stringResource(R.string.close)) }
                 if (onOpen != null) {

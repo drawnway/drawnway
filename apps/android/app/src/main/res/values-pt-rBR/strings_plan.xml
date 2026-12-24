@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The planner: a route made point by point. -->
+<resources>
+    <string name="plan_add_place">Adicionar um lugar</string>
+    <string name="plan_redo">Refazer</string>
+    <string name="plan_more">Mais</string>
+    <string name="plan_order">Ordenar as paradas</string>
+    <string name="plan_return">Voltar ao início</string>
+    <string name="plan_loop">Passeio de ida e volta</string>
+    <string name="plan_loop_help">Sai do primeiro ponto, ou do meio do mapa, e volta. As ruas definem o tamanho real. Substitui o que está desenhado.</string>
+    <string name="plan_loop_make">Criar</string>
+    <string name="plan_loop_other">Outro passeio</string>
+    <string name="plan_order_ends">Manter a primeira e a última</string>
+    <string name="plan_order_start">Manter só a primeira</string>
+    <string name="plan_order_round">Terminar onde começa</string>
+    <string name="plan_order_best">Esta ordem já é a mais curta encontrada.</string>
+    <string name="plan_order_change">Em linha reta: de %1$s para %2$s.</string>
+    <string name="plan_order_use">Usar esta ordem</string>
+    <string name="draw_by_hand">Desenhar à mão</string>
+    <string name="plan_stop_here">Tornar parada</string>
+    <string name="plan_pass_only">Só passar</string>
+    <string name="plan_earlier">Mover para antes</string>
+    <string name="plan_later">Mover para depois</string>
+    <string name="plan_lock">Travar o próximo trecho</string>
+    <string name="plan_unlock">Destravar o próximo trecho</string>
+    <string name="plan_not_saved">Não foi possível salvar a rota</string>
+    <string name="plan_change">Alterar a rota</string>
+    <string name="plan_climbs">Subidas e descidas</string>
+    <string name="plan_climbs_asking">Buscando as subidas…</string>
+    <string name="plan_climbs_none">As subidas não estão disponíveis agora</string>
+    <string name="plan_climbs_sum">Sobe %1$s · Desce %2$s</string>
+    <string name="share_qr">Mostrar como QR code</string>
+    <string name="share_qr_help">Leia com a câmera de um celular que tem o Drawnway. O código leva a linha inteira, com o ponto de partida.</string>
+    <string name="record_route">Gravar uma rota</string>
+    <string name="recording">Gravando sua rota</string>
+    <string name="record_name">Trajeto gravado, %1$s</string>
+    <string name="record_nothing">Nenhuma rota foi criada: o trajeto foi curto demais ou faltou sinal de GPS.</string>
+    <string name="record_incomplete">Parte do trajeto ficou sem sinal de GPS e foi completada pelas ruas. Confira e salve.</string>
+    <string name="closed_ahead">Rua fechada à frente</string>
+    <string name="closed_ask">A rua à frente está fechada?</string>
+    <string name="closed_own_route">Sua rota continua igual. Saia por qualquer rua e o caminho de volta evita este ponto.</string>
+    <string name="closed_calculated">Uma nova rota evita este ponto até o fim da viagem.</string>
+    <string name="closed_confirm">Sim, fechada</string>
+    <string name="closed_kept">Bloqueio marcado. O caminho de volta à sua rota vai evitá-lo.</string>
+    <string name="closed_around">Nova rota desviando do bloqueio.</string>
+    <string name="closed_no_way">Nenhum desvio do bloqueio foi encontrado.</string>
+    <string name="closed_nothing_ahead">Não há rua à frente na sua rota para marcar.</string>
+</resources>

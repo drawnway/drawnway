@@ -79,6 +79,8 @@ internal fun TurnBanner(
     /** What has to be done right after the turn, said and shown with it. */
     then: List<Sign> = emptyList(),
     signpost: Signpost = Signpost(),
+    /** The lanes before the turn, where the map tells them. */
+    lanes: LaneRowModel = LaneRowModel(),
     /** The junction of this turn from above, when it is a hard one. */
     junction: JunctionPicture? = null,
     clearColors: Boolean = false,
@@ -94,7 +96,7 @@ internal fun TurnBanner(
     // Beside a distance in large text there is no room for a second sign.
     // With large letters or in a narrow banner what follows would squeeze the distance.
     val thenBelow = LocalPanelBeside.current || LocalDensity.current.fontScale >= LARGE_TEXT
-    val spoken = (listOf(text.spoken) + follow.map { thenText(it) }).joinToString(", ")
+    val spoken = (listOf(text.spoken) + follow.map { thenText(it) } + listOfNotNull(lanes.spoken())).joinToString(", ")
     val where = text.where
     val repeat = stringResource(R.string.repeat_instruction)
     val follows = stringResource(R.string.what_follows)
@@ -137,6 +139,7 @@ internal fun TurnBanner(
                 }
                 if (!thenBelow) ThenSigns(follow, secondary, foreground, inRow = false)
             }
+            LaneRow(lanes, foreground)
             // Off the route the junction is not the news either.
             if (junction != null && !offRoute) {
                 JunctionBand(junction, clearColors)

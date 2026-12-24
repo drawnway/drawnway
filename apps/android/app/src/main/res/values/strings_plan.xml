@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The planner: a route made point by point. -->
+<resources>
+    <string name="plan_add_place">Add a place</string>
+    <string name="plan_redo">Redo</string>
+    <string name="plan_more">More</string>
+    <string name="plan_order">Order the stops</string>
+    <string name="plan_return">Go back to the start</string>
+    <string name="plan_loop">Round trip</string>
+    <string name="plan_loop_help">Leaves from the first point, or from the middle of the map, and comes back. The roads decide the real length. It replaces what is drawn.</string>
+    <string name="plan_loop_make">Create</string>
+    <string name="plan_loop_other">Another way round</string>
+    <string name="plan_order_ends">Keep the first and the last</string>
+    <string name="plan_order_start">Keep only the first</string>
+    <string name="plan_order_round">End where it starts</string>
+    <string name="plan_order_best">This order is already the shortest found.</string>
+    <string name="plan_order_change">In a straight line: from %1$s to %2$s.</string>
+    <string name="plan_order_use">Use this order</string>
+    <string name="draw_by_hand">Draw by hand</string>
+    <string name="plan_stop_here">Make it a stop</string>
+    <string name="plan_pass_only">Only pass by</string>
+    <string name="plan_earlier">Move earlier</string>
+    <string name="plan_later">Move later</string>
+    <string name="plan_lock">Lock the next leg</string>
+    <string name="plan_unlock">Unlock the next leg</string>
+    <string name="plan_not_saved">The route could not be saved</string>
+    <string name="plan_change">Change the route</string>
+    <string name="plan_climbs">Climbs and descents</string>
+    <string name="plan_climbs_asking">Finding the climbs…</string>
+    <string name="plan_climbs_none">The climbs are not available now</string>
+    <string name="plan_climbs_sum">Up %1$s · Down %2$s</string>
+    <string name="share_qr">Show as a QR code</string>
+    <string name="share_qr_help">Read it with the camera of a phone that has Drawnway. The code carries the whole line, its start included.</string>
+    <string name="record_route">Record a route</string>
+    <string name="recording">Recording your route</string>
+    <string name="record_name">Recorded drive, %1$s</string>
+    <string name="record_nothing">No route was made: the drive was too short, or the GPS signal was missing.</string>
+    <string name="record_incomplete">Part of the drive had no GPS signal. Roads were put there. Check them and save.</string>
+    <string name="closed_ahead">Road closed ahead</string>
+    <string name="closed_ask">Is the road ahead closed?</string>
+    <string name="closed_own_route">Your route stays as it is. Leave it by any street and the way back avoids this place.</string>
+    <string name="closed_calculated">A new route avoids this place until the trip ends.</string>
+    <string name="closed_confirm">Yes, closed</string>
+    <string name="closed_kept">Closure marked. The way back to your route avoids it.</string>
+    <string name="closed_around">New route around the closure.</string>
+    <string name="closed_no_way">No way around the closure was found.</string>
+    <string name="closed_nothing_ahead">There is no road ahead on your route to mark.</string>
+</resources>

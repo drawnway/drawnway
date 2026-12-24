@@ -4,6 +4,7 @@ import android.util.Log
 import app.drawnway.core.CoreException
 import app.drawnway.core.Point
 import app.drawnway.core.RehearsalStop
+import app.drawnway.core.RouteHeights
 import app.drawnway.core.RouteNote
 import app.drawnway.core.Track
 import app.drawnway.core.routeOfTracks
@@ -63,6 +64,8 @@ class LineActions(
     /** Moves the rehearsal by so many junctions. Past its end it is over. */
     val rehearseNext: (Int) -> Unit = {},
     val endRehearsal: () -> Unit = {},
+    /** How the line climbs. Null when the service gives no answer. */
+    val heights: suspend (List<Point>) -> RouteHeights? = { null },
 )
 
 /** The parts of a route file beside its line, and a look at its junctions. Used from the main thread. */
@@ -72,6 +75,7 @@ internal class RouteExtras(
     private val shelf: RouteShelf,
     private val open: (RouteSource) -> Boolean,
     private val compute: CoroutineDispatcher,
+    private val heights: suspend (List<Point>) -> RouteHeights?,
     /** The junctions of the route of a loading, read where the core lives. */
     private val junctions: suspend (ULong) -> List<RehearsalStop>,
 ) {
@@ -84,6 +88,7 @@ internal class RouteExtras(
             addNote = { at, text -> rewrite { withRouteNote(it.direct(), at, text) } },
             removeNote = { note -> rewrite { withoutRouteNote(it.direct(), note.point, note.text) } },
             rehearse = ::rehearse,
+            heights = heights,
             rehearseNext = { by -> state.update { it.copy(rehearsal = it.rehearsal?.moved(by)) } },
             endRehearsal = { state.update { it.copy(rehearsal = null) } },
         )

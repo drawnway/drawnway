@@ -11,8 +11,9 @@ use crate::nearby::MAX_ELEMENTS;
 use crate::provider::{query_countries, query_points};
 use crate::xml::check_size;
 
-/// How far from the line a toll point may stand.
-const BESIDE_M: f64 = 30.0;
+/// How far from the line a toll point may stand. It is a point of the road itself, and the one of
+/// the other direction is often less than 30 meters away.
+const BESIDE_M: f64 = 10.0;
 /// The booths of one plaza are this close along the line.
 const ONE_PLAZA_M: f64 = 500.0;
 /// More than this in one place is a mistake in the map, whatever the currency.
@@ -139,14 +140,28 @@ fn place_of(element: &Value) -> Option<LatLng> {
     LatLng::new(element.get("lat")?.as_f64()?, element.get("lon")?.as_f64()?).ok()
 }
 
-/// One amount and one currency, as in `12.50 BRL`. Anything else, such as a price list or a
-/// price for each axle, is no price to add up.
+/// The price for a car: the part of the list that names it, as in `14.50BRL/motorcar;0BRL/motorcycle`,
+/// or the only one there is when it names no vehicle, as in `12.50 BRL`.
 fn price(text: &str) -> Option<Price> {
-    let mut words = text.split_whitespace();
-    let (number, currency) = (words.next()?, words.next()?);
-    if words.next().is_some()
-        || currency.len() != 3
-        || !currency.bytes().all(|byte| byte.is_ascii_uppercase())
+    let mut parts = text.split(';').map(str::trim);
+    if let Some(car) = parts
+        .clone()
+        .find_map(|part| part.strip_suffix("/motorcar"))
+    {
+        return amount(car);
+    }
+    let only = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    amount(only)
+}
+
+/// One amount and the three letters of its currency, with a space between them or none.
+fn amount(text: &str) -> Option<Price> {
+    let (number, currency) = text.split_at_checked(text.len().checked_sub(3)?)?;
+    let number = number.trim_end();
+    if !currency.bytes().all(|byte| byte.is_ascii_uppercase())
         || !number
             .bytes()
             .all(|byte| byte.is_ascii_digit() || byte == b'.')
@@ -154,7 +169,7 @@ fn price(text: &str) -> Option<Price> {
         return None;
     }
     let amount = number.parse::<f64>().ok()?;
-    (amount > 0.0 && amount <= MAX_PRICE).then(|| Price {
+    (0.0..=MAX_PRICE).contains(&amount).then(|| Price {
         amount,
         currency: currency.to_owned(),
     })
@@ -173,7 +188,7 @@ mod tests {
     fn booth(meters: f64, tags: &str) -> String {
         let lng = meters / 111_195.0;
         format!(
-            r#"{{"type":"node","lat":0.0001,"lon":{lng},"tags":{{"barrier":"toll_booth"{tags}}}}}"#
+            r#"{{"type":"node","lat":0.00005,"lon":{lng},"tags":{{"barrier":"toll_booth"{tags}}}}}"#
         )
     }
 
@@ -211,11 +226,27 @@ mod tests {
             "5 eur",
             "2 EUR; 3 EUR",
             "-1 EUR",
-            "0 EUR",
             "yes",
+            "EUR",
+            "",
+            "é",
         ] {
             assert_eq!(price(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn the_price_of_a_car_is_picked_from_a_list_by_vehicle() {
+        let list = "14.50BRL/motorcar;0.00BRL/motorcycle;14.50BRL/hgv/axle";
+        assert_eq!(price(list).map(|price| price.amount), Some(14.5));
+        assert_eq!(price("0.00BRL/motorcycle;14.50BRL/hgv/axle"), None);
+        assert_eq!(price("0 EUR").map(|price| price.amount), Some(0.0));
+    }
+
+    #[test]
+    fn a_toll_of_the_other_direction_is_not_counted() {
+        let across = booth(2_000.0, "").replace("0.00005", "0.00025");
+        assert_eq!(read(&[across]).points, 0);
     }
 
     #[test]

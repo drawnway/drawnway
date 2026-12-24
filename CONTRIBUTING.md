@@ -69,6 +69,19 @@ pinned to a full commit SHA; Dependabot bumps them. Check workflow changes local
 - **Privacy.** Do not share routes that show your home or other private places. Trim them or use
   a public route.
 
+## Changing an Android library
+
+Every library is checked against `apps/android/gradle/verification-metadata.xml`, so one that was
+swapped at its source stops the build. After a version change, record the new files:
+
+```sh
+./gradlew --write-verification-metadata sha256 :app:assembleDebug :app:assembleBenchmark \
+  :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt
+```
+
+`aapt2` has a file for each system, and only yours is recorded. Keep the `linux` and `osx` entries
+in step with the version, with the hash Google Maven publishes beside the file.
+
 ## Commits and pull requests
 
 - Commits must be signed (SSH or GPG) and written in English.

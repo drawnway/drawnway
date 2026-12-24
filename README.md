@@ -43,12 +43,13 @@ the comfortable way and the short way, says what each one costs you, and you pic
 
 | You want to | With Drawnway |
 |---|---|
-| Take the scenic road on Sunday, when the highway saves 20 minutes | Draw the scenic road, in the app or on Google My Maps. The highway is not suggested again on the way |
+| Take the scenic road on Sunday, when the highway saves 20 minutes | Draw the scenic road, in the app or on Google My Maps. The highway is not suggested again on the way. With no line of your own, ask for a road with more curves |
 | Never drive through an area where you do not feel safe | Mark the area on the map once. Every route the app calculates goes around it, and if the only way back to your line goes in, it tells you. A route you import warns you that it goes in, and asks |
-| Avoid the street that floods, or only the bad half of it | Add the street, or the stretch, to your list. It counts for every trip after that |
+| Avoid the street that floods, or only the bad half of it | Add the street, or the stretch, to your list. It counts for every trip after that, or only at the hours you set |
 | Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
-| Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it |
+| Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it. Not at its start? The app calculates the way there and leaves their line as it is |
+| Drive electric farther than one charge | Give your battery in the settings. Each route says whether it lasts, and finds where to charge on the way and for how long |
 | Keep the way you just drove | Tap "Record a route" and drive. At the end it is saved as a route you can follow again |
 | Plan a tour for the weekend | Tap the map, drag the line, add stops, or ask for a round trip of the length you want. See the climbs, and pass it on as a QR code |
 | Drive a motorhome or a truck under a low bridge | Give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
@@ -77,22 +78,27 @@ the comfortable way and the short way, says what each one costs you, and you pic
 junction in the banner and on the map, speed and the limit of the road (signed, or estimated for the country and marked so),
 a warning speed you choose, speed camera alerts, arrival time, an earlier warning at a turn you
 missed on an earlier trip, pause and continue, guidance
-with the screen off and in the notification, a demo drive.
+with the screen off and in the notification, a demo drive. Commands by voice after a tap on the
+microphone. Street names are left to a voice that can say them.
 
 **Planning.** Draw by tapping the map: each leg follows the roads or goes straight by hand. Drag,
 lock, reorder, undo, and open a saved plan again to change it. Climbs along the line. Set a time
-to leave, or start from an appointment in the calendar, if you allow it.
+to leave, or start from an appointment in the calendar, if you allow it. Compare other ways for one
+leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
 emission zones, cameras near the route, low sun in your eyes, a preference for lit streets at
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
-there. Found a road closed? Mark it, and the way back to your line avoids it.
+there. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,
+ask for the tolls on the route: the sum covers those with a price on the map, and it says how many have none.
 
 **On the car screen.** An Android Auto screen with the map, the next turn and your saved routes.
 It is new and not yet tried in a car.
 
 **Routes.** A library with a drawing of each line, search, sort, rename, reverse, share as the
-file kept or as GPX, open from another app. Other routes to choose from. Places along the way
+file kept or as GPX, open from another app. Several files, or a file with several lines, come in at
+once. A route can sit on the home screen. Trips you repeat are offered at their usual time, learned
+on the phone. Other routes to choose from. Places along the way
 (fuel, charging, food, parking) and parking near the destination. Sample routes between
 landmarks of eight cities in [`docs/samples`](docs/samples).
 
@@ -100,18 +106,21 @@ landmarks of eight cities in [`docs/samples`](docs/samples).
 bring, puts stops in the best order, finds streets and places as you type, and draws the map.
 Inside that region the route server is asked only when the phone finds no way. São Paulo, in Brazil, is the first
 region (553 MB to download, 940 MB on the phone, less without its map). It downloads on Wi-Fi
-unless you say otherwise, and goes on from where it stopped. In other places, keep the map along
+unless you say otherwise, goes on from where it stopped, and is updated by itself on Wi-Fi. In other places, keep the map along
 a route or of the area on screen.
 
 **Places.** Search by name or address. Coordinates typed as decimal degrees, as degrees, minutes
-and seconds, as a plus code or as a map link, from a `geo:` link, or pressed on the map.
+and seconds, as a plus code or as a map link, from a `geo:` link, or pressed on the map. A name with
+a typing mistake is still found. Opening hours are shown, with a warning when the place will be
+closed as you arrive. A destination on a street you avoid is asked about, for that trip only. The
+list of places to avoid can be shared as a file.
 
 **Your car.** A vehicle on the map in several shapes and colors. If you run your own
 [Traccar](https://www.traccar.org) server, the app shows where the car is and takes you there.
 
 **Yours to set.** Every feature has its switch, in one menu in groups. English, Brazilian
 Portuguese, Spanish and Simplified Chinese ship together. Choices and routes go into one backup
-file. A short tour on the first start, shown again from the menu.
+file, which you keep where you like or on your own Nextcloud or other WebDAV server. A short tour on the first start, shown again from the menu.
 
 ## Status
 

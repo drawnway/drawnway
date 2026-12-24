@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="developer_on">开发者选项</string>
+    <string name="developer_title">开发者</string>
+    <string name="developer_matcher">显示应用对每个位置的判断</string>
+    <string name="developer_record">记录我的行程位置</string>
+    <string name="developer_record_note">仅在本机保留最近一次行程。除非您分享，否则不会发送任何内容。</string>
+    <string name="developer_look">最近记录的行程</string>
+    <string name="developer_none">没有可分享的内容。行程需要离起点和终点超过 %1$s。</string>
+    <string name="developer_trimmed">这就是将要分享的全部内容。距起点或终点 %1$s 以内的位置以及具体时刻均已去除。</string>
+    <string name="developer_delete">删除</string>
+    <plurals name="developer_positions">
+        <item quantity="other">%d 个位置</item>
+    </plurals>
+</resources>

@@ -181,6 +181,7 @@ internal class DriveSession(
             herePoint(application, approximate = true) ?: maps.visible?.middleWhenClose()
         }
     val parked = ParkedCar(application, _state)
+    val learned = LearnedTrips(application, _state, wallClock)
     val missed = MissedTurns(application, _state, clock) { call -> onCore(call = call) }
     val tracker = trackerFor(application, _state, scope, dispatchers.io)
 
@@ -230,6 +231,8 @@ internal class DriveSession(
             roadRules::fetch,
         )
 
+    private val matchLine = matchInPieces(roadService::match, nativeJoin(dispatchers.compute))
+
     /** The speed limits along the open route, for the sign shown while driving. */
     private val roadLimits =
         RoadLimitsKeeper(
@@ -237,7 +240,7 @@ internal class DriveSession(
             scope,
             dispatchers.io,
             online = roadsReachable,
-            ask = { request -> roadService.match(request).bytes },
+            ask = { requests -> matchLine(requests).bytes },
             core = nativeRoadLimitsCore({ core }, dispatchers.core, dispatchers.compute, clock),
             folder = File(application.filesDir, "limits"),
             counted = shelf::counted,
@@ -245,6 +248,8 @@ internal class DriveSession(
 
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
+    val manyRoutes =
+        ManyRoutes(_state, scope, loader::readPicked, nativeLinesOf(dispatchers.compute), { file, name -> loader.restore(file, name) })
 
     private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
@@ -288,10 +293,11 @@ internal class DriveSession(
             drawingFiles(_state, loader, dispatchers.compute, ::open) { id ->
                 // What was asked for along the old line goes, and its map is made again.
                 withContext(dispatchers.io) { forgetAskedFor(application.filesDir, id) }
-                if (state.value.maps.any { it.route?.routeId == id }) keepMap(id, changed = true) else open(RouteSource.Saved(id))
+                if (state.value.maps.any { it.route?.routeId == id }) routeMaps.keep(id, changed = true) else open(RouteSource.Saved(id))
             },
             drafts,
             startArea = { maps.visible },
+            waysOf = legWays(_state, roadService, offRefused, dispatchers.compute),
         )
 
     /** The way of the last drive, as a route to follow again. */
@@ -361,6 +367,9 @@ internal class DriveSession(
             restCore({ core }, dispatchers, wallClock),
         )
 
+    /** The positions of the last trip, kept for a bug report when the driver wants that. */
+    internal val recorder = driveRecorder(application.noBackupFilesDir, scope, dispatchers.io, _state)
+
     /** Drives the driver set a time for. */
     val planned = PlannedDrives(application)
 
@@ -371,46 +380,30 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            checkServices(roadsReachable, shelf, roadService, roadLimits.roads),
+            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads),
             open = { open(it) },
         )
 
     /** The other lines of a file, the notes on a route and the look at its junctions. */
     internal val extras =
-        RouteExtras(_state, scope, shelf, { open(it) }, dispatchers.compute, lineHeights(roadService, dispatchers.compute)) { load ->
-            withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() }
-        }
+        RouteExtras(
+            _state,
+            scope,
+            shelf,
+            { open(it) },
+            dispatchers.compute,
+            lineHeights(roadService, dispatchers.compute),
+            chargeActions({ query -> roadService.beside(query).bytes }, dispatchers.compute),
+            tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute),
+            manyRoutes::openEachTrack,
+        ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 
     /** The maps kept along whole routes. */
     private val routeKeeper =
         RouteKeeper(state, maps, scope, dispatchers.main, dispatchers.compute, online = application::isOnline)
 
-    /**
-     * Keeps the map of a saved route, at the driver's tap. The route is opened for it, which
-     * also has the cameras and traffic lights beside it fetched and kept.
-     */
-    val keepOffline: (String) -> Unit = { id -> keepMap(id, changed = false) }
-
-    private fun keepMap(
-        id: String,
-        changed: Boolean,
-    ) {
-        if (changed || state.value.route?.id != id) {
-            open(RouteSource.Saved(id))
-        } else if (state.value.roadMarks == null) {
-            roadside.refresh()
-        }
-        scope.launch(dispatchers.main) {
-            state
-                .first { it.phase != Phase.Loading }
-                .route
-                ?.takeIf { it.id == id }
-                ?.let { routeKeeper.keep(it, changed) }
-        }
-    }
-
-    /** Deletes the map kept for a route. The route stays, and its map can be kept again. */
-    val dropOffline: (String) -> Unit = { id -> routeKeeper.forget(id) }
+    /** Keeps the map of a saved route, at the driver's tap, and deletes it. */
+    val routeMaps = SavedRouteMaps(state, scope, dispatchers.main, routeKeeper, { open(it) }, roadside::refresh)
 
     /** Removes a route from the library, its map with it. */
     val deleteRoute: (String) -> Unit = { id ->
@@ -440,6 +433,9 @@ internal class DriveSession(
             addPlaces = { places.restore(it) },
             BackupRest(avoidedRoads, history, voiceStore) { voicePacks.load() },
         )
+
+    /** The same backup on a server of the driver. */
+    internal val cloudBackup = cloudBackupFor(application, backups, scope, dispatchers.io)
     private val speaker =
         Speaker(
             application,
@@ -494,11 +490,14 @@ internal class DriveSession(
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
     init {
+        scope.launch { followHours(_state) }
+        scope.launch { followPlaceHours(_state, hoursAsker(roadService, dispatchers.compute)) }
         maps.kept.load()
         places.load()
         avoidedRoads.load()
         parked.load()
         missed.load()
+        learned.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -598,6 +597,7 @@ internal class DriveSession(
                     val coreFix = fix.toCoreFix()
                     val now = clock()
                     onCore { location(coreFix, now) }
+                    recorder.saw(coreFix, tripNumber.get())
                     if (free) roadside.follow()
                 }
             }
@@ -616,6 +616,7 @@ internal class DriveSession(
             if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
         }
         route?.let(places::wentTo)
+        if (ownTrip) route?.let(learned::started)
         recording?.let(drivenWay::recording)
         tripClock.tell()
         val now = clock()
@@ -801,6 +802,7 @@ internal class DriveSession(
                     _state.update { it.copy(problem = Problem.Other) }
                     null
                 }
+            if (update != null && CoreEvent.RECOVERED in update.events) Log.w(TAG, "The core started over")
             update?.let { perform(it, trip) }
             completedSpeech?.let(speech::finished)
         }

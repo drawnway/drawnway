@@ -12,6 +12,7 @@ import java.util.zip.ZipOutputStream
 
 private const val SETTINGS_ENTRY = "settings.tsv"
 private const val NAMES_ENTRY = "routes.tsv"
+private const val FOLDERS_ENTRY = "folders.tsv"
 private const val PLACES_ENTRY = "places.tsv"
 private const val MARKS_ENTRY = "marks.tsv"
 private const val TRIPS_ENTRY = "trips.tsv"
@@ -44,6 +45,7 @@ internal sealed interface BackupItem {
     class Route(
         val name: String?,
         val bytes: ByteArray,
+        val folder: InFolder? = null,
     ) : BackupItem
 
     class Places(
@@ -97,6 +99,17 @@ internal class BackupWriter(
     /** The names by the number each route is written under. A route with no name has no line. */
     @Throws(IOException::class)
     fun names(names: Map<Int, String>) = table(NAMES_ENTRY, names.mapKeys { it.key.toString() })
+
+    /** The folders by the number of each route, in an entry a version from before them passes over. */
+    @Throws(IOException::class)
+    fun folders(folders: Map<Int, InFolder>) {
+        if (folders.isNotEmpty()) {
+            table(
+                FOLDERS_ENTRY,
+                folders.entries.associate { "${it.key}" to "${it.value.stage ?: ""}\t${it.value.name}" },
+            )
+        }
+    }
 
     @Throws(IOException::class)
     fun route(
@@ -159,6 +172,7 @@ internal class BackupReader(
 ) : Closeable {
     private val zip = ZipInputStream(input)
     private var names = emptyMap<Int, String>()
+    private var folders = emptyMap<Int, InFolder>()
     private var marks = emptyMap<PlaceMark, String>()
     private var seen = 0
     private var voices = 0
@@ -217,13 +231,7 @@ internal class BackupReader(
                 BackupItem.Settings(values.filterKeys { it in PREFERENCE_KEYS })
             }
 
-            name == NAMES_ENTRY -> {
-                names = table(take(TABLE_MAX_BYTES)).mapNotNull { (key, value) -> key.toIntOrNull()?.let { it to value } }.toMap()
-                null
-            }
-
-            name == MARKS_ENTRY -> {
-                marks = marksOf(table(take(TABLE_MAX_BYTES)))
+            readTable(name) -> {
                 null
             }
 
@@ -248,7 +256,7 @@ internal class BackupReader(
             }
 
             number != null -> {
-                BackupItem.Route(names[number]?.let(::cleanName), take(MAX_ROUTE_BYTES))
+                BackupItem.Route(names[number]?.let(::cleanName), take(MAX_ROUTE_BYTES), folders[number])
             }
 
             else -> {
@@ -257,6 +265,29 @@ internal class BackupReader(
                 null
             }
         }
+    }
+
+    /** Keeps an entry that only says something of the ones after it. False for any other, left unread. */
+    private fun readTable(name: String): Boolean {
+        when (name) {
+            NAMES_ENTRY -> {
+                names =
+                    table(take(TABLE_MAX_BYTES)).mapNotNull { (key, value) -> key.toIntOrNull()?.let { it to value } }.toMap()
+            }
+
+            FOLDERS_ENTRY -> {
+                folders = foldersOf(table(take(TABLE_MAX_BYTES)))
+            }
+
+            MARKS_ENTRY -> {
+                marks = marksOf(table(take(TABLE_MAX_BYTES)))
+            }
+
+            else -> {
+                return false
+            }
+        }
+        return true
     }
 
     override fun close() = zip.close()
@@ -274,6 +305,13 @@ private fun settingsOf(bytes: ByteArray): Map<String, String> {
 /** The marks of a backup: only the ones this app knows, each on an id of a possible length. */
 private fun marksOf(values: Map<String, String>): Map<PlaceMark, String> =
     PlaceMark.entries.mapNotNull { mark -> values[mark.key]?.takeIf { it.isNotBlank() && it.length <= MAX_ID }?.let { mark to it } }.toMap()
+
+private fun foldersOf(values: Map<String, String>): Map<Int, InFolder> =
+    values.entries
+        .mapNotNull { (key, value) ->
+            val name = cleanName(value.substringAfter('\t', ""))
+            key.toIntOrNull()?.takeIf { name != null }?.to(InFolder(name.orEmpty(), value.substringBefore('\t').toIntOrNull()))
+        }.toMap()
 
 private fun routeNumber(entry: String): Int? =
     entry

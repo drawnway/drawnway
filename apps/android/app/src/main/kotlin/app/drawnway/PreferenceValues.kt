@@ -51,6 +51,7 @@ private const val KEY_SPEED_MARGIN_PERCENT = "speed_margin_percent"
 private const val KEY_LIMIT_ONLY_ABOVE = "limit_only_above"
 private const val KEY_BREAK_AFTER = "break_after_min"
 internal const val KEY_MISSED_TURNS = "missed_turns"
+internal const val KEY_LEARN_TRIPS = "learn_trips"
 
 /** Written in place of the minutes when no break is to be suggested. */
 private const val NEVER = "off"
@@ -70,6 +71,7 @@ private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
 private const val KEY_ZOOM = "map_zoom"
 internal const val KEY_ROUTE_CHOICE = "route_style"
+internal const val KEY_CURVES = "route_curves"
 internal const val KEY_AVOID_HIGHWAYS = "avoid_highways"
 internal const val KEY_AVOID_TOLLS = "avoid_tolls"
 internal const val KEY_AVOID_FERRIES = "avoid_ferries"
@@ -120,6 +122,7 @@ internal val PREFERENCE_KEYS =
         KEY_LIMIT_ONLY_ABOVE,
         KEY_BREAK_AFTER,
         KEY_MISSED_TURNS,
+        KEY_LEARN_TRIPS,
         KEY_VIBRATE,
         KEY_ROAD_MARKS,
         KEY_CAMERA_ALERTS,
@@ -139,6 +142,7 @@ internal val PREFERENCE_KEYS =
         KEY_NORTH_UP,
         KEY_ZOOM,
         KEY_ROUTE_CHOICE,
+        KEY_CURVES,
         KEY_AVOID_HIGHWAYS,
         KEY_AVOID_TOLLS,
         KEY_AVOID_FERRIES,
@@ -150,7 +154,7 @@ internal val PREFERENCE_KEYS =
         KEY_PLATE_WARNINGS,
         KEY_RIDDEN,
         KEY_ALERT_POPUPS,
-    ) + LargeVehicle.KEYS + TRIP_KEYS + ASSIST_KEYS
+    ) + KEY_ABOARD + LargeVehicle.KEYS + ElectricCar.KEYS + Developer.KEYS + TRIP_KEYS + ASSIST_KEYS
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
 internal val SPEED_ALERT_RANGE = 20..200
@@ -215,6 +219,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_RIDDEN, ridden.name)
         put(KEY_ALERT_POPUPS, roadAlertPopups.toString())
         putAll(largeVehicle.toValues())
+        putAll(developer.toValues())
         putRouting(this@toValues)
         putTrips(this@toValues)
     } + assistValues() + regionValues()
@@ -284,6 +289,7 @@ internal fun preferencesOf(
         plateWarnings = values.switch(KEY_PLATE_WARNINGS, kept.plateWarnings),
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),
         largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
+        developer = Developer.of(values, kept.developer),
         roadAlertPopups = values.switch(KEY_ALERT_POPUPS, kept.roadAlertPopups),
         phoneVoice = values.switch(KEY_PHONE_VOICE, kept.phoneVoice),
     ).withRouting(values, kept).withTrips(values, kept).withAssist(values, kept).withRegions(values, kept)

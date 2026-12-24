@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hours_open">Abierto</string>
+    <string name="hours_open_until">Abierto hasta las %1$s</string>
+    <string name="hours_closed">Cerrado</string>
+    <string name="hours_opens_at">Cerrado. Abre a las %1$s</string>
+    <string name="hours_closed_on_arrival">Cerrado cuando llegues, a las %1$s</string>
+</resources>

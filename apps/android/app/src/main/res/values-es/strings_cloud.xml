@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_title">Copia en mi servidor</string>
+    <string name="cloud_help">Para Nextcloud y cualquier otro servidor con WebDAV. Usa una contraseña de aplicación si el servidor la ofrece.</string>
+    <string name="cloud_address">Dirección de la carpeta (https)</string>
+    <string name="cloud_user">Usuario</string>
+    <string name="cloud_password">Contraseña</string>
+    <string name="cloud_connect">Conectar</string>
+    <string name="cloud_save">Enviar una copia ahora</string>
+    <string name="cloud_restore">Restaurar la copia</string>
+    <string name="cloud_forget">Olvidar el servidor y la contraseña</string>
+    <string name="cloud_busy">En curso. Las copias grandes tardan.</string>
+    <string name="cloud_bad_address">La dirección debe empezar por https y llevar a una carpeta</string>
+    <string name="cloud_unreachable">El servidor no respondió</string>
+    <string name="cloud_refused">El servidor rechazó el usuario o la contraseña</string>
+    <string name="cloud_no_folder">Esa carpeta no existe en el servidor</string>
+    <string name="cloud_no_backup">Todavía no hay ninguna copia en la carpeta</string>
+    <string name="cloud_bad_answer">El servidor respondió otra cosa. Revisa la dirección</string>
+    <string name="cloud_storage">Este teléfono no puede guardar la contraseña de forma segura, así que no se guardó</string>
+</resources>

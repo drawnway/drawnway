@@ -12,6 +12,7 @@ class LookupConsentTest {
         val restored = restoredOver(Preferences(onlineLookups = false, phoneVoice = false), elsewhere)
         assertEquals(listOf(false, false, true), with(restored) { listOf(onlineLookups, phoneVoice, flatMap) })
         assertTrue(restoredOver(Preferences(phoneVoice = true), Preferences().toValues()).phoneVoice)
+        assertFalse(restoredOver(Preferences(learnTrips = false), Preferences().toValues()).learnTrips)
     }
 
     @Test

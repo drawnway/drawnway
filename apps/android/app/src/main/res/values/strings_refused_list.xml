@@ -53,4 +53,16 @@
     <string name="refused_list_no_number">Number %1$s is outside the numbers known here.</string>
     <string name="refused_list_both_ways">Both directions</string>
     <string name="refused_list_one_way">Only from the first point to the second</string>
+    <string name="refused_hours_always">Always</string>
+    <string name="refused_hours_title">When to avoid it</string>
+    <string name="refused_hours_times">%1$s to %2$s</string>
+    <string name="refused_hours_days">%1$s, %2$s</string>
+    <string name="refused_hours_from">From %1$s</string>
+    <string name="refused_hours_until">Until %1$s</string>
+    <string name="refused_hours_of">When to avoid %1$s</string>
+    <string name="refused_share_open">Open a list</string>
+    <string name="refused_share_send">Share the list</string>
+    <string name="refused_share_look">Add these places?</string>
+    <string name="refused_share_add">Add</string>
+    <string name="refused_share_not_a_list">This file is not a list of places to avoid.</string>
 </resources>

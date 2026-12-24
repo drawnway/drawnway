@@ -32,6 +32,8 @@ internal sealed interface DrawnLeg {
         override val id: Int,
         val line: List<Point>,
         override val locked: Boolean = false,
+        /** How long it takes to drive, where the route service told. */
+        val seconds: Double? = null,
     ) : DrawnLeg
 
     /** As the finger drew it, where the map has no road. */
@@ -106,6 +108,8 @@ internal data class Drawing(
     val incomplete: Boolean = false,
     /** Whether the driver is being asked where they come into the route. */
     val asksStart: Boolean = false,
+    /** The ways asked for to drive one of the legs. */
+    val ways: LegWays? = null,
     internal val nextLeg: Int = 0,
 ) {
     val canUndo: Boolean get() = past.isNotEmpty()
@@ -188,8 +192,9 @@ internal data class Drawing(
     fun solved(
         id: Int,
         line: List<Point>?,
+        seconds: Double? = null,
     ): Drawing {
-        val answer = if (line == null) DrawnLeg.Straight(id) else DrawnLeg.Road(id, line)
+        val answer = if (line == null) DrawnLeg.Straight(id) else DrawnLeg.Road(id, line, seconds = seconds)
         val take = { old: Trace -> old.copy(legs = old.legs.map { if (it is DrawnLeg.Waiting && it.id == id) answer else it }) }
         val missed = line == null && trace.legs.any { it.id == id }
         return copy(trace = take(trace), past = past.map(take), future = future.map(take), roadMissed = roadMissed || missed)

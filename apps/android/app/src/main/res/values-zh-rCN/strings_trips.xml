@@ -31,4 +31,9 @@
     <string name="calendar_none">未来两周没有带地点的日程。</string>
     <string name="calendar_plan">计划</string>
     <string name="calendar_not_found">未找到该地点。</string>
+    <string name="usual_trip">您此时常走的行程</string>
+    <string name="usual_trip_open">打开</string>
+    <string name="learned_trips">常走的行程</string>
+    <string name="learned_trips_offer">在相同时间推荐我重复的行程</string>
+    <string name="learned_trips_forget">清除已学习的行程</string>
 </resources>

@@ -19,7 +19,7 @@ internal fun Trace.toPlan(name: String): PlannedRoute =
                         is DrawnLeg.ByHand -> PlanLegKind.BY_HAND
                         is DrawnLeg.Straight, is DrawnLeg.Waiting -> PlanLegKind.STRAIGHT
                     }
-                PlanLeg(kind, leg.locked, legLine(index))
+                PlanLeg(kind, leg.locked, legLine(index), (leg as? DrawnLeg.Road)?.seconds)
             },
     )
 
@@ -28,7 +28,7 @@ internal fun PlannedRoute.toDrawing(): Drawing {
     val drawn =
         legs.mapIndexed { index, leg ->
             when (leg.kind) {
-                PlanLegKind.ROAD -> DrawnLeg.Road(index, leg.line, leg.locked)
+                PlanLegKind.ROAD -> DrawnLeg.Road(index, leg.line, leg.locked, leg.timeS)
                 PlanLegKind.BY_HAND -> DrawnLeg.ByHand(index, leg.line, leg.locked)
                 PlanLegKind.STRAIGHT -> DrawnLeg.Straight(index, leg.locked)
             }

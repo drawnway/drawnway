@@ -48,6 +48,26 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun theTimeAndTheStopsOfAPlannedRouteAreListedWithoutOpeningIt() {
+        val stop = PlacePin(Point(48.8606, 2.3376))
+        library.add("planned".toByteArray(), route("Planned").copy(seconds = 1_500.0, stops = listOf(stop, stop)), nowMillis = 20)
+        library.add("drawn".toByteArray(), route(null), nowMillis = 10)
+
+        assertEquals(listOf(1_500.0 to 2, null to 0), library.list().map { it.seconds to it.stops })
+    }
+
+    @Test
+    fun anIndexWrittenBeforeTimesWereKeptStillOpens() {
+        val id = library.add("old".toByteArray(), route("Old"), nowMillis = 10).first().id
+        File(folder, "index.tsv").writeText(listOf(id, "1200.5", "3", "10", "Old").joinToString("\t"))
+
+        val old = library.list().single()
+        assertEquals("Old", old.name)
+        assertNull(old.seconds)
+        assertEquals(0, old.stops)
+    }
+
+    @Test
     fun theTurnsCountedOnTheRoadsReachTheListAndNothingElseChanges() {
         val id = library.add("counted".toByteArray(), route("Counted"), nowMillis = 10).first().id
         library.add("other".toByteArray(), route("Other"), nowMillis = 20)
@@ -62,10 +82,10 @@ class RouteLibraryTest {
         val id = library.add("fixed".toByteArray(), route("Fixed"), nowMillis = 10).first().id
         assertNull(library.fixedMark(id, reversed = false))
 
-        library.keepFixed(id, reversed = false, "way".toByteArray(), listMark = -42)
+        library.keepFixed(id, reversed = false, "way".toByteArray(), listMark = "-42 7")
         library.list()
 
-        assertEquals(-42, library.fixedMark(id, reversed = false))
+        assertEquals("-42 7", library.fixedMark(id, reversed = false))
         assertNull(library.fixedMark(id, reversed = true))
         library.delete(id)
         assertEquals(listOf("index.tsv"), folder.list()?.toList())
@@ -75,7 +95,7 @@ class RouteLibraryTest {
     fun aCorrectedRouteOpensCorrectedUntilTheDriverGoesBackToTheirLine() {
         val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
         assertNull(library.chosen(id, reversed = false))
-        library.keepFixed(id, reversed = false, "around".toByteArray(), listMark = 7)
+        library.keepFixed(id, reversed = false, "around".toByteArray(), listMark = "7")
         assertArrayEquals("around".toByteArray(), library.chosen(id, reversed = false))
         assertNull(library.chosen(id, reversed = true))
 
@@ -86,7 +106,7 @@ class RouteLibraryTest {
 
         // Corrected again after going back: the new yes is the last word.
         library.choose(id, reversed = false, corrected = false)
-        library.keepFixed(id, reversed = false, "another".toByteArray(), listMark = 7)
+        library.keepFixed(id, reversed = false, "another".toByteArray(), listMark = "7")
         assertArrayEquals("another".toByteArray(), library.chosen(id, reversed = false))
         library.choose(id, reversed = false, corrected = false)
         library.delete(id)
@@ -241,12 +261,12 @@ class RouteLibraryTest {
     @Test
     fun aCorrectedVersionWrittenAgainIsStillForTheSameList() {
         val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
-        library.keepFixed(id, reversed = true, "around".toByteArray(), listMark = 7)
+        library.keepFixed(id, reversed = true, "around".toByteArray(), listMark = "7")
         assertTrue(library.swapFixed(id, reversed = true, "around".toByteArray(), "around and a note".toByteArray()))
         // Another one was kept since: it is not written over.
         assertFalse(library.swapFixed(id, reversed = true, "around".toByteArray(), "old".toByteArray()))
         assertArrayEquals("around and a note".toByteArray(), library.fixed(id, reversed = true))
-        assertEquals(7, library.fixedMark(id, reversed = true))
+        assertEquals("7", library.fixedMark(id, reversed = true))
     }
 
     @Test
@@ -257,7 +277,7 @@ class RouteLibraryTest {
     @Test
     fun aRouteTheDriverChangedStaysWhenItsFirstFileIsImportedAgain() {
         val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
-        library.keepFixed(id, reversed = false, "around".toByteArray(), listMark = 7)
+        library.keepFixed(id, reversed = false, "around".toByteArray(), listMark = "7")
         library.replace(id, "other way".toByteArray(), route("Loop"))
         // What was made for the old line goes with it.
         assertNull(library.fixed(id, reversed = false))

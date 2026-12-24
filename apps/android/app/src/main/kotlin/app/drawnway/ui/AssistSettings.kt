@@ -18,5 +18,6 @@ internal fun AssistAlertChoices(
     SwitchRow(stringResource(R.string.low_emission_alerts), preferences.lowEmissionAlerts) { on ->
         change { it.copy(lowEmissionAlerts = on) }
     }
+    SwitchRow(stringResource(R.string.toll_alerts), preferences.tollAlerts) { on -> change { it.copy(tollAlerts = on) } }
     SwitchRow(stringResource(R.string.sun_glare_alerts), preferences.sunGlareAlerts) { on -> change { it.copy(sunGlareAlerts = on) } }
 }

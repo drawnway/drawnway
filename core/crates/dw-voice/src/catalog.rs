@@ -299,6 +299,7 @@ pub(crate) fn status_key(status: Status) -> &'static str {
         Status::RoughPaving => "status-rough-paving",
         Status::CameraNear => "status-camera-near",
         Status::LowEmissionZone => "status-low-emission",
+        Status::Toll => "status-toll",
         Status::SunGlare => "status-sun-glare",
     }
 }
@@ -472,6 +473,7 @@ mod tests {
             Status::RoughPaving,
             Status::CameraNear,
             Status::LowEmissionZone,
+            Status::Toll,
             Status::SunGlare,
         ]
         .into_iter()

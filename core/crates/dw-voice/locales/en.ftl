@@ -66,6 +66,7 @@ status-danger-zone = speed check zone ahead
 status-red-light = red light camera ahead
 status-camera-near = speed camera near the route
 status-low-emission = low emission zone ahead
+status-toll = toll ahead
 status-sun-glare = low sun ahead, it may dazzle you
 status-average-zone = average speed zone
 status-average-zone-end = end of the average speed zone

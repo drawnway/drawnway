@@ -33,7 +33,7 @@ pub use app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Event, Input, Model, Output,
     RoadLimitShown, Settings, step,
 };
-pub use assist::{Assist, Assists, LowEmissionAhead};
+pub use assist::{Assist, Assists, LowEmissionAhead, TollAhead};
 pub use effect::{Effect, EffectId, EffectResult};
 pub use view::{DriveView, NextManeuver, RoadLimit, Sign, TripSummary};
 pub use way_back::WayBackMode;

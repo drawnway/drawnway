@@ -87,7 +87,8 @@ fn join(lines: &[Polyline]) -> Option<Joined> {
 /// are too long together to be asked about at once; their counts are then unknown.
 #[must_use]
 pub fn crossing_count_request(lines: &[Polyline]) -> Option<String> {
-    let mut body = request_shape(&join(lines)?.line);
+    let line = join(lines)?.line;
+    let mut body = request_shape(&line, &samples(&line));
     // Writing to a `String` cannot fail.
     let _ = write!(
         body,

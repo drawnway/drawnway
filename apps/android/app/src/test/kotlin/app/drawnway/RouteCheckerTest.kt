@@ -60,7 +60,7 @@ class RouteCheckerTest {
     private val opened = mutableListOf<RouteSource.Saved>()
 
     /** The list each corrected version on disk was made for. */
-    private val marks = mutableMapOf<String, Int>()
+    private val marks = mutableMapOf<String, String>()
 
     /** The version the driver left each route on, by what was written of it. */
     private val chosen = mutableMapOf<String, Boolean>()
@@ -71,7 +71,7 @@ class RouteCheckerTest {
 
     private val core =
         object : CheckCore {
-            override suspend fun request(file: DrivenFile): String = "match"
+            override suspend fun requests(file: DrivenFile): List<String> = listOf("match")
 
             override suspend fun read(
                 file: DrivenFile,
@@ -427,7 +427,7 @@ class RouteCheckerTest {
     @Test
     fun afterARestartTheKeptCorrectedVersionIsOfferedAgain() =
         checking {
-            marks["a/false"] = listMark(emptyList())
+            marks["a/false"] = listMark(emptyList(), line)
 
             val following = opening()
 
@@ -473,7 +473,7 @@ class RouteCheckerTest {
     @Test
     fun afterARestartACorrectedLineMadeForAnotherListIsPutBack() =
         checking {
-            marks["a/false"] = listMark(listOf(bridge))
+            marks["a/false"] = listMark(listOf(bridge), line)
             state.update { it.copy(route = fixedRoute) }
 
             val following = opening()
@@ -486,7 +486,7 @@ class RouteCheckerTest {
     @Test
     fun aListChangedDuringATripPutsTheCorrectedLineBackOnceItEnds() =
         checking {
-            marks["a/false"] = listMark(emptyList())
+            marks["a/false"] = listMark(emptyList(), line)
             state.update { it.copy(route = fixedRoute) }
             val following = opening()
             state.update { it.copy(phase = Phase.Driving) }
@@ -505,7 +505,7 @@ class RouteCheckerTest {
     @Test
     fun anotherNameForAPlaceKeepsTheCorrectedLine() =
         checking {
-            marks["a/false"] = listMark(listOf(bridge))
+            marks["a/false"] = listMark(listOf(bridge), line)
             state.update { it.copy(route = fixedRoute, refused = listOf(bridge)) }
             val following = opening()
 
@@ -520,7 +520,7 @@ class RouteCheckerTest {
     @Test
     fun aTripBeingTakenUpAgainKeepsTheCorrectedLineItWasDriving() =
         checking {
-            marks["a/false"] = listMark(listOf(bridge))
+            marks["a/false"] = listMark(listOf(bridge), line)
             val marker = TripMarker("a", reversed = false, startedAtMillis = 0, corrected = true)
             state.update { it.copy(route = fixedRoute, resumable = marker) }
 
@@ -565,7 +565,7 @@ class RouteCheckerTest {
                 limitsAsked++
                 byteArrayOf(1)
             },
-            core = RoadLimitsCore(request = { "limits" }, take = { _, answer -> answer }, restore = { _, _ -> false }),
+            core = RoadLimitsCore(requests = { listOf("limits") }, take = { _, answer -> answer }, restore = { _, _ -> false }),
             folder = disk.root,
         )
 

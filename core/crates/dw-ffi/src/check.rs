@@ -70,16 +70,27 @@ pub(crate) fn driven(bytes: &[u8], reversed: bool) -> Result<(DrawnFile, Polylin
     Ok((file, line))
 }
 
-/// The one request that matches the route to the roads of the map.
+/// The requests that match the route to the roads of the map: more than one for a long route.
+/// Their answers go through [`joined_answers`].
 ///
 /// # Errors
 /// [`CoreError::BadRouteFile`] when the file cannot be read.
 #[uniffi::export]
-pub fn route_check_request(bytes: &[u8], reversed: bool) -> Result<String, CoreError> {
-    Ok(dw_route::route_check_request(&driven(bytes, reversed)?.1))
+pub fn route_check_requests(bytes: &[u8], reversed: bool) -> Result<Vec<String>, CoreError> {
+    Ok(dw_route::route_check_requests(&driven(bytes, reversed)?.1))
 }
 
-/// Reads the answer to [`route_check_request`] for the same file and direction, and holds the
+/// Makes the answers to all the requests about one route, in their order, the one answer that
+/// [`route_check`] and [`Core::take_road_limits`](crate::Core::take_road_limits) read.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when one of them is not an answer about its part of the route.
+#[uniffi::export]
+pub fn joined_answers(answers: Vec<Vec<u8>>) -> Result<Vec<u8>, CoreError> {
+    Ok(dw_route::joined_answers(answers)?)
+}
+
+/// Reads the answer to [`route_check_requests`] for the same file and direction, and holds the
 /// route against what the driver refuses.
 ///
 /// # Errors
@@ -215,7 +226,7 @@ mod tests {
 
     #[test]
     fn a_checked_route_says_where_its_problem_is_and_what_to_mark() {
-        let body = route_check_request(ROUTE, false).unwrap();
+        let body = route_check_requests(ROUTE, false).unwrap().remove(0);
         let points = body.matches(r#""lat""#).count();
         let matched: Vec<&str> = (0..points)
             .map(|index| {
@@ -251,6 +262,7 @@ mod tests {
                     lng: 0.002,
                 },
             },
+            hours: None,
         };
 
         for limits in [None, Some(b"damaged".to_vec())] {

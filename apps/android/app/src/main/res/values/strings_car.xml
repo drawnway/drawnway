@@ -4,6 +4,7 @@
     <string name="car_routes">Routes</string>
     <string name="car_places">Places</string>
     <string name="car_choose">Use this route</string>
+    <string name="car_follows">What\'s next</string>
     <string name="car_next_route">Next route</string>
     <string name="car_loading">Loading</string>
     <string name="car_setup_title">Finish the setup on the phone</string>

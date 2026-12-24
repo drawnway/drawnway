@@ -4,6 +4,7 @@ import app.drawnway.core.Lane
 import app.drawnway.core.LaneArrow
 import app.drawnway.core.LowEmission
 import app.drawnway.core.SignStyle
+import app.drawnway.core.TollAhead
 import app.drawnway.ui.Advice
 import app.drawnway.ui.DrawnLane
 import app.drawnway.ui.adviceShown
@@ -13,6 +14,7 @@ import app.drawnway.ui.signStyleShown
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Locale
 
 class LaneAndSignTest {
     @Test
@@ -49,9 +51,21 @@ class LaneAndSignTest {
     fun aZoneAheadComesBeforeTheSunAndTheSunBeforeTheZoneTheVehicleIsIn() {
         val ahead = LowEmission(distanceM = 300.0, name = null)
         val inside = LowEmission(distanceM = 0.0, name = null)
-        assertEquals(Advice.Zone(ahead), adviceShown(ahead, sunGlare = true))
-        assertEquals(Advice.LowSun, adviceShown(inside, sunGlare = true))
-        assertEquals(Advice.Zone(inside), adviceShown(inside, sunGlare = false))
-        assertNull(adviceShown(null, sunGlare = false))
+        assertEquals(Advice.Zone(ahead), adviceShown(ahead, sunGlare = true, toll = null))
+        assertEquals(Advice.LowSun, adviceShown(inside, sunGlare = true, toll = null))
+        assertEquals(Advice.Zone(inside), adviceShown(inside, sunGlare = false, toll = null))
+        assertNull(adviceShown(null, sunGlare = false, toll = null))
+    }
+
+    @Test
+    fun aTollComesBeforeEveryOtherAdvice() {
+        val toll = TollAhead(alongM = 900.0, distanceM = 500.0, price = null, asOf = null)
+        assertEquals(Advice.Toll(toll), adviceShown(LowEmission(distanceM = 300.0, name = null), sunGlare = true, toll = toll))
+    }
+
+    @Test
+    fun theMonthOfAPriceIsWrittenInTheLanguageOfTheAppAndABrokenOneIsNot() {
+        assertEquals("3/2026", monthText("2026-03", "M/y", Locale.US))
+        assertNull(monthText("soon", "M/y", Locale.US))
     }
 }

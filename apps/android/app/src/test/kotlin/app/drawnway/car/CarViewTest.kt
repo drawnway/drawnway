@@ -139,6 +139,15 @@ class CarViewTest {
     }
 
     @Test
+    fun whatFollowsIsOfferedOnlyWithATurnAheadAndAVoice() {
+        val offered = { state: UiState -> CarCommand.Follows in carCommands(view(state, fix())) }
+
+        assertEquals(true, offered(driving))
+        assertEquals(false, offered(driving.copy(signalLost = true)))
+        assertEquals(false, offered(driving.copy(preferences = driving.preferences.copy(muted = true))))
+    }
+
+    @Test
     fun aTripHasStopPauseAndSound() {
         val paused = view(driving.copy(paused = true), fix())
         assertEquals(listOf(CarCommand.Stop, CarCommand.Resume, CarCommand.Mute), carCommands(paused))

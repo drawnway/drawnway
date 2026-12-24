@@ -155,6 +155,11 @@
         <item quantity="many">%d de curvas</item>
         <item quantity="other">%d curvas</item>
     </plurals>
+    <plurals name="stops_on_way">
+        <item quantity="one">%d parada</item>
+        <item quantity="many">%d de paradas</item>
+        <item quantity="other">%d paradas</item>
+    </plurals>
     <string name="signal_lost">Sem sinal de GPS. A orientação continua quando ele voltar.</string>
     <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>
@@ -356,7 +361,7 @@
     <string name="route_comfortable">Confortável</string>
     <string name="route_fastest">Mais rápida</string>
     <string name="route_shortest">Mais curta</string>
-    <string name="route_fewer_turns">Menos curvas</string>
+    <string name="route_fewer_turns">Menos conversões</string>
     <string name="route_avoid_highways">Evitar rodovias</string>
     <string name="route_avoid_tolls">Evitar pedágios</string>
     <string name="error_no_road">Nenhuma rua leva daqui até esse lugar</string>
@@ -623,7 +628,7 @@
     <string name="reason_fastest">Mais rápida</string>
     <string name="reason_shortest">Mais curta</string>
     <string name="reason_fewest_unlit">Menos cruzamentos sem semáforo</string>
-    <string name="reason_fewest_turns">Menos curvas</string>
+    <string name="reason_fewest_turns">Menos conversões</string>
     <string name="reason_no_highway">Sem rodovia</string>
     <string name="search_where">Para onde?</string>
     <string name="search_clear">Limpar o texto</string>
@@ -637,9 +642,22 @@
     <string name="where_am_i">Mostrar onde estou</string>
     <string name="pick_move_map">Mova o mapa até o alfinete ficar no lugar</string>
     <string name="pick_this_place">Usar este lugar</string>
+    <string name="shortcut_add">Adicionar à tela inicial</string>
+    <string name="shortcut_gone">Esta rota foi excluída</string>
     <string name="tracks_title">Este arquivo tem mais de um traçado. Qual deles?</string>
     <string name="tracks_unnamed">Traçado %1$d</string>
     <string name="tracks_join">Todos, unidos na ordem</string>
+    <string name="tracks_each">Cada um como uma rota</string>
+    <plurals name="brought_added">
+        <item quantity="one">%d rota adicionada à sua lista.</item>
+        <item quantity="many">%d de rotas adicionadas à sua lista.</item>
+        <item quantity="other">%d rotas adicionadas à sua lista.</item>
+    </plurals>
+    <plurals name="brought_refused">
+        <item quantity="one">%d não pôde ser aberto como rota.</item>
+        <item quantity="many">%d não puderam ser abertos como rota.</item>
+        <item quantity="other">%d não puderam ser abertos como rota.</item>
+    </plurals>
     <string name="note_write">Escrever uma nota aqui</string>
     <string name="note_title">Nota na rota</string>
     <string name="note_help">A voz lê quando você chegar perto</string>

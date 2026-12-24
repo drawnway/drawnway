@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="electric_title">Veículo elétrico</string>
+    <string name="electric_on">Meu veículo é elétrico</string>
+    <string name="electric_capacity">Bateria (kWh)</string>
+    <string name="electric_consumption">Consumo (kWh a cada 100 km)</string>
+    <string name="electric_power">Recarga mais rápida que aceita (kW)</string>
+    <string name="electric_range">De %1$s a %2$s</string>
+    <string name="electric_note">Cada rota mostra se a bateria dura e onde recarregar. É uma estimativa: frio, vento, subidas e velocidade mudam o resultado.</string>
+    <string name="electric_missing">Preencha a bateria do veículo em Configurações, Veículo, para ver a autonomia</string>
+    <string name="electric_now">Bateria agora: %1$d%%</string>
+    <string name="electric_asking">Procurando carregadores ao longo da rota</string>
+    <string name="electric_arrives">Você chega com cerca de %1$d%%</string>
+    <string name="electric_short">A bateria dura cerca de %1$s desta rota</string>
+    <string name="electric_gap">Nenhum carregador conhecido leva você além de %1$s</string>
+    <string name="electric_find">Achar carregadores no caminho</string>
+    <string name="electric_stop">Chegue com %1$d%%, recarregue até %2$d%%: cerca de %3$s</string>
+    <string name="electric_kw">%1$d kW</string>
+    <string name="electric_kw_unknown">Potência desconhecida</string>
+    <string name="electric_remind">Lembrar quando chegar lá</string>
+    <string name="electric_note_text">Recarregue aqui: %1$s</string>
+    <string name="electric_source">Carregadores: © colaboradores do OpenStreetMap, ODbL. Podem estar ocupados ou com defeito.</string>
+</resources>

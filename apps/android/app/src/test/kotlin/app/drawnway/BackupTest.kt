@@ -72,6 +72,21 @@ class BackupTest {
     }
 
     @Test
+    fun aBackupGivesBackTheFolderAndTheStageOfARoute() {
+        val bytes =
+            backup {
+                folders(mapOf(0 to InFolder("Coast", 2), 1 to InFolder("Hills")))
+                route(0, "first".toByteArray())
+                route(1, "second".toByteArray())
+                route(2, "third".toByteArray())
+            }
+        assertEquals(
+            listOf(InFolder("Coast", 2), InFolder("Hills"), null),
+            items(bytes).map { (it as BackupItem.Route).folder },
+        )
+    }
+
+    @Test
     fun aBackupGivesBackTheSavedPlaces() {
         val well = PlacePin(Point(-17.7134, 178.065), "Well", "a1")
         val read = items(backup { places(listOf(well, PlacePin(Point(1.0, 2.0)))) }).filterIsInstance<BackupItem.Places>()

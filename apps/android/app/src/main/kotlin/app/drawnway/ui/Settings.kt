@@ -178,6 +178,7 @@ internal fun SettingsContent(
         SettingsPage.Vehicle -> {
             RiddenVehicleChoices(preferences, change)
             VehicleChoices(preferences, change)
+            if (preferences.ridden != RiddenVehicle.Scooter) ElectricCarSection(preferences, change)
             // Only a car can be a large one.
             if (preferences.ridden == RiddenVehicle.Car) LargeVehicleSection(preferences, units, change)
             PlateSection(preferences, change)
@@ -192,6 +193,7 @@ internal fun SettingsContent(
             RoadRouteChoices(preferences, change)
             RefusedMenuRow()
             MissedTurnChoices(preferences, lists.hasMissedTurns, actions.forgetMissed, change)
+            LearnedTripChoices(preferences, lists.hasLearnedTrips, actions.forgetLearned, change)
             BreakChoices(preferences, change)
         }
 

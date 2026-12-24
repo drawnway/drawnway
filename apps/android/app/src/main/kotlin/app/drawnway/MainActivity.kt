@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
     /** The saved route a planned drive asks for, waiting for the session to open it. */
     private var plannedRoute by mutableStateOf<String?>(null)
+    private val shortcuts by lazy { RouteShortcuts(this) }
 
     /** A place another app handed over, as text, waiting to be shown. */
     private var handedPlace by mutableStateOf<String?>(null)
@@ -202,9 +203,20 @@ class MainActivity : ComponentActivity() {
         },
         forgetTrip = session::forgetTrip,
         rename = session.shelf::rename,
-        delete = session.deleteRoute,
-        keepOffline = session.keepOffline,
-        dropOffline = session.dropOffline,
+        delete = { id ->
+            session.deleteRoute(id)
+            shortcuts.routeDeleted(id)
+        },
+        pin =
+            { id: String ->
+                session.state.value.saved
+                    .firstOrNull { it.id == id }
+                    ?.let(shortcuts::add)
+                Unit
+            }.takeIf { shortcuts.supported },
+        folders = folderActions(session.shelf),
+        keepOffline = { session.routeMaps.keep(it) },
+        dropOffline = session.routeMaps::drop,
         close = session::closeRoute,
         keepDriven = session.drivenWay::keep,
         draw = session.drawing::start,
@@ -332,7 +344,12 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 DrawingOr(session.drawing, state, handedToDrawing(), places) {
-                    RefusedOr(list, state, handedOver = isHanded) { Main(service, state) }
+                    RefusedOr(
+                        list,
+                        state,
+                        handedOver = isHanded,
+                        onAllowPhoneVoice = { session.choose { it.copy(phoneVoice = true) } },
+                    ) { Main(service, state) }
                 }
             }
         }
@@ -380,10 +397,6 @@ class MainActivity : ComponentActivity() {
         RouteQrDialog(routeCode) { routeCode = null }
         LinkTooLongDialog(tooLongForLink, { tooLongForLink = null }) { share(session, it, asGpx = false) }
         HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
-        val picker =
-            rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) session.open(RouteSource.Picked(uri))
-            }
         val startNavigation = navigationStartAction(service)
         // A demo asked for and then given up (a permission refused, a dialog closed) must not
         // turn the next real start into one.
@@ -400,9 +413,8 @@ class MainActivity : ComponentActivity() {
         val resume = resumeAction(session, state, startTrip)
         val menu = menuActions(session, welcome::learn)
         val library = remember(session, resume) { libraryActions(session, resume) }
-        // Route files have no registered type on most devices, so any file can be picked and
-        // the core decides whether it is a route.
-        val openRoute = { picker.launch(arrayOf("*/*")) }
+        LaunchedEffect(state.saved) { shortcuts.follow(state.saved) }
+        val openRoute = openRouteAction(session)
         val tour = welcome.step.during(state.phase)
         val trip = remember(service, session) { tripActions(service, ::shareText) }
         DriveScreen(
@@ -526,6 +538,7 @@ class MainActivity : ComponentActivity() {
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
                 forgetMissed = session.missed::forget,
+                forgetLearned = session.learned::forget,
                 clearTrips = { session.history.clear(cacheDir) },
                 exportTrips = { shareTrips(session) },
                 saveTrips = { saveTrips(this, session, it) },
@@ -537,7 +550,7 @@ class MainActivity : ComponentActivity() {
                         downloadRoute = {
                             session.state.value.route
                                 ?.id
-                                ?.let(session.keepOffline)
+                                ?.let({ session.routeMaps.keep(it) })
                         },
                         delete = { ids -> session.maps.kept.delete { id, _ -> id in ids } },
                         regions = with(session.regions) { RegionActions(state, ::refresh, ::download, ::pause, ::delete) },
@@ -547,6 +560,8 @@ class MainActivity : ComponentActivity() {
                     session.regions.watch(it)
                 },
                 tracker = session.tracker.actions,
+                recording = session.recorder.actions,
+                cloud = session.cloudBackup.actions,
                 voicePacks = voicePacks,
             )
         }

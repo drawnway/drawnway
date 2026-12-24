@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.TimeZone
 
 class GuidanceNoticeTest {
     private val driving = UiState(phase = Phase.Driving)
@@ -177,6 +178,26 @@ class GuidanceNoticeTest {
             fixes.value = fix(81.0).copy(speedKph = 50.0, bearingDeg = 3.0, timeLeftS = 91.0)
             testScheduler.runCurrent()
             assertEquals(1, notices.size)
+        }
+
+    @Test
+    fun aZoneBorderWritesTheArrivalAgain() =
+        runTest {
+            val before = TimeZone.getDefault()
+            try {
+                TimeZone.setDefault(TimeZone.getTimeZone("America/Sao_Paulo"))
+                val fixes = MutableStateFlow<DriveState?>(fix(82.0))
+                val notices = mutableListOf<GuidanceNotice>()
+                backgroundScope.launch { guidanceNotices(MutableStateFlow(driving), fixes, ::tens) { now }.toList(notices) }
+                testScheduler.runCurrent()
+                TimeZone.setDefault(TimeZone.getTimeZone("America/Cuiaba"))
+                fixes.value = fix(81.0)
+                testScheduler.runCurrent()
+                assertEquals(listOf("America/Sao_Paulo", "America/Cuiaba"), notices.map { it.arrivalZone?.id })
+                assertEquals(notices[0].arrival, notices[1].arrival)
+            } finally {
+                TimeZone.setDefault(before)
+            }
         }
 
     @Test

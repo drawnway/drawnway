@@ -1,5 +1,5 @@
 //! Where the road of a line is rough, from the surface the map service gives for each road it
-//! matched. It comes in the same answer as the speed limits, see [`crate::road_limits_request`].
+//! matched. It comes in the same answer as the speed limits, see [`crate::road_limits_requests`].
 
 use dw_geo::Meters;
 use serde_json::Value;

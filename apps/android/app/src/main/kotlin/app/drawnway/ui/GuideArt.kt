@@ -52,6 +52,7 @@ internal fun GuideArt(
     when (page) {
         GuidePage.Own -> OwnRouteScene(colors, active, modifier)
         GuidePage.Avoid -> AvoidScene(colors, active, modifier)
+        GuidePage.Electric -> ElectricScene(colors, active, modifier)
         GuidePage.Route -> Still(modifier) { routeFile(colors) }
         GuidePage.Place -> Still(modifier) { placeSearch(colors) }
     }

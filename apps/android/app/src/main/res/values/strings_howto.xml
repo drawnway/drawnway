@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tour_electric_title">Electric? See if the battery lasts</string>
+    <string name="tour_electric_text">Open any route, your own too, and see how much battery is left at the end and where to charge on the way. Your line stays as it is.</string>
+    <string name="tour_electric_tap">Tap the picture to start with more or less battery.</string>
+    <string name="howto_tour">See the opening</string>
+    <string name="howto_own">Follow your own route</string>
+    <string name="howto_own_text">1. Tap \"%1$s\" for a file, or \"%2$s\" to make one on the map.\n2. Start. The app follows the line and leads you back to it if you leave it.\n3. If the route starts far from you, tap \"%3$s\".</string>
+    <string name="howto_avoid">Avoid streets and areas</string>
+    <string name="howto_avoid_text">1. In \"%1$s\", open \"%2$s\" and add a street or an area.\n2. Tap \"%4$s\", under its name, to avoid it only at some hours or days.\n3. If you need to pass there once, tap \"%3$s\" before you start.</string>
+    <string name="howto_electric">Know if the battery lasts</string>
+    <string name="howto_electric_text">1. In \"%1$s\", \"%2$s\", turn on \"%3$s\" and fill in the battery and the consumption.\n2. Open a route and set the battery you have now. The app shows what is left at the end.\n3. If it is not enough, tap \"%4$s\". You see where to stop, for how long, and with how much you arrive.\nIt is an estimate: cold, wind and climbs change it.</string>
+    <string name="howto_tolls">Know what the tolls cost</string>
+    <string name="howto_tolls_text">1. Before you start, tap \"%1$s\" to add up the prices the map knows.\n2. On the way, each toll shows its price near it, with the month of that price in small print.\nThe sign at the toll decides.</string>
+    <string name="howto_record">Turn a drive into a route</string>
+    <string name="howto_record_text">1. Tap \"%1$s\" and drive as you like.\n2. When you end the drive, the way you took becomes a route in your list.</string>
+    <string name="howto_stages">Drive a trip in stages</string>
+    <string name="howto_stages_text">1. In the options of a route, tap \"%1$s\". Do the same with the others.\n2. In the options of the folder, tap \"%2$s\" and put them in order.</string>
+    <string name="howto_voice">Command by voice</string>
+    <string name="howto_voice_text">Tap the microphone, \"%1$s\". %2$s\nThe app asks before it changes your trip.</string>
+    <string name="howto_offline">Drive with no internet</string>
+    <string name="howto_offline_text">1. With Wi-Fi, in \"%1$s\", open \"%2$s\" and download your region.\n2. After that the map, the search and new routes in that region work with no signal.</string>
+</resources>

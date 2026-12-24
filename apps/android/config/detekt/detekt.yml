@@ -8,7 +8,7 @@ style:
     ignoreAnnotation: true
     # These files are drawings: every number is a coordinate or an angle in the picture, and
     # a name for each would hide the shape instead of explaining it. Tests state their own data.
-    excludes: ["**/ui/Vehicle*.kt", "**/ui/TurnBanner.kt", "**/ui/GuideArt.kt", "**/ui/GuideScenes.kt", "**/ui/GuideThief.kt", "**/test/**"]
+    excludes: ["**/ui/Vehicle*.kt", "**/ui/TurnBanner.kt", "**/ui/GuideArt.kt", "**/ui/GuideElectric.kt", "**/ui/GuideScenes.kt", "**/ui/GuideThief.kt", "**/test/**"]
   MaxLineLength:
     # The same limit as ktlint in .editorconfig.
     maxLineLength: 140

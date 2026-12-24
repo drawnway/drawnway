@@ -27,6 +27,9 @@ pub struct RoadChoice {
     /// The road to tell it by from the others offered, when the answer names any.
     #[uniffi(default = None)]
     pub via: Option<String>,
+    /// How much of it runs along bends, in meters. Absent unless a curvy route was asked for.
+    #[uniffi(default = None)]
+    pub bends_m: Option<f64>,
 }
 
 /// How far the line shown for a choice may be from the route.
@@ -71,6 +74,7 @@ pub fn road_choices(
                 has_ferry: choice.has_ferry,
                 turns: choice.turns,
                 via: choice.via,
+                bends_m: choice.bends.map(dw_geo::Meters::get),
                 gpx: choice.gpx.into_bytes(),
             })
             .collect(),
@@ -88,6 +92,7 @@ pub enum ChoiceReason {
     FewestUnlit,
     FewestTurns,
     NoHighway,
+    Curviest,
 }
 
 impl From<dw_route::ChoiceReason> for ChoiceReason {
@@ -100,6 +105,7 @@ impl From<dw_route::ChoiceReason> for ChoiceReason {
             dw_route::ChoiceReason::FewestUnlit => Self::FewestUnlit,
             dw_route::ChoiceReason::FewestTurns => Self::FewestTurns,
             dw_route::ChoiceReason::NoHighway => Self::NoHighway,
+            dw_route::ChoiceReason::Curviest => Self::Curviest,
         }
     }
 }
@@ -115,6 +121,8 @@ pub struct ChoiceFacts {
     pub has_toll: bool,
     pub has_ferry: bool,
     pub unlit: Option<u32>,
+    #[uniffi(default = None)]
+    pub bends_m: Option<f64>,
 }
 
 /// Why a driver would take each of the routes offered, in order. No two have the same reason.
@@ -136,6 +144,7 @@ pub fn choice_reasons(choices: Vec<ChoiceFacts>) -> Vec<Option<ChoiceReason>> {
             has_toll: choice.has_toll,
             has_ferry: choice.has_ferry,
             unlit: choice.unlit,
+            bends: choice.bends_m.map(dw_geo::Meters::new),
         })
         .collect();
     dw_route::choice_reasons(&facts)

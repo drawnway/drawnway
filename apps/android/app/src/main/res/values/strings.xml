@@ -157,6 +157,10 @@
         <item quantity="one">%d turn</item>
         <item quantity="other">%d turns</item>
     </plurals>
+    <plurals name="stops_on_way">
+        <item quantity="one">%d stop</item>
+        <item quantity="other">%d stops</item>
+    </plurals>
     <string name="signal_lost">No GPS signal. Guidance resumes when it is back.</string>
     <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>
@@ -633,9 +637,20 @@
     <string name="where_am_i">Show where I am</string>
     <string name="pick_move_map">Move the map until the pin is on the place</string>
     <string name="pick_this_place">Use this place</string>
+    <string name="shortcut_add">Add to the home screen</string>
+    <string name="shortcut_gone">This route was deleted</string>
     <string name="tracks_title">This file has more than one line. Which one?</string>
     <string name="tracks_unnamed">Line %1$d</string>
     <string name="tracks_join">All of them, joined in order</string>
+    <string name="tracks_each">Each one as its own route</string>
+    <plurals name="brought_added">
+        <item quantity="one">%d route added to your list.</item>
+        <item quantity="other">%d routes added to your list.</item>
+    </plurals>
+    <plurals name="brought_refused">
+        <item quantity="one">%d could not be opened as a route.</item>
+        <item quantity="other">%d could not be opened as routes.</item>
+    </plurals>
     <string name="note_write">Write a note here</string>
     <string name="note_title">Note on the route</string>
     <string name="note_help">The voice reads it when you get near</string>

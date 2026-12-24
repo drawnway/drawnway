@@ -83,6 +83,18 @@ Whoever imports a pack is told that Drawnway neither made nor checked it.
 The app can also make a pack: Settings, Voice, "Record my voice". Its Export button writes an
 archive in this format.
 
+## Offering a pack to the project
+
+Open a pull request that adds the archive to a `voice-packs` folder at the top of the
+repository. Before that, run the check the pull request runs. It needs Python and `ffmpeg`:
+
+```sh
+python3 -I core/tools/check_voice_pack.py my-voice.zip
+```
+
+It refuses a pack with a wrong manifest, without all the sentence clips and one whole set of
+distances, too loud or too quiet, or with a clip more than 6 dB away from the others.
+
 ## Clips
 
 The clips and what to say in each. A pack needs the sentence clips of its language and the
@@ -91,7 +103,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-98 clips in metric, 103 in imperial, 146 with both.
+99 clips in metric, 104 in imperial, 147 with both.
 
 #### Sentences
 
@@ -116,6 +128,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | Rough paving ahead |
 | `status-camera-near` | Speed camera near the route |
 | `status-low-emission` | Low emission zone ahead |
+| `status-toll` | Toll ahead |
 | `status-sun-glare` | Low sun ahead, it may dazzle you |
 | `action-continue` | Continue straight |
 | `action-u-turn` | Make a U-turn |
@@ -256,7 +269,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-98 clips in metric, 103 in imperial, 146 with both.
+99 clips in metric, 104 in imperial, 147 with both.
 
 #### Sentences
 
@@ -281,6 +294,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | Paralelepípedo à frente |
 | `status-camera-near` | Radar perto da rota |
 | `status-low-emission` | Zona de baixa emissão à frente |
+| `status-toll` | Pedágio à frente |
 | `status-sun-glare` | Sol baixo à frente, pode ofuscar a visão |
 | `action-continue` | Siga em frente |
 | `action-u-turn` | Faça o retorno |
@@ -421,7 +435,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-98 clips in metric, 103 in imperial, 146 with both.
+99 clips in metric, 104 in imperial, 147 with both.
 
 #### Sentences
 
@@ -446,6 +460,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | Empedrado más adelante |
 | `status-camera-near` | Radar cerca de la ruta |
 | `status-low-emission` | Zona de bajas emisiones más adelante |
+| `status-toll` | Peaje más adelante |
 | `status-sun-glare` | Sol bajo de frente, puede deslumbrar |
 | `action-continue` | Continúa recto |
 | `action-u-turn` | Haz un cambio de sentido |
@@ -586,7 +601,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-95 clips in metric, 100 in imperial, 143 with both.
+96 clips in metric, 101 in imperial, 144 with both.
 
 #### Sentences
 
@@ -611,6 +626,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | 前方为石块路面 |
 | `status-camera-near` | 路线附近有测速摄像头 |
 | `status-low-emission` | 前方是低排放区 |
+| `status-toll` | 前方有收费站 |
 | `status-sun-glare` | 前方太阳较低，小心眩光 |
 | `action-continue` | 继续直行 |
 | `action-u-turn` | 掉头 |

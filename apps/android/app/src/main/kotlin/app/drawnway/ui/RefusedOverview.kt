@@ -3,6 +3,7 @@ package app.drawnway.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -103,6 +104,7 @@ private fun EntryList(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).heightIn(min = 56.dp),
             ) { Text(stringResource(R.string.refused_list_add)) }
         }
+        item { ShareRow(editor, canShare = entries.isNotEmpty()) }
         for (kind in RefusedKind.entries) {
             val ofKind = entries.filter { it.place.kind() == kind }
             if (ofKind.isEmpty()) continue
@@ -132,12 +134,21 @@ private fun EntryRow(
     name: String,
 ) {
     var renaming by rememberSaveable(entry.id.toLong()) { mutableStateOf(false) }
+    var timing by rememberSaveable(entry.id.toLong()) { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 12.dp),
     ) {
-        EntryName(entry, name, Modifier.weight(1f)) { renaming = true }
+        Column(Modifier.weight(1f)) {
+            EntryName(entry, name) { renaming = true }
+            val hoursLabel = stringResource(R.string.refused_hours_of, name)
+            TextButton(
+                onClick = { timing = true },
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = hoursLabel },
+            ) { Text(hoursText(entry.hours)) }
+        }
         val switchLabel = stringResource(R.string.refused_list_switch, name)
         Switch(
             checked = entry.enabled,
@@ -146,6 +157,12 @@ private fun EntryRow(
         )
         IconButton(onClick = { editor.delete(entry.id) }, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_remove), contentDescription = stringResource(R.string.refused_list_delete, name))
+        }
+    }
+    if (timing) {
+        RefusedHoursDialog(entry.hours, onDismiss = { timing = false }) {
+            timing = false
+            editor.setHours(entry.id, it)
         }
     }
     if (renaming) {

@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use dw_geo::LatLng;
+use dw_geo::{LatLng, Seconds};
 use roxmltree::Node;
 
 use crate::gpx::write_name;
@@ -17,6 +17,9 @@ use crate::{NamedPoint, RouteError};
 const PLAN_TYPE: &str = "dw-plan";
 const NOTE_TYPE: &str = "dw-note";
 const PLAN_NAMESPACE: &str = "https://github.com/drawnway/drawnway/plan/1";
+
+/// Thirty days: no leg takes longer.
+const MAX_LEG_S: f64 = 30.0 * 24.0 * 3_600.0;
 
 /// The most points of a plan.
 pub const MAX_PLAN_POINTS: usize = 100;
@@ -63,6 +66,22 @@ pub struct PlanLeg {
     /// No change to the plan may touch it.
     pub locked: bool,
     pub line: Vec<LatLng>,
+    /// How long it takes to drive, where a route service told.
+    pub time: Option<Seconds>,
+}
+
+impl PlannedRoute {
+    /// How long the whole of it takes. Absent when that of any leg is not known: a part of the
+    /// time would be read as all of it.
+    #[must_use]
+    pub fn time(&self) -> Option<Seconds> {
+        let total = self
+            .legs
+            .iter()
+            .map(|leg| leg.time.map(Seconds::get))
+            .sum::<Option<f64>>()?;
+        (total > 0.0).then(|| Seconds::new(total))
+    }
 }
 
 /// A planned route: one leg less than points.
@@ -132,10 +151,14 @@ fn write_points(out: &mut String, plan: &PlannedRoute) {
         if let Some(leg) = plan.legs.get(index) {
             let _ = write!(
                 out,
-                r#"<extensions><dw:leg kind="{}" locked="{}"/></extensions>"#,
+                r#"<extensions><dw:leg kind="{}" locked="{}""#,
                 leg.kind.written(),
                 leg.locked
             );
+            if let Some(time) = leg.time {
+                let _ = write!(out, r#" seconds="{:.0}""#, time.get());
+            }
+            out.push_str("/></extensions>");
         }
         out.push_str("</rtept>\n");
     }
@@ -212,6 +235,7 @@ fn read(root: Node<'_, '_>) -> Option<PlannedRoute> {
                 kind: PlanLegKind::read(leg.attribute("kind")?)?,
                 locked: leg.attribute("locked") == Some("true"),
                 line,
+                time: leg.attribute("seconds").and_then(seconds),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -230,6 +254,12 @@ fn read(root: Node<'_, '_>) -> Option<PlannedRoute> {
         points,
         legs,
     })
+}
+
+/// A time to drive as a file writes it. The file may come from anyone.
+fn seconds(text: &str) -> Option<Seconds> {
+    let time = text.trim().parse::<f64>().ok()?;
+    (time.is_finite() && (0.0..=MAX_LEG_S).contains(&time)).then(|| Seconds::new(time))
 }
 
 fn position(node: Node<'_, '_>) -> Option<LatLng> {
@@ -268,13 +298,31 @@ mod tests {
                     kind: PlanLegKind::Road,
                     locked: true,
                     line: vec![start, at(0.001, 0.005), middle],
+                    time: Some(Seconds::new(90.0)),
                 },
                 PlanLeg {
                     kind: PlanLegKind::ByHand,
                     locked: false,
                     line: vec![middle, end],
+                    time: None,
                 },
             ],
+        }
+    }
+
+    #[test]
+    fn the_time_is_told_only_when_that_of_every_leg_is_known() {
+        let mut timed = plan();
+        assert_eq!(timed.time(), None);
+        timed.legs[1].time = Some(Seconds::new(30.0));
+        let file = planned_gpx(&timed, None).unwrap();
+        let read = |file: &str| planned_route(file.as_bytes()).unwrap().time();
+        assert_eq!(read(&file), Some(Seconds::new(120.0)));
+        // Of a file from anyone, a time that cannot be is none.
+        for wrong in ["-5", "NaN", "inf", "9e99", "soon"] {
+            let changed = file.replace(r#"seconds="90""#, &format!(r#"seconds="{wrong}""#));
+            assert_ne!(changed, file);
+            assert_eq!(read(&changed), None, "{wrong}");
         }
     }
 

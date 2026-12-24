@@ -16,7 +16,7 @@ use dw_voice::{
 
 use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
-use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, dazzles};
+use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, TollAhead, dazzles};
 use crate::clock::Clock;
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
@@ -190,6 +190,8 @@ pub enum Input {
 /// Something that happened once, which a screen state cannot express.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Event {
+    /// A step failed, and the app started over without ending the trip, see [`Model::recover`].
+    Recovered,
     TripStarted,
     TripStopped,
     TripPaused,
@@ -219,6 +221,8 @@ pub enum Event {
     ZoneLeft,
     /// A low emission zone is coming up, or the trip is in one.
     LowEmissionAhead,
+    /// A toll is coming up.
+    TollAhead,
     /// The low sun is ahead.
     SunGlare,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
@@ -357,7 +361,7 @@ pub struct Model {
     alerts: Option<RoadAlerts>,
     /// The average speed zones along the same route.
     zones: Zones,
-    /// The limits of some hours and the low emission zones along the same route.
+    /// The limits of some hours, the low emission zones and the tolls along the same route.
     rules: RulesAhead,
     /// The date and time, once told.
     clock: Option<Clock>,
@@ -365,6 +369,8 @@ pub struct Model {
     glare_told_ms: Option<u64>,
     /// The signs of the country the map points are of.
     sign_style: Option<SignStyle>,
+    /// The countries of the same points.
+    countries: Vec<String>,
     /// The speed limits along the same route.
     road_limits: Option<Arc<RoadLimits>>,
     /// Which rough stretch the driver was told of. It outlives a new set of limits for the
@@ -444,6 +450,7 @@ impl Model {
             clock: None,
             glare_told_ms: None,
             sign_style: None,
+            countries: Vec::new(),
             road_limits: None,
             rough: RoughWarning::default(),
             notes: NotesAhead::default(),
@@ -516,6 +523,7 @@ impl Model {
         view.zone = self.zone_ahead().filter(|_| !view.off_route);
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.low_emission = self.low_emission_ahead().filter(|_| !view.off_route);
+        view.toll = self.toll_ahead().filter(|_| !view.off_route);
         view.sun_glare = !view.off_route
             && view.confident
             && self.sun_ahead(view.position, view.bearing, view.speed);
@@ -581,6 +589,13 @@ impl Model {
         self.rules
             .low_emission(along)
             .filter(|_| self.settings.assists.low_emission)
+    }
+
+    fn toll_ahead(&self) -> Option<TollAhead> {
+        let along = self.trip.as_ref()?.cursor()?.along;
+        self.rules
+            .toll(along)
+            .filter(|_| self.settings.assists.tolls)
     }
 
     fn sun_ahead(&self, position: LatLng, heading: Bearing, speed: Kph) -> bool {
@@ -812,6 +827,50 @@ impl Model {
     }
 }
 
+impl Model {
+    /// Starts over after a step that failed half way, when nothing it was changing can be
+    /// trusted. What the driver chose stays, and a trip goes on from the place it had got to. With
+    /// `anew`, for when that failed too, the place is found from the next position instead. What
+    /// was beside the route is to be handed over again.
+    ///
+    /// # Errors
+    /// [`VoiceError`] when the built-in prompt files cannot be loaded.
+    pub fn recover(&mut self, anew: bool, now: Timestamp) -> Result<Output, VoiceError> {
+        let mut output = Output::default();
+        let fresh = Self::new(self.settings)?;
+        let mut broken = std::mem::replace(self, fresh);
+        // The shell may still be speaking for the one before.
+        broken.speech.clear(&mut output.effects);
+        self.effect_ids = broken.effect_ids;
+        self.stale_results = broken.stale_results;
+        self.unrendered_prompts = broken.unrendered_prompts;
+        self.clip_locale = broken.clip_locale;
+        self.clock = broken.clock;
+        self.missed = broken.missed;
+        if let Some(before) = broken.trip {
+            let mut trip = Trip::new(Arc::clone(before.route()), before.kind()).taken_up();
+            trip.carry_from(&before);
+            if !anew {
+                trip.go_on_from(&before);
+            }
+            begin(self, Some(trip), None, now, &mut output);
+        } else if broken.heading_to.is_some() || broken.free.is_some() {
+            begin(self, None, broken.heading_to, now, &mut output);
+            self.free = broken.free.map(|_| FreeDrive::default());
+        } else {
+            self.summary = broken.summary;
+        }
+        self.driven = broken.driven;
+        self.driven.break_off();
+        self.driving_since_ms = broken.driving_since_ms;
+        self.moved_at_ms = broken.moved_at_ms;
+        self.over_limit_ms = broken.over_limit_ms;
+        self.paused = broken.paused;
+        output.events = vec![Event::Recovered];
+        Ok(output)
+    }
+}
+
 /// Advances the app by one input. `now` is the only source of time.
 pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     let mut output = Output::default();
@@ -880,6 +939,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetAroundPoints { points, at } => {
             if let Some(free) = model.free.as_mut() {
                 model.sign_style = SignStyle::shared(&points.countries);
+                model.countries.clone_from(&points.countries);
                 free.set_points(points, at);
             }
         }
@@ -964,6 +1024,7 @@ fn take_road_points(model: &mut Model, points: &RoadPoints) {
         .filter(|trip| trip.kind() != RouteKind::Direct)
         .map(Trip::route);
     model.sign_style = route.and_then(|_| SignStyle::shared(&points.countries));
+    model.countries = route.map_or_else(Vec::new, |_| points.countries.clone());
     let before = model.alerts.take();
     model.alerts = route.map(|route| {
         let mut alerts = RoadAlerts::on_route(route, points);
@@ -1161,6 +1222,7 @@ fn begin(
     model.zones = Zones::default();
     model.rules = RulesAhead::default();
     model.sign_style = None;
+    model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.notes = NotesAhead::default();
@@ -1219,6 +1281,7 @@ fn change_route(
     model.zones = Zones::default();
     model.rules = model.rules.for_next_route(along);
     model.sign_style = None;
+    model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.notes = NotesAhead::default();
@@ -1320,6 +1383,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_surface(model, now, output);
     watch_notes(model, now, output);
     watch_low_emission(model, now, output);
+    watch_tolls(model, now, output);
     watch_sun(model, now, output);
     suggest_break(model, now, output);
 }
@@ -1492,6 +1556,20 @@ fn watch_low_emission(model: &mut Model, now: Timestamp, output: &mut Output) {
     if model.rules.advance(cursor.along) {
         output.events.push(Event::LowEmissionAhead);
         if let Some(prompt) = alert_prompt(Status::LowEmissionZone, model.settings.verbosity) {
+            say(model, &prompt, now, output);
+        }
+    }
+}
+
+/// Tells the driver of the toll coming up, once. The price is shown and not said.
+fn watch_tolls(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // With the switch off nothing is marked as told, so a toll is told when it goes on.
+    let Some(cursor) = cursor_on_route(model).filter(|_| model.settings.assists.tolls) else {
+        return;
+    };
+    if model.rules.advance_tolls(cursor.along, cursor.speed) {
+        output.events.push(Event::TollAhead);
+        if let Some(prompt) = alert_prompt(Status::Toll, model.settings.verbosity) {
             say(model, &prompt, now, output);
         }
     }
@@ -1980,7 +2058,12 @@ fn say_about(
 /// silence is better than a wrong sentence, and the count says a prompt file is broken.
 fn utterance(model: &mut Model, prompt: &Prompt, topic: Topic) -> Option<Utterance> {
     let locale = model.settings.spoken_locale();
-    let Ok(text) = model.catalog.render(prompt, locale) else {
+    let named = if model.settings.assists.local_names {
+        prompt.clone().with_local_names(locale, &model.countries)
+    } else {
+        prompt.clone()
+    };
+    let Ok(text) = model.catalog.render(&named, locale) else {
         model.unrendered_prompts += 1;
         return None;
     };

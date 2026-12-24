@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::alerts::{CameraAhead, HazardAhead};
-use crate::assist::LowEmissionAhead;
+use crate::assist::{LowEmissionAhead, TollAhead};
 use crate::zones::ZoneAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{Confidence, Deviation, Estimate, Trip, WayBackNext};
@@ -191,6 +191,8 @@ pub struct DriveView {
     pub road_limit: Option<RoadLimit>,
     /// The low emission zone the driver was told of, until it is left.
     pub low_emission: Option<LowEmissionAhead>,
+    /// The toll the driver was told of, until it is behind them.
+    pub toll: Option<TollAhead>,
     /// The low sun is ahead of the vehicle, whatever the weather.
     pub sun_glare: bool,
     /// The family of road signs of the country of the route. None where it is not known.
@@ -242,6 +244,7 @@ impl DriveView {
             zone: None,
             road_limit: None,
             low_emission: None,
+            toll: None,
             sun_glare: false,
             sign_style: None,
             ahead: None,

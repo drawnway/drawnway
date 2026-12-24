@@ -56,4 +56,14 @@
     <string name="join_near">从最近的点进入</string>
     <string name="join_near_detail">跳过开头的 %1$s</string>
     <string name="join_accept">连接</string>
+    <string name="draw_ways">从这里出发的其他走法</string>
+    <string name="draw_ways_finding">正在查找其他走法</string>
+    <string name="draw_ways_none">此路段没有其他走法</string>
+    <string name="draw_way">走法 %1$d：%2$s</string>
+    <string name="route_curvy">弯道多的路</string>
+    <string name="curves_title">为弯道多花的时间</string>
+    <string name="curves_few">最多多四分之一</string>
+    <string name="curves_many">最多多一半</string>
+    <string name="curves_most">最多两倍</string>
+    <string name="reason_curviest">弯道最多</string>
 </resources>

@@ -15,6 +15,7 @@ use crate::{NearbyKind, RouteError, along_query};
 /// A tag value of the map is at most this long.
 const MAX_TEXT: usize = 255;
 const MINUTES_PER_DAY: u16 = 24 * 60;
+const MINUTES_PER_WEEK: u16 = 7 * MINUTES_PER_DAY;
 const DAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 /// The most elements of an answer that are read.
 const MAX_ELEMENTS: usize = 1_000;
@@ -63,27 +64,93 @@ struct Week {
 /// (`08:00-12:00,13:00-18:00`, past midnight too), `off` or `closed`, and `PH off`.
 #[must_use]
 pub fn open_state(text: &str, at: WeekTime) -> OpenState {
+    opening_at(text, at).state
+}
+
+/// Whether a place is open at a moment, and for how long that holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Opening {
+    pub state: OpenState,
+    /// Minutes until it opens or closes. Absent when it never does, or the hours are not known.
+    pub changes_in: Option<u16>,
+}
+
+/// As [`open_state`], with when that changes.
+#[must_use]
+pub fn opening_at(text: &str, at: WeekTime) -> Opening {
+    let unknown = Opening {
+        state: OpenState::Unknown,
+        changes_in: None,
+    };
     if at.weekday > 6 || at.minute >= MINUTES_PER_DAY {
-        return OpenState::Unknown;
+        return unknown;
     }
     let Some(week) = parse(text) else {
-        return OpenState::Unknown;
+        return unknown;
     };
-    let today = usize::from(at.weekday);
-    let yesterday = (today + 6) % 7;
-    let spans = |day: usize| week.days.get(day).map_or(&[][..], Vec::as_slice);
-    let open = spans(today)
-        .iter()
-        .any(|span| (span.start..span.end).contains(&at.minute))
-        || spans(yesterday)
-            .iter()
-            .any(|span| span.end > MINUTES_PER_DAY && at.minute < span.end - MINUTES_PER_DAY);
-    match (open, week.closed_on_holidays) {
+    let now = u16::from(at.weekday) * MINUTES_PER_DAY + at.minute;
+    let open = week.is_open(now);
+    let state = match (open, week.closed_on_holidays) {
         // Today may be a holiday.
         (true, true) => OpenState::Unknown,
         (true, false) => OpenState::Open,
         (false, _) => OpenState::Closed,
+    };
+    let changes_in = (1..MINUTES_PER_WEEK)
+        .find(|ahead| week.is_open((now + ahead) % MINUTES_PER_WEEK) != open)
+        .filter(|_| state != OpenState::Unknown);
+    Opening { state, changes_in }
+}
+
+impl Week {
+    /// At a minute of the week, from Monday at midnight.
+    fn is_open(&self, minute: u16) -> bool {
+        let today = usize::from(minute / MINUTES_PER_DAY);
+        let minute = minute % MINUTES_PER_DAY;
+        let spans = |day: usize| self.days.get(day % 7).map_or(&[][..], Vec::as_slice);
+        spans(today)
+            .iter()
+            .any(|span| (span.start..span.end).contains(&minute))
+            || spans(today + 6)
+                .iter()
+                .any(|span| span.end > MINUTES_PER_DAY && minute < span.end - MINUTES_PER_DAY)
     }
+}
+
+/// How far from where a search puts a place its own mark in the map may be. A large one is
+/// found by its door or by its middle.
+const SAME_PLACE_M: f64 = 150.0;
+
+/// The query for the hours of the places around `at`.
+#[must_use]
+pub fn place_hours_query(at: LatLng) -> String {
+    format!(
+        "[out:json][timeout:10];nwr(around:{SAME_PLACE_M:.0},{:.5},{:.5})[opening_hours][name];out tags center 50;",
+        at.lat(),
+        at.lng()
+    )
+}
+
+/// The hours of the place called `name` at `at`, as the map writes them, from the answer to
+/// [`place_hours_query`]. Absent when no place there has that name: the hours of the shop next
+/// door would be a wrong answer.
+///
+/// # Errors
+/// As [`places_open`].
+pub fn place_hours(answer: &[u8], at: LatLng, name: &str) -> Result<Option<String>, RouteError> {
+    let wanted = name.trim().to_lowercase();
+    Ok(elements(answer)?
+        .iter()
+        .filter(|element| {
+            tag(element, "name").is_some_and(|name| name.trim().to_lowercase() == wanted)
+        })
+        .filter_map(|element| {
+            let hours = tag(element, "opening_hours").filter(|text| text.len() <= MAX_TEXT)?;
+            let away = position(element)?.distance_to(at).get();
+            (away <= 2.0 * SAME_PLACE_M).then_some((away, hours))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, hours)| hours.to_owned()))
 }
 
 fn parse(text: &str) -> Option<Week> {
@@ -353,6 +420,61 @@ mod tests {
                 minute: hour * 60 + minute,
             },
         )
+    }
+
+    fn opening(text: &str, weekday: u8, hour: u16, minute: u16) -> Opening {
+        let minute = hour * 60 + minute;
+        opening_at(text, WeekTime { weekday, minute })
+    }
+
+    #[test]
+    fn when_a_place_opens_or_closes_next_is_told() {
+        let shop = "Mo-Fr 08:00-12:00, 13:00-18:00; Sa 09:00-13:00";
+        let told = |state, changes_in| Opening { state, changes_in };
+        assert_eq!(opening(shop, MON, 11, 0), told(OpenState::Open, Some(60)));
+        assert_eq!(
+            opening(shop, MON, 12, 30),
+            told(OpenState::Closed, Some(30))
+        );
+        // From Saturday afternoon to Monday morning, over the end of the week.
+        assert_eq!(
+            opening(shop, SAT, 13, 0),
+            told(OpenState::Closed, Some(43 * 60))
+        );
+        // Past midnight.
+        let bar = "Mo-Su 18:00-02:00";
+        assert_eq!(opening(bar, SUN, 23, 0), told(OpenState::Open, Some(180)));
+        assert_eq!(opening("24/7", SUN, 3, 0), told(OpenState::Open, None));
+        // Open today unless it is a holiday: nothing is promised.
+        let office = "Mo-Fr 09:00-17:00; PH off";
+        assert_eq!(opening(office, MON, 10, 0), told(OpenState::Unknown, None));
+        assert_eq!(
+            opening(office, MON, 17, 0),
+            told(OpenState::Closed, Some(16 * 60))
+        );
+        assert_eq!(
+            opening("by appointment", MON, 10, 0),
+            told(OpenState::Unknown, None)
+        );
+    }
+
+    #[test]
+    fn the_hours_are_those_of_the_place_of_that_name() {
+        let answer = br#"{"elements":[
+            {"lat":0.0,"lon":0.0001,"tags":{"name":"Bakery","opening_hours":"24/7"}},
+            {"lat":0.0,"lon":0.001,"tags":{"name":"Museum","opening_hours":"Tu-Su 10:00-18:00"}},
+            {"center":{"lat":0.0,"lon":0.0005},"tags":{"name":"museum ","opening_hours":"Tu 10:00-18:00"}},
+            {"lat":1.0,"lon":0.0,"tags":{"name":"Library","opening_hours":"24/7"}}
+        ]}"#;
+        let at = LatLng::new(0.0, 0.0).unwrap();
+        let hours = |name| place_hours(answer, at, name).unwrap();
+        // The nearest of two with the name.
+        assert_eq!(hours("Museum").as_deref(), Some("Tu 10:00-18:00"));
+        assert_eq!(hours("Theatre"), None);
+        assert_eq!(hours("Library"), None);
+        assert!(
+            place_hours_query(at).contains("(around:150,0.00000,0.00000)[opening_hours][name]")
+        );
     }
 
     #[test]

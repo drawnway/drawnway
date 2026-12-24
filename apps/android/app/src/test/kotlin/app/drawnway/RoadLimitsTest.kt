@@ -52,7 +52,7 @@ class RoadLimitsTest {
             },
             core =
                 RoadLimitsCore(
-                    request = { load -> "request $load" },
+                    requests = { load -> listOf("request $load") },
                     take = { load, answer -> answer.takeIf { load == loaded } },
                     restore = { load, bytes ->
                         restored += bytes.decodeToString()

@@ -4,6 +4,7 @@
     <string name="car_routes">Rotas</string>
     <string name="car_places">Lugares</string>
     <string name="car_choose">Usar esta rota</string>
+    <string name="car_follows">O que vem depois</string>
     <string name="car_next_route">Próxima rota</string>
     <string name="car_loading">Carregando</string>
     <string name="car_setup_title">Conclua a configuração no celular</string>

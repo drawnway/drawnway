@@ -83,13 +83,13 @@ internal class RoadTrips(
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
     private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading)
+    private val costs = AvoidCosts(state, scope, asker::free)
     private var asking: Job? = null
 
     /** What the last answer was to, asked again when the driver lets it end where they avoid. */
     private var endsFor: Asked? = null
 
-    /** The route the last [reroute] put in the library. */
-    private var rerouted: String? = null
+    private val spares = SpareRoutes(state, scope, drop)
 
     val actions =
         RoadActions(
@@ -98,6 +98,7 @@ internal class RoadTrips(
             cancel = {
                 counts.stop()
                 lights.stop()
+                costs.stop()
                 if (state.value.findingRoad) asking?.cancel()
                 state.update { it.copy(plan = RoadPlan(), findingRoad = false) }
             },
@@ -170,7 +171,7 @@ internal class RoadTrips(
             // The route driven so far stays in the library. The one that took its place is the
             // plan's from here on, so a later change of the stops replaces that one and no other.
             val taken = gpx != null && replace(gpx, false)
-            if (taken) state.update { it.copy(plan = found.copy(draft = it.route?.id?.takeUnless(known::contains))) }
+            if (taken) keepAsDraft(found, known)
         }
     }
 
@@ -216,7 +217,6 @@ internal class RoadTrips(
         // The driver may be asking for something else by now, which goes first.
         val asksElse = state.value.findingRoad || !state.value.stillAsking(before)
         if (gpx == null || asksElse || !replace(gpx, true)) return false
-        val opened = state.value.route?.id
         val plan =
             wanted.copy(
                 stops = answer.stops,
@@ -226,11 +226,18 @@ internal class RoadTrips(
                 unlit = emptyList(),
                 entered = answer.entered,
             )
-        state.update { it.copy(plan = plan.copy(draft = opened?.takeUnless(known::contains))) }
-        // The route the trip began on stays in the library. One that only took its place goes.
-        rerouted?.takeIf { it != opened && it == before.plan.draft }?.let(drop)
-        rerouted = opened?.takeUnless(known::contains)
+        keepAsDraft(plan, known)
         return true
+    }
+
+    /** The route the trip began on stays in the library. The one now under it only took its place, and goes with the trip. */
+    private val keepAsDraft: (RoadPlan, Set<String>) -> Unit = { plan, known ->
+        val opened =
+            state.value.route
+                ?.id
+                ?.takeUnless(known::contains)
+        state.update { it.copy(plan = plan.copy(draft = opened)) }
+        opened?.let(spares::add)
     }
 
     /** Where a street is looked for: along the route shown, not where the driver is. */
@@ -290,6 +297,7 @@ internal class RoadTrips(
         } else {
             openChosen(found)
         }
+        costs.ask(found)
     }
 
     private fun openChosen(plan: RoadPlan) {

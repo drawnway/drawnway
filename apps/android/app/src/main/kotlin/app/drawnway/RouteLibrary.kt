@@ -7,17 +7,6 @@ import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
-/** A route kept in the app, as the list shows it. The file itself is read only when opened. */
-data class SavedRoute(
-    val id: String,
-    val name: String?,
-    val lengthMeters: Double,
-    val turns: Int,
-    val addedAtMillis: Long,
-    /** The line as a small drawing. Empty for a route kept before drawings were. */
-    val shape: List<Float> = emptyList(),
-)
-
 private const val INDEX = "index.tsv"
 
 /** Next to a route file, its corrected version for each way it is driven. */
@@ -44,7 +33,6 @@ private val BESIDE_LINE =
 private const val ID_BYTES = 16
 private const val ID_CHARS = ID_BYTES * 2
 private const val HEX = "0123456789abcdef"
-private const val FIELDS = 5
 
 /** One writer at a time in this process, whichever object asks. */
 private val CHANGES = Any()
@@ -108,7 +96,7 @@ internal class RouteLibrary(
             // The name of a known entry is the user's, also when they cleared it. Two routes with
             // one name cannot be told apart in the list, so a new one gets a number.
             val name = if (known == null) uniqueName(route.name, current.mapNotNull { it.name }) else known.name
-            val entry = SavedRoute(id, name, route.lengthMeters, route.turns, nowMillis, shape)
+            val entry = route.entry(id, name, nowMillis, shape, known?.folder)
             write(listOf(entry) + current.filterNot { it.id == id })
         }
 
@@ -153,7 +141,7 @@ internal class RouteLibrary(
                 val shape = folder.writeSketch(id, sketchOf(route.line))
                 write(
                     current.map {
-                        if (it.id == id) it.copy(name = name, lengthMeters = route.lengthMeters, turns = route.turns, shape = shape) else it
+                        if (it.id == id) route.entry(id, name, it.addedAtMillis, shape, it.folder) else it
                     },
                 )
             } catch (e: IOException) {
@@ -186,13 +174,13 @@ internal class RouteLibrary(
         id: String,
         reversed: Boolean,
         bytes: ByteArray,
-        listMark: Int,
+        listMark: String,
     ) = synchronized(CHANGES) {
         val name = if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX
         // Gone first: a crash in between leaves a line with no mark, never one with the mark of another.
         File(folder, id + name + MARK_SUFFIX).delete()
         keepBeside(id, name, bytes)
-        keepBeside(id, name + MARK_SUFFIX, listMark.toString().toByteArray())
+        keepBeside(id, name + MARK_SUFFIX, listMark.toByteArray())
         File(folder, id + name + SET_ASIDE_SUFFIX).delete()
     }
 
@@ -220,7 +208,7 @@ internal class RouteLibrary(
     fun fixedMark(
         id: String,
         reversed: Boolean,
-    ): Int? = folder.readBeside(id, (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + MARK_SUFFIX)?.decodeToString()?.toIntOrNull()
+    ): String? = folder.readBeside(id, (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + MARK_SUFFIX)?.decodeToString()
 
     /** The corrected version of a route, or null when there is none. */
     fun fixed(
@@ -284,42 +272,20 @@ internal class RouteLibrary(
             readIndex()
         }
 
-    /** Corrects the number of turns of a route, once its roads say more than its line did. */
+    /** Changes what the list says of the routes, and nothing of their files. */
     @Throws(IOException::class)
-    fun count(
-        id: String,
-        turns: Int,
-    ): List<SavedRoute> =
+    fun arrange(change: List<SavedRoute>.() -> List<SavedRoute>): List<SavedRoute> =
         synchronized(CHANGES) {
             val current = readIndex()
-            if (current.any { it.id == id && it.turns != turns }) {
-                write(current.map { if (it.id == id) it.copy(turns = turns) else it })
-            } else {
-                current
-            }
+            val changed = current.change()
+            if (changed == current) current else write(changed)
         }
 
     private fun write(routes: List<SavedRoute>): List<SavedRoute> {
         val lines =
-            routes.joinToString(separator = "\n") {
-                listOf(it.id, it.lengthMeters, it.turns, it.addedAtMillis, it.name.orEmpty()).joinToString("\t")
-            }
+            routes.joinToString(separator = "\n", transform = SavedRoute::line)
         File(folder, INDEX).writeAtomically(lines.toByteArray())
         return routes
-    }
-}
-
-private fun parseEntry(line: String): SavedRoute? {
-    val fields = line.split('\t', limit = FIELDS)
-    if (fields.size != FIELDS) return null
-    val (id, lengthText, turnsText, addedText, name) = fields
-    val length = lengthText.toDoubleOrNull()
-    val turns = turnsText.toIntOrNull()
-    val added = addedText.toLongOrNull()
-    return if (length == null || turns == null || added == null) {
-        null
-    } else {
-        SavedRoute(id, name.ifEmpty { null }, length, turns, added)
     }
 }
 

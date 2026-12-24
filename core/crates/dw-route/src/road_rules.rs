@@ -1,5 +1,5 @@
 //! What holds on stretches of a route and is not in the answer of the map matching: limits of
-//! some hours, and low emission zones. Both are asked of the map in one request:
+//! some hours, low emission zones and tolls. All are asked of the map in one request:
 //! <https://wiki.openstreetmap.org/wiki/Overpass_API/Overpass_QL>
 
 use std::collections::{HashMap, HashSet};
@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::RouteError;
 use crate::conditional::{TimedRule, timed_rules};
 use crate::provider::query_points;
+use crate::tolls::{TollPlaza, plazas_along, toll_points_query};
 use crate::way_match::{ON_WAY_M, along_way, geometry_of};
 use crate::xml::{check_size, clean_name};
 
@@ -68,10 +69,12 @@ pub struct RoadRules {
     pub timed: Vec<TimedStretch>,
     /// In route order of where they are entered.
     pub low_emission: Vec<ZoneStretch>,
+    /// In route order.
+    pub tolls: Vec<TollPlaza>,
 }
 
-/// The query for the roads beside `line` with limits of some hours, and the low emission
-/// zones around it: those whose boundary is near, and those the route starts inside.
+/// The query for the roads beside `line` with limits of some hours, the toll points on it, and
+/// the low emission zones around it: those whose boundary is near, and those the route starts inside.
 #[must_use]
 pub fn road_rules_query(line: &Polyline) -> String {
     let (points, tolerance) = query_points(line);
@@ -111,9 +114,10 @@ pub fn road_rules_query(line: &Polyline) -> String {
          way[boundary=low_emission_zone]({south:.5},{west:.5},{north:.5},{east:.5}););\
          out geom {MAX_ZONES_ASKED};\
          way(around:{reach:.0}{around})[highway][~\"^maxspeed(:forward|:backward)?:conditional$\"~\"@\"];\
-         out geom {MAX_ELEMENTS};",
+         out geom {MAX_ELEMENTS};{}",
         start.lat(),
-        start.lng()
+        start.lng(),
+        toll_points_query(&around, tolerance)
     )
 }
 
@@ -163,9 +167,12 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
     }
     zones.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
     zones.truncate(MAX_STRETCHES);
+    let mut tolls = plazas_along(elements, line, &index);
+    tolls.truncate(MAX_STRETCHES);
     Ok(RoadRules {
         timed: apart(timed),
         low_emission: zones,
+        tolls,
     })
 }
 
@@ -396,6 +403,21 @@ mod tests {
 
         let one_way = json!({"oneway": "yes", "maxspeed:conditional": "30 @ (07:00-17:00)"});
         assert_eq!(read(&[way(2, &west, &one_way)]).timed, []);
+    }
+
+    #[test]
+    fn the_tolls_of_the_route_come_with_the_same_answer() {
+        assert!(road_rules_query(&road()).contains("toll_booth|toll_gantry"));
+        let booth = json!({"type": "node", "id": 5, "lat": 0.0, "lon": at(1_200.0, 0.0).lng(),
+            "timestamp": "2026-03-14T10:00:00Z",
+            "tags": {"barrier": "toll_booth", "charge": "14.50 BRL"}});
+        let rules = read(&[booth]);
+        let [toll] = rules.tolls.as_slice() else {
+            panic!("{:?}", rules.tolls)
+        };
+        assert!((toll.along.get() - 1_200.0).abs() < 1.0);
+        assert_eq!(toll.as_of.as_deref(), Some("2026-03"));
+        assert!(toll.price.is_some());
     }
 
     fn zone(points: &[(f64, f64)]) -> Value {

@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.MAX_AVOIDED_STREETS
@@ -109,27 +105,22 @@ private fun StreetDialog(
     val lookup = remember { PlaceLookup(scope) }
     val ready = !lookup.searching && text.isNotBlank()
     val look: () -> Unit = {
-        if (ready) {
-            val wanted = text
-            lookup.look { find(wanted) }
-        }
+        // Read now and not as drawn: what is heard is looked for before the field is drawn again.
+        val wanted = text
+        if (!lookup.searching && wanted.isNotBlank()) lookup.look { find(wanted) }
     }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(stringResource(R.string.avoid_street)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
+                StreetField(
+                    text = text,
+                    onType = {
                         text = it.take(MAX_STREET_TEXT)
                         lookup.clear()
                     },
-                    label = { Text(stringResource(R.string.avoid_street_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { look() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    onLook = look,
                 )
                 FoundList(lookup.found, lookup.searching, onPick)
             }

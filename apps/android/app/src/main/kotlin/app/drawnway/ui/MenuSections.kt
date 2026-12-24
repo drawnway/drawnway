@@ -20,7 +20,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.drawnway.Aboard
 import app.drawnway.BREAKS_AFTER_MIN
+import app.drawnway.CurveStrength
 import app.drawnway.FIRST_ALERT_KPH
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
@@ -155,6 +157,16 @@ internal fun RoadRouteChoices(
             Choice(stringResource(choice.label), preferences.routeChoice == choice) { change { it.copy(routeChoice = choice) } }
         }
     }
+    if (preferences.routeChoice == RouteChoice.Curvy) {
+        GroupTitle(stringResource(R.string.curves_title))
+        Column(Modifier.selectableGroup()) {
+            for (strength in CurveStrength.entries) {
+                Choice(stringResource(strength.label), preferences.curveStrength == strength) {
+                    change { it.copy(curveStrength = strength) }
+                }
+            }
+        }
+    }
     // The shortest way is weighed by distance alone, and the route service has no say on
     // highways or tolls for a scooter, so there is nothing to avoid with either.
     if (preferences.routeChoice != RouteChoice.Shortest && preferences.ridden != RiddenVehicle.Scooter) {
@@ -168,8 +180,24 @@ internal fun RoadRouteChoices(
     }
     SwitchRow(stringResource(R.string.route_avoid_ferries), preferences.avoidFerries) { on -> change { it.copy(avoidFerries = on) } }
     SwitchRow(stringResource(R.string.route_avoid_unpaved), preferences.avoidUnpaved) { on -> change { it.copy(avoidUnpaved = on) } }
+    if (preferences.ridden == RiddenVehicle.Car && !preferences.largeVehicle.on) AboardChoices(preferences, change)
     SwitchRow(stringResource(R.string.road_unlit_counts), preferences.unlitCounts) { on -> change { it.copy(unlitCounts = on) } }
     SwitchRow(stringResource(R.string.lit_streets), preferences.litStreets) { on -> change { it.copy(litStreets = on) } }
+}
+
+/** How many people are in the car. With two or more a route may take the lanes kept for them. */
+@Composable
+private fun AboardChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    GroupTitle(stringResource(R.string.aboard_title))
+    Column(Modifier.selectableGroup()) {
+        for (aboard in Aboard.entries) {
+            Choice(stringResource(aboard.label), preferences.aboard == aboard) { change { it.copy(aboard = aboard) } }
+        }
+    }
+    Note(stringResource(R.string.aboard_note))
 }
 
 /** The warning speed with a button on each side to lower and raise it. */

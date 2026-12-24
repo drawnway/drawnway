@@ -5,7 +5,7 @@ import androidx.core.content.edit
 import java.util.Base64
 
 /** A store of its own: a backup takes the preferences and the routes, never this. */
-private const val STORE = "tracker"
+private const val TRACKER_STORE = "tracker"
 private const val KEY_SERVER = "server"
 private const val KEY_TOKEN = "token"
 private const val KEY_DEVICE = "device"
@@ -32,9 +32,10 @@ internal interface TrackerDisk {
 
 internal class PreferencesDisk(
     context: Context,
+    private val name: String = TRACKER_STORE,
 ) : TrackerDisk {
     private val appContext = context.applicationContext
-    private val store by lazy { appContext.getSharedPreferences(STORE, Context.MODE_PRIVATE) }
+    private val store by lazy { appContext.getSharedPreferences(name, Context.MODE_PRIVATE) }
 
     override fun read(key: String): String? = store.getString(key, null)
 

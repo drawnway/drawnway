@@ -1,6 +1,6 @@
 //! Whether places are open, and where to take a break along the route, as records.
 
-use dw_geo::Meters;
+use dw_geo::{LatLng, Meters};
 
 use crate::{Core, CoreError, Point};
 
@@ -10,6 +10,59 @@ pub enum OpenState {
     Open,
     Closed,
     Unknown,
+}
+
+impl From<dw_route::OpenState> for OpenState {
+    fn from(state: dw_route::OpenState) -> Self {
+        match state {
+            dw_route::OpenState::Open => Self::Open,
+            dw_route::OpenState::Closed => Self::Closed,
+            dw_route::OpenState::Unknown => Self::Unknown,
+        }
+    }
+}
+
+/// Whether a place is open at a moment, and for how long that holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct Opening {
+    pub state: OpenState,
+    /// Minutes until it opens or closes. Absent when it never does, or the hours are not known.
+    pub changes_in_min: Option<u16>,
+}
+
+/// What `hours`, as the map writes them, say of the local `weekday`, zero being Monday, and
+/// the `minute` of that day.
+#[uniffi::export]
+#[must_use]
+pub fn opening_at(hours: &str, weekday: u8, minute: u16) -> Opening {
+    let told = dw_route::opening_at(hours, dw_route::WeekTime { weekday, minute });
+    Opening {
+        state: told.state.into(),
+        changes_in_min: told.changes_in,
+    }
+}
+
+fn latlng(at: Point) -> Result<LatLng, CoreError> {
+    LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)
+}
+
+/// The query for the hours of the places around `at`.
+///
+/// # Errors
+/// [`CoreError::BadPlace` for a point off the Earth.
+#[uniffi::export]
+pub fn place_hours_query(at: Point) -> Result<String, CoreError> {
+    Ok(dw_route::place_hours_query(latlng(at)?))
+}
+
+/// The hours of the place called `name` at `at`, from the answer to [`place_hours_query`].
+///
+/// # Errors
+/// [`CoreError::BadPlace` for a point off the Earth, and [`CoreError::BadRouteFile`] for
+/// an answer that cannot be read.
+#[uniffi::export]
+pub fn place_hours(answer: &[u8], at: Point, name: &str) -> Result<Option<String>, CoreError> {
+    Ok(dw_route::place_hours(answer, latlng(at)?, name)?)
 }
 
 /// A place whose hours were understood.
@@ -96,11 +149,7 @@ impl From<dw_route::RestStop> for RestStop {
             },
             position: stop.position.into(),
             distance_m: stop.distance.get(),
-            open: match stop.open {
-                dw_route::OpenState::Open => OpenState::Open,
-                dw_route::OpenState::Closed => OpenState::Closed,
-                dw_route::OpenState::Unknown => OpenState::Unknown,
-            },
+            open: stop.open.into(),
         }
     }
 }

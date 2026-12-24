@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aboard_title">车内人数</string>
+    <string name="aboard_one">只有我</string>
+    <string name="aboard_two">两人</string>
+    <string name="aboard_more">三人或以上</string>
+    <string name="aboard_note">两人或以上时，计算的路线可以使用地图中已知的多乘员车道。以道路标志为准。</string>
+    <string name="tolls_ask">此路线的收费</string>
+    <string name="tolls_asking">正在查找收费站</string>
+    <string name="tolls_none">地图上此路线没有收费站</string>
+    <string name="tolls_sum">小汽车约 %1$s</string>
+    <string name="tolls_passes">以下国家需要购买高速公路通行证：%1$s。请确认您的车辆是否需要。</string>
+    <string name="tolls_source">数据来自 OpenStreetMap。价格可能过时或缺失，以收费站标牌为准。</string>
+    <plurals name="tolls_points">
+        <item quantity="other">%d 个收费站</item>
+    </plurals>
+    <plurals name="tolls_unpriced">
+        <item quantity="other">%d 个收费站价格未知</item>
+    </plurals>
+</resources>

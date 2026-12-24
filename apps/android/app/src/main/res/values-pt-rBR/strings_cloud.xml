@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_title">Backup no meu servidor</string>
+    <string name="cloud_help">Para o Nextcloud e qualquer outro servidor com WebDAV. Use uma senha de aplicativo se o servidor oferecer.</string>
+    <string name="cloud_address">Endereço da pasta (https)</string>
+    <string name="cloud_user">Usuário</string>
+    <string name="cloud_password">Senha</string>
+    <string name="cloud_connect">Conectar</string>
+    <string name="cloud_save">Enviar um backup agora</string>
+    <string name="cloud_restore">Restaurar o backup</string>
+    <string name="cloud_forget">Esquecer o servidor e a senha</string>
+    <string name="cloud_busy">Em andamento. Backups grandes demoram.</string>
+    <string name="cloud_bad_address">O endereço precisa começar com https e levar a uma pasta</string>
+    <string name="cloud_unreachable">O servidor não respondeu</string>
+    <string name="cloud_refused">O servidor recusou o usuário ou a senha</string>
+    <string name="cloud_no_folder">Essa pasta não existe no servidor</string>
+    <string name="cloud_no_backup">Ainda não há backup na pasta</string>
+    <string name="cloud_bad_answer">O servidor respondeu outra coisa. Confira o endereço</string>
+    <string name="cloud_storage">Este celular não consegue guardar a senha com segurança, então ela não foi guardada</string>
+</resources>

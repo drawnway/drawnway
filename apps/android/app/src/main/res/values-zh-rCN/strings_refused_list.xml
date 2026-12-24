@@ -53,4 +53,16 @@
     <string name="refused_list_no_number">门牌号 %1$s 超出此处已知范围。</string>
     <string name="refused_list_both_ways">双向</string>
     <string name="refused_list_one_way">仅从第一个点到第二个点的方向</string>
+    <string name="refused_hours_always">始终</string>
+    <string name="refused_hours_title">何时避开</string>
+    <string name="refused_hours_times">%1$s至%2$s</string>
+    <string name="refused_hours_days">%1$s，%2$s</string>
+    <string name="refused_hours_from">从%1$s开始</string>
+    <string name="refused_hours_until">到%1$s结束</string>
+    <string name="refused_hours_of">何时避开%1$s</string>
+    <string name="refused_share_open">打开列表</string>
+    <string name="refused_share_send">分享列表</string>
+    <string name="refused_share_look">添加这些地点？</string>
+    <string name="refused_share_add">添加</string>
+    <string name="refused_share_not_a_list">此文件不是避开地点的列表。</string>
 </resources>

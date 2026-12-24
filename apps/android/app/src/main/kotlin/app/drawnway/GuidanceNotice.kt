@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.transformWhile
+import java.time.ZoneId
 
 /**
  * Everything the notification displays, already rounded: two that are equal look the same, so
@@ -28,6 +29,8 @@ internal data class GuidanceNotice(
     val left: ShownDistance? = null,
     /** The minute of the day the trip ends, counted from 1970. */
     val arrival: Long? = null,
+    /** The clock that minute is read on. Over a zone border the time shown changes and the minute does not. */
+    val arrivalZone: ZoneId? = arrival?.let { ZoneId.systemDefault() },
     val camera: CameraNotice? = null,
     /** A bump, crossing or rough stretch coming up, while no camera is. */
     val hazard: HazardNotice? = null,

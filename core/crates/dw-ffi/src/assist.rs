@@ -214,7 +214,7 @@ impl Core {
         advance(&mut self.lock(), input, now_ms)
     }
 
-    /// What to ask the map service for the limits of some hours and the low emission zones of
+    /// What to ask the map service for the limits of some hours, the low emission zones and the tolls of
     /// the route of a `load`. Absent when it is not the loaded one.
     #[must_use]
     pub fn road_rules_query(&self, load: u64) -> Option<String> {
@@ -264,9 +264,19 @@ impl Core {
         self.set_assist(Assist::LowEmissionZones, on, now_ms)
     }
 
+    /// Whether the driver is told of a toll ahead.
+    pub fn set_toll_alerts(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::Tolls, on, now_ms)
+    }
+
     /// Whether the driver is told of the low sun ahead.
     pub fn set_sun_glare_alerts(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::SunGlare, on, now_ms)
+    }
+
+    /// Whether street names are said only by a voice of the language of the country.
+    pub fn set_local_names(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::LocalNames, on, now_ms)
     }
 }
 

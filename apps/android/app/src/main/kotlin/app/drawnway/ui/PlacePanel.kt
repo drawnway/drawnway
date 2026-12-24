@@ -98,6 +98,8 @@ internal fun ColumnScope.PlacePanel(
     takesStops: Boolean = false,
     /** Whether a route is being worked out. */
     finding: Boolean = false,
+    /** The opening hours, as the map writes them. */
+    hours: String? = null,
 ) {
     // Asked for this place: when another one takes the screen, the question goes with it.
     var naming by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
@@ -108,7 +110,7 @@ internal fun ColumnScope.PlacePanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (takesStops) RouteButton(stringResource(R.string.stop_add_here), finding) { actions.roads.addStop(place) }
-        PlaceCard(place, marks, actions, finding && !takesStops) { naming = true }
+        PlaceCard(place, marks, actions, finding && !takesStops, hours) { naming = true }
     }
     PlaceButton(R.string.close, actions.close)
     if (naming) {
@@ -131,6 +133,7 @@ private fun PlaceCard(
     marks: Map<PlaceMark, String>,
     actions: PlaceActions,
     finding: Boolean,
+    hours: String?,
     onName: () -> Unit,
 ) {
     Text(
@@ -140,6 +143,7 @@ private fun PlaceCard(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { heading() },
     )
+    OpenNowRow(hours)
     // Of this place alone: the address of the one before is never shown beside these coordinates.
     val address by key(place.point) { produceState<String?>(null) { value = actions.addressOf(place.point) } }
     SelectionContainer {

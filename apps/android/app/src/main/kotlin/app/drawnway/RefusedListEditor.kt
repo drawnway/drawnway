@@ -4,6 +4,7 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedException
+import app.drawnway.core.RefusedHours
 import app.drawnway.core.RefusedPlace
 import app.drawnway.core.checkArea
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,11 @@ internal sealed interface RefusedScreen {
     data object Search : RefusedScreen
 
     data object Street : RefusedScreen
+
+    /** Entries looked over before they are shared or added. */
+    data class Pick(
+        val picking: RefusedPicking,
+    ) : RefusedScreen
 
     data class Area(
         val draft: AreaDraft,
@@ -33,6 +39,9 @@ internal sealed interface RefusedMessage {
     data object Deleted : RefusedMessage
 
     data object NotSaved : RefusedMessage
+
+    /** The file opened holds no list. */
+    data object NotAList : RefusedMessage
 
     /** The kept list could not be read. */
     data object Lost : RefusedMessage
@@ -82,6 +91,8 @@ internal class RefusedListEditor(
     val search = StreetSearch(scope, streets)
     val street = StreetPicker(scope, streets, ::add) { _screen.value = RefusedScreen.Overview }
 
+    val sharing = RefusedSharing(entries, save, { _screen.value = it }) { _notice.value = RefusedNotice(it) }
+
     private var toldLost = false
 
     /** Says once that the kept list could not be read. */
@@ -106,7 +117,7 @@ internal class RefusedListEditor(
                 _screen.value = RefusedScreen.Search
             }
 
-            RefusedScreen.Search -> {
+            RefusedScreen.Search, is RefusedScreen.Pick -> {
                 open()
             }
 
@@ -120,10 +131,12 @@ internal class RefusedListEditor(
         }
     }
 
-    fun addStreet() {
+    /** The search for a street to add, looking for [name] at once when there is one. */
+    fun addStreet(name: String = "") {
         if (!hasRoom(RefusedKind.Street)) return
-        search.write("")
+        search.write(name)
         _screen.value = RefusedScreen.Search
+        search.look()
     }
 
     fun pickStreet(found: FoundPlace) {
@@ -166,6 +179,14 @@ internal class RefusedListEditor(
         on: Boolean,
     ) {
         change(entries().map { if (it.id == id) it.copy(enabled = on) else it })
+    }
+
+    /** Null is at any time. */
+    fun setHours(
+        id: UInt,
+        hours: RefusedHours?,
+    ) {
+        change(entries().map { if (it.id == id) it.copy(hours = hours) else it })
     }
 
     fun rename(

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="command_say">说出指令</string>
+    <string name="command_examples">例如：使用路线回家、避开人民路、暂停、停止、找停车场。</string>
+    <string name="command_use">使用路线“%1$s”吗？</string>
+    <string name="command_use_ends">结束本次行程并使用路线“%1$s”吗？</string>
+    <string name="command_which">哪条路线？</string>
+    <string name="command_yes">是</string>
+    <string name="command_unknown">无法识别该指令。未做任何更改。</string>
+    <string name="command_no_route">没有该名称的已保存路线。</string>
+    <string name="command_on_trip">此指令仅在行程中可用。</string>
+    <string name="command_off_trip">此指令仅在没有行程时可用。</string>
+    <string name="command_needs_route">请先打开一条路线。</string>
+</resources>

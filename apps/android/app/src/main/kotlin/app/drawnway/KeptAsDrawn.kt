@@ -15,23 +15,19 @@ internal fun RouteProblem.isSameAs(other: RouteProblem): Boolean =
         abs(fromM - other.fromM) <= SAME_PROBLEM_M &&
         abs(toM - other.toM) <= SAME_PROBLEM_M
 
-/** What the list and the route were when the driver answered. Either of them changing asks again. */
+/** What the list near the route and the route were when the driver answered. Either of them changing asks again. */
 internal fun answerMark(
     route: LoadedRoute,
     refused: List<RefusedEntry>,
-): Int = listOf(refused.filter { it.enabled }.sortedBy { it.id }.toString(), route.lengthMeters).hashCode()
-
-/** The list a corrected line was made for. Kept beside it, so that a restart can tell an old one. */
-internal fun listMark(refused: List<RefusedEntry>): Int =
-    refused
-        .filter { it.enabled }
-        .sortedBy { it.id }
-        .map { it.id to it.place }
-        .toString()
-        .hashCode()
-
-/** Whether routes keep off the same places. Another name for one changes nothing on the line. */
-internal fun List<RefusedEntry>.isSameListAs(other: List<RefusedEntry>): Boolean = this == other || listMark(this) == listMark(other)
+): Int =
+    listOf(
+        refused
+            .filter { it.enabled }
+            .near(route.line)
+            .sortedBy { it.id }
+            .toString(),
+        route.lengthMeters,
+    ).hashCode()
 
 /** The problems of a route the driver chose to drive as drawn. Kept beside the route. */
 data class KeptAsDrawn(

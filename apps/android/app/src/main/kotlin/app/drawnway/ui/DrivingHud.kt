@@ -97,13 +97,15 @@ internal fun arrivalText(
 
 /** The time of day the trip ends, written again only when its minute changes. */
 @Composable
-private fun rememberArrivalText(timeLeftSeconds: Double): String {
+internal fun rememberArrivalText(timeLeftSeconds: Double): String {
     val context = LocalContext.current
     val locale = LocalResources.current.configuration.locales[0]
     val twentyFourHours = DateFormat.is24HourFormat(context)
     val minute = arrivalMinute(System.currentTimeMillis(), timeLeftSeconds)
     val pattern = remember(locale, twentyFourHours) { DateFormat.getBestDateTimePattern(locale, if (twentyFourHours) "Hm" else "hm") }
-    return remember(minute, locale, pattern) { formatClock(minute, ZoneId.systemDefault(), locale, pattern) }
+    // Over a zone border the minute of the arrival stays, and the clock it is read on does not.
+    val zone = ZoneId.systemDefault()
+    return remember(minute, zone, locale, pattern) { formatClock(minute, zone, locale, pattern) }
 }
 
 /**
@@ -170,6 +172,7 @@ internal fun DrivingPanel(
     TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
     SkipStop(current?.stopsLeft?.takeIf { trip.canSkipStop }, actions.skipStop)
     MediaRow(preferences.musicButtons)
+    MatcherRow(current, preferences.developer)
 }
 
 /** What the panel needs to know of the trip besides the position. */

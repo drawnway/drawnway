@@ -16,6 +16,7 @@ import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -166,7 +167,11 @@ internal fun rememberVoiceInput(onHeard: (String) -> Unit): VoiceInput? {
 
 /** The microphone in the search field. The permission is asked for on the first tap, never before. */
 @Composable
-internal fun MicButton(voice: VoiceInput) {
+internal fun MicButton(
+    voice: VoiceInput,
+    @StringRes label: Int = R.string.voice_search,
+    onTap: () -> Unit = {},
+) {
     val context = LocalContext.current
     val ask =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -175,6 +180,7 @@ internal fun MicButton(voice: VoiceInput) {
     val listening = voice.state == VoiceSearchState.Listening
     IconButton(
         onClick = {
+            onTap()
             when {
                 listening -> voice.stop()
                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> voice.start()
@@ -185,7 +191,7 @@ internal fun MicButton(voice: VoiceInput) {
     ) {
         Icon(
             painterResource(if (listening) R.drawable.ic_remove else R.drawable.ic_mic),
-            contentDescription = stringResource(if (listening) R.string.voice_search_stop else R.string.voice_search),
+            contentDescription = stringResource(if (listening) R.string.voice_search_stop else label),
         )
     }
 }

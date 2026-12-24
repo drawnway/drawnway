@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tour_electric_title">电动车？看看电量够不够</string>
+    <string name="tour_electric_text">打开任何路线，包括您自己的，即可查看到达时剩余多少电量，以及途中可在哪里充电。您画的线保持不变。</string>
+    <string name="tour_electric_tap">点按图画，可用较多或较少的电量出发。</string>
+    <string name="howto_tour">查看开场介绍</string>
+    <string name="howto_own">沿自己的路线行驶</string>
+    <string name="howto_own_text">1. 点按“%1$s”打开文件，或点按“%2$s”在地图上绘制。\n2. 开始导航。应用沿线引导，偏离时带您回到线上。\n3. 如果路线起点离您较远，请点按“%3$s”。</string>
+    <string name="howto_avoid">避开街道和区域</string>
+    <string name="howto_avoid_text">1. 在“%1$s”中打开“%2$s”，添加街道或区域。\n2. 点按名称下方的“%4$s”，可只在某些时段或日期避开。\n3. 如果需要经过一次，请在出发前点按“%3$s”。</string>
+    <string name="howto_electric">了解电量是否够用</string>
+    <string name="howto_electric_text">1. 在“%1$s”的“%2$s”中，打开“%3$s”，并填写电池容量和能耗。\n2. 打开路线，设置当前电量。应用会显示到达时剩余的电量。\n3. 如果不够，请点按“%4$s”。您会看到在哪里停车、充多久以及到达时的电量。\n这是估算：低温、风和坡道会影响结果。</string>
+    <string name="howto_tolls">了解过路费</string>
+    <string name="howto_tolls_text">1. 出发前点按“%1$s”，合计地图上已知的价格。\n2. 途中接近收费站时会显示价格，并用小字标出该价格的月份。\n以收费站标牌为准。</string>
+    <string name="howto_record">把一次行驶变成路线</string>
+    <string name="howto_record_text">1. 点按“%1$s”，随意行驶。\n2. 结束后，走过的路会成为列表中的一条路线。</string>
+    <string name="howto_stages">分段完成旅程</string>
+    <string name="howto_stages_text">1. 在路线的选项中点按“%1$s”。其他路线也这样做。\n2. 在文件夹的选项中点按“%2$s”，并排好顺序。</string>
+    <string name="howto_voice">语音指令</string>
+    <string name="howto_voice_text">点按麦克风“%1$s”。%2$s\n更改行程前，应用会先询问您。</string>
+    <string name="howto_offline">没有网络时行驶</string>
+    <string name="howto_offline_text">1. 连接 Wi-Fi 时，在“%1$s”中打开“%2$s”，下载您所在的区域。\n2. 之后，该区域内的地图、搜索和新路线无需信号即可使用。</string>
+</resources>

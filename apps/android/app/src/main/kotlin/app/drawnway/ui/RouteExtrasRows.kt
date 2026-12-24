@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.LineActions
 import app.drawnway.R
 import app.drawnway.Rehearsal
+import app.drawnway.RoutesBrought
 import app.drawnway.TrackQuestion
 import app.drawnway.core.RouteNote
 import app.drawnway.core.routeNoteMaxChars
@@ -50,21 +52,42 @@ internal fun TrackDialog(
     question: TrackQuestion,
     actions: LineActions,
 ) {
+    val names = question.tracks.mapIndexed { index, track -> track.name ?: stringResource(R.string.tracks_unnamed, index + 1) }
     AlertDialog(
         onDismissRequest = actions.dropTracks,
         title = { Text(stringResource(R.string.tracks_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 question.tracks.forEachIndexed { index, track ->
-                    val name = track.name ?: stringResource(R.string.tracks_unnamed, index + 1)
-                    MenuRow("$name · ${rememberDistanceText(track.lengthM)}") { actions.openTrack(index) }
+                    MenuRow("${names[index]} · ${rememberDistanceText(track.lengthM)}") { actions.openTrack(index) }
                 }
+                MenuRow(stringResource(R.string.tracks_each)) { actions.openEachTrack(names) }
                 MenuRow(stringResource(R.string.tracks_join)) { actions.openTrack(null) }
             }
         },
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = actions.dropTracks, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+/** How many routes came in, and whether any file was left out. */
+@Composable
+internal fun BroughtDialog(
+    brought: RoutesBrought,
+    onSeen: () -> Unit,
+) {
+    val lines =
+        listOfNotNull(
+            if (brought.added > 0) pluralStringResource(R.plurals.brought_added, brought.added, brought.added) else null,
+            if (brought.refused > 0) pluralStringResource(R.plurals.brought_refused, brought.refused, brought.refused) else null,
+        )
+    AlertDialog(
+        onDismissRequest = onSeen,
+        text = { Text(lines.joinToString("\n"), style = MaterialTheme.typography.bodyLarge) },
+        confirmButton = {
+            TextButton(onClick = onSeen, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.close)) }
         },
     )
 }

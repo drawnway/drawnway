@@ -6,6 +6,7 @@ import android.util.Log
 import app.drawnway.voice.VoicePackStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 
 private const val TAG = "Backups"
 
@@ -38,9 +40,15 @@ internal class Backups(
     /** The places refused, the trips and the recorded voices. */
     private val rest: BackupRest,
 ) {
-    fun save(uri: Uri) = run { write(uri) }
+    fun save(uri: Uri) = run { write { resolver.openOutputStream(uri, "wt") } }
 
     fun restore(uri: Uri) = run { read(uri) }
+
+    /** Writes a backup to a file of the app, for it to be sent somewhere. */
+    suspend fun saveTo(file: File): Note = withContext(dispatchers.io) { write { file.outputStream() } }
+
+    /** Restores a backup that was brought to a file of the app. Once begun it is not stopped half way. */
+    suspend fun restoreFrom(file: File): Note = withContext(dispatchers.io + NonCancellable) { take(file) }
 
     // The file belongs to another app's provider, which can fail with any exception, and a
     // damaged zip is reported by the reader as an IllegalArgumentException.
@@ -68,11 +76,11 @@ internal class Backups(
         return null
     }
 
-    private suspend fun write(uri: Uri): Note {
+    private suspend fun write(open: () -> OutputStream?): Note {
         val current = state.value
         // Oldest first: restoring them in this order leaves the newest on top again.
         val routes = current.saved.sortedBy { it.addedAtMillis }.takeLast(BACKUP_MAX_ROUTES)
-        val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
+        val stream = open() ?: throw IOException("no stream")
         var used = 0L
         var written = 0
         var leftOut = 0
@@ -82,6 +90,7 @@ internal class Backups(
             withContext(dispatchers.main) { rest.refused.backup() }?.let(backup::refused)
             if (current.trips.isNotEmpty()) backup.trips(current.trips)
             backup.names(routes.withIndex().mapNotNull { (number, route) -> route.name?.let { number to it } }.toMap())
+            backup.folders(routes.withIndex().mapNotNull { (number, route) -> route.folder?.let { number to it } }.toMap())
             for ((number, route) in routes.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 // A file that is gone or would not fit is left out, and the note says so.
@@ -110,16 +119,20 @@ internal class Backups(
         val copy = File.createTempFile("restore", ".zip", scratch)
         try {
             (resolver.openInputStream(uri) ?: throw IOException("no stream")).use { it.copyCapped(copy) }
-            // Read to its end before anything changes: a file that turns out damaged, too large or
-            // from a newer version restores nothing, instead of half of what it holds.
-            val found = each(copy) {}
-            val kept = ArrayList<Kept>(found)
-            each(copy) { kept += restore(it) }
-            rest.voicesChanged()
-            return restoreNote(kept) ?: throw IOException("nothing was restored")
+            return take(copy)
         } finally {
             if (!copy.delete()) Log.w(TAG, "The copy of a backup was left in the cache")
         }
+    }
+
+    private suspend fun take(copy: File): Note {
+        // Read to its end before anything changes: a file that turns out damaged, too large or
+        // from a newer version restores nothing, instead of half of what it holds.
+        val found = each(copy) {}
+        val kept = ArrayList<Kept>(found)
+        each(copy) { kept += restore(it) }
+        rest.voicesChanged()
+        return restoreNote(kept) ?: throw IOException("nothing was restored")
     }
 
     /** Hands over each item of the backup in turn, one in memory at a time, and counts them. */
@@ -145,7 +158,7 @@ internal class Backups(
             is BackupItem.Refused -> withContext(dispatchers.main) { rest.refused.restore(item.text) }
             is BackupItem.Trips -> if (rest.trips.restore(item.trips)) Kept.All else Kept.None
             is BackupItem.Voice -> if (rest.voices.restore(item.id, item.archive)) Kept.All else Kept.None
-            is BackupItem.Route -> if (loader.restore(item.bytes, item.name)) Kept.All else Kept.None
+            is BackupItem.Route -> if (loader.restore(item.bytes, item.name, item.folder)) Kept.All else Kept.None
         }
     }
 }
@@ -163,6 +176,8 @@ internal fun restoredOver(
         onlineLookups = kept.onlineLookups,
         phoneVoice = kept.phoneVoice,
         calendarDrives = kept.calendarDrives,
+        learnTrips = kept.learnTrips,
+        developer = kept.developer,
     )
 
 /** What a backup holds beside the choices, the places and the routes. */

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_put">Poner en una carpeta</string>
+    <string name="folder_new">Carpeta nueva</string>
+    <string name="folder_out">Sacar de la carpeta</string>
+    <string name="folder_rename">Cambiar el nombre de la carpeta</string>
+    <string name="folder_undo">Deshacer la carpeta y conservar las rutas</string>
+    <string name="folder_options">Opciones de la carpeta %1$s</string>
+    <string name="folder_open">Abierta</string>
+    <string name="folder_closed">Cerrada</string>
+    <string name="stages_on">Hacer como etapas de un viaje</string>
+    <string name="stages_off">Dejar de hacerlas como etapas</string>
+    <string name="stage_earlier">Pasar una etapa antes</string>
+    <string name="stage_later">Pasar una etapa después</string>
+    <string name="stage_next">Siguiente etapa: %1$s</string>
+    <plurals name="folder_routes">
+        <item quantity="one">%d ruta</item>
+        <item quantity="many">%d de rutas</item>
+        <item quantity="other">%d rutas</item>
+    </plurals>
+    <plurals name="folder_stages">
+        <item quantity="one">Viaje de %d etapa</item>
+        <item quantity="many">Viaje de %d de etapas</item>
+        <item quantity="other">Viaje de %d etapas</item>
+    </plurals>
+</resources>

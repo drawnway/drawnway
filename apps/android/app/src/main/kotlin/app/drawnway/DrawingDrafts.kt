@@ -105,7 +105,7 @@ internal fun draftOf(
 private const val HEAD_FIELDS = 4
 
 /** Folders with what was asked of the network along a route, kept by the id of the route. */
-private val ASKED_FOR = listOf("roadside", "road-rules", "limits", "nearby")
+private val ASKED_FOR = listOf("roadside", ROAD_RULES, "limits", "nearby")
 
 /** Removes what was asked for along the line the route [id] had before. Reads the disk. */
 internal fun forgetAskedFor(

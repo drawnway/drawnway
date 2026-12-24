@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="command_say">Say a command</string>
+    <string name="command_examples">Say, for example: use route Home, avoid Main Street, pause, stop, find parking.</string>
+    <string name="command_use">Use the route %1$s?</string>
+    <string name="command_use_ends">End this trip and use the route %1$s?</string>
+    <string name="command_which">Which route?</string>
+    <string name="command_yes">Yes</string>
+    <string name="command_unknown">That is not a command I know. Nothing was changed.</string>
+    <string name="command_no_route">No saved route goes by that name.</string>
+    <string name="command_on_trip">That only works during a trip.</string>
+    <string name="command_off_trip">That only works with no trip under way.</string>
+    <string name="command_needs_route">Open a route first.</string>
+</resources>

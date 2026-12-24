@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, Projection, SegmentIndex};
 use serde_json::Value;
 
+use crate::electric::{Charger, charger_of};
 use crate::line_notes::{openable, waypoint_marks};
 use crate::provider::query_points;
 use crate::xml::{check_size, clean_name};
@@ -24,9 +25,9 @@ const PARKING_REACH_M: f64 = 500.0;
 const MAX_LISTED: usize = 40;
 /// The most elements asked for and read. The service sends them in no order of distance, so
 /// this is far above the list, for the nearest ones to be among them.
-const MAX_ELEMENTS: usize = 1_000;
+pub(crate) const MAX_ELEMENTS: usize = 1_000;
 /// Hits this close along the line to the first one are the same pass of the route.
-const SAME_PASS_M: f64 = 500.0;
+pub(crate) const SAME_PASS_M: f64 = 500.0;
 /// A car park with more spaces than this is a mistake in the map.
 const MAX_CAPACITY: u32 = 100_000;
 
@@ -93,6 +94,8 @@ pub struct NearbyPlace {
     pub parking: Option<ParkingKind>,
     /// How many cars fit.
     pub capacity: Option<u32>,
+    /// Only for a charging station.
+    pub charger: Option<Charger>,
 }
 
 /// The query for the places of `kind` beside the next stretch of `line`, from `from` along
@@ -265,6 +268,15 @@ fn shortest(mut places: Vec<NearbyPlace>) -> Vec<NearbyPlace> {
 }
 
 fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, RouteError> {
+    Ok(read_elements(answer, kind, MAX_ELEMENTS)?.0)
+}
+
+/// Reads the places of an answer, no more than the `most` that were asked for.
+pub(crate) fn read_elements(
+    answer: &[u8],
+    kind: NearbyKind,
+    most: usize,
+) -> Result<(Vec<NearbyPlace>, usize), RouteError> {
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -276,11 +288,12 @@ fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, Rout
         .get("elements")
         .and_then(Value::as_array)
         .ok_or(RouteError::UnknownFormat)?;
-    Ok(elements
+    let places = elements
         .iter()
-        .take(MAX_ELEMENTS)
+        .take(most)
         .filter_map(|element| read_place(element, kind))
-        .collect())
+        .collect();
+    Ok((places, elements.len()))
 }
 
 fn read_place(element: &Value, kind: NearbyKind) -> Option<NearbyPlace> {
@@ -317,6 +330,9 @@ fn read_place(element: &Value, kind: NearbyKind) -> Option<NearbyPlace> {
         capacity: tag("capacity")
             .and_then(|text| text.trim().parse().ok())
             .filter(|cars| (1..=MAX_CAPACITY).contains(cars)),
+        charger: (kind == NearbyKind::Charging)
+            .then(|| element.get("tags").map(charger_of))
+            .flatten(),
     })
 }
 

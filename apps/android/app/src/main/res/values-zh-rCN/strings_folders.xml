@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_put">放入文件夹</string>
+    <string name="folder_new">新建文件夹</string>
+    <string name="folder_out">移出文件夹</string>
+    <string name="folder_rename">重命名文件夹</string>
+    <string name="folder_undo">取消文件夹并保留路线</string>
+    <string name="folder_options">文件夹“%1$s”的选项</string>
+    <string name="folder_open">已展开</string>
+    <string name="folder_closed">已收起</string>
+    <string name="stages_on">作为一次旅程的各段行驶</string>
+    <string name="stages_off">不再分段行驶</string>
+    <string name="stage_earlier">前移一段</string>
+    <string name="stage_later">后移一段</string>
+    <string name="stage_next">下一段：%1$s</string>
+    <plurals name="folder_routes">
+        <item quantity="other">%d 条路线</item>
+    </plurals>
+    <plurals name="folder_stages">
+        <item quantity="other">共 %d 段的旅程</item>
+    </plurals>
+</resources>

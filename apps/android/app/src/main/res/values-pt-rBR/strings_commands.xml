@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="command_say">Falar um comando</string>
+    <string name="command_examples">Diga, por exemplo: usar rota Casa, evitar Rua Augusta, pausar, parar, achar estacionamento.</string>
+    <string name="command_use">Usar a rota %1$s?</string>
+    <string name="command_use_ends">Encerrar esta viagem e usar a rota %1$s?</string>
+    <string name="command_which">Qual rota?</string>
+    <string name="command_yes">Sim</string>
+    <string name="command_unknown">Não conheço esse comando. Nada foi alterado.</string>
+    <string name="command_no_route">Nenhuma rota salva tem esse nome.</string>
+    <string name="command_on_trip">Isso só funciona durante uma viagem.</string>
+    <string name="command_off_trip">Isso só funciona sem uma viagem em andamento.</string>
+    <string name="command_needs_route">Abra uma rota primeiro.</string>
+</resources>

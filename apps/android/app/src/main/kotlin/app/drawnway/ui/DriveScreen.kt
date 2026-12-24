@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.BuildConfig
+import app.drawnway.FolderActions
 import app.drawnway.LineActions
 import app.drawnway.Phase
 import app.drawnway.R
@@ -56,7 +57,9 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.hint
+import app.drawnway.hoursOf
 import app.drawnway.middle
+import app.drawnway.nextStage
 import app.drawnway.placeText
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
@@ -97,9 +100,10 @@ fun DriveScreen(
     // The map of a route is cut along its line. A place to head for has none.
     val hasRoute = state.route?.line?.isNotEmpty() == true
     val hasMissed = state.missedTurns.isNotEmpty()
+    val hasLearned = state.tripStarts.isNotEmpty()
     val lists =
-        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed) {
-            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed)
+        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned) {
+            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned)
         }
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
@@ -186,6 +190,7 @@ private fun Content(
     }
     if (state.phase != Phase.Driving) EndsDialog(state.endsOn, panel.places.roads)
     state.tracks?.let { TrackDialog(it, panel.library.line) }
+    state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
     if (searchShown) SearchScreen(state, panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
 }
 
@@ -351,6 +356,9 @@ class LibraryActions(
     val forgetTrip: () -> Unit,
     val rename: (String, String) -> Unit,
     val delete: (String) -> Unit,
+    /** Puts the route on the home screen of the phone. Null where that takes none. */
+    val pin: ((String) -> Unit)? = null,
+    val folders: FolderActions = FolderActions(),
     /** Keeps the map along a route on the device. */
     val keepOffline: (String) -> Unit,
     val dropOffline: (String) -> Unit,
@@ -421,6 +429,10 @@ private fun Panel(
                         Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
                     }
                     KeepDriven(state.driven, actions.library.keepDriven)
+                    remember(state.route, state.saved) { state.nextStage() }?.let { next ->
+                        val name = next.name ?: stringResource(R.string.unnamed_route)
+                        PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
+                    }
                     PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
                 }
             }
@@ -439,7 +451,7 @@ private fun ColumnScope.IdlePanel(
     actions: PanelActions,
 ) {
     state.place?.let { place ->
-        PlacePanel(place, state.marks, actions.places, state.plan.takesStops, state.findingRoad)
+        PlacePanel(place, state.marks, actions.places, state.plan.takesStops, state.findingRoad, state.hoursOf(place))
         return
     }
     if (state.plan.choosing || state.plan.adding) {
@@ -447,6 +459,7 @@ private fun ColumnScope.IdlePanel(
         return
     }
     TripToResume(state, actions.library)
+    UsualTrip(state, actions)
     state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
     TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
     val scrolls = homeScrolls()

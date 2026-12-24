@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,16 +47,22 @@ internal fun RefusedOr(
     state: UiState,
     /** Another app handed something over: it needs the list out of the way. */
     handedOver: Boolean,
+    onAllowPhoneVoice: () -> Unit,
     app: @Composable () -> Unit,
 ) {
     val kept = rememberSaveableStateHolder()
     val screen by editor.screen.collectAsStateWithLifecycle()
-    val handle = remember(editor, state.refused) { RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea) }
+    val handle =
+        remember(editor, state.refused) {
+            RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea, editor::addStreet)
+        }
+    val allow by rememberUpdatedState(onAllowPhoneVoice)
+    val phoneVoice = remember(state.preferences.phoneVoice) { PhoneVoiceChoice(state.preferences.phoneVoice) { allow() } }
     val driving = state.phase == Phase.Driving
     LaunchedEffect(driving) { if (driving) editor.dismissNotice() }
     LaunchedEffect(handedOver) { if (handedOver) editor.close() }
     LaunchedEffect(editor, state.refusedLost) { if (state.refusedLost) editor.tellLost() }
-    CompositionLocalProvider(LocalRefused provides handle) {
+    CompositionLocalProvider(LocalRefused provides handle, LocalPhoneVoice provides phoneVoice) {
         Box(Modifier.fillMaxSize()) {
             val open = screen?.takeIf { !driving }
             if (open == null) {
@@ -83,6 +90,7 @@ private fun RefusedScreens(
             RefusedScreen.Overview -> RefusedOverview(editor, state.refused)
             RefusedScreen.Search -> RefusedStreetSearch(editor)
             RefusedScreen.Street -> RefusedStreetScreen(editor, state.refused)
+            is RefusedScreen.Pick -> RefusedPickScreen(editor, screen.picking)
             is RefusedScreen.Area -> RefusedAreaScreen(editor, screen.draft, state.refused)
         }
     }
@@ -123,6 +131,10 @@ private fun NoticeBar(
 @Composable
 private fun messageText(message: RefusedMessage): String =
     when (message) {
+        RefusedMessage.NotAList -> {
+            stringResource(R.string.refused_share_not_a_list)
+        }
+
         RefusedMessage.Saved -> {
             stringResource(R.string.refused_list_saved)
         }

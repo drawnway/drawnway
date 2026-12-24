@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toll_alerts">Avisar de peajes más adelante</string>
+    <string name="toll_ahead">Peaje</string>
+    <string name="toll_ahead_price">Peaje, %1$s</string>
+    <string name="toll_no_price">Sin precio en el mapa</string>
+    <string name="toll_price_undated">Precio de coche en el mapa, sin fecha</string>
+    <string name="toll_price_dated">Precio de coche en el mapa, %1$s</string>
+    <string name="tolls_as_of">Precio más antiguo en el mapa: %1$s</string>
+</resources>

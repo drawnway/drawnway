@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import app.drawnway.core.Curves
 import app.drawnway.core.Point
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.RouteStyle
@@ -179,6 +180,30 @@ enum class RouteChoice(
     Fastest(R.string.route_fastest, RouteStyle.FASTEST),
     Shortest(R.string.route_shortest, RouteStyle.SHORTEST),
     FewerTurns(R.string.route_fewer_turns, RouteStyle.FEWER_TURNS),
+    Curvy(R.string.route_curvy, RouteStyle.CURVY),
+}
+
+/** How much longer the driver accepts to drive for the curves of the road. */
+enum class CurveStrength(
+    @StringRes val label: Int,
+    val curves: Curves,
+) {
+    Few(R.string.curves_few, Curves.FEW),
+    Many(R.string.curves_many, Curves.MANY),
+    Most(R.string.curves_most, Curves.MOST),
+}
+
+/** How many people are in the car, the driver included. */
+enum class Aboard(
+    @StringRes val label: Int,
+) {
+    One(R.string.aboard_one),
+    Two(R.string.aboard_two),
+    More(R.string.aboard_more),
+    ;
+
+    /** The core takes three for any number above. */
+    val people: Int get() = ordinal + 1
 }
 
 /**
@@ -253,6 +278,8 @@ data class Preferences(
     val breakAfterMin: Int? = BREAKS_AFTER_MIN[1],
     /** A turn missed on an earlier trip is told of from farther away. */
     val missedTurns: Boolean = true,
+    /** The trips repeated at one time of the day are offered then. */
+    val learnTrips: Boolean = true,
     /** A short vibration on leaving the route and on arriving. */
     val vibrate: Boolean = true,
     /** Speed cameras and traffic lights beside the route are asked of the map service and drawn. */
@@ -269,8 +296,11 @@ data class Preferences(
     val timedLimits: Boolean = true,
     /** The driver is warned of low emission zones. */
     val lowEmissionAlerts: Boolean = true,
+    val tollAlerts: Boolean = true,
     /** The driver is told of the low sun ahead. */
     val sunGlareAlerts: Boolean = true,
+    /** Street names are said only by a voice of the language of the country. The banner always has them. */
+    val localNames: Boolean = true,
     /** At night the better lit of the routes offered is marked. */
     val litStreets: Boolean = true,
     /** The driver is told of a speed bump ahead. */
@@ -299,10 +329,14 @@ data class Preferences(
     val zoom: MapZoom = MapZoom.Normal,
     /** Which road route is asked for. */
     val routeChoice: RouteChoice = RouteChoice.Comfortable,
+    /** Used with the curvy route only. */
+    val curveStrength: CurveStrength = CurveStrength.Many,
     val avoidHighways: Boolean = false,
     val avoidTolls: Boolean = false,
     val avoidFerries: Boolean = false,
     val avoidUnpaved: Boolean = false,
+    /** How many people are usually in the car, for the carpool lanes a route may take. */
+    val aboard: Aboard = Aboard.One,
     /** Each route offered says how many of its crossings and turns have no light. */
     val unlitCounts: Boolean = true,
     /** Whether route lines may be sent by the app itself to read about their roads. Off until the driver allows it. */
@@ -317,6 +351,8 @@ data class Preferences(
     val ridden: RiddenVehicle = RiddenVehicle.Car,
     /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
     val largeVehicle: LargeVehicle = LargeVehicle(),
+    val electricCar: ElectricCar = ElectricCar(),
+    val developer: Developer = Developer(),
     /** A road alert drops over other apps while the app is off screen during a trip. */
     val roadAlertPopups: Boolean = true,
     /** What a kilometer costs the driver, in millionths of their currency. Null for no cost log. */
@@ -337,6 +373,8 @@ data class Preferences(
                 largeVehicle.size,
                 avoidFerries = avoidFerries,
                 avoidUnpaved = avoidUnpaved,
+                curves = curveStrength.curves.takeIf { routeChoice == RouteChoice.Curvy },
+                aboard = aboard.people.toUByte(),
             )
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */

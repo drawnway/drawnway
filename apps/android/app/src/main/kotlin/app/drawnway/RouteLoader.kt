@@ -99,6 +99,19 @@ internal class RouteLoader(
             }
         }
 
+    /** One file of several. Null when its app does not give it. */
+    suspend fun readPicked(uri: Uri): ByteArray? =
+        try {
+            readFromProvider(uri)
+        } catch (e: IOException) {
+            Log.w(TAG, "A file of several could not be read (${e.javaClass.simpleName})")
+            null
+        } catch (_: SecurityException) {
+            // One file the other app denies does not keep the rest from being read.
+            Log.w(TAG, "A file of several was denied")
+            null
+        }
+
     /**
      * Reads a file another app serves. That app is not trusted: it may fail in any way, or
      * never answer, and neither may crash this app or leave the screen waiting forever.
@@ -122,6 +135,7 @@ internal class RouteLoader(
     suspend fun restore(
         bytes: ByteArray,
         name: String?,
+        folder: InFolder? = null,
     ): Boolean =
         try {
             // Looked at, not loaded: the route the driver has open stays the one a trip starts on.
@@ -130,7 +144,11 @@ internal class RouteLoader(
             // the core's state, so it leaves the core's thread to a trip that may be running.
             val ready = withContext(dispatchers.core) { core() != null }
             val route = if (ready) withContext(dispatchers.compute) { routeInfo(bytes.direct()).toLoaded(false) } else null
-            route != null && shelf.keep(bytes, route.copy(name = name)) != null
+            val kept = route?.let { shelf.keep(bytes, it.copy(name = name)) }
+            if (kept != null && folder != null) {
+                shelf.arrange { map { if (it.id == kept.id) it.copy(folder = folder) else it } }
+            }
+            kept != null
         } catch (e: CoreException) {
             Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")
             false
@@ -217,6 +235,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         stops = stops.map { stop -> PlacePin(stop, places.firstOrNull { it.position == stop }?.name) },
         reversed = reversed,
         notes = notes,
+        seconds = timeS,
     )
 
 /** Where a route comes from when it is opened. */
@@ -260,6 +279,9 @@ private fun rejected(cause: Exception): RouteLoad {
     Log.w(TAG, "A route file was rejected (${cause.javaClass.simpleName}, $problem)")
     return RouteLoad.BadFile(if (cause is FileTooLargeException) Problem.FileTooLarge else fileProblem(problem))
 }
+
+/** What is at [uri], or null when it is too large or its app does not give it. */
+internal suspend fun ContentResolver.readOrNull(uri: Uri): ByteArray? = (readGuarded(uri) as? ProviderRead.Done)?.bytes
 
 // Any exception of the other app's provider reaches this call, whatever its type.
 @Suppress("TooGenericExceptionCaught")

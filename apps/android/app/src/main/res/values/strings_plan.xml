@@ -56,4 +56,14 @@
     <string name="join_near">From its nearest point</string>
     <string name="join_near_detail">Skips the first %1$s</string>
     <string name="join_accept">Connect</string>
+    <string name="draw_ways">Other ways from here</string>
+    <string name="draw_ways_finding">Looking for other ways</string>
+    <string name="draw_ways_none">There is no other way for this stretch</string>
+    <string name="draw_way">Way %1$d: %2$s</string>
+    <string name="route_curvy">Curvy roads</string>
+    <string name="curves_title">Time given to the curves</string>
+    <string name="curves_few">Up to a quarter longer</string>
+    <string name="curves_many">Up to half longer</string>
+    <string name="curves_most">Up to twice as long</string>
+    <string name="reason_curviest">Most curves</string>
 </resources>

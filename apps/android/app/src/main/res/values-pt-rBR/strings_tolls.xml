@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aboard_title">Pessoas no carro</string>
+    <string name="aboard_one">Só eu</string>
+    <string name="aboard_two">Duas</string>
+    <string name="aboard_more">Três ou mais</string>
+    <string name="aboard_note">Com duas ou mais, uma rota calculada pode usar as faixas de carona que o mapa conhece. Vale a sinalização da via.</string>
+    <string name="tolls_ask">Pedágios desta rota</string>
+    <string name="tolls_asking">Procurando pedágios</string>
+    <string name="tolls_none">O mapa não mostra nenhum pedágio nesta rota</string>
+    <string name="tolls_sum">Cerca de %1$s de carro</string>
+    <string name="tolls_passes">Há cobrança de selo de rodovia (vinheta) em: %1$s. Veja se o seu veículo precisa.</string>
+    <string name="tolls_source">Dados do OpenStreetMap. Os preços podem estar antigos ou faltar: vale a placa do pedágio.</string>
+    <plurals name="tolls_points">
+        <item quantity="one">%d pedágio</item>
+        <item quantity="many">%d de pedágios</item>
+        <item quantity="other">%d pedágios</item>
+    </plurals>
+    <plurals name="tolls_unpriced">
+        <item quantity="one">Sem preço conhecido para %d</item>
+        <item quantity="many">Sem preço conhecido para %d</item>
+        <item quantity="other">Sem preço conhecido para %d</item>
+    </plurals>
+</resources>

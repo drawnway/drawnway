@@ -11,12 +11,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.drawnway.Developer
 import app.drawnway.R
 
-/** The end of the menu: the backup, the tour, and what the app is and does with data. */
+@Composable
+private fun LearnRow(onTour: () -> Unit) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    MenuRow(stringResource(R.string.learn, stringResource(R.string.app_name)), onClick = { shown = true })
+    if (!shown) return
+    HowToDialog(
+        onTour = {
+            shown = false
+            onTour()
+        },
+        onDismiss = { shown = false },
+    )
+}
+
+/** The end of the menu: the backup, the guide, and what the app is and does with data. */
 @Composable
 internal fun MenuFooter(
     actions: MenuActions,
+    developer: Developer,
     hasTrips: Boolean,
     /** Gets the menu out of the way, so that what the tour opens is seen. */
     onLearn: () -> Unit,
@@ -28,12 +44,16 @@ internal fun MenuFooter(
     var showSites by rememberSaveable { mutableStateOf(false) }
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val wholeScreen = LocalWholeScreen.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
     WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
     WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
-    WholeScreenRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
-        onLearn()
-        actions.learn()
+    CloudBackupRow(actions.cloud)
+    LearnRow {
+        wholeScreen {
+            onLearn()
+            actions.learn()
+        }
     }
     MenuRow(stringResource(R.string.where_to_draw), onClick = { showSites = true })
     // The menu has no place to report, and the position of the driver must not stand in for one.
@@ -42,12 +62,13 @@ internal fun MenuFooter(
     MenuRow(stringResource(R.string.terms_menu), onClick = { showTerms = true })
     MenuRow(stringResource(R.string.privacy), onClick = { showPrivacy = true })
     MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
-    if (showAbout) AboutDialog(onDismiss = { showAbout = false })
+    if (showAbout) AboutDialog(developer, actions.change, onDismiss = { showAbout = false })
     if (showPrivacy) PrivacyDialog(hasTrips, actions.clearTrips, onDismiss = { showPrivacy = false })
     if (showReport) ReportHowDialog(onDismiss = { showReport = false })
     if (showTerms) LegalDialog(LegalText.Terms, onDismiss = { showTerms = false })
     if (showSites) WhereToDrawDialog(onDismiss = { showSites = false })
     if (showBug) BugReportDialog(onDismiss = { showBug = false })
+    if (developer.on) DeveloperRows(developer, actions)
     // The build, for whoever is asked which one they have.
     MenuRow(stringResource(R.string.about_version, THIS_BUILD.line), onClick = { context.copy(THIS_BUILD.line) })
 }

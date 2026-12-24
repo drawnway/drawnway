@@ -143,6 +143,8 @@ data class LoadedRoute(
     val load: ULong = 0uL,
     /** What the driver wrote along the way, in the order it is driven past. */
     val notes: List<RouteNote> = emptyList(),
+    /** How long it takes to drive, for a route planned here with every leg along the roads. */
+    val seconds: Double? = null,
 ) {
     /** Whether [other] is this same loading, though what is known of the route may have grown since. */
     internal fun isStill(other: LoadedRoute?): Boolean = this === other || (load != 0uL && load == other?.load)
@@ -237,6 +239,8 @@ data class UiState(
     val place: PlacePin? = null,
     /** The lines of a file just picked that holds several. */
     val tracks: TrackQuestion? = null,
+    /** How bringing in several routes at once ended, until the driver has seen it. */
+    val brought: RoutesBrought? = null,
     /** The hard junctions of the open route, while they are looked at. */
     val rehearsal: Rehearsal? = null,
     /** The places beside the route, while the driver looks for one. */
@@ -251,6 +255,8 @@ data class UiState(
     val parked: Point? = null,
     /** The turns the driver missed on earlier trips, newest first. */
     val missedTurns: List<Point> = emptyList(),
+    /** The trips started, the newest first, for the ones the driver repeats. */
+    val tripStarts: List<TripStart> = emptyList(),
     /** The driver's own tracker server, and where it last saw the vehicle. */
     val tracker: TrackerState = TrackerState(),
     /** A road route to a place was asked for and has not come yet. */
@@ -283,6 +289,10 @@ data class UiState(
     val refused: List<RefusedEntry> = emptyList(),
     /** The kept list could not be read, so nothing of it is avoided. */
     val refusedLost: Boolean = false,
+    /** The hours of the place looked at last, when the map has them. */
+    val placeHours: PlaceHours? = null,
+    /** The refused places that hold at other hours than now. */
+    val outsideHours: Set<UInt> = emptySet(),
     /** The roads every calculated route stays off: the spots of [refused] that are on. */
     val keptAvoided: List<KeptSpot> = emptyList(),
     /** The streets always avoided, from end to end: those of [refused] that are on. */
@@ -331,7 +341,7 @@ internal fun UiState.loading(): UiState? =
     ) {
         null
     } else {
-        copy(phase = Phase.Loading, problem = null, note = null, tracks = null, rehearsal = null, plan = RoadPlan())
+        copy(phase = Phase.Loading, problem = null, note = null, tracks = null, brought = null, rehearsal = null, plan = RoadPlan())
     }
 
 /** The route under the name its library entry has, when it has one. */
@@ -346,7 +356,7 @@ internal fun UiState.withoutRoute(): UiState =
         this
     }
 
-private fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle else Phase.Ready
+internal fun UiState.phaseWithoutLoad(): Phase = if (route == null) Phase.Idle else Phase.Ready
 
 /**
  * The state after the core answered. An answer that comes after the driver stopped belongs to a

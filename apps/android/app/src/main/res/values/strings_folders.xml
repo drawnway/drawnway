@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_put">Put in a folder</string>
+    <string name="folder_new">New folder</string>
+    <string name="folder_out">Take out of the folder</string>
+    <string name="folder_rename">Rename the folder</string>
+    <string name="folder_undo">Undo the folder and keep the routes</string>
+    <string name="folder_options">Options of the folder %1$s</string>
+    <string name="folder_open">Open</string>
+    <string name="folder_closed">Closed</string>
+    <string name="stages_on">Drive as stages of a journey</string>
+    <string name="stages_off">Stop driving as stages</string>
+    <string name="stage_earlier">Move one stage earlier</string>
+    <string name="stage_later">Move one stage later</string>
+    <string name="stage_next">Next stage: %1$s</string>
+    <plurals name="folder_routes">
+        <item quantity="one">%d route</item>
+        <item quantity="other">%d routes</item>
+    </plurals>
+    <plurals name="folder_stages">
+        <item quantity="one">Journey of %d stage</item>
+        <item quantity="other">Journey of %d stages</item>
+    </plurals>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="electric_title">电动车</string>
+    <string name="electric_on">我的车是电动车</string>
+    <string name="electric_capacity">电池容量（kWh）</string>
+    <string name="electric_consumption">能耗（kWh/100 km）</string>
+    <string name="electric_power">可接受的最大充电功率（kW）</string>
+    <string name="electric_range">%1$s 到 %2$s</string>
+    <string name="electric_note">每条路线都会显示电量是否够用以及在哪里充电。这是估算值：低温、风、坡度和车速都会影响结果。</string>
+    <string name="electric_missing">请在“设置”的“车辆”中填写电池信息，以查看续航</string>
+    <string name="electric_now">当前电量：%1$d%%</string>
+    <string name="electric_asking">正在查找沿途充电站</string>
+    <string name="electric_arrives">到达时约剩 %1$d%%</string>
+    <string name="electric_short">电量可行驶此路线约 %1$s</string>
+    <string name="electric_gap">没有已知的充电站能让您驶过 %1$s</string>
+    <string name="electric_find">查找沿途充电站</string>
+    <string name="electric_stop">到达时 %1$d%%，充至 %2$d%%：约 %3$s</string>
+    <string name="electric_kw">%1$d kW</string>
+    <string name="electric_kw_unknown">功率未知</string>
+    <string name="electric_remind">到那里时提醒我</string>
+    <string name="electric_note_text">在此充电：%1$s</string>
+    <string name="electric_source">充电站数据：© OpenStreetMap 贡献者，ODbL。充电站可能被占用或发生故障。</string>
+</resources>

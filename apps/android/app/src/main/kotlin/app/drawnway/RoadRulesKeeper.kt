@@ -11,6 +11,12 @@ import java.io.File
 import java.io.IOException
 
 private const val TAG = "RoadRules"
+
+/** The folder of the answers, by the id of the route. */
+internal const val ROAD_RULES = "route-rules"
+
+/** The answers of versions before, which tell of no tolls. One serves until the route has a new one. */
+private const val ROAD_RULES_OLD = "road-rules"
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /** Hours and zones change seldom: an answer of the map service is good for this long. */
@@ -72,15 +78,15 @@ internal fun roadRulesKeeper(
         dispatchers.io,
         ask = { query -> service.beside(query).bytes },
         core = roadRulesCore(dispatchers.core, dispatchers.compute, core, clock),
-        folder = File(files, "road-rules"),
+        folder = File(files, ROAD_RULES),
         wallClock = wallClock,
     )
 
-/** What of the choices makes the limits of some hours and the low emission zones of use. */
-internal fun Preferences.wantsRoadRules(): Boolean = timedLimits || lowEmissionAlerts
+/** What of the choices makes the limits of some hours, the low emission zones and the tolls of use. */
+internal fun Preferences.wantsRoadRules(): Boolean = timedLimits || lowEmissionAlerts || tollAlerts
 
 /**
- * The limits of some hours and the low emission zones along the open route, asked of the map
+ * The limits of some hours, the low emission zones and the tolls along the open route, asked of the map
  * service once for the route and kept with it. The route is sent only with online lookups on.
  */
 internal class RoadRulesKeeper(
@@ -91,11 +97,13 @@ internal class RoadRulesKeeper(
     private val folder: File,
     private val wallClock: () -> Long,
 ) {
+    private val before = File(folder.parentFile, ROAD_RULES_OLD)
+
     /** Cancelled by the caller when another route takes the place of this one. */
     suspend fun fetch(route: LoadedRoute) {
         if (!state.value.preferences.wantsRoadRules()) return
         val kept = route.id?.let { File(folder, "$it.json") }
-        val old = kept?.let { withContext(io) { read(it) } }
+        val old = kept?.let { withContext(io) { read(it) ?: read(File(before, it.name)) } }
         val young = kept != null && wallClock() - kept.lastModified() < RULES_FRESH_MS
         val current = old?.takeIf { young }
         if (current != null && core.take(route.load, current) != RulesTaken.Refused) return
@@ -128,6 +136,7 @@ internal class RoadRulesKeeper(
         try {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the rules")
             file.writeBytes(bytes)
+            File(before, file.name).delete()
         } catch (e: IOException) {
             Log.w(TAG, "The rules cannot be kept", e)
         }
@@ -140,13 +149,13 @@ internal class RoadRulesKeeper(
                 .toSet()
         val now = wallClock()
         withContext(io) {
-            folder
-                .listFiles()
-                ?.filter {
+            listOf(folder, before)
+                .flatMap { it.listFiles().orEmpty().toList() }
+                .filter {
                     val id = it.name.removeSuffix(".json")
                     // Nothing of a route goes before the library is read.
                     now - it.lastModified() > RULES_KEPT_MS || (saved.isNotEmpty() && id != open && id !in saved)
-                }?.forEach { it.delete() }
+                }.forEach { it.delete() }
         }
     }
 }

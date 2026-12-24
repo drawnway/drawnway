@@ -26,6 +26,8 @@ pub enum RefusedError {
     AreaTooLarge,
     #[error("a street needs a name and at least one point")]
     BadStreet,
+    #[error("the days or hours of an entry make no sense")]
+    BadHours,
     #[error("a place is not on Earth")]
     BadPlace,
     #[error("two entries have the same id")]
@@ -58,6 +60,7 @@ impl From<dw_route::RefusedError> for RefusedError {
             Core::TooManyStreets { max } => Self::TooManyStreets { max: count(max) },
             Core::TooManyAreas { max } => Self::TooManyAreas { max: count(max) },
             Core::BadStreet => Self::BadStreet,
+            Core::BadHours => Self::BadHours,
             Core::BadArea(area) => area.into(),
             Core::SameId => Self::SameId,
             Core::Damaged => Self::Damaged,
@@ -93,6 +96,49 @@ pub struct RefusedEntry {
     pub name: Option<String>,
     pub enabled: bool,
     pub place: RefusedPlace,
+    /// When it holds. At any time without it.
+    #[uniffi(default = None)]
+    pub hours: Option<RefusedHours>,
+}
+
+/// The days and hours an entry holds, by the clock where the driver is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RefusedHours {
+    /// A bit for each day, the lowest for Monday.
+    pub days: u8,
+    /// Minutes after midnight.
+    pub from: u16,
+    /// At or before `from`, it is on the day after.
+    pub until: u16,
+}
+
+impl TryFrom<RefusedHours> for dw_route::RefusedHours {
+    type Error = RefusedError;
+
+    fn try_from(hours: RefusedHours) -> Result<Self, RefusedError> {
+        Ok(Self::new(hours.days, hours.from, hours.until)?)
+    }
+}
+
+impl From<dw_route::RefusedHours> for RefusedHours {
+    fn from(hours: dw_route::RefusedHours) -> Self {
+        Self {
+            days: hours.days(),
+            from: hours.from(),
+            until: hours.until(),
+        }
+    }
+}
+
+/// Whether an entry with these `hours` holds at the local `weekday`, zero being Monday, and
+/// the `minute` of that day.
+///
+/// # Errors
+/// [`RefusedError::BadHours`] when they make no sense.
+#[uniffi::export]
+pub fn refused_holds(hours: RefusedHours, weekday: u8, minute: u16) -> Result<bool, RefusedError> {
+    let hours = dw_route::RefusedHours::try_from(hours)?;
+    Ok(hours.holds_at(dw_route::WeekTime { weekday, minute }))
 }
 
 /// A request that replaces one stretch of a route.
@@ -195,6 +241,7 @@ pub(crate) fn list_of(entries: Vec<RefusedEntry>) -> Result<Refused, RefusedErro
                 name: entry.name,
                 enabled: entry.enabled,
                 place,
+                hours: entry.hours.map(TryInto::try_into).transpose()?,
             })
         })
         .collect::<Result<_, RefusedError>>()?;
@@ -225,6 +272,7 @@ fn entries_of(list: &Refused) -> Vec<RefusedEntry> {
                 },
                 dw_route::RefusedPlace::Street(street) => street_place(street),
             },
+            hours: entry.hours.map(Into::into),
         })
         .collect()
 }
@@ -476,6 +524,7 @@ mod tests {
             name: Some(name.to_owned()),
             enabled: true,
             place,
+            hours: None,
         }
     }
 
@@ -545,6 +594,8 @@ mod tests {
             avoid_unpaved: false,
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
+            curves: None,
+            aboard: 1,
         };
         let problems = route_check_kept(ROUTE, false, None, vec![area()])
             .unwrap()

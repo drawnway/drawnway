@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_title">备份到我的服务器</string>
+    <string name="cloud_help">适用于 Nextcloud 和其他支持 WebDAV 的服务器。如果服务器提供应用密码，请使用应用密码。</string>
+    <string name="cloud_address">文件夹地址（https）</string>
+    <string name="cloud_user">用户名</string>
+    <string name="cloud_password">密码</string>
+    <string name="cloud_connect">连接</string>
+    <string name="cloud_save">立即发送备份</string>
+    <string name="cloud_restore">恢复备份</string>
+    <string name="cloud_forget">忘记服务器和密码</string>
+    <string name="cloud_busy">正在处理。较大的备份需要一些时间。</string>
+    <string name="cloud_bad_address">地址必须以 https 开头并指向一个文件夹</string>
+    <string name="cloud_unreachable">服务器没有响应</string>
+    <string name="cloud_refused">服务器拒绝了用户名或密码</string>
+    <string name="cloud_no_folder">服务器上没有这个文件夹</string>
+    <string name="cloud_no_backup">文件夹中还没有备份</string>
+    <string name="cloud_bad_answer">服务器返回了其他内容，请检查地址</string>
+    <string name="cloud_storage">此手机无法安全保存密码，因此未保存</string>
+</resources>

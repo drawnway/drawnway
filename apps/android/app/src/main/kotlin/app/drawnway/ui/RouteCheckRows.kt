@@ -39,6 +39,7 @@ import app.drawnway.VersionStatus
 import app.drawnway.canBeChecked
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteProblem
+import app.drawnway.hoursOf
 import app.drawnway.versionsShown
 
 private val TARGET = 56.dp
@@ -82,6 +83,10 @@ internal fun CheckedRouteRows(
         known.problems.isNotEmpty() -> Found(route, known, actions)
     }
     AvoidedHereRows(state, way, entered, roads.lift)
+    if (route.calculated) {
+        AvoidCostRow(state.plan.avoidCost)
+        ClosedOnArrival(state.hoursOf(state.plan.destination), state.plan.chosen?.timeS ?: 0.0)
+    }
 }
 
 @Composable

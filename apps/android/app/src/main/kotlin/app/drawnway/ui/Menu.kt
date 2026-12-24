@@ -60,9 +60,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
+import app.drawnway.CloudActions
 import app.drawnway.OfflineArea
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.RecordingActions
 import app.drawnway.TalkLevel
 import app.drawnway.TrackerActions
 import app.drawnway.TrackerState
@@ -94,6 +96,8 @@ class MenuActions(
     val clearTrips: () -> Unit,
     /** Wipes the turns missed on earlier trips. */
     val forgetMissed: () -> Unit,
+    /** Wipes the trips learned. */
+    val forgetLearned: () -> Unit,
     /** Hands the trip history, as a table, to the app the driver picks. */
     val exportTrips: () -> Unit,
     /** Writes the trip history, as a table, to the file the driver picked. */
@@ -105,6 +109,8 @@ class MenuActions(
     /** The map reports the part it shows, so that part can be downloaded. */
     val mapMoved: (MapArea) -> Unit,
     val tracker: TrackerActions,
+    val recording: RecordingActions,
+    val cloud: CloudActions,
     val voicePacks: VoicePackActions,
 )
 
@@ -115,6 +121,7 @@ class MenuLists(
     val hasRoute: Boolean,
     val tracker: TrackerState,
     val hasMissedTurns: Boolean,
+    val hasLearnedTrips: Boolean,
 )
 
 /**
@@ -145,7 +152,7 @@ fun Menu(
                     ProfileHeader(preferences, units, onRename = { renaming = true })
                     SettingsList(preferences, units, lists, onOpen = { open = it })
                     RefusedBadgeRow()
-                    MenuFooter(actions, lists.trips.isNotEmpty(), onLearn = onDownload)
+                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty(), onLearn = onDownload)
                 } else {
                     SettingsTitle(page, onBack = { open = null })
                     SettingsContent(page, preferences, units, actions, lists, onDownload)
@@ -234,6 +241,7 @@ internal fun VoiceChoices(
         }
     }
     SwitchRow(stringResource(R.string.mute), preferences.muted) { muted -> change { it.copy(muted = muted) } }
+    SwitchRow(stringResource(R.string.local_names), preferences.localNames) { on -> change { it.copy(localNames = on) } }
     GroupTitle(stringResource(R.string.volume))
     Column(Modifier.selectableGroup()) {
         for (volume in VoiceVolume.entries) {

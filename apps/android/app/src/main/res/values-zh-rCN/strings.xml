@@ -153,6 +153,9 @@
     <plurals name="turns">
         <item quantity="other">%d 个转弯</item>
     </plurals>
+    <plurals name="stops_on_way">
+        <item quantity="other">%d 个停靠点</item>
+    </plurals>
     <string name="signal_lost">没有 GPS 信号。信号恢复后继续导航。</string>
     <string name="duration_seconds">%1$d 秒</string>
     <string name="duration_minutes">%1$d 分钟</string>
@@ -615,9 +618,18 @@
     <string name="where_am_i">显示我的位置</string>
     <string name="pick_move_map">移动地图，让图钉对准地点</string>
     <string name="pick_this_place">使用此地点</string>
+    <string name="shortcut_add">添加到主屏幕</string>
+    <string name="shortcut_gone">此路线已删除</string>
     <string name="tracks_title">此文件包含多条线路，选择哪一条？</string>
     <string name="tracks_unnamed">线路 %1$d</string>
     <string name="tracks_join">全部，按顺序连接</string>
+    <string name="tracks_each">每条线路各存为一条路线</string>
+    <plurals name="brought_added">
+        <item quantity="other">已将 %d 条路线添加到您的列表。</item>
+    </plurals>
+    <plurals name="brought_refused">
+        <item quantity="other">%d 项无法作为路线打开。</item>
+    </plurals>
     <string name="note_write">在此写备注</string>
     <string name="note_title">路线备注</string>
     <string name="note_help">接近时语音会读出</string>

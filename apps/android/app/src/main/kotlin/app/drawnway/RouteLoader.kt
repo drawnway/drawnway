@@ -217,6 +217,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         stops = stops.map { stop -> PlacePin(stop, places.firstOrNull { it.position == stop }?.name) },
         reversed = reversed,
         notes = notes,
+        seconds = timeS,
     )
 
 /** Where a route comes from when it is opened. */

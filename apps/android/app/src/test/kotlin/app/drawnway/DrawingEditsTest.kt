@@ -146,6 +146,16 @@ class DrawingEditsTest {
     }
 
     @Test
+    fun `a plan keeps how long each leg along the roads takes`() {
+        val asked = Drawing().add(TOWER).add(ARCH)
+        val drawing = asked.solved(checkNotNull(asked.pending()).id, listOf(TOWER, ARCH), seconds = 240.0)
+
+        val plan = drawing.trace.toPlan("Paris")
+        assertEquals(listOf(240.0), plan.legs.map { it.timeS })
+        assertEquals(plan, plan.toDrawing().trace.toPlan("Paris"))
+    }
+
+    @Test
     fun `a line someone else drew cannot be changed until it is freed`() {
         val line = listOf(TOWER, ARCH, LOUVRE)
         val on = checkNotNull(drawingOn(line))

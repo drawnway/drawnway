@@ -158,6 +158,9 @@ pub struct RouteInfo {
     /// What the driver wrote along the way, in the order it is driven past.
     #[uniffi(default = [])]
     pub notes: Vec<RouteNote>,
+    /// How long it takes to drive, as it was worked out when the route was planned here.
+    #[uniffi(default = None)]
+    pub time_s: Option<f64>,
 }
 
 /// A named place of a route file.
@@ -259,6 +262,14 @@ pub fn road_leg(answer: &[u8]) -> Result<Vec<Point>, CoreError> {
         .copied()
         .map(Point::from)
         .collect())
+}
+
+/// How long the leg in an answer of the route service takes to drive, in seconds. Absent when
+/// the service does not tell.
+#[uniffi::export]
+#[must_use]
+pub fn road_leg_time(answer: &[u8]) -> Option<f64> {
+    dw_route::road_route_time(answer).map(dw_geo::Seconds::get)
 }
 
 /// How far into a line that is joined its direction is looked at.
@@ -931,6 +942,11 @@ fn read_route(
         places,
         stops: stops.into_iter().map(Point::from).collect(),
         load: 0,
+        // The other way round is another drive.
+        time_s: (!reversed)
+            .then(|| dw_route::planned_route(bytes)?.time())
+            .flatten()
+            .map(dw_geo::Seconds::get),
         notes: line_notes
             .iter()
             .map(|note| RouteNote {

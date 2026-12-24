@@ -143,6 +143,8 @@ data class LoadedRoute(
     val load: ULong = 0uL,
     /** What the driver wrote along the way, in the order it is driven past. */
     val notes: List<RouteNote> = emptyList(),
+    /** How long it takes to drive, for a route planned here with every leg along the roads. */
+    val seconds: Double? = null,
 ) {
     /** Whether [other] is this same loading, though what is known of the route may have grown since. */
     internal fun isStill(other: LoadedRoute?): Boolean = this === other || (load != 0uL && load == other?.load)

@@ -1,7 +1,7 @@
 //! A route planned point by point: its file, a better order for its stops, a round trip, and
 //! how it climbs.
 
-use dw_geo::{Bearing, LatLng, Meters, Polyline};
+use dw_geo::{Bearing, LatLng, Meters, Polyline, Seconds};
 
 use crate::{CoreError, Point};
 
@@ -28,6 +28,9 @@ pub struct PlanLeg {
     pub kind: PlanLegKind,
     pub locked: bool,
     pub line: Vec<Point>,
+    /// How long it takes to drive, where a route service told.
+    #[uniffi(default = None)]
+    pub time_s: Option<f64>,
 }
 
 /// A planned route: one leg less than points.
@@ -113,6 +116,7 @@ pub fn planned_route_file(
                 },
                 locked: leg.locked,
                 line: places(leg.line)?,
+                time: leg.time_s.map(Seconds::new),
             })
         })
         .collect::<Result<Vec<_>, CoreError>>()?;
@@ -149,6 +153,7 @@ pub fn read_planned_route(bytes: &[u8]) -> Option<PlannedRoute> {
             },
             locked: leg.locked,
             line: leg.line.into_iter().map(Point::from).collect(),
+            time_s: leg.time.map(Seconds::get),
         })
         .collect();
     Some(PlannedRoute {
@@ -283,6 +288,7 @@ mod tests {
                 kind: PlanLegKind::ByHand,
                 locked: true,
                 line: vec![A, to],
+                time_s: Some(60.0),
             }],
         }
     }

@@ -58,7 +58,7 @@ class RouteDrawingTest {
             dispatcher,
             byRoad = { leg ->
                 asked += leg.from to leg.to
-                CompletableDeferred<List<Point>?>().also(answers::add).await()
+                CompletableDeferred<List<Point>?>().also(answers::add).await()?.let { SolvedLeg(it) }
             },
             files =
                 DrawingFiles(

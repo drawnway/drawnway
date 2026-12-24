@@ -157,6 +157,10 @@
         <item quantity="one">%d turn</item>
         <item quantity="other">%d turns</item>
     </plurals>
+    <plurals name="stops_on_way">
+        <item quantity="one">%d stop</item>
+        <item quantity="other">%d stops</item>
+    </plurals>
     <string name="signal_lost">No GPS signal. Guidance resumes when it is back.</string>
     <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>

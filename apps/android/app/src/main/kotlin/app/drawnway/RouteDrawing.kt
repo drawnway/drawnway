@@ -10,6 +10,7 @@ import app.drawnway.core.heightsRequest
 import app.drawnway.core.plannedRouteFile
 import app.drawnway.core.roadLeg
 import app.drawnway.core.roadLegRequest
+import app.drawnway.core.roadLegTime
 import app.drawnway.core.routeHeights
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
@@ -39,7 +40,7 @@ internal class RouteDrawing(
     private val scope: CoroutineScope,
     private val main: CoroutineDispatcher,
     /** The line by road between two points, or null when there is none to be had. */
-    private val byRoad: suspend (LegRequest) -> List<Point>?,
+    private val byRoad: suspend (LegRequest) -> SolvedLeg?,
     private val files: DrawingFiles,
     /** Where the drawing waits for the app to be opened again, after the system closed it. */
     private val drafts: DrawingDrafts,
@@ -162,8 +163,8 @@ internal class RouteDrawing(
     private suspend fun solve() {
         while (true) {
             val leg = _drawing.value?.pending() ?: return
-            val line = byRoad(leg)
-            _drawing.update { it?.solved(leg.id, line) }
+            val answer = byRoad(leg)
+            _drawing.update { it?.solved(leg.id, answer?.line, answer?.seconds) }
             keepDraft()
         }
     }
@@ -246,15 +247,21 @@ internal fun lineHeights(
  * that line may run beside the roads, or along a street the driver avoids, which leaves no way to
  * it. The route is checked once it is saved, and the driver is asked about such streets then.
  */
-internal suspend fun legOrNearest(
+internal suspend fun <T : Any> legOrNearest(
     leg: LegRequest,
     /** Told whether to keep off all the driver refuses. */
-    ask: suspend (LegRequest, Boolean) -> List<Point>?,
-): List<Point>? {
+    ask: suspend (LegRequest, Boolean) -> T?,
+): T? {
     val road = ask(leg, true)
     if (road != null || leg.onto.isEmpty()) return road
     return ask(leg.copy(onto = emptyList()), true) ?: ask(leg, false) ?: ask(leg.copy(onto = emptyList()), false)
 }
+
+/** One leg along the roads, and how long it takes to drive where the service told. */
+internal class SolvedLeg(
+    val line: List<Point>,
+    val seconds: Double? = null,
+)
 
 /** Asks the route service for one leg, through the same pacing as every other request to it. */
 internal fun roadLegs(
@@ -263,8 +270,8 @@ internal fun roadLegs(
     /** Keeps a request off all the driver refuses. */
     offRefused: OffRefused,
     compute: CoroutineDispatcher,
-): suspend (LegRequest) -> List<Point>? {
-    val ask: suspend (LegRequest, Boolean) -> List<Point>? = { leg, keepOff ->
+): suspend (LegRequest) -> SolvedLeg? {
+    val ask: suspend (LegRequest, Boolean) -> SolvedLeg? = { leg, keepOff ->
         val now = state.value
         val refused = if (keepOff) now.refusedNow() else emptyList()
         val way = listOf(leg.from, leg.to)
@@ -272,7 +279,9 @@ internal fun roadLegs(
         val away = streetsNear(refused.wholeStreets(), emptyList(), way)
         val request = roadLegRequest(leg.from, leg.to, now.preferences.routeOptions, avoided, away, leg.onto)
         val answer = service.route(if (keepOff) offRefused.off(request) else request)
-        answer.bytes?.let { bytes -> withContext(compute) { roadLeg(bytes.direct()) } }?.takeIf { it.size >= 2 }
+        answer.bytes
+            ?.let { bytes -> withContext(compute) { SolvedLeg(roadLeg(bytes.direct()), roadLegTime(bytes.direct())) } }
+            ?.takeIf { it.line.size >= 2 }
     }
     return { leg ->
         try {

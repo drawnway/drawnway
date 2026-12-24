@@ -235,8 +235,7 @@ private fun SavedRouteRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${rememberDistanceText(route.lengthMeters)} · ${pluralStringResource(R.plurals.turns, route.turns, route.turns)}" +
-                    routeMapMark(map),
+                routeFacts(route) + routeMapMark(map),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -244,6 +243,16 @@ private fun SavedRouteRow(
         RouteMenu(route.name ?: stringResource(R.string.unnamed_route), menu)
     }
 }
+
+/** What tells one route from another before it is opened: how far, how long, and what is on the way. */
+@Composable
+private fun routeFacts(route: SavedRoute): String =
+    listOfNotNull(
+        rememberDistanceText(route.lengthMeters),
+        route.seconds?.let { rememberDurationText(it) },
+        if (route.stops > 0) pluralStringResource(R.plurals.stops_on_way, route.stops, route.stops) else null,
+        pluralStringResource(R.plurals.turns, route.turns, route.turns),
+    ).joinToString(" · ")
 
 @Composable
 private fun RouteMenu(

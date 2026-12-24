@@ -448,6 +448,15 @@ pub fn with_stops_at(
     maneuvers
 }
 
+/// How long the route of an answer takes to drive. Absent when the service does not tell.
+#[must_use]
+pub fn road_route_time(answer: &[u8]) -> Option<Seconds> {
+    check_size(answer).ok()?;
+    let answer: Value = serde_json::from_slice(answer).ok()?;
+    let time = answer.get("trip")?.get("summary")?.get("time")?.as_f64()?;
+    (time.is_finite() && time > 0.0).then(|| Seconds::new(time))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +40,13 @@ import app.drawnway.core.NextTurn
 import app.drawnway.core.Sign
 
 private val SIGN_SIZE = 64.dp
+
+/** More signs than this after the first are not taken in at a glance. */
+private const val MOST_THEN = 2
+
+/** The picture of a hard junction, across the banner, and the same in a low window. */
+private val PICTURE_HEIGHT = 152.dp
+private val LOW_PICTURE_HEIGHT = 112.dp
 private const val LARGE_TEXT = 1.3f
 private val THEN_SIZE = 28.dp
 
@@ -69,8 +77,11 @@ internal fun TurnBanner(
     /** While off the route, how far round to the right the nearest point of it is. */
     backToRoute: Toward? = null,
     /** What has to be done right after the turn, said and shown with it. */
-    then: Sign? = null,
+    then: List<Sign> = emptyList(),
     signpost: Signpost = Signpost(),
+    /** The junction of this turn from above, when it is a hard one. */
+    junction: JunctionPicture? = null,
+    clearColors: Boolean = false,
 ) {
     val hud = LocalHudColors.current
     val background = if (offRoute) hud.warning else hud.surface
@@ -79,10 +90,11 @@ internal fun TurnBanner(
     // Off the route the next turn is not the news: the way back to the line is.
     val back = backToRoute?.takeIf { offRoute && offRouteBy != null }
     val text = bannerText(sign, distanceText, leadsTo(street, signpost), OffRoute(offRouteBy, back).takeIf { offRoute })
-    val follow = then?.takeUnless { offRoute }
+    val follow = if (offRoute) emptyList() else then.take(MOST_THEN)
     // Beside a distance in large text there is no room for a second sign.
-    val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
-    val spoken = listOfNotNull(text.spoken, follow?.let { thenText(it) }).joinToString(", ")
+    // With large letters or in a narrow banner what follows would squeeze the distance.
+    val thenBelow = LocalPanelBeside.current || LocalDensity.current.fontScale >= LARGE_TEXT
+    val spoken = (listOf(text.spoken) + follow.map { thenText(it) }).joinToString(", ")
     val where = text.where
     val repeat = stringResource(R.string.repeat_instruction)
     val follows = stringResource(R.string.what_follows)
@@ -108,48 +120,61 @@ internal fun TurnBanner(
                 }
             },
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier =
-                Modifier
-                    .combinedClickable(onLongClick = { onSay(true) }.takeUnless { offRoute }, onClick = { onSay(false) })
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            val icon = Modifier.size(SIGN_SIZE)
-            if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
-            Column(Modifier.weight(1f)) {
-                Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (where != null) {
-                    Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.combinedClickable(onLongClick = { onSay(true) }.takeUnless { offRoute }, onClick = { onSay(false) })) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                val icon = Modifier.size(SIGN_SIZE)
+                if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
+                Column(Modifier.weight(1f)) {
+                    Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    if (where != null) {
+                        Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (thenBelow) ThenSigns(follow, secondary, foreground, inRow = true)
                 }
-                if (largeText) ThenSign(follow, secondary, foreground, inRow = true)
+                if (!thenBelow) ThenSigns(follow, secondary, foreground, inRow = false)
             }
-            if (!largeText) ThenSign(follow, secondary, foreground, inRow = false)
+            // Off the route the junction is not the news either.
+            if (junction != null && !offRoute) {
+                JunctionBand(junction, clearColors)
+            }
         }
     }
 }
 
-/** The second of two maneuvers with no time between them, smaller than the first. */
+/** The picture of the junction across the banner, lower where the window is. */
 @Composable
-private fun ThenSign(
-    sign: Sign?,
+private fun JunctionBand(
+    junction: JunctionPicture,
+    clearColors: Boolean,
+) {
+    val height = if (LocalPanelBeside.current) LOW_PICTURE_HEIGHT else PICTURE_HEIGHT
+    JunctionInset(junction, clearColors, Modifier.fillMaxWidth().height(height))
+}
+
+/** The maneuvers with no time between them and the first, in order and smaller than it. */
+@Composable
+private fun ThenSigns(
+    signs: List<Sign>,
     labelColor: Color,
     signColor: Color,
     inRow: Boolean,
 ) {
-    if (sign == null) return
+    if (signs.isEmpty()) return
     val label = @Composable { Text(stringResource(R.string.then_label), fontSize = 16.sp, color = labelColor, maxLines = 1) }
-    val icon = @Composable { SignIcon(sign, signColor, Modifier.size(THEN_SIZE)) }
+    val icons = @Composable { signs.forEach { SignIcon(it, signColor, Modifier.size(THEN_SIZE)) } }
     if (inRow) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             label()
-            icon()
+            icons()
         }
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             label()
-            icon()
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { icons() }
         }
     }
 }

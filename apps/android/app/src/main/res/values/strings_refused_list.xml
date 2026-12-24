@@ -22,7 +22,7 @@
     <string name="refused_list_full_streets">The list holds %1$d streets at most. Delete one to add another.</string>
     <string name="refused_list_full_spots">The list holds %1$d spots at most. Delete one to add another.</string>
     <string name="refused_list_full_areas">The list holds %1$d areas at most. Delete one to add another.</string>
-    <string name="refused_list_ask_title">Avoid here?</string>
+    <string name="refused_list_ask_title">This place</string>
     <string name="refused_list_never_here">Never take me through here</string>
     <string name="refused_list_area_here">Avoid an area here</string>
     <string name="refused_list_corners">Corners</string>

@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.drawnway.core.DriveState
+import kotlin.math.log2
 
 private const val SLOW_KPH = 30.0
 private const val FAST_KPH = 100.0
@@ -20,6 +21,16 @@ private const val SLOW_ZOOM = 17.5
 private const val FAST_ZOOM = 15.5
 private const val SLOW_TILT = 50.0
 private const val FAST_TILT = 60.0
+
+/** At this distance from a hard junction the usual view in town still shows it, under the banner. */
+private const val SEEN_FROM_M = 90.0
+
+/** The closest look at a hard junction, and how much flatter it is than the view of the road. */
+private const val CLOSE_UP_ZOOM = 18.8
+private const val CLOSE_UP_TILT = 25.0
+
+/** The most the zoom changes from one position to the next, so that the map never lurches. */
+private const val ZOOM_STEP = 0.45
 private const val MIN_GLIDE_MS = 300L
 private const val MAX_GLIDE_MS = 2_000L
 private const val FULL_FRAMES = 60
@@ -48,6 +59,28 @@ internal fun followView(
     val tilt = if (flat) 0.0 else SLOW_TILT + pace * (FAST_TILT - SLOW_TILT)
     return FollowView(zoom = SLOW_ZOOM + pace * (FAST_ZOOM - SLOW_ZOOM) + closer, tilt = tilt)
 }
+
+/**
+ * The view when a hard junction is [distanceM] ahead: closer and flatter the nearer it is, so
+ * that it fills the map and stays between the vehicle and the banner. [usual] when it is far.
+ */
+internal fun closeUp(
+    usual: FollowView,
+    distanceM: Double?,
+): FollowView {
+    if (distanceM == null || !distanceM.isFinite()) return usual
+    val wanted = SLOW_ZOOM + log2(SEEN_FROM_M / distanceM.coerceAtLeast(1.0))
+    val zoom = wanted.coerceAtMost(CLOSE_UP_ZOOM)
+    if (zoom <= usual.zoom) return usual
+    val share = ((zoom - usual.zoom) / (CLOSE_UP_ZOOM - usual.zoom)).coerceIn(0.0, 1.0)
+    return FollowView(zoom, tilt = usual.tilt + share * (minOf(usual.tilt, CLOSE_UP_TILT) - usual.tilt))
+}
+
+/** The zoom to go to next on the way from [from] to [to]. */
+internal fun zoomStep(
+    from: Double?,
+    to: Double,
+): Double = if (from == null) to else to.coerceIn(from - ZOOM_STEP, from + ZOOM_STEP)
 
 /** Where the camera and the vehicle picture go for a position, and which way they face. */
 internal data class CameraAim(

@@ -22,7 +22,7 @@
     <string name="refused_list_full_streets">列表最多包含 %1$d 条街道。删除一条后才能再添加。</string>
     <string name="refused_list_full_spots">列表最多包含 %1$d 个地点。删除一个后才能再添加。</string>
     <string name="refused_list_full_areas">列表最多包含 %1$d 个区域。删除一个后才能再添加。</string>
-    <string name="refused_list_ask_title">要避开这里吗？</string>
+    <string name="refused_list_ask_title">此处</string>
     <string name="refused_list_never_here">永远不要带我经过这里</string>
     <string name="refused_list_area_here">在此处避开一个区域</string>
     <string name="refused_list_corners">多边形顶点</string>

@@ -7,8 +7,8 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, Projection, SegmentIndex};
 use serde_json::Value;
 
+use crate::line_notes::{openable, waypoint_marks};
 use crate::provider::query_points;
-use crate::road::stop_marks;
 use crate::xml::{check_size, clean_name};
 use crate::{DrawnFile, RouteError};
 
@@ -195,22 +195,28 @@ pub fn road_route_gpx(file: &DrawnFile) -> String {
     file.to_gpx().replacen(CREATOR, ROAD_CREATOR, 1)
 }
 
-/// The route file that takes the place of `original` with another line: its stops stay
+/// The route file that takes the place of `original` with another line: its stops and notes stay
 /// marked, and a road route is still known as one. Driven `reversed` it ends where it
 /// started, which is no destination. The waypoints of `file` are those of `original`, in
 /// the order driven.
-#[must_use]
-pub fn rewritten_gpx(file: &DrawnFile, original: &[u8], reversed: bool) -> String {
-    let mut marks = stop_marks(original);
+///
+/// # Errors
+/// [`RouteError::TooLarge`] when it could not be opened again.
+pub fn rewritten_gpx(
+    file: &DrawnFile,
+    original: &[u8],
+    reversed: bool,
+) -> Result<String, RouteError> {
+    let mut marks = waypoint_marks(original);
     if reversed {
         marks.reverse();
     }
-    let gpx = file.to_gpx_with_stops(&marks);
-    if !reversed && is_road_route(original) {
+    let gpx = file.to_gpx_marked(&marks);
+    openable(if !reversed && is_road_route(original) {
         gpx.replacen(CREATOR, ROAD_CREATOR, 1)
     } else {
         gpx
-    }
+    })
 }
 
 /// A route file somebody brings in, as the drawn line it is to the person, whoever calculated it:
@@ -504,7 +510,7 @@ mod tests {
         let mut file = DrawnFile::from_gpx(original.as_bytes()).unwrap();
         file.waypoints.reverse();
 
-        let turned = rewritten_gpx(&file, original.as_bytes(), true);
+        let turned = rewritten_gpx(&file, original.as_bytes(), true).unwrap();
 
         before.reverse();
         assert_eq!(route_stops(turned.as_bytes()), before);
@@ -518,13 +524,13 @@ mod tests {
 <trk><trkseg><trkpt lat="-23.5503" lon="-46.6345"/><trkpt lat="-23.5503" lon="-46.6330"/></trkseg></trk></gpx>"#;
         let mut file = DrawnFile::from_gpx(original).unwrap();
 
-        let written = rewritten_gpx(&file, original, false);
+        let written = rewritten_gpx(&file, original, false).unwrap();
 
         assert_eq!(route_stops(written.as_bytes()).len(), 1);
         assert!(written.contains("<name>Bakery</name><type>dw-stop</type>"));
 
         file.waypoints.reverse();
-        let turned = rewritten_gpx(&file, original, true);
+        let turned = rewritten_gpx(&file, original, true).unwrap();
 
         assert_eq!(route_stops(turned.as_bytes()).len(), 1);
         assert!(turned.contains("<name>Bakery</name><type>dw-stop</type>"));

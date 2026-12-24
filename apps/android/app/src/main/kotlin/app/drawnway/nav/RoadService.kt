@@ -129,6 +129,20 @@ internal class RoadService(
         return ask(search, Request.Builder().url(url.near(near).build()))
     }
 
+    /** What the map has at a point the driver looks at. */
+    suspend fun placeAt(
+        point: Point,
+        languageTag: String,
+    ): RoadAnswer {
+        val url =
+            requireNotNull(searchUrl.toHttpUrl().resolve("/reverse"))
+                .newBuilder()
+                .addQueryParameter("lat", String.format(Locale.ROOT, "%.5f", point.lat))
+                .addQueryParameter("lon", String.format(Locale.ROOT, "%.5f", point.lng))
+                .addQueryParameter("lang", searchLanguage(languageTag))
+        return ask(search, Request.Builder().url(url.build()))
+    }
+
     /** Streets by name. Asked for by their local names, which are those the route answer gives. */
     suspend fun streets(
         name: String,

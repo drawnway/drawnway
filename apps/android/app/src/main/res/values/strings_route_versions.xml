@@ -37,6 +37,10 @@
     <string name="recalculate_all">Recalculate all</string>
     <string name="keep_my_route">Keep my route</string>
     <string name="ask_recalculate">Ask to recalculate when a route has a problem</string>
+    <string name="forbidden_first">Cars cannot go through part of this route. Recalculate that part to start.</string>
+    <string name="forbidden_choose">Cars cannot go through part of this route as drawn. Choose the corrected one to start.</string>
+    <string name="forbidden_unsolved">The part where cars cannot go could not be recalculated now. Try again, or follow the signs there.</string>
+    <string name="forbidden_remains">No way was found around a part where cars cannot go. Follow the signs there.</string>
     <plurals name="recalculate_parts">
         <item quantity="one">%1$d part of this route has a problem. Recalculate it?</item>
         <item quantity="other">%1$d parts of this route have problems. Recalculate them?</item>

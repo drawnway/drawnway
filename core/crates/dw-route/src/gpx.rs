@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use dw_geo::LatLng;
 use roxmltree::Node;
 
-use crate::road::STOP_TYPE;
+use crate::line_notes::Mark;
 use crate::xml::{self, LocalName, elements, name_of, push_line};
 use crate::{DrawnFile, NamedPoint, RouteError};
 
@@ -27,12 +27,12 @@ impl DrawnFile {
     /// centimeter.
     #[must_use]
     pub fn to_gpx(&self) -> String {
-        self.to_gpx_with_stops(&[])
+        self.to_gpx_marked(&[])
     }
 
-    /// [`Self::to_gpx`] with waypoints marked as stops of the route: `stops` says for each,
-    /// in order, whether it is one. A waypoint it says nothing of is not.
-    pub(crate) fn to_gpx_with_stops(&self, stops: &[bool]) -> String {
+    /// [`Self::to_gpx`] with waypoints marked as stops of the route or notes on it: `marks` says
+    /// for each, in order, which it is. One it says nothing of is a place.
+    pub(crate) fn to_gpx_marked(&self, marks: &[Mark]) -> String {
         let mut out = String::from(concat!(
             r#"<?xml version="1.0" encoding="UTF-8"?>"#,
             "\n",
@@ -44,8 +44,8 @@ impl DrawnFile {
             let (lat, lng) = (place.position.lat(), place.position.lng());
             let _ = write!(out, r#"<wpt lat="{lat:.7}" lon="{lng:.7}">"#);
             write_name(&mut out, place.name.as_deref());
-            if stops.get(index) == Some(&true) {
-                let _ = write!(out, "<type>{STOP_TYPE}</type>");
+            if let Some(kind) = marks.get(index).and_then(|mark| mark.written()) {
+                let _ = write!(out, "<type>{kind}</type>");
             }
             out.push_str("</wpt>\n");
         }

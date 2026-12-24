@@ -2,8 +2,10 @@ package app.drawnway
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -201,5 +203,31 @@ class RouteLibraryTest {
         assertEquals(emptyList<SavedRoute>(), routes.named("xyz"))
         // Nothing typed keeps every route, the one with no name too.
         assertEquals(routes, routes.named("  "))
+    }
+
+    @Test
+    fun aRouteWrittenAgainKeepsItsEntryAlsoWhenItsFirstFileIsOpenedAgain() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        library.rewrite(id, "way and a note".toByteArray())
+        assertArrayEquals("way and a note".toByteArray(), library.bytes(id))
+        assertEquals(listOf("Loop"), library.list().map { it.name })
+        library.add("way".toByteArray(), route("Loop"), nowMillis = 20)
+        assertArrayEquals("way and a note".toByteArray(), library.bytes(id))
+    }
+
+    @Test
+    fun aCorrectedVersionWrittenAgainIsStillForTheSameList() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        library.keepFixed(id, reversed = true, "around".toByteArray(), listMark = 7)
+        assertTrue(library.swapFixed(id, reversed = true, "around".toByteArray(), "around and a note".toByteArray()))
+        // Another one was kept since: it is not written over.
+        assertFalse(library.swapFixed(id, reversed = true, "around".toByteArray(), "old".toByteArray()))
+        assertArrayEquals("around and a note".toByteArray(), library.fixed(id, reversed = true))
+        assertEquals(7, library.fixedMark(id, reversed = true))
+    }
+
+    @Test
+    fun aRouteThatIsGoneIsNotWrittenAgain() {
+        assertThrows(IOException::class.java) { library.rewrite("a".repeat(16), "way".toByteArray()) }
     }
 }

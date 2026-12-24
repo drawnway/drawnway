@@ -2,6 +2,7 @@ package app.drawnway
 
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -13,11 +14,17 @@ private const val SETTINGS_ENTRY = "settings.tsv"
 private const val NAMES_ENTRY = "routes.tsv"
 private const val PLACES_ENTRY = "places.tsv"
 private const val MARKS_ENTRY = "marks.tsv"
+private const val TRIPS_ENTRY = "trips.tsv"
+private const val REFUSED_ENTRY = "refused.txt"
 private const val ROUTE_PREFIX = "routes/"
+private const val VOICE_PREFIX = "voices/"
+
+/** No more recorded voices than this go into a backup or come out of one. */
+internal const val BACKUP_MAX_VOICES = 50
 
 /** A backup holds at most this many routes, and a reader looks at no more entries than this. */
 internal const val BACKUP_MAX_ROUTES = 500
-private const val MAX_ENTRIES = BACKUP_MAX_ROUTES + 16
+private const val MAX_ENTRIES = BACKUP_MAX_ROUTES + BACKUP_MAX_VOICES + 16
 private const val TABLE_MAX_BYTES = 256 * 1024
 private const val TABLE_MAX_LINES = 2 * BACKUP_MAX_ROUTES
 private const val CHUNK_BYTES = 64 * 1024
@@ -43,6 +50,21 @@ internal sealed interface BackupItem {
         val places: List<PlacePin>,
         /** Which of them were home and work, by their id. */
         val marks: Map<PlaceMark, String> = emptyMap(),
+    ) : BackupItem
+
+    class Trips(
+        val trips: List<TripEntry>,
+    ) : BackupItem
+
+    /** The places routes stay away from, in the form the core keeps them in. */
+    class Refused(
+        val text: String,
+    ) : BackupItem
+
+    /** A recorded voice, read from the backup as it is taken in and gone at the next item. */
+    class Voice(
+        val id: String,
+        val archive: InputStream,
     ) : BackupItem
 }
 
@@ -82,6 +104,34 @@ internal class BackupWriter(
         bytes: ByteArray,
     ) = entry("$ROUTE_PREFIX$number", bytes)
 
+    @Throws(IOException::class)
+    fun trips(trips: List<TripEntry>) = entry(TRIPS_ENTRY, encodeTrips(trips).toByteArray())
+
+    @Throws(IOException::class)
+    fun refused(text: String) = entry(REFUSED_ENTRY, text.toByteArray())
+
+    /** A recorded voice, written by [write] as the archive it is shared as. */
+    @Throws(IOException::class)
+    fun voice(
+        id: String,
+        write: (OutputStream) -> Unit,
+    ) {
+        zip.putNextEntry(ZipEntry("$VOICE_PREFIX$id"))
+        // The archive inside is closed by its writer, which must not close the backup.
+        write(
+            object : FilterOutputStream(zip) {
+                override fun write(
+                    bytes: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ) = zip.write(bytes, offset, length)
+
+                override fun close() = flush()
+            },
+        )
+        zip.closeEntry()
+    }
+
     private fun table(
         name: String,
         values: Map<String, String>,
@@ -111,11 +161,18 @@ internal class BackupReader(
     private var names = emptyMap<Int, String>()
     private var marks = emptyMap<PlaceMark, String>()
     private var seen = 0
+    private var voices = 0
     private var unpacked = 0L
+
+    /** The voice handed over last, which may not have been read to its end. */
+    private var left: InputStream? = null
 
     /** The next item, or null at the end. Throws when the file is not a backup this app reads. */
     @Throws(IOException::class)
     fun next(): BackupItem? {
+        // What was not read of a voice is read here, inside the limit: moving on would unpack it without one.
+        left?.skipToEnd()
+        left = null
         var item: BackupItem? = null
         var entry = zip.nextEntry
         while (entry != null && item == null) {
@@ -129,6 +186,25 @@ internal class BackupReader(
     private fun take(limit: Int): ByteArray {
         val room = minOf(limit.toLong(), BACKUP_MAX_BYTES - unpacked).toInt()
         return zip.readCapped(room).also { unpacked += it.size }
+    }
+
+    /** The entry the zip is at, as it is read. What it unpacks to counts like the rest. */
+    private inner class Entry : InputStream() {
+        override fun read(): Int = zip.read().also { if (it >= 0) count(1) }
+
+        override fun read(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+        ): Int = zip.read(bytes, offset, length).also { if (it > 0) count(it) }
+
+        private fun count(more: Int) {
+            unpacked += more
+            if (unpacked > BACKUP_MAX_BYTES) throw IOException("the backup is too large")
+        }
+
+        // The entry ends with the next one, and the backup with its reader.
+        override fun close() = Unit
     }
 
     private fun read(name: String): BackupItem? {
@@ -153,6 +229,22 @@ internal class BackupReader(
 
             name == PLACES_ENTRY -> {
                 decodePlaces(String(take(TABLE_MAX_BYTES), Charsets.UTF_8)).takeIf { it.isNotEmpty() }?.let { BackupItem.Places(it, marks) }
+            }
+
+            name == TRIPS_ENTRY -> {
+                decodeTrips(String(take(TABLE_MAX_BYTES), Charsets.UTF_8)).takeIf { it.isNotEmpty() }?.let(BackupItem::Trips)
+            }
+
+            name == REFUSED_ENTRY -> {
+                BackupItem.Refused(String(take(MAX_ROUTE_BYTES), Charsets.UTF_8))
+            }
+
+            name.startsWith(VOICE_PREFIX) -> {
+                voices += 1
+                if (voices > BACKUP_MAX_VOICES) throw IOException("too many voices")
+                val entry = Entry()
+                left = entry
+                BackupItem.Voice(name.removePrefix(VOICE_PREFIX), entry)
             }
 
             number != null -> {
@@ -208,4 +300,11 @@ private fun InputStream.readCapped(limit: Int): ByteArray {
         if (out.size() > limit) throw IOException("entry too large")
     }
     return out.toByteArray()
+}
+
+private fun InputStream.skipToEnd() {
+    val chunk = ByteArray(CHUNK_BYTES)
+    do {
+        val read = read(chunk)
+    } while (read >= 0)
 }

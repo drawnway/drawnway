@@ -24,7 +24,8 @@ reviews:
     - path: "core/**/*.ftl"
       instructions: |
         Every message must exist in all launch locales (en, pt-BR, es, zh-CN) with the same
-        variables.
+        variables. A locale may also select on a variable only its grammar needs, such as $gender
+        for the Portuguese articles.
     - path: "**/Cargo.toml"
       instructions: |
         Check new dependencies: maintained, license accepted by core/deny.toml, no git or

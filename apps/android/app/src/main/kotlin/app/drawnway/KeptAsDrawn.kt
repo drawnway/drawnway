@@ -97,8 +97,63 @@ data class KeptAsDrawn(
 /** What the driver is asked about on the preview. Empty when there is no question. */
 internal fun UiState.question(): List<RouteProblem> {
     val open = route ?: return emptyList()
-    val asks = preferences.askToRecalculate && phase == Phase.Ready && open.canBeChecked() && !open.corrected
+    val asks = phase == Phase.Ready && open.canBeChecked() && !open.corrected
     if (!asks || versionsShown() != null) return emptyList()
     val known = routeCheck.of(open)
-    return known.asDrawn?.unanswered(known.problems, answerMark(open, refused)) ?: known.problems
+    val forbidden = known.problems.toBeRecalculated()
+    val others = known.problems - forbidden
+    val left = known.asDrawn?.unanswered(others, answerMark(open, refused)) ?: others
+    val asked = forbidden + if (preferences.askToRecalculate) left else emptyList()
+    return known.problems.filter { it in asked }
+}
+
+/** Where the law lets no car through. Not the driver's to keep, unlike a street on their own list. */
+internal val RouteProblem.isForbidden: Boolean get() = kind == ProblemKind.WRONG_WAY || kind == ProblemKind.NOT_FOR_CARS
+
+/** Stretches closer than this are one piece of trouble: there is no road to join between them. */
+private const val JOINED_M = 60.0
+
+/**
+ * The forbidden stretches, with those that have no road right beside them. A way around that
+ * had to come back to the line where it lies on no road could not be found.
+ */
+internal fun List<RouteProblem>.toBeRecalculated(): Set<RouteProblem> {
+    val found = filterTo(LinkedHashSet()) { it.isForbidden }
+    if (found.isEmpty()) return found
+    val inOrder = filter { it.isForbidden || it.kind == ProblemKind.NO_ROAD }.sortedBy { it.fromM }
+    // Forwards and then backwards, so that a chain of them is taken whole.
+    val pairs = inOrder.zipWithNext().filter { (one, next) -> next.fromM - one.toM <= JOINED_M }
+    pairs.forEach { (one, next) -> if (one in found) found += next }
+    pairs.asReversed().forEach { (one, next) -> if (next in found) found += one }
+    return found
+}
+
+/** What a forbidden stretch means for setting off. */
+internal enum class Forbidden {
+    None,
+
+    /** A way around may be had: the trip waits for it. */
+    First,
+
+    /** The corrected line is there and the one as drawn is chosen: the trip waits for the other choice. */
+    Choose,
+
+    /** A way around could not be asked for, with no network or no answer. The driver is told and may go. */
+    Unsolved,
+
+    /** There is no way around. The driver is told and may go. */
+    Remains,
+}
+
+/** Whether the line that is open enters a forbidden stretch, and whether that can be helped. */
+internal fun UiState.forbidden(): Forbidden {
+    val open = route?.takeIf { it.canBeChecked() } ?: return Forbidden.None
+    if (problemsOnMap().none { it.isForbidden }) return Forbidden.None
+    if (open.corrected) return Forbidden.Remains
+    return when (versionsShown()?.status) {
+        null, VersionStatus.Asking -> Forbidden.First
+        VersionStatus.Ready -> Forbidden.Choose
+        VersionStatus.TooMany, VersionStatus.Failed -> Forbidden.Unsolved
+        VersionStatus.NoneFound -> Forbidden.Remains
+    }
 }

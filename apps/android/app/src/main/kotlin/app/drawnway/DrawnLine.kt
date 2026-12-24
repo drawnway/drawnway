@@ -24,10 +24,10 @@ internal fun Trace.line(): List<Point> {
     return line
 }
 
-internal fun lengthMeters(line: List<Point>): Double = line.zipWithNext(::between).sum()
+internal fun lengthMeters(line: List<Point>): Double = line.zipWithNext(::metersApart).sum()
 
 /** The great circle distance, which needs no case for the line where east meets west. */
-private fun between(
+internal fun metersApart(
     from: Point,
     to: Point,
 ): Double {

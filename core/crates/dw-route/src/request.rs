@@ -104,10 +104,17 @@ pub enum VehicleKind {
 
 /// The choices of the driver for a road route.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a switch of its own the driver sees"
+)]
 pub struct RouteOptions {
     pub style: RouteStyle,
     pub avoid_highways: bool,
     pub avoid_tolls: bool,
+    pub avoid_ferries: bool,
+    /// Set, the service finds no route at all when only an unpaved one leads there.
+    pub avoid_unpaved: bool,
     pub vehicle_kind: VehicleKind,
     /// Set for a large vehicle, which is then kept off roads it does not fit. Only a car can
     /// be one: it is not used for a motorcycle or a scooter.
@@ -121,8 +128,9 @@ impl RouteOptions {
         match self.style {
             RouteStyle::Shortest => {
                 // The scooter costing has no say on highways or tolls.
-                let avoids = self.vehicle_kind != VehicleKind::Scooter
-                    && (self.avoid_highways || self.avoid_tolls);
+                let avoids = self.avoid_ferries
+                    || (self.vehicle_kind != VehicleKind::Scooter
+                        && (self.avoid_highways || self.avoid_tolls));
                 // `shortest` makes the service weigh the length and nothing else, the switches
                 // included. `use_distance` weighs the length in place of the time, and leaves
                 // the factors of tolls and highways in force.
@@ -139,6 +147,12 @@ impl RouteOptions {
                 costing.push(format!(r#""maneuver_penalty":{FEWER_TURNS_PENALTY_S}"#));
             }
             RouteStyle::Comfortable | RouteStyle::Fastest => {}
+        }
+        if self.avoid_ferries {
+            costing.push(r#""use_ferry":0.0"#.to_owned());
+        }
+        if self.avoid_unpaved {
+            costing.push(r#""exclude_unpaved":true"#.to_owned());
         }
         if self.vehicle_kind == VehicleKind::Scooter {
             return costing;
@@ -159,8 +173,8 @@ impl RouteOptions {
 /// nothing spoken. With no stops other routes are asked for too, which the service does not
 /// give for a route with stops. No more than [`MAX_STOPS`] stops are asked for. The road
 /// nearest each of the `avoided` points is left out, up to [`MAX_AVOIDED`] of them, and so
-/// are the known stretches of the `streets`. With a street to avoid the answer also names the
-/// roads it takes, to tell whether it still runs along one. With a `heading`, the way the
+/// are the known stretches of the `streets`. The answer names the roads it takes, to tell the
+/// routes apart and whether one still runs along a street to avoid. With a `heading`, the way the
 /// vehicle moves, the route leaves that way, so it does not begin with a U-turn.
 #[must_use]
 pub fn road_route_request(
@@ -183,7 +197,7 @@ pub fn road_route_request(
     let away = away_from(avoided, streets, &way);
     let extras = Extras {
         others,
-        names: !streets.is_empty(),
+        names: true,
         facing: (heading, None),
     };
     request(from, stops, to, options, &away, extras)
@@ -323,7 +337,7 @@ fn request(
 mod tests {
     use super::*;
 
-    const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"none","units":"kilometers","alternates":2}"#;
+    const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"maneuvers","units":"kilometers","alternates":2}"#;
 
     #[test]
     fn a_route_asked_for_on_the_move_leaves_the_way_the_vehicle_faces() {
@@ -370,7 +384,8 @@ mod tests {
         assert_eq!(excluded.len(), MAX_EXCLUDED);
         assert_eq!(excluded[0]["lat"], 0.002);
         assert_eq!(body["directions_type"], "maneuvers");
-        assert!(ask(&[spot], &[]).contains(r#""directions_type":"none""#));
+        // The roads are named with no street to avoid too: they tell the routes apart.
+        assert!(ask(&[spot], &[]).contains(r#""directions_type":"maneuvers""#));
     }
 
     #[test]
@@ -403,7 +418,13 @@ mod tests {
         let leg = road_leg_request(from, to, options, &[], &[]);
         let route = road_route_request((from, None), &[], to, options, &[], &[]);
 
-        assert_eq!(leg, route.replace(r#","alternates":2"#, ""));
+        assert_eq!(
+            leg,
+            route.replace(r#","alternates":2"#, "").replace(
+                r#""directions_type":"maneuvers""#,
+                r#""directions_type":"none""#
+            )
+        );
         assert_ne!(leg, route);
     }
 
@@ -491,6 +512,7 @@ mod tests {
             avoid_tolls: true,
             vehicle_kind,
             vehicle,
+            ..RouteOptions::default()
         };
         road_route_request((from, None), &[], to, options, &[], &[])
     }
@@ -547,7 +569,7 @@ mod tests {
         );
         assert_eq!(
             body,
-            r#"{"locations":[{"lat":1.000000,"lon":2.000000,"type":"break"},{"lat":3.000000,"lon":2.000000,"type":"break"},{"lat":2.000000,"lon":2.000000,"type":"break"},{"lat":4.000000,"lon":2.000000,"type":"break"}],"costing":"auto","directions_type":"none","units":"kilometers"}"#
+            r#"{"locations":[{"lat":1.000000,"lon":2.000000,"type":"break"},{"lat":3.000000,"lon":2.000000,"type":"break"},{"lat":2.000000,"lon":2.000000,"type":"break"},{"lat":4.000000,"lon":2.000000,"type":"break"}],"costing":"auto","directions_type":"maneuvers","units":"kilometers"}"#
         );
     }
 
@@ -594,6 +616,31 @@ mod tests {
             asked(RouteStyle::FewerTurns, true, true),
             with_costing(r#""maneuver_penalty":60,"use_highways":0.0,"use_tolls":0.0"#)
         );
+    }
+
+    #[test]
+    fn a_ferry_and_an_unpaved_road_are_kept_off_with_any_vehicle() {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let to = LatLng::new(48.858_37, 2.294_481).unwrap();
+        for (vehicle_kind, model) in [
+            (VehicleKind::Car, "auto"),
+            (VehicleKind::Scooter, "motor_scooter"),
+        ] {
+            let options = RouteOptions {
+                style: RouteStyle::Shortest,
+                avoid_ferries: true,
+                avoid_unpaved: true,
+                vehicle_kind,
+                ..RouteOptions::default()
+            };
+            assert_eq!(
+                road_route_request((from, None), &[], to, options, &[], &[]),
+                with_model(
+                    model,
+                    r#""use_distance":1.0,"use_ferry":0.0,"exclude_unpaved":true"#
+                )
+            );
+        }
     }
 
     #[test]

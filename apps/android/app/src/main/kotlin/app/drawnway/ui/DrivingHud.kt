@@ -126,7 +126,7 @@ internal fun DrivingPanel(
         Text(stringResource(R.string.demo_drive), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SpeedGauges(current, preferences.speedometer, trip)
+        SpeedGauges(current, preferences.speedometer, trip, preferences.limitOnlyAbove)
         Column(Modifier.weight(1f)) {
             when {
                 trip.paused -> {
@@ -208,7 +208,8 @@ private fun TripProgress(current: DriveState) {
         text = "${rememberDurationText(timeLeft)} · $distance",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
+        // The distance is not lost when the letters are large.
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
 }

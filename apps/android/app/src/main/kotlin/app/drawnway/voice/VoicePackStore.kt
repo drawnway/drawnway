@@ -106,9 +106,22 @@ internal class VoicePackStore(
         }
     }
 
+    /** Takes in a pack of a backup under the id it had. Answers whether it is here now. */
+    fun restore(
+        id: String,
+        source: InputStream,
+    ): Boolean {
+        if (!PACK_ID.matches(id)) return false
+        val here = { File(folder, id).isDirectory }
+        return here() || import(source, id) is ImportResult.Imported || here()
+    }
+
     /** Takes a ZIP archive in. Nothing of it stays unless all of it passed. */
-    fun import(source: InputStream): ImportResult =
-        staged { staging ->
+    fun import(
+        source: InputStream,
+        id: String = UUID.randomUUID().toString(),
+    ): ImportResult =
+        staged(id) { staging ->
             unpack(source, staging)
             val manifest = manifestIn(staging)
             val language = Locale.forLanguageTag(manifest.language).language
@@ -121,7 +134,7 @@ internal class VoicePackStore(
         manifest: PackManifest,
         clips: List<File>,
     ): ImportResult =
-        staged { staging ->
+        staged(UUID.randomUUID().toString()) { staging ->
             File(staging, MANIFEST_NAME).writeText(manifest.toJson())
             manifestIn(staging)
             val named = clips.filter { CLIP_NAME.matches(it.name) }
@@ -146,9 +159,12 @@ internal class VoicePackStore(
         }
     }
 
-    private fun staged(fill: (File) -> Unit): ImportResult {
-        val id = UUID.randomUUID().toString()
-        val staging = File(folder, "$STAGING$id")
+    private fun staged(
+        id: String,
+        fill: (File) -> Unit,
+    ): ImportResult {
+        // Its own folder each time: two of the same pack at once must not clear each other's.
+        val staging = File(folder, "$STAGING${UUID.randomUUID()}")
         val problem =
             try {
                 if (!staging.mkdirs()) refuse(PackProblem.Failed)

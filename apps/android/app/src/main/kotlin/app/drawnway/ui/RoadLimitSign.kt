@@ -16,10 +16,11 @@ internal fun SpeedGauges(
     current: DriveState?,
     speedometer: Boolean,
     trip: TripView,
+    onlyAbove: Boolean = false,
 ) {
     val gauge = current?.takeIf { speedometer }
     // With no signal or paused, the place held is an old one, and so is its limit.
-    val limit = current?.roadLimit?.takeUnless { trip.signalLost || trip.paused }
+    val limit = current?.roadLimit?.takeUnless { trip.signalLost || trip.paused || (onlyAbove && current.speedKph <= it.kph.toDouble()) }
     // Nothing is laid out with nothing to show, so the panel keeps no gap for it.
     if (gauge == null && limit == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

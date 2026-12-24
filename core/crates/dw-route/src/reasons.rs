@@ -1,0 +1,239 @@
+//! Why a driver would take one of the routes offered rather than another.
+
+use dw_geo::{Meters, Seconds};
+
+/// Two routes nearer than this in time show the same number of minutes.
+const SAME_TIME_S: f64 = 60.0;
+/// Two routes nearer than this in length look the same to a driver.
+const SAME_LENGTH_M: f64 = 100.0;
+/// One turn less is chance: a route with fewer turns has this many less than any other.
+const FEWER_TURNS_BY: u32 = 2;
+
+/// What sets one route apart from all the others offered with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChoiceReason {
+    NoFerry,
+    NoToll,
+    Fastest,
+    Shortest,
+    /// The fewest crossings and turns without a traffic light.
+    FewestUnlit,
+    FewestTurns,
+    NoHighway,
+}
+
+/// What is known of one of the routes offered.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChoiceFacts {
+    /// Zero when the service gave none.
+    pub time: Seconds,
+    pub length: Meters,
+    pub turns: u32,
+    pub has_highway: bool,
+    pub has_toll: bool,
+    pub has_ferry: bool,
+    /// The crossings and turns without a light. `None` until they are counted.
+    pub unlit: Option<u32>,
+}
+
+/// The reason of each route, in order. A reason belongs to one route at most, so no two are
+/// told apart by the same words. `None` for a route that nothing sets apart, and for a route
+/// offered alone.
+#[must_use]
+pub fn choice_reasons(choices: &[ChoiceFacts]) -> Vec<Option<ChoiceReason>> {
+    let mut reasons = vec![None; choices.len()];
+    if choices.len() < 2 {
+        return reasons;
+    }
+    let holders = [
+        (
+            ChoiceReason::NoFerry,
+            only(choices, |choice| !choice.has_ferry),
+        ),
+        (
+            ChoiceReason::NoToll,
+            only(choices, |choice| !choice.has_toll),
+        ),
+        (
+            ChoiceReason::Fastest,
+            least(choices, SAME_TIME_S, |choice| {
+                Some(choice.time.get()).filter(|time| *time > 0.0)
+            }),
+        ),
+        (
+            ChoiceReason::Shortest,
+            least(choices, SAME_LENGTH_M, |choice| Some(choice.length.get())),
+        ),
+        (
+            ChoiceReason::FewestUnlit,
+            least(choices, 1.0, |choice| choice.unlit.map(f64::from)),
+        ),
+        (
+            ChoiceReason::FewestTurns,
+            least(choices, f64::from(FEWER_TURNS_BY), |choice| {
+                Some(f64::from(choice.turns))
+            }),
+        ),
+        (
+            ChoiceReason::NoHighway,
+            only(choices, |choice| !choice.has_highway),
+        ),
+    ];
+    for (reason, holder) in holders {
+        if let Some(free) = holder
+            .and_then(|index| reasons.get_mut(index))
+            .filter(|taken| taken.is_none())
+        {
+            *free = Some(reason);
+        }
+    }
+    reasons
+}
+
+/// The one route that `holds`, when there is exactly one.
+fn only(choices: &[ChoiceFacts], holds: impl Fn(&ChoiceFacts) -> bool) -> Option<usize> {
+    let mut holding = choices
+        .iter()
+        .enumerate()
+        .filter(|(_, choice)| holds(choice));
+    let (index, _) = holding.next()?;
+    holding.next().is_none().then_some(index)
+}
+
+/// The route with the least of something, when every other has at least `margin` more. `None`
+/// when it is not known of all of them.
+fn least(
+    choices: &[ChoiceFacts],
+    margin: f64,
+    amount: impl Fn(&ChoiceFacts) -> Option<f64>,
+) -> Option<usize> {
+    let amounts = choices.iter().map(amount).collect::<Option<Vec<f64>>>()?;
+    let (index, least) = amounts
+        .iter()
+        .copied()
+        .enumerate()
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    amounts
+        .iter()
+        .enumerate()
+        .all(|(other, amount)| other == index || amount - least >= margin)
+        .then_some(index)
+}
+
+/// The road to name each route by: the one it runs longest on among those no other route
+/// takes, else the one it runs longest on. `roads` holds the roads of each route, the longest
+/// first.
+pub(crate) fn telling_roads(roads: &[Vec<String>]) -> Vec<Option<String>> {
+    roads
+        .iter()
+        .enumerate()
+        .map(|(index, own)| {
+            let taken = |road: &String| {
+                roads
+                    .iter()
+                    .enumerate()
+                    .any(|(other, theirs)| other != index && theirs.contains(road))
+            };
+            own.iter()
+                .find(|road| !taken(road))
+                .or_else(|| own.first())
+                .cloned()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn route(minutes: f64, km: f64) -> ChoiceFacts {
+        ChoiceFacts {
+            time: Seconds::new(minutes * 60.0),
+            length: Meters::new(km * 1_000.0),
+            turns: 9,
+            has_highway: false,
+            has_toll: false,
+            has_ferry: false,
+            unlit: None,
+        }
+    }
+
+    #[test]
+    fn three_routes_of_one_trip_have_three_reasons() {
+        let quiet = ChoiceFacts {
+            unlit: Some(1),
+            ..route(20.0, 5.7)
+        };
+        let fast = ChoiceFacts {
+            unlit: Some(4),
+            ..route(18.0, 5.5)
+        };
+        let short = ChoiceFacts {
+            unlit: Some(6),
+            ..route(20.0, 5.1)
+        };
+        assert_eq!(
+            choice_reasons(&[fast, short, quiet]),
+            [
+                Some(ChoiceReason::Fastest),
+                Some(ChoiceReason::Shortest),
+                Some(ChoiceReason::FewestUnlit)
+            ]
+        );
+    }
+
+    #[test]
+    fn routes_that_look_the_same_are_given_no_reason() {
+        assert_eq!(
+            choice_reasons(&[route(18.0, 5.50), route(18.5, 5.55)]),
+            [None, None]
+        );
+        assert_eq!(choice_reasons(&[route(18.0, 5.5)]), [None]);
+        assert_eq!(choice_reasons(&[]), []);
+    }
+
+    #[test]
+    fn a_count_not_known_of_every_route_sets_none_apart() {
+        let known = ChoiceFacts {
+            unlit: Some(0),
+            ..route(18.0, 5.5)
+        };
+        assert_eq!(choice_reasons(&[known, route(18.0, 5.5)]), [None, None]);
+        // A time the service did not give is not the least time.
+        assert_eq!(
+            choice_reasons(&[route(0.0, 5.5), route(18.0, 5.5)]),
+            [None, None]
+        );
+    }
+
+    #[test]
+    fn the_only_route_off_a_toll_says_so_before_being_the_shortest() {
+        let toll = ChoiceFacts {
+            has_toll: true,
+            ..route(18.0, 9.0)
+        };
+        assert_eq!(
+            choice_reasons(&[toll, route(30.0, 5.0)]),
+            [Some(ChoiceReason::Fastest), Some(ChoiceReason::NoToll)]
+        );
+    }
+
+    #[test]
+    fn a_route_is_named_by_a_road_the_others_do_not_take() {
+        let roads = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(
+            telling_roads(&[
+                roads(&["Avenida Paulista", "Rua Augusta"]),
+                roads(&["Avenida Paulista", "Avenida Brasil"]),
+                roads(&["Avenida Paulista"]),
+                roads(&[]),
+            ]),
+            [
+                Some("Rua Augusta".to_owned()),
+                Some("Avenida Brasil".to_owned()),
+                Some("Avenida Paulista".to_owned()),
+                None
+            ]
+        );
+    }
+}

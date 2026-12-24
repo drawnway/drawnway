@@ -138,6 +138,35 @@ fn distance_to_the_next_maneuver_counts_down() {
 }
 
 #[test]
+fn turns_close_after_one_another_are_one_run() {
+    // Off the middle roadway, past a fork, and onto the ramp, as told on a real avenue. The
+    // turn far beyond is not a part of it, and neither is the arrival.
+    let turns = [363.0, 415.0, 516.0, 900.0].map(|at| (at, ManeuverKind::Fork));
+    let mut all = turns.to_vec();
+    all.push((980.0, ManeuverKind::Arrive));
+    let route = route(line(&[(1_000.0, 0.0)]), &all);
+    let engine = NavEngine::new(NavConfig::default());
+    let trip = Trip::new(route, RouteKind::Drawn);
+    let run = |index| engine.run_after(&trip, index).len();
+    assert_eq!([0, 1, 2, 3, 4, 9].map(run), [2, 1, 0, 0, 0, 0]);
+}
+
+#[test]
+fn a_run_of_turns_ends_at_a_wide_gap_or_when_it_grows_long() {
+    let after_the_first = |at: &[f64]| {
+        let turns: Vec<_> = at.iter().map(|&at| (at, ManeuverKind::Fork)).collect();
+        let trip = Trip::new(route(line(&[(1_000.0, 0.0)]), &turns), RouteKind::Drawn);
+        NavEngine::new(NavConfig::default())
+            .run_after(&trip, 0)
+            .len()
+    };
+    // Within the length of a run, but too far from the turn before it.
+    assert_eq!(after_the_first(&[100.0, 230.0]), 0);
+    // Each one close to the turn before it, but the last too far from the first.
+    assert_eq!(after_the_first(&[100.0, 200.0, 300.0]), 1);
+}
+
+#[test]
 fn a_drive_that_starts_mid_route_reports_nothing_behind_it() {
     let route = l_route();
     let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);

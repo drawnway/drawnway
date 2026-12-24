@@ -90,8 +90,11 @@ internal fun MapArea.holds(point: Point): Boolean = point.lat in south..north &&
  */
 internal fun MapArea.middleWhenClose(): Point? {
     val close = north - south in 0.0..MAX_NEAR_SPAN_DEG && east - west in 0.0..MAX_NEAR_SPAN_DEG
-    return if (close) Point((south + north) / 2, (west + east) / 2) else null
+    return if (close) middle else null
 }
+
+/** The middle of the map on screen. */
+internal val MapArea.middle: Point get() = Point((south + north) / 2, (west + east) / 2)
 
 /** Whether the text is another app asking for guidance to a place, and not only showing one. */
 internal fun asksForGuidance(text: String): Boolean = text.startsWith("$NAVIGATION:", ignoreCase = true)
@@ -163,6 +166,8 @@ internal fun placeActions(
         routeTo = session.roadTrips::routeTo,
         roads = session.roadTrips.actions,
         open = places::open,
+        look = { place -> place.id?.let(places::open) ?: places.pin(place.point, place.name) },
+        addressOf = session.roads::addressOf,
         headFor = places::headFor,
         close = places::close,
         save = places::save,

@@ -63,18 +63,21 @@ private val SIGN_RED = Color(0xFFC62828)
  * One shape for every such notice: what it is, how far, and the sign that goes with it.
  */
 @Composable
-internal fun RoadAlertCard(
-    drive: StateFlow<DriveState?>,
-    modifier: Modifier = Modifier,
-) {
+internal fun PointAlertCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
-    if (state.camera == null && state.hazard == null && state.zone == null) return
-    // A camera inside a zone does not hide the average: each has a card of its own.
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.camera?.let { CameraCard(it) }
-        hazardShown(state.camera, state.hazard)?.let { HazardCard(it) }
-        state.zone?.let { ZoneCard(it) }
-    }
+    val hazard = hazardShown(state.camera, state.hazard)
+    // One card at a time. A hazard is only here beside a long stretch with cameras, whose card comes back after it.
+    if (hazard != null) HazardCard(hazard) else state.camera?.let { CameraCard(it) }
+}
+
+/** The stretch of an average speed the vehicle is in. A camera inside it does not hide it: each has a card of its own. */
+@Composable
+internal fun ZoneAlertCard(drive: StateFlow<DriveState?>) {
+    drive
+        .collectAsStateWithLifecycle()
+        .value
+        ?.zone
+        ?.let { ZoneCard(it) }
 }
 
 @Composable

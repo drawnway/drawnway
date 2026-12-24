@@ -27,16 +27,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -59,6 +57,7 @@ import app.drawnway.core.RoadMarks
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -77,9 +76,9 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point as GeoPoint
 
 /** How far down the map the middle of the vehicle is while driving: more road ahead than behind. */
-private const val VEHICLE_HEIGHT_FRACTION = 0.75f
+internal const val VEHICLE_HEIGHT_FRACTION = 0.75f
 private const val FIT_ANIMATION_MS = 600
-private val VEHICLE_SIZE = 64.dp
+internal val VEHICLE_SIZE = 64.dp
 private val FIT_PADDING = 64.dp
 
 /** What the buttons over the map take from its top, so that no end of a route is under them. */
@@ -152,17 +151,14 @@ internal fun MapPane(
     }
 
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
-    // Read only where the picture of a junction is placed, so that moving the map draws nothing again.
-    val mapAt = remember { mutableStateOf(Offset.Zero) }
     val measured by produceState<MeasuredLine?>(null, line, along, computeDispatcher) {
         value = withContext(computeDispatcher) { MeasuredLine(line, along) }
     }
     ReportArea(map, sizePx, onArea)
     RouteLine(style, line, computeDispatcher)
     TraveledPart(style, drive, measured, computeDispatcher)
-    JunctionPlace(map.takeIf { style != null }, drive, measured, junction, aside = coveredStart > 0.dp) { mapAt.value }
     JunctionQuery(style, drive, line to along, junction, computeDispatcher)
-    Places(map, style, Marked(places, marks), place, drive)
+    Places(map, style, Marked(places, marks, clear = junction?.view != null && junction.closeUp), place, drive)
     Buildings(style, drive, follow.buildings && !follow.flat, saving)
 
     // Following starts with the first position, so the route stays framed until then. Reading
@@ -178,9 +174,9 @@ internal fun MapPane(
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
-    FollowCamera(map.takeIf { style != null }, drive, frame, saving || follow.northUp || follow.flat, follow)
+    FollowCamera(map.takeIf { style != null }, drive, frame, follow.copy(flat = saving || follow.northUp || follow.flat), junction)
 
-    Box(modifier.onSizeChanged { sizePx = it }.onGloballyPositioned { mapAt.value = it.positionInRoot() }) {
+    Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (following) RoadNamePill(rememberRoadName(style, drive, roadName, computeDispatcher), frame, sizePx, vehiclePx())
         if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd))
@@ -314,6 +310,8 @@ private fun FitRoute(
     LaunchedEffect(map, style, bounds, following, focus, size) {
         val ready = map ?: return@LaunchedEffect
         if (style == null || following || moved) return@LaunchedEffect
+        // A place looked at along the route has the map until it is let go. Then the route is framed again.
+        if (focus != null && line.isNotEmpty()) return@LaunchedEffect
         // Undone whatever is framed next: a trip to a place has no line, and its map must not
         // stay tilted, turned and off centre when it ends.
         val flat =
@@ -362,25 +360,28 @@ private fun FollowCamera(
     map: MapLibreMap?,
     drive: StateFlow<DriveState?>,
     frame: CameraFrame,
-    flat: Boolean,
     choice: FollowChoice,
+    junction: JunctionState?,
 ) {
     val screen = LocalLifecycleOwner.current
-    LaunchedEffect(map, drive, frame, flat, choice, screen) {
+    LaunchedEffect(map, drive, frame, choice, junction, screen) {
         val ready = map ?: return@LaunchedEffect
         var lastFixMs = 0L
         var seen: Point? = null
         var left = false
         screen.whileShown {
-            var aimed: CameraAim? = null
+            var aimed: Pair<CameraAim, Boolean>? = null
+            var zoom: Double? = null
             // Back from another app the vehicle is elsewhere: the map is there at once.
             var jump = left
             left = true
-            drive.filterNotNull().collect { state ->
+            // The junction ahead can become known with the vehicle standing still.
+            val hard = snapshotFlow { junction?.view != null }
+            drive.filterNotNull().combine(hard, ::Pair).collect { (state, near) ->
                 // The state also changes in ways that move nothing, as a new time left.
                 val aim = cameraAim(state)
-                if (aim == aimed) return@collect
-                aimed = aim
+                if (aimed == aim to near) return@collect
+                aimed = aim to near
                 val nowMs = SystemClock.elapsedRealtime()
                 val glide = glideMillis(nowMs - lastFixMs)
                 // A move with no new position, as a pause, is not a fix: it must not shorten the
@@ -389,7 +390,11 @@ private fun FollowCamera(
                     seen = state.position
                     lastFixMs = nowMs
                 }
-                val view = followView(state.speedKph, flat, choice.closer)
+                val usual = followView(state.speedKph, choice.flat, choice.closer)
+                val close = closeUp(usual, state.next?.distanceM.takeIf { near })
+                junction?.closeUp = close != usual
+                val view = close.copy(zoom = zoomStep(zoom.takeUnless { jump }, close.zoom))
+                zoom = view.zoom
                 val move = CameraUpdateFactory.newCameraPosition(followCamera(aim, view, frame, choice))
                 // Constant speed over the time between two positions: the map glides instead of
                 // surging and stopping once per fix.
@@ -419,6 +424,8 @@ private fun followCamera(
 private class Marked(
     val places: List<Point>,
     val beside: RoadMarks?,
+    /** The map is close to a hard junction: what would cover its roads steps aside. */
+    val clear: Boolean,
 )
 
 /**
@@ -436,7 +443,7 @@ private fun Places(
     PlaceOnMap(map, style, target)
     WayBackLayer(style, drive, LocalWayBack.current)
     ToPlaceLine(style, drive, target.toward)
-    RoadMarksLayer(style, marked.beside)
+    RoadMarksLayer(style, marked.beside, marked.clear)
     OtherRoutes(style, target.others)
     NearbyLayer(style, LocalNearbyPlaces.current)
     StopNumbersLayer(style, LocalStops.current)

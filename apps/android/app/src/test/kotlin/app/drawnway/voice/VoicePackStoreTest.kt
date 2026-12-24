@@ -297,4 +297,16 @@ class VoicePackStoreTest {
         assertEquals(rate, wave?.rate)
         assertEquals(0, trimSilence(ShortArray(500), rate).size)
     }
+
+    @Test
+    fun aPackOfABackupComesBackUnderItsIdOnce() {
+        val zip = zipOf("action-left.wav" to WAVE, MANIFEST_NAME to MANIFEST)
+        val made = (import(zip) as ImportResult.Imported).pack
+        val archive = ByteArrayOutputStream().also { store().export(made, it) }.toByteArray()
+        store().delete(made.id)
+        assertTrue(store().restore(made.id, ByteArrayInputStream(archive)))
+        assertTrue(store().restore(made.id, ByteArrayInputStream(archive)))
+        assertEquals(listOf(made.id), store().list().map { it.id })
+        assertFalse(store().restore("../out", ByteArrayInputStream(archive)))
+    }
 }

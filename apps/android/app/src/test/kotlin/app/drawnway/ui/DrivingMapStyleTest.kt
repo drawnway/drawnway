@@ -41,7 +41,9 @@ class DrivingMapStyleTest {
             val oneWay = style.layers().single { it.get("id").asString == "one-way" }
             assertEquals(16, oneWay.get("minzoom").asInt)
             // The arrow lies along the street, whichever way the map is turned.
-            assertFalse(oneWay.getAsJsonObject("layout").get("text-keep-upright").asBoolean)
+            val arrow = oneWay.getAsJsonObject("layout")
+            assertEquals("map", arrow.get("icon-rotation-alignment").asString)
+            assertEquals(ONE_WAY_IMAGE, arrow.get("icon-image").asString)
             assertTrue(ids.indexOf("one-way") < ids.indexOf("road-names"))
         }
     }

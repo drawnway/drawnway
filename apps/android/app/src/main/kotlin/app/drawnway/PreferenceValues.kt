@@ -42,6 +42,8 @@ private const val KEY_HINTS = "hints"
 private const val KEY_MUSIC_BUTTONS = "music_buttons"
 private const val KEY_HINTS_SEEN = "hints_seen"
 private const val KEY_SPEED_MARGIN = "speed_margin_kph"
+private const val KEY_SPEED_MARGIN_PERCENT = "speed_margin_percent"
+private const val KEY_LIMIT_ONLY_ABOVE = "limit_only_above"
 private const val KEY_BREAK_AFTER = "break_after_min"
 
 /** Written in place of the minutes when no break is to be suggested. */
@@ -61,10 +63,12 @@ private const val KEY_OFFER_PARKING = "offer_parking"
 private const val KEY_VOLUME = "voice_volume"
 private const val KEY_NORTH_UP = "north_up"
 private const val KEY_ZOOM = "map_zoom"
-private const val KEY_ROUTE_CHOICE = "route_style"
-private const val KEY_AVOID_HIGHWAYS = "avoid_highways"
-private const val KEY_AVOID_TOLLS = "avoid_tolls"
-private const val KEY_UNLIT_COUNTS = "unlit_counts"
+internal const val KEY_ROUTE_CHOICE = "route_style"
+internal const val KEY_AVOID_HIGHWAYS = "avoid_highways"
+internal const val KEY_AVOID_TOLLS = "avoid_tolls"
+internal const val KEY_AVOID_FERRIES = "avoid_ferries"
+internal const val KEY_AVOID_UNPAVED = "avoid_unpaved"
+internal const val KEY_UNLIT_COUNTS = "unlit_counts"
 private const val KEY_ONLINE_LOOKUPS = "online_lookups"
 private const val KEY_ASK_RECALCULATE = "ask_recalculate"
 private const val KEY_PLATE = "plate"
@@ -104,6 +108,8 @@ internal val PREFERENCE_KEYS =
         KEY_MUSIC_BUTTONS,
         KEY_HINTS_SEEN,
         KEY_SPEED_MARGIN,
+        KEY_SPEED_MARGIN_PERCENT,
+        KEY_LIMIT_ONLY_ABOVE,
         KEY_BREAK_AFTER,
         KEY_VIBRATE,
         KEY_ROAD_MARKS,
@@ -123,6 +129,8 @@ internal val PREFERENCE_KEYS =
         KEY_ROUTE_CHOICE,
         KEY_AVOID_HIGHWAYS,
         KEY_AVOID_TOLLS,
+        KEY_AVOID_FERRIES,
+        KEY_AVOID_UNPAVED,
         KEY_UNLIT_COUNTS,
         KEY_ONLINE_LOOKUPS,
         KEY_ASK_RECALCULATE,
@@ -169,6 +177,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_MUSIC_BUTTONS, musicButtons.toString())
         put(KEY_HINTS_SEEN, hintsSeen.stored())
         put(KEY_SPEED_MARGIN, speedMarginKph.toString())
+        put(KEY_SPEED_MARGIN_PERCENT, speedMarginPercent.toString())
+        put(KEY_LIMIT_ONLY_ABOVE, limitOnlyAbove.toString())
         put(KEY_BREAK_AFTER, breakAfterMin?.toString() ?: NEVER)
         put(KEY_VIBRATE, vibrate.toString())
         put(KEY_ROAD_MARKS, roadMarks.toString())
@@ -185,10 +195,6 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_VOLUME, volume.name)
         put(KEY_NORTH_UP, northUp.toString())
         put(KEY_ZOOM, zoom.name)
-        put(KEY_ROUTE_CHOICE, routeChoice.name)
-        put(KEY_AVOID_HIGHWAYS, avoidHighways.toString())
-        put(KEY_AVOID_TOLLS, avoidTolls.toString())
-        put(KEY_UNLIT_COUNTS, unlitCounts.toString())
         put(KEY_ONLINE_LOOKUPS, onlineLookups.toString())
         put(KEY_ASK_RECALCULATE, askToRecalculate.toString())
         plate?.let { put(KEY_PLATE, it) }
@@ -196,6 +202,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_RIDDEN, ridden.name)
         put(KEY_ALERT_POPUPS, roadAlertPopups.toString())
         putAll(largeVehicle.toValues())
+        putRouting(this@toValues)
     }
 
 /**
@@ -239,6 +246,8 @@ internal fun preferencesOf(
         musicButtons = values.switch(KEY_MUSIC_BUTTONS, kept.musicButtons),
         hintsSeen = values[KEY_HINTS_SEEN]?.let(::hintsOf) ?: kept.hintsSeen,
         speedMarginKph = values[KEY_SPEED_MARGIN]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_KPH } ?: defaults.speedMarginKph,
+        speedMarginPercent = values[KEY_SPEED_MARGIN_PERCENT]?.toIntOrNull()?.takeIf { it in SPEED_MARGINS_PERCENT } ?: 0,
+        limitOnlyAbove = values.switch(KEY_LIMIT_ONLY_ABOVE, kept.limitOnlyAbove),
         breakAfterMin = breakAfter(values[KEY_BREAK_AFTER], kept.breakAfterMin),
         vibrate = values[KEY_VIBRATE] != "false",
         roadMarks = values.switch(KEY_ROAD_MARKS, kept.roadMarks),
@@ -255,10 +264,6 @@ internal fun preferencesOf(
         volume = values.choiceOr(KEY_VOLUME, defaults.volume),
         northUp = values[KEY_NORTH_UP] == "true",
         zoom = values.choiceOr(KEY_ZOOM, defaults.zoom),
-        routeChoice = values.choiceOr(KEY_ROUTE_CHOICE, kept.routeChoice),
-        avoidHighways = values.switch(KEY_AVOID_HIGHWAYS, kept.avoidHighways),
-        avoidTolls = values.switch(KEY_AVOID_TOLLS, kept.avoidTolls),
-        unlitCounts = values.switch(KEY_UNLIT_COUNTS, kept.unlitCounts),
         onlineLookups = values.switch(KEY_ONLINE_LOOKUPS, kept.onlineLookups),
         askToRecalculate = values.switch(KEY_ASK_RECALCULATE, kept.askToRecalculate),
         plate = values.plate(kept.plate),
@@ -266,13 +271,13 @@ internal fun preferencesOf(
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),
         largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
         roadAlertPopups = values.switch(KEY_ALERT_POPUPS, kept.roadAlertPopups),
-    )
+    ).withRouting(values, kept)
 }
 
 /** The version a set of stored values was written by. Values with no version are the first. */
 internal fun versionOf(values: Map<String, String>): Int = values[KEY_VERSION]?.toIntOrNull() ?: SETTINGS_VERSION
 
-private inline fun <reified T : Enum<T>> Map<String, String>.choice(key: String): T? {
+internal inline fun <reified T : Enum<T>> Map<String, String>.choice(key: String): T? {
     val name = this[key] ?: return null
     return enumValues<T>().firstOrNull { it.name == name }
 }
@@ -285,7 +290,7 @@ private const val IMPERIAL_STEP = 5
 internal const val FIRST_ALERT_KPH = 80
 
 /** The choice stored under a key, or the one given when it holds none of them. */
-private inline fun <reified T : Enum<T>> Map<String, String>.choiceOr(
+internal inline fun <reified T : Enum<T>> Map<String, String>.choiceOr(
     key: String,
     fallback: T,
 ): T = choice<T>(key) ?: fallback
@@ -311,7 +316,7 @@ internal fun steppedAlertKph(
 }
 
 /** A switch as it was stored, or [kept] when the values come from before it existed. */
-private fun Map<String, String>.switch(
+internal fun Map<String, String>.switch(
     key: String,
     kept: Boolean,
 ): Boolean = this[key]?.toBooleanStrictOrNull() ?: kept

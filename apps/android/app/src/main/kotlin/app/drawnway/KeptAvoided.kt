@@ -162,6 +162,31 @@ internal class KeptAvoided(
             false
         }
 
+    /** The list as a backup keeps it. Null with nothing on it. */
+    fun backup(): String? =
+        state.value.refused.takeIf { it.isNotEmpty() }?.let { entries ->
+            try {
+                core.write(entries)
+            } catch (_: RefusedException) {
+                null
+            }
+        }
+
+    /** Adds the places of a backup to the list. Those already on it stay as they are, and what has no room is left out. */
+    fun restore(text: String): Kept {
+        val now = state.value.refused
+        val added =
+            try {
+                core.read(text).filter { entry -> now.none { it.place == entry.place } }.map { it.copy(id = 0u) }
+            } catch (_: RefusedException) {
+                return Kept.None
+            }
+        if (added.isEmpty() || save(now + added)) return Kept.All
+        // The core has the limits. The list of a backup is short, so the most that fit are found by trying.
+        val fits = (added.lastIndex downTo 1).any { count -> save(now + added.take(count)) }
+        return if (fits) Kept.Some else Kept.None
+    }
+
     /** Adds an entry, or switches the one that is there already back on. */
     private fun add(
         place: RefusedPlace,

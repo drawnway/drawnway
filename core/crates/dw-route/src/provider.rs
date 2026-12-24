@@ -219,6 +219,31 @@ pub fn found_places(bytes: &[u8]) -> Result<Vec<FoundPlace>, RouteError> {
     places_of(bytes, MAX_PLACES)
 }
 
+/// As [`found_places`], each with how far it is from `near`, the nearest first. With no place
+/// to measure from they stay in the order of the service.
+///
+/// # Errors
+/// As [`found_places`].
+pub fn found_near(
+    bytes: &[u8],
+    near: Option<LatLng>,
+) -> Result<Vec<(FoundPlace, Option<Meters>)>, RouteError> {
+    let away = |place: &FoundPlace| near.map(|near| near.distance_to(place.position));
+    let mut found: Vec<_> = found_places(bytes)?
+        .into_iter()
+        .map(|place| {
+            let away = away(&place);
+            (place, away)
+        })
+        .collect();
+    // Stable, so two at the same distance stay as the service ranked them.
+    found.sort_by(|(_, a), (_, b)| {
+        let meters = |away: &Option<Meters>| away.map_or(0.0, Meters::get);
+        meters(a).total_cmp(&meters(b))
+    });
+    Ok(found)
+}
+
 /// As [`found_places`], with no more than `limit` places read.
 pub(crate) fn places_of(bytes: &[u8], limit: usize) -> Result<Vec<FoundPlace>, RouteError> {
     check_size(bytes)?;

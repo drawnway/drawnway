@@ -56,16 +56,10 @@ private val LIST_HEIGHT = 240.dp
 internal fun RoadPreview(
     state: UiState,
     actions: RoadActions,
+    onStart: () -> Unit,
 ) {
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.plan.choices.forEachIndexed { index, choice ->
-            val unlit =
-                state.plan.unlit
-                    .getOrNull(index)
-                    .takeIf { state.preferences.unlitCounts }
-            ChoiceRow(choice, unlit, selected = index == state.plan.selected) { actions.select(index) }
-        }
-    }
+    KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
+    ChoiceList(state.plan, state.preferences.unlitCounts, actions.select)
     StillEntered(
         state.plan.entered
             .getOrNull(state.plan.selected)
@@ -76,55 +70,14 @@ internal fun RoadPreview(
             ?.line
             ?.let { line -> listOfNotNull(line.firstOrNull()) + state.plan.stops.map { it.point } + line.takeLast(1) }
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
-    Button(onClick = actions.go, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-        Text(stringResource(R.string.road_go), fontSize = 20.sp)
-    }
-    Row {
-        TextButton(onClick = actions.findStop, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.stop_add))
-        }
-        TextButton(onClick = actions.cancel, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.cancel))
-        }
+    // With a plate to watch, the route opens first: where it may not drive is told there.
+    val starts = state.preferences.watchedPlate == null
+    PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
+    TextButton(onClick = actions.cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.cancel))
     }
     AvoidedRows(state.plan.avoided, state.findingRoad, actions)
     AvoidedStreets(state.plan, state.findingRoad, actions)
-}
-
-@Composable
-private fun ChoiceRow(
-    choice: RoadChoice,
-    unlit: Int?,
-    selected: Boolean,
-    onSelect: () -> Unit,
-) {
-    val distance = rememberDistanceText(choice.lengthM)
-    val duration = rememberDurationText(choice.timeS)
-    val toll = stringResource(R.string.road_toll).takeIf { choice.hasToll }
-    val highway = stringResource(R.string.road_highway).takeIf { choice.hasHighway }
-    // Unknown is said by saying nothing.
-    val crossings = unlit?.let { pluralStringResource(R.plurals.road_unlit, it, it) }
-    val along =
-        choice.stillAlong
-            .map { it.street }
-            .distinct()
-            .map { stringResource(R.string.road_along, it) }
-    val uses = (along + listOfNotNull(crossings, toll, highway)).joinToString(" · ")
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) colors.secondaryContainer else colors.surfaceVariant,
-        modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
-    ) {
-        Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected, onClick = null)
-            Column(Modifier.padding(start = 12.dp)) {
-                // A time the service did not give is left out, not shown as none.
-                Text(if (choice.timeS > 0.0) "$duration · $distance" else distance, style = MaterialTheme.typography.titleMedium)
-                if (uses.isNotEmpty()) Text(uses, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
 }
 
 /** On the card of a place while a road route waits for stops. */
@@ -143,13 +96,16 @@ internal fun AddStopButton(onAdd: () -> Unit) {
 internal fun ColumnScope.RoadPlanning(
     state: UiState,
     places: PlaceActions,
+    /** Opens the route selected and starts the trip. */
+    onStart: () -> Unit,
+    onSearch: () -> Unit,
 ) {
     BackHandler(onBack = if (state.plan.choosing) places.roads.cancel else places.roads.backToRoute)
     // The buttons after it are measured first, so a long list scrolls and never pushes them out.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        if (state.plan.choosing) RoadPreview(state, places.roads) else StopList(state.plan, state.findingRoad, places.roads)
+        if (state.plan.choosing) RoadPreview(state, places.roads, onStart) else StopList(state.plan, state.findingRoad, places.roads)
     }
-    if (state.plan.adding) PlaceEntry(state.places, recentToOffer(state.recent, state.places), places)
+    if (state.plan.adding) PrimaryButton(stringResource(R.string.place_find), onSearch)
 }
 
 /** Under the summary of an open route: the plate warnings, then the stops when it is a road route. */

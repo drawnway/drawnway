@@ -1,0 +1,6 @@
+# What GitHub leaves out of the list of pull requests and people in the release notes.
+changelog:
+  exclude:
+    authors:
+      - dependabot
+      - github-actions

@@ -28,7 +28,10 @@ class JunctionGeometryTest {
         val (wayIn, node, wayOut) = picture.route
         assertSpot(0f, 100f, wayIn)
         assertSpot(0f, 0f, node)
-        assertSpot(52f, 0f, wayOut)
+        assertSpot(42f, 0f, wayOut)
+        // The rest of the route goes on from the tip of the arrow.
+        assertSpot(42f, 0f, picture.beyond.first())
+        assertSpot(100f, 0f, picture.beyond.last())
         // What only passes by lies under those that meet, and of these the bridge is on top.
         val (passing, ground, bridge) = picture.layers
         assertEquals(listOf(false), passing.map { it.joined })

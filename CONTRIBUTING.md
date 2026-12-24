@@ -97,6 +97,20 @@ contribution:
 
 Pull requests that clearly were not built or read by their author are closed without review.
 
+## Where your work may come from
+
+Drawnway is built from its own code, open data and libraries whose license we checked. Keep it so:
+
+- Do not submit code, images, icons, sounds, voices, texts or data taken from a proprietary app or
+  service, nor anything learned by decompiling or otherwise reverse engineering one.
+- Do not submit code from another open source project unless its license is compatible with
+  Apache-2.0, and say in the pull request where it comes from.
+- Map facts come from open sources, never from another navigation app or a commercial map.
+- Describe a feature by what the driver needs, not by how another product looks.
+
+If something here infringes your rights, [open an issue](https://github.com/drawnway/drawnway/issues)
+that says what it is and where. We look into it and remove what should not be there.
+
 ## License
 
 By contributing, you agree that your contribution is licensed under the Apache License 2.0, the

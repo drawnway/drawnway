@@ -3,7 +3,6 @@ package app.drawnway.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -12,12 +11,13 @@ import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.core.RouteProblem
-import app.drawnway.nav.herePoint
 import app.drawnway.otherLines
 import app.drawnway.problemsOnMap
+import app.drawnway.rehearsing
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -34,11 +34,18 @@ import org.maplibre.geojson.Point as GeoPoint
 internal const val PLACE_ZOOM = 15.0
 internal const val PLACE_MOVE_MS = 600
 
+/** Close enough to tell the ways out of a junction apart. */
+private const val JUNCTION_ZOOM = 16.5
+
 /** A place the map goes to, and what a long press on the map does. */
 data class PlaceTarget(
     val focus: Point? = null,
+    /** Which way is up when looking at it, in degrees from north. Null leaves the map as it is turned. */
+    val focusBearing: Double? = null,
     /** Nothing is open: the map may go to where the driver is, as long as it was not moved. */
     val atRest: Boolean = false,
+    /** Grows each time the driver asks to see where they are. */
+    val locate: Int = 0,
     /**
      * Takes the place pressed and how many meters a finger covers on the map as it is zoomed.
      * Null while a long press should do nothing, as during a trip.
@@ -54,8 +61,6 @@ data class PlaceTarget(
 
 /** Half the width of a fingertip on the glass. */
 private val FINGER = 24.dp
-private const val WORLD_ZOOM = 4.0
-private const val HERE_ZOOM = 13.0
 private const val TO_PLACE_SOURCE = "dw-to-place"
 internal const val TO_PLACE_LAYER = "dw-to-place-line"
 private const val TO_PLACE_WIDTH = 4f
@@ -124,22 +129,15 @@ internal fun PlaceOnMap(
     target: PlaceTarget,
 ) {
     RouteProblemsLayer(style, target.problems)
-    val context = LocalContext.current
-    LaunchedEffect(map, style, target.atRest) {
-        // Only from the view of the whole world a map starts with: never away from where the driver looked.
-        val resting = map?.takeIf { style != null && target.atRest && it.cameraPosition.zoom <= WORLD_ZOOM }
-        val before = resting?.cameraPosition
-        val here = resting?.let { herePoint(context) } ?: return@LaunchedEffect
-        // The position can take seconds to come: the driver may have moved the map by then.
-        if (resting.cameraPosition == before) {
-            resting.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.lat, here.lng), HERE_ZOOM))
-        }
-    }
+    MapStart(map, style, target)
     val focus = target.focus
-    LaunchedEffect(map, style, focus) {
+    LaunchedEffect(map, style, focus, target.focusBearing) {
         if (map == null || style == null || focus == null) return@LaunchedEffect
         val zoom = maxOf(map.cameraPosition.zoom, PLACE_ZOOM)
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.lat, focus.lng), zoom), PLACE_MOVE_MS)
+        val look = target.focusBearing
+        val at = CameraPosition.Builder().target(LatLng(focus.lat, focus.lng)).zoom(if (look == null) zoom else JUNCTION_ZOOM)
+        if (look != null) at.bearing(look)
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(at.build()), PLACE_MOVE_MS)
     }
     val onLongPress = target.onLongPress
     val fingerPx = with(LocalDensity.current) { FINGER.toPx() }
@@ -165,8 +163,10 @@ internal fun placeTarget(
     val nearby = state.nearby.of(state.route)
     val check = state.routeCheck.of(state.route)
     // A place picked from the lists wins over a problem tapped before the lists were opened.
-    val picked = (nearby.focus?.position ?: check.focus?.at)?.takeUnless { driving }
+    val junction = state.rehearsing()?.current
+    val picked = (junction?.point ?: nearby.focus?.position ?: check.focus?.at)?.takeUnless { driving }
     return PlaceTarget(
+        focusBearing = junction?.headingDeg,
         problems = state.problemsOnMap(),
         // On the way there the camera follows the vehicle: a look at the place would take the
         // map away from the driver whenever the style is loaded again, as at nightfall.

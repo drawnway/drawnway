@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{Fix, RouteKind};
-use dw_route::{Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
+use dw_route::{LineNote, Maneuver, ManeuverKind, Modifier, Route, SegmentTable, StreetName};
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{
@@ -64,6 +64,7 @@ fn model(locale: Locale) -> Model {
         units: Units::Metric,
         speed_limit_kph: None,
         speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
+        speed_tolerance_percent: 0,
         break_after_min: None,
         camera_alerts: true,
         red_light_alerts: true,
@@ -364,6 +365,40 @@ fn the_drive_view_follows_the_trip() {
     assert_eq!(next.roundabout_exit, None);
     assert_eq!(next.street.as_deref(), Some("Main Street"));
     assert!((next.distance.get() - 1_500.0).abs() < 1.0);
+}
+
+#[test]
+fn the_turns_that_come_close_after_the_next_one_are_all_shown_with_it() {
+    let turn = |at, modifier| Maneuver {
+        at: Meters::new(at),
+        kind: ManeuverKind::Fork,
+        modifier: Some(modifier),
+        street: None,
+    };
+    let maneuvers = vec![
+        turn(363.0, Modifier::SlightRight),
+        turn(415.0, Modifier::SlightLeft),
+        turn(516.0, Modifier::SlightRight),
+        turn(900.0, Modifier::SlightLeft),
+    ];
+    let line = line(&[(1_200.0, 0.0)]);
+    let route = Arc::new(Route::new(line, maneuvers, SegmentTable::default()).unwrap());
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+        },
+        0,
+    );
+    let mut after = |from, to, at| {
+        let at = drive.along(route.line(), from, to, at);
+        (drive.model.drive_view().unwrap().next.unwrap().after, at)
+    };
+    let (far, at) = after(0.0, 100.0, 0);
+    assert_eq!(far, vec![Sign::KeepLeft, Sign::KeepRight]);
+    let (last, _) = after(110.0, 600.0, at);
+    assert_eq!(last, vec![], "the one at 900 m stands alone");
 }
 
 #[test]
@@ -3059,6 +3094,90 @@ fn a_units_change_does_not_lose_a_reached_stop_that_waits() {
         matches!(said.as_slice(), [stop] if stop.contains("arrived at your stop")),
         "{said:?}"
     );
+}
+
+/// A sign of 30 km/h over the whole route.
+fn signed_30(route: &Route) -> Arc<dw_route::RoadLimits> {
+    let length = route.line().length().get();
+    let kept = format!("dwlimits2,{length:.0}\n0,{length:.0},30,s\n");
+    Arc::new(dw_route::RoadLimits::from_bytes(kept.as_bytes(), route.line()).unwrap())
+}
+
+#[test]
+fn the_sign_of_the_road_goes_before_the_speed_chosen_and_the_margin_can_be_a_share() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetSpeedTolerance(0), 0);
+    drive.send(Input::SetSpeedLimit(Some(100)), 0);
+    // At 36 km/h, under the speed chosen, and no limit of the road is known yet.
+    let at = drive.along(route.line(), 0.0, 200.0, 1_000);
+    assert!(!drive.events.contains(&Event::Speeding));
+
+    // 25 % over 30 km/h is more than 36, 15 % is not.
+    drive.send(Input::SetSpeedTolerancePercent(25), at);
+    drive.send(
+        Input::SetRoadLimits {
+            route: Arc::clone(&route),
+            limits: signed_30(&route),
+        },
+        at,
+    );
+    let at = drive.along(route.line(), 200.0, 300.0, at);
+    assert!(!drive.events.contains(&Event::Speeding));
+    drive.send(Input::SetSpeedTolerancePercent(15), at);
+    assert!(drive.events.contains(&Event::Speeding));
+
+    // With the warning off the sign alone warns of nothing.
+    drive.send(Input::SetSpeedLimit(None), at);
+    assert!(drive.events.contains(&Event::SpeedOk));
+}
+
+#[test]
+fn a_note_on_the_route_is_read_out_before_its_place_and_goes_with_the_route() {
+    let route = route();
+    let note = |at: f64, text: &str| LineNote {
+        at: Meters::new(at),
+        text: text.to_owned(),
+        position: route.line().point_at(Meters::new(at)),
+    };
+    let mut drive = started(Verbosity::AlertsOnly);
+    let notes = vec![note(400.0, "Ask at the gate"), note(900.0, "Low branch")];
+    drive.send(Input::SetLineNotes(notes), 0);
+
+    let at = drive.along(route.line(), 0.0, 290.0, 1_000);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    let at = drive.along(route.line(), 290.0, 500.0, at);
+    assert_eq!(drive.spoken, ["Ask at the gate"]);
+
+    drive.send(
+        Input::ChangeRoute {
+            route: Arc::clone(&route),
+            kind: RouteKind::Drawn,
+            rerouted: false,
+        },
+        at,
+    );
+    drive.along(route.line(), 500.0, 1_000.0, at);
+    assert_eq!(drive.spoken, ["Ask at the gate"]);
+}
+
+#[test]
+fn a_note_is_not_read_out_while_muted_nor_left_over_once_the_trip_ends() {
+    let route = route();
+    let mut drive = started(Verbosity::Mute);
+    let notes = [400.0, 900.0].map(|at| LineNote {
+        at: Meters::new(at),
+        text: "Ask at the gate".to_owned(),
+        position: route.line().point_at(Meters::new(at)),
+    });
+    drive.send(Input::SetLineNotes(notes.to_vec()), 0);
+
+    let at = drive.along(route.line(), 0.0, 500.0, 1_000);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    assert_eq!(drive.model.notes_left().len(), 2);
+
+    drive.send(Input::StopTrip, at);
+    assert_eq!(drive.model.notes_left(), []);
 }
 
 #[test]

@@ -39,7 +39,6 @@ import app.drawnway.VersionStatus
 import app.drawnway.canBeChecked
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteProblem
-import app.drawnway.question
 import app.drawnway.versionsShown
 
 private val TARGET = 56.dp
@@ -65,6 +64,7 @@ class CheckActions(
 internal fun CheckedRouteRows(
     route: LoadedRoute,
     state: UiState,
+    asked: Asked,
     roads: RoadActions,
     actions: CheckActions,
 ) {
@@ -76,7 +76,7 @@ internal fun CheckedRouteRows(
     val through = listOfNotNull(route.line.firstOrNull()) + route.stops.map { it.point } + route.line.takeLast(1)
     val way = if (route.calculated) through else emptyList()
     when {
-        route.canBeChecked() -> CheckRows(route, known, versions, state.question(), state.preferences.askToRecalculate, actions)
+        route.canBeChecked() -> CheckRows(route, known, versions, asked, state.preferences.askToRecalculate, actions)
 
         // A road route follows the map, but may run into what the driver has refused since.
         known.problems.isNotEmpty() -> Found(route, known, actions)
@@ -89,10 +89,11 @@ private fun CheckRows(
     route: LoadedRoute,
     known: RouteCheckState,
     versions: RouteVersions?,
-    question: List<RouteProblem>,
+    asked: Asked,
     asks: Boolean,
     actions: CheckActions,
 ) {
+    val question = asked.problems
     val asking = versions?.status == VersionStatus.Asking
     Column(verticalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.fillMaxWidth()) {
         if (known.busy) {
@@ -105,7 +106,7 @@ private fun CheckRows(
         }
         known.failure?.let { Said(stringResource(it.text()), failed = true) }
         if (question.isNotEmpty()) {
-            Question(question, actions)
+            Question(asked, actions)
         } else if (versions != null) {
             Versions(route.corrected, versions, actions)
         } else if (route.corrected) {

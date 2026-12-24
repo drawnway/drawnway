@@ -87,4 +87,5 @@ internal class ParkedCar(
  * screen, where the vehicle was left and where the tracker saw it.
  */
 internal fun UiState.pointsOnMap(): List<Point> =
-    route?.places ?: (listOfNotNull(place?.point, parked, tracker.car?.point) + plan.pins()).distinct()
+    route?.let { open -> open.places + open.notes.map { it.point } }
+        ?: (listOfNotNull(place?.point, parked, tracker.car?.point) + plan.pins()).distinct()

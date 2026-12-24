@@ -22,7 +22,7 @@
     <string name="refused_list_full_streets">La lista admite como máximo %1$d calles. Elimina una para añadir otra.</string>
     <string name="refused_list_full_spots">La lista admite como máximo %1$d puntos. Elimina uno para añadir otro.</string>
     <string name="refused_list_full_areas">La lista admite como máximo %1$d zonas. Elimina una para añadir otra.</string>
-    <string name="refused_list_ask_title">¿Evitar aquí?</string>
+    <string name="refused_list_ask_title">Este lugar</string>
     <string name="refused_list_never_here">Nunca me lleves por aquí</string>
     <string name="refused_list_area_here">Evitar una zona aquí</string>
     <string name="refused_list_corners">Esquinas</string>

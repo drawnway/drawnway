@@ -342,7 +342,8 @@ internal class RouteChecker(
     /** The driver's yes for [accepted] of what the question names. The rest stays as drawn. */
     fun recalculate(accepted: List<RouteProblem>) {
         val asked = state.value.question()
-        val yes = asked.filter { it in accepted }
+        val must = asked.toBeRecalculated()
+        val yes = asked.filter { it in accepted || it in must }
         val route = state.value.route
         if (yes.isEmpty() || route == null) return
         val declined = asked - yes.toSet()
@@ -350,9 +351,9 @@ internal class RouteChecker(
         startCorrection(route, yes)
     }
 
-    /** The driver keeps the route as drawn: not asked again about these, for this list. */
+    /** The driver keeps the route as drawn: not asked again about these, for this list. Not where no car may go. */
     fun keep() {
-        val asked = state.value.question()
+        val asked = state.value.question().let { it - it.toBeRecalculated() }
         val route = state.value.route ?: return
         if (asked.isNotEmpty()) remember(route, asked)
     }

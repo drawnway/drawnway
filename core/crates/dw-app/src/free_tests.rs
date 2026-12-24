@@ -43,6 +43,7 @@ fn model() -> Model {
         units: Units::Metric,
         speed_limit_kph: None,
         speed_tolerance_kph: crate::DEFAULT_SPEED_TOLERANCE_KPH,
+        speed_tolerance_percent: 0,
         break_after_min: None,
         camera_alerts: true,
         red_light_alerts: true,

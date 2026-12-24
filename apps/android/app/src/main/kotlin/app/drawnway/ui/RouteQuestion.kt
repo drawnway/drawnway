@@ -15,9 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +35,8 @@ import app.drawnway.RouteVersions
 import app.drawnway.VersionStatus
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteProblem
+import app.drawnway.isForbidden
+import app.drawnway.toBeRecalculated
 
 private val TARGET = 56.dp
 private val GAP = 8.dp
@@ -46,14 +48,45 @@ internal fun AskAgainButton(actions: CheckActions) {
     }
 }
 
-/** Asks before anything is changed. With several stretches each has its own choice. */
+/** The stretches the driver is asked about and the ones picked so far. */
+@Stable
+internal class Asked(
+    val problems: List<RouteProblem>,
+    /** The places in [problems] the driver ticked. */
+    chosen: MutableState<Set<Int>>,
+) {
+    var chosen by chosen
+    private val must = problems.toBeRecalculated()
+    val forbidden = must.isNotEmpty()
+
+    fun isFixed(problem: RouteProblem): Boolean = problem in must
+
+    /** What goes to be recalculated. The forbidden ones always do. */
+    val picked: List<RouteProblem>
+        get() = problems.filterIndexed { index, problem -> index in chosen || problem in must }
+
+    /** All of them, until the driver picks some. */
+    val wanted: List<RouteProblem> get() = picked.ifEmpty { problems }
+
+    val label: Int
+        @StringRes get() =
+            when (wanted.size) {
+                problems.size -> if (problems.size == 1) R.string.recalculate else R.string.recalculate_all
+                else -> if (chosen.isEmpty()) R.string.recalculate else R.string.recalculate_chosen
+            }
+}
+
+/**
+ * Asks before anything is changed. With several stretches each has its own choice, but for the
+ * forbidden ones: those are always recalculated.
+ */
 @Composable
 internal fun Question(
-    problems: List<RouteProblem>,
+    asked: Asked,
     actions: CheckActions,
 ) {
+    val problems = asked.problems
     val several = problems.size > 1
-    var chosen by remember(problems) { mutableStateOf(emptySet<Int>()) }
     Column(verticalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.fillMaxWidth()) {
         if (several) {
             Said(pluralStringResource(R.plurals.recalculate_parts, problems.size, problems.size))
@@ -62,8 +95,9 @@ internal fun Question(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         val label = stringResource(R.string.avoided_action_label, stringResource(R.string.recalculate), sentence(problem))
                         Checkbox(
-                            checked = index in chosen,
-                            onCheckedChange = { on -> chosen = if (on) chosen + index else chosen - index },
+                            checked = index in asked.chosen || asked.isFixed(problem),
+                            enabled = !asked.isFixed(problem),
+                            onCheckedChange = { on -> asked.chosen = if (on) asked.chosen + index else asked.chosen - index },
                             modifier = Modifier.semantics { contentDescription = label },
                         )
                         ProblemRow(problem, actions)
@@ -81,21 +115,14 @@ internal fun Question(
                         .heightIn(min = TARGET)
                         .semantics { liveRegion = LiveRegionMode.Polite },
             )
-            Text(stringResource(R.string.recalculate_part), style = MaterialTheme.typography.titleMedium)
+            if (!one.isForbidden) Text(stringResource(R.string.recalculate_part), style = MaterialTheme.typography.titleMedium)
         }
-        val wide = Modifier.fillMaxWidth().heightIn(min = TARGET)
-        // One button: all of them, until the driver picks some.
-        val picked = problems.filterIndexed { index, _ -> index in chosen }
-        FilledTonalButton(onClick = { actions.recalculate(picked.ifEmpty { problems }) }, modifier = wide) {
-            val label =
-                when {
-                    picked.isNotEmpty() -> R.string.recalculate_chosen
-                    several -> R.string.recalculate_all
-                    else -> R.string.recalculate
-                }
-            Text(stringResource(label))
+        // With a forbidden one the main button of the panel is the one that recalculates.
+        if (!asked.forbidden) {
+            val wide = Modifier.fillMaxWidth().heightIn(min = TARGET)
+            FilledTonalButton(onClick = { actions.recalculate(asked.wanted) }, modifier = wide) { Text(stringResource(asked.label)) }
+            OutlinedButton(onClick = actions.keep, modifier = wide) { Text(stringResource(R.string.keep_my_route)) }
         }
-        OutlinedButton(onClick = actions.keep, modifier = wide) { Text(stringResource(R.string.keep_my_route)) }
     }
 }
 

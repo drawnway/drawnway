@@ -10,7 +10,7 @@ import kotlin.math.hypot
 private const val WINDOW_M = 90.0
 
 /** How far around that stretch map roads are collected. */
-private const val MARGIN_M = 60.0
+private const val MARGIN_M = 130.0
 private const val METERS_PER_DEGREE = 111_195.0
 private const val MIN_LONGITUDE_SCALE = 0.01
 private const val HALF_TURN_DEG = 180.0

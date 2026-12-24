@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -133,7 +134,17 @@ internal fun WayBackOffer(
     DisposableEffect(actions) { onDispose { actions.dismiss() } }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (stage != WayBackStage.Hidden) {
-            Button(onClick = actions.ask, enabled = stage == WayBackStage.Offered, modifier = Modifier.heightIn(min = 56.dp)) {
+            Button(
+                onClick = actions.ask,
+                enabled = stage == WayBackStage.Offered,
+                // Over the map a see-through button is not read.
+                colors =
+                    ButtonDefaults.buttonColors(
+                        disabledContainerColor = MaterialTheme.colorScheme.surface,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                modifier = Modifier.heightIn(min = 56.dp),
+            ) {
                 Text(stringResource(R.string.way_back), style = MaterialTheme.typography.titleMedium)
             }
         }

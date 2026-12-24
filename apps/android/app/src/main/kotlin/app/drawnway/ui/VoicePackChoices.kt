@@ -1,9 +1,12 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,7 +122,12 @@ private fun TermsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.voice_terms_title)) },
-        text = { Text(stringResource(R.string.voice_terms)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.voice_terms))
+                Text(stringResource(R.string.file_virus_notice))
+            }
+        },
         confirmButton = { PackButton(stringResource(R.string.voice_terms_accept), onAccept) },
         dismissButton = { PackButton(stringResource(R.string.cancel), onDismiss) },
     )

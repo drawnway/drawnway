@@ -10,6 +10,8 @@ use serde_json::Value;
 use crate::avoid_street::{NamedStretch, stretches_of_leg};
 use crate::gpx::write_name;
 use crate::provider::{decode_shape, line_of_trip};
+use crate::reasons::telling_roads;
+use crate::request::RouteOptions;
 use crate::xml::{self, check_size, clean_name, elements};
 use crate::{Maneuver, ManeuverKind, NamedPoint, RouteError, road_route_gpx};
 
@@ -26,6 +28,9 @@ pub const MAX_FILE_STOPS: usize = 20;
 const MAX_WAYPOINTS_READ: usize = 500;
 /// Up to this many named points are each measured against the whole line.
 const MEASURED_WITHOUT_INDEX: usize = 8;
+
+/// The most roads of one route compared by their length.
+const MAX_ROADS_NAMED: usize = 500;
 
 /// Marks a waypoint of a route file as a stop to announce.
 pub(crate) const STOP_TYPE: &str = "dw-stop";
@@ -48,6 +53,12 @@ pub struct RoadChoice {
     pub time: Seconds,
     pub has_toll: bool,
     pub has_highway: bool,
+    pub has_ferry: bool,
+    /// How many times the driver turns, leaves the road or keeps to a side. A road that only
+    /// joins another is not counted.
+    pub turns: u32,
+    /// The road to tell it by from the others offered. `None` when the answer names none.
+    pub via: Option<String>,
     /// The roads it runs along, in order. Empty when the answer was not asked to name them.
     pub roads: Vec<NamedStretch>,
 }
@@ -55,6 +66,9 @@ pub struct RoadChoice {
 /// Reads the answer of a route request: the route preferred first, then the others, each
 /// written as a route file named `name`. `stop_names` are the names of the stops asked for,
 /// in order. An extra route that cannot be read is left out, the preferred one is not.
+///
+/// The service only leans away from a ferry or a toll. When one of the routes stays off what
+/// the `options` avoid, those that do not are left out.
 ///
 /// # Errors
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not a
@@ -64,6 +78,7 @@ pub fn road_choices(
     bytes: &[u8],
     name: Option<&str>,
     stop_names: &[Option<String>],
+    options: RouteOptions,
 ) -> Result<Vec<RoadChoice>, RouteError> {
     check_size(bytes)?;
     let answer: Value =
@@ -77,9 +92,80 @@ pub fn road_choices(
         .unwrap_or_default();
     let others = others
         .iter()
-        .filter_map(|other| choice(other.get("trip")?, name, stop_names).ok())
+        .filter_map(|other| {
+            let trip = other.get("trip")?;
+            Some((choice(trip, name, stop_names).ok()?, trip))
+        })
         .take(MAX_ROAD_CHOICES - 1);
-    Ok(std::iter::once(first).chain(others).collect())
+    let mut choices: Vec<(RoadChoice, &Value)> =
+        std::iter::once((first, trip)).chain(others).collect();
+    keep_off(&mut choices, options.avoid_ferries, |choice| {
+        choice.has_ferry
+    });
+    keep_off(&mut choices, options.avoid_tolls, |choice| choice.has_toll);
+    // Told apart from those offered, not from one left out.
+    let roads: Vec<Vec<String>> = choices
+        .iter()
+        .map(|(_, trip)| roads_by_length(trip))
+        .collect();
+    Ok(choices
+        .into_iter()
+        .zip(telling_roads(&roads))
+        .map(|((choice, _), via)| RoadChoice { via, ..choice })
+        .collect())
+}
+
+/// Leaves out the choices that take what is `avoided`, unless all of them do.
+fn keep_off(
+    choices: &mut Vec<(RoadChoice, &Value)>,
+    avoided: bool,
+    takes: impl Fn(&RoadChoice) -> bool,
+) {
+    if avoided && !choices.iter().all(|(choice, _)| takes(choice)) {
+        choices.retain(|(choice, _)| !takes(choice));
+    }
+}
+
+/// The names of the roads a route runs along, the one it runs longest on first.
+fn roads_by_length(trip: &Value) -> Vec<String> {
+    let mut roads: Vec<(String, f64)> = Vec::new();
+    for maneuver in maneuvers(trip) {
+        let name = maneuver
+            .pointer("/street_names/0")
+            .and_then(Value::as_str)
+            .and_then(clean_name);
+        let length = maneuver.get("length").and_then(Value::as_f64);
+        let (Some(name), Some(length)) = (name, length.filter(|length| length.is_finite())) else {
+            continue;
+        };
+        let room = roads.len() < MAX_ROADS_NAMED;
+        match roads.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, total)) => *total += length,
+            // An answer that names more roads than a drive has is not worth sorting.
+            None if room => roads.push((name, length)),
+            None => {}
+        }
+    }
+    roads.sort_by(|a, b| b.1.total_cmp(&a.1));
+    roads.into_iter().map(|(name, _)| name).collect()
+}
+
+/// Whether the driver has to turn or leave the road there. Setting out, arriving, going on and a
+/// street that only changes its name are steps of the answer too.
+fn is_turn(step: &Value) -> bool {
+    // Turns, U turns, ramps and exits to a side, keeping to a side, and entering a roundabout.
+    matches!(
+        step.get("type").and_then(Value::as_u64),
+        Some(9..=16 | 18..=21 | 23 | 24 | 26)
+    )
+}
+
+fn maneuvers(trip: &Value) -> impl Iterator<Item = &Value> {
+    let legs = trip.get("legs").and_then(Value::as_array);
+    legs.into_iter()
+        .flatten()
+        .filter_map(|leg| leg.get("maneuvers").and_then(Value::as_array))
+        .flatten()
 }
 
 fn choice(
@@ -127,6 +213,10 @@ fn choice(
         time: Seconds::new(time),
         has_toll: flag("has_toll"),
         has_highway: flag("has_highway"),
+        has_ferry: flag("has_ferry"),
+        turns: u32::try_from(maneuvers(trip).filter(|step| is_turn(step)).count())
+            .unwrap_or(u32::MAX),
+        via: None,
         roads: named_roads(trip),
     })
 }
@@ -425,7 +515,13 @@ mod tests {
             r#""time":700,"has_highway":true"#,
         );
         let body = answer(&main, &[other]);
-        let choices = road_choices(body.as_bytes(), Some("Notre-Dame"), &[]).unwrap();
+        let choices = road_choices(
+            body.as_bytes(),
+            Some("Notre-Dame"),
+            &[],
+            RouteOptions::default(),
+        )
+        .unwrap();
         assert_eq!(choices.len(), 2);
         assert_eq!(choices[0].time, Seconds::new(600.5));
         assert!(choices[0].has_toll && !choices[0].has_highway);
@@ -447,19 +543,75 @@ mod tests {
             good.clone(),
         ];
         let body = answer(&good, &others);
-        let choices = road_choices(body.as_bytes(), None, &[]).unwrap();
+        let choices = road_choices(body.as_bytes(), None, &[], RouteOptions::default()).unwrap();
         assert_eq!(choices.len(), MAX_ROAD_CHOICES);
         assert_eq!(choices[0].time, Seconds::new(0.0));
     }
 
     #[test]
+    fn a_ferry_is_left_out_when_another_route_has_none() {
+        let sails = trip(&[&[EIFFEL, NOTRE_DAME]], r#""time":60,"has_ferry":true"#);
+        let dry = trip(
+            &[&[EIFFEL, LOUVRE, NOTRE_DAME]],
+            r#""time":90,"has_ferry":false"#,
+        );
+        let off = RouteOptions {
+            avoid_ferries: true,
+            ..RouteOptions::default()
+        };
+        let both = answer(&sails, &[dry]);
+        assert_eq!(
+            road_choices(both.as_bytes(), None, &[], RouteOptions::default())
+                .unwrap()
+                .len(),
+            2
+        );
+        let kept = road_choices(both.as_bytes(), None, &[], off).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert!(!kept[0].has_ferry);
+
+        // With no other way the ferry is offered, and says it is one.
+        let only = answer(&sails, &[]);
+        let kept = road_choices(only.as_bytes(), None, &[], off).unwrap();
+        assert!(kept[0].has_ferry);
+    }
+
+    #[test]
+    fn a_choice_left_out_does_not_decide_the_names_of_the_others() {
+        let way = |ferry: bool, first: &str, second: &str| {
+            let shape = encode(&[EIFFEL, NOTRE_DAME]);
+            format!(
+                r#"{{"summary":{{"time":60,"has_ferry":{ferry}}},"legs":[{{"shape":"{shape}","maneuvers":[{{"length":3,"street_names":["{first}"]}},{{"length":2,"street_names":["{second}"]}}]}}]}}"#
+            )
+        };
+        let bytes = format!(
+            r#"{{"trip":{},"alternates":[{{"trip":{}}},{{"trip":{}}}]}}"#,
+            way(false, "Common", "Alpha"),
+            way(false, "Common", "Beta"),
+            way(true, "Alpha", "Beta"),
+        );
+        let avoid = RouteOptions {
+            avoid_ferries: true,
+            ..RouteOptions::default()
+        };
+        let choices = road_choices(bytes.as_bytes(), None, &[], avoid).unwrap();
+        let via: Vec<_> = choices.iter().map(|it| it.via.as_deref()).collect();
+        assert_eq!(via, [Some("Alpha"), Some("Beta")]);
+    }
+
+    #[test]
     fn an_answer_with_no_route_is_refused() {
         assert!(matches!(
-            road_choices(br#"{"error":"no path"}"#, None, &[]),
+            road_choices(
+                br#"{"error":"no path"}"#,
+                None,
+                &[],
+                RouteOptions::default()
+            ),
             Err(RouteError::UnknownFormat)
         ));
         assert!(matches!(
-            road_choices(b"nonsense", None, &[]),
+            road_choices(b"nonsense", None, &[], RouteOptions::default()),
             Err(RouteError::Json(_))
         ));
     }
@@ -476,7 +628,13 @@ mod tests {
         );
         let names = [Some("Invalides <esplanade>".to_owned()), None];
         let body = answer(&main, &[]);
-        let choices = road_choices(body.as_bytes(), Some("Notre-Dame"), &names).unwrap();
+        let choices = road_choices(
+            body.as_bytes(),
+            Some("Notre-Dame"),
+            &names,
+            RouteOptions::default(),
+        )
+        .unwrap();
         let gpx = choices[0].gpx.as_bytes();
         let stops = route_stops(gpx);
         assert_eq!(stops.len(), 2);

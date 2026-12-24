@@ -104,7 +104,8 @@ internal class RoadAsk(
         away: List<AvoidedStreet>,
     ): PlanAnswer.Failed {
         val blocked = withContext(compute) { offRefused.at(way.points) }.firstOrNull()
-        val closed = away.isNotEmpty() || spots(way).isNotEmpty() || state.value.refusedNow().isNotEmpty()
+        val now = state.value
+        val closed = away.isNotEmpty() || spots(way).isNotEmpty() || now.refusedNow().isNotEmpty() || now.preferences.avoidUnpaved
         return PlanAnswer.Failed(if (closed) Problem.NoRoadAround else Problem.NoRoad, blocked)
     }
 
@@ -114,12 +115,13 @@ internal class RoadAsk(
         away: List<AvoidedStreet>,
     ): PlanAnswer =
         try {
+            val options = state.value.preferences.routeOptions
             val name = way.destination.name ?: placeText(way.destination.point)
             val stops = if (way.best) ordered(bytes, way.plan.stops) else way.plan.stops
             if (stops == null) {
                 PlanAnswer.Failed(Problem.RoadService)
             } else {
-                PlanAnswer.Routes(roadChoices(bytes.direct(), name, stops.map { Place(it.name, it.point) }, away), stops, away)
+                PlanAnswer.Routes(roadChoices(bytes.direct(), name, stops.map { Place(it.name, it.point) }, away, options), stops, away)
             }
         } catch (_: CoreException) {
             PlanAnswer.Failed(Problem.NoRoad)

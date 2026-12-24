@@ -3,6 +3,7 @@ package app.drawnway
 import android.content.ContentResolver
 import android.net.Uri
 import android.util.Log
+import app.drawnway.voice.VoicePackStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -34,6 +35,8 @@ internal class Backups(
     private val apply: (Map<String, String>) -> Unit,
     /** Adds restored places to the saved ones, and answers how many of them fit. Called on the main thread. */
     private val addPlaces: (BackupItem.Places) -> Kept,
+    /** The places refused, the trips and the recorded voices. */
+    private val rest: BackupRest,
 ) {
     fun save(uri: Uri) = run { write(uri) }
 
@@ -72,9 +75,12 @@ internal class Backups(
         val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
         var used = 0L
         var written = 0
+        var leftOut = 0
         BackupWriter(stream).use { backup ->
             backup.settings(current.preferences.toValues())
             if (current.places.isNotEmpty()) backup.places(current.places, current.marks)
+            withContext(dispatchers.main) { rest.refused.backup() }?.let(backup::refused)
+            if (current.trips.isNotEmpty()) backup.trips(current.trips)
             backup.names(routes.withIndex().mapNotNull { (number, route) -> route.name?.let { number to it } }.toMap())
             for ((number, route) in routes.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -84,8 +90,19 @@ internal class Backups(
                 used += bytes.size
                 written += 1
             }
+            // Last, in the room the routes left.
+            val packs = rest.voices.list()
+            leftOut = current.saved.size - written + packs.size
+            for (pack in packs.take(BACKUP_MAX_VOICES)) {
+                currentCoroutineContext().ensureActive()
+                val size = pack.files.sumOf(File::length)
+                if (used + size > BACKUP_ROUTE_BYTES) continue
+                backup.voice(pack.id) { rest.voices.export(pack, it) }
+                used += size
+                leftOut -= 1
+            }
         }
-        return if (written < current.saved.size) Note.BackupSavedPartly else Note.BackupSaved
+        return if (leftOut > 0) Note.BackupSavedPartly else Note.BackupSaved
     }
 
     private suspend fun read(uri: Uri): Note {
@@ -98,6 +115,7 @@ internal class Backups(
             val found = each(copy) {}
             val kept = ArrayList<Kept>(found)
             each(copy) { kept += restore(it) }
+            rest.voicesChanged()
             return restoreNote(kept) ?: throw IOException("nothing was restored")
         } finally {
             if (!copy.delete()) Log.w(TAG, "The copy of a backup was left in the cache")
@@ -124,10 +142,22 @@ internal class Backups(
         return when (item) {
             is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { Kept.All }
             is BackupItem.Places -> withContext(dispatchers.main) { addPlaces(item) }
+            is BackupItem.Refused -> withContext(dispatchers.main) { rest.refused.restore(item.text) }
+            is BackupItem.Trips -> if (rest.trips.restore(item.trips)) Kept.All else Kept.None
+            is BackupItem.Voice -> if (rest.voices.restore(item.id, item.archive)) Kept.All else Kept.None
             is BackupItem.Route -> if (loader.restore(item.bytes, item.name)) Kept.All else Kept.None
         }
     }
 }
+
+/** What a backup holds beside the choices, the places and the routes. */
+internal class BackupRest(
+    val refused: KeptAvoided,
+    val trips: TripHistory,
+    val voices: VoicePackStore,
+    /** Lists the voices again, once some came back. */
+    val voicesChanged: () -> Unit,
+)
 
 /** Copies a stream to [target]. A backup is never larger packed than the size it may unpack to. */
 @Throws(IOException::class)

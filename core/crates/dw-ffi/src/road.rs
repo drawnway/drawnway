@@ -1,9 +1,9 @@
 //! Road routes with their choices and stops, as other languages ask for them.
-
 use dw_app::Input;
+use dw_route::{NamedPoint, notes_along};
 
 use crate::avoid_street::{AvoidedStreet, StreetStretch, known, stretches};
-use crate::{Core, CoreError, Place, Point, Update, advance};
+use crate::{Core, CoreError, Place, Point, RouteOptions, Update, advance};
 
 /// One way to drive to the destination, to choose among before the drive.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -19,6 +19,14 @@ pub struct RoadChoice {
     pub has_highway: bool,
     /// Where it runs along a street it was asked to stay off.
     pub still_along: Vec<StreetStretch>,
+    #[uniffi(default = false)]
+    pub has_ferry: bool,
+    /// How many times the driver has something to do on the way.
+    #[uniffi(default = 0)]
+    pub turns: u32,
+    /// The road to tell it by from the others offered, when the answer names any.
+    #[uniffi(default = None)]
+    pub via: Option<String>,
 }
 
 /// How far the line shown for a choice may be from the route.
@@ -26,7 +34,8 @@ const PREVIEW_TOLERANCE_M: f64 = 10.0;
 
 /// The routes in the answer of the route service, the preferred one first, each as a route
 /// file named `name` that is kept and followed like any other. `stops` are the stops asked
-/// for, whose names go into the files, and `streets` the ones to stay off.
+/// for, whose names go into the files, `streets` the ones to stay off, and `options` those the
+/// answer was asked with.
 ///
 /// # Errors
 /// [`CoreError::BadRouteFile`] when the answer holds no route.
@@ -40,26 +49,99 @@ pub fn road_choices(
     name: &str,
     stops: Vec<Place>,
     streets: Vec<AvoidedStreet>,
+    options: RouteOptions,
 ) -> Result<Vec<RoadChoice>, CoreError> {
     let streets = known(streets)?;
     let names: Vec<Option<String>> = stops.iter().map(|stop| stop.name.clone()).collect();
-    Ok(dw_route::road_choices(answer, Some(name), &names)?
-        .into_iter()
-        .map(|choice| RoadChoice {
-            line: choice
-                .line
-                .simplified(dw_geo::Meters::new(PREVIEW_TOLERANCE_M))
-                .into_iter()
-                .map(Point::from)
-                .collect(),
-            time_s: choice.time.get(),
-            length_m: choice.line.length().get(),
-            has_toll: choice.has_toll,
+    Ok(
+        dw_route::road_choices(answer, Some(name), &names, options.into())?
+            .into_iter()
+            .map(|choice| RoadChoice {
+                line: choice
+                    .line
+                    .simplified(dw_geo::Meters::new(PREVIEW_TOLERANCE_M))
+                    .into_iter()
+                    .map(Point::from)
+                    .collect(),
+                time_s: choice.time.get(),
+                length_m: choice.line.length().get(),
+                has_toll: choice.has_toll,
+                has_highway: choice.has_highway,
+                still_along: stretches(&choice.roads, &streets),
+                has_ferry: choice.has_ferry,
+                turns: choice.turns,
+                via: choice.via,
+                gpx: choice.gpx.into_bytes(),
+            })
+            .collect(),
+    )
+}
+
+/// What sets one route apart from all the others offered with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ChoiceReason {
+    NoFerry,
+    NoToll,
+    Fastest,
+    Shortest,
+    /// The fewest crossings and turns without a traffic light.
+    FewestUnlit,
+    FewestTurns,
+    NoHighway,
+}
+
+impl From<dw_route::ChoiceReason> for ChoiceReason {
+    fn from(reason: dw_route::ChoiceReason) -> Self {
+        match reason {
+            dw_route::ChoiceReason::NoFerry => Self::NoFerry,
+            dw_route::ChoiceReason::NoToll => Self::NoToll,
+            dw_route::ChoiceReason::Fastest => Self::Fastest,
+            dw_route::ChoiceReason::Shortest => Self::Shortest,
+            dw_route::ChoiceReason::FewestUnlit => Self::FewestUnlit,
+            dw_route::ChoiceReason::FewestTurns => Self::FewestTurns,
+            dw_route::ChoiceReason::NoHighway => Self::NoHighway,
+        }
+    }
+}
+
+/// What the reason of a route is worked out from. The same as in [`RoadChoice`], with the
+/// crossings without a light when they are known.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct ChoiceFacts {
+    pub time_s: f64,
+    pub length_m: f64,
+    pub turns: u32,
+    pub has_highway: bool,
+    pub has_toll: bool,
+    pub has_ferry: bool,
+    pub unlit: Option<u32>,
+}
+
+/// Why a driver would take each of the routes offered, in order. No two have the same reason.
+/// Null for one that nothing sets apart.
+#[uniffi::export]
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the foreign side hands over an owned list"
+)]
+pub fn choice_reasons(choices: Vec<ChoiceFacts>) -> Vec<Option<ChoiceReason>> {
+    let facts: Vec<dw_route::ChoiceFacts> = choices
+        .iter()
+        .map(|choice| dw_route::ChoiceFacts {
+            time: dw_geo::Seconds::new(choice.time_s),
+            length: dw_geo::Meters::new(choice.length_m),
+            turns: choice.turns,
             has_highway: choice.has_highway,
-            still_along: stretches(&choice.roads, &streets),
-            gpx: choice.gpx.into_bytes(),
+            has_toll: choice.has_toll,
+            has_ferry: choice.has_ferry,
+            unlit: choice.unlit,
         })
-        .collect())
+        .collect();
+    dw_route::choice_reasons(&facts)
+        .into_iter()
+        .map(|reason| reason.map(ChoiceReason::from))
+        .collect()
 }
 
 /// The order the route service found best for `stops` stops, each as the place it had in the
@@ -89,6 +171,19 @@ impl Core {
         let mut state = self.lock();
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
         let kind = state.kind;
+        // A calculated answer has no notes of its own: those still ahead go on with the driver.
+        if state.notes.is_empty() {
+            let left: Vec<NamedPoint> = state
+                .model
+                .notes_left()
+                .iter()
+                .map(|note| NamedPoint {
+                    name: Some(note.text.clone()),
+                    position: note.position,
+                })
+                .collect();
+            state.notes = notes_along(route.line(), &left);
+        }
         let changed = advance(
             &mut state,
             Input::ChangeRoute {
@@ -99,6 +194,7 @@ impl Core {
             now_ms,
         );
         state.follow_limits(now_ms);
+        state.follow_notes(now_ms);
         Ok(changed)
     }
 }

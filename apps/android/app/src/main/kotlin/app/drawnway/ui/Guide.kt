@@ -132,6 +132,7 @@ private fun Words(
             modifier = Modifier.semantics { heading() },
         )
         Text(stringResource(page.text, control), style = MaterialTheme.typography.bodyLarge)
+        if (page == GuidePage.Route) WhereToDrawButton()
     }
 }
 

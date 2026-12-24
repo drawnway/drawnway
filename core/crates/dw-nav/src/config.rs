@@ -78,6 +78,10 @@ pub struct NavConfig {
     /// A maneuver this soon after another is told together with it.
     pub then_m: f64,
     pub then_seconds: f64,
+    /// Maneuvers no farther than this from one another are one run, and are shown together.
+    pub run_gap_m: f64,
+    /// Nothing farther than this past the first maneuver is a part of its run.
+    pub run_m: f64,
     /// The driver has arrived within this distance of the end.
     pub arrival_m: f64,
     /// Arrival also needs this much progress along the route, so a loop cannot end at its start.
@@ -137,6 +141,8 @@ impl Default for NavConfig {
             now_seconds: 5.0,
             then_m: 60.0,
             then_seconds: 8.0,
+            run_gap_m: 120.0,
+            run_m: 180.0,
             arrival_m: 30.0,
             arrival_min_progress_m: 50.0,
             speed_smoothing: 0.4,

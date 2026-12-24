@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.AVOID_REACH_M
+import app.drawnway.LineActions
 import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
@@ -57,6 +58,8 @@ internal val LocalAvoided = compositionLocalOf<List<Point>> { emptyList() }
 private data class Pressed(
     val spot: Point,
     val onRoute: Boolean,
+    /** The place on the open route a note can be written at. */
+    val noteAt: Point? = null,
 )
 
 /**
@@ -68,24 +71,29 @@ private data class Pressed(
 internal fun rememberAvoidingTarget(
     state: UiState,
     places: PlaceActions,
+    line: LineActions,
 ): PlaceTarget {
-    val line = state.shownLine()
+    val shown = state.shownLine()
     // A question is about the line it was asked on: it goes with it.
-    var asked by remember(line) { mutableStateOf<Pressed?>(null) }
+    var asked by remember(shown) { mutableStateOf<Pressed?>(null) }
     val target = placeTarget(state, places.pin)
     val canAvoid = state.canAvoid()
-    if (!canAvoid && state.phase != Phase.Ready) return target
-    asked?.let { AvoidQuestion(it, places, onDone = { asked = null }) }
+    // After the trip too, when the driver knows which stretch not to take again.
+    if (!canAvoid && state.phase != Phase.Ready && state.phase != Phase.Arrived) return target
+    asked?.let { AvoidQuestion(it, places, line, onDone = { asked = null }) }
     // Away from the route a long press does what it did before, when it did something.
     val otherwise = target.onLongPress
     return target.copy(
         onLongPress = { pressed, fingerM ->
             // The reach is the finger's: with the whole route on screen a fixed distance is under a pixel.
-            val onRoute = if (canAvoid) nearestOnLine(line, pressed, maxOf(fingerM, AVOID_REACH_M)) else null
+            val onLine = nearestOnLine(shown, pressed, maxOf(fingerM, AVOID_REACH_M))
+            val onRoute = onLine.takeIf { canAvoid }
+            // A corrected version is written again from the line, and would lose the note.
+            val noteAt = onLine.takeIf { state.phase == Phase.Ready && state.route?.id != null && !state.route.corrected }
             when {
-                onRoute != null -> asked = Pressed(onRoute, onRoute = true)
+                onRoute != null -> asked = Pressed(onRoute, onRoute = true, noteAt = noteAt)
                 otherwise != null -> otherwise(pressed, fingerM)
-                else -> asked = Pressed(pressed, onRoute = false)
+                else -> asked = Pressed(onLine ?: pressed, onRoute = false, noteAt = noteAt)
             }
         },
     )
@@ -95,8 +103,20 @@ internal fun rememberAvoidingTarget(
 private fun AvoidQuestion(
     pressed: Pressed,
     places: PlaceActions,
+    line: LineActions,
     onDone: () -> Unit,
 ) {
+    var writing by remember(pressed) { mutableStateOf(false) }
+    if (writing && pressed.noteAt != null) {
+        NoteDialog(
+            onSave = { text ->
+                onDone()
+                line.addNote(pressed.noteAt, text)
+            },
+            onDismiss = onDone,
+        )
+        return
+    }
     val names = LocalAlwaysAvoided.current.names
     val refused = LocalRefused.current
     val spot = pressed.spot
@@ -113,6 +133,7 @@ private fun AvoidQuestion(
                         places.roads.avoid(spot)
                     }
                 }
+                if (pressed.noteAt != null) MenuRow(stringResource(R.string.note_write)) { writing = true }
                 MenuRow(stringResource(R.string.refused_list_never_here)) {
                     onDone()
                     names.note(spot)

@@ -151,6 +151,8 @@ mod tests {
             style: RouteStyle::Comfortable,
             avoid_highways: false,
             avoid_tolls: false,
+            avoid_ferries: false,
+            avoid_unpaved: false,
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
         }

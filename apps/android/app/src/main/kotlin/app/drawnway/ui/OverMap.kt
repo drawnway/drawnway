@@ -1,0 +1,113 @@
+package app.drawnway.ui
+
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.drawnway.Phase
+import app.drawnway.UiState
+import app.drawnway.askingLocationFirst
+import app.drawnway.core.DriveState
+import app.drawnway.nav.GpsSight
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * What lies over the top of the map: the cards of a trip, what the GPS and the downloads have to
+ * say and the places beside the way. All of it at once does not fit over a phone's map.
+ */
+@Composable
+internal fun OverMap(
+    state: UiState,
+    drive: StateFlow<DriveState?>,
+    panel: PanelActions,
+    junction: JunctionState,
+    showJunction: Boolean,
+    gps: GpsSight,
+    modifier: Modifier = Modifier,
+) {
+    val driving = state.phase == Phase.Driving
+    val toPlace = state.route?.toPlace != null
+    // Beside the menu button outside a trip, and under the banner during one.
+    val side = Modifier.padding(horizontal = if (driving) 0.dp else 60.dp)
+    RankedColumn(gap = 8.dp, modifier = modifier) {
+        if (driving && !state.paused) {
+            RankedItem(MapRank.Turn) {
+                DriveBanner(drive, panel.trip.repeat, toPlace, junction.takeIf { showJunction }, state.preferences.clearColors)
+            }
+            RankedItem(MapRank.Gps) { GpsNotice(state, gps) }
+            RankedItem(MapRank.WayBack) { WayBackOffer(drive, panel.trip.wayBack) }
+            // Each has a room of its own: an average that does not fit takes no camera away with it.
+            RankedItem(MapRank.Alert, Alignment.Start) { PointAlertCard(drive) }
+            RankedItem(MapRank.Zone, Alignment.Start) { ZoneAlertCard(drive) }
+        } else {
+            RankedItem(MapRank.Gps) { GpsNotice(state, gps, side) }
+        }
+        RankedItem(MapRank.Download) { VoiceDownload(state, side) }
+        RankedItem(MapRank.Download) { MapDownload(state, side) }
+        RankedItem(MapRank.Nearby, Alignment.End) {
+            NearbyOnMap(
+                state = state,
+                drive = drive,
+                actions = panel.nearby,
+                open = panel.places,
+                closeRoute = panel.library.close,
+                offerAlong = !showJunction || junction.view == null,
+            )
+        }
+    }
+}
+
+/** Whether a hard junction is drawn. On a low map the picture would be a strip that shows nothing. */
+internal fun UiState.showsJunction(
+    mapHeight: Dp,
+    beside: Boolean,
+): Boolean {
+    if (phase != Phase.Driving || paused || !preferences.junctionView) return false
+    return beside || roomOverMap(mapHeight, beside = false, buttons = false) >= JUNCTION_ROOM
+}
+
+/** The least height for the turn, the picture of a junction under it and one notice. */
+private val JUNCTION_ROOM = 390.dp
+
+/** The height over a map of [mapHeight] that ends before the vehicle, or before the buttons on the first screen. */
+internal fun UiState.roomOverMap(
+    mapHeight: Dp,
+    /** The banner is beside the vehicle and not above it. */
+    beside: Boolean,
+    buttons: Boolean,
+): Dp =
+    when {
+        phase == Phase.Driving && !beside -> mapHeight * VEHICLE_HEIGHT_FRACTION - VEHICLE_SIZE / 2
+        atHome() && buttons -> mapHeight - HOME_BUTTONS_ROOM
+        else -> mapHeight - MAP_CREDIT_ROOM
+    }.coerceAtLeast(0.dp)
+
+/** The buttons over the map outside a trip. While driving the banner owns the top edge, and the menu is not for a moving car. */
+@Composable
+internal fun BoxScope.MapControls(
+    state: UiState,
+    panel: PanelActions,
+    picking: Boolean,
+    onOpenMenu: () -> Unit,
+    onLocate: () -> Unit,
+    /** Whether the buttons of the first screen have their room. */
+    buttons: Boolean,
+) {
+    val insets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
+    val edge = Modifier.windowInsetsPadding(insets).padding(12.dp)
+    if (picking && state.phase == Phase.Idle) {
+        PickPin()
+    } else if (state.atHome()) {
+        HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter))
+        if (buttons) HomeButtons(panel.freeDrive, askingLocationFirst(onLocate))
+    } else if (state.phase != Phase.Driving) {
+        MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
+    }
+}

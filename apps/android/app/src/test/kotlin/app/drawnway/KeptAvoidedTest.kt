@@ -87,12 +87,13 @@ class KeptAvoidedTest {
             val lists = mutableListOf<List<RefusedEntry>>()
             var old: List<RefusedEntry>? = null
             var full = false
+            var room = Int.MAX_VALUE
 
             override fun read(kept: String): List<RefusedEntry> =
                 kept.toIntOrNull()?.let(lists::getOrNull) ?: throw RefusedException.Damaged()
 
             override fun write(entries: List<RefusedEntry>): String {
-                if (full) throw RefusedException.TooManySpots(50u)
+                if (full || entries.size > room) throw RefusedException.TooManySpots(50u)
                 var last = entries.maxOfOrNull { it.id } ?: 0u
                 lists += entries.map { if (it.id == 0u) it.copy(id = ++last) else it }
                 return "${lists.lastIndex}"
@@ -232,5 +233,28 @@ class KeptAvoidedTest {
         assertFalse(kept.save(emptyList()))
         assertEquals(1, state.value.keptAvoided.size)
         assertEquals("0", texts[LIST_KEY])
+    }
+
+    @Test
+    fun aBackupAddsWhatIsNotOnTheListYet() {
+        kept.keep(CONCORDE, "Concorde")
+        val text = requireNotNull(kept.backup())
+        kept.forget(CONCORDE)
+        assertNull(kept.backup())
+        kept.keep(EIFFEL, "Eiffel")
+        assertEquals(Kept.All, kept.restore(text))
+        assertEquals(Kept.All, kept.restore(text))
+        assertEquals(listOf("Eiffel", "Concorde"), state.value.refused.map { it.name })
+        assertEquals(Kept.None, kept.restore("damaged"))
+    }
+
+    @Test
+    fun aBackupWithMorePlacesThanThereIsRoomForBringsWhatFits() {
+        listOf(LOUVRE, ARC, EIFFEL).forEach { kept.keep(it, null) }
+        val text = requireNotNull(kept.backup())
+        kept.save(emptyList())
+        core.room = 2
+        assertEquals(Kept.Some, kept.restore(text))
+        assertEquals(2, state.value.refused.size)
     }
 }

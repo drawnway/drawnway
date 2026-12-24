@@ -46,6 +46,10 @@ class BackupTest {
                 speedAlertKph = 90,
                 muted = true,
                 speedMarginKph = 10,
+                speedMarginPercent = 20,
+                limitOnlyAbove = true,
+                avoidFerries = true,
+                avoidUnpaved = true,
                 breakAfterMin = null,
                 buildings = true,
                 vibrate = false,
@@ -141,7 +145,7 @@ class BackupTest {
 
     @Test
     fun aBackupWithMoreEntriesThanRoutesFitIsRefused() {
-        val entries = Array(BACKUP_MAX_ROUTES + 17) { "extra/$it" to ByteArray(0) }
+        val entries = Array(BACKUP_MAX_ROUTES + 100) { "extra/$it" to ByteArray(0) }
         assertThrows(IOException::class.java) { items(zip(*entries)) }
     }
 
@@ -163,5 +167,39 @@ class BackupTest {
             preferencesOf(mapOf("theme" to "Purple", "speed_alert_kph" to "900", "profile_name" to "  A\u0000na  ", "muted" to "yes"))
         assertEquals(Preferences(profileName = "Ana"), read)
         assertNull(read.speedAlertKph)
+    }
+
+    @Test
+    fun tripsAndRefusedPlacesComeBack() {
+        val trips = listOf(TripEntry(9L, 1200.0, 300.0, true, "Coast road"), TripEntry(3L, 800.0, 100.0, false, null))
+        val found =
+            items(
+                backup {
+                    trips(trips)
+                    refused("a list")
+                },
+            )
+        assertEquals(trips, (found[0] as BackupItem.Trips).trips)
+        assertEquals("a list", (found[1] as BackupItem.Refused).text)
+    }
+
+    @Test
+    fun aVoiceIsAnArchiveOfItsOwnAndOneNotReadDoesNotHideTheNextItem() {
+        val inner = zip("manifest.json" to "{}".toByteArray(), "clip.ogg" to ByteArray(100_000) { it.toByte() })
+        val bytes =
+            backup {
+                voice("one") { out -> out.use { it.write(inner) } }
+                voice("two") { it.write(inner) }
+                route(0, "way".toByteArray())
+            }
+        BackupReader(ByteArrayInputStream(bytes)).use { reader ->
+            val first = reader.next() as BackupItem.Voice
+            assertEquals("one", first.id)
+            // Closed by whoever reads it, which must not close the backup.
+            assertArrayEquals(inner, first.archive.use { it.readBytes() })
+            assertEquals("two", (reader.next() as BackupItem.Voice).id)
+            assertEquals("way", String((reader.next() as BackupItem.Route).bytes))
+            assertNull(reader.next())
+        }
     }
 }

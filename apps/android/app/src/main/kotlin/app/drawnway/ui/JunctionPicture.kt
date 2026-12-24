@@ -33,13 +33,15 @@ internal class JunctionPicture(
     /** The roads of one height together, in the order they are drawn: those that meet the route last, the highest after the lower. */
     val layers: List<List<PictureRoad>>,
     val route: List<Spot>,
+    /** Where the route goes after that, as far as the map was read. */
+    val beyond: List<Spot>,
 )
 
 /** How far before the junction the way in is read, past any rounding of the corner. */
 private const val WAY_IN_M = 35.0
 
 /** The route goes on this far past the junction, where its arrow is. */
-private const val WAY_OUT_M = 52.0
+private const val WAY_OUT_M = 42.0
 
 /** A road this near the route, this close to the junction, meets it there. */
 private const val JOINED_M = 4f
@@ -84,7 +86,9 @@ internal fun junctionPicture(
             .map { (layer, members) ->
                 members.map { PictureRoad(lines[it], roads[it].major, layer.joined) }.sortedBy { it.major }
             }
-    return JunctionPicture(layers, window.upTo(window.atM + WAY_OUT_M).map(::spot))
+    val out = window.atM + WAY_OUT_M
+    val beyond = listOf(window.pointAlong(out)) + window.line.filterIndexed { index, _ -> window.along[index] > out }
+    return JunctionPicture(layers, window.upTo(out).map(::spot), beyond.map(::spot))
 }
 
 private data class Layer(

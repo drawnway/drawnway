@@ -96,7 +96,7 @@ internal class RouteLibrary(
             // The name of a known entry is the user's, also when they cleared it. Two routes with
             // one name cannot be told apart in the list, so a new one gets a number.
             val name = if (known == null) uniqueName(route.name, current.mapNotNull { it.name }) else known.name
-            val entry = route.entry(id, name, nowMillis, shape)
+            val entry = route.entry(id, name, nowMillis, shape, known?.folder)
             write(listOf(entry) + current.filterNot { it.id == id })
         }
 
@@ -141,7 +141,7 @@ internal class RouteLibrary(
                 val shape = folder.writeSketch(id, sketchOf(route.line))
                 write(
                     current.map {
-                        if (it.id == id) route.entry(id, name, it.addedAtMillis, shape) else it
+                        if (it.id == id) route.entry(id, name, it.addedAtMillis, shape, it.folder) else it
                     },
                 )
             } catch (e: IOException) {
@@ -272,19 +272,13 @@ internal class RouteLibrary(
             readIndex()
         }
 
-    /** Corrects the number of turns of a route, once its roads say more than its line did. */
+    /** Changes what the list says of the routes, and nothing of their files. */
     @Throws(IOException::class)
-    fun count(
-        id: String,
-        turns: Int,
-    ): List<SavedRoute> =
+    fun arrange(change: List<SavedRoute>.() -> List<SavedRoute>): List<SavedRoute> =
         synchronized(CHANGES) {
             val current = readIndex()
-            if (current.any { it.id == id && it.turns != turns }) {
-                write(current.map { if (it.id == id) it.copy(turns = turns) else it })
-            } else {
-                current
-            }
+            val changed = current.change()
+            if (changed == current) current else write(changed)
         }
 
     private fun write(routes: List<SavedRoute>): List<SavedRoute> {

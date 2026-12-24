@@ -48,12 +48,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.drawnway.ListRow
 import app.drawnway.PreferenceStore
 import app.drawnway.R
 import app.drawnway.RouteMap
 import app.drawnway.RouteOrder
 import app.drawnway.SavedRoute
 import app.drawnway.inOrder
+import app.drawnway.listRows
 import app.drawnway.named
 import java.text.Collator
 
@@ -64,10 +66,11 @@ private const val LIST_WINDOW_SHARE = 0.3f
 private val ROW_MIN_HEIGHT = 64.dp
 private val TARGET = 48.dp
 private val SKETCH_SIZE = 44.dp
+private val FOLDER_INSET = 16.dp
 private val SKETCH_STROKE = 2.5.dp
 
 /** What the user asked to do with one saved route, waiting for a dialog to confirm it. */
-private enum class Pending { Rename, Delete, Link }
+private enum class Pending { Rename, Delete, Link, Folder }
 
 /** With fewer routes than this the list needs no search. */
 private const val SEARCH_FROM = 6
@@ -116,6 +119,11 @@ internal fun SavedRoutes(
         remember(routes, order, locale, query, searchable) {
             routes.named(if (searchable) query else "").inOrder(order, Collator.getInstance(locale))
         }
+    var openFolders by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val rows =
+        remember(shown, openFolders, locale) {
+            listRows(shown, openFolders, searching = searchable && query.isNotBlank(), byName = Collator.getInstance(locale))
+        }
     // Saved by id, so a dialog survives a rotation and closes by itself when the route is gone.
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     var pending by rememberSaveable { mutableStateOf<Pending?>(null) }
@@ -133,28 +141,17 @@ internal fun SavedRoutes(
         // Beside the map the panel has the whole height: the list takes what the buttons leave.
         val most = if (LocalPanelBeside.current) windowHeight else minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE)
         LazyColumn(Modifier.heightIn(max = most)) {
-            items(shown, key = SavedRoute::id) { route ->
-                SavedRouteRow(
-                    route = route,
-                    map = offline[route.id],
-                    onOpen = { actions.open(route.id) },
-                    menu =
-                        RowMenu(
-                            reverse = { actions.openReversed(route.id) },
-                            keepOffline = { actions.keepOffline(route.id) },
-                            share = { actions.share(route.id) },
-                            shareGpx = { actions.shareGpx(route.id) },
-                            change = { actions.change(route.id) },
-                            wayTo = { actions.wayTo(route.id) },
-                            shareCode = { actions.shareCode(route.id) },
-                            shareLink = {
-                                if (store.linkNoteSeen) actions.shareLink(route.id) else ask(route.id, Pending.Link)
-                            },
-                            pin = actions.pin?.let { pin -> { pin(route.id) } },
-                            rename = { ask(route.id, Pending.Rename) },
-                            delete = { ask(route.id, Pending.Delete) },
-                        ),
-                )
+            items(rows, key = ListRow::key) { row ->
+                when (row) {
+                    is ListRow.Folder -> {
+                        FolderRow(row, actions.folders) { if (row.open) openFolders -= row.name else openFolders += row.name }
+                    }
+
+                    is ListRow.Route -> {
+                        val route = row.route
+                        SavedRouteRow(route, offline[route.id], { actions.open(route.id) }, rowMenu(route, actions, store, ask))
+                    }
+                }
             }
         }
     }
@@ -164,7 +161,7 @@ internal fun SavedRoutes(
         store.linkNoteSeen = true
         actions.shareLink(target.id)
     }
-    PendingDialog(pending, target, actions, dismiss, linked)
+    PendingDialog(pending, target, routes, actions, dismiss, linked)
 }
 
 /** The dialog that confirms what was asked of [target], if anything was. */
@@ -172,6 +169,7 @@ internal fun SavedRoutes(
 private fun PendingDialog(
     pending: Pending?,
     target: SavedRoute,
+    routes: List<SavedRoute>,
     actions: LibraryActions,
     dismiss: () -> Unit,
     shareLink: () -> Unit,
@@ -198,9 +196,37 @@ private fun PendingDialog(
             }
         }
 
+        Pending.Folder -> {
+            FolderDialog(target, routes, dismiss) { folder ->
+                dismiss()
+                actions.folders.put(target.id, folder)
+            }
+        }
+
         null -> {}
     }
 }
+
+private fun rowMenu(
+    route: SavedRoute,
+    actions: LibraryActions,
+    store: PreferenceStore,
+    ask: (String, Pending) -> Unit,
+) = RowMenu(
+    reverse = { actions.openReversed(route.id) },
+    keepOffline = { actions.keepOffline(route.id) },
+    share = { actions.share(route.id) },
+    shareGpx = { actions.shareGpx(route.id) },
+    change = { actions.change(route.id) },
+    wayTo = { actions.wayTo(route.id) },
+    shareCode = { actions.shareCode(route.id) },
+    shareLink = { if (store.linkNoteSeen) actions.shareLink(route.id) else ask(route.id, Pending.Link) },
+    pin = actions.pin?.let { pin -> { pin(route.id) } },
+    folder = { ask(route.id, Pending.Folder) },
+    moveStage = route.folder?.stage?.let { { by: Int -> actions.folders.moveStage(route.id, by) } },
+    rename = { ask(route.id, Pending.Rename) },
+    delete = { ask(route.id, Pending.Delete) },
+)
 
 /** What the menu of one row can do. */
 private class RowMenu(
@@ -213,6 +239,9 @@ private class RowMenu(
     val change: () -> Unit,
     val wayTo: () -> Unit,
     val pin: (() -> Unit)?,
+    val folder: () -> Unit,
+    /** Null for a route that is no stage. */
+    val moveStage: ((Int) -> Unit)?,
     val rename: () -> Unit,
     val delete: () -> Unit,
 )
@@ -226,12 +255,18 @@ private fun SavedRouteRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().heightIn(min = ROW_MIN_HEIGHT).clickable(role = Role.Button, onClick = onOpen),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = ROW_MIN_HEIGHT)
+                .clickable(role = Role.Button, onClick = onOpen)
+                .padding(start = if (route.folder == null) 0.dp else FOLDER_INSET),
     ) {
         RouteSketch(route.shape, Modifier.padding(end = 12.dp).size(SKETCH_SIZE))
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            val name = route.name ?: stringResource(R.string.unnamed_route)
             Text(
-                route.name ?: stringResource(R.string.unnamed_route),
+                route.folder?.stage?.let { "$it. $name" } ?: name,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -286,6 +321,9 @@ private fun RouteMenu(
                     R.string.plan_change to menu.change,
                     R.string.join_route to menu.wayTo,
                     menu.pin?.let { R.string.shortcut_add to it },
+                    R.string.folder_put to menu.folder,
+                    menu.moveStage?.let { move -> R.string.stage_earlier to { move(-1) } },
+                    menu.moveStage?.let { move -> R.string.stage_later to { move(1) } },
                     R.string.rename to menu.rename,
                     R.string.delete to menu.delete,
                 )

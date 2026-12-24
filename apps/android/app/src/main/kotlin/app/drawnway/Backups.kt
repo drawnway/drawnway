@@ -82,6 +82,7 @@ internal class Backups(
             withContext(dispatchers.main) { rest.refused.backup() }?.let(backup::refused)
             if (current.trips.isNotEmpty()) backup.trips(current.trips)
             backup.names(routes.withIndex().mapNotNull { (number, route) -> route.name?.let { number to it } }.toMap())
+            backup.folders(routes.withIndex().mapNotNull { (number, route) -> route.folder?.let { number to it } }.toMap())
             for ((number, route) in routes.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 // A file that is gone or would not fit is left out, and the note says so.
@@ -145,7 +146,7 @@ internal class Backups(
             is BackupItem.Refused -> withContext(dispatchers.main) { rest.refused.restore(item.text) }
             is BackupItem.Trips -> if (rest.trips.restore(item.trips)) Kept.All else Kept.None
             is BackupItem.Voice -> if (rest.voices.restore(item.id, item.archive)) Kept.All else Kept.None
-            is BackupItem.Route -> if (loader.restore(item.bytes, item.name)) Kept.All else Kept.None
+            is BackupItem.Route -> if (loader.restore(item.bytes, item.name, item.folder)) Kept.All else Kept.None
         }
     }
 }

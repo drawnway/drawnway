@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.BuildConfig
+import app.drawnway.FolderActions
 import app.drawnway.LineActions
 import app.drawnway.Phase
 import app.drawnway.R
@@ -58,6 +59,7 @@ import app.drawnway.core.Point
 import app.drawnway.hint
 import app.drawnway.hoursOf
 import app.drawnway.middle
+import app.drawnway.nextStage
 import app.drawnway.placeText
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
@@ -355,6 +357,7 @@ class LibraryActions(
     val delete: (String) -> Unit,
     /** Puts the route on the home screen of the phone. Null where that takes none. */
     val pin: ((String) -> Unit)? = null,
+    val folders: FolderActions = FolderActions(),
     /** Keeps the map along a route on the device. */
     val keepOffline: (String) -> Unit,
     val dropOffline: (String) -> Unit,
@@ -425,6 +428,10 @@ private fun Panel(
                         Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
                     }
                     KeepDriven(state.driven, actions.library.keepDriven)
+                    remember(state.route, state.saved) { state.nextStage() }?.let { next ->
+                        val name = next.name ?: stringResource(R.string.unnamed_route)
+                        PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
+                    }
                     PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
                 }
             }

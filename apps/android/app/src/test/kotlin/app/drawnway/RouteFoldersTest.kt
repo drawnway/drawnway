@@ -1,0 +1,85 @@
+package app.drawnway
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class RouteFoldersTest {
+    @get:Rule
+    val disk = TemporaryFolder()
+
+    private fun route(
+        id: String,
+        folder: InFolder? = null,
+    ) = SavedRoute(id, "Route $id", lengthMeters = 900.0, turns = 2, addedAtMillis = 1, folder = folder)
+
+    /** Three days of a journey, listed out of order, and a route in no folder. */
+    private val coast = listOf(route("c"), route("a"), route("b"), route("x")).put("a", "Coast").put("b", "Coast").put("c", "Coast")
+    private val journey = coast.inStages("Coast", listOf("a", "b", "c"))
+
+    private fun List<SavedRoute>.stages() = filter { it.folder?.stage != null }.sortedBy { it.folder?.stage }.map { it.id }
+
+    @Test
+    fun theNextStageIsOfferedAtTheArrivalOfTheOneBefore() {
+        val arrived = { id: String, reversed: Boolean ->
+            val route = LoadedRoute("Route", 900.0, 2, emptyList(), id = id, reversed = reversed)
+            UiState(phase = Phase.Arrived, route = route, saved = journey).nextStage()?.id
+        }
+        assertEquals("b", arrived("a", false))
+        assertEquals("c", arrived("b", false))
+        assertNull(arrived("c", false))
+        assertNull(arrived("x", false))
+        assertNull(arrived("a", true))
+        // A folder that is only a folder offers nothing.
+        assertNull(coast.nextStage("a"))
+    }
+
+    @Test
+    fun aStageThatWasDeletedIsPassedOver() {
+        assertEquals("c", journey.filterNot { it.id == "b" }.nextStage("a")?.id)
+    }
+
+    @Test
+    fun stagesAreMovedAndNoneIsLost() {
+        assertEquals(listOf("b", "a", "c"), journey.stageMoved("a", 1).stages())
+        assertEquals(listOf("a", "c", "b"), journey.stageMoved("c", -1).stages())
+        assertEquals(listOf("a", "b", "c"), journey.stageMoved("a", -1).stages())
+        assertEquals(journey, journey.stageMoved("x", 1))
+        // A route put into a journey is its last stage.
+        assertEquals(listOf("a", "b", "c", "x"), journey.put("x", "coast ").stages())
+    }
+
+    @Test
+    fun aFolderRenamedToAnotherGoesIntoIt() {
+        val two = coast.put("x", "Hills")
+
+        assertEquals(setOf("Hills"), two.folderRenamed("Coast", "hills").mapNotNull { it.folder?.name }.toSet())
+        assertEquals(setOf("COAST", "Hills"), two.folderRenamed("Coast", "COAST").mapNotNull { it.folder?.name }.toSet())
+        assertEquals(two, two.folderRenamed("Coast", " "))
+        assertEquals(listOf("a", "b", "c"), journey.folderRenamed("Coast", "Sea").stages())
+    }
+
+    @Test
+    fun aClosedFolderIsOneRowAndASearchFindsWhatIsInside() {
+        val rows = { open: List<String>, searching: Boolean -> listRows(journey, open, searching, naturalOrder<String>()).map { it.key } }
+
+        assertEquals(listOf("folder Coast", "x"), rows(emptyList(), false))
+        assertEquals(listOf("folder Coast", "a", "b", "c", "x"), rows(listOf("Coast"), false))
+        assertEquals(listOf("c", "a", "b", "x"), rows(emptyList(), true))
+    }
+
+    @Test
+    fun aFolderSurvivesANewLibraryAndTheSameFileBroughtInAgain() {
+        val folder = File(disk.root, "routes")
+        val file = "same".toByteArray()
+        val drawn = LoadedRoute(name = "Day 1", lengthMeters = 900.0, turns = 2, line = emptyList())
+        val id = RouteLibrary(folder).add(file, drawn, nowMillis = 1).first().id
+        RouteLibrary(folder).arrange { put(id, "Coast").inStages("Coast", listOf(id)) }
+
+        assertEquals(InFolder("Coast", 1), RouteLibrary(folder).list().single().folder)
+        assertEquals(InFolder("Coast", 1), RouteLibrary(folder).add(file, drawn, nowMillis = 2).single().folder)
+    }
+}

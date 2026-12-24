@@ -245,7 +245,7 @@ internal class RouteShelf(
             }
         }
 
-    private fun change(work: RouteLibrary.() -> List<SavedRoute>) {
+    internal fun change(work: RouteLibrary.() -> List<SavedRoute>) {
         scope.launch(files) {
             try {
                 val saved = library.work()

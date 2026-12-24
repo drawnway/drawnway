@@ -245,7 +245,8 @@ internal class DriveSession(
 
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
-    val manyRoutes = ManyRoutes(_state, scope, loader::readPicked, nativeLinesOf(dispatchers.compute), loader::restore)
+    val manyRoutes =
+        ManyRoutes(_state, scope, loader::readPicked, nativeLinesOf(dispatchers.compute), { file, name -> loader.restore(file, name) })
 
     private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())

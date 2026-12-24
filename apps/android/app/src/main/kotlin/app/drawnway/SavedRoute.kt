@@ -3,7 +3,9 @@ package app.drawnway
 private const val FIELDS = 5
 
 /** The time and the stops come after the name, and an index written before them has neither. */
-private const val ALL_FIELDS = 7
+private const val ALL_FIELDS = 9
+private const val STAGE_FIELD = 7
+private const val FOLDER_FIELD = 8
 
 /** A route kept in the app, as the list shows it. The file itself is read only when opened. */
 data class SavedRoute(
@@ -18,6 +20,13 @@ data class SavedRoute(
     val seconds: Double? = null,
     /** How many stops it has on the way. Zero also for one kept before they were counted. */
     val stops: Int = 0,
+    val folder: InFolder? = null,
+)
+
+/** The folder a route is kept in. In one driven as a journey each route has its [stage], counted from one. */
+data class InFolder(
+    val name: String,
+    val stage: Int? = null,
 )
 
 internal fun LoadedRoute.entry(
@@ -25,11 +34,13 @@ internal fun LoadedRoute.entry(
     name: String?,
     addedAtMillis: Long,
     shape: List<Float>,
-) = SavedRoute(id, name, lengthMeters, turns, addedAtMillis, shape, seconds, stops.size)
+    folder: InFolder?,
+) = SavedRoute(id, name, lengthMeters, turns, addedAtMillis, shape, seconds, stops.size, folder)
 
 /** The route as a line of the index of the library. A name holds no tab. */
 internal fun SavedRoute.line(): String =
-    listOf(id, lengthMeters, turns, addedAtMillis, name.orEmpty(), seconds ?: "", stops).joinToString("\t")
+    listOf(id, lengthMeters, turns, addedAtMillis, name.orEmpty(), seconds ?: "", stops, folder?.stage ?: "", folder?.name.orEmpty())
+        .joinToString("\t")
 
 /** The route a [line] of the index tells of, or null for a broken one. */
 internal fun parseEntry(line: String): SavedRoute? {
@@ -50,6 +61,13 @@ internal fun parseEntry(line: String): SavedRoute? {
             added,
             seconds = fields.getOrNull(FIELDS)?.toDoubleOrNull(),
             stops = fields.getOrNull(FIELDS + 1)?.toIntOrNull() ?: 0,
+            folder = fields.getOrNull(FOLDER_FIELD)?.ifEmpty { null }?.let { InFolder(it, fields[STAGE_FIELD].toIntOrNull()) },
         )
     }
 }
+
+/** Corrects the number of turns of a route, once its roads say more than its line did. */
+internal fun RouteLibrary.count(
+    id: String,
+    turns: Int,
+): List<SavedRoute> = arrange { map { if (it.id == id) it.copy(turns = turns) else it } }

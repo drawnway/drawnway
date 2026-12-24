@@ -131,6 +131,7 @@ internal class RouteLoader(
     suspend fun restore(
         bytes: ByteArray,
         name: String?,
+        folder: InFolder? = null,
     ): Boolean =
         try {
             // Looked at, not loaded: the route the driver has open stays the one a trip starts on.
@@ -139,7 +140,11 @@ internal class RouteLoader(
             // the core's state, so it leaves the core's thread to a trip that may be running.
             val ready = withContext(dispatchers.core) { core() != null }
             val route = if (ready) withContext(dispatchers.compute) { routeInfo(bytes.direct()).toLoaded(false) } else null
-            route != null && shelf.keep(bytes, route.copy(name = name)) != null
+            val kept = route?.let { shelf.keep(bytes, it.copy(name = name)) }
+            if (kept != null && folder != null) {
+                shelf.arrange { map { if (it.id == kept.id) it.copy(folder = folder) else it } }
+            }
+            kept != null
         } catch (e: CoreException) {
             Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")
             false

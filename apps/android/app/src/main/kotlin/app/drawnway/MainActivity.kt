@@ -214,6 +214,7 @@ class MainActivity : ComponentActivity() {
                     ?.let(shortcuts::add)
                 Unit
             }.takeIf { shortcuts.supported },
+        folders = folderActions(session.shelf),
         keepOffline = { session.routeMaps.keep(it) },
         dropOffline = session.routeMaps::drop,
         close = session::closeRoute,

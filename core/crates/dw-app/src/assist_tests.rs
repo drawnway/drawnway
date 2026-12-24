@@ -246,6 +246,7 @@ fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
     assert_eq!(drive.spoken, ["Toll ahead"]);
     let toll = drive.model.drive_view().unwrap().toll.unwrap();
     assert!((toll.distance.get() - 300.0).abs() < 60.0, "{toll:?}");
+    assert!((toll.along.get() - 2_000.0).abs() < 1.0, "{toll:?}");
     assert_eq!(toll.price.unwrap().currency, "BRL");
     assert_eq!(toll.as_of.as_deref(), Some("2026-03"));
     // The same answer again tells nothing twice.

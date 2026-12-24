@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, SegmentIndex};
 use serde_json::Value;
 
-use crate::nearby::{NearbyKind, NearbyPlace, SAME_PASS_M, read_at_most};
+use crate::nearby::{NearbyKind, NearbyPlace, SAME_PASS_M, read_elements};
 use crate::provider::query_points;
 use crate::{RouteError, xml::clean_name};
 
@@ -129,8 +129,8 @@ pub fn chargers_query(line: &Polyline) -> String {
 /// As [`places_along`](crate::places_along), and [`RouteError::UnknownFormat`] for an answer cut short.
 pub fn chargers_along(answer: &[u8], line: &Polyline) -> Result<Vec<NearbyPlace>, RouteError> {
     let index = SegmentIndex::build(line);
-    let known = read_at_most(answer, NearbyKind::Charging, MAX_CHARGERS)?;
-    if known.len() >= MAX_CHARGERS {
+    let (known, sent) = read_elements(answer, NearbyKind::Charging, MAX_CHARGERS)?;
+    if sent >= MAX_CHARGERS {
         return Err(RouteError::UnknownFormat);
     }
     let mut found: Vec<NearbyPlace> = Vec::new();
@@ -373,7 +373,9 @@ mod tests {
 
     #[test]
     fn an_answer_with_as_many_chargers_as_were_asked_for_is_not_trusted() {
-        let many: Vec<String> = (0..MAX_CHARGERS).map(|_| station(50.0, "")).collect();
+        let mut many: Vec<String> = (1..MAX_CHARGERS).map(|_| station(50.0, "")).collect();
+        // One that cannot be read was still one of those sent.
+        many.push(r#"{"type":"node","id":1}"#.to_owned());
         let answer = format!(r#"{{"elements":[{}]}}"#, many.join(","));
         assert!(chargers_along(answer.as_bytes(), &road()).is_err());
     }

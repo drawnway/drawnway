@@ -18,9 +18,10 @@ const BESIDE_M: f64 = 15.0;
 const ONE_PLAZA_M: f64 = 500.0;
 /// More than this in one place is a mistake in the map, whatever the currency.
 const MAX_PRICE: f64 = 1_000_000.0;
-/// A country crossed in less than this may be missed.
+/// A country crossed in less than this may be missed on a long route. A short one has the fewest
+/// samples, closer together.
 const COUNTRY_STEP_M: f64 = 30_000.0;
-const COUNTRY_SAMPLES: std::ops::RangeInclusive<f64> = 2.0..=30.0;
+const COUNTRY_SAMPLES: std::ops::RangeInclusive<f64> = 8.0..=30.0;
 /// Where a car needs a pass, on paper or for its plate, to use the motorways.
 const PASS_COUNTRIES: [&str; 9] = ["AT", "BG", "CH", "CZ", "HU", "MD", "RO", "SI", "SK"];
 
@@ -376,7 +377,8 @@ mod tests {
     fn the_query_asks_for_toll_points_and_countries_and_half_an_answer_is_refused() {
         let query = tolls_query(&road());
         assert!(query.contains("toll_booth|toll_gantry"));
-        assert_eq!(query.matches("is_in(").count(), 2);
+        // Not only its two ends: a country may lie between them.
+        assert_eq!(query.matches("is_in(").count(), 8);
         // A country of 40 km on a drive of 600 km is not passed over.
         let far = LatLng::new(0.0, 599_000.0 / 111_195.0).unwrap();
         let long = Polyline::new(vec![LatLng::new(0.0, 0.0).unwrap(), far]).unwrap();

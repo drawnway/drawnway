@@ -92,6 +92,8 @@ pub struct LowEmissionAhead {
 /// The toll coming up.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TollAhead {
+    /// Where on the route it is, which tells it from the next one.
+    pub along: Meters,
     pub distance: Meters,
     /// The price for a car, when the map has one clear price.
     pub price: Option<TollSum>,
@@ -232,6 +234,7 @@ impl RulesAhead {
         let next = self.next_toll(along)?;
         let told = self.toll_told?;
         ((told - next.along.get()).abs() <= 1.0).then(|| TollAhead {
+            along: next.along,
             distance: Meters::new((next.along.get() - along.get()).max(0.0)),
             price: next.price.clone(),
             as_of: next.as_of.clone(),

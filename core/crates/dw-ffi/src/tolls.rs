@@ -14,6 +14,8 @@ pub struct TollSum {
 /// The toll coming up.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct TollAhead {
+    /// Where on the route it is, which tells it from the next one.
+    pub along_m: f64,
     pub distance_m: f64,
     /// The price for a car, when the map has one clear price.
     pub price: Option<TollSum>,
@@ -24,6 +26,7 @@ pub struct TollAhead {
 impl From<dw_app::TollAhead> for TollAhead {
     fn from(toll: dw_app::TollAhead) -> Self {
         Self {
+            along_m: toll.along.get(),
             distance_m: toll.distance.get(),
             price: toll.price.map(TollSum::from),
             as_of: toll.as_of,

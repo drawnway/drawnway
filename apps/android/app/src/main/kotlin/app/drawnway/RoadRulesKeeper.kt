@@ -15,7 +15,7 @@ private const val TAG = "RoadRules"
 /** The folder of the answers, by the id of the route. */
 internal const val ROAD_RULES = "route-rules"
 
-/** The answers of versions before, which tell of no tolls. */
+/** The answers of versions before, which tell of no tolls. One serves until the route has a new one. */
 private const val ROAD_RULES_OLD = "road-rules"
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
@@ -97,11 +97,13 @@ internal class RoadRulesKeeper(
     private val folder: File,
     private val wallClock: () -> Long,
 ) {
+    private val before = File(folder.parentFile, ROAD_RULES_OLD)
+
     /** Cancelled by the caller when another route takes the place of this one. */
     suspend fun fetch(route: LoadedRoute) {
         if (!state.value.preferences.wantsRoadRules()) return
         val kept = route.id?.let { File(folder, "$it.json") }
-        val old = kept?.let { withContext(io) { read(it) } }
+        val old = kept?.let { withContext(io) { read(it) ?: read(File(before, it.name)) } }
         val young = kept != null && wallClock() - kept.lastModified() < RULES_FRESH_MS
         val current = old?.takeIf { young }
         if (current != null && core.take(route.load, current) != RulesTaken.Refused) return
@@ -134,6 +136,7 @@ internal class RoadRulesKeeper(
         try {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the rules")
             file.writeBytes(bytes)
+            File(before, file.name).delete()
         } catch (e: IOException) {
             Log.w(TAG, "The rules cannot be kept", e)
         }
@@ -146,14 +149,13 @@ internal class RoadRulesKeeper(
                 .toSet()
         val now = wallClock()
         withContext(io) {
-            folder.parentFile?.let { File(it, ROAD_RULES_OLD).deleteRecursively() }
-            folder
-                .listFiles()
-                ?.filter {
+            listOf(folder, before)
+                .flatMap { it.listFiles().orEmpty().toList() }
+                .filter {
                     val id = it.name.removeSuffix(".json")
                     // Nothing of a route goes before the library is read.
                     now - it.lastModified() > RULES_KEPT_MS || (saved.isNotEmpty() && id != open && id !in saved)
-                }?.forEach { it.delete() }
+                }.forEach { it.delete() }
         }
     }
 }

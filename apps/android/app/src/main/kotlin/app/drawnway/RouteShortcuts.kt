@@ -30,16 +30,14 @@ internal class RouteShortcuts(
 
     /** Gives the shortcuts the names the routes have now, and brings back those whose route is back. */
     fun follow(saved: List<SavedRoute>) {
-        val (enabled, greyed) =
+        val shortcuts =
             ShortcutManagerCompat
                 .getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
                 .filter { it.id.startsWith(PREFIX) }
-                .partition { it.isEnabled }
-        val back = saved.filter { route -> greyed.any { it.id == PREFIX + route.id } }
+        val back = saved.filter { route -> shortcuts.any { !it.isEnabled && it.id == PREFIX + route.id } }
         if (back.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, back.map { shortcut(it.id, labelOf(it.name)) })
-        val pinned =
-            enabled
-                .associate { it.id.removePrefix(PREFIX) to it.shortLabel.toString() }
+        // Those just brought back too: enabling one does not give it the new name.
+        val pinned = shortcuts.associate { it.id.removePrefix(PREFIX) to it.shortLabel.toString() }
         val renamed = renamedShortcuts(pinned, saved, ::labelOf)
         if (renamed.isNotEmpty()) ShortcutManagerCompat.updateShortcuts(context, renamed.map { (id, label) -> shortcut(id, label) })
     }

@@ -59,7 +59,7 @@ class LaneAndSignTest {
 
     @Test
     fun aTollComesBeforeEveryOtherAdvice() {
-        val toll = TollAhead(distanceM = 500.0, price = null, asOf = null)
+        val toll = TollAhead(alongM = 900.0, distanceM = 500.0, price = null, asOf = null)
         assertEquals(Advice.Toll(toll), adviceShown(LowEmission(distanceM = 300.0, name = null), sunGlare = true, toll = toll))
     }
 

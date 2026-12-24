@@ -41,12 +41,12 @@ class RoadRulesKeeperTest {
                         verdict
                     },
                 ),
-            folder = disk.root,
+            folder = File(disk.root, ROAD_RULES),
             wallClock = { now },
         )
     }
 
-    private val kept get() = File(disk.root, "a.json")
+    private val kept get() = File(disk.root, "$ROAD_RULES/a.json")
 
     @Test
     fun theAnswerIsKeptWithTheRouteAndNotAskedAgain() =
@@ -76,6 +76,7 @@ class RoadRulesKeeperTest {
     @Test
     fun anOldAnswerServesWhenTheServiceGivesNothing() =
         scope.runTest {
+            kept.parentFile?.mkdirs()
             kept.writeText("old")
             now += 31L * 24 * 60 * 60 * 1000
             answer = null
@@ -84,6 +85,25 @@ class RoadRulesKeeperTest {
 
             assertEquals(listOf("query"), asked)
             assertEquals(listOf("old"), taken)
+        }
+
+    @Test
+    fun theAnswerOfAVersionBeforeServesUntilThatRouteHasANewOne() =
+        scope.runTest {
+            val before = File(disk.root, "road-rules").apply { mkdirs() }
+            val mine = File(before, "a.json").apply { writeText("before") }
+            val other = File(before, "b.json").apply { writeText("other") }
+            state.value = state.value.copy(preferences = Preferences(onlineLookups = false))
+            keeper.fetch(route)
+
+            assertEquals(listOf("before"), taken)
+            assertTrue(mine.isFile && other.isFile)
+
+            state.value = state.value.copy(preferences = Preferences(onlineLookups = true))
+            keeper.fetch(route)
+
+            assertEquals(listOf("before", "rules"), taken)
+            assertTrue(!mine.exists() && other.isFile)
         }
 
     @Test

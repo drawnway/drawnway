@@ -79,7 +79,7 @@
     <string name="privacy_row_unlit">备选路线。\n时间：显示计算出的备选路线时，用于统计无信号灯的路口。接收方：FOSSGIS。默认：点按“允许”前关闭。阻止方法：关闭“统计无信号灯的路口”，或关闭联网查询。</string>
     <string name="privacy_row_squares">路线周围地图方格的名称。\n时间：打开路线时。接收方：GitHub Pages。默认：点按“允许”前关闭。阻止方法：关闭“在地图上显示测速摄像头、红绿灯、减速带和铁路道口”，或关闭联网查询。</string>
     <string name="privacy_row_around">您周围地图方格的名称。\n时间：无路线驾驶时。接收方：GitHub Pages。默认状态和阻止方法：同路线周围的方格。</string>
-    <string name="privacy_row_overpass">路线。\n时间：仅当无法取得上述地图文件时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。默认状态和阻止方法：同路线周围的方格。打开路线时，还会为分时段限速、低排放区和收费站发送路线；夜间会为街道照明发送所提供各条路线的线路。</string>
+    <string name="privacy_row_overpass">路线。\n时间：仅当无法取得上述地图文件时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。默认状态和阻止方法：同路线周围的方格。打开路线时，还会为分时段限速、低排放区和收费站发送路线：关闭联网查询，或同时关闭“分时段限速”、“低排放区提醒”和“前方收费站提醒”即可阻止；夜间会为街道照明发送所提供各条路线的线路。</string>
     <string name="privacy_row_lists">路线、其中的路段或目的地。\n时间：您打开加油、充电、停车或餐饮列表时（发给 Overpass 服务），或检查、修正路线时（发给 FOSSGIS）。默认：使用时。阻止方法：不请求。</string>
     <string name="privacy_row_rest">前方的路线。\n时间：点击“休息点”时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：不点击。</string>
     <string name="privacy_row_chargers">整条路线。\n时间：点击“查找沿途充电站”时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：不点击。电池信息只保存在手机上。</string>

@@ -6,23 +6,26 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TollCardTest {
-    private fun toll(distanceM: Double) = TollAhead(distanceM = distanceM, price = null, asOf = null)
+    private fun toll(
+        alongM: Double,
+        distanceM: Double,
+    ) = TollAhead(alongM = alongM, distanceM = distanceM, price = null, asOf = null)
 
     @Test
     fun aClosedTollStaysClosedOnTheWayToIt() {
-        var closed: Double? = 400.0
-        for (distance in listOf(380.0, 390.0, 200.0, 10.0)) {
-            closed = closedToll(closed, toll(distance))
-            assertEquals(distance, closed)
-        }
+        assertNull(openToll(toll(2_000.0, 400.0), closed = 2_000.0))
+        assertNull(openToll(toll(2_000.0, 10.0), closed = 2_000.0))
     }
 
     @Test
-    fun theNextTollIsShown() {
-        assertNull(closedToll(5.0, toll(900.0)))
-        assertNull(closedToll(5.0, null))
+    fun theNextTollIsShownEvenWhenNothingWasSeenBetweenTheTwo() {
+        val next = toll(2_300.0, 300.0)
+        assertEquals(next, openToll(next, closed = 2_000.0))
     }
 
     @Test
-    fun aTollNobodyClosedIsShown() = assertNull(closedToll(null, toll(300.0)))
+    fun aTollNobodyClosedIsShown() {
+        val first = toll(2_000.0, 400.0)
+        assertEquals(first, openToll(first, closed = null))
+    }
 }

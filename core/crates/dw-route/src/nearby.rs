@@ -268,15 +268,15 @@ fn shortest(mut places: Vec<NearbyPlace>) -> Vec<NearbyPlace> {
 }
 
 fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, RouteError> {
-    read_at_most(answer, kind, MAX_ELEMENTS)
+    Ok(read_elements(answer, kind, MAX_ELEMENTS)?.0)
 }
 
 /// Reads the places of an answer, no more than the `most` that were asked for.
-pub(crate) fn read_at_most(
+pub(crate) fn read_elements(
     answer: &[u8],
     kind: NearbyKind,
     most: usize,
-) -> Result<Vec<NearbyPlace>, RouteError> {
+) -> Result<(Vec<NearbyPlace>, usize), RouteError> {
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -288,11 +288,12 @@ pub(crate) fn read_at_most(
         .get("elements")
         .and_then(Value::as_array)
         .ok_or(RouteError::UnknownFormat)?;
-    Ok(elements
+    let places = elements
         .iter()
         .take(most)
         .filter_map(|element| read_place(element, kind))
-        .collect())
+        .collect();
+    Ok((places, elements.len()))
 }
 
 fn read_place(element: &Value, kind: NearbyKind) -> Option<NearbyPlace> {

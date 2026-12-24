@@ -1,7 +1,6 @@
 package app.drawnway.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,10 +46,8 @@ internal fun adviceShown(
 internal fun AdviceCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
     var closed by rememberSaveable { mutableStateOf<Double?>(null) }
-    val stillClosed = closedToll(closed, state.toll)
-    SideEffect { closed = stillClosed }
-    when (val advice = adviceShown(state.lowEmission, state.sunGlare, state.toll.takeIf { stillClosed == null })) {
-        is Advice.Toll -> TollCard(advice.toll) { closed = advice.toll.distanceM }
+    when (val advice = adviceShown(state.lowEmission, state.sunGlare, openToll(state.toll, closed))) {
+        is Advice.Toll -> TollCard(advice.toll) { closed = advice.toll.alongM }
         is Advice.Zone -> LowEmissionCard(advice.zone)
         Advice.LowSun -> LowSunCard()
         null -> Unit

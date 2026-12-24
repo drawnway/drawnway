@@ -38,17 +38,11 @@ internal fun TollCard(
     }
 }
 
-/**
- * How far the toll whose card the driver closed is by now, or null when none is closed. A distance
- * that grows is of the next toll, whose card is shown.
- */
-internal fun closedToll(
-    lastM: Double?,
+/** The toll to show: none when it is the one the driver [closed], told by its place on the route. */
+internal fun openToll(
     toll: TollAhead?,
-): Double? = toll?.distanceM?.takeIf { lastM != null && it <= lastM + WAVER_M }
-
-/** The distance goes up and down by this much on the same toll, as the position is not exact. */
-private const val WAVER_M = 50.0
+    closed: Double?,
+): TollAhead? = toll?.takeIf { it.alongM != closed }
 
 /** A month such as `2026-03`, as it is written in the language of the app. */
 @Composable

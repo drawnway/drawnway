@@ -3210,3 +3210,27 @@ fn the_end_of_another_sentence_does_not_drop_the_answer_that_waits() {
         "{said:?}"
     );
 }
+
+#[test]
+fn a_turn_driven_past_is_given_once_and_told_of_earlier_on_the_next_trip() {
+    let start = || Input::StartTrip {
+        route: route(),
+        kind: RouteKind::Drawn,
+    };
+    let straight_on = line(&[(3_000.0, 0.0)]);
+    let mut drive = Drive::new(model(Locale::En));
+    drive.send(start(), 0);
+    let now_ms = drive.along(&straight_on, 0.0, 2_200.0, 0);
+    assert!(drive.events.contains(&Event::LeftRoute));
+    let missed = drive.model.take_missed_turn().unwrap();
+    let corner = route().line().point_at(Meters::new(2_000.0));
+    assert!(missed.distance_to(corner).get() < 1.0, "{missed:?}");
+    assert_eq!(drive.model.take_missed_turn(), None);
+
+    // Told 1.5 km before the turn now, and not only 1 km before it.
+    drive.send(Input::SetMissedTurns(vec![missed]), now_ms);
+    drive.send(start(), now_ms);
+    drive.spoken.clear();
+    drive.along(route().line(), 0.0, 700.0, now_ms);
+    assert_eq!(drive.spoken.len(), 1, "{:?}", drive.spoken);
+}

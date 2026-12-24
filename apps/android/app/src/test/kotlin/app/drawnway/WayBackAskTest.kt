@@ -2,6 +2,7 @@ package app.drawnway
 
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
+import app.drawnway.core.ProblemKind
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CompletableDeferred
@@ -19,7 +20,7 @@ class WayBackAskTest {
     private fun shownAfter(answer: () -> RoadAnswer): WayBackShown {
         var shown = WayBackShown()
         runTest {
-            val core = WayBackCore(request = { "{}".takeIf { wanted } }, take = { path })
+            val core = WayBackCore(request = { WayBackRequest("{}").takeIf { wanted } }, take = { path })
             val wayBack = WayBack(this, StandardTestDispatcher(testScheduler), core) { answer() }
             wayBack.ask()
             testScheduler.advanceUntilIdle()
@@ -55,6 +56,30 @@ class WayBackAskTest {
         assertEquals(WayBackShown(problem = WayBackProblem.NoWay), none)
     }
 
+    @Test
+    fun whatIsRefusedGivesWayWhenItClosesEveryWayBack() =
+        runTest {
+            path = listOf(Point(1.0, 1.0), Point(1.0, 2.0))
+            val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
+            val core =
+                WayBackCore(
+                    request = { WayBackRequest("around", "through") },
+                    take = { path },
+                    entered = { listOf(area) },
+                )
+            val sent = mutableListOf<String>()
+            val wayBack =
+                WayBack(this, StandardTestDispatcher(testScheduler), core) { body ->
+                    sent += body
+                    if (body == "around") RoadAnswer(problem = RoadProblem.NoWay) else RoadAnswer(bytes = byteArrayOf())
+                }
+            wayBack.ask()
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(listOf("around", "through"), sent)
+            assertEquals(WayBackShown(path = path, entered = listOf(area), through = true), wayBack.shown.value)
+        }
+
     private val told = mutableListOf<String>()
 
     private fun TestScope.following(
@@ -64,7 +89,7 @@ class WayBackAskTest {
     ): WayBack {
         val core =
             WayBackCore(
-                request = { "{}".takeIf { wanted } },
+                request = { WayBackRequest("{}").takeIf { wanted } },
                 take = { path },
                 asked = { told += "asked" },
                 failed = { told += "failed" },

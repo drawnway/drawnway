@@ -94,7 +94,11 @@ fun DriveScreen(
     val units = state.preferences.unitsInUse
     // The map of a route is cut along its line. A place to head for has none.
     val hasRoute = state.route?.line?.isNotEmpty() == true
-    val lists = remember(state.trips, state.maps, hasRoute, state.tracker) { MenuLists(state.trips, state.maps, hasRoute, state.tracker) }
+    val hasMissed = state.missedTurns.isNotEmpty()
+    val lists =
+        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed) {
+            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed)
+        }
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }

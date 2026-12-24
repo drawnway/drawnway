@@ -298,6 +298,9 @@
     <string name="parked_name">Coche aparcado</string>
     <string name="parked_go">Volver al coche aparcado</string>
     <string name="parked_forget">Olvidar</string>
+    <string name="missed_turns">Giros perdidos</string>
+    <string name="missed_turns_earlier">Avisar antes donde ya me pasé un giro</string>
+    <string name="missed_turns_forget">Olvidar los giros que me pasé</string>
     <string name="breaks">Pausas</string>
     <string name="break_due">Llevas mucho tiempo conduciendo. Haz una pausa cuando puedas.</string>
     <string name="break_suggest">Sugerir una pausa en viajes largos</string>

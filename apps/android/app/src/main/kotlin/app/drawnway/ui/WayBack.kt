@@ -129,7 +129,7 @@ internal fun WayBackOffer(
         .collectAsStateWithLifecycle(false)
     val state by actions.shown.collectAsStateWithLifecycle()
     val stage = wayBackStage(offered, state.asking)
-    if (stage == WayBackStage.Hidden && state.entered.isEmpty()) return
+    if (stage == WayBackStage.Hidden && state.entered.isEmpty() && !state.through) return
     // A message of an earlier time off the route is not for this one.
     DisposableEffect(actions) { onDispose { actions.dismiss() } }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -149,7 +149,7 @@ internal fun WayBackOffer(
             }
         }
         state.problem?.let { WayBackNote(it, actions.dismiss) }
-        if (state.entered.isNotEmpty()) EnteredNote(state.entered, actions.dismiss)
+        if (state.entered.isNotEmpty() || state.through) EnteredNote(state, actions.dismiss)
     }
 }
 
@@ -176,14 +176,17 @@ private fun WayBackNote(
 
 @Composable
 private fun EnteredNote(
-    entered: List<Entered>,
+    state: WayBackShown,
     dismiss: () -> Unit,
 ) {
-    LaunchedEffect(entered) {
+    LaunchedEffect(state.entered, state.through) {
         delay(PROBLEM_MS)
         dismiss()
     }
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { StillEntered(entered) }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            if (state.through) Said(stringResource(R.string.way_back_through), failed = true)
+            StillEntered(state.entered)
+        }
     }
 }

@@ -1,4 +1,5 @@
 import org.gradle.process.ExecOperations
+import java.util.Properties
 import javax.inject.Inject
 
 plugins {
@@ -35,6 +36,14 @@ android {
         version = release(37) { minorApiLevel = 2 }
     }
 
+    // The NDK that builds the core also strips the libraries. Without it the routing engine would
+    // ship with its debug symbols, 130 MB for each processor. The plugin wants the version too.
+    System.getenv("ANDROID_NDK_HOME")?.let { home ->
+        val about = Properties().apply { file("$home/source.properties").inputStream().use(::load) }
+        ndkPath = home
+        ndkVersion = about.getProperty("Pkg.Revision")
+    }
+
     defaultConfig {
         applicationId = "app.drawnway"
         minSdk = appMinSdk
@@ -60,6 +69,13 @@ android {
         // Plate driving restrictions of the world, published by drawnway/restrictions-data. Asked
         // for only when the driver typed a plate.
         buildConfigField("String", "RESTRICTIONS_URL", "\"https://drawnway.github.io/restrictions-data/v1/rules.json\"")
+        // The regions that can be kept on the device whole, written by drawnway/roadside-data: the
+        // list, and the address the files it names are under.
+        buildConfigField("String", "REGION_LIST_URL", "\"https://drawnway.github.io/roadside-data/v1/regions.json\"")
+        buildConfigField("String", "REGION_FILES_URL", "\"https://github.com/drawnway/roadside-data/releases/download/\"")
+        // As both map styles name them. Kept with a region, so its map is drawn with no network.
+        buildConfigField("String", "MAP_TILES_URL", "\"https://tiles.openfreemap.org/planet\"")
+        buildConfigField("String", "MAP_LETTERS_URL", "\"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf\"")
         // Free public map services, the preferred one first. One that is down is rested and the next is asked.
         buildConfigField(
             "String",
@@ -129,6 +145,10 @@ dependencies {
     // The map SDK makes its requests with OkHttp. The app hands it a client that counts them,
     // in the same version the SDK ships with.
     implementation(libs.okhttp)
+    // Brings regions in the background: waits for Wi-Fi, goes on after a cut, outlives the app.
+    implementation(libs.androidx.work)
+    // The router the public servers run, for routes with no network.
+    implementation(libs.valhalla)
     // The generated bindings call the Rust library through JNA.
     implementation(libs.jna) { artifact { type = "aar" } }
 
@@ -279,6 +299,16 @@ ktlint {
     android.set(true)
     filter {
         exclude { it.file.path.contains("/build/") }
+    }
+}
+
+// The plugin only warns when it cannot strip, and the app would grow by hundreds of megabytes.
+tasks.matching { it.name.startsWith("strip") && it.name.endsWith("DebugSymbols") }.configureEach {
+    val stripped = outputs.files
+    val limit = 40L * 1024 * 1024
+    doLast {
+        val heavy = stripped.asFileTree.filter { it.extension == "so" && it.length() > limit }
+        if (!heavy.isEmpty) throw GradleException("Libraries with their debug symbols left in: ${heavy.map { it.name }}")
     }
 }
 

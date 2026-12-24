@@ -4,6 +4,7 @@ use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby, Seconds};
 use dw_route::{Maneuver, ManeuverKind, Modifier, RoadLimits, Route};
 
 use crate::arrival::Outlook;
+use crate::missed::Missed;
 use crate::way_back::WayBack;
 use crate::{Fix, RouteKind, Stage};
 
@@ -144,6 +145,8 @@ pub struct Trip {
     /// How far along the route each stop on the way is, and how many are behind.
     pub(crate) stops: Vec<f64>,
     pub(crate) next_stop: usize,
+    /// The turns of the route the driver missed on earlier trips.
+    pub(crate) missed: Missed,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
     /// The speed shown, in meters per second, smoothed over the last readings.
@@ -167,6 +170,8 @@ pub struct Trip {
     pub(crate) pace_ratio: f64,
     /// How far along the route the driver last was while on it.
     pub(crate) left_at: Option<f64>,
+    /// The same, but none since the last break: a turn passed meanwhile was not missed.
+    pub(crate) followed_to: Option<f64>,
     pub(crate) beginning: Beginning,
     /// The path back to the line, while the driver is off it and one is held.
     pub(crate) way_back: Option<WayBack>,
@@ -222,6 +227,7 @@ impl Trip {
             progress_m: 0.0,
             reached_along: None,
             arrived: false,
+            missed: Missed::default(),
             announced: None,
             shown_speed_mps: None,
             last_speed_mps: None,
@@ -234,6 +240,7 @@ impl Trip {
             lights: Vec::new(),
             pace_ratio: 1.0,
             left_at: None,
+            followed_to: None,
             beginning: Beginning::Seen,
             way_back: None,
             asked_join: None,
@@ -326,6 +333,7 @@ impl Trip {
                 .max(past);
         }
         self.route = route;
+        self.find_missed();
     }
 
     /// The next maneuver is announced again, as when what was made to say of it was never said.
@@ -444,7 +452,12 @@ impl Trip {
     /// as a jump before it is believed. An estimate under way goes on: it is what the break
     /// is bridged with.
     pub fn forget_last_fix(&mut self) {
-        self.last_fix = None;
+        let moved_since = self.last_fix.take().is_some();
+        // Leaving the line already, the turn missed was before the break. A second break with no
+        // position between them changes nothing.
+        if moved_since && !matches!(self.deviation, Deviation::Leaving { .. }) {
+            self.followed_to = None;
+        }
         // The way the vehicle moved before the break says nothing of the way it moves after,
         // and a detour made meanwhile is not a move away from the place.
         self.driven_from = None;

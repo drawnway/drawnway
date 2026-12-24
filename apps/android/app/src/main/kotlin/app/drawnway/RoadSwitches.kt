@@ -3,6 +3,21 @@ package app.drawnway
 import app.drawnway.core.Core
 import app.drawnway.core.Update
 
+/** Tells a core just made all that the driver has chosen. */
+internal fun Core.follow(
+    state: UiState,
+    nowMs: ULong,
+) {
+    val chosen = state.preferences
+    setUnits(chosen.coreUnits(), nowMs)
+    setTalk(chosen.coreTalk(), nowMs)
+    setSpeedLimit(chosen.speedAlertKph?.toUShort(), nowMs)
+    setSpeedMargin(chosen, nowMs)
+    setBreakReminder(chosen.breakAfterMin?.toUShort(), nowMs)
+    setRoadAlerts(chosen, nowMs)
+    setMissed(state, nowMs)
+}
+
 /** Tells the core which kinds of road alert the driver wants, what of the road's limit, and how to be led back. */
 internal fun Core.setRoadAlerts(
     chosen: Preferences,

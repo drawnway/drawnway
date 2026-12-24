@@ -292,6 +292,9 @@
     <string name="parked_name">停车位置</string>
     <string name="parked_go">返回停车位置</string>
     <string name="parked_forget">忘记</string>
+    <string name="missed_turns">错过的路口</string>
+    <string name="missed_turns_earlier">在我曾错过的路口提前提醒</string>
+    <string name="missed_turns_forget">清除错过的路口</string>
     <string name="breaks">休息</string>
     <string name="break_due">您已驾驶较长时间，方便时请休息一下。</string>
     <string name="break_suggest">长途驾驶时建议休息</string>

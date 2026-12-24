@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Polyline, Seconds, Timestamp};
 use dw_nav::{
-    Confidence, Cursor, Deviation, Fix, NavConfig, NavEngine, NavEvent, RouteKind, Side, Stage,
-    Trip, WayBackAsk, WayBackNext,
+    Confidence, Cursor, Deviation, Fix, MAX_MISSED_TURNS, NavConfig, NavEngine, NavEvent,
+    RouteKind, Side, Stage, Trip, WayBackAsk, WayBackNext,
 };
 use dw_route::{LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, Route, SpeedLimitSource};
 use dw_voice::{
@@ -117,6 +117,9 @@ pub enum Input {
     /// The notes the driver wrote on the route of the trip under way, in the order they are
     /// driven past. They last as long as the route does.
     SetLineNotes(Vec<LineNote>),
+    /// The turns the driver missed on earlier trips, to be told of from farther away. They
+    /// replace those known before.
+    SetMissedTurns(Vec<LatLng>),
     /// The time at the wheel after which a break is suggested, in minutes. None turns it off.
     SetBreakReminder(Option<u16>),
     /// What the map knows beside the route of the trip under way, such as its cameras. It
@@ -330,6 +333,10 @@ pub struct Model {
     rough: RoughWarning,
     /// What the driver wrote on the same route.
     notes: NotesAhead,
+    /// The turns missed on earlier trips.
+    missed: Arc<[LatLng]>,
+    /// The turn the driver missed when they last left the route, until it is asked for.
+    missed_now: Option<LatLng>,
     /// The place of a trip straight to it that waits for its first position.
     heading_to: Option<LatLng>,
     /// The drive with no route under way. There is no trip then.
@@ -373,6 +380,11 @@ pub struct Model {
 }
 
 impl Model {
+    /// The turn the driver missed when they last left the route. Given once.
+    pub fn take_missed_turn(&mut self) -> Option<LatLng> {
+        self.missed_now.take()
+    }
+
     /// # Errors
     /// [`VoiceError`] when the built-in prompt files cannot be loaded.
     pub fn new(settings: Settings) -> Result<Self, VoiceError> {
@@ -389,6 +401,8 @@ impl Model {
             road_limits: None,
             rough: RoughWarning::default(),
             notes: NotesAhead::default(),
+            missed: Arc::from([]),
+            missed_now: None,
             heading_to: None,
             free: None,
             last_position_ms: 0,
@@ -721,6 +735,10 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetSpeedTolerancePercent(percent) => {
             model.settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
             judge_speed(model, now, &mut output);
+        }
+        Input::SetMissedTurns(mut places) => {
+            places.truncate(MAX_MISSED_TURNS);
+            model.missed = places.into();
         }
         Input::SetLineNotes(notes) => model.notes = NotesAhead::new(notes),
         Input::SetBreakReminder(minutes) => {
@@ -1077,6 +1095,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     };
     let mut nav_events = std::mem::take(&mut model.nav_events);
     nav_events.clear();
+    trip.know_missed(&model.missed);
     if !model.engine.update(trip, fix, &mut nav_events) {
         // A position the engine refused says nothing about where the driver is: the wait
         // for a usable one goes on, and the speed is not judged again from the old one.
@@ -1180,7 +1199,11 @@ fn tell(
 /// now. A turn still waiting to be said is of the way the driver was on, and goes.
 fn tell_line(model: &mut Model, event: &NavEvent, now: Timestamp) -> bool {
     match event {
-        NavEvent::OffRoute { .. } => {
+        NavEvent::OffRoute { rejoin_at, .. } => {
+            model.missed_now = model
+                .trip
+                .as_ref()
+                .and_then(|trip| trip.turn_missed_at(*rejoin_at));
             let leads = !model.reroutes() && model.settings.way_back == WayBackMode::Automatic;
             let driven = model.trip.as_ref().map_or(0.0, |trip| trip.driven().get());
             if model.speech.forget_maneuver()

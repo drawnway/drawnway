@@ -11,6 +11,7 @@ mod event;
 mod fix;
 mod junction;
 mod matcher;
+mod missed;
 #[cfg(test)]
 mod tests;
 mod trip;
@@ -23,5 +24,6 @@ pub use fix::Fix;
 pub use junction::{
     JunctionBranch, JunctionView, classify_junction, junction_show_from, junction_view,
 };
+pub use missed::MAX_MISSED_TURNS;
 pub use trip::{Confidence, Cursor, Deviation, Estimate, Trip};
 pub use way_back::{WayBackAsk, WayBackNext, rejoin_along};

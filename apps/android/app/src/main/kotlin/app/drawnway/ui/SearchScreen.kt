@@ -67,7 +67,10 @@ import app.drawnway.core.Point
 import app.drawnway.localMatches
 import app.drawnway.markedPlaces
 import app.drawnway.nav.herePoint
+import kotlinx.coroutines.delay
 
+private const val TYPING_PAUSE_MS = 150L
+private const val KEPT_SHOWN = 6
 private val ROW_HEIGHT = 64.dp
 
 /**
@@ -92,6 +95,10 @@ internal fun SearchScreen(
         // A text too long is not taken at all: cut, it could read as another place.
         if (typed.length <= MAX_PLACE_TEXT) text = typed
         lookup.clear()
+    }
+    val onPickFound: (FoundPlace) -> Unit = { found ->
+        actions.showFound(found)
+        onDone()
     }
     val find: (String) -> Unit = { wanted ->
         // Coordinates are read on the device. Anything else is a name to look for.
@@ -123,23 +130,15 @@ internal fun SearchScreen(
                             onPickOnMap()
                         }
                     }
-                    KnownMatches(text, state, here) { match ->
-                        when (match) {
-                            is LocalMatch.Kept -> actions.look(match.place)
-                            is LocalMatch.Route -> onOpenRoute(match.route.id)
-                        }
-                        onDone()
-                    }
+                    KnownMatches(text, state, here, actions.look, onOpenRoute, onDone)
                     if (text.isBlank()) {
                         if (state.recent.isNotEmpty()) ClearRecent(actions.clearRecent)
                     } else {
+                        KeptRegionMatches(text, here, actions.findKept, onPickFound)
                         SearchOnline(text.trim()) { find(text) }
                     }
                 }
-                FoundList(lookup.found, lookup.searching) { found: FoundPlace ->
-                    actions.showFound(found)
-                    onDone()
-                }
+                FoundList(lookup.found, lookup.searching, onPickFound)
             }
         }
     }
@@ -150,10 +149,36 @@ private fun KnownMatches(
     text: String,
     state: UiState,
     here: Point?,
-    onPick: (LocalMatch) -> Unit,
+    onLook: (PlacePin) -> Unit,
+    onOpenRoute: (String) -> Unit,
+    onDone: () -> Unit,
 ) {
     val matches = remember(text, state.places, state.recent, state.saved, here) { localMatches(text, state, here) }
-    LocalMatches(matches, onPick)
+    LocalMatches(matches) { match ->
+        when (match) {
+            is LocalMatch.Kept -> onLook(match.place)
+            is LocalMatch.Route -> onOpenRoute(match.route.id)
+        }
+        onDone()
+    }
+}
+
+/** What the regions kept on the device have by the name being typed. */
+@Composable
+private fun KeptRegionMatches(
+    text: String,
+    here: Point?,
+    find: suspend (String, Point?) -> List<FoundPlace>,
+    onPick: (FoundPlace) -> Unit,
+) {
+    val found by produceState(emptyList<FoundPlace>(), text, here) {
+        // A letter typed while the last one is looked for starts again, so only the last is read.
+        delay(TYPING_PAUSE_MS)
+        value = find(text, here)
+    }
+    if (found.isEmpty()) return
+    SectionTitle(R.string.search_in_regions)
+    for (place in found.take(KEPT_SHOWN)) ResultRow(place.name, place.detail, place.awayM, R.drawable.ic_pin) { onPick(place) }
 }
 
 @Composable

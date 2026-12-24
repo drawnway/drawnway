@@ -162,6 +162,7 @@ internal fun placeActions(
         show = places::show,
         pin = { point -> places.pin(point) },
         find = session.roads::find,
+        findKept = session.roads::findKept,
         showFound = { found -> places.pin(found.point, found.name) },
         routeTo = session.roadTrips::routeTo,
         roads = session.roadTrips.actions,

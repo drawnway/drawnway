@@ -1,6 +1,6 @@
 package app.drawnway
 
-/** What a calculated route is asked for. */
+/** What a calculated route is asked for, and whether missed turns are told of earlier. */
 internal fun MutableMap<String, String>.putRouting(chosen: Preferences) =
     with(chosen) {
         put(KEY_ROUTE_CHOICE, routeChoice.name)
@@ -9,6 +9,7 @@ internal fun MutableMap<String, String>.putRouting(chosen: Preferences) =
         put(KEY_AVOID_FERRIES, avoidFerries.toString())
         put(KEY_AVOID_UNPAVED, avoidUnpaved.toString())
         put(KEY_UNLIT_COUNTS, unlitCounts.toString())
+        put(KEY_MISSED_TURNS, missedTurns.toString())
     }
 
 internal fun Preferences.withRouting(
@@ -21,4 +22,5 @@ internal fun Preferences.withRouting(
     avoidFerries = values.switch(KEY_AVOID_FERRIES, kept.avoidFerries),
     avoidUnpaved = values.switch(KEY_AVOID_UNPAVED, kept.avoidUnpaved),
     unlitCounts = values.switch(KEY_UNLIT_COUNTS, kept.unlitCounts),
+    missedTurns = values.switch(KEY_MISSED_TURNS, kept.missedTurns),
 )

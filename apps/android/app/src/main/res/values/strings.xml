@@ -300,6 +300,9 @@
     <string name="parked_name">Parked car</string>
     <string name="parked_go">Back to the parked car</string>
     <string name="parked_forget">Forget</string>
+    <string name="missed_turns">Missed turns</string>
+    <string name="missed_turns_earlier">Warn earlier where I missed a turn before</string>
+    <string name="missed_turns_forget">Forget the turns I missed</string>
     <string name="breaks">Breaks</string>
     <string name="break_due">You have been driving for a long time. Take a break when you can.</string>
     <string name="break_suggest">Suggest a break on long drives</string>

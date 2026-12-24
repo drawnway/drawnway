@@ -52,6 +52,8 @@ class PlaceActions(
     val pin: (Point) -> Unit,
     /** Looks for places by what they are called. Asks a service on the network. */
     val find: suspend (text: String, here: Point?) -> PlaceSearch,
+    /** Looks in the regions kept on the device, at no cost to anyone. */
+    val findKept: suspend (text: String, here: Point?) -> List<FoundPlace>,
     /** Shows a place the search found. */
     val showFound: (FoundPlace) -> Unit,
     /** Asks for the way to the place along the roads and opens it as a route. */

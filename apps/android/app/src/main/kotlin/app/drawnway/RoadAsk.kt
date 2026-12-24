@@ -92,7 +92,7 @@ internal class RoadAsk(
         val bytes = answer?.bytes
         // With roads closed by the driver, it may be those that leave no way.
         return when {
-            bytes != null -> withContext(compute) { read(bytes, way, away) }
+            bytes != null -> withContext(compute) { read(bytes, answer.order, way, away) }
             answer == null || answer.problem == RoadProblem.NoRoad -> PlanAnswer.Failed(Problem.NoRoad)
             answer.problem == RoadProblem.NoWay -> noWay(way, away)
             else -> PlanAnswer.Failed(Problem.RoadService)
@@ -111,13 +111,14 @@ internal class RoadAsk(
 
     private fun read(
         bytes: ByteArray,
+        order: List<Int>?,
         way: Way,
         away: List<AvoidedStreet>,
     ): PlanAnswer =
         try {
             val options = state.value.preferences.routeOptions
             val name = way.destination.name ?: placeText(way.destination.point)
-            val stops = if (way.best) ordered(bytes, way.plan.stops) else way.plan.stops
+            val stops = if (way.best) inOrder(way.plan.stops, order ?: orderIn(bytes, way.plan.stops.size)) else way.plan.stops
             if (stops == null) {
                 PlanAnswer.Failed(Problem.RoadService)
             } else {
@@ -127,11 +128,10 @@ internal class RoadAsk(
             PlanAnswer.Failed(Problem.NoRoad)
         }
 
-    /** The stops as the answer orders them. Null when it gives no order of them. */
-    private fun ordered(
+    private fun orderIn(
         bytes: ByteArray,
-        stops: List<PlacePin>,
-    ): List<PlacePin>? = inOrder(stops, roadStopOrder(bytes.direct(), stops.size.toUInt()).map { it.toInt() })
+        stops: Int,
+    ): List<Int> = roadStopOrder(bytes.direct(), stops.toUInt()).map { it.toInt() }
 
     private fun spots(way: Way): List<Point> =
         spotsToAvoid(

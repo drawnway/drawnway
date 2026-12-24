@@ -21,12 +21,18 @@ import app.drawnway.core.Update
 import app.drawnway.core.voiceClips
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
+import app.drawnway.nav.PhoneRouter
 import app.drawnway.nav.RoadService
 import app.drawnway.nav.Speaker
 import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.herePoint
+import app.drawnway.nav.valhalla
+import app.drawnway.region.PhoneMap
+import app.drawnway.region.PlaceFinder
+import app.drawnway.region.RegionFiles
+import app.drawnway.region.Regions
 import app.drawnway.voice.Recorded
 import app.drawnway.voice.Recorder
 import app.drawnway.voice.StudioPlan
@@ -157,9 +163,26 @@ internal class DriveSession(
     val history = TripHistory(TripLog(File(application.filesDir, "trips.tsv")), lasting, dispatchers.io, _state, wallClock)
     private val alerts = TripAlerts(application)
 
+    private val regionFiles = RegionFiles.of(application)
+
     /** The parts of the map kept on the device. Used from the main thread. */
-    val maps = OfflineMaps(application, _state, BuildConfig.MAP_STYLE_DAY, scope, dispatchers.main)
+    val maps =
+        OfflineMaps(
+            application,
+            _state,
+            BuildConfig.MAP_STYLE_DAY,
+            scope,
+            dispatchers.main,
+            PhoneMap(regionFiles.ready, regionFiles.basics),
+        )
+
+    /** The regions kept whole on the device. */
+    val regions =
+        Regions(application, regionFiles, scope, dispatchers.io) {
+            herePoint(application, approximate = true) ?: maps.visible?.middleWhenClose()
+        }
     val parked = ParkedCar(application, _state)
+    val missed = MissedTurns(application, _state, clock) { call -> onCore(call = call) }
     val tracker = trackerFor(application, _state, scope, dispatchers.io)
 
     /** One lane for what the places publish, so that the last change is the one that stays. */
@@ -173,6 +196,8 @@ internal class DriveSession(
             background = { work -> lasting.launch(placeWork) { work() } },
         )
 
+    private val phoneRouter = PhoneRouter(regionFiles.ready::roadsFor, application::valhalla, scope, dispatchers.io)
+
     val roadService =
         RoadService(
             BuildConfig.PLACE_SEARCH_URL,
@@ -181,7 +206,11 @@ internal class DriveSession(
             agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
             io = dispatchers.io,
             clock = { clock().toLong() },
+            phone = phoneRouter,
         )
+
+    /** Whether anything can answer a question about roads: the network, or a region kept here. */
+    private val roadsReachable = { application.isOnline() || !regionFiles.ready.isEmpty }
 
     /** Places by name, from free public services. */
     val roads =
@@ -189,6 +218,7 @@ internal class DriveSession(
             _state,
             roadService,
             near = { maps.visible?.middleWhenClose() },
+            finder = PlaceFinder(regionFiles.ready, dispatchers.io),
         )
 
     /** The speed cameras and traffic lights beside the open route. */
@@ -212,7 +242,7 @@ internal class DriveSession(
             _state,
             scope,
             dispatchers.io,
-            online = application::isOnline,
+            online = roadsReachable,
             ask = { request -> roadService.match(request).bytes },
             core = nativeRoadLimitsCore({ core }, dispatchers.core, dispatchers.compute, clock),
             folder = File(application.filesDir, "limits"),
@@ -317,7 +347,7 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            checkServices(application::isOnline, shelf, roadService, roadLimits.roads),
+            checkServices(roadsReachable, shelf, roadService, roadLimits.roads),
             open = { open(it) },
         )
 
@@ -436,6 +466,7 @@ internal class DriveSession(
         places.load()
         avoidedRoads.load()
         parked.load()
+        missed.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -443,13 +474,7 @@ internal class DriveSession(
             core = createCore(tag) { _state.update { it.copy(problem = Problem.Other) } }
             coreReady = core != null
             // No trip runs yet, so these answer with nothing to do.
-            val chosen = _state.value.preferences
-            core?.setUnits(chosen.coreUnits(), clock())
-            core?.setTalk(chosen.coreTalk(), clock())
-            core?.setSpeedLimit(chosen.speedAlertKph?.toUShort(), clock())
-            core?.setSpeedMargin(chosen, clock())
-            core?.setBreakReminder(chosen.breakAfterMin?.toUShort(), clock())
-            core?.setRoadAlerts(chosen, clock())
+            core?.follow(_state.value, clock())
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
@@ -707,6 +732,7 @@ internal class DriveSession(
         voiceFollows(before, after)
         if (after.speedMargin() != before.speedMargin()) clock().let { now -> onCore { setSpeedMargin(after, now) } }
         if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
+        missed.follow(before, after)
         if (after.asksOfRoadside() != before.asksOfRoadside()) roadside.refresh()
         if (after.asksOfRoads() != before.asksOfRoads()) roadLimits.refresh()
         if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
@@ -796,6 +822,7 @@ internal class DriveSession(
         if (driven.phase != Phase.Driving || trip != tripNumber.get()) return
         wake.arm(update.wakeAtMs)
         alerts.play(update.events, _state.value.preferences)
+        if (CoreEvent.LEFT_ROUTE in update.events) core?.let { missed.leftRoute(it, driven.demo) }
         val arrived = CoreEvent.ARRIVED in update.events
         // Read and recorded before this coroutine waits for anything: the core sums up the trip
         // that just arrived only until the next one starts.
@@ -825,6 +852,7 @@ internal class DriveSession(
 
     override fun close() {
         maps.close()
+        phoneRouter.release()
         location.stop()
         demo.stop()
         // Work already queued still runs first. The last block frees what the core feeds, then
@@ -888,9 +916,9 @@ private fun Core.startOfTrip(
 
 private fun elapsedMillis(): ULong = SystemClock.elapsedRealtime().toULong()
 
-private fun Preferences.coreUnits(): Units = if (unitsInUse == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
+internal fun Preferences.coreUnits(): Units = if (unitsInUse == UnitSystem.Imperial) Units.IMPERIAL else Units.METRIC
 
-private fun Preferences.coreTalk(): Talk =
+internal fun Preferences.coreTalk(): Talk =
     when {
         muted -> Talk.MUTE
         talk == TalkLevel.Full -> Talk.FULL

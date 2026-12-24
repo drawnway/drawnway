@@ -1683,3 +1683,102 @@ fn a_turn_already_made_does_not_come_back_as_a_fork() {
 
     assert_eq!(trip.cursor().unwrap().next_maneuver, 1);
 }
+
+fn long_way_to_a_turn() -> Arc<Route> {
+    route(
+        line(&[(2_000.0, 0.0), (0.0, 500.0)]),
+        &[
+            (0.0, ManeuverKind::Depart),
+            (2_000.0, ManeuverKind::Turn),
+            (2_500.0, ManeuverKind::Arrive),
+        ],
+    )
+}
+
+#[test]
+fn a_turn_missed_before_is_told_of_from_farther_away() {
+    let route = long_way_to_a_turn();
+    let corner = route.line().point_at(Meters::new(2_010.0));
+    let told = |missed: Vec<LatLng>| {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+        trip.know_missed(&missed.into());
+        announced(&run_all(&mut trip, &fixes(route.line(), 0.0, 2_500.0, 0)))
+    };
+    let (first, second) = (told(Vec::new()), told(vec![corner]));
+    let stages = |said: &[(usize, Stage, f64)]| -> Vec<(usize, Stage)> {
+        said.iter().map(|&(m, stage, _)| (m, stage)).collect()
+    };
+    // The same words, only sooner, and the last one where it always is.
+    assert_eq!(stages(&first), stages(&second));
+    assert!(
+        (second[0].2 - 1_500.0).abs() <= SPEED_MPS + 1.0,
+        "{second:?}"
+    );
+    assert!((second[1].2 - 450.0).abs() <= SPEED_MPS + 1.0, "{second:?}");
+    assert_eq!(first[2..], second[2..]);
+}
+
+#[test]
+fn joining_the_route_between_two_early_words_still_says_one() {
+    let route = long_way_to_a_turn();
+    let corner = route.line().point_at(Meters::new(2_000.0));
+    let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
+    trip.know_missed(&vec![corner].into());
+    let said = announced(&run_all(
+        &mut trip,
+        &fixes(route.line(), 1_200.0, 2_000.0, 0),
+    ));
+    assert_eq!(said[0].1, Stage::Far, "{said:?}");
+    assert!(said[0].2 > 700.0, "{said:?}");
+}
+
+#[test]
+fn a_turn_taken_is_not_the_one_missed() {
+    let turns = |steps: &[(f64, f64)], at: &[f64]| {
+        let kinds: Vec<_> = at.iter().map(|&at| (at, ManeuverKind::Turn)).collect();
+        Trip::new(route(line(steps), &kinds), RouteKind::Drawn)
+    };
+    let missed = |trip: &mut Trip, left_at: f64, rejoin_at: f64| {
+        trip.followed_to = Some(left_at);
+        let missed = trip.turn_missed_at(Meters::new(rejoin_at));
+        missed.map(|place| {
+            trip.route
+                .maneuvers()
+                .iter()
+                .position(|maneuver| trip.route.line().point_at(maneuver.at) == place)
+        })
+    };
+    // Two corners 50 m apart: ten meters past the first, the driver took it.
+    let mut corners = turns(
+        &[(1_950.0, 0.0), (0.0, 50.0), (500.0, 0.0)],
+        &[1_950.0, 2_000.0],
+    );
+    assert_eq!(missed(&mut corners, 1_960.0, 2_000.0), Some(Some(1)));
+    // Past a shallow fork the line and the way straight on stay close for long.
+    let mut fork = turns(&[(2_000.0, 0.0), (433.0, 250.0)], &[2_000.0]);
+    assert_eq!(missed(&mut fork, 2_080.0, 2_150.0), Some(Some(0)));
+    assert_eq!(missed(&mut fork, 2_300.0, 2_350.0), None);
+    // Before a pause the vehicle was at the fork. After it, it left the route far from there.
+    let there = fix_at(&fork.route.line().clone(), 1_990.0, 0);
+    fork.last_fix = Some(there);
+    fork.followed_to = Some(1_990.0);
+    fork.forget_last_fix();
+    assert_eq!(fork.turn_missed_at(Meters::new(2_350.0)), None);
+    // Leaving the line when the break began, the turn was missed before it.
+    fork.last_fix = Some(there);
+    fork.followed_to = Some(2_000.0);
+    fork.deviation = crate::trip::Deviation::Leaving { fixes: 1 };
+    fork.forget_last_fix();
+    fork.forget_last_fix();
+    assert_eq!(fork.followed_to, Some(2_000.0));
+}
+
+#[test]
+fn leaving_the_route_at_a_turn_names_the_turn() {
+    let trip = Trip::new(long_way_to_a_turn(), RouteKind::Drawn);
+    let corner = trip.route.line().point_at(Meters::new(2_000.0));
+    assert_eq!(trip.turn_missed_at(Meters::new(1_990.0)), Some(corner));
+    // In the middle of a stretch nothing was missed, and the end cannot be.
+    assert_eq!(trip.turn_missed_at(Meters::new(1_000.0)), None);
+    assert_eq!(trip.turn_missed_at(Meters::new(2_490.0)), None);
+}

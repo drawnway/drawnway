@@ -189,10 +189,12 @@ internal fun SettingsContent(
         SettingsPage.Driving -> {
             RoadRouteChoices(preferences, change)
             RefusedMenuRow()
+            MissedTurnChoices(preferences, lists.hasMissedTurns, actions.forgetMissed, change)
             BreakChoices(preferences, change)
         }
 
         SettingsPage.Offline -> {
+            RegionsSection(preferences, actions.offline.regions, change)
             OfflineMapsSection(lists.maps, lists.hasRoute, actions.offline, onDownload)
         }
 

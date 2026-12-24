@@ -11,7 +11,7 @@ import app.drawnway.core.RouteProblem
 import app.drawnway.core.correctedRoute
 import app.drawnway.core.routeCheck
 import app.drawnway.core.routeCheckKept
-import app.drawnway.core.routeCheckRequest
+import app.drawnway.core.routeCheckRequests
 import app.drawnway.core.routeCorrections
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
@@ -71,7 +71,7 @@ internal class DrivenFile(
 
 /** What the core does with a route file for a check. */
 internal interface CheckCore {
-    suspend fun request(file: DrivenFile): String
+    suspend fun requests(file: DrivenFile): List<String>
 
     suspend fun read(
         file: DrivenFile,
@@ -108,7 +108,8 @@ internal interface CheckCore {
 internal class NativeCheckCore(
     private val compute: CoroutineDispatcher,
 ) : CheckCore {
-    override suspend fun request(file: DrivenFile): String = withContext(compute) { routeCheckRequest(file.bytes.direct(), file.reversed) }
+    override suspend fun requests(file: DrivenFile): List<String> =
+        withContext(compute) { routeCheckRequests(file.bytes.direct(), file.reversed) }
 
     override suspend fun read(
         file: DrivenFile,
@@ -143,8 +144,8 @@ internal class CheckServices(
     val online: () -> Boolean,
     /** The file of a saved route, or null when it is gone. */
     val file: suspend (String) -> ByteArray?,
-    /** Matches a line to the roads. */
-    val match: suspend (String) -> RoadAnswer,
+    /** Matches a line to the roads, see [matchInPieces]. */
+    val match: suspend (List<String>) -> RoadAnswer,
     /** Asks for a way by road. */
     val way: suspend (String) -> RoadAnswer,
     /** The roads of the open route, once they are known. */
@@ -166,11 +167,12 @@ internal fun checkServices(
     online: () -> Boolean,
     shelf: RouteShelf,
     service: RoadService,
+    match: suspend (List<String>) -> RoadAnswer,
     roads: StateFlow<KnownRoads?>,
 ) = CheckServices(
     online,
     shelf::bytes,
-    service::match,
+    match,
     service::route,
     roads,
     shelf::fixed,
@@ -472,7 +474,7 @@ internal class RouteChecker(
             return asking.failed(CheckFailure.NotFixed)
         }
         val made = DrivenFile(fixed.gpx, false)
-        val roads = services.match(core.request(made)).bytes
+        val roads = services.match(core.requests(made)).bytes
         correctedRoads = roads
         val again = if (roads == null) core.readKept(made, null, asking.refused) else core.read(made, roads, asking.refused)
         return told.copy(status = VersionStatus.Ready, left = again.problems)
@@ -508,7 +510,7 @@ internal class RouteChecker(
 
     private suspend fun ask(route: LoadedRoute): Change {
         val file = fileOf(route) ?: return failed(CheckFailure.NotChecked)
-        val answer = services.match(core.request(file))
+        val answer = services.match(core.requests(file))
         val bytes = answer.bytes ?: return failed(failureOf(answer.problem, CheckFailure.NotChecked))
         answered = Answered(route, bytes)
         // The list can change while the answer is read: what was read for the old one is not shown.

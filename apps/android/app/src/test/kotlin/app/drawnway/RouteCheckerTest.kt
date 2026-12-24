@@ -71,7 +71,7 @@ class RouteCheckerTest {
 
     private val core =
         object : CheckCore {
-            override suspend fun request(file: DrivenFile): String = "match"
+            override suspend fun requests(file: DrivenFile): List<String> = listOf("match")
 
             override suspend fun read(
                 file: DrivenFile,
@@ -565,7 +565,7 @@ class RouteCheckerTest {
                 limitsAsked++
                 byteArrayOf(1)
             },
-            core = RoadLimitsCore(request = { "limits" }, take = { _, answer -> answer }, restore = { _, _ -> false }),
+            core = RoadLimitsCore(requests = { listOf("limits") }, take = { _, answer -> answer }, restore = { _, _ -> false }),
             folder = disk.root,
         )
 

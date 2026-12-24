@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use dw_app::{Input, RoadLimitShown, step};
 use dw_geo::Timestamp;
-use dw_route::{RoadLimits, Route, read_road_limits, road_limits_request};
+use dw_route::{RoadLimits, Route, read_road_limits, road_limits_requests};
 
 use crate::{Core, CoreError, State, Update, advance};
 
@@ -100,13 +100,13 @@ impl Core {
     /// What to ask the map service for the speed limits along the route of a `load`, as told
     /// in [`RouteInfo::load`](crate::RouteInfo::load). Absent when it is not the one loaded.
     #[must_use]
-    pub fn road_limits_request(&self, load: u64) -> Option<String> {
+    pub fn road_limits_requests(&self, load: u64) -> Option<Vec<String>> {
         self.route_of(load)
             .ok()
-            .map(|route| road_limits_request(route.line()))
+            .map(|route| road_limits_requests(route.line()))
     }
 
-    /// Takes the answer to [`Self::road_limits_request`] for the same `load`, and gives back
+    /// Takes the answer to [`Self::road_limits_requests`] for the same `load`, and gives back
     /// what to keep for [`Self::restore_road_limits`].
     ///
     /// # Errors
@@ -173,8 +173,9 @@ mod tests {
 
     fn answer(core: &Core, load: u64) -> Vec<u8> {
         let points = core
-            .road_limits_request(load)
+            .road_limits_requests(load)
             .unwrap()
+            .concat()
             .matches(r#""lat""#)
             .count();
         let matched = vec![r#"{"type":"matched","edge_index":0}"#; points];
@@ -255,7 +256,7 @@ mod tests {
     #[test]
     fn limits_need_a_route_and_an_answer_for_it() {
         let core = Core::new("en").unwrap();
-        assert_eq!(core.road_limits_request(0), None);
+        assert_eq!(core.road_limits_requests(0), None);
         assert!(matches!(
             core.restore_road_limits(0, b"", 0),
             Err(CoreError::NoRoute)
@@ -276,7 +277,7 @@ mod tests {
         // The same line the other way round takes as many points and is as long.
         let now = core.load_route(ROUTE, true).unwrap().load;
 
-        assert_eq!(core.road_limits_request(before), None);
+        assert_eq!(core.road_limits_requests(before), None);
         assert!(matches!(
             core.take_road_limits(before, &answer, 0),
             Err(CoreError::OtherRoute)

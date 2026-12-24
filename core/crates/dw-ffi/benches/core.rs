@@ -78,8 +78,9 @@ const LIMIT_POINTS: u32 = 17_000;
 /// changes at each, and short stretches off any road.
 fn limits_answer(core: &Core, load: u64) -> Vec<u8> {
     let samples = core
-        .road_limits_request(load)
+        .road_limits_requests(load)
         .unwrap()
+        .concat()
         .matches(r#""lat""#)
         .count();
     let edges: Vec<String> = (0..3_001)

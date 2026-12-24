@@ -11,8 +11,8 @@ use dw_geo::{Meters, Polyline};
 use serde_json::Value;
 
 use crate::check::{
-    ACCURACY_M, DrivenRoads, MAX_CHECK_M, MAX_EDGES, OFF_M, SPACING_M, driven_roads, request_shape,
-    samples,
+    ACCURACY_M, DrivenRoads, MAX_CHECK_M, MAX_EDGES, OFF_M, SPACING_M, driven_roads,
+    request_shapes, samples,
 };
 use crate::decisions::{
     Decision, Junctions, MAX_DECISIONS, decisions, is_decision, kept_choice, kept_decision,
@@ -52,6 +52,11 @@ const NO_JUNCTIONS_FORM: &str = "dwlimits2";
 /// The form from before surfaces were kept. It is still read, as limits alone.
 const LIMITS_ONLY_FORM: &str = "dwlimits1";
 /// How far the length of the line may be from the one the limits were kept for.
+/// How far along a line a version before this one asked. What it kept of a longer one says
+/// nothing of the rest.
+const ONCE_ASKED_M: f64 = 190_000.0;
+/// Written after the length of such a line when all of it was asked about.
+const ALL_ASKED: &str = ",all";
 const SAME_LENGTH_M: f64 = 1.0;
 
 /// One stretch of the line with one limit.
@@ -91,12 +96,18 @@ pub struct RoadLimits {
     length: Meters,
 }
 
-/// The body of the one request that asks for the limits along the line, and for what
-/// [`route_check_request`](crate::route_check_request) asks. A line longer than
-/// the service takes is asked about as far as that.
+/// The bodies of the requests, in route order, that ask for the limits along the line, and for what
+/// [`route_check_requests`](crate::route_check_requests) asks.
 #[must_use]
-pub fn road_limits_request(line: &Polyline) -> String {
-    let mut body = request_shape(line);
+pub fn road_limits_requests(line: &Polyline) -> Vec<String> {
+    let mut bodies = request_shapes(line);
+    for body in &mut bodies {
+        ask_of_limits(body);
+    }
+    bodies
+}
+
+fn ask_of_limits(body: &mut String) {
     // Writing to a `String` cannot fail. Kilometers make the service answer limits in km/h.
     let _ = write!(
         body,
@@ -117,7 +128,6 @@ pub fn road_limits_request(line: &Polyline) -> String {
         radius = OFF_M,
         accuracy = ACCURACY_M,
     );
-    body
 }
 
 type Limit = (u16, SpeedLimitSource);
@@ -365,7 +375,7 @@ fn joined_gaps(off_road: Vec<Span<()>>, unknown: Vec<(f64, f64)>) -> Vec<(Meters
         .collect()
 }
 
-/// Reads the answer to [`road_limits_request`] for the same line.
+/// Reads the answer to [`road_limits_requests`] for the same line.
 ///
 /// # Errors
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not the answer
@@ -639,7 +649,12 @@ impl RoadLimits {
             (true, false, _) => NO_JUNCTIONS_FORM,
             (false, false, _) => LIMITS_ONLY_FORM,
         };
-        let mut text = format!("{form},{:.0}\n", self.length.get());
+        let all = if self.length.get() > ONCE_ASKED_M {
+            ALL_ASKED
+        } else {
+            ""
+        };
+        let mut text = format!("{form},{:.0}{all}\n", self.length.get());
         for stretch in &self.stretches {
             let source = match stretch.source {
                 SpeedLimitSource::Signed => 's',
@@ -706,6 +721,9 @@ impl RoadLimits {
             LIMITS_ONLY_FORM => (false, false, false),
             _ => return Err(RouteError::UnknownFormat),
         };
+        let (length, all_asked) = length
+            .strip_suffix(ALL_ASKED)
+            .map_or((length, false), |length| (length, true));
         let mut signs = signs_known.then(RoadSigns::default);
         let mut roads: Option<DrivenRoads> = None;
         let length = length
@@ -757,6 +775,11 @@ impl RoadLimits {
                 .filter(|next| in_order(next.from, next.to, previous, length))
                 .ok_or(RouteError::UnknownFormat)?;
             stretches.push(stretch);
+        }
+        if length > ONCE_ASKED_M && !all_asked {
+            gaps.push((Meters::new(ONCE_ASKED_M), line.length()));
+            signs = None;
+            roads = None;
         }
         Ok(Self {
             stretches,
@@ -1184,7 +1207,7 @@ mod tests {
 
     #[test]
     fn the_request_asks_for_every_point_and_for_the_country() {
-        let body: Value = serde_json::from_str(&road_limits_request(&east(0.001))).unwrap();
+        let body: Value = serde_json::from_str(&road_limits_requests(&east(0.001))[0]).unwrap();
 
         assert_eq!(body["shape"].as_array().unwrap().len(), 7);
         assert_eq!(body["units"], "kilometers");
@@ -1195,7 +1218,7 @@ mod tests {
 
     #[test]
     fn the_surface_is_asked_for_in_the_same_request() {
-        let body: Value = serde_json::from_str(&road_limits_request(&east(0.001))).unwrap();
+        let body: Value = serde_json::from_str(&road_limits_requests(&east(0.001))[0]).unwrap();
 
         assert_eq!(
             body["filters"]["attributes"],
@@ -1394,5 +1417,30 @@ mod tests {
         assert_eq!(limits.decisions().len(), 1);
         assert_eq!(kept.decisions(), limits.decisions());
         assert_eq!(kept.is_decision(Meters::new(50.0)), Some(false));
+    }
+
+    #[test]
+    fn what_was_kept_of_the_start_of_a_long_line_is_asked_about_again() {
+        let line = east(2.0);
+        let whole = RoadLimits {
+            length: line.length(),
+            signs: Some(RoadSigns::default()),
+            roads: Some(DrivenRoads {
+                problems: Vec::new(),
+                runs: Vec::new(),
+                one_ways_checked: true,
+            }),
+            ..read(&east(0.01), &[], |_| None)
+        };
+        let kept = String::from_utf8(whole.to_bytes()).unwrap();
+        let far = Meters::new(200_000.0);
+
+        let again = RoadLimits::from_bytes(kept.as_bytes(), &line).unwrap();
+        assert!(again.is_whole());
+
+        let old = kept.replacen(",all", "", 1);
+        let again = RoadLimits::from_bytes(old.as_bytes(), &line).unwrap();
+        assert!(!again.is_whole());
+        assert_eq!(again.is_decision(far), None);
     }
 }

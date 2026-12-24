@@ -674,7 +674,7 @@ mod tests {
     /// What the service tells of a line that is on High Street from its tenth point to its
     /// thirtieth, and on a side road before and after.
     fn limits(line: &Polyline) -> RoadLimits {
-        let request: Value = serde_json::from_str(&crate::road_limits_request(line)).unwrap();
+        let request: Value = serde_json::from_str(&crate::road_limits_requests(line)[0]).unwrap();
         let points: Vec<Value> = (0..request["shape"].as_array().unwrap().len())
             .map(|index| json!({"edge_index": usize::from((10..=30).contains(&index))}))
             .collect();

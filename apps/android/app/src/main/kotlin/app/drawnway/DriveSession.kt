@@ -230,6 +230,8 @@ internal class DriveSession(
             roadRules::fetch,
         )
 
+    private val matchLine = matchInPieces(roadService::match, nativeJoin(dispatchers.compute))
+
     /** The speed limits along the open route, for the sign shown while driving. */
     private val roadLimits =
         RoadLimitsKeeper(
@@ -237,7 +239,7 @@ internal class DriveSession(
             scope,
             dispatchers.io,
             online = roadsReachable,
-            ask = { request -> roadService.match(request).bytes },
+            ask = { requests -> matchLine(requests).bytes },
             core = nativeRoadLimitsCore({ core }, dispatchers.core, dispatchers.compute, clock),
             folder = File(application.filesDir, "limits"),
             counted = shelf::counted,
@@ -373,7 +375,7 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            checkServices(roadsReachable, shelf, roadService, roadLimits.roads),
+            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads),
             open = { open(it) },
         )
 

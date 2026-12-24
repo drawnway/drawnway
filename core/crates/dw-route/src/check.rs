@@ -10,11 +10,12 @@ use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::RouteError;
+use crate::pieces::pieces;
 use crate::xml::{check_size, clean_name};
 
-/// The service takes 200 km and 16 000 points. The margin covers its own way of measuring.
-pub(crate) const MAX_CHECK_M: f64 = 190_000.0;
-/// The distance between the points sent. At the longest route this stays under the point limit.
+/// A longer line is checked as far as this from its start.
+pub(crate) const MAX_CHECK_M: f64 = 800_000.0;
+/// The distance between the points sent.
 pub(crate) const SPACING_M: f64 = 20.0;
 /// How far from a point a road is looked for, and how far a road may be from the drawn line.
 pub(crate) const OFF_M: f64 = 30.0;
@@ -113,18 +114,25 @@ pub struct RouteCheck {
 pub(crate) fn samples(line: &Polyline) -> Vec<f64> {
     let checked = line.length().get().min(MAX_CHECK_M);
     // Bounded by more steps than the longest line checked has.
-    (0..10_000_u32)
+    (0..50_000_u32)
         .map(|step| f64::from(step) * SPACING_M)
         .take_while(|&along| along < checked)
         .chain(iter::once(checked))
         .collect()
 }
 
-/// The start of a matching request: the points taken along the line, the same ones for every
-/// question asked about it.
-pub(crate) fn request_shape(line: &Polyline) -> String {
+/// The start of each matching request: the points taken along the line, the same ones for every
+/// question asked about it. A line longer than the service takes at once is asked about in
+/// [`pieces`], whose answers [`joined_answers`](crate::joined_answers) makes one.
+pub(crate) fn request_shapes(line: &Polyline) -> Vec<String> {
+    pieces(&samples(line))
+        .map(|piece| request_shape(line, piece))
+        .collect()
+}
+
+pub(crate) fn request_shape(line: &Polyline, piece: &[f64]) -> String {
     let mut body = String::from(r#"{"shape":["#);
-    for (index, along) in samples(line).into_iter().enumerate() {
+    for (index, &along) in piece.iter().enumerate() {
         let point = line.point_at(Meters::new(along));
         let comma = if index == 0 { "" } else { "," };
         // Writing to a `String` cannot fail.
@@ -139,11 +147,19 @@ pub(crate) fn request_shape(line: &Polyline) -> String {
     body
 }
 
-/// The body of the one request that matches the line to the roads. One-way roads are matched
+/// The bodies of the requests that match the line to the roads, in route order. One-way roads are matched
 /// both ways, so that driving one against its direction shows instead of being routed around.
 #[must_use]
-pub fn route_check_request(line: &Polyline) -> String {
-    let mut body = request_shape(line);
+pub fn route_check_requests(line: &Polyline) -> Vec<String> {
+    let mut bodies = request_shapes(line);
+    for body in &mut bodies {
+        ask_of_roads(body);
+    }
+    bodies
+}
+
+fn ask_of_roads(body: &mut String) {
+    // Writing to a `String` cannot fail.
     let _ = write!(
         body,
         concat!(
@@ -157,7 +173,6 @@ pub fn route_check_request(line: &Polyline) -> String {
         radius = OFF_M,
         accuracy = ACCURACY_M,
     );
-    body
 }
 
 /// What a matched road says of the point on it.
@@ -309,7 +324,7 @@ fn runs_of(
         .collect()
 }
 
-/// Reads the answer to [`route_check_request`] for the same line.
+/// Reads the answer to [`route_check_requests`] for the same line.
 ///
 /// # Errors
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not the answer
@@ -337,7 +352,7 @@ pub fn read_driven_roads(answer: &[u8], line: &Polyline) -> Result<DrivenRoads, 
 }
 
 /// What an answer about `line` tells of its roads. The answer to any request with the shape of
-/// [`request_shape`] that asks for the attributes of [`route_check_request`] will do.
+/// [`request_shapes`] that asks for the attributes of [`route_check_requests`] will do.
 pub(crate) fn driven_roads(answer: &Value, line: &Polyline) -> Result<DrivenRoads, RouteError> {
     let list = |key: &str| {
         answer
@@ -659,20 +674,24 @@ mod tests {
     }
 
     #[test]
-    fn a_long_route_is_checked_as_far_as_the_service_takes() {
-        let line = east(2.0);
+    fn a_very_long_route_is_checked_from_its_start_in_requests_the_service_takes() {
+        let line = east(10.0);
 
-        let request = route_check_request(&line);
+        let requests = route_check_requests(&line);
         let check = read(&line, &[ROAD], |_| Some(0));
 
-        assert_eq!(request.matches(r#""lat""#).count(), 9_501);
+        for request in &requests {
+            let points = request.matches(r#""lat""#).count();
+            assert!(points <= 9_000, "{points}");
+        }
+        assert_eq!(requests.len(), 5);
         assert!((check.checked.get() - MAX_CHECK_M).abs() < 1e-6);
         assert!(line.length().get() > check.checked.get());
     }
 
     #[test]
     fn the_request_is_json_that_matches_one_ways_both_ways() {
-        let body: Value = serde_json::from_str(&route_check_request(&east(0.001))).unwrap();
+        let body: Value = serde_json::from_str(&route_check_requests(&east(0.001))[0]).unwrap();
 
         assert_eq!(body["shape"].as_array().unwrap().len(), 7);
         assert_eq!(body["costing_options"]["auto"]["ignore_oneways"], true);

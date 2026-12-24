@@ -32,7 +32,7 @@ private fun limitsName(
  */
 internal class RoadLimitsCore(
     /** What to ask the map service about the route. Null when it is not the one loaded. */
-    val request: suspend (load: ULong) -> String?,
+    val requests: suspend (load: ULong) -> List<String>?,
     /** Hands the answer to the core and gives back what to keep. Null when it is not one. */
     val take: suspend (load: ULong, answer: ByteArray) -> ByteArray?,
     /**
@@ -63,8 +63,8 @@ internal class RoadLimitsKeeper(
     private val scope: CoroutineScope,
     io: CoroutineDispatcher,
     private val online: () -> Boolean,
-    /** Sends a request to the map service. Null when it gave nothing. */
-    private val ask: suspend (String) -> ByteArray?,
+    /** Sends the requests to the map service. Null when it gave nothing. */
+    private val ask: suspend (List<String>) -> ByteArray?,
     private val core: RoadLimitsCore,
     private val folder: File,
     /** Told the turns of a route once its junctions are known: forks are not seen on the line alone. */
@@ -132,7 +132,7 @@ internal class RoadLimitsKeeper(
         file: File?,
     ): Boolean {
         val allowed = state.value.preferences.onlineLookups && online()
-        val answer = if (allowed) core.request(load)?.let { ask(it) } else null
+        val answer = if (allowed) core.requests(load)?.let { ask(it) } else null
         val kept = answer?.let { core.take(load, it) }
         if (kept != null) known.value = KnownRoads(load, kept)
         if (kept != null && file != null) withContext(files) { write(file, kept) }
@@ -182,7 +182,7 @@ internal fun nativeRoadLimitsCore(
 ): RoadLimitsCore {
     val lane = CoreLane(thread, compute, core)
     return RoadLimitsCore(
-        request = { load -> withContext(thread) { core()?.roadLimitsRequest(load) } },
+        requests = { load -> withContext(thread) { core()?.roadLimitsRequests(load) } },
         turns = { load -> withContext(thread) { core()?.routeTurns(load)?.toInt() } },
         take = { load, answer ->
             lane.call {

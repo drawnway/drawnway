@@ -29,6 +29,7 @@ mod model;
 mod nearby;
 mod note;
 mod opening_hours;
+mod pieces;
 mod place_search;
 mod planned;
 mod provider;
@@ -57,7 +58,7 @@ pub use avoid_street::{
 };
 pub use check::{
     DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
-    route_check_request,
+    route_check_requests,
 };
 pub use conditional::TimedRule;
 pub use crossings::{crossing_count_request, crossing_counts};
@@ -94,6 +95,7 @@ pub use opening_hours::{
     OpenState, Opening, RestKind, RestStop, WeekTime, open_state, opening_at, place_hours,
     place_hours_query, places_open, rest_query, rest_stops,
 };
+pub use pieces::joined_answers;
 pub use place_search::{Ranking, meant_word, other_spelling, ranked_places};
 pub use planned::{
     MAX_PLAN_POINTS, PlanLeg, PlanLegKind, PlanPoint, PlannedRoute, planned_gpx, planned_route,
@@ -125,7 +127,7 @@ pub use road::{
     MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, road_route_time,
     route_stops, stop_order, waypoint_stops, with_stops, with_stops_at,
 };
-pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_request};
+pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_requests};
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
 pub use sign_style::SignStyle;

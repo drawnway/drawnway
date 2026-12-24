@@ -80,8 +80,9 @@ swapped at its source stops the build. After a version change, record the new fi
   :app:testDebugUnitTest :app:lintDebug :app:ktlintCheck :app:detekt
 ```
 
-`aapt2` has a file for each system, and only yours is recorded. Keep the `linux`, `osx`
-and `windows` entries in step with the version, with the hash Google Maven publishes beside the file.
+`aapt2` has a file for each system, and the command records only the one of the system it runs on.
+Update the `linux`, `osx` and `windows` entries by hand, with the hash Google Maven publishes
+beside each file.
 
 ## Commits and pull requests
 

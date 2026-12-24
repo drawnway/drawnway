@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tour_electric_title">¿Coche eléctrico? Mira si alcanza la batería</string>
+    <string name="tour_electric_text">Abre cualquier ruta, también la tuya, y mira cuánta batería queda al llegar y dónde recargar por el camino. Tu trazado sigue igual.</string>
+    <string name="tour_electric_tap">Toca el dibujo para salir con más o menos batería.</string>
+    <string name="howto_tour">Ver la introducción</string>
+    <string name="howto_own">Seguir tu ruta</string>
+    <string name="howto_own_text">1. Toca \"%1$s\" para abrir un archivo, o \"%2$s\" para crear una en el mapa.\n2. Inicia. La app sigue la línea y te lleva de vuelta si te sales.\n3. Si la ruta empieza lejos de ti, toca \"%3$s\".</string>
+    <string name="howto_avoid">Evitar calles y zonas</string>
+    <string name="howto_avoid_text">1. En \"%1$s\", abre \"%2$s\" y añade una calle o una zona.\n2. Toca \"%4$s\", debajo del nombre, para evitarla solo a ciertas horas o días.\n3. Si necesitas pasar una vez, toca \"%3$s\" antes de iniciar.</string>
+    <string name="howto_electric">Saber si alcanza la batería</string>
+    <string name="howto_electric_text">1. En \"%1$s\", \"%2$s\", activa \"%3$s\" y rellena la batería y el consumo.\n2. Abre una ruta y ajusta la batería que tienes ahora. La app muestra cuánta queda al llegar.\n3. Si no alcanza, toca \"%4$s\". Verás dónde parar, cuánto tiempo y con cuánta llegas.\nEs una estimación: el frío, el viento y las subidas la cambian.</string>
+    <string name="howto_tolls">Saber cuánto cuestan los peajes</string>
+    <string name="howto_tolls_text">1. Antes de iniciar, toca \"%1$s\" para sumar los precios que conoce el mapa.\n2. Por el camino, cerca de cada peaje aparece su precio, con el mes de ese precio en letra pequeña.\nManda el cartel del peaje.</string>
+    <string name="howto_record">Convertir un paseo en ruta</string>
+    <string name="howto_record_text">1. Toca \"%1$s\" y conduce como quieras.\n2. Al terminar, el camino hecho pasa a ser una ruta de tu lista.</string>
+    <string name="howto_stages">Hacer un viaje por etapas</string>
+    <string name="howto_stages_text">1. En las opciones de una ruta, toca \"%1$s\". Haz lo mismo con las demás.\n2. En las opciones de la carpeta, toca \"%2$s\" y ponlas en orden.</string>
+    <string name="howto_voice">Dar órdenes por voz</string>
+    <string name="howto_voice_text">Toca el micrófono, \"%1$s\". %2$s\nLa app pregunta antes de cambiar tu viaje.</string>
+    <string name="howto_offline">Conducir sin internet</string>
+    <string name="howto_offline_text">1. Con Wi-Fi, en \"%1$s\", abre \"%2$s\" y descarga tu región.\n2. Después, el mapa, la búsqueda y las rutas nuevas de esa región funcionan sin señal.</string>
+</resources>

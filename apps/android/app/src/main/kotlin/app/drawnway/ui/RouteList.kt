@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -140,7 +142,9 @@ internal fun SavedRoutes(
         val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
         // Beside the map the panel has the whole height: the list takes what the buttons leave.
         val most = if (LocalPanelBeside.current) windowHeight else minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE)
-        LazyColumn(Modifier.heightIn(max = most)) {
+        val list = rememberLazyListState()
+        ShowFilledFolder(list, routes, rows)
+        LazyColumn(Modifier.heightIn(max = most), list) {
             items(rows, key = ListRow::key) { row ->
                 when (row) {
                     is ListRow.Folder -> {

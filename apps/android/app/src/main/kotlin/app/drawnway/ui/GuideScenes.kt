@@ -110,7 +110,7 @@ internal fun AvoidScene(
 
 /** From 0 to 1 each time the page is come to or [scene] changes. */
 @Composable
-private fun rememberPlay(
+internal fun rememberPlay(
     active: Boolean,
     scene: Any,
 ): Animatable<Float, *> {
@@ -123,10 +123,10 @@ private fun rememberPlay(
     return play
 }
 
-private fun measured(path: Path) = PathMeasure().apply { setPath(path, false) }
+internal fun measured(path: Path) = PathMeasure().apply { setPath(path, false) }
 
 /** A smooth line through all of [points]. */
-private fun curveThrough(points: List<Offset>): Path =
+internal fun curveThrough(points: List<Offset>): Path =
     Path().apply {
         moveTo(points.first().x, points.first().y)
         for (index in 0 until points.lastIndex) {
@@ -146,7 +146,7 @@ private fun cornersThrough(points: List<Offset>): Path =
         for (point in points.drop(1)) lineTo(point.x, point.y)
     }
 
-private fun DrawScope.routeUpTo(
+internal fun DrawScope.routeUpTo(
     route: PathMeasure,
     part: Float,
     colors: ArtColors,
@@ -157,7 +157,7 @@ private fun DrawScope.routeUpTo(
 }
 
 /** The arrow of the map, [part] of the way along the route and pointing along it. */
-private fun DrawScope.vehicle(
+internal fun DrawScope.vehicle(
     route: PathMeasure,
     part: Float,
     colors: ArtColors,

@@ -14,7 +14,21 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.Developer
 import app.drawnway.R
 
-/** The end of the menu: the backup, the tour, and what the app is and does with data. */
+@Composable
+private fun LearnRow(onTour: () -> Unit) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    MenuRow(stringResource(R.string.learn, stringResource(R.string.app_name)), onClick = { shown = true })
+    if (!shown) return
+    HowToDialog(
+        onTour = {
+            shown = false
+            onTour()
+        },
+        onDismiss = { shown = false },
+    )
+}
+
+/** The end of the menu: the backup, the guide, and what the app is and does with data. */
 @Composable
 internal fun MenuFooter(
     actions: MenuActions,
@@ -30,13 +44,16 @@ internal fun MenuFooter(
     var showSites by rememberSaveable { mutableStateOf(false) }
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val wholeScreen = LocalWholeScreen.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
     WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
     WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
     CloudBackupRow(actions.cloud)
-    WholeScreenRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
-        onLearn()
-        actions.learn()
+    LearnRow {
+        wholeScreen {
+            onLearn()
+            actions.learn()
+        }
     }
     MenuRow(stringResource(R.string.where_to_draw), onClick = { showSites = true })
     // The menu has no place to report, and the position of the driver must not stand in for one.

@@ -22,6 +22,16 @@ class GuideStateTest {
     }
 
     @Test
+    fun theLowBatteryOfThePictureIsFilledAtTheChargerAndNeverRunsOut() {
+        val moments = (0..100).map { electricMoment(it / 100f, low = true) }
+        assertTrue(moments.all { it.battery in 0.1f..1f && it.travelled in 0f..1f })
+        assertTrue(moments.zipWithNext().all { (before, after) -> after.travelled >= before.travelled })
+        assertTrue(electricMoment(0.6f, low = true).battery > electricMoment(0.4f, low = true).battery)
+        assertEquals(1f, electricMoment(1f, low = true).travelled, 0.001f)
+        assertEquals(0.4f, electricMoment(1f, low = false).battery, 0.001f)
+    }
+
+    @Test
     fun theTourNeverCoversATripAndTheTermsAreNotHidden() {
         assertNull(WelcomeStep.Tour.during(Phase.Driving))
         assertEquals(WelcomeStep.Tour, WelcomeStep.Tour.during(Phase.Idle))

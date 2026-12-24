@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -21,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -168,4 +170,24 @@ internal fun FolderDialog(
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+/**
+ * Brings the folder a route was just put in into view. The list keeps its place when a row comes
+ * above the first one, so the route would seem to be gone.
+ */
+@Composable
+internal fun ShowFilledFolder(
+    list: LazyListState,
+    routes: List<SavedRoute>,
+    rows: List<ListRow>,
+) {
+    val sizes = remember(routes) { routes.mapNotNull { it.folder?.name }.groupingBy { it }.eachCount() }
+    var before by remember { mutableStateOf(sizes) }
+    LaunchedEffect(sizes) {
+        val filled = sizes.keys.firstOrNull { sizes.getValue(it) > (before[it] ?: 0) }
+        before = sizes
+        val at = rows.indexOfFirst { it is ListRow.Folder && it.name == filled }
+        if (at >= 0) list.animateScrollToItem(at)
+    }
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -13,6 +14,7 @@ import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.VoiceTone
+import app.drawnway.nav.accentName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -76,7 +78,8 @@ internal fun VoicePicker(
 
 /**
  * A name of a person for each voice, by how it sounds: the engine has only codes for them. A
- * voice that could not be heard, or one past the names there are, keeps its number.
+ * voice that could not be heard, or one past the names there are, keeps its number. The country
+ * is added when the voices are of more than one.
  */
 @Composable
 private fun voiceNames(
@@ -85,6 +88,9 @@ private fun voiceNames(
     high: Array<String>,
 ): List<String> {
     val numbered = voices.indices.map { stringResource(R.string.voice_numbered, it + 1) }
+    val shown = LocalResources.current.configuration.locales[0]
+    val manyAccents = voices.distinctBy { it.country }.size > 1
+    val accents = voices.map { voice -> if (manyAccents) accentName(voice.country, shown) else null }
     var lows = 0
     var highs = 0
     return voices.mapIndexed { index, voice ->
@@ -94,6 +100,7 @@ private fun voiceNames(
                 VoiceTone.High -> high.getOrNull(highs++)?.let { stringResource(R.string.voice_high, it) }
                 null -> null
             }
-        name ?: numbered[index]
+        val called = name ?: numbered[index]
+        accents[index]?.let { stringResource(R.string.voice_accent, called, it) } ?: called
     }
 }

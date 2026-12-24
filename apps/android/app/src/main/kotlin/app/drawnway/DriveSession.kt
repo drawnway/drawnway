@@ -433,7 +433,10 @@ internal class DriveSession(
     private var coreReady = false
 
     /** The voices the driver can pick from, in the language spoken now. Asks the engine: not for the main thread. */
-    val voiceChoices: suspend () -> List<VoiceOption> = { voiceCatalog.list(coreLanguage(voice.spoken).spokenTag()) }
+    val voiceChoices: suspend () -> List<VoiceOption> = {
+        val preferences = _state.value.preferences
+        voiceCatalog.list(coreLanguage(voice.spoken).spokenTag(), preferences.country, preferences.voiceName)
+    }
     private val voiceCatalog = VoiceCatalog(application)
 
     /** Says a line in the voice picked, so the driver hears it. */

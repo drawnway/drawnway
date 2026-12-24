@@ -112,6 +112,7 @@
     <string name="voice_named_download">%1$s，选择后下载</string>
     <string name="voice_low">%1$s，男声</string>
     <string name="voice_high">%1$s，女声</string>
+    <string name="voice_accent">%1$s，%2$s</string>
     <string-array name="voice_names_low">
         <item>志强</item>
         <item>建国</item>

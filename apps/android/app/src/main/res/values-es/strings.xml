@@ -112,6 +112,7 @@
     <string name="voice_named_download">%1$s, se descarga al elegirla</string>
     <string name="voice_low">%1$s, hombre</string>
     <string name="voice_high">%1$s, mujer</string>
+    <string name="voice_accent">%1$s, %2$s</string>
     <string-array name="voice_names_low">
         <item>Carlos</item>
         <item>Diego</item>

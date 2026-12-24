@@ -114,6 +114,7 @@
     <string name="voice_named_download">%1$s, downloads when picked</string>
     <string name="voice_low">%1$s, man</string>
     <string name="voice_high">%1$s, woman</string>
+    <string name="voice_accent">%1$s, %2$s</string>
     <string-array name="voice_names_low">
         <item>James</item>
         <item>Oliver</item>

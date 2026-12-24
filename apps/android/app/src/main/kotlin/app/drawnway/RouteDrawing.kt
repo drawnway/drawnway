@@ -36,7 +36,7 @@ internal class RouteDrawing(
     private val scope: CoroutineScope,
     private val main: CoroutineDispatcher,
     /** The line by road between two points, or null when there is none to be had. */
-    private val byRoad: suspend (Point, Point) -> List<Point>?,
+    private val byRoad: suspend (LegRequest) -> List<Point>?,
     private val files: DrawingFiles,
     /** Where the drawing waits for the app to be opened again, after the system closed it. */
     private val drafts: DrawingDrafts,
@@ -59,12 +59,20 @@ internal class RouteDrawing(
     fun start() = show(Drawing(), from = null)
 
     /** Opens a saved route to change it. */
-    fun change(id: String) {
+    fun change(id: String) = reopen(id) { show(it.drawing, it) }
+
+    /** Opens a saved route to put the way there before it. It becomes another route, and the saved one stays. */
+    fun wayTo(id: String) = reopen(id) { show(it.drawing.copy(asksStart = true), Reopened(it.drawing, it.bytes, id = null)) }
+
+    private fun reopen(
+        id: String,
+        show: (Reopened) -> Unit,
+    ) {
         opening?.cancel()
         opening =
             scope.launch(main) {
                 val saved = files.reopen(id)
-                if (saved == null) files.unreadable() else show(saved.drawing, saved)
+                if (saved == null) files.unreadable() else show(saved)
             }
     }
 
@@ -144,7 +152,7 @@ internal class RouteDrawing(
     private suspend fun solve() {
         while (true) {
             val leg = _drawing.value?.pending() ?: return
-            val line = byRoad(leg.from, leg.to)
+            val line = byRoad(leg)
             _drawing.update { it?.solved(leg.id, line) }
             keepDraft()
         }
@@ -218,6 +226,21 @@ internal fun lineHeights(
         }
     }
 
+/**
+ * The road of a [leg]. One that leads onto a line already there is asked for with less and less:
+ * that line may run beside the roads, or along a street the driver avoids, which leaves no way to
+ * it. The route is checked once it is saved, and the driver is asked about such streets then.
+ */
+internal suspend fun legOrNearest(
+    leg: LegRequest,
+    /** Told whether to keep off all the driver refuses. */
+    ask: suspend (LegRequest, Boolean) -> List<Point>?,
+): List<Point>? {
+    val road = ask(leg, true)
+    if (road != null || leg.onto.isEmpty()) return road
+    return ask(leg.copy(onto = emptyList()), true) ?: ask(leg, false) ?: ask(leg.copy(onto = emptyList()), false)
+}
+
 /** Asks the route service for one leg, through the same pacing as every other request to it. */
 internal fun roadLegs(
     state: StateFlow<UiState>,
@@ -225,18 +248,24 @@ internal fun roadLegs(
     /** Keeps a request off all the driver refuses. */
     offRefused: OffRefused,
     compute: CoroutineDispatcher,
-): suspend (Point, Point) -> List<Point>? =
-    { from, to ->
+): suspend (LegRequest) -> List<Point>? {
+    val ask: suspend (LegRequest, Boolean) -> List<Point>? = { leg, keepOff ->
+        val now = state.value
+        val refused = if (keepOff) now.refusedNow() else emptyList()
+        val way = listOf(leg.from, leg.to)
+        val avoided = spotsToAvoid(emptyList(), refused.spots().map { it.point }, way)
+        val away = streetsNear(refused.wholeStreets(), emptyList(), way)
+        val request = roadLegRequest(leg.from, leg.to, now.preferences.routeOptions, avoided, away, leg.onto)
+        val answer = service.route(if (keepOff) offRefused.off(request) else request)
+        answer.bytes?.let { bytes -> withContext(compute) { roadLeg(bytes.direct()) } }?.takeIf { it.size >= 2 }
+    }
+    return { leg ->
         try {
-            val now = state.value
-            val refused = now.refusedNow()
-            val avoided = spotsToAvoid(emptyList(), refused.spots().map { it.point }, listOf(from, to))
-            val away = streetsNear(refused.wholeStreets(), emptyList(), listOf(from, to))
-            val answer = service.route(offRefused.off(roadLegRequest(from, to, now.preferences.routeOptions, avoided, away)))
-            answer.bytes?.let { bytes -> withContext(compute) { roadLeg(bytes.direct()) } }?.takeIf { it.size >= 2 }
+            legOrNearest(leg, ask)
         } catch (e: CoreException) {
             // The class only: the message can hold the points asked about.
             Log.w(TAG, "A leg has no road (${e.javaClass.simpleName})")
             null
         }
     }
+}

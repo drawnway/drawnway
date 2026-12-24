@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.Point
+import app.drawnway.core.ProblemKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -16,18 +17,23 @@ class ClosuresTest {
     private val scope = TestScope(StandardTestDispatcher())
     private val state = MutableStateFlow(UiState(phase = Phase.Driving))
     private val rerouted = mutableListOf<Int>()
+    private val marked = mutableListOf<Double>()
     private var place: Point? = AHEAD
+    private var solvedAt = 1
     private var answer = WayBackShown()
 
     private val closures =
         Closures(
             state,
             scope,
-            mark = { place },
+            mark = { further ->
+                marked += further
+                place
+            },
             stopsLeft = { 2 },
             reroute = { left ->
                 rerouted += left
-                answer
+                if (rerouted.size >= solvedAt) answer else WayBackShown(problem = WayBackProblem.NoWay)
             },
         )
 
@@ -63,6 +69,7 @@ class ClosuresTest {
     fun `no way around is said`() {
         answer = WayBackShown(problem = WayBackProblem.NoWay)
         assertEquals(Problem.NoWayAroundClosure, tell(calculated = true).problem)
+        assertEquals(listOf(0.0, 100.0, 200.0), marked)
     }
 
     @Test
@@ -81,5 +88,31 @@ class ClosuresTest {
         assertEquals(8, many.size)
         assertEquals(9.0, many.last().lat, 0.0)
         assertEquals(8, closedEntries(many).map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `with no way out of the block the place is tried further on`() {
+        solvedAt = 2
+        val told = tell(calculated = true)
+
+        assertEquals(listOf(0.0, 100.0), marked)
+        assertEquals(Note.ClosureAround, told.note)
+        assertEquals(1, told.closed.size)
+    }
+
+    @Test
+    fun `a new route through the closed road is not called a way around it`() {
+        val closed = closedEntries(listOf(AHEAD)).single()
+        answer = WayBackShown(entered = listOf(Entered(ProblemKind.REFUSED_SPOT, refused = closed.id)))
+
+        assertEquals(Problem.NoWayAroundClosure, tell(calculated = true).problem)
+    }
+
+    @Test
+    fun `a road closed right ahead is kept in the request`() {
+        val vehicle = Point(AHEAD.lat - 0.0005, AHEAD.lng)
+        val now = UiState().withClosed(AHEAD)
+
+        assertEquals(listOf(AHEAD), now.spotsOff(emptyList(), listOf(vehicle, Point(48.9, 2.4))))
     }
 }

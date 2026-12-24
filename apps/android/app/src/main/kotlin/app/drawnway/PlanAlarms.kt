@@ -48,10 +48,12 @@ internal fun scheduleNotice(
     alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, plan.noticeAtMillis, alarmOf(context, plan.id))
 }
 
+/** Takes back the notice of a plan, waiting or already on screen. */
 internal fun cancelNotice(
     context: Context,
     id: String,
 ) {
+    NotificationManagerCompat.from(context).cancel(id, 0)
     context.getSystemService(AlarmManager::class.java)?.cancel(alarmOf(context, id))
 }
 

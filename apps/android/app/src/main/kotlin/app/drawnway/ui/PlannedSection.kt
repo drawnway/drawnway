@@ -1,6 +1,7 @@
 package app.drawnway.ui
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -10,8 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.CalendarEvent
 import app.drawnway.PlaceSearch
@@ -54,7 +57,10 @@ internal fun PlannedSection(
         val format = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
         val leave = stringResource(R.string.planned_leave_at, DateUtils.formatDateTime(context, plan.leaveAtMillis, format))
         TripLine(plan.title, leave)
-        TextButton(onClick = { actions.delete(plan.id) }) { Text(stringResource(R.string.planned_delete)) }
+        // The text of the button starts where the lines above it do.
+        TextButton(onClick = {
+            actions.delete(plan.id)
+        }, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.planned_delete)) }
     }
     MenuRow(stringResource(R.string.planned_new), onClick = { picking = true })
     CalendarSection(preferences, actions, change) { planning = it }

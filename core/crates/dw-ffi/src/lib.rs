@@ -261,8 +261,12 @@ pub fn road_leg(answer: &[u8]) -> Result<Vec<Point>, CoreError> {
         .collect())
 }
 
+/// How far into a line that is joined its direction is looked at.
+const ONTO_M: f64 = 15.0;
+
 /// The body to send the route service for one leg of a line the driver draws, staying off the
-/// road nearest each of the `avoided` points. [`road_leg`] reads the answer.
+/// road nearest each of the `avoided` points. [`road_leg`] reads the answer. A leg that leads
+/// `onto` the start of a line already there arrives the way that line runs. Empty for none.
 ///
 /// # Errors
 /// [`CoreError::BadPlace`] when a point is not on Earth.
@@ -273,18 +277,25 @@ pub fn road_leg_request(
     options: RouteOptions,
     avoided: Vec<Point>,
     streets: Vec<AvoidedStreet>,
+    onto: Vec<Point>,
 ) -> Result<String, CoreError> {
     let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
     let away = avoided
         .into_iter()
         .map(place)
         .collect::<Result<Vec<_>, _>>()?;
+    let onto = onto.into_iter().map(place).collect::<Result<Vec<_>, _>>()?;
+    // The first point alone can be a step to the side.
+    let onto = dw_geo::Polyline::new(onto)
+        .ok()
+        .map(|line| line.bearing_around(dw_geo::Meters::new(ONTO_M), dw_geo::Meters::new(ONTO_M)));
     Ok(dw_route::road_leg_request(
         place(from)?,
         place(to)?,
         options.into(),
         &away,
         &known(streets)?,
+        onto,
     ))
 }
 

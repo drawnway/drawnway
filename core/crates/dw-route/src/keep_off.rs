@@ -562,7 +562,14 @@ mod tests {
 
     fn leg(refused: &Refused) -> Value {
         let options = RouteOptions::default();
-        let body = road_leg_request(p(0.0, 0.0), p(0.0, 0.1), options, &[p(0.001, 0.05)], &[]);
+        let body = road_leg_request(
+            p(0.0, 0.0),
+            p(0.0, 0.1),
+            options,
+            &[p(0.001, 0.05)],
+            &[],
+            None,
+        );
         serde_json::from_str(&off_refused(&body, refused)).unwrap()
     }
 
@@ -594,7 +601,7 @@ mod tests {
     #[test]
     fn with_nothing_refused_the_request_is_the_same() {
         let options = RouteOptions::default();
-        let body = road_leg_request(p(0.0, 0.0), p(0.0, 0.1), options, &[], &[]);
+        let body = road_leg_request(p(0.0, 0.0), p(0.0, 0.1), options, &[], &[], None);
         assert_eq!(off_refused(&body, &Refused::default()), body);
         assert_eq!(off_refused("not json", &Refused::default()), "not json");
     }

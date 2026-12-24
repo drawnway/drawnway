@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -55,8 +56,8 @@ class RouteDrawingTest {
         RouteDrawing(
             scope,
             dispatcher,
-            byRoad = { from, end ->
-                asked += from to end
+            byRoad = { leg ->
+                asked += leg.from to leg.to
                 CompletableDeferred<List<Point>?>().also(answers::add).await()
             },
             files =
@@ -239,5 +240,21 @@ class RouteDrawingTest {
                 ?.trace
                 ?.points,
         )
+    }
+
+    @Test
+    fun `the way to a saved route makes another one and leaves the saved one`() {
+        drawing.wayTo("mine")
+        scope.runCurrent()
+        assertEquals(true, drawing.drawing.value?.asksStart)
+
+        drawing.edit { it.joined(Spot(Point(48.9, 2.4)), join = null) }
+        scope.runCurrent()
+        answer(null)
+        save("Mine from home")
+
+        assertEquals(1, opened.size)
+        assertEquals(emptyList<String>(), replaced)
+        assertArrayEquals(byteArrayOf(7), before)
     }
 }

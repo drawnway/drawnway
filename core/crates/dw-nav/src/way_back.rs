@@ -193,7 +193,8 @@ impl Trip {
     /// The driver sees that the road ahead is closed. The route stays as it is: from here on a
     /// way back joins it past that place, which is given. None off the route, with no line, and
     /// where the route ends first.
-    pub fn mark_closed(&mut self) -> Option<LatLng> {
+    /// With no way out before that place, it is tried `further` ahead.
+    pub fn mark_closed(&mut self, further: Meters) -> Option<LatLng> {
         if self.kind == RouteKind::Direct || self.arrived || self.deviation == Deviation::OffRoute {
             return None;
         }
@@ -217,7 +218,8 @@ impl Trip {
             .find(|at| *at > along)
             .filter(|at| at - along <= CLOSED_AFTER_TURN_WITHIN_M);
         let at = turn.map_or(along + CLOSED_AHEAD_M, |at| at + CLOSED_PAST_TURN_M);
-        if at >= line.length().get() {
+        let at = at + further.get().max(0.0);
+        if !at.is_finite() || at >= line.length().get() {
             return None;
         }
         self.closed_at = Some(at);
@@ -704,12 +706,12 @@ mod tests {
         let line = line(&[(0.0, 0.0), (3_000.0, 0.0)]);
         let route = Arc::new(Route::new(line, Vec::new()).unwrap());
         let mut trip = Trip::new(Arc::clone(&route), RouteKind::Drawn);
-        assert!(trip.mark_closed().is_none(), "no position yet");
+        assert!(trip.mark_closed(Meters::ZERO).is_none(), "no position yet");
         let mut clock_s = 0;
         let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
         drive(&mut trip, &on, &mut clock_s);
 
-        let closed = trip.mark_closed().unwrap();
+        let closed = trip.mark_closed(Meters::ZERO).unwrap();
         assert!(
             closed.distance_to(at(360.0, 0.0)).get() < 15.0,
             "{closed:?}"
@@ -721,7 +723,7 @@ mod tests {
         let past = at(0.0, 0.0).distance_to(ask.to).get();
         assert!(past >= 450.0, "joined at {past} m");
         assert!(Arc::ptr_eq(trip.route(), &route));
-        assert!(trip.mark_closed().is_none(), "off the route");
+        assert!(trip.mark_closed(Meters::ZERO).is_none(), "off the route");
     }
 
     #[test]
@@ -731,7 +733,7 @@ mod tests {
         let mut trip = Trip::new(route, RouteKind::Drawn);
         let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
         drive(&mut trip, &on, &mut 0);
-        trip.mark_closed().unwrap();
+        trip.mark_closed(Meters::ZERO).unwrap();
         let next = |from: (f64, f64), to: (f64, f64)| {
             let route = Arc::new(Route::new(line(&[from, to]), Vec::new()).unwrap());
             let mut next = Trip::new(route, RouteKind::Drawn);
@@ -759,10 +761,13 @@ mod tests {
         let mut trip = Trip::new(Arc::new(route), RouteKind::Drawn);
         let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
         drive(&mut trip, &on, &mut 0);
-        let closed = trip.mark_closed().unwrap();
+        let closed = trip.mark_closed(Meters::ZERO).unwrap();
         assert!(
             closed.distance_to(at(400.0, 25.0)).get() < 5.0,
             "{closed:?}"
         );
+        // With no way out before it, a place further on is tried.
+        let further = trip.mark_closed(Meters::new(100.0)).unwrap();
+        assert!(further.distance_to(at(400.0, 125.0)).get() < 5.0);
     }
 }

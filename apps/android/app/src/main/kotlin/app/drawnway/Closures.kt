@@ -12,6 +12,10 @@ import kotlinx.coroutines.launch
 /** As many closures as one trip keeps. The service takes only a few places to keep off, and the newest are the ones ahead. */
 private const val MOST_CLOSED = 8
 
+/** With no way out before the place marked, it is tried this much further on: about a city block. */
+private const val FURTHER_M = 100.0
+private const val TRIES = 3
+
 /** The road closed at [place], which stays so until the trip ends. */
 internal fun UiState.withClosed(place: Point): UiState = copy(closed = (closed + place).takeLast(MOST_CLOSED))
 
@@ -22,6 +26,19 @@ internal fun closedEntries(closed: List<Point>): List<RefusedEntry> =
     }
 
 /**
+ * The spots a route along [way] keeps off. A road closed ahead is close to the vehicle, where
+ * what is always avoided is let through: it goes in with those of the plan, [avoided], which are
+ * never dropped.
+ */
+internal fun UiState.spotsOff(
+    avoided: List<Point>,
+    way: List<Point>,
+): List<Point> = spotsToAvoid(closed.asReversed() + avoided, refusedNow().spots().map { it.point }, way)
+
+/** Whether this is one of [closedEntries]. */
+internal fun Entered.isClosure(): Boolean = refused != null && refused > UInt.MAX_VALUE - MOST_CLOSED.toUInt()
+
+/**
  * A road ahead the driver sees is closed. It is kept off for the rest of the trip. A calculated
  * route is asked for again around it. A line the driver brought stays as it is: the way back
  * to it, once they turn off, joins it past the closure.
@@ -30,8 +47,8 @@ internal class Closures(
     private val state: MutableStateFlow<UiState>,
     /** On the main thread. */
     private val scope: CoroutineScope,
-    /** Tells the core, which knows what is ahead. Null when there is no road ahead to speak of. */
-    private val mark: suspend () -> Point?,
+    /** Tells the core, which knows what is ahead, that much further on. Null when there is no road ahead to speak of. */
+    private val mark: suspend (Double) -> Point?,
     /** The stops still ahead. */
     private val stopsLeft: () -> Int,
     /** Puts a new route under the trip, through that many stops. */
@@ -49,20 +66,34 @@ internal class Closures(
     }
 
     private suspend fun around() {
-        val place = mark()
+        val before = state.value.closed
+        val place = mark(0.0)
         if (state.value.phase != Phase.Driving) return
         if (place == null) {
             state.update { it.copy(problem = Problem.NothingToClose, note = null) }
             return
         }
-        val now = state.value.withClosed(place)
         state.update { it.withClosed(place).copy(problem = null, note = null) }
-        if (now.route?.calculated != true) {
+        if (state.value.route?.calculated != true) {
             state.update { it.copy(note = Note.ClosureKept) }
             return
         }
-        val problem = reroute(stopsLeft()).problem
+        var problem = askAround()
+        var tries = 1
+        // The vehicle and the place can be on one block, which has no other way out of it.
+        while (problem == WayBackProblem.NoWay && tries < TRIES && state.value.phase == Phase.Driving) {
+            val further = mark(FURTHER_M * tries++) ?: break
+            state.update { it.copy(closed = before).withClosed(further) }
+            problem = askAround()
+        }
+        if (problem != null) state.update { it.copy(closed = before).withClosed(place) }
         state.update { if (it.phase == Phase.Driving) it.told(problem) else it }
+    }
+
+    /** A new route that still runs through the closed road is no way around it. */
+    private suspend fun askAround(): WayBackProblem? {
+        val shown = reroute(stopsLeft())
+        return shown.problem ?: WayBackProblem.NoWay.takeIf { shown.entered.any(Entered::isClosure) }
     }
 }
 

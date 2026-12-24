@@ -8,6 +8,9 @@ internal const val MAX_DRAWN_POINTS = 100
 /** How many changes can be taken back. */
 private const val MAX_UNDO = 100
 
+/** Enough points of a line to tell which way it starts. */
+private const val ONTO_POINTS = 50
+
 /** How the line goes from one point to the next. [id] tells a leg from the one that takes its place. */
 internal sealed interface DrawnLeg {
     val id: Int
@@ -39,6 +42,14 @@ internal sealed interface DrawnLeg {
     ) : DrawnLeg
 }
 
+internal fun DrawnLeg.withLock(locked: Boolean): DrawnLeg =
+    when (this) {
+        is DrawnLeg.Waiting -> this
+        is DrawnLeg.Straight -> copy(locked = locked)
+        is DrawnLeg.Road -> copy(locked = locked)
+        is DrawnLeg.ByHand -> copy(locked = locked)
+    }
+
 /** A point of the route. A [stop] is a place to halt at, any other only pulls the line its way. */
 internal data class Spot(
     val at: Point,
@@ -66,6 +77,8 @@ internal data class LegRequest(
     val id: Int,
     val from: Point,
     val to: Point,
+    /** The first points of the line this leg leads onto, which it is to join the way that one runs. */
+    val onto: List<Point> = emptyList(),
 )
 
 /**
@@ -91,6 +104,8 @@ internal data class Drawing(
     val saveFailed: Boolean = false,
     /** Part of a recorded drive was not seen, and roads were put in its place. */
     val incomplete: Boolean = false,
+    /** Whether the driver is being asked where they come into the route. */
+    val asksStart: Boolean = false,
     internal val nextLeg: Int = 0,
 ) {
     val canUndo: Boolean get() = past.isNotEmpty()
@@ -161,7 +176,9 @@ internal data class Drawing(
     fun pending(): LegRequest? {
         val index = trace.legs.indexOfFirst { it is DrawnLeg.Waiting }
         if (index < 0) return null
-        return LegRequest(trace.legs[index].id, trace.points[index], trace.points[index + 1])
+        val next = trace.legs.getOrNull(index + 1)
+        val onto = if (next is DrawnLeg.ByHand || next?.locked == true) trace.legLine(index + 1).take(ONTO_POINTS) else emptyList()
+        return LegRequest(trace.legs[index].id, trace.points[index], trace.points[index + 1], onto)
     }
 
     /**

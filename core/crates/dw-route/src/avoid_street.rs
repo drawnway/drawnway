@@ -45,6 +45,8 @@ pub struct NamedStretch {
     pub names: Vec<String>,
     /// A point of the route on that road, away from its corners.
     pub at: LatLng,
+    /// The leg ends on it: a stop or the destination is there.
+    pub ends: bool,
 }
 
 /// The streets in the answer of the place search for `text`, one row for each, however many
@@ -207,8 +209,15 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
             if names.is_empty() {
                 continue;
             }
-            stretches.extend(middle(part.to_vec()).map(|at| NamedStretch { names, at }));
+            stretches.extend(middle(part.to_vec()).map(|at| NamedStretch {
+                names,
+                at,
+                ends: false,
+            }));
         }
+    }
+    if let Some(last) = stretches.last_mut() {
+        last.ends = true;
     }
     stretches
 }
@@ -228,9 +237,12 @@ fn middle(points: Vec<LatLng>) -> Option<LatLng> {
 }
 
 /// Where `stretches` run along one of the `streets`: the street, by its place in the list,
-/// and a point of the stretch on it.
+/// and the stretch on it.
 #[must_use]
-pub fn still_along(stretches: &[NamedStretch], streets: &[AvoidedStreet]) -> Vec<(usize, LatLng)> {
+pub fn still_along<'a>(
+    stretches: &'a [NamedStretch],
+    streets: &[AvoidedStreet],
+) -> Vec<(usize, &'a NamedStretch)> {
     stretches
         .iter()
         .filter_map(|stretch| {
@@ -245,7 +257,7 @@ pub fn still_along(stretches: &[NamedStretch], streets: &[AvoidedStreet]) -> Vec
                         .chain(&street.missed)
                         .any(|point| point.distance_to(stretch.at).get() <= SAME_STREET_M)
             })?;
-            Some((street, stretch.at))
+            Some((street, stretch))
         })
         .collect()
 }
@@ -364,7 +376,12 @@ mod tests {
         let along = still_along(&stretches, &[street("high street", &known)]);
         assert_eq!(along.len(), 1);
         assert_eq!(along[0].0, 0);
-        assert!(along[0].1.distance_to(at(0.0, 0.02)).get() < 1.0);
+        assert!(along[0].1.at.distance_to(at(0.0, 0.02)).get() < 1.0);
+
+        // The leg ends on its last road and on no other.
+        assert!(!along[0].1.ends);
+        let last = still_along(&stretches, &[street("Last", &known)]);
+        assert!(last[0].1.ends);
 
         let bridge = [street("Other", &known), street("Bridge", &known)];
         assert_eq!(still_along(&stretches, &bridge)[0].0, 1);

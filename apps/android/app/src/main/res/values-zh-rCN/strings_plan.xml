@@ -45,4 +45,15 @@
     <string name="closed_around">已规划绕开封闭路段的新路线。</string>
     <string name="closed_no_way">未找到绕开封闭路段的路线。</string>
     <string name="closed_nothing_ahead">您的路线前方没有可标记的道路。</string>
+    <string name="join_route">连接到我的出发点</string>
+    <string name="join_title">您从哪里进入这条路线？</string>
+    <string name="join_from_here">从您当前的位置出发。</string>
+    <string name="join_from_place">从%1$s出发。</string>
+    <string name="join_no_place">尚不知道您的位置。请选择出发地点。</string>
+    <string name="join_change">从其他地点出发</string>
+    <string name="join_whole">完整路线</string>
+    <string name="join_whole_detail">起点距离 %1$s</string>
+    <string name="join_near">从最近的点进入</string>
+    <string name="join_near_detail">跳过开头的 %1$s</string>
+    <string name="join_accept">连接</string>
 </resources>

@@ -135,7 +135,7 @@ internal fun LoopDialog(
 }
 
 @Composable
-private fun ChoiceRow(
+internal fun ChoiceRow(
     label: String,
     chosen: Boolean,
     onChoose: () -> Unit,
@@ -150,7 +150,7 @@ private fun ChoiceRow(
 }
 
 @Composable
-private fun CancelButton(onDismiss: () -> Unit) {
+internal fun CancelButton(onDismiss: () -> Unit) {
     TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
 }
 

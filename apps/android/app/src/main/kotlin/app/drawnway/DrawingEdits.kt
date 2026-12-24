@@ -32,14 +32,10 @@ internal fun Drawing.addByHand(line: List<Point>): Drawing {
 
 /** Locks the leg at [index], or frees it. A leg still waiting for its road has nothing to keep yet. */
 internal fun Drawing.toggleLock(index: Int): Drawing {
-    val turned =
-        when (val old = trace.legs.getOrNull(index)) {
-            null, is DrawnLeg.Waiting -> return this
-            is DrawnLeg.Straight -> old.copy(locked = !old.locked)
-            is DrawnLeg.Road -> old.copy(locked = !old.locked)
-            is DrawnLeg.ByHand -> old.copy(locked = !old.locked)
-        }
-    return changed(trace.copy(legs = trace.legs.mapIndexed { at, leg -> if (at == index) turned else leg }), made = 0, select = selected)
+    val old = trace.legs.getOrNull(index)
+    if (old == null || old is DrawnLeg.Waiting) return this
+    val legs = trace.legs.mapIndexed { at, leg -> if (at == index) leg.withLock(!leg.locked) else leg }
+    return changed(trace.copy(legs = legs), made = 0, select = selected)
 }
 
 /** Makes the point a place to halt at, or only a point to pass. */

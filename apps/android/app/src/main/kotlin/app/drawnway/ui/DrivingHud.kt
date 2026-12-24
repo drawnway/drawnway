@@ -216,7 +216,8 @@ private fun TripProgress(current: DriveState) {
         modifier = Modifier.semantics { contentDescription = spoken },
     )
     Text(
-        text = "${rememberDurationText(timeLeft)} · $distance",
+        // It breaks between the two, never between a number and its unit.
+        text = "${rememberDurationText(timeLeft).unbroken()} · ${distance.unbroken()}",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         // The distance is not lost when the letters are large.

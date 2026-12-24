@@ -330,7 +330,7 @@ internal class DriveSession(
         Closures(
             _state,
             scope,
-            mark = { withContext(dispatchers.core) { core?.markRoadClosed() } },
+            mark = { further -> withContext(dispatchers.core) { core?.markRoadClosed(further) } },
             stopsLeft = { _drive.value?.stopsLeft?.toInt() ?: 0 },
             reroute = roadTrips::reroute,
         )

@@ -263,7 +263,7 @@ internal class RouteChecker(
             .collect { now ->
                 if (tripEnded(before, now)) {
                     state.update {
-                        if (it.lifted.isEmpty() && it.closed.isEmpty()) it else it.copy(lifted = emptySet(), closed = emptyList())
+                        it.copy(lifted = emptySet(), endsKept = emptySet(), closed = emptyList())
                     }
                 }
                 before = now

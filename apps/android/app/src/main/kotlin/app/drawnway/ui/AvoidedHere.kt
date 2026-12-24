@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.drawnway.Entered
 import app.drawnway.R
+import app.drawnway.RoadActions
 import app.drawnway.UiState
 import app.drawnway.avoidedHere
 import app.drawnway.core.Point
@@ -80,4 +82,25 @@ internal fun AvoidedHereRows(
             }
         }
     }
+}
+
+/** Asks before a route ends on what the driver always avoids. Nothing is let through without a yes. */
+@Composable
+internal fun EndsDialog(
+    ends: List<Entered>,
+    actions: RoadActions,
+) {
+    if (ends.isEmpty()) return
+    val names = ends.map { enteredName(it) }.joinToString(", ")
+    AlertDialog(
+        onDismissRequest = { actions.answerEnds(false) },
+        title = { Text(stringResource(R.string.ends_title)) },
+        text = { Text(stringResource(R.string.ends_text, names)) },
+        confirmButton = {
+            TextButton({ actions.answerEnds(true) }, Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.avoided_lift)) }
+        },
+        dismissButton = {
+            TextButton({ actions.answerEnds(false) }, Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.ends_keep)) }
+        },
+    )
 }

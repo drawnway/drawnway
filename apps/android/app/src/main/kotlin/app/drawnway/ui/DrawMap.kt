@@ -51,6 +51,9 @@ private const val LOCKED_WIDTH = 3f
 private const val POINT_STROKE = 3f
 private const val START_ZOOM = 15.0
 
+/** The part of the map left free around a line shown whole. */
+private const val EDGE = 0.15f
+
 /** A view wider than this, in degrees, says nothing of where the driver means to draw. */
 private const val NEAR_DEG = 2.0
 
@@ -219,4 +222,11 @@ internal fun showPoints(
 ) {
     val features = points.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) }
     style.getSourceAs<GeoJsonSource>(id)?.setGeoJson(FeatureCollection.fromFeatures(features))
+}
+
+/** Moves back until all of [line] is seen. */
+internal fun MapLibreMap.showWhole(line: List<Point>) {
+    if (line.distinct().size < 2) return
+    val bounds = LatLngBounds.Builder().includes(line.map { LatLng(it.lat, it.lng) }).build()
+    animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, (minOf(width, height) * EDGE).toInt()))
 }

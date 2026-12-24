@@ -148,3 +148,6 @@ internal fun formatClock(
     locale: Locale,
     pattern: String,
 ): String = DateTimeFormatter.ofPattern(pattern, locale).format(Instant.ofEpochSecond(minute * SECONDS_PER_MINUTE).atZone(zone))
+
+/** The text in one piece: it is not broken between a number and its unit. */
+internal fun String.unbroken(): String = replace(' ', '\u00a0')

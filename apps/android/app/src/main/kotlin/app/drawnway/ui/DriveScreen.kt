@@ -104,6 +104,7 @@ fun DriveScreen(
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    ClosedByWhatOpens(state.route?.id to state.place, drawer)
     val signs = providedSignStyle(state)
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
@@ -183,6 +184,7 @@ private fun Content(
     Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
         MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
     }
+    if (state.phase != Phase.Driving) EndsDialog(state.endsOn, panel.places.roads)
     state.tracks?.let { TrackDialog(it, panel.library.line) }
     if (searchShown) SearchScreen(state, panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
 }
@@ -342,6 +344,8 @@ class LibraryActions(
     val shareCode: (String) -> Unit,
     /** Opens the route on the drawing screen, to be changed. */
     val change: (String) -> Unit,
+    /** Opens the route on the drawing screen, to put the way there before it. */
+    val wayTo: (String) -> Unit,
     /** Takes up the trip the app was closed under. */
     val resume: () -> Unit,
     val forgetTrip: () -> Unit,

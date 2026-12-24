@@ -44,4 +44,7 @@
     <plurals name="recalculate_parts">
         <item quantity="other">此路线有%1$d处问题。要重新规划吗？</item>
     </plurals>
+    <string name="ends_title">您要去的地方在避开列表中</string>
+    <string name="ends_text">始终避开：%1$s。仅在本次行程中放行吗？</string>
+    <string name="ends_keep">继续避开</string>
 </resources>

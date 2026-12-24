@@ -17,6 +17,7 @@ mod gpx;
 mod heights;
 mod infer;
 mod itn;
+mod join;
 mod keep_off;
 mod kml;
 mod lanes;
@@ -67,6 +68,7 @@ pub use error::RouteError;
 pub use format::file_extension;
 pub use heights::{HeightAt, Heights, heights, heights_request};
 pub use infer::infer_maneuvers;
+pub use join::{LineJoin, join_line};
 pub use keep_off::{
     CorrectedLine, Correction, CorrectionAnswer, Corrections, MAX_CORRECTIONS, can_go_around,
     corrected_line, corrections, off_refused,

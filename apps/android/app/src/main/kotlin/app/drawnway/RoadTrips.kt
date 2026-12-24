@@ -46,6 +46,8 @@ class RoadActions(
     val forgetStreet: (AvoidedStreet) -> Unit = {},
     /** Lets an entry of the list through for this trip, or avoids it again. The list is not changed. */
     val lift: (UInt, Boolean) -> Unit = { _, _ -> },
+    /** Answers whether the route may end on what the list avoids, for this trip. */
+    val answerEnds: (Boolean) -> Unit = {},
     /** Changes what routes keep off, and asks for the way again with it. */
     val prefer: ((Preferences) -> Preferences) -> Unit = {},
 )
@@ -82,6 +84,9 @@ internal class RoadTrips(
     private val streets = Streets(service)
     private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading)
     private var asking: Job? = null
+
+    /** What the last answer was to, asked again when the driver lets it end where they avoid. */
+    private var endsFor: RoadPlan? = null
 
     /** The route the last [reroute] put in the library. */
     private var rerouted: String? = null
@@ -134,6 +139,10 @@ internal class RoadTrips(
                 // A calculated route was asked for with the list, so it is asked for again.
                 val now = state.value
                 if (now.route?.calculated != false) now.planNow()?.takeIf { it.destination != null }?.let { ask(it, found = ::take) }
+            },
+            answerEnds = { allowed ->
+                state.update { if (allowed) it.endsAllowed() else it.endsKept() }
+                if (allowed) endsFor?.let { ask(it, found = ::take) }
             },
             prefer = { change ->
                 if (!state.value.findingRoad) {
@@ -315,7 +324,7 @@ internal class RoadTrips(
         if (state.value.findingRoad) return
         counts.stop()
         lights.stop()
-        state.update { it.copy(findingRoad = true, problem = null) }
+        state.update { it.copy(findingRoad = true, problem = null, endsOn = emptyList()) }
         val before = state.value
         asking =
             scope.launch {
@@ -323,6 +332,8 @@ internal class RoadTrips(
                 state.update { it.copy(findingRoad = false) }
                 // The driver moved on to something else meanwhile: the answer is to an old question.
                 if (!state.value.stillAsking(before)) return@launch
+                endsFor = wanted
+                state.update { it.withEnds(answer.endsOn) }
                 when (answer) {
                     is PlanAnswer.Failed -> {
                         state.update { it.copy(problem = answer.problem, blocked = answer.blocked) }

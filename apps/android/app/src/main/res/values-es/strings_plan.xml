@@ -45,4 +45,15 @@
     <string name="closed_around">Nueva ruta para evitar el cierre.</string>
     <string name="closed_no_way">No se encontró un desvío para evitar el cierre.</string>
     <string name="closed_nothing_ahead">No hay calle por delante en tu ruta para marcar.</string>
+    <string name="join_route">Conectar con mi punto de partida</string>
+    <string name="join_title">¿Por dónde entras en esta ruta?</string>
+    <string name="join_from_here">Sales desde donde estás.</string>
+    <string name="join_from_place">Sales desde %1$s.</string>
+    <string name="join_no_place">Aún no se conoce tu posición. Elige desde dónde sales.</string>
+    <string name="join_change">Salir desde otro lugar</string>
+    <string name="join_whole">La ruta completa</string>
+    <string name="join_whole_detail">Su inicio está a %1$s</string>
+    <string name="join_near">Desde el punto más cercano</string>
+    <string name="join_near_detail">Omite los primeros %1$s</string>
+    <string name="join_accept">Conectar</string>
 </resources>

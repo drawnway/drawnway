@@ -81,10 +81,12 @@ impl Core {
 
     /// The driver sees that the road ahead is closed. Gives the place, to be kept off in every
     /// request of this trip. The route is not touched: a way back joins it past that place.
-    /// None off the route, with no line to follow, and at the end of the route.
+    /// None off the route, with no line to follow, and at the end of the route. When there is
+    /// no way out before that place, it is asked for again `further_m` ahead of it.
     #[must_use]
-    pub fn mark_road_closed(&self) -> Option<Point> {
-        self.lock().model.mark_closed().map(Point::from)
+    pub fn mark_road_closed(&self, further_m: f64) -> Option<Point> {
+        let further = dw_geo::Meters::new(further_m);
+        self.lock().model.mark_closed(further).map(Point::from)
     }
 
     /// The body to send the route service for a way back to the line. None when the driver is

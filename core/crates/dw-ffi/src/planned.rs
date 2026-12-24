@@ -229,6 +229,37 @@ pub fn route_heights(answer: &[u8]) -> Result<RouteHeights, CoreError> {
     })
 }
 
+/// The place where a planned route is joined on the way.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RouteJoin {
+    /// The leg joined, by its place in the route.
+    pub leg: u32,
+    /// What is left of that leg, from the place joined on.
+    pub rest: Vec<Point>,
+    pub skipped_m: f64,
+}
+
+/// Where a driver at `from`, who is not at the start of a route of these `legs`, comes into it:
+/// its nearest point, the first time it passes there. None where that is its start or its end.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a point is not on Earth.
+#[uniffi::export]
+pub fn route_join(legs: Vec<Vec<Point>>, from: Point) -> Result<Option<RouteJoin>, CoreError> {
+    let place = |point: Point| LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace);
+    let legs = legs
+        .into_iter()
+        .map(|leg| leg.into_iter().map(place).collect())
+        .collect::<Result<Vec<Vec<_>>, _>>()?;
+    Ok(dw_route::join_line(&legs, place(from)?).and_then(|join| {
+        Some(RouteJoin {
+            leg: u32::try_from(join.leg).ok()?,
+            rest: join.rest.into_iter().map(Point::from).collect(),
+            skipped_m: join.skipped.get(),
+        })
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -155,6 +155,9 @@ private fun MoreMenu(
             Triple(R.string.plan_return, drawing.trace.points.size >= 2 && !drawing.trace.closed && drawing.canAdd) {
                 actions.edit { it.returned() }
             },
+            Triple(R.string.join_route, drawing.trace.points.size >= 2 && !drawing.waiting && drawing.canAdd) {
+                actions.edit { it.copy(asksStart = true) }
+            },
             Triple(R.string.plan_loop, drawing.trace.legs.none { it.locked }) { actions.ask(DrawQuestion.Loop) },
         )
     Box {
@@ -179,8 +182,9 @@ private fun MoreMenu(
 private fun DrawnSoFar(drawing: Drawing) {
     val meters = remember(drawing.trace) { lengthMeters(drawing.trace.line()) }
     val points = drawing.trace.points.size
-    val about = "${pluralStringResource(R.plurals.draw_points, points, points)} · ${rememberDistanceText(meters)}"
-    // The shortest distance written is ten meters, which an empty drawing is not.
+    val count = pluralStringResource(R.plurals.draw_points, points, points)
+    // The shortest distance written is ten meters, which a single point is not.
+    val about = if (points > 1) "$count · ${rememberDistanceText(meters)}" else count
     if (points > 0) Text(about, style = MaterialTheme.typography.titleMedium)
     val news =
         when {

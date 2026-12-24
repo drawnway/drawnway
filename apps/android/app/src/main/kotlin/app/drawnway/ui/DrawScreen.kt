@@ -48,6 +48,8 @@ import app.drawnway.core.Point
 import app.drawnway.core.RouteHeights
 import app.drawnway.goRound
 import app.drawnway.insert
+import app.drawnway.joined
+import app.drawnway.line
 import app.drawnway.picking
 import app.drawnway.reordered
 import app.drawnway.returned
@@ -148,6 +150,12 @@ private fun DrawScreen(
         panel = { room -> DrawPanel(drawing, actions, byHand, { byHand = it }, room) },
     )
     DrawQuestions(asked, drawing, routeDrawing, state, places, { map.middle() }) { asked = null }
+    if (drawing.asksStart) {
+        JoinQuestion(drawing.trace, state, places, { routeDrawing.edit { it.copy(asksStart = false) } }) { start, join ->
+            routeDrawing.edit { it.joined(start, join) }
+            map?.showWhole(drawing.joined(start, join).trace.line())
+        }
+    }
 }
 
 /** The dialog or the search open over the drawing, if any is. */

@@ -45,4 +45,15 @@
     <string name="closed_around">Nova rota desviando do bloqueio.</string>
     <string name="closed_no_way">Nenhum desvio do bloqueio foi encontrado.</string>
     <string name="closed_nothing_ahead">Não há rua à frente na sua rota para marcar.</string>
+    <string name="join_route">Ligar ao meu ponto de partida</string>
+    <string name="join_title">Por onde você entra nesta rota?</string>
+    <string name="join_from_here">Você sai de onde está.</string>
+    <string name="join_from_place">Você sai de %1$s.</string>
+    <string name="join_no_place">Sua posição ainda não é conhecida. Escolha de onde você sai.</string>
+    <string name="join_change">Sair de outro lugar</string>
+    <string name="join_whole">A rota inteira</string>
+    <string name="join_whole_detail">O começo dela fica a %1$s</string>
+    <string name="join_near">A partir do ponto mais próximo</string>
+    <string name="join_near_detail">Pula os primeiros %1$s</string>
+    <string name="join_accept">Ligar</string>
 </resources>

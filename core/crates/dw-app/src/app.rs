@@ -692,8 +692,8 @@ impl Model {
 
     /// The driver sees that the road ahead is closed: the place, for requests to keep off it.
     /// None when there is no road ahead to speak of. See [`Trip::mark_closed`].
-    pub fn mark_closed(&mut self) -> Option<LatLng> {
-        self.trip.as_mut().and_then(Trip::mark_closed)
+    pub fn mark_closed(&mut self, further: Meters) -> Option<LatLng> {
+        self.trip.as_mut()?.mark_closed(further)
     }
 
     /// Whether the road service is to be asked now for a way back: a path to the line of a

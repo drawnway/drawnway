@@ -269,6 +269,10 @@ data class UiState(
     val versions: RouteVersions? = null,
     /** The entries of [refused] let through for this trip only. */
     val lifted: Set<UInt> = emptySet(),
+    /** The entries of [refused] the destination or a stop is on, for the driver to be asked about. */
+    val endsOn: List<Entered> = emptyList(),
+    /** Those of [endsOn] the driver chose to keep off all the same, until the trip ends. */
+    val endsKept: Set<UInt> = emptySet(),
     /** The roads the driver found closed on this trip. */
     val closed: List<Point> = emptyList(),
     /** A closure was just told of, and a way around it is being looked for. */

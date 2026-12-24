@@ -45,4 +45,15 @@
     <string name="closed_around">New route around the closure.</string>
     <string name="closed_no_way">No way around the closure was found.</string>
     <string name="closed_nothing_ahead">There is no road ahead on your route to mark.</string>
+    <string name="join_route">Connect to where I leave from</string>
+    <string name="join_title">Where do you come into this route?</string>
+    <string name="join_from_here">You leave from where you are.</string>
+    <string name="join_from_place">You leave from %1$s.</string>
+    <string name="join_no_place">Your position is not known yet. Choose where you leave from.</string>
+    <string name="join_change">Leave from another place</string>
+    <string name="join_whole">The whole route</string>
+    <string name="join_whole_detail">Its start is %1$s away</string>
+    <string name="join_near">From its nearest point</string>
+    <string name="join_near_detail">Skips the first %1$s</string>
+    <string name="join_accept">Connect</string>
 </resources>

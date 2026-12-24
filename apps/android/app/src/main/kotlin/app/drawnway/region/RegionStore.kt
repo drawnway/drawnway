@@ -130,12 +130,15 @@ internal class RegionStore(
         }
     }
 
-    /** Says that the files of [entry] are whole, and drops the older ones. */
-    fun finish(entry: RegionEntry) {
+    /** Says that the files of [entry], read from [list], are whole, and drops the older ones. */
+    fun finish(
+        entry: RegionEntry,
+        list: ByteArray?,
+    ) {
         val folder = folderOf(entry)
         if (entry.files.any { !has(folder, it) }) throw IOException("a file of the region is not there")
         // Only now: until the last file is here, those of before serve with what they cover.
-        list()?.let { File(folder, COVERS).writeBytes(it) }
+        list?.let { File(folder, COVERS).writeBytes(it) }
         File(folder, READY).writeText("${entry.country}\n${entry.name}")
         folder.parentFile
             ?.listFiles { other -> other.isDirectory && other != folder }

@@ -23,6 +23,12 @@ private const val SILENT_S = 30L
 private const val MOST_BYTES = 4L * 1024 * 1024
 private const val FONT = "Noto Sans Regular"
 
+/** A region to download, and the list it was read from. */
+internal class WantedRegion(
+    val entry: RegionEntry,
+    val list: ByteArray,
+)
+
 /** The kept regions and the ways to bring them, shared by the app and the work the system runs for it. */
 internal class RegionFiles private constructor(
     context: Context,
@@ -56,7 +62,14 @@ internal class RegionFiles private constructor(
             ?.entries()
             .orEmpty()
 
-    fun entry(id: String?): RegionEntry? = entries().find { it.id == id }
+    /** A region to download, or null when the kept list does not have it. Not for the main thread. */
+    fun wanted(
+        id: String?,
+        withMap: Boolean,
+    ): WantedRegion? {
+        val list = store.list() ?: return null
+        return read(list)?.entries()?.find { it.id == id }?.let { WantedRegion(it.wanted(withMap), list) }
+    }
 
     /** Downloads the list again. Returns whether a list the app can read arrived. */
     suspend fun renewList(): Boolean =

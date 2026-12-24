@@ -188,11 +188,18 @@ class RegionFetchTest {
         }
 
     @Test
+    fun aRegionKeepsTheListItWasReadFromWhenANewerOneArrivesMeanwhile() =
+        runTest {
+            val list = byteArrayOf(1, 2)
+            store.keepList(list)
+            assertNull(fetch.fetch(entry(), list) { store.keepList(byteArrayOf(3)) })
+            assertArrayEquals(list, store.ready().single().covers())
+        }
+
+    @Test
     fun aFilePublishedAgainOnTheSameDayIsBroughtAgain() =
         runTest {
-            store.keepList(byteArrayOf(1, 2))
             fetch.fetch(entry()) {}
-            assertArrayEquals(byteArrayOf(1, 2), store.ready().single().covers())
             published["sp/roads.tar.gz"] = packed(places)
             ranges.clear()
             val again = entry()
@@ -226,7 +233,7 @@ class RegionFetchTest {
     fun aRegionWithAFileMissingIsNeverMarkedReady() {
         val entry = entry()
         store.folderOf(entry).mkdirs()
-        assertThrows(IOException::class.java) { store.finish(entry) }
+        assertThrows(IOException::class.java) { store.finish(entry, null) }
         assertTrue(store.ready().isEmpty())
     }
 

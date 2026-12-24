@@ -64,8 +64,8 @@ class RegionWorker(
         val files = RegionFiles.of(applicationContext)
         val wanted = wanted(files) ?: return failed(RegionProblem.Broken)
         // Before the wait: with no notification the system stops a work that waits for minutes.
-        show(wanted, files.store.begun(wanted))
-        val problem = oneAtATime.withLock { files.writer(wanted.id).withLock { bring(files, wanted) } }
+        show(wanted.entry, files.store.begun(wanted.entry))
+        val problem = oneAtATime.withLock { files.writer(wanted.entry.id).withLock { bring(files, wanted) } }
         return when (problem) {
             null -> Result.success()
             RegionProblem.Network -> Result.retry()
@@ -73,37 +73,37 @@ class RegionWorker(
         }
     }
 
-    private suspend fun wanted(files: RegionFiles): RegionEntry? =
-        withContext(Dispatchers.IO) { files.entry(inputData.getString(REGION_ID))?.wanted(inputData.getBoolean(WITH_MAP, true)) }
+    private suspend fun wanted(files: RegionFiles): WantedRegion? =
+        withContext(Dispatchers.IO) { files.wanted(inputData.getString(REGION_ID), inputData.getBoolean(WITH_MAP, true)) }
 
     private suspend fun bring(
         files: RegionFiles,
-        entry: RegionEntry,
+        wanted: WantedRegion,
     ): RegionProblem? {
         val drawable = files.fetchBasics()
-        if (!drawable && entry.files.any { it.kind == RegionFileKind.MAP }) return RegionProblem.Network
-        return fetch(files, entry).let { if (it == RegionProblem.Broken) again(files, entry) else it }
+        if (!drawable && wanted.entry.files.any { it.kind == RegionFileKind.MAP }) return RegionProblem.Network
+        return fetch(files, wanted).let { if (it == RegionProblem.Broken) again(files, wanted) else it }
     }
 
     /** The list kept here can be older than the files: a newer one takes the place of the old. */
     private suspend fun again(
         files: RegionFiles,
-        entry: RegionEntry,
+        wanted: WantedRegion,
     ): RegionProblem? {
         val newer = if (files.renewList()) wanted(files) else null
-        if (newer == null || newer == entry) return RegionProblem.Broken
-        files.store.dropBegunBefore(newer)
+        if (newer == null || newer.entry == wanted.entry) return RegionProblem.Broken
+        files.store.dropBegunBefore(newer.entry)
         return fetch(files, newer)
     }
 
     private suspend fun fetch(
         files: RegionFiles,
-        entry: RegionEntry,
+        wanted: WantedRegion,
     ): RegionProblem? {
-        setProgress(workDataOf(DONE_BYTES to files.store.begun(entry)))
-        return files.fetch.fetch(entry) { done ->
+        setProgress(workDataOf(DONE_BYTES to files.store.begun(wanted.entry)))
+        return files.fetch.fetch(wanted.entry, wanted.list) { done ->
             setProgress(workDataOf(DONE_BYTES to done))
-            show(entry, done)
+            show(wanted.entry, done)
         }
     }
 

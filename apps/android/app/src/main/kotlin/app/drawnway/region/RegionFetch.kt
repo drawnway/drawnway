@@ -63,9 +63,13 @@ internal class RegionFetch(
     private val io: CoroutineDispatcher,
     private val room: (File) -> Long = File::getUsableSpace,
 ) {
-    /** Null once every file is here. [onBytes] is told how much of the download is done. */
+    /**
+     * Null once every file is here. [onBytes] is told how much of the download is done. [list] is the
+     * one [entry] was read from: another may be published while the files come.
+     */
     suspend fun fetch(
         entry: RegionEntry,
+        list: ByteArray? = null,
         onBytes: suspend (Long) -> Unit,
     ): RegionProblem? =
         withContext(io) {
@@ -79,7 +83,7 @@ internal class RegionFetch(
                 for (file in missing) {
                     bring(folder, file) { onBytes(store.begun(entry)) }
                 }
-                store.finish(entry)
+                store.finish(entry, list)
                 null
             } catch (_: NotTheFile) {
                 RegionProblem.Broken

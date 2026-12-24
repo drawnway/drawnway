@@ -113,7 +113,8 @@ internal fun Drawing.addStop(
     name: String?,
 ): Drawing {
     val spot = Spot(at, name, stop = trace.canStopMore)
-    val leg = selected?.takeIf { it in trace.legs.indices } ?: return add(spot)
+    // A locked leg takes no point: the place goes to the end.
+    val leg = selected?.takeIf { trace.legs.getOrNull(it)?.locked == false } ?: return add(spot)
     val inserted = insert(leg, at)
     if (inserted === this) return this
     val spots = inserted.trace.spots.mapIndexed { index, old -> if (index == leg + 1) spot else old }

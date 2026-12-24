@@ -412,7 +412,7 @@ private fun Panel(
                 }
 
                 Phase.Arrived -> {
-                    ArrivedSummary(state.totals, actions.trip.share, state.arrivalSide())
+                    ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
                     if (state.route?.line?.isNotEmpty() == true) {
                         Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
                     }

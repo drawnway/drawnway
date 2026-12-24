@@ -93,6 +93,9 @@ class MainActivity : ComponentActivity() {
     /** A route file another app handed over, waiting for the session to open it. */
     private var handedOver by mutableStateOf<Uri?>(null)
 
+    /** The saved route a planned drive asks for, waiting for the session to open it. */
+    private var plannedRoute by mutableStateOf<String?>(null)
+
     /** A place another app handed over, as text, waiting to be shown. */
     private var handedPlace by mutableStateOf<String?>(null)
 
@@ -105,6 +108,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         placeTextOf(intent)?.let { handedPlace = it }
+        plannedRouteOf(intent)?.let { plannedRoute = it }
         // Coming back from the launcher brings no file, and must not drop one that waits.
         routeFileOf(intent)?.let { handedOver = it }
     }
@@ -113,6 +117,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_HANDED_OVER, handedOver?.toString())
         outState.putString(KEY_HANDED_PLACE, handedPlace)
+        outState.putString(KEY_PLANNED_ROUTE, plannedRoute)
     }
 
     /** Hands a copy of a saved route to the app the user picks, as it was imported or as GPX. */
@@ -261,8 +266,9 @@ class MainActivity : ComponentActivity() {
         // Only a fresh start reads the intent. A rebuilt screen keeps the file still waiting.
         handedOver = if (savedInstanceState == null) routeFileOf(intent) else savedInstanceState.getString(KEY_HANDED_OVER)?.let(Uri::parse)
         handedPlace = if (savedInstanceState == null) placeTextOf(intent) else savedInstanceState.getString(KEY_HANDED_PLACE)
+        plannedRoute = if (savedInstanceState == null) plannedRouteOf(intent) else savedInstanceState.getString(KEY_PLANNED_ROUTE)
         // Once for each start of the app, and only when the driver opened it with nothing in hand.
-        opening = savedInstanceState == null && !openedBefore && handedOver == null && handedPlace == null
+        opening = savedInstanceState == null && !openedBefore && !isHanded
         openedBefore = true
         enableEdgeToEdge(topBar, bars)
         setContent {
@@ -321,19 +327,26 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 DrawingOr(session.drawing, state, handedToDrawing(), places) {
-                    RefusedOr(list, state, handedOver = handedOver != null || handedPlace != null) { Main(service, state) }
+                    RefusedOr(list, state, handedOver = isHanded) { Main(service, state) }
                 }
             }
         }
     }
 
+    private val isHanded get() = handedOver != null || handedPlace != null || plannedRoute != null
+
+    private fun forgetRoute() {
+        handedOver = null
+        plannedRoute = null
+    }
+
     /** Refuses what another app handed over while a route is drawn. Null with nothing handed over. */
     private fun handedToDrawing(): (() -> Unit)? =
-        if (handedOver == null && handedPlace == null) {
+        if (!isHanded) {
             null
         } else {
             {
-                handedOver = null
+                forgetRoute()
                 handedPlace = null
             }
         }
@@ -427,14 +440,15 @@ class MainActivity : ComponentActivity() {
         // That also holds after arriving, where the route and the trip's totals still show.
         val asks = free && hasRoute
         val uri = handedOver
-        val read = remember(uri) { uri?.let(::handed) }
+        val planned = plannedRoute
+        val read = remember(uri, planned) { planned?.let { Handed.Route(RouteSource.Saved(it)) } ?: uri?.let(::handed) }
         // The file waits until the session takes it: a load that started meanwhile refuses it.
-        val take = { if (read is Handed.Route && session.open(read.source)) handedOver = null }
-        if (read is Handed.Route && asks) ReplaceRouteDialog(onOpen = take, onDismiss = { handedOver = null })
-        LaunchedEffect(session, uri, free, asks) {
+        val take = { if (read is Handed.Route && session.open(read.source)) forgetRoute() }
+        if (read is Handed.Route && asks) ReplaceRouteDialog(onOpen = take, onDismiss = ::forgetRoute)
+        LaunchedEffect(session, read, free, asks) {
             if (read is Handed.Unread) {
                 session.startFailed(read.problem)
-                handedOver = null
+                forgetRoute()
             } else if (free && !asks) {
                 take()
             }
@@ -570,6 +584,7 @@ private const val TAG = "MainActivity"
 private const val BACKUP_NAME = "drawnway-backup.zip"
 private const val KEY_HANDED_OVER = "handed_over"
 private const val KEY_HANDED_PLACE = "handed_place"
+private const val KEY_PLANNED_ROUTE = "planned_route"
 
 /**
  * The file or route link in an intent that opens or shares one with this app, or null. Of

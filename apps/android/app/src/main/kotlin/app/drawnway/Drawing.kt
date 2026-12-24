@@ -98,6 +98,9 @@ internal data class Drawing(
     val canAdd: Boolean get() = trace.points.size < MAX_DRAWN_POINTS
     val waiting: Boolean get() = trace.legs.any { it is DrawnLeg.Waiting }
 
+    /** A stretch of a recorded drive nobody saw is crossed in a straight line, whatever stands there. */
+    val gapIsStraight: Boolean get() = incomplete && trace.legs.any { it is DrawnLeg.Straight }
+
     fun add(point: Point): Drawing = add(Spot(point))
 
     fun add(spot: Spot): Drawing {

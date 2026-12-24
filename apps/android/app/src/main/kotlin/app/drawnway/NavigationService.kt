@@ -43,11 +43,12 @@ class NavigationService : Service() {
 
     /**
      * Swiping the app away closes it, and the trip with it. Leaving it any other way keeps the trip
-     * in the background. One closed by a slip is offered again when the app opens.
+     * in the background. One closed by a slip is offered again when the app opens. A trip on the
+     * screen of the car goes on: there the phone app is not what the driver looks at.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        endTrip(offerAgain = true)
+        if (!session.onCarScreen.value) endTrip(offerAgain = true)
     }
 
     /** Called from the visible activity, after the permission dialog has closed. */

@@ -42,10 +42,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.drawnway.ArrivalSide
 import app.drawnway.DrivenWay
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.core.ArrivalSide
 import app.drawnway.core.DriveState
 import app.drawnway.core.TripTotals
 import kotlinx.coroutines.flow.StateFlow
@@ -300,7 +300,7 @@ internal fun ArrivedSummary(
 ) {
     Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
     if (side != null) {
-        val told = if (side == ArrivalSide.Left) R.string.arrived_on_left else R.string.arrived_on_right
+        val told = if (side == ArrivalSide.LEFT) R.string.arrived_on_left else R.string.arrived_on_right
         Text(stringResource(told), style = MaterialTheme.typography.titleMedium)
     }
     if (totals != null) {

@@ -150,12 +150,30 @@ internal class RouteLoader(
             false
         }
 
-    /** A saved route as a drawing. One that was not planned here opens as its line, to be kept as another route. */
+    /** Keeps the way of a recorded drive. It needs no core, which may be gone when the app is closed at its end. */
+    suspend fun keepDriven(
+        bytes: ByteArray,
+        name: String?,
+    ): SavedRoute? =
+        try {
+            val route = withContext(dispatchers.compute) { routeInfo(bytes.direct()).toLoaded(false) }
+            shelf.keep(bytes, route.copy(name = name))
+        } catch (e: CoreException) {
+            Log.w(TAG, "A driven way was rejected (${e.javaClass.simpleName})")
+            null
+        }
+
+    /**
+     * A saved route as a drawing. One that was not planned here opens as its line, to be kept
+     * as another route, and so does the corrected version when that is the one being used.
+     */
     suspend fun reopen(id: String): Reopened? {
-        val (entry, bytes) = shelf.open(id) ?: return null
+        val (entry, drawn) = shelf.open(id) ?: return null
+        val corrected = shelf.fixed(id, reversed = false, ifChosen = true)
+        val bytes = corrected ?: drawn
         return try {
             withContext(dispatchers.compute) {
-                val planned = readPlannedRoute(bytes.direct())?.toDrawing()
+                val planned = if (corrected == null) readPlannedRoute(bytes.direct())?.toDrawing() else null
                 val drawing = planned ?: drawingOn(routeInfo(bytes.direct()).geometry)
                 drawing?.let { Reopened(it.copy(name = entry.name.orEmpty()), bytes, id.takeIf { planned != null }) }
             }

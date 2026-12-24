@@ -17,6 +17,7 @@ import app.drawnway.PlaceSearch
 import app.drawnway.R
 import app.drawnway.RouteSource
 import app.drawnway.core.FoundPlace
+import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.herePoint
 import app.drawnway.placeText
 import app.drawnway.shownFor
@@ -37,6 +38,9 @@ internal abstract class CarListScreen(
     private val title: Int,
     private val empty: Int,
 ) : Screen(carContext) {
+    /** What is said in the place of an empty list. */
+    protected open fun emptyText(): Int = empty
+
     /** Null while they are still being looked for. */
     protected abstract fun rows(): List<CarRow>?
 
@@ -51,7 +55,7 @@ internal abstract class CarListScreen(
                 .build()
         val template = ListTemplate.Builder().setHeader(header)
         val rows = rows() ?: return template.setLoading(true).build()
-        val list = ItemList.Builder().setNoItemsMessage(string(empty))
+        val list = ItemList.Builder().setNoItemsMessage(string(emptyText()))
         val limit = carContext.getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
         for (row in rows.take(limit)) {
             val item = Row.Builder().setTitle(row.title).setOnClickListener(row.pick)
@@ -68,8 +72,7 @@ internal abstract class CarListScreen(
             car.toast(R.string.car_stop_first)
             return
         }
-        session.closeRoute()
-        session.places.close()
+        session.dropDestination()
         session.roadTrips.routeTo(place)
     }
 }
@@ -120,15 +123,23 @@ internal class CarSearchScreen(
     query: String,
 ) : CarListScreen(carContext, car, session, R.string.car_search_results, R.string.car_no_results) {
     private var found: List<FoundPlace>? = null
+    private var problem: RoadProblem? = null
 
     init {
         lifecycleScope.launch {
             val here = herePoint(carContext.applicationContext, approximate = true)
             val answer = session.roads.find(query, here)
             found = (answer as? PlaceSearch.Found)?.places.orEmpty()
+            problem = (answer as? PlaceSearch.Failed)?.problem
             invalidate()
         }
     }
+
+    override fun emptyText(): Int =
+        when (problem) {
+            null, RoadProblem.Nothing -> R.string.car_no_results
+            else -> R.string.car_problem_road_service
+        }
 
     override fun rows(): List<CarRow>? =
         found?.map { place ->

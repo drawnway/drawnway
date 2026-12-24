@@ -1362,6 +1362,14 @@ impl Core {
             .collect()
     }
 
+    /// The stretches driven up to now, also while the trip runs, to be kept in case the system
+    /// closes the app before the drive ends.
+    pub fn driven_so_far(&self) -> Vec<Vec<Point>> {
+        let parts = self.lock().model.driven_so_far();
+        let points = |part: Vec<LatLng>| part.into_iter().map(Point::from).collect();
+        parts.into_iter().map(points).collect()
+    }
+
     /// What the last trip came to. Absent before a trip ends and while one runs.
     pub fn trip_totals(&self) -> Option<TripTotals> {
         let state = self.lock();

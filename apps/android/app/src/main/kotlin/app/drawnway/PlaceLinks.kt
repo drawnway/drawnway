@@ -26,6 +26,9 @@ private const val PLAIN_TEXT = "text/plain"
 /** A map this many degrees across or less shows one town and what is around it. */
 private const val MAX_NEAR_SPAN_DEG = 1.0
 
+/** The second is how a voice assistant asks for a destination. */
+private val PLACE_ACTIONS = setOf(Intent.ACTION_VIEW, "androidx.car.app.action.NAVIGATE")
+
 /**
  * The place in an intent from another app, as the text the core reads: a `geo:` address a map
  * app opens, or a line of text shared from a chat. Null when the intent brings neither.
@@ -34,7 +37,7 @@ internal fun placeTextOf(intent: Intent?): String? {
     // Reopened from the recent apps list, the system sends the old intent again.
     if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
     return handedText(
-        viewed = intent.dataString.takeIf { intent.action == Intent.ACTION_VIEW && intent.data?.scheme?.lowercase() in PLACE_SCHEMES },
+        viewed = intent.dataString.takeIf { intent.action in PLACE_ACTIONS && intent.data?.scheme?.lowercase() in PLACE_SCHEMES },
         // Text with a style on it, as some apps share it, is not a String.
         shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT).takeIf { intent.action == Intent.ACTION_SEND && intent.type == PLAIN_TEXT },
     )

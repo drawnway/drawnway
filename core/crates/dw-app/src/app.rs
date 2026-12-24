@@ -758,6 +758,13 @@ impl Model {
         self.driven.parts()
     }
 
+    /// The way driven up to now, also while the trip runs, for the shell to keep in case the
+    /// app is closed under it.
+    #[must_use]
+    pub fn driven_so_far(&self) -> Vec<Vec<LatLng>> {
+        self.driven.stretches()
+    }
+
     /// Whether [`Self::driven_gpx`] has a way to give.
     #[must_use]
     pub fn has_driven_way(&self) -> bool {
@@ -1195,6 +1202,7 @@ fn change_route(
     };
     let mut trip = Trip::new(route, kind);
     trip.carry_from(before);
+    let along = before.cursor().map(|cursor| cursor.along);
     // What was being said, and what was beside the road, belong to the route left behind.
     if model
         .rejoining
@@ -1209,7 +1217,7 @@ fn change_route(
     }
     model.alerts = None;
     model.zones = Zones::default();
-    model.rules = RulesAhead::default();
+    model.rules = model.rules.for_next_route(along);
     model.sign_style = None;
     model.road_limits = None;
     model.rough = RoughWarning::default();

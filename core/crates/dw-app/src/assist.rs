@@ -9,6 +9,8 @@ use dw_route::{RoadRules, ZoneStretch};
 /// The driver is told of a low emission zone this far before it, while there is still a road
 /// to turn off onto.
 const ZONE_NOTICE_M: f64 = 500.0;
+/// Farther than this from where a zone starts, and out of it, it may be told of again.
+const ZONE_FORGOTTEN_M: f64 = 2_000.0;
 /// The sun dazzles while it is up and no higher than this,
 const GLARE_HEIGHT_DEG: f64 = 20.0;
 /// and no farther than this to either side of the way driven.
@@ -71,51 +73,101 @@ pub struct LowEmissionAhead {
     pub name: Option<Arc<str>>,
 }
 
+/// A zone the driver was told of.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Told {
+    zone: u64,
+    /// Where it starts on this route. None when it was told of on the route before.
+    from: Option<f64>,
+}
+
 /// What holds on stretches of the route, and what of it the driver was told.
 #[derive(Debug, Default)]
 pub(crate) struct RulesAhead {
     rules: Option<Arc<RoadRules>>,
-    /// The first zone not yet behind the driver.
-    next: usize,
-    /// Where the zone told of last starts, so that new rules of the same route do not tell
-    /// of it again.
-    told: Option<f64>,
+    /// Kept when new rules of the same route come, so that a zone is not told of again.
+    told: Vec<Told>,
 }
 
 impl RulesAhead {
     pub(crate) fn take(&mut self, rules: Arc<RoadRules>) {
         self.rules = Some(rules);
-        self.next = 0;
     }
 
-    fn zone(&self) -> Option<&ZoneStretch> {
-        self.rules.as_ref()?.low_emission.get(self.next)
-    }
-
-    /// Moves on to `along`. True once for each zone, when it is near or around the vehicle.
-    pub(crate) fn advance(&mut self, along: Meters) -> bool {
-        while self.zone().is_some_and(|zone| zone.to.get() < along.get()) {
-            self.next += 1;
+    /// For another route: the zone near or around the vehicle at `along` stays told of.
+    pub(crate) fn for_next_route(&self, along: Option<Meters>) -> Self {
+        // One carried from the route before and not met yet goes on being carried.
+        let waiting = self.told.iter().filter(|told| told.from.is_none());
+        let here = along
+            .and_then(|along| self.shown(along))
+            .map(|zone| zone.zone);
+        let mut zones: Vec<u64> = waiting.map(|told| told.zone).chain(here).collect();
+        zones.sort_unstable();
+        zones.dedup();
+        Self {
+            rules: None,
+            told: zones
+                .into_iter()
+                .map(|zone| Told { zone, from: None })
+                .collect(),
         }
-        let Some(from) = self.zone().map(|zone| zone.from.get()) else {
-            return false;
-        };
-        let near = from - along.get() <= ZONE_NOTICE_M;
-        let new = near && self.told.is_none_or(|told| (told - from).abs() > 1.0);
-        if new {
-            self.told = Some(from);
+    }
+
+    /// The zones near or around the vehicle, in the order they are entered. One may lie in another.
+    fn around(&self, along: Meters) -> impl DoubleEndedIterator<Item = &ZoneStretch> {
+        let zones = self
+            .rules
+            .iter()
+            .flat_map(|rules| rules.low_emission.iter());
+        zones.filter(move |zone| {
+            zone.to.get() >= along.get() && zone.from.get() - along.get() <= ZONE_NOTICE_M
+        })
+    }
+
+    /// Moves on to `along`. True once for each zone, when it is near or around the vehicle, and
+    /// again after the driver was far from it.
+    pub(crate) fn advance(&mut self, along: Meters) -> bool {
+        let near: Vec<(u64, f64)> = self
+            .around(along)
+            .map(|zone| (zone.zone, zone.from.get()))
+            .collect();
+        self.told.retain(|told| {
+            told.from.is_none_or(|from| {
+                near.contains(&(told.zone, from)) || (from - along.get()).abs() <= ZONE_FORGOTTEN_M
+            })
+        });
+        let mut new = false;
+        for (zone, from) in near {
+            let known = self.told.iter_mut().find(|told| {
+                told.zone == zone && told.from.is_none_or(|told| (told - from).abs() <= 1.0)
+            });
+            if let Some(told) = known {
+                told.from = Some(from);
+            } else {
+                self.told.push(Told {
+                    zone,
+                    from: Some(from),
+                });
+                new = true;
+            }
         }
         new
     }
 
-    /// The zone told of and not yet left.
+    /// The zone told of and not yet left. Of one in another, the inner one.
+    fn shown(&self, along: Meters) -> Option<&ZoneStretch> {
+        self.around(along).rev().find(|zone| {
+            self.told.iter().any(|told| {
+                told.zone == zone.zone
+                    && told
+                        .from
+                        .is_some_and(|from| (from - zone.from.get()).abs() <= 1.0)
+            })
+        })
+    }
+
     pub(crate) fn low_emission(&self, along: Meters) -> Option<LowEmissionAhead> {
-        let zone = self.zone().filter(|zone| {
-            zone.to.get() >= along.get()
-                && self
-                    .told
-                    .is_some_and(|told| (told - zone.from.get()).abs() <= 1.0)
-        })?;
+        let zone = self.shown(along)?;
         Some(LowEmissionAhead {
             distance: Meters::new((zone.from.get() - along.get()).max(0.0)),
             name: zone.name.clone(),
@@ -142,4 +194,61 @@ pub(crate) fn dazzles(position: LatLng, heading: Bearing, speed: Kph, unix_ms: i
     let (height, towards) = sun_position(position, unix_ms);
     let aside = (towards - heading.degrees() + 180.0).rem_euclid(360.0) - 180.0;
     (0.0..=GLARE_HEIGHT_DEG).contains(&height) && aside.abs() <= GLARE_SIDE_DEG
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zone(zone: u64, from: f64, to: f64) -> ZoneStretch {
+        ZoneStretch {
+            from: Meters::new(from),
+            to: Meters::new(to),
+            name: None,
+            zone,
+        }
+    }
+
+    fn with(zones: Vec<ZoneStretch>) -> RulesAhead {
+        let mut rules = RulesAhead::default();
+        rules.take(Arc::new(RoadRules {
+            timed: Vec::new(),
+            low_emission: zones,
+        }));
+        rules
+    }
+
+    #[test]
+    fn a_zone_inside_another_is_told_of_too() {
+        let mut rules = with(vec![zone(1, 1_000.0, 9_000.0), zone(2, 4_000.0, 5_000.0)]);
+        assert!(rules.advance(Meters::new(900.0)));
+        assert!(!rules.advance(Meters::new(3_000.0)));
+        assert!(rules.advance(Meters::new(3_600.0)));
+        let shown = rules.low_emission(Meters::new(3_600.0)).unwrap();
+        assert!((shown.distance.get() - 400.0).abs() < 1.0);
+        assert!(!rules.advance(Meters::new(8_000.0)));
+    }
+
+    #[test]
+    fn a_zone_told_of_is_not_told_of_again_on_the_route_asked_for_beside_it() {
+        let mut rules = with(vec![zone(1, 1_000.0, 2_000.0)]);
+        assert!(rules.advance(Meters::new(900.0)));
+        let mut next = rules.for_next_route(Some(Meters::new(900.0)));
+        next.take(Arc::new(RoadRules {
+            timed: Vec::new(),
+            low_emission: vec![zone(1, 50.0, 700.0), zone(2, 900.0, 1_200.0)],
+        }));
+        assert!(!next.advance(Meters::new(10.0)));
+        assert!(next.low_emission(Meters::new(10.0)).is_some());
+        assert!(next.advance(Meters::new(500.0)), "the other zone is new");
+    }
+
+    #[test]
+    fn a_zone_driven_into_again_much_later_is_told_of_again() {
+        let mut rules = with(vec![zone(1, 5_000.0, 6_000.0)]);
+        // The first position is taken for the end of a loop.
+        assert!(rules.advance(Meters::new(5_500.0)));
+        assert!(!rules.advance(Meters::new(100.0)));
+        assert!(rules.advance(Meters::new(4_700.0)));
+    }
 }

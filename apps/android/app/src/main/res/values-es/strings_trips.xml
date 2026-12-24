@@ -22,6 +22,8 @@
     <string name="planned_leave">Salir a las</string>
     <string name="planned_minutes">Duración del viaje en minutos</string>
     <string name="planned_passed">La hora de salida ya pasó.</string>
+    <string name="planned_not_kept">El viaje no se guardó. Se guardan hasta %1$d.</string>
+    <string name="planned_no_notice">El viaje se guardó, pero no habrá recordatorio: las notificaciones de Drawnway están desactivadas.</string>
     <string name="planned_leave_at">Salida: %1$s</string>
     <string name="calendar_switch">Viajes del calendario</string>
     <string name="calendar_explain">Drawnway lee en este teléfono los eventos de las próximas dos semanas y muestra los que tienen lugar. Un lugar solo se busca cuando tocas Planificar.</string>

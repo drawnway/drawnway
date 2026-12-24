@@ -186,8 +186,8 @@ private fun DrawnSoFar(drawing: Drawing) {
         when {
             drawing.saveFailed -> R.string.plan_not_saved
             drawing.waiting -> R.string.draw_finding
+            drawing.roadMissed || drawing.gapIsStraight -> R.string.draw_no_road
             drawing.incomplete -> R.string.record_incomplete
-            drawing.roadMissed -> R.string.draw_no_road
             else -> null
         }
     if (news != null) Text(stringResource(news), Modifier.semantics { liveRegion = LiveRegionMode.Polite })

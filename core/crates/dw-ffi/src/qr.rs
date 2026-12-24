@@ -42,7 +42,7 @@ mod tests {
         for corner in [0, side - 1, side * (side - 1)] {
             assert!(code.dark[corner], "a finder mark starts dark at {corner}");
         }
-        assert!(!code.dark[side * side - 1] || side > 21);
+        assert_eq!(side, 25, "18 letters need the second size");
     }
 
     #[test]

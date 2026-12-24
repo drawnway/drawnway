@@ -206,18 +206,22 @@ impl DrivenTrack {
         if self.seen != Seen::InParts {
             return Vec::new();
         }
-        let parts: Vec<Vec<LatLng>> = self
-            .earlier
-            .iter()
-            .chain([&self.points])
-            .filter(|part| part.len() >= 2)
-            .cloned()
-            .collect();
+        let parts = self.stretches();
         let seen: f64 = parts.iter().map(|part| length_of(part)).sum();
         if seen < SHORTEST_WAY_M {
             return Vec::new();
         }
         parts
+    }
+
+    /// Every stretch seen up to now, whole or not, in order.
+    pub fn stretches(&self) -> Vec<Vec<LatLng>> {
+        self.earlier
+            .iter()
+            .chain([&self.points])
+            .filter(|part| part.len() >= 2)
+            .cloned()
+            .collect()
     }
 
     /// The track as a route file. Absent when it is not [whole](Self::is_whole): a line drawn

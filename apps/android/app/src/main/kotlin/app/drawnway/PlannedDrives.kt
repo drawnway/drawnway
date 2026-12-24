@@ -24,9 +24,17 @@ internal class PlannedDrives(
     private val _plans = MutableStateFlow(currentPlans(readPlans(appContext), wallClock()))
     val plans: StateFlow<List<PlannedDrive>> = _plans.asStateFlow()
 
+    init {
+        // The system drops the alarms of an app that is force stopped. Opened again, it sets them.
+        val now = wallClock()
+        _plans.value.filter { it.noticeAtMillis > now }.forEach { scheduleNotice(appContext, it, now) }
+    }
+
     /** Keeps a plan and sets its alarm. False when it cannot be kept. */
     fun add(plan: PlannedDrive): Boolean {
-        val next = currentPlans(_plans.value.filter { it.id != plan.id } + plan, wallClock())
+        val others = currentPlans(_plans.value.filter { it.id != plan.id }, wallClock())
+        if (others.size >= MAX_PLANS) return false
+        val next = currentPlans(others + plan, wallClock())
         if (next.none { it.id == plan.id } || !write(next)) return false
         scheduleNotice(appContext, plan, wallClock())
         return true
@@ -38,7 +46,7 @@ internal class PlannedDrives(
 
     private fun write(plans: List<PlannedDrive>): Boolean =
         try {
-            file.writeText(encodePlans(plans))
+            file.writeAtomically(encodePlans(plans).toByteArray())
             _plans.value = plans
             true
         } catch (e: IOException) {

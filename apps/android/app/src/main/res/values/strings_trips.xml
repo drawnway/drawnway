@@ -22,6 +22,8 @@
     <string name="planned_leave">Leave at</string>
     <string name="planned_minutes">Drive time in minutes</string>
     <string name="planned_passed">The time to leave has passed.</string>
+    <string name="planned_not_kept">The drive was not saved. Up to %1$d are kept.</string>
+    <string name="planned_no_notice">The drive is saved, but there will be no reminder: notifications are off for Drawnway.</string>
     <string name="planned_leave_at">Leave: %1$s</string>
     <string name="calendar_switch">Drives from the calendar</string>
     <string name="calendar_explain">Drawnway reads the events of the next two weeks on this phone and shows those with a place. A place is searched only when you tap Plan.</string>

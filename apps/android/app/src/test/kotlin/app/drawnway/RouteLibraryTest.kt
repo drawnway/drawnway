@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.Point
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -251,5 +252,32 @@ class RouteLibraryTest {
     @Test
     fun aRouteThatIsGoneIsNotWrittenAgain() {
         assertThrows(IOException::class.java) { library.rewrite("a".repeat(16), "way".toByteArray()) }
+    }
+
+    @Test
+    fun aRouteTheDriverChangedStaysWhenItsFirstFileIsImportedAgain() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        library.keepFixed(id, reversed = false, "around".toByteArray(), listMark = 7)
+        library.replace(id, "other way".toByteArray(), route("Loop"))
+        // What was made for the old line goes with it.
+        assertNull(library.fixed(id, reversed = false))
+
+        val again = library.add("way".toByteArray(), route("Loop"), nowMillis = 20)
+        assertEquals(2, again.size)
+        assertArrayEquals("way".toByteArray(), library.bytes(again.first().id))
+        assertArrayEquals("other way".toByteArray(), library.bytes(id))
+        // Brought in once more, it is the one just kept.
+        assertEquals(2, library.add("way".toByteArray(), route("Loop"), nowMillis = 30).size)
+    }
+
+    @Test
+    fun aChangeThatCannotBeFinishedLeavesTheRouteAsItWas() {
+        val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
+        // What holds the small drawing of the route cannot be written: something else stands there.
+        File(folder, "$id.sketch").apply { delete() }.resolve("held").mkdirs()
+        val longer = LoadedRoute(name = "Other", lengthMeters = 5.0, turns = 0, line = listOf(Point(0.0, 0.0), Point(0.0, 0.01)))
+        assertThrows(IOException::class.java) { library.replace(id, "other".toByteArray(), longer) }
+        assertArrayEquals("way".toByteArray(), library.bytes(id))
+        assertEquals(listOf("Loop"), library.list().map { it.name })
     }
 }

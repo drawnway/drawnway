@@ -34,6 +34,9 @@ private const val SET_ASIDE_SUFFIX = "-aside"
 private const val ANSWERS_SUFFIX = ".answers"
 private const val ANSWERS_BACK_SUFFIX = ".answers-back"
 
+/** Next to a route the driver changed: its id is that of the file it was before. */
+private const val CHANGED_SUFFIX = ".changed"
+
 /** All that is kept beside a route and speaks of the line it has now. */
 private val BESIDE_LINE =
     listOf(FIXED_SUFFIX, FIXED_BACK_SUFFIX, ANSWERS_SUFFIX, ANSWERS_BACK_SUFFIX)
@@ -97,7 +100,7 @@ internal class RouteLibrary(
     ): List<SavedRoute> =
         synchronized(CHANGES) {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no route folder")
-            val id = idOf(bytes)
+            val id = folder.freeId(bytes)
             val current = readIndex()
             val known = current.firstOrNull { it.id == id }
             if (known == null) File(folder, id).writeAtomically(bytes)
@@ -140,15 +143,24 @@ internal class RouteLibrary(
     ): List<SavedRoute> =
         synchronized(CHANGES) {
             val current = readIndex()
-            rewrite(id, bytes)
+            val before = bytes(id) ?: throw IOException("the route is gone")
+            // Gone first: closed half way, the app must not open the new line on the correction of the old.
             BESIDE_LINE.forEach { File(folder, id + it).delete() }
+            keepBeside(id, CHANGED_SUFFIX, ByteArray(0))
+            rewrite(id, bytes)
             val name = uniqueName(route.name, current.filterNot { it.id == id }.mapNotNull { it.name })
-            val shape = folder.writeSketch(id, sketchOf(route.line))
-            write(
-                current.map {
-                    if (it.id == id) it.copy(name = name, lengthMeters = route.lengthMeters, turns = route.turns, shape = shape) else it
-                },
-            )
+            try {
+                val shape = folder.writeSketch(id, sketchOf(route.line))
+                write(
+                    current.map {
+                        if (it.id == id) it.copy(name = name, lengthMeters = route.lengthMeters, turns = route.turns, shape = shape) else it
+                    },
+                )
+            } catch (e: IOException) {
+                // The driver is told that nothing was saved, so nothing is.
+                rewrite(id, before)
+                throw e
+            }
         }
 
     /**
@@ -257,7 +269,7 @@ internal class RouteLibrary(
             // again. If the index write fails after it, the entry has no file and is not listed.
             val file = folder.route(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
-            (BESIDE_LINE + SKETCH_SUFFIX).forEach { File(folder, id + it).delete() }
+            (BESIDE_LINE + SKETCH_SUFFIX + CHANGED_SUFFIX).forEach { File(folder, id + it).delete() }
             write(readIndex().filterNot { it.id == id })
         }
 
@@ -349,13 +361,6 @@ internal fun cleanName(name: String): String? =
         .take(MAX_NAME_CHARS)
         .ifEmpty { null }
 
-private fun idOf(bytes: ByteArray): String =
-    MessageDigest
-        .getInstance("SHA-256")
-        .digest(bytes)
-        .take(ID_BYTES)
-        .joinToString("") { "%02x".format(it) }
-
 /** Writes beside the target and renames, so a crash never leaves half a file under its name. */
 internal fun File.writeAtomically(bytes: ByteArray) {
     // A name of its own: two writes of one file at once must not take each other's half.
@@ -407,4 +412,21 @@ private fun File.sweep(routes: List<SavedRoute>) {
     val named = routes.mapTo(HashSet()) { it.id }
     listFiles { file -> file.name != INDEX && (file.name.substringBefore('.') !in named || file.name.endsWith(".tmp")) }
         ?.forEach { it.delete() }
+}
+
+/**
+ * The id for a file brought in: that of its content, unless the route kept under it was
+ * changed since. The file is then another route, and the changed one stays as it is.
+ */
+private fun File.freeId(bytes: ByteArray): String {
+    fun idOf(bytes: ByteArray): String =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(bytes)
+            .take(ID_BYTES)
+            .joinToString("") { "%02x".format(it) }
+    val fits = { id: String ->
+        !File(this, id + CHANGED_SUFFIX).exists() || route(id)?.takeIf(File::isFile)?.readBytes().contentEquals(bytes)
+    }
+    return idOf(bytes).takeIf(fits) ?: generateSequence(1) { it + 1 }.map { idOf(bytes + it.toByte()) }.first(fits)
 }

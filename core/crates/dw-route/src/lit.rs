@@ -18,6 +18,8 @@ pub const MAX_LIT_ROUTE_M: f64 = 50_000.0;
 const PIECE_M: f64 = 20.0;
 /// A run along a road shorter than this is where the route only meets it.
 const SHORTEST_M: f64 = 10.0;
+/// Roads read from one answer.
+const MAX_WAYS: usize = 5_000;
 /// Below this share of the line with lights told either way, routes are not compared.
 const TOLD_ENOUGH: f64 = 0.6;
 /// A route has to be lit on this much more of its length to be worth a word.
@@ -80,7 +82,7 @@ pub fn read_lit(answer: &[u8], line: &Polyline) -> Result<LitShare, RouteError> 
         pieces.push(None);
         along += PIECE_M;
     }
-    for way in elements {
+    for way in elements.iter().take(MAX_WAYS) {
         let lit = match way.pointer("/tags/lit").and_then(Value::as_str) {
             Some("yes" | "24/7" | "automatic" | "sunset-sunrise") => true,
             Some("no") => false,

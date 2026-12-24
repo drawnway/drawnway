@@ -82,17 +82,27 @@ internal fun postNotice(
             .setContentText(plan.title)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
+            // Told again after a restart or an update, one still on screen makes no sound.
+            .setOnlyAlertOnce(true)
             .setContentIntent(openingOf(context, plan))
             .build()
     manager.notify(plan.id, 0, notification)
 }
 
-/** Opens the app, on the place of the plan when it has one. */
+/** The saved route a planned drive opens. */
+private const val EXTRA_ROUTE = "app.drawnway.extra.PLANNED_ROUTE"
+
+internal fun plannedRouteOf(intent: Intent?): String? =
+    // Opened again from the recent apps, the system sends the old intent once more.
+    intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }?.getStringExtra(EXTRA_ROUTE)
+
+/** Opens the app, on the place or the saved route of the plan. */
 private fun openingOf(
     context: Context,
     plan: PlannedDrive,
 ): PendingIntent {
     val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    plan.point?.let { open.setAction(Intent.ACTION_VIEW).setData("geo:${it.lat},${it.lng}".toUri()) }
+    plan.point?.let { open.setAction(Intent.ACTION_VIEW).setData(geoAddress(it).toUri()) }
+    plan.routeId?.let { open.putExtra(EXTRA_ROUTE, it) }
     return PendingIntent.getActivity(context, plan.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }

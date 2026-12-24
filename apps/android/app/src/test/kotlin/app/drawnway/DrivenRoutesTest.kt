@@ -1,13 +1,21 @@
 package app.drawnway
 
 import app.drawnway.core.Point
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 private const val NAME = "Recorded drive"
 
@@ -17,22 +25,40 @@ class DrivenRoutesTest {
     private val scope = TestScope(dispatcher)
     private val state = MutableStateFlow(UiState())
     private val kept = mutableListOf<String?>()
-    private val completed = mutableListOf<List<List<Point>>>()
+    private val completed = mutableListOf<Drawing>()
+    private val opened = mutableListOf<String>()
+    private val app = CoroutineScope(dispatcher + Job())
+    private val drafted = mutableListOf<Drawing>()
     private var parts = emptyList<List<Point>>()
     private var trip = 1
 
-    private val routes =
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val drafts by lazy {
+        DrawingDrafts(
+            File(folder.root, "draft"),
+            DriveDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
+            encode = {
+                drafted += it
+                byteArrayOf(1)
+            },
+            decode = { drafted.last() },
+        )
+    }
+
+    private val routes by lazy {
         DrivenRoutes(
             state,
-            scope,
-            dispatcher,
-            dispatcher,
-            DrivenCore({ byteArrayOf(1) }, { parts }),
-            keep = { _, name -> kept.add(name) },
-            open = {},
-            complete = { _, seen -> completed += seen },
+            DrivenScopes(app, scope, dispatcher, dispatcher),
+            DrivenCore({ byteArrayOf(1) }, { parts }, { parts }),
+            keep = { _, name -> "id".also { kept.add(name) } },
+            open = { opened += it },
+            complete = { completed += it },
+            drafts = drafts,
             trip = { trip },
         )
+    }
 
     private fun ended(offered: DrivenWay) {
         state.value = UiState(driven = offered)
@@ -46,6 +72,7 @@ class DrivenRoutesTest {
 
         assertEquals(listOf<String?>(NAME), kept)
         assertEquals(DrivenWay.Kept, state.value.driven)
+        assertEquals(listOf("id"), opened)
     }
 
     @Test
@@ -54,7 +81,8 @@ class DrivenRoutesTest {
         ended(DrivenWay.None)
         scope.runCurrent()
 
-        assertEquals(listOf(parts), completed)
+        assertEquals(listOf(parts.single()), completed.map { it.trace.line() })
+        assertEquals(NAME, completed.single().name)
         assertEquals(0, kept.size)
     }
 
@@ -76,5 +104,27 @@ class DrivenRoutesTest {
 
         assertEquals(0, completed.size)
         assertEquals(UiState(phase = Phase.Driving), state.value)
+    }
+
+    @Test
+    fun `a drive that ends because the app is closed is kept`() {
+        ended(DrivenWay.Offered)
+        app.cancel()
+        scope.runCurrent()
+
+        assertEquals(listOf<String?>(NAME), kept)
+    }
+
+    @Test
+    fun `a drive under way is kept from time to time, until it ends`() {
+        parts = listOf(listOf(Point(0.0, 0.0), Point(0.0, 0.01)))
+        state.value = UiState(phase = Phase.Driving)
+        routes.recording(NAME)
+        scope.advanceTimeBy(61_000)
+        assertEquals(listOf(NAME), drafted.map { it.name })
+
+        state.value = UiState()
+        scope.advanceUntilIdle()
+        assertEquals(1, drafted.size)
     }
 }

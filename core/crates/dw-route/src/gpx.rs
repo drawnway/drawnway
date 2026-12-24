@@ -78,8 +78,9 @@ pub(crate) fn write_name(out: &mut String, name: Option<&str>) {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
-            // XML 1.0 has no way to write these two, not even escaped.
+            // XML 1.0 has no way to write these, not even escaped.
             '\u{FFFE}' | '\u{FFFF}' => {}
+            other if other.is_control() && !matches!(other, '\t' | '\n' | '\r') => {}
             other => out.push(other),
         }
     }
@@ -174,7 +175,7 @@ mod tests {
     #[test]
     fn a_name_is_written_without_what_xml_cannot_hold() {
         let mut out = String::new();
-        write_name(&mut out, Some("A<b> & c\u{FFFE}\u{FFFF}]]>"));
+        write_name(&mut out, Some("A<b> & c\u{FFFE}\u{FFFF}\u{1}\u{1B}]]>"));
         assert_eq!(out, "<name>A&lt;b&gt; &amp; c]]&gt;</name>");
     }
 

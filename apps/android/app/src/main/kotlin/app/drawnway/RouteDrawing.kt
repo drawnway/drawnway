@@ -15,6 +15,7 @@ import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "RouteDrawing"
+
+/** The drawing is kept this long after the last change, so that a row of taps writes it once. */
+private const val DRAFT_AFTER_MS = 700L
 
 /**
  * The route the driver is drawing, kept here so that it outlasts the screen. Legs are asked
@@ -34,6 +38,8 @@ internal class RouteDrawing(
     /** The line by road between two points, or null when there is none to be had. */
     private val byRoad: suspend (Point, Point) -> List<Point>?,
     private val files: DrawingFiles,
+    /** Where the drawing waits for the app to be opened again, after the system closed it. */
+    private val drafts: DrawingDrafts,
     /** The part of the world the map showed last, where drawing starts. */
     val startArea: () -> MapArea? = { null },
 ) {
@@ -44,6 +50,8 @@ internal class RouteDrawing(
 
     private var solving: Job? = null
     private var saving: Job? = null
+    private var opening: Job? = null
+    private var drafting: Job? = null
 
     /** The saved route being changed. Null for a new one. */
     private var from: Reopened? = null
@@ -52,10 +60,12 @@ internal class RouteDrawing(
 
     /** Opens a saved route to change it. */
     fun change(id: String) {
-        scope.launch(main) {
-            val saved = files.reopen(id)
-            if (saved == null) files.unreadable() else show(saved.drawing, saved)
-        }
+        opening?.cancel()
+        opening =
+            scope.launch(main) {
+                val saved = files.reopen(id)
+                if (saved == null) files.unreadable() else show(saved.drawing, saved)
+            }
     }
 
     /** Shows a drawing made elsewhere, or the one a saved route was made [from]. */
@@ -63,21 +73,37 @@ internal class RouteDrawing(
         drawing: Drawing,
         from: Reopened? = null,
     ) {
-        close()
+        stop()
         this.from = from
         _drawing.value = drawing
         edit { it }
     }
 
+    /** Shows again what was being drawn when the app was closed under it, unless something is open by then. */
+    fun restore() {
+        opening =
+            scope.launch(main) {
+                val draft = drafts.read() ?: return@launch
+                if (_drawing.value == null) show(draft.drawing, draft.from?.let { files.reopen(it) }?.takeIf { it.id == draft.from })
+            }
+    }
+
     fun close() {
-        solving?.cancel()
-        saving?.cancel()
+        stop()
+        scope.launch(main) { drafts.clear() }
+    }
+
+    private fun stop() {
+        listOf(solving, saving, opening, drafting).forEach { it?.cancel() }
         from = null
         _drawing.value = null
     }
 
+    /** Nothing changes while the route is being written: what was changed then would be lost. */
     fun edit(change: (Drawing) -> Drawing) {
+        if (saving?.isActive == true) return
         _drawing.update { it?.let(change) }
+        keepDraft()
         if (solving?.isActive == true) return
         solving = scope.launch(main) { solve() }
     }
@@ -88,15 +114,28 @@ internal class RouteDrawing(
         val clean = cleanName(name) ?: return
         if (drawn.waiting || drawn.trace.points.size < 2 || saving?.isActive == true) return
         val saved = from
+        if (saved?.id != null && drawn.trace == saved.drawing.trace && clean == saved.drawing.name) {
+            close()
+            return files.openSaved(saved.id)
+        }
         saving =
             scope.launch(main) {
                 val gpx = files.write(drawn.trace.toPlan(clean), saved?.bytes)
                 when {
                     gpx == null -> failed()
-                    saved?.id == null -> files.open(gpx, ::close)
+                    saved?.id == null -> files.open(gpx) { if (_drawing.value?.trace === drawn.trace) close() }
                     files.replace(saved.id, gpx, clean) -> close()
                     else -> failed()
                 }
+            }
+    }
+
+    private fun keepDraft() {
+        drafting?.cancel()
+        drafting =
+            scope.launch(main) {
+                delay(DRAFT_AFTER_MS)
+                _drawing.value?.let { drafts.write(it, from?.id) }
             }
     }
 
@@ -107,6 +146,7 @@ internal class RouteDrawing(
             val leg = _drawing.value?.pending() ?: return
             val line = byRoad(leg.from, leg.to)
             _drawing.update { it?.solved(leg.id, line) }
+            keepDraft()
         }
     }
 }
@@ -127,6 +167,8 @@ internal class DrawingFiles(
     val reopen: suspend (id: String) -> Reopened? = { null },
     /** Puts the file in the place of a saved route's and opens it. */
     val replace: suspend (id: String, file: ByteArray, name: String) -> Boolean = { _, _, _ -> false },
+    /** Opens a saved route that was looked at and not changed. */
+    val openSaved: (id: String) -> Unit = {},
     /** Says that a saved route could not be opened to be changed. */
     val unreadable: () -> Unit = {},
 )
@@ -137,23 +179,14 @@ internal fun drawingFiles(
     loader: RouteLoader,
     compute: CoroutineDispatcher,
     open: (RouteSource, onKept: () -> Unit) -> Boolean,
-    /** Opens a saved route and keeps the map along it. */
-    keepOffline: (id: String) -> Unit,
+    /** Opens a saved route whose line was just changed. */
+    replaced: suspend (id: String) -> Unit,
 ) = DrawingFiles(
     open = { gpx, onKept -> open(RouteSource.Fetched(gpx), onKept) },
     write = { plan, before -> writePlan(plan, before, compute) },
     reopen = loader::reopen,
-    replace = { id, file, name ->
-        // A map kept along the old line is kept along the new one.
-        val hadMap = state.value.maps.any { it.route?.routeId == id }
-        loader.replace(id, file, name).also { replaced ->
-            if (replaced && hadMap) {
-                keepOffline(id)
-            } else if (replaced) {
-                open(RouteSource.Saved(id)) {}
-            }
-        }
-    },
+    replace = { id, file, name -> loader.replace(id, file, name).also { if (it) replaced(id) } },
+    openSaved = { id -> open(RouteSource.Saved(id)) {} },
     unreadable = { state.update { it.copy(problem = Problem.BadFile) } },
 )
 

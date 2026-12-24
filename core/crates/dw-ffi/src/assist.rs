@@ -276,6 +276,30 @@ impl Core {
     }
 }
 
+/// The side of the road a destination is on, as seen arriving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ArrivalSide {
+    Left,
+    Right,
+}
+
+/// The side `destination` stands on at the end of a route, given the last points of its line.
+/// Absent when it cannot be told.
+#[uniffi::export]
+#[must_use]
+pub fn arrival_side(line_end: Vec<Point>, destination: Point) -> Option<ArrivalSide> {
+    let line: Option<Vec<dw_geo::LatLng>> = line_end
+        .into_iter()
+        .map(|point| dw_geo::LatLng::new(point.lat, point.lng).ok())
+        .collect();
+    let destination = dw_geo::LatLng::new(destination.lat, destination.lng).ok()?;
+    match dw_nav::arrival_side(&line?, destination)? {
+        dw_nav::Side::Left => Some(ArrivalSide::Left),
+        dw_nav::Side::Right => Some(ArrivalSide::Right),
+        dw_nav::Side::Ahead | dw_nav::Side::Behind => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,6 +376,21 @@ mod tests {
         assert_eq!(lanes[0].use_arrow, Some(LaneArrow::Left));
         assert!(lanes[0].preferred);
         assert_eq!(lanes[1].arrows, [LaneArrow::Through]);
+    }
+
+    #[test]
+    fn rules_that_came_before_the_trip_took_the_new_route_reach_it() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&route_file(), false).unwrap();
+        core.start_trip(0).unwrap();
+        let load = core.load_route(&route_file(), false).unwrap().load;
+        let zone = r#"{"elements":[{"type":"way","id":1,"tags":{"boundary":"low_emission_zone"},"geometry":[
+            {"lat":-23.57,"lon":-46.66},{"lat":-23.57,"lon":-46.654},{"lat":-23.55,"lon":-46.654},
+            {"lat":-23.55,"lon":-46.66},{"lat":-23.57,"lon":-46.66}]}]}"#;
+        core.set_road_rules(load, zone.as_bytes(), 0).unwrap();
+        core.follow_loaded_route(500, true).unwrap();
+        let update = core.location(fix(-46.655_5, 1_000), 1_000);
+        assert!(update.drive.unwrap().low_emission.is_some());
     }
 
     #[test]

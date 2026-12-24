@@ -276,13 +276,20 @@ internal class DriveSession(
             heading = { withContext(dispatchers.core) { core?.offRouteHeading() } },
         )
 
+    private val drafts = DrawingDrafts(File(application.filesDir, "drawing.draft"), dispatchers)
+
     /** The route the driver draws by tapping the map. */
     val drawing =
         RouteDrawing(
             scope,
             dispatchers.main,
             roadLegs(_state, roadService, offRefused, dispatchers.compute),
-            drawingFiles(_state, loader, dispatchers.compute, ::open) { id -> keepOffline(id) },
+            drawingFiles(_state, loader, dispatchers.compute, ::open) { id ->
+                // What was asked for along the old line goes, and its map is made again.
+                withContext(dispatchers.io) { forgetAskedFor(application.filesDir, id) }
+                if (state.value.maps.any { it.route?.routeId == id }) keepMap(id, changed = true) else open(RouteSource.Saved(id))
+            },
+            drafts,
             startArea = { maps.visible },
         )
 
@@ -290,13 +297,12 @@ internal class DriveSession(
     val drivenWay =
         DrivenRoutes(
             _state,
-            scope,
-            dispatchers.core,
-            dispatchers.main,
+            DrivenScopes(scope, lasting, dispatchers.core, dispatchers.main),
             DrivenCore { core },
-            keep = loader::restore,
+            keep = { file, name -> loader.keepDriven(file, name)?.id },
             open = { id -> open(RouteSource.Saved(id)) },
-            complete = { name, parts -> drawing.show(drawingOfParts(parts).copy(name = name, incomplete = true)) },
+            complete = drawing::show,
+            drafts = drafts,
             trip = tripNumber::get,
         )
 
@@ -351,7 +357,7 @@ internal class DriveSession(
             _state,
             scope,
             NearbyOutside(ask = { query -> roadService.beside(query).bytes }, remaining = { drive.value?.remainingM }),
-            restCore({ core }, dispatchers.core, wallClock),
+            restCore({ core }, dispatchers, wallClock),
         )
 
     /** Drives the driver set a time for. */
@@ -382,8 +388,13 @@ internal class DriveSession(
      * Keeps the map of a saved route, at the driver's tap. The route is opened for it, which
      * also has the cameras and traffic lights beside it fetched and kept.
      */
-    val keepOffline: (String) -> Unit = { id ->
-        if (state.value.route?.id != id) {
+    val keepOffline: (String) -> Unit = { id -> keepMap(id, changed = false) }
+
+    private fun keepMap(
+        id: String,
+        changed: Boolean,
+    ) {
+        if (changed || state.value.route?.id != id) {
             open(RouteSource.Saved(id))
         } else if (state.value.roadMarks == null) {
             roadside.refresh()
@@ -393,7 +404,7 @@ internal class DriveSession(
                 .first { it.phase != Phase.Loading }
                 .route
                 ?.takeIf { it.id == id }
-                ?.let(routeKeeper::keep)
+                ?.let { routeKeeper.keep(it, changed) }
         }
     }
 
@@ -505,6 +516,7 @@ internal class DriveSession(
         voicePacks.load()
         shelf.load()
         history.load()
+        drawing.restore()
         // Warns where the plate may not drive on the open route. It watches the state by itself.
         val plateSources =
             PlateSources(fetch = { roadService.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = { core }, wallClock = wallClock)
@@ -603,6 +615,7 @@ internal class DriveSession(
             if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
         }
         route?.let(places::wentTo)
+        recording?.let(drivenWay::recording)
         tripClock.tell()
         val now = clock()
         onCore { startOfTrip(free, toPlace, takenUpNext, now) }

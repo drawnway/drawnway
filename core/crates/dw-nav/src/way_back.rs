@@ -203,7 +203,16 @@ impl Trip {
             .route
             .maneuvers()
             .iter()
-            .filter(|turn| !matches!(turn.kind, ManeuverKind::Depart | ManeuverKind::Arrive))
+            .filter(|turn| {
+                // At the others the vehicle stays on its street.
+                !matches!(
+                    turn.kind,
+                    ManeuverKind::Depart
+                        | ManeuverKind::Arrive
+                        | ManeuverKind::Stop
+                        | ManeuverKind::Continue
+                )
+            })
             .map(|turn| turn.at.get())
             .find(|at| *at > along)
             .filter(|at| at - along <= CLOSED_AFTER_TURN_WITHIN_M);
@@ -716,9 +725,36 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_road_stays_closed_on_the_route_that_takes_over() {
+        let whole = line(&[(0.0, 0.0), (2_000.0, 0.0)]);
+        let route = Arc::new(Route::new(whole, Vec::new()).unwrap());
+        let mut trip = Trip::new(route, RouteKind::Drawn);
+        let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();
+        drive(&mut trip, &on, &mut 0);
+        trip.mark_closed().unwrap();
+        let next = |from: (f64, f64), to: (f64, f64)| {
+            let route = Arc::new(Route::new(line(&[from, to]), Vec::new()).unwrap());
+            let mut next = Trip::new(route, RouteKind::Drawn);
+            next.carry_from(&trip);
+            next.closed_at
+        };
+        let closed = next((200.0, 0.0), (2_000.0, 0.0)).unwrap();
+        assert!((closed - 160.0).abs() < 5.0, "{closed}");
+        assert_eq!(next((200.0, 500.0), (2_000.0, 500.0)), None);
+    }
+
+    #[test]
     fn with_a_turn_just_ahead_the_street_after_it_is_the_closed_one() {
         let line = line(&[(0.0, 0.0), (400.0, 0.0), (400.0, 2_000.0)]);
-        let turns = infer_maneuvers(&line);
+        let mut turns = infer_maneuvers(&line);
+        // A stop on the way there is no turn.
+        let turn = turns
+            .iter()
+            .position(|turn| turn.kind == ManeuverKind::Turn);
+        let mut stop = turns[turn.unwrap()].clone();
+        stop.kind = ManeuverKind::Stop;
+        stop.at = Meters::new(320.0);
+        turns.insert(turn.unwrap(), stop);
         let route = Route::new(line, turns).unwrap();
         let mut trip = Trip::new(Arc::new(route), RouteKind::Drawn);
         let on: Vec<(f64, f64)> = (0..=30).map(|i| (f64::from(i) * 10.0, 0.0)).collect();

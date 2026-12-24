@@ -91,27 +91,34 @@ fn parse(text: &str) -> Option<Week> {
         return None;
     }
     let mut week = Week::default();
+    let mut told = [false; 7];
     let mut rules = 0;
     for rule in text
         .split(';')
         .map(str::trim)
         .filter(|rule| !rule.is_empty())
     {
-        read_rule(rule, &mut week)?;
+        let named = read_rule(rule, &mut week)?;
+        for (told, named) in told.iter_mut().zip(named) {
+            *told |= named;
+        }
         rules += 1;
     }
-    (rules > 0).then_some(week)
+    // `Su off` alone says when it is closed, and nothing of the other days.
+    let some_hours = week.days.iter().any(|day| !day.is_empty());
+    (rules > 0 && (some_hours || told == [true; 7])).then_some(week)
 }
 
-/// One rule, which takes the place of what earlier ones said of the days it names.
-fn read_rule(rule: &str, week: &mut Week) -> Option<()> {
+/// One rule, which takes the place of what earlier ones said of the days it names. Those
+/// days are given.
+fn read_rule(rule: &str, week: &mut Week) -> Option<[bool; 7]> {
     if rule == "24/7" {
         let all_day = Span {
             start: 0,
             end: MINUTES_PER_DAY,
         };
         week.days = std::array::from_fn(|_| vec![all_day]);
-        return Some(());
+        return Some([true; 7]);
     }
     let starts_with_days = rule.starts_with(|first: char| first.is_ascii_alphabetic())
         && !matches!(rule, "off" | "closed");
@@ -140,7 +147,7 @@ fn read_rule(rule: &str, week: &mut Week) -> Option<()> {
             day.clone_from(&spans);
         }
     }
-    Some(())
+    Some(named)
 }
 
 /// The days a selector names, and whether it names public holidays.
@@ -382,6 +389,13 @@ mod tests {
             state("Mo-Su 09:00-17:00; PH 10:00-12:00", MON, 10, 0),
             OpenState::Unknown
         );
+    }
+
+    #[test]
+    fn a_rule_that_only_says_when_it_is_closed_says_nothing_of_the_other_days() {
+        assert_eq!(state("PH off", MON, 10, 0), OpenState::Unknown);
+        assert_eq!(state("Su off", MON, 10, 0), OpenState::Unknown);
+        assert_eq!(state("off", MON, 10, 0), OpenState::Closed);
     }
 
     #[test]

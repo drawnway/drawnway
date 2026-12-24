@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.core.app.NotificationManagerCompat
 import app.drawnway.MAX_DRIVE_SECONDS
+import app.drawnway.MAX_PLANS
 import app.drawnway.PlanTarget
 import app.drawnway.PlannedDrive
 import app.drawnway.R
@@ -73,6 +78,12 @@ private class PlanForm(
     /** The time to leave that was asked for is over. */
     var passed by mutableStateOf(false)
 
+    /** It could not be written, or there are as many as are kept. */
+    var refused by mutableStateOf(false)
+
+    /** It is kept, and the phone will not tell of it: notifications are off. */
+    var silent by mutableStateOf(false)
+
     /** The length of the drive, which only a time to arrive needs. Null when it is still to be typed. */
     val driveSeconds: Long? get() = driveSecondsOf(minutes) ?: 0L.takeUnless { arrive }
 
@@ -96,16 +107,25 @@ internal fun PlanDialog(
         val seconds = actions.driveSeconds(point) ?: return@LaunchedEffect
         if (form.minutes.isEmpty()) form.minutes = minutesOf(seconds)
     }
-    val notices = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onClose() }
+    val notices =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            if (allowed) onClose() else form.silent = true
+        }
+    if (form.silent) return NoNotice(onClose)
+    val context = LocalContext.current
     val save = {
         val plan = form.plan()
-        if (plan.leaveAtMillis <= System.currentTimeMillis() || !actions.add(plan)) {
+        if (plan.leaveAtMillis <= System.currentTimeMillis()) {
             form.passed = true
+        } else if (!actions.add(plan)) {
+            form.refused = true
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Answered at once when it was allowed before.
             notices.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
+        } else if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             onClose()
+        } else {
+            form.silent = true
         }
     }
     AlertDialog(
@@ -114,6 +134,26 @@ internal fun PlanDialog(
         text = { PlanFields(form) },
         confirmButton = { TextButton(onClick = save, enabled = form.driveSeconds != null) { Text(stringResource(R.string.planned_save)) } },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The plan is kept, and nothing will be said when it is time: notifications are off for the app. */
+@Composable
+private fun NoNotice(onClose: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onClose,
+        text = { Text(stringResource(R.string.planned_no_notice)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val page = Uri.fromParts("package", context.packageName, null)
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page))
+                    onClose()
+                },
+            ) { Text(stringResource(R.string.open_app_settings)) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
     )
 }
 
@@ -138,6 +178,7 @@ private fun PlanFields(form: PlanForm) {
             )
         }
         if (form.passed) Text(stringResource(R.string.planned_passed))
+        if (form.refused) Text(stringResource(R.string.planned_not_kept, MAX_PLANS))
     }
 }
 

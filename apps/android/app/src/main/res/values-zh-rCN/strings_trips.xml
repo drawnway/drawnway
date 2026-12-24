@@ -22,6 +22,8 @@
     <string name="planned_leave">出发时间</string>
     <string name="planned_minutes">行车时间（分钟）</string>
     <string name="planned_passed">出发时间已过。</string>
+    <string name="planned_not_kept">行程未保存。最多保存 %1$d 个。</string>
+    <string name="planned_no_notice">行程已保存，但不会提醒：Drawnway 的通知已关闭。</string>
     <string name="planned_leave_at">%1$s 出发</string>
     <string name="calendar_switch">日历中的行程</string>
     <string name="calendar_explain">Drawnway 在本机读取未来两周的日程，并显示带地点的日程。只有点按“计划”时才会搜索地点。</string>

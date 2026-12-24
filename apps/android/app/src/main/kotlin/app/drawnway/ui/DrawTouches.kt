@@ -93,6 +93,9 @@ private sealed interface Held {
 
     class Pen(
         val line: MutableList<Point>,
+        /** What is drawn already, thinned out: it is given to the map again at every step of the finger. */
+        val before: List<Point>,
+        var last: PointF,
     ) : Held
 }
 
@@ -150,7 +153,7 @@ private class DrawTouch(
     ) {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                if (!given && dragged) drag(hold, under(event))
+                if (!given && dragged && moved(hold, event)) drag(hold, under(event))
             }
 
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
@@ -173,12 +176,30 @@ private class DrawTouch(
         down = PointF(event.x, event.y)
         dragged = false
         given = false
-        held = if (byHand()) Held.Pen(mutableListOf(under(event))) else pointAt(event)?.let(Held::OnPoint)
+        held =
+            if (byHand()) {
+                Held.Pen(mutableListOf(under(event)), thinned(drawing().trace.line()), PointF(event.x, event.y))
+            } else {
+                pointAt(
+                    event,
+                )?.let(Held::OnPoint)
+            }
         if (held != null || !drawing().canAdd) return
         val leg = legAt(event) ?: return
         val hold = Runnable { takeLine(view, leg) }
         resting = hold
         view.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+    }
+
+    /** A pen that hardly moved since its last point draws none. */
+    private fun moved(
+        hold: Held,
+        event: MotionEvent,
+    ): Boolean {
+        if (hold !is Held.Pen) return true
+        if (hypot(event.x - hold.last.x, event.y - hold.last.y) < slopPx / 2) return false
+        hold.last = PointF(event.x, event.y)
+        return true
     }
 
     /** The map had this touch until now: it is told that it ended, and the finger has the line. */
@@ -230,7 +251,7 @@ private class DrawTouch(
 
             is Held.Pen -> {
                 if (hold.line.size < MAX_HAND_POINTS) hold.line += to
-                previewLine(drawing().trace.line() + hold.line)
+                previewLine(hold.before + hold.line)
             }
         }
     }
@@ -259,4 +280,14 @@ private class DrawTouch(
         val at = map.projection.fromScreenLocation(spot)
         return Point(at.latitude, at.longitude)
     }
+}
+
+/** The most points of the line shown behind the pen. */
+private const val MAX_BEHIND_PEN = 1_000
+
+/** Some of the points of [line], its last one always among them. */
+private fun thinned(line: List<Point>): List<Point> {
+    if (line.size <= MAX_BEHIND_PEN) return line
+    val step = line.size / MAX_BEHIND_PEN + 1
+    return line.filterIndexed { index, _ -> index % step == 0 || index == line.lastIndex }
 }

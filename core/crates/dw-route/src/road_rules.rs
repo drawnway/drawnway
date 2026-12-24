@@ -21,10 +21,14 @@ const MAX_ELEMENTS: usize = 5_000;
 const MAX_STRETCHES: usize = 1_000;
 /// Zones measured against the route.
 const MAX_ZONES: usize = 30;
+/// Zones asked for around the route, most of which it may not enter.
+const MAX_ZONES_ASKED: usize = 300;
 /// Corners of the boundary of one zone.
 const MAX_ZONE_CORNERS: usize = 50_000;
 /// A shorter run along a road is where the route only meets it.
 const SHORTEST_M: f64 = 30.0;
+/// A route that leaves a zone for less than this is still in it, as on a road that is its edge.
+const ZONE_JOINED_M: f64 = 300.0;
 /// How often the line is asked whether it is in a zone, and how many times at most.
 const ZONE_STEP_M: f64 = 50.0;
 const ZONE_SAMPLES: f64 = 4_000.0;
@@ -53,6 +57,8 @@ pub struct ZoneStretch {
     pub from: Meters,
     pub to: Meters,
     pub name: Option<Arc<str>>,
+    /// The boundary in the map, the same on every route through the zone.
+    pub zone: u64,
 }
 
 /// What [`read_road_rules`] found along a route.
@@ -86,15 +92,26 @@ pub fn road_rules_query(line: &Polyline) -> String {
         ];
     }
     let [south, west, north, east] = bounds;
+    // Over the antimeridian the box goes the short way round, from its west side to its east.
+    let (west, east) = if east - west > 180.0 {
+        let lngs = || line.points().iter().map(|point| point.lng());
+        (
+            lngs().filter(|lng| *lng >= 0.0).fold(180.0, f64::min),
+            lngs().filter(|lng| *lng < 0.0).fold(-180.0, f64::max),
+        )
+    } else {
+        (west, east)
+    };
     let start = line.point_at(Meters::ZERO);
     format!(
         "[out:json][timeout:25];\
-         (way(around:{reach:.0}{around})[highway][~\"^maxspeed(:forward|:backward)?:conditional$\"~\"@\"];\
-         rel[boundary=low_emission_zone]({south:.5},{west:.5},{north:.5},{east:.5});\
-         way[boundary=low_emission_zone]({south:.5},{west:.5},{north:.5},{east:.5}););\
-         out geom {MAX_ELEMENTS};\
          is_in({:.5},{:.5})->.start;area.start[boundary=low_emission_zone]->.zones;\
-         (rel(pivot.zones);way(pivot.zones););out geom;",
+         (rel(pivot.zones);way(pivot.zones););out geom;\
+         (rel[boundary=low_emission_zone]({south:.5},{west:.5},{north:.5},{east:.5});\
+         way[boundary=low_emission_zone]({south:.5},{west:.5},{north:.5},{east:.5}););\
+         out geom {MAX_ZONES_ASKED};\
+         way(around:{reach:.0}{around})[highway][~\"^maxspeed(:forward|:backward)?:conditional$\"~\"@\"];\
+         out geom {MAX_ELEMENTS};",
         start.lat(),
         start.lng()
     )
@@ -121,8 +138,9 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
     let mut timed = Vec::new();
     let mut zones = Vec::new();
     let mut seen = HashSet::new();
+    let samples = samples_of(line);
     let mut zones_left = MAX_ZONES;
-    for element in elements.iter().take(MAX_ELEMENTS) {
+    for element in elements.iter().take(MAX_ZONES_ASKED + MAX_ELEMENTS) {
         let kind = element.get("type").and_then(Value::as_str);
         let id = element.get("id").and_then(Value::as_u64);
         // A zone the route starts in is listed by both halves of the query.
@@ -132,9 +150,12 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
         let tag = |key: &str| element.get("tags")?.get(key)?.as_str();
         if tag("boundary") == Some("low_emission_zone") {
             if zones_left > 0 {
-                zones_left -= 1;
                 let name = tag("name").and_then(clean_name);
-                zone_stretches(element, name.as_deref(), line, &mut zones);
+                let zone = id.unwrap_or_default();
+                // One the route never enters takes no place from another.
+                if zone_stretches(element, zone, name.as_deref(), &samples, &mut zones) {
+                    zones_left -= 1;
+                }
             }
         } else if kind == Some("way") && timed.len() < MAX_STRETCHES {
             timed_stretches(element, line, &index, &mut timed);
@@ -236,12 +257,32 @@ fn inside(sides: &[(LatLng, LatLng)], at: LatLng) -> bool {
     crossed.count() % 2 == 1
 }
 
-/// The stretches of the line inside one zone.
-fn zone_stretches(zone: &Value, name: Option<&str>, line: &Polyline, found: &mut Vec<ZoneStretch>) {
-    let Some(sides) = sides_of(zone) else {
-        return;
+/// Places along the line, from its start to its end, that are looked up in every zone.
+fn samples_of(line: &Polyline) -> Vec<(f64, LatLng)> {
+    let length = line.length().get();
+    let step = (length / ZONE_SAMPLES).max(ZONE_STEP_M);
+    let mut samples = Vec::new();
+    let mut along = 0.0;
+    while along < length {
+        samples.push((along, line.point_at(Meters::new(along))));
+        along += step;
+    }
+    samples.push((length, line.point_at(Meters::new(length))));
+    samples
+}
+
+/// The stretches of the line inside one zone. False when it has none.
+fn zone_stretches(
+    element: &Value,
+    zone: u64,
+    name: Option<&str>,
+    samples: &[(f64, LatLng)],
+    found: &mut Vec<ZoneStretch>,
+) -> bool {
+    let Some(sides) = sides_of(element) else {
+        return false;
     };
-    let bounds = sides.iter().fold(
+    let [south, west, north, east] = sides.iter().fold(
         [90.0_f64, 180.0, -90.0, -180.0],
         |[south, west, north, east], (at, _)| {
             [
@@ -252,35 +293,36 @@ fn zone_stretches(zone: &Value, name: Option<&str>, line: &Polyline, found: &mut
             ]
         },
     );
-    let [south, west, north, east] = bounds;
-    let length = line.length().get();
-    let step = (length / ZONE_SAMPLES).max(ZONE_STEP_M);
-    let mut entered: Option<f64> = None;
-    let mut along = 0.0;
-    loop {
-        let at = line.point_at(Meters::new(along));
-        let within = (south..=north).contains(&at.lat())
+    let within = |at: LatLng| {
+        (south..=north).contains(&at.lat())
             && (west..=east).contains(&at.lng())
-            && inside(&sides, at);
-        let last = along >= length;
-        if within && entered.is_none() {
-            entered = Some(along);
+            && inside(&sides, at)
+    };
+    let mut runs: Vec<(f64, f64)> = Vec::new();
+    let mut was_in = false;
+    for &(along, at) in samples {
+        let is_in = within(at);
+        match runs.last_mut() {
+            // Left somewhere between the place before and this one.
+            Some(last) if was_in => last.1 = along,
+            Some(last) if is_in && along - last.1 <= ZONE_JOINED_M => last.1 = along,
+            _ if is_in => runs.push((along, along)),
+            _ => {}
         }
-        if let Some(from) = entered
-            && (!within || last)
-        {
-            found.push(ZoneStretch {
-                from: Meters::new(from),
-                to: Meters::new(along),
-                name: name.map(Arc::from),
-            });
-            entered = None;
-        }
-        if last || found.len() >= MAX_STRETCHES {
-            break;
-        }
-        along = (along + step).min(length);
+        was_in = is_in;
     }
+    let name: Option<Arc<str>> = name.map(Arc::from);
+    found.extend(
+        runs.iter()
+            .filter(|(from, to)| to > from)
+            .map(|&(from, to)| ZoneStretch {
+                from: Meters::new(from),
+                to: Meters::new(to),
+                name: name.clone(),
+                zone,
+            }),
+    );
+    !runs.is_empty()
 }
 
 #[cfg(test)]
@@ -400,6 +442,49 @@ mod tests {
         assert_eq!(around(-100.0, 300.0)[0].from, Meters::ZERO);
         let end = around(1_800.0, 2_500.0);
         assert!((end[0].to.get() - road().length().get()).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_route_along_the_edge_of_a_zone_is_in_it_once() {
+        // Out of it for 200 m in the middle, as where the edge road bends.
+        let edge = [
+            (400.0, 100.0),
+            (400.0, -100.0),
+            (800.0, -100.0),
+            (800.0, 50.0),
+            (1_000.0, 50.0),
+            (1_000.0, -100.0),
+            (1_400.0, -100.0),
+            (1_400.0, 100.0),
+            (400.0, 100.0),
+        ];
+        let rules = read(&[zone(&edge)]);
+        assert_eq!(rules.low_emission.len(), 1, "{:?}", rules.low_emission);
+        assert!(rules.low_emission[0].to.get() >= 1_350.0);
+    }
+
+    #[test]
+    fn zones_the_route_never_enters_take_no_place_from_the_one_it_does() {
+        let mut elements: Vec<Value> = (0..100)
+            .map(|n| {
+                let mut far = zone(&SQUARE.map(|(east, north)| (east, north + 5_000.0)));
+                far["id"] = json!(100 + n);
+                far
+            })
+            .collect();
+        elements.push(zone(&SQUARE));
+        assert_eq!(read(&elements).low_emission.len(), 1);
+    }
+
+    #[test]
+    fn a_route_over_the_antimeridian_asks_for_the_short_way_round() {
+        let over = [(0.0, 179.9), (0.0, 179.99), (0.0, -179.9)];
+        let points = over.map(|(lat, lng)| LatLng::new(lat, lng).unwrap());
+        let query = road_rules_query(&Polyline::new(points.to_vec()).unwrap());
+        assert!(
+            query.contains("(0.00000,179.90000,0.00000,-179.90000)"),
+            "{query}"
+        );
     }
 
     #[test]

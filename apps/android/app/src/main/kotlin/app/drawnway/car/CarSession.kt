@@ -190,16 +190,17 @@ internal class CarSession :
     ) {
         val screens = carContext.getCarService(ScreenManager::class.java)
         screens.popToRoot()
-        session.closeRoute()
+        session.dropDestination()
         when (wanted) {
             is CarDestination.Named -> {
                 screens.push(CarSearchScreen(carContext, this, session, wanted.query))
             }
 
             is CarDestination.At -> {
-                session.places.show(wanted.address, typed = false)
+                // Refused, it must not lead to the place that was on screen before it.
+                val refused = session.places.show(wanted.address, typed = false)
                 val place = session.state.value.place
-                if (place == null) toast(R.string.car_problem_other) else session.roadTrips.routeTo(place)
+                if (refused != null || place == null) toast(R.string.car_problem_other) else session.roadTrips.routeTo(place)
             }
         }
     }
@@ -210,4 +211,11 @@ internal class CarSession :
         bound = false
         connected.value = null
     }
+}
+
+/** Leaves the route open and the one being looked for, so that another destination can be asked for. */
+internal fun DriveSession.dropDestination() {
+    roadTrips.actions.cancel()
+    closeRoute()
+    places.close()
 }

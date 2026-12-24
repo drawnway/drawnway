@@ -34,14 +34,17 @@ internal class RouteKeeper(
     private val online: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    /** Downloads what is missing of the route's map, or downloads an old map again. */
-    fun keep(route: LoadedRoute) {
+    /** Downloads what is missing of the route's map, or downloads an old map again. So is that of a line [changed] since. */
+    fun keep(
+        route: LoadedRoute,
+        changed: Boolean = false,
+    ) {
         val id = route.id ?: return
         if (route.line.isEmpty() || route.toPlace != null) return
         val claim = maps.claim(id) ?: return
         val parts = state.value.maps.filter { it.route?.routeId == id }
         // A part made for other map addresses is made again by the download itself.
-        val old = parts.all(OfflineArea::current) && parts.any { it.isOld(clock()) }
+        val old = parts.isNotEmpty() && (changed || (parts.all(OfflineArea::current) && parts.any { it.isOld(clock()) }))
         when {
             !old -> scope.launch(main) { download(route, id, claim, replace = false) }
 

@@ -4,6 +4,7 @@
 //! answer back. No decision about navigation is made here. Every type is a plain record or
 //! enum, so the Kotlin and Swift sides stay free of logic too.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::avoid_street::{AvoidedStreet, known};
@@ -13,7 +14,7 @@ use dw_app::HazardKind as AppHazardKind;
 use dw_app::Sign as CoreSign;
 use dw_app::{
     DEFAULT_BREAK_AFTER_MIN, DEFAULT_SPEED_TOLERANCE_KPH, Effect, EffectId, EffectResult, Event,
-    Input, Model, RoadLimitShown, Settings, WayBackMode, step,
+    Input, Model, Output, RoadLimitShown, Settings, WayBackMode, step,
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
@@ -776,6 +777,8 @@ pub struct RoadMarks {
 /// Something that happened once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum CoreEvent {
+    /// The core failed on an input and started over. A trip under way goes on.
+    Recovered,
     TripStarted,
     TripStopped,
     TripPaused,
@@ -876,6 +879,30 @@ struct State {
     rules: Option<Arc<RoadRules>>,
     /// What the driver wrote on the loaded route.
     notes: Vec<LineNote>,
+}
+
+impl State {
+    /// Gives a trip along the loaded route what was read beside that route.
+    fn hand_beside(&mut self, now_ms: u64) {
+        if !self
+            .route
+            .as_ref()
+            .is_some_and(|route| self.is_driving(route))
+        {
+            return;
+        }
+        if let Some(beside) = self.beside.clone() {
+            // Nothing is said or shown from this alone: the answer of the start stands.
+            step(
+                &mut self.model,
+                Input::SetRoadPoints(beside),
+                Timestamp::new(now_ms),
+            );
+        }
+        self.follow_limits(now_ms);
+        self.follow_rules(now_ms);
+        self.follow_notes(now_ms);
+    }
 }
 
 /// Reads a route file into the route to follow and what the screen shows of it.
@@ -1525,7 +1552,21 @@ impl Core {
 }
 
 fn advance(state: &mut State, input: Input, now_ms: u64) -> Update {
-    let output = step(&mut state.model, input, Timestamp::new(now_ms));
+    guarded(state, now_ms, |model| {
+        step(model, input, Timestamp::new(now_ms))
+    })
+}
+
+/// Runs a step that may panic on a defect of ours. The driver is not left without guidance for
+/// it: the core starts over, and the trip goes on from the next position.
+fn guarded(state: &mut State, now_ms: u64, act: impl FnOnce(&mut Model) -> Output) -> Update {
+    // Whatever the step left half done is thrown away by the recovery.
+    let done = catch_unwind(AssertUnwindSafe(|| act(&mut state.model)));
+    let output = done.unwrap_or_else(|_| {
+        let output = state.model.recover(Timestamp::new(now_ms));
+        state.hand_beside(now_ms);
+        output.unwrap_or_default()
+    });
     let events = output.events.into_iter().map(CoreEvent::from).collect();
     let effects = output.effects.into_iter().map(CoreEffect::from).collect();
     update(&state.model, events, effects)
@@ -1645,6 +1686,7 @@ impl From<LatLng> for Point {
 impl From<Event> for CoreEvent {
     fn from(event: Event) -> Self {
         match event {
+            Event::Recovered => Self::Recovered,
             Event::TripStarted => Self::TripStarted,
             Event::TripStopped => Self::TripStopped,
             Event::TripPaused => Self::TripPaused,
@@ -1723,17 +1765,7 @@ impl Core {
         let route = state.route.clone().ok_or(CoreError::NoRoute)?;
         let kind = state.kind;
         let started = advance(&mut state, input(route, kind), now_ms);
-        if let Some(beside) = state.beside.clone() {
-            // Nothing is said or shown from this alone: the answer of the start stands.
-            step(
-                &mut state.model,
-                Input::SetRoadPoints(beside),
-                Timestamp::new(now_ms),
-            );
-        }
-        state.follow_limits(now_ms);
-        state.follow_rules(now_ms);
-        state.follow_notes(now_ms);
+        state.hand_beside(now_ms);
         Ok(started)
     }
 }
@@ -1952,6 +1984,14 @@ mod tests {
         );
     }
 
+    impl Core {
+        /// Meters driven on the trip under way.
+        fn trip_totals_so_far(&self) -> f64 {
+            let state = self.lock();
+            state.model.trip().map_or(0.0, |trip| trip.driven().get())
+        }
+    }
+
     #[test]
     fn a_reversed_route_announces_the_turn_of_its_own_direction() {
         let core = Core::new("en").unwrap();
@@ -1986,6 +2026,76 @@ mod tests {
             !spoken.iter().any(|text| text.contains("left")),
             "{spoken:?}"
         );
+    }
+
+    /// A position `east` meters along the first leg of [`gpx`], one second for each 10 m.
+    fn on_first_leg(core: &Core, east: u32) -> Update {
+        let time_ms = u64::from(east) * 100;
+        let fix = LocationFix {
+            lat: 0.0,
+            lng: f64::from(east) / 111_195.0,
+            accuracy_m: 5.0,
+            speed_mps: Some(10.0),
+            bearing_deg: Some(90.0),
+            time_ms,
+        };
+        core.location(fix, time_ms)
+    }
+
+    #[test]
+    fn guidance_goes_on_after_the_core_fails_on_an_input() {
+        let core = Core::new("en").unwrap();
+        core.set_units(Units::Imperial, 0);
+        core.load_route(&gpx(), false).unwrap();
+        core.start_trip(0).unwrap();
+        for step in 0..=30 {
+            on_first_leg(&core, step * 10);
+        }
+        let before = core.trip_totals_so_far();
+
+        let failed = guarded(&mut core.lock(), 30_500, |_| panic!("a defect"));
+
+        assert_eq!(failed.events, vec![CoreEvent::Recovered]);
+        let mut spoken = String::new();
+        for step in 31..=98 {
+            let update = on_first_leg(&core, step * 10);
+            assert!(!update.events.contains(&CoreEvent::LeftRoute));
+            let drive = update.drive.expect("the trip goes on");
+            assert!((drive.remaining_m - f64::from(1_300 - step * 10)).abs() < 15.0);
+            for effect in update.effects {
+                if let CoreEffect::Speak { id, text, .. } = effect {
+                    spoken.push_str(&text);
+                    core.speech_finished(id, true, u64::from(step) * 1_000);
+                }
+            }
+        }
+        // The turn is still told, in the units the driver chose.
+        assert!(
+            spoken.contains("left") && spoken.contains("miles"),
+            "{spoken}"
+        );
+        assert!(core.trip_totals_so_far() > before + 600.0);
+    }
+
+    #[test]
+    fn a_paused_trip_is_still_paused_after_the_core_fails() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+        core.start_trip(0).unwrap();
+        core.pause_trip(1_000);
+
+        assert!(guarded(&mut core.lock(), 2_000, |_| panic!("a defect")).paused);
+    }
+
+    #[test]
+    fn a_failure_with_no_trip_starts_none() {
+        let core = Core::new("en").unwrap();
+        core.load_route(&gpx(), false).unwrap();
+
+        let failed = guarded(&mut core.lock(), 1_000, |_| panic!("a defect"));
+
+        assert_eq!(failed.events, vec![CoreEvent::Recovered]);
+        assert_eq!((failed.drive, failed.wake_at_ms), (None, None));
     }
 
     #[test]

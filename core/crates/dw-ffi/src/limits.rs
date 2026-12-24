@@ -21,7 +21,7 @@ impl State {
         }
     }
 
-    fn is_driving(&self, route: &Arc<Route>) -> bool {
+    pub(crate) fn is_driving(&self, route: &Arc<Route>) -> bool {
         self.model
             .trip()
             .is_some_and(|trip| Arc::ptr_eq(trip.route(), route))

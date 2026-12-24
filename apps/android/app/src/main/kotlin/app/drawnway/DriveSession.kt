@@ -789,6 +789,7 @@ internal class DriveSession(
                     _state.update { it.copy(problem = Problem.Other) }
                     null
                 }
+            if (update != null && CoreEvent.RECOVERED in update.events) Log.w(TAG, "The core started over")
             update?.let { perform(it, trip) }
             completedSpeech?.let(speech::finished)
         }

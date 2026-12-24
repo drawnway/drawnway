@@ -190,6 +190,8 @@ pub enum Input {
 /// Something that happened once, which a screen state cannot express.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Event {
+    /// A step failed, and the app started over without ending the trip, see [`Model::recover`].
+    Recovered,
     TripStarted,
     TripStopped,
     TripPaused,
@@ -809,6 +811,47 @@ impl Model {
     #[must_use]
     pub fn unrendered_prompts(&self) -> u64 {
         self.unrendered_prompts
+    }
+}
+
+impl Model {
+    /// Starts over after a step that failed half way, when nothing it was changing can be
+    /// trusted. What the driver chose stays, and a trip goes on as one taken up again: its
+    /// place on the route is found anew from the next position. What was beside the route is
+    /// to be handed over again.
+    ///
+    /// # Errors
+    /// [`VoiceError`] when the built-in prompt files cannot be loaded.
+    pub fn recover(&mut self, now: Timestamp) -> Result<Output, VoiceError> {
+        let mut output = Output::default();
+        let fresh = Self::new(self.settings)?;
+        let mut broken = std::mem::replace(self, fresh);
+        // The shell may still be speaking for the one before.
+        broken.speech.clear(&mut output.effects);
+        self.effect_ids = broken.effect_ids;
+        self.stale_results = broken.stale_results;
+        self.unrendered_prompts = broken.unrendered_prompts;
+        self.clip_locale = broken.clip_locale;
+        self.clock = broken.clock;
+        self.missed = broken.missed;
+        if let Some(before) = broken.trip {
+            let mut trip = Trip::new(Arc::clone(before.route()), before.kind()).taken_up();
+            trip.carry_from(&before);
+            begin(self, Some(trip), None, now, &mut output);
+        } else if broken.heading_to.is_some() || broken.free.is_some() {
+            begin(self, None, broken.heading_to, now, &mut output);
+            self.free = broken.free.map(|_| FreeDrive::default());
+        } else {
+            self.summary = broken.summary;
+        }
+        self.driven = broken.driven;
+        self.driven.break_off();
+        self.driving_since_ms = broken.driving_since_ms;
+        self.moved_at_ms = broken.moved_at_ms;
+        self.over_limit_ms = broken.over_limit_ms;
+        self.paused = broken.paused;
+        output.events = vec![Event::Recovered];
+        Ok(output)
     }
 }
 

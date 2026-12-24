@@ -186,7 +186,7 @@ fn candidate(feature: &Value, wanted: &[String], around: Option<LatLng>) -> Opti
         .count();
     let is_town = matches!(value, "city" | "town" | "village" | "municipality");
     let begins_otherwise =
-        !matches!((name.first(), wanted.first()), (Some(name), Some(typed)) if says(name, typed));
+        !matches!((name.first(), wanted.first()), (Some(name), Some(typed)) if begins(name, typed));
     Some(Candidate {
         begins_otherwise,
         is_named_town: kind == "place" && is_town && name == wanted,
@@ -208,9 +208,12 @@ fn candidate(feature: &Value, wanted: &[String], around: Option<LatLng>) -> Opti
 /// Whether a word of a name is the one typed, or begins with it, as "Avenida" with "av". Names
 /// written with no spaces between the words have it anywhere. A long word may have a slip.
 fn says(word: &str, typed: &str) -> bool {
-    word.starts_with(typed)
-        || (!typed.is_ascii() && word.contains(typed))
-        || (typed.chars().count() >= LEAST_FORGIVEN && one_slip(word, typed))
+    begins(word, typed) || (!typed.is_ascii() && word.contains(typed))
+}
+
+/// Whether a word begins with the one typed, slip or not.
+fn begins(word: &str, typed: &str) -> bool {
+    word.starts_with(typed) || (typed.chars().count() >= LEAST_FORGIVEN && one_slip(word, typed))
 }
 
 /// Whether one letter wrong, missing, too many or changed with the next makes `a` into `b`.
@@ -382,6 +385,18 @@ mod tests {
                 ("Lagoa Parque Ibirapuera", true),
                 ("Parque Ibirapuera", false)
             ]
+        );
+    }
+
+    #[test]
+    fn a_park_named_with_no_spaces_comes_before_the_lake_named_after_it() {
+        let found = [
+            feature("湖滨奥林匹克公园", "A", PARK, (-23.562, -46.656)),
+            feature("奥林匹克公园", "A", PARK, (-23.570, -46.656)),
+        ];
+        assert_eq!(
+            names(&found, "奥林匹克公园", here()),
+            ["奥林匹克公园", "湖滨奥林匹克公园"]
         );
     }
 

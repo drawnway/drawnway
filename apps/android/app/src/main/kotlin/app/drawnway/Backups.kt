@@ -150,6 +150,15 @@ internal class Backups(
     }
 }
 
+/**
+ * The choices of a backup over those of this device. What the driver agreed to be sent out was
+ * agreed on one device, so no backup agrees to it on another.
+ */
+internal fun restoredOver(
+    kept: Preferences,
+    values: Map<String, String>,
+): Preferences = preferencesOf(values, kept).copy(country = kept.country, onlineLookups = kept.onlineLookups, phoneVoice = kept.phoneVoice)
+
 /** What a backup holds beside the choices, the places and the routes. */
 internal class BackupRest(
     val refused: KeptAvoided,

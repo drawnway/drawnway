@@ -703,7 +703,7 @@ internal class DriveSession(
     /** Applies a profile read from a backup, language included. */
     fun restore(values: Map<String, String>) {
         // A backup from before a choice existed leaves that choice as the driver has it now.
-        choose { kept -> preferencesOf(values, kept).copy(country = kept.country, onlineLookups = kept.onlineLookups) }
+        choose { kept -> restoredOver(kept, values) }
         syncLanguage()
     }
 

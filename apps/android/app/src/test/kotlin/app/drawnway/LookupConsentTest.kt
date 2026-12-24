@@ -7,6 +7,14 @@ import org.junit.Test
 
 class LookupConsentTest {
     @Test
+    fun aBackupAgreesToNothingOnThisDevice() {
+        val elsewhere = Preferences(onlineLookups = true, phoneVoice = true, flatMap = true).toValues()
+        val restored = restoredOver(Preferences(onlineLookups = false, phoneVoice = false), elsewhere)
+        assertEquals(listOf(false, false, true), with(restored) { listOf(onlineLookups, phoneVoice, flatMap) })
+        assertTrue(restoredOver(Preferences(phoneVoice = true), Preferences().toValues()).phoneVoice)
+    }
+
+    @Test
     fun nothingMayBeAskedBeforeTheDriverAllowsIt() {
         assertFalse(Preferences().onlineLookups)
     }

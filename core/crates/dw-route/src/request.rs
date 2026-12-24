@@ -122,6 +122,9 @@ pub struct RouteOptions {
     /// Set for a large vehicle, which is then kept off roads it does not fit. Only a car can
     /// be one: it is not used for a motorcycle or a scooter.
     pub vehicle: Option<VehicleSize>,
+    /// How many people are in the car, the driver included. With two or more it may use the
+    /// carpool lanes for that many. Zero, the default, is taken as one.
+    pub aboard: u8,
 }
 
 impl RouteOptions {
@@ -153,6 +156,14 @@ impl RouteOptions {
         }
         if self.avoid_ferries {
             costing.push(r#""use_ferry":0.0"#.to_owned());
+        }
+        if self.vehicle_kind == VehicleKind::Car && self.vehicle.is_none() {
+            if self.aboard >= 2 {
+                costing.push(r#""include_hov2":true"#.to_owned());
+            }
+            if self.aboard >= 3 {
+                costing.push(r#""include_hov3":true"#.to_owned());
+            }
         }
         if self.avoid_unpaved {
             costing.push(r#""exclude_unpaved":true"#.to_owned());
@@ -726,6 +737,30 @@ mod tests {
             asked(RouteStyle::Fastest, true, false),
             with_costing(r#""use_highways":0.0"#)
         );
+    }
+
+    #[test]
+    fn carpool_lanes_are_asked_for_only_with_enough_people_in_a_car() {
+        let from = LatLng::new(-23.561_414, -46.655_881).unwrap();
+        let asked = |aboard, vehicle_kind, vehicle| {
+            let options = RouteOptions {
+                vehicle_kind,
+                vehicle,
+                aboard,
+                ..RouteOptions::default()
+            };
+            let body = road_route_request((from, None), &[], from, options, &[], &[]);
+            (body.contains("include_hov2"), body.contains("include_hov3"))
+        };
+        let (car, none) = (VehicleKind::Car, (false, false));
+        assert_eq!(asked(0, car, None), none);
+        assert_eq!(asked(1, car, None), none);
+        assert_eq!(asked(2, car, None), (true, false));
+        assert_eq!(asked(3, car, None), (true, true));
+        assert_eq!(asked(3, VehicleKind::Motorcycle, None), none);
+        let truck = VehicleSize::new(3.5, 2.5, 10.0, 12.0);
+        assert!(truck.is_some());
+        assert_eq!(asked(3, car, truck), none);
     }
 
     #[test]

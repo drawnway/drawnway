@@ -14,14 +14,17 @@ import javax.crypto.spec.GCMParameterSpec
 
 private const val TAG = "KeystoreBox"
 private const val KEYSTORE = "AndroidKeyStore"
-private const val ALIAS = "drawnway.tracker"
+private const val TRACKER_KEY = "drawnway.tracker"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 private const val KEY_BITS = 256
 private const val IV_BYTES = 12
 private const val TAG_BITS = 128
 
 /** AES-GCM with a key of the Android Keystore. What is sealed is the IV followed by the cipher text. */
-internal class KeystoreBox : SecretBox {
+internal class KeystoreBox(
+    /** The name of the key. Each secret has its own, so forgetting one leaves the others. */
+    private val alias: String = TRACKER_KEY,
+) : SecretBox {
     override fun seal(plain: ByteArray): ByteArray? =
         guarded {
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -40,18 +43,18 @@ internal class KeystoreBox : SecretBox {
         }
 
     override fun destroy() {
-        guarded { keystore().deleteEntry(ALIAS) }
+        guarded { keystore().deleteEntry(alias) }
     }
 
     private fun keystore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
-    private fun existingKey(): SecretKey? = keystore().getKey(ALIAS, null) as? SecretKey
+    private fun existingKey(): SecretKey? = keystore().getKey(alias, null) as? SecretKey
 
     private fun newKey(): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec
-                .Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(KEY_BITS)

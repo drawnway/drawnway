@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_title">Backup on my server</string>
+    <string name="cloud_help">For Nextcloud and any other server with WebDAV. Use an app password when the server offers one.</string>
+    <string name="cloud_address">Address of the folder (https)</string>
+    <string name="cloud_user">User</string>
+    <string name="cloud_password">Password</string>
+    <string name="cloud_connect">Connect</string>
+    <string name="cloud_save">Send a backup now</string>
+    <string name="cloud_restore">Restore the backup</string>
+    <string name="cloud_forget">Forget the server and password</string>
+    <string name="cloud_busy">Working. Large backups take a while.</string>
+    <string name="cloud_bad_address">The address must start with https and lead to a folder</string>
+    <string name="cloud_unreachable">The server did not answer</string>
+    <string name="cloud_refused">The server refused the user or the password</string>
+    <string name="cloud_no_folder">There is no such folder on the server</string>
+    <string name="cloud_no_backup">There is no backup in the folder yet</string>
+    <string name="cloud_bad_answer">The server answered something else. Check the address</string>
+    <string name="cloud_storage">This phone cannot keep the password safe, so it was not kept</string>
+</resources>

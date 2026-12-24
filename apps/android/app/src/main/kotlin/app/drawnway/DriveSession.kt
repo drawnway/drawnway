@@ -367,6 +367,9 @@ internal class DriveSession(
             restCore({ core }, dispatchers, wallClock),
         )
 
+    /** The positions of the last trip, kept for a bug report when the driver wants that. */
+    internal val recorder = driveRecorder(application.noBackupFilesDir, scope, dispatchers.io, _state)
+
     /** Drives the driver set a time for. */
     val planned = PlannedDrives(application)
 
@@ -391,6 +394,7 @@ internal class DriveSession(
             dispatchers.compute,
             lineHeights(roadService, dispatchers.compute),
             chargeActions({ query -> roadService.beside(query).bytes }, dispatchers.compute),
+            tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute),
             manyRoutes::openEachTrack,
         ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 
@@ -429,6 +433,9 @@ internal class DriveSession(
             addPlaces = { places.restore(it) },
             BackupRest(avoidedRoads, history, voiceStore) { voicePacks.load() },
         )
+
+    /** The same backup on a server of the driver. */
+    internal val cloudBackup = cloudBackupFor(application, backups, scope, dispatchers.io)
     private val speaker =
         Speaker(
             application,
@@ -590,6 +597,7 @@ internal class DriveSession(
                     val coreFix = fix.toCoreFix()
                     val now = clock()
                     onCore { location(coreFix, now) }
+                    recorder.saw(coreFix, tripNumber.get())
                     if (free) roadside.follow()
                 }
             }

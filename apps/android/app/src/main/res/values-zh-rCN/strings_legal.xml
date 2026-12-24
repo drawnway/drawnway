@@ -55,7 +55,7 @@
     <string name="terms_15">15. 您自己的服务器。“定位我的车辆”与您选择的 Traccar 服务器通信。只使用您有权使用和跟踪的服务器与车辆。法律要求时请告知驾驶员。位置可能过时或有误。</string>
     <string name="terms_16">16. 他人运营的服务。地图、搜索、路线规划和道路数据来自他人运营的服务，适用其各自的条款。这些服务可能变更、出现故障或停止，依赖它们的功能也可能随之停止。</string>
     <string name="terms_17">17. 许可与数据。地图数据 © OpenStreetMap 贡献者，按 Open Database License 授权。在线地图图块由 OpenFreeMap 提供，© OpenMapTiles。已下载地区的地图由本项目制作，采用 OpenMapTiles 结构，© OpenMapTiles。默认限速来自 OpenStreetMap 维基，CC BY-SA 2.0。其他组件列于“关于”中。报告地图错误：https://www.openstreetmap.org/fixthemap 。名称和标志用于识别本项目。您分发的修改版应用必须使用其他名称和标志。\n\nDrawnway 是独立项目，与任何其他导航应用或公司均无隶属、赞助或认可关系。他人的名称和商标归其所有者所有。\n\n如果您认为应用中的某些内容侵犯了您的权利，请通过第 1 条中的联系方式告诉我们是什么内容、位于何处。我们会进行核查，并移除不应存在的内容。</string>
-    <string name="terms_17_1">17.1 已下载的地区。本项目使用 OpenStreetMap 数据制作这些文件，并按 Open Database License 在 GitHub 上发布：https://opendatacommons.org/licenses/odbl/1-0/ 。只要保留署名和许可，您可以复制和转发这些文件。地区文件显示的是其数据日期当时的道路情况。之后的变化，例如新的单行道或封闭的道路，在新版本发布并由您下载之前不会显示。在法律允许的范围内，我们不承诺更新某个地区或一直提供该地区。下载会使用您的网络连接和手机空间，运营商可能会收取费用。</string>
+    <string name="terms_17_1">17.1 已下载的地区。本项目使用 OpenStreetMap 数据制作这些文件，并按 Open Database License 在 GitHub 上发布：https://opendatacommons.org/licenses/odbl/1-0/ 。只要保留署名和许可，您可以复制和转发这些文件。地区文件显示的是其数据日期当时的道路情况。之后的变化，例如新的单行道或封闭的道路，在新版本发布并由您或自动更新下载之前不会显示。在法律允许的范围内，我们不承诺更新某个地区或一直提供该地区。下载会使用您的网络连接和手机空间，运营商可能会收取费用。</string>
     <string name="terms_18">18. 不作担保。应用按“现状”和“可用状态”提供。在法律允许的范围内，我们不保证它准确、可用、适合特定用途或没有错误。</string>
     <string name="terms_19">19. 责任。在法律允许的范围内，发布者和贡献者不对因使用或无法使用 Drawnway 造成的损失或损害承担责任。</string>
     <string name="terms_19_keeps">以下内容不被排除或限制：法律不允许限制的人身伤亡责任；欺诈、故意不当行为或重大过失；您作为消费者享有的权利；以及法律规定不得排除的任何其他责任。您仍需对自己的驾驶负责。</string>
@@ -83,6 +83,7 @@
     <string name="privacy_row_lists">路线、其中的路段或目的地。\n时间：您打开加油、充电、停车或餐饮列表时（发给 Overpass 服务），或检查、修正路线时（发给 FOSSGIS）。默认：使用时。阻止方法：不请求。</string>
     <string name="privacy_row_rest">前方的路线。\n时间：点击“休息点”时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：不点击。</string>
     <string name="privacy_row_chargers">整条路线。\n时间：点击“查找沿途充电站”时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：不点击。电池信息只保存在手机上。</string>
+    <string name="privacy_row_tolls">整条路线。\n时间：点击“此路线的收费”时。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：不点击。</string>
     <string name="privacy_row_hours">您查看的地点的位置。\n时间：打开有名称的地点或请求前往该地点的路线时，用于显示营业时间。接收方：Private.coffee 或 openstreetmap.fr（Overpass）。阻止方法：关闭在线查询。</string>
     <string name="privacy_row_planned">您的位置和目的地，用于计算出发时间。\n时间：计划前往某地的行程时。接收方：FOSSGIS。阻止方法：不计划行程。</string>
     <string name="privacy_row_calendar">带有地点的日程在您的手机上读取。只有当您点击某个日程的“计划”时，才会发送该地点。\n接收方：Photon（komoot），用于在地图上查找。默认：关闭。阻止方法：关闭“日历中的行程”。</string>
@@ -90,7 +91,9 @@
     <string name="privacy_row_plate">不含任何车牌信息，仅请求规则文件。\n时间：已输入车牌且开启提醒时，即使没有打开路线也会请求。接收方：GitHub Pages。阻止方法：车牌留空或关闭限行提醒。</string>
     <string name="privacy_row_note">您的注记和您指出的地点。\n时间：您点按“发送”时。接收方：OpenStreetMap，内容公开且永久保存。阻止方法：不发送。</string>
     <string name="privacy_row_tracker">访问令牌和设备编号。\n时间：您查看或定位车辆时。接收方：您输入的 Traccar 服务器。默认：未设置。阻止方法：“清除服务器和令牌”。</string>
+    <string name="privacy_row_cloud">您的备份以及用户名和密码。\n时间：在“备份到我的服务器”中连接、发送或恢复时。接收方：您输入的服务器。密码在手机上加密保存。默认：未设置。阻止方法：“忘记服务器和密码”。备份会保留在服务器上，直到您在那里删除。</string>
     <string name="privacy_row_share">路线、链接、文件、行程列表、地点链接、到达时间。\n时间：您分享它们或在其他应用中打开时。接收方：您选择的应用和人。阻止方法：不分享。</string>
+    <string name="privacy_row_recording">您最近一次行程的位置。\n时间：仅在您打开“开发者”中的记录功能时。数据保留在本机，直到您分享或删除。分享前会去除行程的起点、终点附近位置以及具体时刻。默认：关闭。</string>
     <string name="privacy_regions_local">下载地区后的变化。手机中保存了某个地区后，该地区内的路线、路线检查和地图都在手机上处理；只有手机无法给出结果时，才会发送此处列出的请求。联网时，地图仍会向其服务器查询图块的位置，并请求手机上没有的字形。</string>
     <string name="privacy_cameras_alone">仅关闭“测速摄像头提醒”并不会停止路线数据请求。</string>
     <string name="privacy_stays">保存在您手机上的内容。已保存的路线、行程、已保存的地点和最近的地点、家、公司、停车位置、错过的路口、您开始行程的时间、设置、车牌、始终避开的道路、语音录音、已下载的地图，以及跟踪器令牌（加密保存）。这些内容不参与 Android 云备份和设备间迁移。您创建的备份文件可能包含路线、地点、行程、您要避开的地方、语音、设置和车牌：应用不会保护它，请妥善保管。卸载应用会删除其在手机上保存的内容。您导出或分享的文件（包括备份）仍留在您存放的位置。</string>

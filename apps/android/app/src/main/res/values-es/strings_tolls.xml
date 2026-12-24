@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aboard_title">Personas en el coche</string>
+    <string name="aboard_one">Solo yo</string>
+    <string name="aboard_two">Dos</string>
+    <string name="aboard_more">Tres o más</string>
+    <string name="aboard_note">Con dos o más, una ruta calculada puede usar los carriles de alta ocupación que el mapa conoce. Mandan las señales de la vía.</string>
+    <string name="tolls_ask">Peajes de esta ruta</string>
+    <string name="tolls_asking">Buscando peajes</string>
+    <string name="tolls_none">El mapa no muestra ningún peaje en esta ruta</string>
+    <string name="tolls_sum">Unos %1$s en coche</string>
+    <string name="tolls_passes">Se vende una viñeta de autopista en: %1$s. Comprueba si tu vehículo la necesita.</string>
+    <string name="tolls_source">Datos de OpenStreetMap. Los precios pueden ser antiguos o faltar: manda el cartel del peaje.</string>
+    <plurals name="tolls_points">
+        <item quantity="one">%d peaje</item>
+        <item quantity="many">%d de peajes</item>
+        <item quantity="other">%d peajes</item>
+    </plurals>
+    <plurals name="tolls_unpriced">
+        <item quantity="one">Sin precio conocido para %d</item>
+        <item quantity="many">Sin precio conocido para %d</item>
+        <item quantity="other">Sin precio conocido para %d</item>
+    </plurals>
+</resources>

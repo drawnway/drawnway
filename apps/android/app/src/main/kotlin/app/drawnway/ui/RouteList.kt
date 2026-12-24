@@ -375,7 +375,7 @@ private fun ListHeader(
 
 /** The line of a route as a small drawing. A route with no drawing leaves the space empty. */
 @Composable
-private fun RouteSketch(
+internal fun RouteSketch(
     shape: List<Float>,
     modifier: Modifier = Modifier,
 ) {

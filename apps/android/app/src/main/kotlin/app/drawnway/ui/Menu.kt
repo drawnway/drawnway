@@ -60,9 +60,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
+import app.drawnway.CloudActions
 import app.drawnway.OfflineArea
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.RecordingActions
 import app.drawnway.TalkLevel
 import app.drawnway.TrackerActions
 import app.drawnway.TrackerState
@@ -107,6 +109,8 @@ class MenuActions(
     /** The map reports the part it shows, so that part can be downloaded. */
     val mapMoved: (MapArea) -> Unit,
     val tracker: TrackerActions,
+    val recording: RecordingActions,
+    val cloud: CloudActions,
     val voicePacks: VoicePackActions,
 )
 
@@ -148,7 +152,7 @@ fun Menu(
                     ProfileHeader(preferences, units, onRename = { renaming = true })
                     SettingsList(preferences, units, lists, onOpen = { open = it })
                     RefusedBadgeRow()
-                    MenuFooter(actions, lists.trips.isNotEmpty(), onLearn = onDownload)
+                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty(), onLearn = onDownload)
                 } else {
                     SettingsTitle(page, onBack = { open = null })
                     SettingsContent(page, preferences, units, actions, lists, onDownload)

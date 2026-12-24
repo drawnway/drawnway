@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.drawnway.BuildConfig
+import app.drawnway.Developer
+import app.drawnway.Preferences
 import app.drawnway.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,7 +58,11 @@ private const val MAP_CREDITS = "© OpenStreetMap contributors (ODbL) · © Open
 
 /** What the app is, who made the map, and the open source work inside it. */
 @Composable
-internal fun AboutDialog(onDismiss: () -> Unit) {
+internal fun AboutDialog(
+    developer: Developer,
+    change: ((Preferences) -> Preferences) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var licenses by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val links = LocalUriHandler.current
@@ -82,6 +88,9 @@ internal fun AboutDialog(onDismiss: () -> Unit) {
                     }
                 }
                 TextButton(onClick = { licenses = true }) { Text(stringResource(R.string.about_licenses)) }
+                SwitchRow(stringResource(R.string.developer_on), developer.on) { on ->
+                    change { it.copy(developer = it.developer.copy(on = on)) }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },

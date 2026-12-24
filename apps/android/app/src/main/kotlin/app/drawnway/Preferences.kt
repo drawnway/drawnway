@@ -193,6 +193,19 @@ enum class CurveStrength(
     Most(R.string.curves_most, Curves.MOST),
 }
 
+/** How many people are in the car, the driver included. */
+enum class Aboard(
+    @StringRes val label: Int,
+) {
+    One(R.string.aboard_one),
+    Two(R.string.aboard_two),
+    More(R.string.aboard_more),
+    ;
+
+    /** The core takes three for any number above. */
+    val people: Int get() = ordinal + 1
+}
+
 /**
  * What the driver rides, which decides the roads a calculated route takes. It is not the
  * picture on the map, which is [VehicleShape] and is chosen on its own.
@@ -321,6 +334,8 @@ data class Preferences(
     val avoidTolls: Boolean = false,
     val avoidFerries: Boolean = false,
     val avoidUnpaved: Boolean = false,
+    /** How many people are usually in the car, for the carpool lanes a route may take. */
+    val aboard: Aboard = Aboard.One,
     /** Each route offered says how many of its crossings and turns have no light. */
     val unlitCounts: Boolean = true,
     /** Whether route lines may be sent by the app itself to read about their roads. Off until the driver allows it. */
@@ -336,6 +351,7 @@ data class Preferences(
     /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
     val largeVehicle: LargeVehicle = LargeVehicle(),
     val electricCar: ElectricCar = ElectricCar(),
+    val developer: Developer = Developer(),
     /** A road alert drops over other apps while the app is off screen during a trip. */
     val roadAlertPopups: Boolean = true,
     /** What a kilometer costs the driver, in millionths of their currency. Null for no cost log. */
@@ -357,6 +373,7 @@ data class Preferences(
                 avoidFerries = avoidFerries,
                 avoidUnpaved = avoidUnpaved,
                 curves = curveStrength.curves.takeIf { routeChoice == RouteChoice.Curvy },
+                aboard = aboard.people.toUByte(),
             )
 
     /** The plate to check routes for. Null with none typed, or with the warning off. */

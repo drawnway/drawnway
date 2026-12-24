@@ -595,6 +595,7 @@ mod tests {
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
             curves: None,
+            aboard: 1,
         };
         let problems = route_check_kept(ROUTE, false, None, vec![area()])
             .unwrap()

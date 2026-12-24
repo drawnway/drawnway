@@ -6,6 +6,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.RehearsalStop
 import app.drawnway.core.RouteHeights
 import app.drawnway.core.RouteNote
+import app.drawnway.core.Tolls
 import app.drawnway.core.Track
 import app.drawnway.core.routeOfTracks
 import app.drawnway.core.withRouteNote
@@ -72,6 +73,8 @@ class LineActions(
     val heights: suspend (List<Point>) -> RouteHeights? = { null },
     /** The range of an electric car on the line. */
     val charge: ChargeActions = ChargeActions(),
+    /** The tolls of the line, asked for at a tap. Null when the service gives no answer. */
+    val tolls: suspend (List<Point>) -> Tolls? = { null },
 )
 
 /** The parts of a route file beside its line, and a look at its junctions. Used from the main thread. */
@@ -83,6 +86,7 @@ internal class RouteExtras(
     private val compute: CoroutineDispatcher,
     private val heights: suspend (List<Point>) -> RouteHeights?,
     private val charge: ChargeActions,
+    private val tolls: suspend (List<Point>) -> Tolls?,
     private val openEachTrack: (List<String>) -> Unit,
     /** The junctions of the route of a loading, read where the core lives. */
     private val junctions: suspend (ULong) -> List<RehearsalStop>,
@@ -100,6 +104,7 @@ internal class RouteExtras(
             rehearse = ::rehearse,
             heights = heights,
             charge = charge,
+            tolls = tolls,
             rehearseNext = { by -> state.update { it.copy(rehearsal = it.rehearsal?.moved(by)) } },
             endRehearsal = { state.update { it.copy(rehearsal = null) } },
         )

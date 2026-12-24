@@ -52,6 +52,7 @@ mod refused;
 mod regions;
 mod restrictions;
 mod road;
+mod tolls;
 mod tracker;
 mod voice;
 mod way_back;
@@ -431,6 +432,9 @@ pub struct RouteOptions {
     /// Used with the curvy style only.
     #[uniffi(default = None)]
     pub curves: Option<Curves>,
+    /// How many people are in the car, for the carpool lanes it may use.
+    #[uniffi(default = 1)]
+    pub aboard: u8,
 }
 
 impl From<VehicleKind> for dw_route::VehicleKind {
@@ -472,6 +476,7 @@ impl From<RouteOptions> for dw_route::RouteOptions {
             avoid_unpaved: options.avoid_unpaved,
             vehicle_kind: options.vehicle_kind.into(),
             vehicle: options.vehicle.and_then(VehicleSize::checked),
+            aboard: options.aboard,
         }
     }
 }
@@ -1885,6 +1890,7 @@ mod tests {
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
             curves: None,
+            aboard: 1,
         };
 
         let body = road_route_request(

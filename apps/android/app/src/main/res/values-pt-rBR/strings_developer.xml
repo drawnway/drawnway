@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="developer_on">Opções de desenvolvedor</string>
+    <string name="developer_title">Desenvolvedor</string>
+    <string name="developer_matcher">Mostrar o que o app entende de cada posição</string>
+    <string name="developer_record">Gravar as posições das minhas viagens</string>
+    <string name="developer_record_note">Só a última viagem fica guardada, neste celular. Nada é enviado, a menos que você compartilhe.</string>
+    <string name="developer_look">Última viagem gravada</string>
+    <string name="developer_none">Não há nada para compartilhar. A viagem precisa passar de %1$s do ponto onde começou e de onde terminou.</string>
+    <string name="developer_trimmed">Isto é tudo o que será compartilhado. O que estava a menos de %1$s do começo ou do fim da viagem ficou de fora, e a hora do dia também.</string>
+    <string name="developer_delete">Apagar</string>
+    <plurals name="developer_positions">
+        <item quantity="one">%d posição</item>
+        <item quantity="many">%d de posições</item>
+        <item quantity="other">%d posições</item>
+    </plurals>
+</resources>

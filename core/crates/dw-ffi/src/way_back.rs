@@ -166,6 +166,7 @@ mod tests {
             vehicle_kind: VehicleKind::Car,
             vehicle: None,
             curves: None,
+            aboard: 1,
         }
     }
 

@@ -91,6 +91,6 @@ pub fn charge_plan(
     })
 }
 
-fn whole(line: Vec<Point>) -> Result<Polyline, CoreError> {
+pub(crate) fn whole(line: Vec<Point>) -> Result<Polyline, CoreError> {
     Ok(Polyline::new(places(line)?).map_err(dw_route::RouteError::Geometry)?)
 }

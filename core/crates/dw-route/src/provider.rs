@@ -276,6 +276,12 @@ pub fn road_points_query(line: &Polyline) -> String {
          .beside out body {MAX_ROAD_POINTS};\
          rel(bn.beside:\"device\")[enforcement=traffic_signals];out body {MAX_ROAD_POINTS};"
     );
+    query_countries(&mut query, line);
+    query
+}
+
+/// Adds to a query the countries at the ends of `line` and at places between them.
+pub(crate) fn query_countries(query: &mut String, line: &Polyline) {
     let length = line.length().get();
     for sample in 0..COUNTRY_SAMPLES {
         let share = f64::from(sample) / f64::from(COUNTRY_SAMPLES - 1);
@@ -287,7 +293,6 @@ pub fn road_points_query(line: &Polyline) -> String {
             at.lng()
         );
     }
-    query
 }
 
 /// One file of the roadside data: a Web Mercator tile at the zoom the data is cut into.

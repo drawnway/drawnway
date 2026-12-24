@@ -560,6 +560,8 @@ class MainActivity : ComponentActivity() {
                     session.regions.watch(it)
                 },
                 tracker = session.tracker.actions,
+                recording = session.recorder.actions,
+                cloud = session.cloudBackup.actions,
                 voicePacks = voicePacks,
             )
         }

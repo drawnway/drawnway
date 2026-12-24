@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="developer_on">Developer options</string>
+    <string name="developer_title">Developer</string>
+    <string name="developer_matcher">Show what the app makes of each position</string>
+    <string name="developer_record">Record the positions of my trips</string>
+    <string name="developer_record_note">Only the last trip is kept, on this phone. Nothing is sent unless you share it.</string>
+    <string name="developer_look">Last recorded trip</string>
+    <string name="developer_none">There is nothing to share. A trip needs to go farther than %1$s from where it began and ended.</string>
+    <string name="developer_trimmed">This is all that is shared. Everything within %1$s of where the trip began or ended was left out, and so was the time of day.</string>
+    <string name="developer_delete">Delete</string>
+    <plurals name="developer_positions">
+        <item quantity="one">%d position</item>
+        <item quantity="other">%d positions</item>
+    </plurals>
+</resources>

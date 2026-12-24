@@ -11,12 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.drawnway.Developer
 import app.drawnway.R
 
 /** The end of the menu: the backup, the tour, and what the app is and does with data. */
 @Composable
 internal fun MenuFooter(
     actions: MenuActions,
+    developer: Developer,
     hasTrips: Boolean,
     /** Gets the menu out of the way, so that what the tour opens is seen. */
     onLearn: () -> Unit,
@@ -31,6 +33,7 @@ internal fun MenuFooter(
     HorizontalDivider(Modifier.padding(top = 16.dp))
     WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
     WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
+    CloudBackupRow(actions.cloud)
     WholeScreenRow(stringResource(R.string.learn, stringResource(R.string.app_name))) {
         onLearn()
         actions.learn()
@@ -42,12 +45,13 @@ internal fun MenuFooter(
     MenuRow(stringResource(R.string.terms_menu), onClick = { showTerms = true })
     MenuRow(stringResource(R.string.privacy), onClick = { showPrivacy = true })
     MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
-    if (showAbout) AboutDialog(onDismiss = { showAbout = false })
+    if (showAbout) AboutDialog(developer, actions.change, onDismiss = { showAbout = false })
     if (showPrivacy) PrivacyDialog(hasTrips, actions.clearTrips, onDismiss = { showPrivacy = false })
     if (showReport) ReportHowDialog(onDismiss = { showReport = false })
     if (showTerms) LegalDialog(LegalText.Terms, onDismiss = { showTerms = false })
     if (showSites) WhereToDrawDialog(onDismiss = { showSites = false })
     if (showBug) BugReportDialog(onDismiss = { showBug = false })
+    if (developer.on) DeveloperRows(developer, actions)
     // The build, for whoever is asked which one they have.
     MenuRow(stringResource(R.string.about_version, THIS_BUILD.line), onClick = { context.copy(THIS_BUILD.line) })
 }

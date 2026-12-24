@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aboard_title">People in the car</string>
+    <string name="aboard_one">Only me</string>
+    <string name="aboard_two">Two</string>
+    <string name="aboard_more">Three or more</string>
+    <string name="aboard_note">With two or more, a calculated route may take the carpool lanes the map knows. The signs on the road decide.</string>
+    <string name="tolls_ask">Tolls on this route</string>
+    <string name="tolls_asking">Looking for tolls</string>
+    <string name="tolls_none">No toll point is on the map for this route</string>
+    <string name="tolls_sum">About %1$s by car</string>
+    <string name="tolls_passes">A motorway pass (vignette) is sold in: %1$s. Check whether your vehicle needs one.</string>
+    <string name="tolls_source">From OpenStreetMap. Prices can be old or missing: the sign at the toll decides.</string>
+    <plurals name="tolls_points">
+        <item quantity="one">%d toll point</item>
+        <item quantity="other">%d toll points</item>
+    </plurals>
+    <plurals name="tolls_unpriced">
+        <item quantity="one">No price known for %d</item>
+        <item quantity="other">No price known for %d</item>
+    </plurals>
+</resources>

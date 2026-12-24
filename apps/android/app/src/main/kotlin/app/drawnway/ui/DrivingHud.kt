@@ -172,6 +172,7 @@ internal fun DrivingPanel(
     TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
     SkipStop(current?.stopsLeft?.takeIf { trip.canSkipStop }, actions.skipStop)
     MediaRow(preferences.musicButtons)
+    MatcherRow(current, preferences.developer)
 }
 
 /** What the panel needs to know of the trip besides the position. */

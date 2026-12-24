@@ -3,7 +3,7 @@
 //! lets the app say of a camera.
 
 use dw_geo::{Kph, LatLng, Meters, Nearby};
-use dw_route::{Camera, HAZARD_REACH_M, RoadPoints, Route, SurfaceKind};
+use dw_route::{Camera, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, Route, SurfaceKind};
 
 /// A camera farther than this from the route line is on another road.
 pub(crate) const BESIDE_ROUTE_M: f64 = 30.0;
@@ -108,6 +108,9 @@ pub struct CameraAhead {
     pub distance: Option<Meters>,
     /// The speed it enforces, in km/h, when the map says it and the place may be shown.
     pub limit_kph: Option<u16>,
+    /// It stands near the route, not on it: it may watch another road, so it is worded as
+    /// near and names no speed.
+    pub near: bool,
 }
 
 /// A thing on the road itself to slow down for.
@@ -275,6 +278,8 @@ impl Queue {
 pub(crate) struct RoadAlerts {
     speed: Queue,
     red_light: Queue,
+    /// Speed cameras off the line but close to it, where their place may be shown.
+    near: Queue,
     bumps: Queue,
     crossings: Queue,
     /// Where along the route the last bump told of is, to know a run of them.
@@ -292,6 +297,18 @@ impl RoadAlerts {
             let found = found.map(|c: &Camera| (c.position, c.limit_kph));
             Queue::on_route(route, found, BESIDE_ROUTE_M, SAME_PLACE_M, PASSED_M)
         };
+        let near = if rule == CameraRule::Exact {
+            let mut on_line = Nearby::default();
+            let found = points.cameras.iter().filter(|camera| {
+                let beside = Meters::new(BESIDE_ROUTE_M);
+                route.within(camera.position, beside, &mut on_line);
+                on_line.hits.is_empty()
+            });
+            let found = found.map(|c: &Camera| (c.position, None));
+            Queue::on_route(route, found, NEAR_CAMERA_M, SAME_PLACE_M, PASSED_M)
+        } else {
+            Queue::default()
+        };
         // Where only a stretch of speed checks may be named, a red light camera is a place.
         let places = |positions: &[LatLng], beside_m, same_place_m, retire_m| {
             let found = positions.iter().map(|&position| (position, None));
@@ -305,6 +322,7 @@ impl RoadAlerts {
                 SAME_PLACE_M,
                 PASSED_M,
             ),
+            near,
             // The next bump of a street may be a few meters on: one is behind as soon as it is.
             bumps: places(&points.bumps, HAZARD_REACH_M, SAME_BUMP_M, BEHIND_M),
             // The tracks of one crossing are one place to the driver.
@@ -318,6 +336,7 @@ impl RoadAlerts {
     pub(crate) fn carry_on(&mut self, before: &Self) {
         self.speed.carry_on(&before.speed);
         self.red_light.carry_on(&before.red_light);
+        self.near.carry_on(&before.near);
         self.bumps.carry_on(&before.bumps);
         self.crossings.carry_on(&before.crossings);
         self.last_bump = before.last_bump;
@@ -345,18 +364,27 @@ impl RoadAlerts {
             kind,
             distance: exact.then(|| Meters::new((spot.along - along.get()).max(0.0))),
             limit_kph: spot.limit_kph.filter(|_| exact),
+            near: false,
         }
     }
 
     /// Moves on to where the driver is now. Answers with the cameras to tell them of, once
-    /// for each camera: at most one of each kind.
-    pub(crate) fn advance(&mut self, along: Meters, speed: Kph) -> [Option<CameraAhead>; 2] {
+    /// for each camera: at most one of each kind, and one near the route. Those near are
+    /// left as they are unless `near` are wanted.
+    pub(crate) fn advance(
+        &mut self,
+        along: Meters,
+        speed: Kph,
+        near: bool,
+    ) -> [Option<CameraAhead>; 3] {
         let warn = self.warn_distance(speed);
         let fast = self.speed.advance(along.get(), warn);
         let red = self.red_light.advance(along.get(), warn);
+        let close = near.then(|| self.near.advance(along.get(), warn)).flatten();
         [
             fast.map(|spot| self.view_of(CameraKind::Speed, spot, along)),
             red.map(|spot| self.view_of(CameraKind::RedLight, spot, along)),
+            close.map(|spot| self.near_view(spot, along)),
         ]
     }
 
@@ -408,13 +436,26 @@ impl RoadAlerts {
         })
     }
 
+    fn near_view(&self, spot: Spot, along: Meters) -> CameraAhead {
+        CameraAhead {
+            near: true,
+            ..self.view_of(CameraKind::Speed, spot, along)
+        }
+    }
+
     /// The nearest camera the driver was told of and has not passed yet, among the kinds
-    /// `wanted`.
+    /// `wanted`. One near the route is given only with none on it, and when `near` are
+    /// wanted.
     pub(crate) fn ahead(
         &self,
         along: Meters,
         wanted: impl Fn(CameraKind) -> bool,
+        near: bool,
     ) -> Option<CameraAhead> {
+        let close = || {
+            let spot = self.near.told_of().filter(|_| near)?;
+            Some(self.near_view(spot, along))
+        };
         [
             (CameraKind::Speed, &self.speed),
             (CameraKind::RedLight, &self.red_light),
@@ -424,5 +465,6 @@ impl RoadAlerts {
         .filter_map(|(kind, queue)| queue.told_of().map(|spot| (kind, spot)))
         .min_by(|a, b| a.1.along.total_cmp(&b.1.along))
         .map(|(kind, spot)| self.view_of(kind, spot, along))
+        .or_else(close)
     }
 }

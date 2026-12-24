@@ -12,6 +12,8 @@ internal fun noteText(note: Note): Int =
         Note.MapKept -> R.string.map_kept
         Note.MapKeptPartly -> R.string.map_kept_partly
         Note.PlaceWaits -> R.string.place_waits
+        Note.ClosureKept -> R.string.closed_kept
+        Note.ClosureAround -> R.string.closed_around
         Note.BackupSaved -> R.string.backup_saved
         Note.BackupSavedPartly -> R.string.backup_saved_partly
         Note.SpeakerRefused -> R.string.speaker_refused

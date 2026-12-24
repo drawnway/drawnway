@@ -7,6 +7,7 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.Point
 import app.drawnway.core.RoadMarks
 import app.drawnway.core.RoadTile
+import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -117,6 +118,24 @@ internal class RoadsideSources(
     val ask: suspend (String) -> ByteArray?,
 )
 
+/** Reads the published files and the map service through the pacing of [service]. */
+internal fun roadsideOf(
+    state: MutableStateFlow<UiState>,
+    scope: CoroutineScope,
+    dispatchers: DriveDispatchers,
+    service: RoadService,
+    core: RoadsideCore,
+    files: File,
+    after: suspend (LoadedRoute) -> Unit,
+): Roadside {
+    val sources =
+        RoadsideSources(
+            file = { tile -> service.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
+            ask = { query -> service.beside(query).bytes },
+        )
+    return Roadside(state, scope, dispatchers.io, sources, core, File(files, "roadside"), System::currentTimeMillis, after)
+}
+
 /**
  * The speed cameras and traffic lights beside the open route. They come from files published
  * for the app, one for each part of the map, kept on the device and shared by every route
@@ -131,6 +150,8 @@ internal class Roadside(
     private val core: RoadsideCore,
     private val folder: File,
     private val wallClock: () -> Long,
+    /** What else is asked about a route once its road points are in, cancelled with them when another takes its place. */
+    private val afterPoints: suspend (LoadedRoute) -> Unit = {},
 ) {
     private var loading: Job? = null
 
@@ -148,16 +169,21 @@ internal class Roadside(
         loading?.cancel()
         val route = state.value.route
         state.update { it.copy(roadMarks = null) }
-        if (route == null || route.toPlace != null || !state.value.preferences.wantsRoadMarks()) return
+        if (route == null || route.toPlace != null) return
         loading =
             scope.launch {
-                val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
-                // A route opened meanwhile, this one again or backwards too, has marks of its own on the way.
-                state.update {
-                    if (it.route?.id == route.id && it.route?.load == route.load) it.copy(roadMarks = marks) else it
-                }
-                forget(route.id)
+                if (state.value.preferences.wantsRoadMarks()) mark(route)
+                afterPoints(route)
             }
+    }
+
+    private suspend fun mark(route: LoadedRoute) {
+        val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
+        // A route opened meanwhile, this one again or backwards too, has marks of its own on the way.
+        state.update {
+            if (it.route?.id == route.id && it.route?.load == route.load) it.copy(roadMarks = marks) else it
+        }
+        forget(route.id)
     }
 
     /**

@@ -47,6 +47,7 @@ internal fun OverMap(
             // Each has a room of its own: an average that does not fit takes no camera away with it.
             RankedItem(MapRank.Alert, Alignment.Start) { PointAlertCard(drive) }
             RankedItem(MapRank.Zone, Alignment.Start) { ZoneAlertCard(drive) }
+            RankedItem(MapRank.Advice, Alignment.Start) { AdviceCard(drive) }
         } else {
             RankedItem(MapRank.Gps) { GpsNotice(state, gps, side) }
         }

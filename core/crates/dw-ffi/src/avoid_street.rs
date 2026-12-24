@@ -20,6 +20,9 @@ pub struct StreetStretch {
     pub street: String,
     /// A point of that stretch, to stay off it when asking again.
     pub at: Point,
+    /// A stop or the destination is on it, so no route there stays off the street.
+    #[uniffi(default = false)]
+    pub ends: bool,
 }
 
 /// The streets in the answer of the place search for `text`, one row for each: those called
@@ -88,10 +91,11 @@ pub(crate) fn stretches(
 ) -> Vec<StreetStretch> {
     dw_route::still_along(roads, streets)
         .into_iter()
-        .filter_map(|(street, at)| {
+        .filter_map(|(street, stretch)| {
             Some(StreetStretch {
                 street: streets.get(street)?.name.clone(),
-                at: at.into(),
+                at: stretch.at.into(),
+                ends: stretch.ends,
             })
         })
         .collect()

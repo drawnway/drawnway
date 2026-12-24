@@ -250,6 +250,11 @@ impl FreeDrive {
         self.last.filter(|_| self.followed)?.speed
     }
 
+    /// The way the vehicle moves, once known.
+    pub fn course(&self) -> Option<Bearing> {
+        self.course
+    }
+
     pub fn position(&self) -> Option<LatLng> {
         self.last.map(|fix| fix.position)
     }
@@ -417,6 +422,7 @@ impl FreeDrive {
         }
         let exact = rule == CameraRule::Exact;
         Some(CameraAhead {
+            near: false,
             kind,
             distance: exact.then(|| self.distance_to(&point)),
             limit_kph: point.limit_kph.filter(|_| exact),
@@ -455,6 +461,9 @@ impl FreeDrive {
             hazard: self.hazard_ahead(),
             zone: None,
             road_limit: None,
+            low_emission: None,
+            sun_glare: false,
+            sign_style: None,
             ahead: None,
         })
     }

@@ -53,6 +53,7 @@ fn model() -> Model {
         rough_alerts: true,
         road_limit: RoadLimitShown::default(),
         way_back: crate::WayBackMode::default(),
+        assists: crate::Assists::default(),
     })
     .unwrap()
 }

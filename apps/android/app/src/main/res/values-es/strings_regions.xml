@@ -29,4 +29,6 @@
     <string name="region_do">%1$s: %2$s</string>
     <string name="map_parts">Partes del mapa</string>
     <string name="search_in_regions">En tus regiones</string>
+    <string name="regions_updated">Actualizar automáticamente con wifi</string>
+    <string name="region_updated">%1$s: mapa sin conexión actualizado</string>
 </resources>

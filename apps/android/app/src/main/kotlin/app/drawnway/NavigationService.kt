@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 private const val TAG = "NavigationService"
@@ -42,11 +43,12 @@ class NavigationService : Service() {
 
     /**
      * Swiping the app away closes it, and the trip with it. Leaving it any other way keeps the trip
-     * in the background. One closed by a slip is offered again when the app opens.
+     * in the background. One closed by a slip is offered again when the app opens. A trip on the
+     * screen of the car goes on: there the phone app is not what the driver looks at.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        endTrip(offerAgain = true)
+        if (!session.onCarScreen.value) endTrip(offerAgain = true)
     }
 
     /** Called from the visible activity, after the permission dialog has closed. */
@@ -131,7 +133,8 @@ class NavigationService : Service() {
                 val alertChanges =
                     launch {
                         val tags = notificationLocaleTags(session.state, deviceLocales)
-                        roadAlerts.follow(roadHeadsUps(session.state, session.drive, session.onScreen, tags))
+                        val seen = combine(session.onScreen, session.onCarScreen) { phone, car -> phone || car }
+                        roadAlerts.follow(roadHeadsUps(session.state, session.drive, seen, tags))
                     }
                 guidanceNotices(session.state, session.drive).collect { notification.update(notice = it) }
                 // Nothing is ahead once the trip is over, so the alert goes before the last prompt ends.
@@ -143,6 +146,9 @@ class NavigationService : Service() {
     }
 
     internal fun stopNavigation() = endTrip(offerAgain = false)
+
+    /** Ends the guidance because the car was given to another app. The trip is offered again. */
+    internal fun yieldNavigation() = endTrip(offerAgain = true)
 
     private fun endTrip(offerAgain: Boolean) {
         updates?.cancel()

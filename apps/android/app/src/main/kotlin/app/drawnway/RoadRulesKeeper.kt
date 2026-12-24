@@ -1,0 +1,152 @@
+package app.drawnway
+
+import android.util.Log
+import app.drawnway.core.Core
+import app.drawnway.core.CoreException
+import app.drawnway.nav.RoadService
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+private const val TAG = "RoadRules"
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+/** Hours and zones change seldom: an answer of the map service is good for this long. */
+private const val RULES_FRESH_MS = 30 * DAY_MS
+
+/** An answer of a route gone from the library is dropped, and any this old. */
+private const val RULES_KEPT_MS = 90 * DAY_MS
+
+/** What the core made of an answer about the rules of a route. */
+internal enum class RulesTaken { Taken, Refused, OtherRoute }
+
+/** The core, as far as this needs it. */
+internal class RoadRulesCore(
+    /** What to ask the map service about the route of a load. Null when it is not the loaded one. */
+    val query: suspend (load: ULong) -> String?,
+    /** Hands the answer of the map service to the core. */
+    val take: suspend (load: ULong, answer: ByteArray) -> RulesTaken,
+)
+
+/** Asks the core on its own [thread], and hands it what is large to read on [compute]. */
+internal fun roadRulesCore(
+    thread: CoroutineDispatcher,
+    compute: CoroutineDispatcher,
+    core: () -> Core?,
+    clock: () -> ULong,
+): RoadRulesCore {
+    val lane = CoreLane(thread, compute, core)
+    return RoadRulesCore(
+        query = { load -> withContext(thread) { core()?.roadRulesQuery(load) } },
+        take = { load, answer ->
+            lane.call {
+                try {
+                    it.setRoadRules(load, answer.direct(), clock())
+                    RulesTaken.Taken
+                } catch (e: CoreException.BadRouteFile) {
+                    Log.w(TAG, "The answer about the rules of the route was refused", e)
+                    RulesTaken.Refused
+                } catch (e: CoreException) {
+                    Log.i(TAG, "The rules are of a route no longer loaded (${e.javaClass.simpleName})")
+                    RulesTaken.OtherRoute
+                }
+            } ?: RulesTaken.OtherRoute
+        },
+    )
+}
+
+/** The keeper of a drive: the map service that tells what is beside a route, and the answers kept under [files]. */
+internal fun roadRulesKeeper(
+    state: StateFlow<UiState>,
+    dispatchers: DriveDispatchers,
+    service: RoadService,
+    core: () -> Core?,
+    clock: () -> ULong,
+    files: File,
+    wallClock: () -> Long = System::currentTimeMillis,
+): RoadRulesKeeper =
+    RoadRulesKeeper(
+        state,
+        dispatchers.io,
+        ask = { query -> service.beside(query).bytes },
+        core = roadRulesCore(dispatchers.core, dispatchers.compute, core, clock),
+        folder = File(files, "road-rules"),
+        wallClock = wallClock,
+    )
+
+/** What of the choices makes the limits of some hours and the low emission zones of use. */
+internal fun Preferences.wantsRoadRules(): Boolean = timedLimits || lowEmissionAlerts
+
+/**
+ * The limits of some hours and the low emission zones along the open route, asked of the map
+ * service once for the route and kept with it. The route is sent only with online lookups on.
+ */
+internal class RoadRulesKeeper(
+    private val state: StateFlow<UiState>,
+    private val io: CoroutineDispatcher,
+    private val ask: suspend (String) -> ByteArray?,
+    private val core: RoadRulesCore,
+    private val folder: File,
+    private val wallClock: () -> Long,
+) {
+    /** Cancelled by the caller when another route takes the place of this one. */
+    suspend fun fetch(route: LoadedRoute) {
+        if (!state.value.preferences.wantsRoadRules()) return
+        val kept = route.id?.let { File(folder, "$it.json") }
+        val old = kept?.let { withContext(io) { read(it) } }
+        val young = kept != null && wallClock() - kept.lastModified() < RULES_FRESH_MS
+        val current = old?.takeIf { young }
+        if (current != null && core.take(route.load, current) != RulesTaken.Refused) return
+        val fresh = askService(route.load)
+        if (fresh != null && core.take(route.load, fresh) == RulesTaken.Taken) {
+            if (kept != null) withContext(io) { write(kept, fresh) }
+        } else if (old != null && !young) {
+            core.take(route.load, old)
+        }
+        forget(route.id)
+    }
+
+    private suspend fun askService(load: ULong): ByteArray? {
+        if (!state.value.preferences.onlineLookups) return null
+        return core.query(load)?.let { ask(it) }
+    }
+
+    private fun read(file: File): ByteArray? =
+        try {
+            file.takeIf(File::isFile)?.readBytes()
+        } catch (e: IOException) {
+            Log.w(TAG, "What was kept of the rules cannot be read", e)
+            null
+        }
+
+    private fun write(
+        file: File,
+        bytes: ByteArray,
+    ) {
+        try {
+            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the rules")
+            file.writeBytes(bytes)
+        } catch (e: IOException) {
+            Log.w(TAG, "The rules cannot be kept", e)
+        }
+    }
+
+    private suspend fun forget(open: String?) {
+        val saved =
+            state.value.saved
+                .map { it.id }
+                .toSet()
+        val now = wallClock()
+        withContext(io) {
+            folder
+                .listFiles()
+                ?.filter {
+                    val id = it.name.removeSuffix(".json")
+                    // Nothing of a route goes before the library is read.
+                    now - it.lastModified() > RULES_KEPT_MS || (saved.isNotEmpty() && id != open && id !in saved)
+                }?.forEach { it.delete() }
+        }
+    }
+}

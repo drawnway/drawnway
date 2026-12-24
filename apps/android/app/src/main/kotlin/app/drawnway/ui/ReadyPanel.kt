@@ -43,8 +43,10 @@ internal fun ColumnScope.ReadyPanel(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = room.fillMaxWidth()) {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
             // What asks for a decision comes first.
+            JoinRow(route, actions.library.wayTo)
             CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             LineRows(route.notes, route.turns, actions.library.line)
+            Climbs(route.line, actions.library.line.heights)
             RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
         }
     }

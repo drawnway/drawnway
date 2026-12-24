@@ -29,4 +29,6 @@
     <string name="region_do">%1$s: %2$s</string>
     <string name="map_parts">Parts of the map</string>
     <string name="search_in_regions">In your regions</string>
+    <string name="regions_updated">Update by itself on Wi-Fi</string>
+    <string name="region_updated">%1$s: the offline map was updated</string>
 </resources>

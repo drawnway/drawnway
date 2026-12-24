@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lanes_spoken">Faixas a usar: %1$s de %2$d, da esquerda</string>
+    <string name="low_emission_ahead">Zona de baixa emissão</string>
+    <string name="low_emission_inside">Em zona de baixa emissão</string>
+    <string name="low_sun_ahead">Sol baixo à frente</string>
+    <string name="camera_near">Radar perto da rota</string>
+    <string name="notice_camera_near">Radar perto da rota em %1$s</string>
+    <string name="reason_better_lit">Mais iluminada</string>
+    <string name="nearby_camera_alerts">Avisar sobre radares perto da rota</string>
+    <string name="timed_limits">Limites de velocidade por horário</string>
+    <string name="low_emission_alerts">Avisar sobre zonas de baixa emissão</string>
+    <string name="sun_glare_alerts">Avisar sobre sol baixo à frente</string>
+    <string name="lit_streets">Indicar rotas mais iluminadas à noite</string>
+</resources>

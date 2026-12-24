@@ -101,6 +101,9 @@ pub(crate) enum Beginning {
     Unseen,
 }
 
+/// A place on one route is on another when that passes this close to it.
+const SAME_PLACE_M: f64 = 15.0;
+
 /// The state of one drive along one route. Small on purpose: the geometry lives in the route.
 #[derive(Debug, Clone)]
 pub struct Trip {
@@ -170,6 +173,8 @@ pub struct Trip {
     pub(crate) pace_ratio: f64,
     /// How far along the route the driver last was while on it.
     pub(crate) left_at: Option<f64>,
+    /// The furthest place along the line the driver told is closed.
+    pub(crate) closed_at: Option<f64>,
     /// The same, but none since the last break: a turn passed meanwhile was not missed.
     pub(crate) followed_to: Option<f64>,
     pub(crate) beginning: Beginning,
@@ -240,6 +245,7 @@ impl Trip {
             lights: Vec::new(),
             pace_ratio: 1.0,
             left_at: None,
+            closed_at: None,
             followed_to: None,
             beginning: Beginning::Seen,
             way_back: None,
@@ -352,6 +358,12 @@ impl Trip {
         self.top_speed_mps = before.top_speed_mps;
         self.pace_mps = before.pace_mps;
         self.pace_ratio = before.pace_ratio;
+        // The road is as closed on the new route, where that goes through the same place.
+        self.closed_at = before.closed_at.and_then(|at| {
+            let place = before.route.line().point_at(Meters::new(at));
+            let here = self.route.line().project(place);
+            (here.lateral.get() <= SAME_PLACE_M).then_some(here.along.get())
+        });
     }
 
     #[must_use]

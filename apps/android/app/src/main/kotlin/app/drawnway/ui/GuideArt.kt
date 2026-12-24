@@ -17,23 +17,26 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 
 /** Every picture is drawn in a box of this size and scaled to the room it gets. */
-private const val ART_WIDTH = 200f
-private const val ART_HEIGHT = 140f
+internal const val ART_WIDTH = 200f
+internal const val ART_HEIGHT = 140f
 internal const val ART_RATIO = ART_WIDTH / ART_HEIGHT
 
 /** The colors of a picture, all from the theme, so it follows night and the clear colors. */
-private data class ArtColors(
+internal data class ArtColors(
     val card: Color,
     val ink: Color,
     val faint: Color,
     val route: Color,
     val accent: Color,
+    val avoided: Color,
 )
 
 /** A flat schematic of what a step tells of. It is decoration: the text says it all. */
 @Composable
 internal fun GuideArt(
     page: GuidePage,
+    /** Whether the page is the one looked at: what moves waits for it. */
+    active: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -44,19 +47,24 @@ internal fun GuideArt(
             faint = scheme.outlineVariant,
             route = LocalRouteColor.current,
             accent = scheme.primary,
+            avoided = scheme.error,
         )
-    Canvas(modifier) {
-        scale(size.width / ART_WIDTH, pivot = Offset.Zero) {
-            when (page) {
-                GuidePage.Route -> routeFile(colors)
-                GuidePage.Place -> placeSearch(colors)
-            }
-        }
+    when (page) {
+        GuidePage.Own -> OwnRouteScene(colors, active, modifier)
+        GuidePage.Avoid -> AvoidScene(colors, active, modifier)
+        GuidePage.Route -> Still(modifier) { routeFile(colors) }
+        GuidePage.Place -> Still(modifier) { placeSearch(colors) }
     }
 }
 
+@Composable
+private fun Still(
+    modifier: Modifier,
+    draw: DrawScope.() -> Unit,
+) = Canvas(modifier) { scale(size.width / ART_WIDTH, pivot = Offset.Zero, block = draw) }
+
 /** A line through the points given as x and y pairs, rounded at its turns. */
-private fun DrawScope.line(
+internal fun DrawScope.line(
     color: Color,
     width: Float,
     vararg points: Float,

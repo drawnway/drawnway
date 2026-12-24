@@ -167,19 +167,26 @@ internal class Places(
         go: Boolean = false,
         /** Typed here, and so in the language of the app. A text from another app is not. */
         typed: Boolean = true,
-    ): PlaceReadException? {
-        if (tooLongForAPlace(text)) return PlaceReadException.NotCoordinates()
-        val language = if (typed) coreLanguage(state.value.languageTag()) else null
-        return try {
-            val point = readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language)
-            // A place the driver saved is shown under the name it was given.
-            val place = savedAt(state.value.places, point) ?: PlacePin(point)
+    ): PlaceReadException? =
+        try {
+            val place = read(text, typed)
             put(place)
             if (go) headFor(place)
             null
         } catch (refused: PlaceReadException) {
             refused
         }
+
+    /** The place a text gives the coordinates of. One the driver saved comes under the name it was given. */
+    @Throws(PlaceReadException::class)
+    fun read(
+        text: String,
+        typed: Boolean = true,
+    ): PlacePin {
+        if (tooLongForAPlace(text)) throw PlaceReadException.NotCoordinates()
+        val language = if (typed) coreLanguage(state.value.languageTag()) else null
+        val point = readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language)
+        return savedAt(state.value.places, point) ?: PlacePin(point)
     }
 
     /**
@@ -189,7 +196,7 @@ internal class Places(
     var waiting: String? = null
 
     /** Whether a place can be shown now: only when no route is open or being opened. */
-    fun free(): Boolean = state.value.phase == Phase.Idle
+    val isFree: Boolean get() = state.value.phase == Phase.Idle
 
     fun pin(
         point: Point,

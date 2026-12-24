@@ -127,6 +127,10 @@ class GuidanceNoticeTest {
         val camera = crossing.copy(camera = CameraNotice(shown(300.0)))
         assertEquals(AlertLine(R.string.notice_camera, shown(300.0)), alertLine(camera))
         assertEquals(AlertLine(R.string.camera_zone, null), alertLine(plain.copy(camera = CameraNotice(null))))
+        // One near the route, but not on it, waits for what is on the road.
+        val near = CameraNotice(shown(300.0), near = true)
+        assertEquals(AlertLine(R.string.notice_crossing, shown(200.0)), alertLine(crossing.copy(camera = near)))
+        assertEquals(AlertLine(R.string.notice_camera_near, shown(300.0)), alertLine(plain.copy(camera = near)))
     }
 
     @Test

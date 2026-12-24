@@ -121,6 +121,8 @@ internal fun MapPane(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** How much of the map's width, from its start edge, is under the banner during a trip. */
     coveredStart: Dp = 0.dp,
+    /** The same outside a trip, for a route framed beside a card over the map. */
+    framedStart: Dp = 0.dp,
     /** The name of the road under the vehicle is shown while following it. */
     roadName: Boolean = false,
     /** The map is drawn from the device, which it says beside its credit. */
@@ -172,7 +174,7 @@ internal fun MapPane(
     val hand = rememberHandHeld(map, underway, blind)
     val following = underway && !hand.moved
     LaunchedEffect(mapView, saving, following) { mapView.setMaximumFps(frameCap(saving, following)) }
-    FitRoute(map, style, line, underway, place.focus, sizePx, computeDispatcher)
+    FitRoute(map, style, line, underway, place.focus, sizePx, framedStart, computeDispatcher)
     val frame = followFrame(sizePx, coveredStart, roadName)
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
@@ -304,6 +306,7 @@ private fun FitRoute(
     focus: Point?,
     /** The panel over the map grows and shrinks with what it has to say, and the map with it. */
     size: IntSize,
+    coveredStart: Dp,
     computeDispatcher: CoroutineDispatcher,
 ) {
     val bounds by produceState<LatLngBounds?>(null, line, computeDispatcher) {
@@ -313,6 +316,7 @@ private fun FitRoute(
     }
     val fitPadding = with(LocalDensity.current) { FIT_PADDING.roundToPx() }
     val fitTop = with(LocalDensity.current) { FIT_PADDING_TOP.roundToPx() }
+    val covered = sidesCovered(coveredStart)
     // Once moved by hand the map is the driver's, until there is something else to frame.
     var moved by remember(bounds, following, focus) { mutableStateOf(false) }
     DisposableEffect(map, bounds, following, focus) {
@@ -323,7 +327,7 @@ private fun FitRoute(
         map?.addOnCameraMoveStartedListener(byHand)
         onDispose { map?.removeOnCameraMoveStartedListener(byHand) }
     }
-    LaunchedEffect(map, style, bounds, following, focus, size) {
+    LaunchedEffect(map, style, bounds, following, focus, size, covered) {
         val ready = map ?: return@LaunchedEffect
         if (style == null || following || moved) return@LaunchedEffect
         // A place looked at along the route has the map until it is let go. Then the route is framed again.
@@ -348,7 +352,7 @@ private fun FitRoute(
         // On a low map the margins give way before the route does.
         val top = fitTop.coerceAtMost(size.height / 3)
         val bottom = fitPadding.coerceAtMost(size.height / 6)
-        val edges = intArrayOf(fitPadding, top, fitPadding, bottom)
+        val edges = intArrayOf(fitPadding + covered.first, top, fitPadding + covered.second, bottom)
         ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { position ->
             ready.animateCamera(CameraUpdateFactory.newCameraPosition(position), FIT_ANIMATION_MS)
         }

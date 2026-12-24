@@ -30,13 +30,18 @@ internal fun Core.setRoadAlerts(
     setRoughAlerts(chosen.roughAlerts, nowMs)
     setRoadLimitShown(chosen.roadLimits, chosen.roadLimitEstimates, nowMs)
     setWayBackMode(chosen.wayBack.mode, nowMs)
+    setNearbyCameraAlerts(chosen.nearbyCameraAlerts, nowMs)
+    setTimedLimits(chosen.timedLimits, nowMs)
+    setLowEmissionAlerts(chosen.lowEmissionAlerts, nowMs)
+    setSunGlareAlerts(chosen.sunGlareAlerts, nowMs)
     // The last one carries the state with every switch in force.
     return setZoneAlerts(chosen.zoneAlerts, nowMs)
 }
 
 /** All that [setRoadAlerts] tells the core. */
 internal fun Preferences.roadAlertSwitches(): List<Any> =
-    listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates, wayBack)
+    listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates, wayBack) +
+        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, sunGlareAlerts)
 
 /**
  * Whether the roads of a route are of use: for their limits, surface and junctions. What is on the device is
@@ -49,7 +54,7 @@ internal fun Preferences.wantsRoadData(): Boolean = roadLimits || roughAlerts
 internal fun Preferences.wantsRoadMarks(): Boolean = roadMarks
 
 /** What of the choices decides where cameras, lights, bumps and crossings come from, if at all. */
-internal fun Preferences.asksOfRoadside(): List<Boolean> = listOf(onlineLookups, wantsRoadMarks())
+internal fun Preferences.asksOfRoadside(): List<Boolean> = listOf(onlineLookups, wantsRoadMarks(), wantsRoadRules())
 
 /** What the two margins of the speed warning come from. */
 internal fun Preferences.speedMargin(): Pair<Int, Int> = speedMarginKph to speedMarginPercent

@@ -11,7 +11,12 @@ internal enum class GuidePage(
     @param:StringRes val text: Int,
     /** The label of the button the text names, so the two never read differently. */
     @param:StringRes val control: Int? = null,
+    /** Whether the picture moves and answers a tap. */
+    val moves: Boolean = false,
 ) {
+    // What this app does and others do not comes first.
+    Own(R.string.tour_own_title, R.string.tour_own_text, moves = true),
+    Avoid(R.string.tour_avoid_title, R.string.tour_avoid_text, moves = true),
     Route(R.string.tour_route_title, R.string.tour_route_text),
     Place(R.string.tour_place_title, R.string.tour_place_text, R.string.search_where),
 }

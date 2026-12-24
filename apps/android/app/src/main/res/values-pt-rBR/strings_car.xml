@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_refresh">Atualizar</string>
+    <string name="car_routes">Rotas</string>
+    <string name="car_places">Lugares</string>
+    <string name="car_choose">Usar esta rota</string>
+    <string name="car_next_route">Próxima rota</string>
+    <string name="car_loading">Carregando</string>
+    <string name="car_setup_title">Conclua a configuração no celular</string>
+    <string name="car_setup_text">Faça isso com o carro estacionado.</string>
+    <string name="car_home_text">Escolha uma rota ou um lugar.</string>
+    <string name="car_route_of">Rota %1$d de %2$d</string>
+    <string name="car_decide_on_phone">Confira esta rota no celular com o carro estacionado</string>
+    <string name="car_stop_first">Encerre a viagem atual primeiro</string>
+    <string name="car_no_routes">Nenhuma rota salva</string>
+    <string name="car_no_places">Nenhum lugar salvo ou recente</string>
+    <string name="car_no_results">Nada encontrado</string>
+    <string name="car_search_results">Resultados da busca</string>
+    <string name="car_recent">Recente</string>
+    <string name="car_problem_permission">Permita a localização no celular com o carro estacionado</string>
+    <string name="car_problem_location_off">Ative a localização no celular</string>
+    <string name="car_problem_no_gps">Sem sinal de GPS</string>
+    <string name="car_problem_no_road">Nenhuma rota por ruas encontrada</string>
+    <string name="car_problem_road_service">O serviço de rotas não respondeu</string>
+    <string name="car_problem_other">Não deu certo. Veja o celular com o carro estacionado.</string>
+</resources>

@@ -30,6 +30,8 @@ data class NearbyState(
     val failed: Boolean = false,
     /** The place picked from the list, shown on the map. */
     val focus: NearbyPlace? = null,
+    /** Whether the places whose hours were understood are open. The others have no entry. */
+    val openNow: Map<Point, Boolean> = emptyMap(),
 ) {
     /** This, when it is about [shown], and nothing otherwise. */
     fun of(shown: LoadedRoute?): NearbyState = if (route != null && route.isStill(shown)) this else NearbyState()
@@ -58,16 +60,27 @@ internal sealed interface NearbyDetail {
     data class Capacity(
         val cars: Int,
     ) : NearbyDetail
+
+    data class Hours(
+        val open: Boolean,
+    ) : NearbyDetail
 }
 
 /** Along the route a row says how far off it the place is; at the destination, what parking there is like. */
-internal fun NearbyPlace.details(target: NearbyTarget): List<NearbyDetail> =
-    if (target != NearbyTarget.Destination) {
-        listOf(NearbyDetail.Off(offM))
+internal fun NearbyPlace.details(
+    target: NearbyTarget,
+    /** Whether it is open now. Null when its hours are not known. */
+    open: Boolean? = null,
+): List<NearbyDetail> {
+    val hours = listOfNotNull(open?.let(NearbyDetail::Hours))
+    return if (target != NearbyTarget.Destination) {
+        hours + NearbyDetail.Off(offM)
     } else {
-        listOfNotNull(
-            fee?.let(NearbyDetail::Fee),
-            parking?.let(NearbyDetail::Built),
-            capacity?.let { NearbyDetail.Capacity(it.toInt()) },
-        )
+        hours +
+            listOfNotNull(
+                fee?.let(NearbyDetail::Fee),
+                parking?.let(NearbyDetail::Built),
+                capacity?.let { NearbyDetail.Capacity(it.toInt()) },
+            )
     }
+}

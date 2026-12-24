@@ -194,6 +194,7 @@ impl Core {
             now_ms,
         );
         state.follow_limits(now_ms);
+        state.follow_rules(now_ms);
         state.follow_notes(now_ms);
         Ok(changed)
     }

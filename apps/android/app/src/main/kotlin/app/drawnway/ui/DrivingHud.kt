@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -25,13 +23,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -50,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.DrivenWay
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.core.ArrivalSide
 import app.drawnway.core.DriveState
 import app.drawnway.core.TripTotals
 import kotlinx.coroutines.flow.StateFlow
@@ -123,9 +119,7 @@ internal fun DrivingPanel(
     actions: TripActions,
 ) {
     val current = drive.collectAsStateWithLifecycle().value
-    if (trip.demo) {
-        Text(stringResource(R.string.demo_drive), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-    }
+    TripKind(trip)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SpeedGauges(current, preferences.speedometer, trip, preferences.limitOnlyAbove)
         Column(Modifier.weight(1f)) {
@@ -155,6 +149,7 @@ internal fun DrivingPanel(
                 }
             }
         }
+        if (trip.ownRoute != null && !trip.paused) RoadClosedButton(trip.ownRoute, trip.closing, actions.closed)
         // One tap silences the voice and one brings it back, with no menu to open while moving.
         FilledTonalIconButton(onClick = onMute, modifier = Modifier.size(56.dp)) {
             Icon(
@@ -191,6 +186,12 @@ internal data class TripView(
     val canSkipStop: Boolean = false,
     /** A drive with no route. */
     val freeDrive: Boolean = false,
+    /** The way driven becomes a route when the drive ends. */
+    val recording: Boolean = false,
+    /** Whether the line followed is the driver's own, which is never replaced. Null when no line is followed. */
+    val ownRoute: Boolean? = null,
+    /** A way around a closed road is being looked for. */
+    val closing: Boolean = false,
 ) {
     val signalLost: Boolean get() = signalTitle != null
 }
@@ -215,7 +216,8 @@ private fun TripProgress(current: DriveState) {
         modifier = Modifier.semantics { contentDescription = spoken },
     )
     Text(
-        text = "${rememberDurationText(timeLeft)} · $distance",
+        // It breaks between the two, never between a number and its unit.
+        text = "${rememberDurationText(timeLeft).unbroken()} · ${distance.unbroken()}",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         // The distance is not lost when the letters are large.
@@ -295,8 +297,13 @@ internal fun KeepDriven(
 internal fun ArrivedSummary(
     totals: TripTotals?,
     share: (String) -> Unit,
+    side: ArrivalSide? = null,
 ) {
     Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
+    if (side != null) {
+        val told = if (side == ArrivalSide.LEFT) R.string.arrived_on_left else R.string.arrived_on_right
+        Text(stringResource(told), style = MaterialTheme.typography.titleMedium)
+    }
     if (totals != null) {
         Text(
             text = "${rememberDistanceText(totals.distanceM)} · ${rememberElapsedText(totals.durationS)}",

@@ -199,6 +199,7 @@ pub fn road_route_request(
         others,
         names: true,
         facing: (heading, None),
+        picked: true,
     };
     request(from, stops, to, options, &away, extras)
 }
@@ -212,6 +213,7 @@ fn away_from(avoided: &[LatLng], streets: &[AvoidedStreet], way: &[LatLng]) -> V
 
 /// The body of a request for one leg of a line the driver draws. As [`road_route_request`]
 /// with no stops, but no other routes are asked for: the driver chooses with the next point.
+/// A leg that leads `onto` a line already there arrives the way that line runs.
 #[must_use]
 pub fn road_leg_request(
     from: LatLng,
@@ -219,9 +221,15 @@ pub fn road_leg_request(
     options: RouteOptions,
     avoided: &[LatLng],
     streets: &[AvoidedStreet],
+    onto: Option<Bearing>,
 ) -> String {
     let away = away_from(avoided, streets, &[from, to]);
-    request(from, &[], to, options, &away, Extras::default())
+    let extras = Extras {
+        picked: true,
+        facing: (None, onto),
+        ..Extras::default()
+    };
+    request(from, &[], to, options, &away, extras)
 }
 
 /// The body of the one request for a way back to a drawn line: from where the driver is,
@@ -252,6 +260,8 @@ struct Extras {
     names: bool,
     /// The headings to leave and to arrive in.
     facing: (Option<Bearing>, Option<Bearing>),
+    /// The places were picked on a map, where nobody means the tunnel under a street.
+    picked: bool,
 }
 
 fn request(
@@ -279,14 +289,18 @@ fn request(
                 at if at == end => last,
                 _ => None,
             };
-            let heading = heading.map_or_else(String::new, |heading| {
-                format!(
+            // A vehicle on the move may be in a tunnel, so its own place is taken as it is. One
+            // that stands still with a position has a view of the sky.
+            let facing = match heading {
+                Some(heading) => format!(
                     r#","heading":{:.0},"heading_tolerance":{HEADING_TOLERANCE_DEG}"#,
                     heading.degrees()
-                )
-            });
+                ),
+                None if extras.picked => r#","search_filter":{"exclude_tunnel":true}"#.to_owned(),
+                None => String::new(),
+            };
             format!(
-                r#"{{"lat":{:.6},"lon":{:.6}{kind}{heading}}}"#,
+                r#"{{"lat":{:.6},"lon":{:.6}{kind}{facing}}}"#,
                 point.lat(),
                 point.lng()
             )
@@ -326,9 +340,14 @@ fn request(
     } else {
         format!(r#","exclude_locations":[{}]"#, excluded.join(","))
     };
-    let directions = if extras.names { "maneuvers" } else { "none" };
+    // The lanes are of the turns, so they come only where those are named.
+    let directions = if extras.names {
+        r#"maneuvers","turn_lanes":true"#
+    } else {
+        r#"none""#
+    };
     format!(
-        r#"{{"locations":[{}],"costing":"{model}","directions_type":"{directions}","units":"kilometers"{alternates}{costing_options}{exclude_locations}}}"#,
+        r#"{{"locations":[{}],"costing":"{model}","directions_type":"{directions},"units":"kilometers"{alternates}{costing_options}{exclude_locations}}}"#,
         locations.join(","),
     )
 }
@@ -337,7 +356,7 @@ fn request(
 mod tests {
     use super::*;
 
-    const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881},{"lat":48.858370,"lon":2.294481}],"costing":"auto","directions_type":"maneuvers","units":"kilometers","alternates":2}"#;
+    const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881,"search_filter":{"exclude_tunnel":true}},{"lat":48.858370,"lon":2.294481,"search_filter":{"exclude_tunnel":true}}],"costing":"auto","directions_type":"maneuvers","turn_lanes":true,"units":"kilometers","alternates":2}"#;
 
     #[test]
     fn a_route_asked_for_on_the_move_leaves_the_way_the_vehicle_faces() {
@@ -353,6 +372,9 @@ mod tests {
         assert!(facing.contains(first), "{facing}");
         assert_eq!(facing.matches("heading_tolerance").count(), 1, "{facing}");
         assert!(!ask(None).contains("heading"));
+        // The vehicle may be in a tunnel. A place picked on the map is never one.
+        assert_eq!(facing.matches("exclude_tunnel").count(), 2, "{facing}");
+        assert_eq!(ask(None).matches("exclude_tunnel").count(), 3);
     }
 
     #[test]
@@ -415,17 +437,23 @@ mod tests {
         let to = LatLng::new(48.858_37, 2.294_481).unwrap();
         let options = RouteOptions::default();
 
-        let leg = road_leg_request(from, to, options, &[], &[]);
+        let leg = road_leg_request(from, to, options, &[], &[], None);
         let route = road_route_request((from, None), &[], to, options, &[], &[]);
 
         assert_eq!(
             leg,
             route.replace(r#","alternates":2"#, "").replace(
-                r#""directions_type":"maneuvers""#,
+                r#""directions_type":"maneuvers","turn_lanes":true"#,
                 r#""directions_type":"none""#
             )
         );
         assert_ne!(leg, route);
+
+        // Onto a line already there it arrives the way that line runs, and leaves as it likes.
+        let onto = Some(Bearing::new(90.0));
+        let joining = road_leg_request(from, to, options, &[], &[], onto);
+        assert_eq!(joining.matches(r#""heading":90"#).count(), 1);
+        assert!(joining.contains(r#""lon":2.294481,"heading":90"#));
     }
 
     fn asked(style: RouteStyle, avoid_highways: bool, avoid_tolls: bool) -> String {
@@ -569,7 +597,7 @@ mod tests {
         );
         assert_eq!(
             body,
-            r#"{"locations":[{"lat":1.000000,"lon":2.000000,"type":"break"},{"lat":3.000000,"lon":2.000000,"type":"break"},{"lat":2.000000,"lon":2.000000,"type":"break"},{"lat":4.000000,"lon":2.000000,"type":"break"}],"costing":"auto","directions_type":"maneuvers","units":"kilometers"}"#
+            r#"{"locations":[{"lat":1.000000,"lon":2.000000,"type":"break","search_filter":{"exclude_tunnel":true}},{"lat":3.000000,"lon":2.000000,"type":"break","search_filter":{"exclude_tunnel":true}},{"lat":2.000000,"lon":2.000000,"type":"break","search_filter":{"exclude_tunnel":true}},{"lat":4.000000,"lon":2.000000,"type":"break","search_filter":{"exclude_tunnel":true}}],"costing":"auto","directions_type":"maneuvers","turn_lanes":true,"units":"kilometers"}"#
         );
     }
 

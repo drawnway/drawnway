@@ -45,4 +45,7 @@
         <item quantity="one">%1$d trecho desta rota tem um problema. Recalcular?</item>
         <item quantity="other">%1$d trechos desta rota têm problemas. Recalcular?</item>
     </plurals>
+    <string name="ends_title">Você vai a um lugar que evita</string>
+    <string name="ends_text">Sempre evitado: %1$s. Liberar só nesta viagem?</string>
+    <string name="ends_keep">Continuar evitando</string>
 </resources>

@@ -64,8 +64,6 @@ private const val KEY_CROSSING_ALERTS = "crossing_alerts"
 private const val KEY_ROUGH_ALERTS = "rough_alerts"
 private const val KEY_JUNCTION_VIEW = "junction_view"
 private const val KEY_ROAD_NAME = "road_name"
-private const val KEY_REGIONS_WIFI = "regions_on_wifi"
-private const val KEY_REGIONS_MAP = "regions_with_map"
 private const val KEY_WAY_BACK = "way_back"
 private const val KEY_OFFER_PARKING = "offer_parking"
 private const val KEY_VOLUME = "voice_volume"
@@ -134,6 +132,7 @@ internal val PREFERENCE_KEYS =
         KEY_ROAD_NAME,
         KEY_REGIONS_WIFI,
         KEY_REGIONS_MAP,
+        KEY_REGIONS_UPDATED,
         KEY_WAY_BACK,
         KEY_OFFER_PARKING,
         KEY_VOLUME,
@@ -151,7 +150,7 @@ internal val PREFERENCE_KEYS =
         KEY_PLATE_WARNINGS,
         KEY_RIDDEN,
         KEY_ALERT_POPUPS,
-    ) + LargeVehicle.KEYS
+    ) + LargeVehicle.KEYS + TRIP_KEYS + ASSIST_KEYS
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
 internal val SPEED_ALERT_RANGE = 20..200
@@ -204,8 +203,6 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_ROUGH_ALERTS, roughAlerts.toString())
         put(KEY_JUNCTION_VIEW, junctionView.toString())
         put(KEY_ROAD_NAME, roadName.toString())
-        put(KEY_REGIONS_WIFI, regionsOnWifi.toString())
-        put(KEY_REGIONS_MAP, regionsWithMap.toString())
         put(KEY_WAY_BACK, wayBack.name)
         put(KEY_OFFER_PARKING, offerParking.toString())
         put(KEY_VOLUME, volume.name)
@@ -219,7 +216,8 @@ internal fun Preferences.toValues(): Map<String, String> =
         put(KEY_ALERT_POPUPS, roadAlertPopups.toString())
         putAll(largeVehicle.toValues())
         putRouting(this@toValues)
-    }
+        putTrips(this@toValues)
+    } + assistValues() + regionValues()
 
 /**
  * Reads a profile from text that may come from a file: a value that is not one of the choices
@@ -275,8 +273,6 @@ internal fun preferencesOf(
         roughAlerts = values.roughAlerts(kept),
         junctionView = values.switch(KEY_JUNCTION_VIEW, kept.junctionView),
         roadName = values.switch(KEY_ROAD_NAME, kept.roadName),
-        regionsOnWifi = values.switch(KEY_REGIONS_WIFI, kept.regionsOnWifi),
-        regionsWithMap = values.switch(KEY_REGIONS_MAP, kept.regionsWithMap),
         wayBack = wayBackChoiceOf(values[KEY_WAY_BACK], kept.wayBack),
         offerParking = values.switch(KEY_OFFER_PARKING, kept.offerParking),
         volume = values.choiceOr(KEY_VOLUME, defaults.volume),
@@ -289,7 +285,8 @@ internal fun preferencesOf(
         ridden = values.choiceOr(KEY_RIDDEN, kept.ridden),
         largeVehicle = LargeVehicle.of(values, kept.largeVehicle),
         roadAlertPopups = values.switch(KEY_ALERT_POPUPS, kept.roadAlertPopups),
-    ).withRouting(values, kept).copy(phoneVoice = values.switch(KEY_PHONE_VOICE, kept.phoneVoice))
+        phoneVoice = values.switch(KEY_PHONE_VOICE, kept.phoneVoice),
+    ).withRouting(values, kept).withTrips(values, kept).withAssist(values, kept).withRegions(values, kept)
 }
 
 /** The version a set of stored values was written by. Values with no version are the first. */

@@ -1,0 +1,30 @@
+package app.drawnway
+
+private const val KEY_NEARBY_CAMERAS = "nearby_camera_alerts"
+private const val KEY_TIMED_LIMITS = "timed_limits"
+private const val KEY_LOW_EMISSION = "low_emission_alerts"
+private const val KEY_SUN_GLARE = "sun_glare_alerts"
+private const val KEY_LIT_STREETS = "lit_streets"
+
+internal val ASSIST_KEYS = listOf(KEY_NEARBY_CAMERAS, KEY_TIMED_LIMITS, KEY_LOW_EMISSION, KEY_SUN_GLARE, KEY_LIT_STREETS)
+
+internal fun Preferences.assistValues(): Map<String, String> =
+    mapOf(
+        KEY_NEARBY_CAMERAS to nearbyCameraAlerts.toString(),
+        KEY_TIMED_LIMITS to timedLimits.toString(),
+        KEY_LOW_EMISSION to lowEmissionAlerts.toString(),
+        KEY_SUN_GLARE to sunGlareAlerts.toString(),
+        KEY_LIT_STREETS to litStreets.toString(),
+    )
+
+internal fun Preferences.withAssist(
+    values: Map<String, String>,
+    kept: Preferences,
+): Preferences =
+    copy(
+        nearbyCameraAlerts = values.switch(KEY_NEARBY_CAMERAS, kept.nearbyCameraAlerts),
+        timedLimits = values.switch(KEY_TIMED_LIMITS, kept.timedLimits),
+        lowEmissionAlerts = values.switch(KEY_LOW_EMISSION, kept.lowEmissionAlerts),
+        sunGlareAlerts = values.switch(KEY_SUN_GLARE, kept.sunGlareAlerts),
+        litStreets = values.switch(KEY_LIT_STREETS, kept.litStreets),
+    )

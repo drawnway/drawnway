@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -14,10 +15,13 @@ import android.os.LocaleList
 import android.text.format.DateFormat
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
+import androidx.car.app.notification.CarAppExtender
+import androidx.car.app.notification.CarPendingIntent
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
+import app.drawnway.car.DrawnwayCarAppService
 import app.drawnway.core.ShownDistance
 import app.drawnway.ui.Navy
 import app.drawnway.ui.formatClock
@@ -49,6 +53,8 @@ internal class NavigationNotification(
     private var localized = context.withLocales(LocaleList.forLanguageTags(localeTags))
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private val openOnCar =
+        CarPendingIntent.getCarApp(context, 0, Intent().setComponent(ComponentName(context, DrawnwayCarAppService::class.java)), 0)
     private val stop = context.tripCommand(ACTION_STOP)
     private val pause = context.tripCommand(ACTION_PAUSE)
     private val resume = context.tripCommand(ACTION_RESUME)
@@ -111,6 +117,8 @@ internal class NavigationNotification(
                 // A warning of the road takes the second line, and the arrival moves to the header.
                 .setSubText(trip.takeIf { alert != null })
                 .setContentIntent(open)
+                // On a car screen a tap opens the car app and not the phone.
+                .extend(CarAppExtender.Builder().setContentIntent(openOnCar).build())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             // A Live Update: a chip in the status bar and a place at the top of the lock
             // screen. The system refuses one that is colorized.

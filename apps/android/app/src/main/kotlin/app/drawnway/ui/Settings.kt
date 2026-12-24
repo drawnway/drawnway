@@ -42,6 +42,7 @@ private val BADGE_SPEED = Color(0xFFE2553D)
 private val BADGE_DRIVING = Color(0xFFD9822B)
 private val BADGE_OFFLINE = Color(0xFF3D5A80)
 private val BADGE_TRIPS = Color(0xFFC2477F)
+private val BADGE_PLANNED = Color(0xFF8A6D3B)
 
 /** One group of choices. Each has a page of its own, opened from the list in the menu. */
 enum class SettingsPage(
@@ -58,6 +59,7 @@ enum class SettingsPage(
     Driving(R.string.settings_driving, R.drawable.ic_set_driving, BADGE_DRIVING),
     Offline(R.string.offline_maps, R.drawable.ic_set_offline, BADGE_OFFLINE),
     Trips(R.string.trips, R.drawable.ic_set_trips, BADGE_TRIPS),
+    Planned(R.string.planned_drives, R.drawable.ic_set_planned, BADGE_PLANNED),
 }
 
 /** What a group is set to now, shown under its name so the common answer needs no tap. */
@@ -90,7 +92,7 @@ private fun SettingsPage.summary(
             stringResource(R.string.speedometer).takeIf { preferences.speedometer }
         }
 
-        SettingsPage.Driving -> {
+        SettingsPage.Driving, SettingsPage.Planned -> {
             null
         }
 
@@ -200,6 +202,11 @@ internal fun SettingsContent(
 
         SettingsPage.Trips -> {
             TripsSection(lists.trips, actions.exportTrips, actions.clearTrips)
+            TripCostSection(lists.trips, preferences, units, change, actions.saveTrips)
+        }
+
+        SettingsPage.Planned -> {
+            PlannedSection(preferences, actions.planned, change)
         }
     }
 }

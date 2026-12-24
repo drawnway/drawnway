@@ -237,9 +237,17 @@ internal class RoadService(
      */
     suspend fun match(request: String): RoadAnswer = phoneFirst(phone?.match(request)) { matchOnline(request) }
 
-    private suspend fun matchOnline(request: String): RoadAnswer {
+    private suspend fun matchOnline(request: String): RoadAnswer = askRouter("/trace_attributes", request)
+
+    /** How high the ground is along a line, as the core wrote the request. Only the server knows. */
+    suspend fun heights(request: String): RoadAnswer = askRouter("/height", request)
+
+    private suspend fun askRouter(
+        path: String,
+        request: String,
+    ): RoadAnswer {
         val body = request.toRequestBody("application/json".toMediaType())
-        val url = routeUrl.removeSuffix("/route") + "/trace_attributes"
+        val url = routeUrl.removeSuffix("/route") + path
         return ask(
             routing,
             Request

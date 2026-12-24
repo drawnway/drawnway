@@ -5,6 +5,7 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.Place
 import app.drawnway.core.Point
+import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
 import app.drawnway.core.roadChoices
 import app.drawnway.core.roadRouteRequest
@@ -20,6 +21,9 @@ private const val MAX_ROUNDS = 3
 
 /** What the route service came back with. */
 internal sealed interface PlanAnswer {
+    /** What the driver avoids and yet is going to: the destination or a stop is on it. */
+    val endsOn: List<Entered>
+
     class Routes(
         val choices: List<RoadChoice>,
         /** In the order the routes go through them. */
@@ -28,12 +32,14 @@ internal sealed interface PlanAnswer {
         val streets: List<AvoidedStreet>,
         /** For each of [choices], the refused places it still enters. */
         val entered: List<List<Entered>> = emptyList(),
+        override val endsOn: List<Entered> = emptyList(),
     ) : PlanAnswer
 
     class Failed(
         val problem: Problem,
         /** The refused place that leaves no way, when it is known. */
         val blocked: Entered? = null,
+        override val endsOn: List<Entered> = emptyList(),
     ) : PlanAnswer
 }
 
@@ -78,9 +84,53 @@ internal class RoadAsk(
         val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
         val write: suspend (List<AvoidedStreet>) -> String? = { streets -> withContext(compute) { requestFor(way, streets) } }
         val answer = offStreets(away, own.size, write) { request, streets -> once(way, request, streets) }
-        if (answer !is PlanAnswer.Routes) return answer
-        val entered = withContext(compute) { answer.choices.map { offRefused.entered(it.gpx) } }
-        return PlanAnswer.Routes(answer.choices, answer.stops, answer.streets, entered)
+        val ends = endsOn(way, answer)
+        if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
+        val routes = answer as PlanAnswer.Routes
+        val entered = withContext(compute) { routes.choices.map { offRefused.entered(it.gpx) } }
+        return PlanAnswer.Routes(routes.choices, routes.stops, routes.streets, entered, ends)
+    }
+
+    /** Nobody is asked while driving, so it is not looked for then. */
+    private suspend fun endsOn(
+        way: Way,
+        answer: PlanAnswer,
+    ): List<Entered> {
+        val now = state.value
+        val refused = now.refusedNow().filter { entry -> entry.id in now.refused.map { it.id } }
+        if (refused.isEmpty() || now.phase == Phase.Driving) return emptyList()
+        val places = way.points.drop(1)
+        val choices = (answer as? PlanAnswer.Routes)?.choices.orEmpty()
+        val found =
+            withContext(compute) {
+                val here = offRefused.at(places).filterNot(Entered::isClosure)
+                here + refused.streetsAtEnds(choices.flatMap { it.stillAlong }, places)
+            }
+        // Kept off the street of the destination, a route ends on the next one and does not name it.
+        val known = found.map { it.refused }.toSet()
+        val hidden = refused.filter { it.id !in known && it.passesNear(places) }
+        val through = if (hidden.isEmpty()) emptyList() else throughAll(way, hidden)
+        return (found + hidden.streetsAtEnds(through.flatMap { it.stillAlong }, places)).distinctBy { it.refused }
+    }
+
+    /** The routes there would be with nothing of the list kept off, to tell what of it is at their ends. */
+    private suspend fun throughAll(
+        way: Way,
+        refused: List<RefusedEntry>,
+    ): List<RoadChoice> {
+        val streets = streetsNear(refused.wholeStreets(), emptyList(), way.points)
+        if (streets.isEmpty()) return emptyList()
+        val stops = way.plan.stops.map { it.point }
+        val options = state.value.preferences.routeOptions
+        val request =
+            try {
+                roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, way.plan.avoided, emptyList())
+            } catch (_: CoreException) {
+                return emptyList()
+            }
+        val bytes = service.route(request, bestOrder = false).bytes ?: return emptyList()
+        val inOrder = Way(way.from, way.heading, way.destination, way.plan, best = false)
+        return withContext(compute) { (read(bytes, null, inOrder, streets) as? PlanAnswer.Routes)?.choices.orEmpty() }
     }
 
     private suspend fun once(
@@ -133,15 +183,7 @@ internal class RoadAsk(
         stops: Int,
     ): List<Int> = roadStopOrder(bytes.direct(), stops.toUInt()).map { it.toInt() }
 
-    private fun spots(way: Way): List<Point> =
-        spotsToAvoid(
-            way.plan.avoided,
-            state.value
-                .refusedNow()
-                .spots()
-                .map { it.point },
-            way.points,
-        )
+    private fun spots(way: Way): List<Point> = state.value.spotsOff(way.plan.avoided, way.points)
 
     /** What to ask the route service, with the driver's choices. Null for a point off the Earth. */
     private fun requestFor(

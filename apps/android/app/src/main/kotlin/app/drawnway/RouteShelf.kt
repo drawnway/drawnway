@@ -42,7 +42,7 @@ internal class RouteShelf(
                 delete(id)
             } finally {
                 // Also when the library fails half way: a route that is gone must not be served on.
-                forgetShared { it.name.startsWith(id) }
+                shared.forget { it.name.startsWith(id) }
             }
         }
 
@@ -69,16 +69,9 @@ internal class RouteShelf(
         if (state.value.saved.any { it.id == id && it.turns != turns }) change { count(id, turns) }
     }
 
-    /** Removes the shared copies that [gone] picks. Each copy sits in a folder of its own. */
-    private fun forgetShared(gone: (File) -> Boolean) {
-        for (copy in shared.listFiles()?.filter(gone).orEmpty()) {
-            if (!copy.deleteRecursively()) Log.w(TAG, "A shared copy could not be removed and is tried again later")
-        }
-    }
-
     /** Removes the copies old enough that the app they were handed to has read them. */
     fun forgetOldShared(nowMillis: Long = System.currentTimeMillis()) {
-        scope.launch(files) { forgetShared { nowMillis - it.lastModified() > SHARED_KEPT_MS } }
+        scope.launch(files) { shared.forget { nowMillis - it.lastModified() > SHARED_KEPT_MS } }
     }
 
     /** The file of a saved route alone, which reads nothing else of the library. */
@@ -97,7 +90,7 @@ internal class RouteShelf(
                 Log.w(TAG, "A route was not written again (${e.javaClass.simpleName})")
                 false
             } finally {
-                forgetShared { it.name.startsWith(id) }
+                shared.forget { it.name.startsWith(id) }
             }
         }
 
@@ -115,7 +108,7 @@ internal class RouteShelf(
                 Log.w(TAG, "A corrected route was not written again (${e.javaClass.simpleName})")
                 null
             } finally {
-                forgetShared { it.name.startsWith(id) }
+                shared.forget { it.name.startsWith(id) }
             }
         }
 
@@ -180,6 +173,25 @@ internal class RouteShelf(
             }
         }
 
+    /** Puts another line under a saved route. False when it could not be written, and the old one may still be there. */
+    suspend fun replace(
+        id: String,
+        bytes: ByteArray,
+        route: LoadedRoute,
+    ): Boolean =
+        withContext(files) {
+            try {
+                val saved = library.replace(id, bytes, route)
+                state.update { it.copy(saved = saved) }
+                true
+            } catch (e: IOException) {
+                Log.w(TAG, "A changed route was not kept (${e.javaClass.simpleName})")
+                false
+            } finally {
+                shared.forget { it.name.startsWith(id) }
+            }
+        }
+
     /** The file of a saved route with the entry that names it, or null when it is gone. */
     suspend fun open(id: String): Pair<SavedRoute, ByteArray>? =
         withContext(files) {
@@ -222,7 +234,7 @@ internal class RouteShelf(
         withContext(files) {
             val (entry, bytes) = open(id) ?: return@withContext null
             try {
-                forgetShared { System.currentTimeMillis() - it.lastModified() > SHARED_KEPT_MS }
+                shared.forget { System.currentTimeMillis() - it.lastModified() > SHARED_KEPT_MS }
                 val folder = File(shared, "$id-${UUID.randomUUID()}")
                 if (!folder.mkdirs()) throw IOException("could not make the folder of the shared copy")
                 val (extension, content) = convert(bytes)
@@ -264,4 +276,11 @@ internal fun shareName(name: String?): String {
     val kept = name.orEmpty().map { if (it.isLetterOrDigit() || it.isCombining() || it in " -_") it else ' ' }.joinToString("")
     val short = kept.trim().replace(SPACES, " ").take(SHARE_NAME_MAX)
     return short.trim().ifEmpty { "route" }
+}
+
+/** Removes the copies in this folder that [gone] picks. Each copy sits in a folder of its own. */
+private fun File.forget(gone: (File) -> Boolean) {
+    for (copy in listFiles()?.filter(gone).orEmpty()) {
+        if (!copy.deleteRecursively()) Log.w(TAG, "A shared copy could not be removed and is tried again later")
+    }
 }

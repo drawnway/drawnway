@@ -272,6 +272,11 @@
     <string name="offline_outdated">Made for an older map. Download it again.</string>
     <string name="error_map_wait">One map download at a time. Wait a moment and try again.</string>
     <string name="theme_daylight">By daylight</string>
+    <string name="tour_own_title">Make your own route</string>
+    <string name="tour_own_text">Draw the way you want on the map. The app follows your line and never swaps it for a faster one.</string>
+    <string name="tour_avoid_title">Avoid dangerous streets</string>
+    <string name="tour_avoid_text">Mark the streets and areas you do not want. The app plans around them, and tells you when there is no other way.</string>
+    <string name="tour_tap">Tap the picture to change the way.</string>
     <string name="tour_route_title">Bring your route</string>
     <string name="tour_route_text">Open a GPX or KML file, or share one to this app. The line is followed exactly.</string>
     <string name="tour_place_title">Or search a place</string>

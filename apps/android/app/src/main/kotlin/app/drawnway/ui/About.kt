@@ -40,6 +40,7 @@ private val COMPONENTS =
     listOf(
         Component("MapLibre Native", "BSD-2-Clause"),
         Component("Jetpack Compose, AndroidX", "Apache-2.0"),
+        Component("Guava, JSpecify", "Apache-2.0"),
         Component("Kotlin, kotlinx.coroutines", "Apache-2.0"),
         Component("Material icons", "Apache-2.0"),
         Component("Java Native Access", "Apache-2.0 or LGPL-2.1"),

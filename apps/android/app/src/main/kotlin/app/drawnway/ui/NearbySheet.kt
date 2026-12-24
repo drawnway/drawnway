@@ -43,6 +43,9 @@ class NearbyActions(
     val pick: (NearbyTarget) -> Unit,
     val focus: (NearbyPlace) -> Unit,
     val close: () -> Unit,
+    /** Lists the places to take a break at ahead. */
+    val showRest: () -> Unit,
+    val closeRest: () -> Unit,
 )
 
 /** The categories, or the list of one of them. */
@@ -106,7 +109,7 @@ private fun Answer(
 
         else -> {
             LazyColumn(Modifier.heightIn(max = ROW_HEIGHT * ROWS_SHOWN)) {
-                items(nearby.places) { place -> PlaceRow(place, target) { actions.focus(place) } }
+                items(nearby.places) { place -> PlaceRow(place, target, nearby.openNow[place.position]) { actions.focus(place) } }
             }
         }
     }
@@ -116,6 +119,7 @@ private fun Answer(
 private fun PlaceRow(
     place: NearbyPlace,
     target: NearbyTarget,
+    open: Boolean?,
     onClick: () -> Unit,
 ) {
     Column(
@@ -125,7 +129,7 @@ private fun PlaceRow(
     ) {
         Text(nearbyName(place), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            text = nearbyLine(place, target),
+            text = nearbyLine(place, target, open),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -149,9 +153,10 @@ internal fun nearbyName(place: NearbyPlace): String =
 internal fun nearbyLine(
     place: NearbyPlace,
     target: NearbyTarget,
+    open: Boolean? = null,
 ): String {
     val distance = rememberDistanceText(place.distanceM)
-    val details = place.details(target).map { detailText(it) }
+    val details = place.details(target, open).map { detailText(it) }
     return (listOf(distance) + details).joinToString(" · ")
 }
 
@@ -162,6 +167,7 @@ private fun detailText(detail: NearbyDetail): String =
         is NearbyDetail.Fee -> stringResource(if (detail.paid) R.string.nearby_paid else R.string.nearby_free)
         is NearbyDetail.Built -> stringResource(detail.kind.label())
         is NearbyDetail.Capacity -> pluralStringResource(R.plurals.nearby_capacity, detail.cars, detail.cars)
+        is NearbyDetail.Hours -> stringResource(if (detail.open) R.string.place_open else R.string.place_closed)
     }
 
 @StringRes

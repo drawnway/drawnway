@@ -264,6 +264,11 @@
     <string name="offline_outdated">地图版本过旧，请重新下载。</string>
     <string name="error_map_wait">一次只能下载一张地图。请稍候再试。</string>
     <string name="theme_daylight">随日出日落</string>
+    <string name="tour_own_title">创建您自己的路线</string>
+    <string name="tour_own_text">在地图上画出您想走的路线。应用会沿着您画的线引导，绝不会换成更快的路线。</string>
+    <string name="tour_avoid_title">避开危险街道</string>
+    <string name="tour_avoid_text">标记您不想经过的街道和区域。应用会绕开它们，没有其他路可走时会提醒您。</string>
+    <string name="tour_tap">点按图画即可改变路线。</string>
     <string name="tour_route_title">导入您的路线</string>
     <string name="tour_route_text">打开 GPX 或 KML 文件，或将文件分享到本应用。导航会严格按照这条线引导。</string>
     <string name="tour_place_title">或搜索地点</string>

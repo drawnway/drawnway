@@ -1,6 +1,7 @@
 use dw_geo::{Kph, LatLng, Meters, Nearby, Polyline, Projection, SegmentIndex};
 
 use crate::decisions::{Decision, with_decisions};
+use crate::lanes::LanesAlong;
 use crate::{RoadLimits, RouteError};
 
 /// What happens at a point of the route.
@@ -87,6 +88,8 @@ pub struct Route {
     maneuvers: Vec<Maneuver>,
     /// The maneuvers the route came with, once junctions of the map were added to them.
     came_with: Option<Vec<Maneuver>>,
+    /// The lanes at its turns, where the route service told them.
+    pub(crate) lanes: LanesAlong,
 }
 
 impl Route {
@@ -113,6 +116,7 @@ impl Route {
             index,
             maneuvers,
             came_with: None,
+            lanes: LanesAlong::default(),
         })
     }
 
@@ -129,6 +133,7 @@ impl Route {
             index: self.index.clone(),
             maneuvers: with_decisions(came_with, on_line),
             came_with: Some(came_with.clone()),
+            lanes: self.lanes.clone(),
         }
     }
 
@@ -172,6 +177,7 @@ impl Route {
             index: SegmentIndex::scanning(),
             maneuvers: Vec::new(),
             came_with: None,
+            lanes: LanesAlong::default(),
         }
     }
 

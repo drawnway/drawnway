@@ -263,6 +263,16 @@ data class Preferences(
     val redLightAlerts: Boolean = true,
     /** The same for stretches where the average speed is checked. */
     val zoneAlerts: Boolean = true,
+    /** The driver is told of a speed camera near the route, not on it. */
+    val nearbyCameraAlerts: Boolean = true,
+    /** A limit of some hours or days takes the place of the usual one while it holds. */
+    val timedLimits: Boolean = true,
+    /** The driver is warned of low emission zones. */
+    val lowEmissionAlerts: Boolean = true,
+    /** The driver is told of the low sun ahead. */
+    val sunGlareAlerts: Boolean = true,
+    /** At night the better lit of the routes offered is marked. */
+    val litStreets: Boolean = true,
     /** The driver is told of a speed bump ahead. */
     val bumpAlerts: Boolean = true,
     /** The same for level crossings of a railway or a tram line. */
@@ -277,6 +287,8 @@ data class Preferences(
     val regionsOnWifi: Boolean = true,
     /** A region is downloaded with its map, and not only what routes and searches need. */
     val regionsWithMap: Boolean = true,
+    /** A region kept here is brought again, on Wi-Fi, when a newer one is published. */
+    val regionsUpdated: Boolean = true,
     /** Off the route, whether a way back to it is asked of the route service. */
     val wayBack: WayBackChoice = WayBackChoice.Automatic,
     /** Near the end of a road route, car parks there are offered. */
@@ -307,6 +319,10 @@ data class Preferences(
     val largeVehicle: LargeVehicle = LargeVehicle(),
     /** A road alert drops over other apps while the app is off screen during a trip. */
     val roadAlertPopups: Boolean = true,
+    /** What a kilometer costs the driver, in millionths of their currency. Null for no cost log. */
+    val tripCostPerKmMicros: Long? = null,
+    /** Whether events of the calendar with a place are offered as planned drives. Off until the driver turns it on. */
+    val calendarDrives: Boolean = false,
     /** The country the device is set to. Read from it each time, never saved with the choices. */
     val country: String = "",
 ) {

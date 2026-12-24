@@ -30,6 +30,8 @@ const MAX_QUERY_POINTS: usize = 300;
 /// How close to the line a thing has to be to be asked for. The line asked with is a
 /// simplified one, so the distance it was simplified by is added.
 const QUERY_REACH_M: f64 = 35.0;
+/// A speed camera this close to the line is told of as near it, when it is not on it.
+pub const NEAR_CAMERA_M: f64 = 100.0;
 /// The first try at how far the line asked with may stray from the route.
 const QUERY_TOLERANCE_M: f64 = 10.0;
 /// In how many places, evenly spaced, a route is asked which country it is in: enough to
@@ -260,6 +262,7 @@ pub(crate) fn query_points(line: &Polyline) -> (Vec<LatLng>, f64) {
 pub fn road_points_query(line: &Polyline) -> String {
     let (points, tolerance) = query_points(line);
     let reach = QUERY_REACH_M + tolerance;
+    let cameras = NEAR_CAMERA_M + tolerance;
     let mut around = String::new();
     for point in &points {
         // Writing to a String cannot fail.
@@ -268,7 +271,7 @@ pub fn road_points_query(line: &Polyline) -> String {
     // The relations say which of these nodes watch a red light: many cameras have no tag
     // of their own for it.
     let mut query = format!(
-        "[out:json][timeout:25];(node(around:{reach:.0}{around})[highway=speed_camera];\
+        "[out:json][timeout:25];(node(around:{cameras:.0}{around})[highway=speed_camera];\
          node(around:{reach:.0}{around})[highway=traffic_signals];)->.beside;\
          .beside out body {MAX_ROAD_POINTS};\
          rel(bn.beside:\"device\")[enforcement=traffic_signals];out body {MAX_ROAD_POINTS};"
@@ -372,10 +375,10 @@ pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoin
         if !near.contains(&cell(position.lat(), position.lng())) {
             return false;
         }
-        let reach = if matches!(kind, Some("b" | "x")) {
-            HAZARD_REACH_M
-        } else {
-            QUERY_REACH_M
+        let reach = match kind {
+            Some("b" | "x") => HAZARD_REACH_M,
+            Some("c") => NEAR_CAMERA_M,
+            _ => QUERY_REACH_M,
         };
         index.find(line, position, Meters::new(reach), &mut beside);
         !beside.hits.is_empty()
@@ -586,7 +589,7 @@ fn is_country_code(code: &str) -> bool {
 }
 
 /// A speed limit as the map writes it: a number in km/h, or one followed by `mph`.
-fn limit_kph(text: &str) -> Option<u16> {
+pub(crate) fn limit_kph(text: &str) -> Option<u16> {
     let text = text.trim();
     let (number, factor) = text
         .strip_suffix("mph")
@@ -849,6 +852,21 @@ mod tests {
             road_points_in_tiles(&[], &avenue()).unwrap(),
             RoadPoints::default()
         );
+    }
+
+    #[test]
+    fn a_speed_camera_within_a_hundred_meters_is_asked_for_and_kept() {
+        // About 80 m and 130 m north west of a line that runs north west.
+        let tile = b"c,-23.55849,-46.65872,50,br\n\
+            c,-23.55812,-46.65826,60,br\n\
+            s,-23.55849,-46.65872,,br\n";
+        let found = road_points_in_tiles(&[tile.as_slice()], &avenue()).unwrap();
+        let limits: Vec<_> = found.cameras.iter().map(|c| c.limit_kph).collect();
+        assert_eq!(limits, [Some(50)]);
+        // Only cameras are looked for that far.
+        assert_eq!(found.signals, []);
+        let query = road_points_query(&avenue());
+        assert!(query.contains("node(around:110,"), "{query}");
     }
 
     #[test]

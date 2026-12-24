@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_refresh">Refresh</string>
+    <string name="car_routes">Routes</string>
+    <string name="car_places">Places</string>
+    <string name="car_choose">Use this route</string>
+    <string name="car_next_route">Next route</string>
+    <string name="car_loading">Loading</string>
+    <string name="car_setup_title">Finish the setup on the phone</string>
+    <string name="car_setup_text">Do it when the car is parked.</string>
+    <string name="car_home_text">Choose a route or a place.</string>
+    <string name="car_route_of">Route %1$d of %2$d</string>
+    <string name="car_decide_on_phone">Check this route on the phone when parked</string>
+    <string name="car_stop_first">Stop the current trip first</string>
+    <string name="car_no_routes">No saved routes</string>
+    <string name="car_no_places">No saved or recent places</string>
+    <string name="car_no_results">Nothing found</string>
+    <string name="car_search_results">Search results</string>
+    <string name="car_recent">Recent</string>
+    <string name="car_problem_permission">Allow location on the phone when parked</string>
+    <string name="car_problem_location_off">Turn on location on the phone</string>
+    <string name="car_problem_no_gps">No GPS signal</string>
+    <string name="car_problem_no_road">No road route found</string>
+    <string name="car_problem_road_service">The route service did not answer</string>
+    <string name="car_problem_other">That did not work. Check the phone when parked.</string>
+</resources>

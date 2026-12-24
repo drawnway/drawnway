@@ -130,11 +130,12 @@ internal fun BoxScope.HomeButtons(
     }
 }
 
-/** The two ways to a line of one's own: a file, or drawing it. */
+/** The ways to a line of one's own: a file, drawing it, or driving it. */
 @Composable
 internal fun OwnLineButtons(
     onOpen: () -> Unit,
     onDraw: () -> Unit,
+    onRecord: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         Button(onClick = onOpen, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
@@ -143,6 +144,9 @@ internal fun OwnLineButtons(
         FilledTonalButton(onClick = onDraw, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
             ButtonText(R.drawable.ic_draw, R.string.draw_route)
         }
+    }
+    FilledTonalButton(onClick = onRecord, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+        ButtonText(R.drawable.ic_record, R.string.record_route)
     }
 }
 

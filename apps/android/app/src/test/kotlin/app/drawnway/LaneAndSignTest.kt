@@ -1,0 +1,57 @@
+package app.drawnway
+
+import app.drawnway.core.Lane
+import app.drawnway.core.LaneArrow
+import app.drawnway.core.LowEmission
+import app.drawnway.core.SignStyle
+import app.drawnway.ui.Advice
+import app.drawnway.ui.DrawnLane
+import app.drawnway.ui.adviceShown
+import app.drawnway.ui.laneAngle
+import app.drawnway.ui.laneRowOf
+import app.drawnway.ui.signStyleShown
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LaneAndSignTest {
+    @Test
+    fun theLanesToUseKeepTheirArrowApartAndAreCountedFromTheLeft() {
+        val lanes =
+            listOf(
+                Lane(listOf(LaneArrow.LEFT, LaneArrow.THROUGH), useArrow = LaneArrow.LEFT, preferred = true),
+                Lane(listOf(LaneArrow.THROUGH), useArrow = null, preferred = false),
+                Lane(emptyList(), useArrow = null, preferred = false),
+            )
+        val row = laneRowOf(lanes)
+        assertEquals(DrawnLane(listOf(LaneArrow.THROUGH), LaneArrow.LEFT), row.lanes[0])
+        assertEquals(DrawnLane(listOf(LaneArrow.THROUGH), null), row.lanes[1])
+        assertEquals(listOf(1), row.usable)
+        assertEquals(emptyList<DrawnLane>(), laneRowOf(emptyList()).lanes)
+    }
+
+    @Test
+    fun aLeftArrowMirrorsItsRightOne() {
+        assertEquals(-laneAngle(LaneArrow.RIGHT), laneAngle(LaneArrow.LEFT))
+        assertEquals(-laneAngle(LaneArrow.SHARP_RIGHT), laneAngle(LaneArrow.SHARP_LEFT))
+        assertEquals(-laneAngle(LaneArrow.SLIGHT_RIGHT), laneAngle(LaneArrow.SLIGHT_LEFT))
+    }
+
+    @Test
+    fun theSignsOfTheRoadWinThenThoseBesideTheRouteThenThoseOfThePhone() {
+        assertEquals(SignStyle.MUTCD, signStyleShown(SignStyle.MUTCD, SignStyle.VIENNA, SignStyle.VIENNA))
+        assertEquals(SignStyle.MUTCD, signStyleShown(null, SignStyle.MUTCD, SignStyle.VIENNA))
+        assertEquals(SignStyle.MUTCD, signStyleShown(null, null, SignStyle.MUTCD))
+        assertEquals(SignStyle.VIENNA, signStyleShown(null, null, null))
+    }
+
+    @Test
+    fun aZoneAheadComesBeforeTheSunAndTheSunBeforeTheZoneTheVehicleIsIn() {
+        val ahead = LowEmission(distanceM = 300.0, name = null)
+        val inside = LowEmission(distanceM = 0.0, name = null)
+        assertEquals(Advice.Zone(ahead), adviceShown(ahead, sunGlare = true))
+        assertEquals(Advice.LowSun, adviceShown(inside, sunGlare = true))
+        assertEquals(Advice.Zone(inside), adviceShown(inside, sunGlare = false))
+        assertNull(adviceShown(null, sunGlare = false))
+    }
+}

@@ -5,6 +5,7 @@ composeBom = "2026.12.00"
 activity = "1.13.1"
 lifecycle = "2.11.1"
 coreKtx = "1.20.0"
+carApp = "1.8.0"
 coroutines = "1.11.0"
 maplibre = "13.8.0"
 # The version the map SDK makes its requests with. Move it only together with the SDK.
@@ -19,6 +20,7 @@ ktlintGradle = "15.0.1"
 detekt = "2.0.0-alpha.8"
 
 [libraries]
+androidx-car-app = { module = "androidx.car.app:app", version.ref = "carApp" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

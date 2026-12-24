@@ -2,6 +2,7 @@ package app.drawnway
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import app.drawnway.core.CameraAhead
 import app.drawnway.core.CameraKind
 import app.drawnway.core.DriveState
 import app.drawnway.core.HazardKind
@@ -19,6 +20,7 @@ internal enum class RoadAlertKind(
 ) {
     Camera(R.string.notice_camera, R.drawable.ic_map_camera),
     RedLight(R.string.notice_red_light, R.drawable.ic_map_red_light),
+    NearbyCamera(R.string.notice_camera_near, R.drawable.ic_map_camera),
     Bump(R.string.notice_bump, HazardKind.SPEED_BUMP.mapIcon),
     Crossing(R.string.notice_crossing, HazardKind.LEVEL_CROSSING.mapIcon),
     Unpaved(R.string.notice_unpaved, HazardKind.UNPAVED.mapIcon),
@@ -54,13 +56,23 @@ internal fun roadHeadsUp(
 private fun roadAlert(fix: DriveState): Pair<RoadAlertKind, Double>? {
     val camera = fix.camera
     val cameraM = camera?.distanceM
-    return if (camera != null && cameraM != null) {
-        val kind = if (camera.kind == CameraKind.RED_LIGHT) RoadAlertKind.RedLight else RoadAlertKind.Camera
-        kind to cameraM
+    val hazard = hazardShown(camera, fix.hazard)
+    return if (hazard != null) {
+        hazard.kind.alertKind to hazard.distanceM
+    } else if (camera != null && cameraM != null) {
+        camera.alertKind to cameraM
     } else {
-        hazardShown(camera, fix.hazard)?.let { it.kind.alertKind to it.distanceM }
+        null
     }
 }
+
+private val CameraAhead.alertKind: RoadAlertKind
+    get() =
+        when {
+            near -> RoadAlertKind.NearbyCamera
+            kind == CameraKind.RED_LIGHT -> RoadAlertKind.RedLight
+            else -> RoadAlertKind.Camera
+        }
 
 /**
  * The road alert the floating window shows in place of the turn, as no alert drops down while the

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lanes_spoken">Lanes to use: %1$s of %2$d, from the left</string>
+    <string name="low_emission_ahead">Low emission zone</string>
+    <string name="low_emission_inside">In a low emission zone</string>
+    <string name="low_sun_ahead">Low sun ahead</string>
+    <string name="camera_near">Camera near the route</string>
+    <string name="notice_camera_near">Camera near the route in %1$s</string>
+    <string name="reason_better_lit">Better lit</string>
+    <string name="nearby_camera_alerts">Warn of cameras near the route</string>
+    <string name="timed_limits">Speed limits by time of day</string>
+    <string name="low_emission_alerts">Warn of low emission zones</string>
+    <string name="sun_glare_alerts">Warn of low sun ahead</string>
+    <string name="lit_streets">Point out better lit routes at night</string>
+</resources>

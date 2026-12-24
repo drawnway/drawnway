@@ -5,11 +5,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 // Public landmarks of Paris.
 private val TOWER = Point(48.8584, 2.2945)
@@ -23,17 +28,64 @@ class RouteDrawingTest {
     private val asked = mutableListOf<Pair<Point, Point>>()
     private val answers = mutableListOf<CompletableDeferred<List<Point>?>>()
     private val opened = mutableListOf<() -> Unit>()
+    private val replaced = mutableListOf<String>()
+    private val shown = mutableListOf<String>()
+    private var writes = true
+    private var replaces = true
+    private var before: ByteArray? = null
 
-    private val drawing =
+    private var drafted: Drawing? = null
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private fun drafts() =
+        DrawingDrafts(
+            File(folder.root, "draft"),
+            DriveDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
+            encode = {
+                drafted = it
+                byteArrayOf(1)
+            },
+            decode = { drafted },
+        )
+
+    private val drawing by lazy { drawingWith(drafts()) }
+
+    private fun drawingWith(drafts: DrawingDrafts) =
         RouteDrawing(
             scope,
             dispatcher,
-            byRoad = { from, end ->
-                asked += from to end
+            byRoad = { leg ->
+                asked += leg.from to leg.to
                 CompletableDeferred<List<Point>?>().also(answers::add).await()
             },
-            open = { _, onKept -> opened += onKept },
+            files =
+                DrawingFiles(
+                    open = { _, onKept -> opened += onKept },
+                    write = { _, old ->
+                        before = old
+                        byteArrayOf(1).takeIf { writes }
+                    },
+                    reopen = { id ->
+                        val saved = straight(TOWER, ARCH).copy(name = "Paris")
+                        Reopened(saved, byteArrayOf(7), id.takeUnless { it == "other" })
+                    },
+                    replace = { id, _, name ->
+                        replaces.also { if (it) replaced.add("$id $name") }
+                    },
+                    openSaved = { shown += it },
+                    unreadable = {},
+                ),
+            drafts = drafts,
         )
+
+    private fun straight(vararg points: Point) = points.fold(Drawing(followRoads = false)) { drawn, point -> drawn.add(point) }
+
+    private fun save(name: String) {
+        drawing.save(name)
+        scope.runCurrent()
+    }
 
     private fun add(point: Point) {
         drawing.edit { it.add(point) }
@@ -66,12 +118,12 @@ class RouteDrawingTest {
         add(TOWER)
         add(ARCH)
 
-        drawing.save("Paris")
+        save("Paris")
         assertEquals(0, opened.size)
         assertNotNull(drawing.drawing.value)
 
         answer(listOf(TOWER, ARCH))
-        drawing.save("Paris")
+        save("Paris")
 
         assertNotNull(drawing.drawing.value)
         opened.single().invoke()
@@ -88,5 +140,137 @@ class RouteDrawingTest {
         answer(listOf(TOWER, ARCH))
 
         assertNull(drawing.drawing.value)
+    }
+
+    @Test
+    fun `a saved route that is changed takes its own place and keeps the notes of its file`() {
+        drawing.change("one")
+        scope.runCurrent()
+        add(LOUVRE)
+        save("Paris")
+
+        assertEquals(listOf("one Paris"), replaced)
+        assertEquals(listOf<Byte>(7), before?.toList())
+        assertEquals(0, opened.size)
+        assertNull(drawing.drawing.value)
+    }
+
+    @Test
+    fun `a route someone else drew is saved as another one`() {
+        drawing.change("other")
+        scope.runCurrent()
+        save("Paris")
+
+        assertEquals(1, opened.size)
+        assertEquals(emptyList<String>(), replaced)
+    }
+
+    @Test
+    fun `a file that cannot be written leaves the drawing and says so`() {
+        writes = false
+        drawing.show(straight(TOWER, ARCH))
+        save("Paris")
+
+        assertEquals(true, drawing.drawing.value?.saveFailed)
+    }
+
+    @Test
+    fun `a drawing shown with a leg to find has it asked for`() {
+        drawing.show(drawingOfParts(listOf(listOf(TOWER, ARCH), listOf(LOUVRE, TOWER))))
+        scope.runCurrent()
+
+        assertEquals(listOf(ARCH to LOUVRE), asked)
+    }
+
+    @Test
+    fun `a saved route only looked at is opened and not written`() {
+        drawing.change("one")
+        scope.runCurrent()
+        save("Paris")
+
+        assertEquals(listOf("one"), shown)
+        assertEquals(emptyList<String>(), replaced)
+        assertNull(drawing.drawing.value)
+    }
+
+    @Test
+    fun `a route that could not take its place keeps the drawing`() {
+        replaces = false
+        drawing.change("one")
+        scope.runCurrent()
+        save("Other")
+
+        assertEquals(true, drawing.drawing.value?.saveFailed)
+    }
+
+    @Test
+    fun `a drawing comes back after the app was closed under it, and not after it was given up`() {
+        drawing.show(straight(TOWER, ARCH).copy(name = "Loop", incomplete = true))
+        scope.advanceUntilIdle()
+
+        val next = drawingWith(drafts())
+        next.restore()
+        scope.runCurrent()
+        assertEquals(
+            listOf(TOWER, ARCH),
+            next.drawing.value
+                ?.trace
+                ?.points,
+        )
+        assertEquals("Loop", next.drawing.value?.name)
+        assertEquals(true, next.drawing.value?.incomplete)
+
+        next.close()
+        scope.runCurrent()
+        val last = drawingWith(drafts())
+        last.restore()
+        scope.runCurrent()
+        assertNull(last.drawing.value)
+    }
+
+    @Test
+    fun `a route slow to open does not take the place of what was drawn since`() {
+        drawing.change("one")
+        drawing.start()
+        add(TOWER)
+
+        assertEquals(
+            listOf(TOWER),
+            drawing.drawing.value
+                ?.trace
+                ?.points,
+        )
+    }
+
+    @Test
+    fun `the way to a saved route makes another one and leaves the saved one`() {
+        drawing.wayTo("mine")
+        scope.runCurrent()
+        assertEquals(true, drawing.drawing.value?.asksStart)
+
+        drawing.edit { it.joined(Spot(Point(48.9, 2.4)), join = null) }
+        scope.runCurrent()
+        answer(null)
+        save("Mine from home")
+
+        assertEquals(1, opened.size)
+        assertEquals(emptyList<String>(), replaced)
+        assertArrayEquals(byteArrayOf(7), before)
+    }
+
+    @Test
+    fun `the way to a route goes on after the app was closed, still as another route`() {
+        drawing.wayTo("mine")
+        scope.runCurrent()
+        scope.advanceUntilIdle()
+        val again = drawingWith(drafts())
+        again.restore()
+        scope.advanceUntilIdle()
+
+        again.save("Mine from home")
+        scope.advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), replaced)
+        assertArrayEquals(byteArrayOf(7), before)
     }
 }

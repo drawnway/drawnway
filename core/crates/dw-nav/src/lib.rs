@@ -5,6 +5,7 @@
 //! reads no clock: every time it needs comes from the fixes.
 
 mod arrival;
+mod arrival_side;
 mod config;
 mod engine;
 mod event;
@@ -17,6 +18,7 @@ mod tests;
 mod trip;
 mod way_back;
 
+pub use arrival_side::arrival_side;
 pub use config::{NavConfig, RouteKind};
 pub use engine::{COURSE_STEP_M, NavEngine};
 pub use event::{NavEvent, Side, Stage};

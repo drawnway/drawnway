@@ -7,13 +7,13 @@ import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
 
 /**
- * A camera with a distance wins over anything on the road itself, since it carries a legal speed.
+ * A camera with a distance on the route wins over anything on the road itself, since it carries a legal speed.
  * A stretch where speed is checked has no distance and may last long: it hides nothing.
  */
 internal fun hazardShown(
     camera: CameraAhead?,
     hazard: HazardAhead?,
-): HazardAhead? = hazard.takeIf { camera?.distanceM == null }
+): HazardAhead? = hazard.takeIf { camera?.distanceM == null || camera.near }
 
 @get:StringRes
 internal val HazardKind.aheadName: Int

@@ -8,12 +8,19 @@ internal const val MAX_DRAWN_POINTS = 100
 /** How many changes can be taken back. */
 private const val MAX_UNDO = 100
 
+/** Enough points of a line to tell which way it starts. */
+private const val ONTO_POINTS = 50
+
 /** How the line goes from one point to the next. [id] tells a leg from the one that takes its place. */
 internal sealed interface DrawnLeg {
     val id: Int
 
+    /** Set by the driver: no change may touch the leg or its two ends. */
+    val locked: Boolean get() = false
+
     data class Straight(
         override val id: Int,
+        override val locked: Boolean = false,
     ) : DrawnLeg
 
     /** To follow the roads, and not answered yet. */
@@ -24,20 +31,54 @@ internal sealed interface DrawnLeg {
     data class Road(
         override val id: Int,
         val line: List<Point>,
+        override val locked: Boolean = false,
+    ) : DrawnLeg
+
+    /** As the finger drew it, where the map has no road. */
+    data class ByHand(
+        override val id: Int,
+        val line: List<Point>,
+        override val locked: Boolean = false,
     ) : DrawnLeg
 }
 
-/** The points the driver tapped and the leg between each two of them: one leg less than points. */
-internal data class Trace(
-    val points: List<Point> = emptyList(),
-    val legs: List<DrawnLeg> = emptyList(),
+internal fun DrawnLeg.withLock(locked: Boolean): DrawnLeg =
+    when (this) {
+        is DrawnLeg.Waiting -> this
+        is DrawnLeg.Straight -> copy(locked = locked)
+        is DrawnLeg.Road -> copy(locked = locked)
+        is DrawnLeg.ByHand -> copy(locked = locked)
+    }
+
+/** A point of the route. A [stop] is a place to halt at, any other only pulls the line its way. */
+internal data class Spot(
+    val at: Point,
+    val name: String? = null,
+    val stop: Boolean = false,
 )
+
+/** A round trip from [start]: how long it was asked to be and which way it leaves, in degrees. */
+internal data class Loop(
+    val start: Point,
+    val meters: Double,
+    val toward: Double,
+)
+
+/** The points of the driver and the leg between each two of them: one leg less than points. */
+internal data class Trace(
+    val spots: List<Spot> = emptyList(),
+    val legs: List<DrawnLeg> = emptyList(),
+) {
+    val points: List<Point> by lazy { spots.map { it.at } }
+}
 
 /** A leg to ask the route service for. */
 internal data class LegRequest(
     val id: Int,
     val from: Point,
     val to: Point,
+    /** The first points of the line this leg leads onto, which it is to join the way that one runs. */
+    val onto: List<Point> = emptyList(),
 )
 
 /**
@@ -48,42 +89,64 @@ internal data class Drawing(
     val trace: Trace = Trace(),
     /** What [undo] goes back to, the last one first to return. */
     val past: List<Trace> = emptyList(),
+    /** What [redo] goes back to, the last one first to return. */
+    val future: List<Trace> = emptyList(),
     /** Whether the legs made from now on follow the roads. */
     val followRoads: Boolean = true,
     /** The point picked to be moved or removed. */
     val selected: Int? = null,
     /** The last leg asked for has no road, and is straight. */
     val roadMissed: Boolean = false,
-    private val nextLeg: Int = 0,
+    /** The round trip these points came from, while they are still as it made them. */
+    val loop: Loop? = null,
+    /** The name the route has in the library, when it is one of those being changed. */
+    val name: String = "",
+    val saveFailed: Boolean = false,
+    /** Part of a recorded drive was not seen, and roads were put in its place. */
+    val incomplete: Boolean = false,
+    /** Whether the driver is being asked where they come into the route. */
+    val asksStart: Boolean = false,
+    internal val nextLeg: Int = 0,
 ) {
     val canUndo: Boolean get() = past.isNotEmpty()
+    val canRedo: Boolean get() = future.isNotEmpty()
     val canAdd: Boolean get() = trace.points.size < MAX_DRAWN_POINTS
     val waiting: Boolean get() = trace.legs.any { it is DrawnLeg.Waiting }
 
-    fun add(point: Point): Drawing {
+    /** A stretch of a recorded drive nobody saw is crossed in a straight line, whatever stands there. */
+    val gapIsStraight: Boolean get() = incomplete && trace.legs.any { it is DrawnLeg.Straight }
+
+    fun add(point: Point): Drawing = add(Spot(point))
+
+    fun add(spot: Spot): Drawing {
         if (!canAdd) return this
-        val legs = if (trace.points.isEmpty()) emptyList() else trace.legs + leg(0)
-        return changed(Trace(trace.points + point, legs), made = 1, select = null)
+        val legs = if (trace.spots.isEmpty()) emptyList() else trace.legs + leg(0)
+        return changed(Trace(trace.spots + spot, legs), made = 1, select = null)
     }
+
+    /** Whether the point can be moved or removed: no leg that touches it is locked. */
+    fun isFree(index: Int): Boolean =
+        index in trace.spots.indices && listOf(index - 1, index).none { trace.legs.getOrNull(it)?.locked == true }
 
     fun move(
         index: Int,
         to: Point,
     ): Drawing {
-        if (index !in trace.points.indices) return this
-        val points = trace.points.mapIndexed { at, point -> if (at == index) to else point }
+        if (!isFree(index)) return this
+        // The name was that of the place it stood at.
+        val points = trace.spots.mapIndexed { at, spot -> if (at == index) spot.copy(at = to, name = null) else spot }
         // The leg that ends at the point and the one that starts there.
         val legs = trace.legs.mapIndexed { at, old -> if (at == index - 1 || at == index) leg(at - index + 1) else old }
         return changed(Trace(points, legs), made = 2, select = index)
     }
 
     fun remove(index: Int): Drawing {
-        if (index !in trace.points.indices) return this
-        val points = trace.points.filterIndexed { at, _ -> at != index }
+        if (!isFree(index)) return this
+        val points = trace.spots.filterIndexed { at, _ -> at != index }
         val legs =
             when (index) {
                 0 -> trace.legs.drop(1)
-                trace.points.lastIndex -> trace.legs.dropLast(1)
+                trace.spots.lastIndex -> trace.legs.dropLast(1)
                 else -> trace.legs.take(index - 1) + leg(0) + trace.legs.drop(index + 1)
             }
         return changed(Trace(points, legs), made = 1, select = null)
@@ -91,7 +154,12 @@ internal data class Drawing(
 
     fun undo(): Drawing {
         val before = past.lastOrNull() ?: return this
-        return copy(trace = before, past = past.dropLast(1), selected = null, roadMissed = false)
+        return copy(trace = before, past = past.dropLast(1), future = future + trace, selected = null, roadMissed = false, loop = null)
+    }
+
+    fun redo(): Drawing {
+        val after = future.lastOrNull() ?: return this
+        return copy(trace = after, past = past + trace, future = future.dropLast(1), selected = null, roadMissed = false, loop = null)
     }
 
     fun select(index: Int?): Drawing = copy(selected = index?.takeIf { it in trace.points.indices })
@@ -108,12 +176,14 @@ internal data class Drawing(
     fun pending(): LegRequest? {
         val index = trace.legs.indexOfFirst { it is DrawnLeg.Waiting }
         if (index < 0) return null
-        return LegRequest(trace.legs[index].id, trace.points[index], trace.points[index + 1])
+        val next = trace.legs.getOrNull(index + 1)
+        val onto = if (next is DrawnLeg.ByHand || next?.locked == true) trace.legLine(index + 1).take(ONTO_POINTS) else emptyList()
+        return LegRequest(trace.legs[index].id, trace.points[index], trace.points[index + 1], onto)
     }
 
     /**
      * Takes the answer for the leg [id]: its line, or null for a straight one. It is written
-     * also where [undo] would bring the leg back. A leg that is gone changes nothing.
+     * also where [undo] or [redo] would bring the leg back. A leg that is gone changes nothing.
      */
     fun solved(
         id: Int,
@@ -122,12 +192,12 @@ internal data class Drawing(
         val answer = if (line == null) DrawnLeg.Straight(id) else DrawnLeg.Road(id, line)
         val take = { old: Trace -> old.copy(legs = old.legs.map { if (it is DrawnLeg.Waiting && it.id == id) answer else it }) }
         val missed = line == null && trace.legs.any { it.id == id }
-        return copy(trace = take(trace), past = past.map(take), roadMissed = roadMissed || missed)
+        return copy(trace = take(trace), past = past.map(take), future = future.map(take), roadMissed = roadMissed || missed)
     }
 
-    private fun leg(offset: Int): DrawnLeg = if (followRoads) DrawnLeg.Waiting(nextLeg + offset) else DrawnLeg.Straight(nextLeg + offset)
+    internal fun leg(offset: Int): DrawnLeg = if (followRoads) DrawnLeg.Waiting(nextLeg + offset) else DrawnLeg.Straight(nextLeg + offset)
 
-    private fun changed(
+    internal fun changed(
         next: Trace,
         made: Int,
         select: Int?,
@@ -135,8 +205,11 @@ internal data class Drawing(
         copy(
             trace = next,
             past = (past + trace).takeLast(MAX_UNDO),
+            future = emptyList(),
             nextLeg = nextLeg + made,
             selected = select,
             roadMissed = false,
+            loop = null,
+            saveFailed = false,
         )
 }

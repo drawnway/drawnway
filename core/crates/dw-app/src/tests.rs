@@ -67,6 +67,7 @@ fn model(locale: Locale) -> Model {
         rough_alerts: true,
         road_limit: RoadLimitShown::default(),
         way_back: crate::WayBackMode::default(),
+        assists: crate::Assists::default(),
     })
     .unwrap()
 }
@@ -2307,7 +2308,11 @@ fn a_camera_beyond_the_side_of_the_road_is_not_of_the_route() {
     let mut alerts = crate::alerts::RoadAlerts::on_route(&route, &points);
 
     let speed = Kph::from_meters_per_second(SPEED_MPS);
-    assert_eq!(alerts.advance(Meters::new(900.0), speed), [None, None]);
+    // Cameras near the route are asked for apart, and told as near only.
+    assert_eq!(
+        alerts.advance(Meters::new(900.0), speed, false),
+        [None, None, None]
+    );
 }
 
 #[test]

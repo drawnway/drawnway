@@ -49,6 +49,8 @@ the comfortable way and the short way, says what each one costs you, and you pic
 | Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
 | Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it |
+| Keep the way you just drove | Tap "Record a route" and drive. At the end it is saved as a route you can follow again |
+| Plan a tour for the weekend | Tap the map, drag the line, add stops, or ask for a round trip of the length you want. See the climbs, and pass it on as a QR code |
 | Drive a motorhome or a truck under a low bridge | Give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
 | Drive where there is no signal | Download the region before you go. Routes, the check of your route, the search and the map then work with no network |
 | Hear directions in a voice you like | Record your own, or add a voice pack made by someone else |
@@ -76,6 +78,18 @@ junction in the banner and on the map, speed and the limit of the road (signed, 
 a warning speed you choose, speed camera alerts, arrival time, an earlier warning at a turn you
 missed on an earlier trip, pause and continue, guidance
 with the screen off and in the notification, a demo drive.
+
+**Planning.** Draw by tapping the map: each leg follows the roads or goes straight by hand. Drag,
+lock, reorder, undo, and open a saved plan again to change it. Climbs along the line. Set a time
+to leave, or start from an appointment in the calendar, if you allow it.
+
+**The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
+emission zones, cameras near the route, low sun in your eyes, a preference for lit streets at
+night, and a break suggested with rest places ahead. Each depends on what the open map knows
+there. Found a road closed? Mark it, and the way back to your line avoids it.
+
+**On the car screen.** An Android Auto screen with the map, the next turn and your saved routes.
+It is new and not yet tried in a car.
 
 **Routes.** A library with a drawing of each line, search, sort, rename, reverse, share as the
 file kept or as GPX, open from another app. Other routes to choose from. Places along the way

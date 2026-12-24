@@ -544,6 +544,7 @@ mod tests {
             name: Some("Name".to_owned()),
             enabled: true,
             place,
+            hours: None,
         };
         Refused::new(places.into_iter().map(entry).collect()).unwrap()
     }

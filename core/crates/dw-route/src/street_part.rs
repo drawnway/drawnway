@@ -698,6 +698,7 @@ mod tests {
             name: Some("Long Street".to_owned()),
             enabled: true,
             place: RefusedPlace::Street(part),
+            hours: None,
         };
         assert!(Refused::new(vec![entry]).is_ok());
     }

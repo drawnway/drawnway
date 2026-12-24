@@ -104,8 +104,8 @@ pub use provider::{
 };
 pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{
-    MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedPlace,
-    RefusedStreet, check_route,
+    MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedHours,
+    RefusedPlace, RefusedStreet, check_route,
 };
 pub use regions::{
     OrderedRequest, Region, RegionFile, RegionFileKind, RegionsError, best_order, matrix_request,

@@ -494,6 +494,7 @@ internal class DriveSession(
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
     init {
+        scope.launch { followHours(_state) }
         maps.kept.load()
         places.load()
         avoidedRoads.load()

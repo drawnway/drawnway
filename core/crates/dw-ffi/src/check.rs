@@ -251,6 +251,7 @@ mod tests {
                     lng: 0.002,
                 },
             },
+            hours: None,
         };
 
         for limits in [None, Some(b"damaged".to_vec())] {

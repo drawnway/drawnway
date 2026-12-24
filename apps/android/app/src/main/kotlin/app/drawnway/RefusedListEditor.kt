@@ -4,6 +4,7 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedException
+import app.drawnway.core.RefusedHours
 import app.drawnway.core.RefusedPlace
 import app.drawnway.core.checkArea
 import kotlinx.coroutines.CoroutineScope
@@ -166,6 +167,14 @@ internal class RefusedListEditor(
         on: Boolean,
     ) {
         change(entries().map { if (it.id == id) it.copy(enabled = on) else it })
+    }
+
+    /** Null is at any time. */
+    fun setHours(
+        id: UInt,
+        hours: RefusedHours?,
+    ) {
+        change(entries().map { if (it.id == id) it.copy(hours = hours) else it })
     }
 
     fun rename(

@@ -13,7 +13,7 @@ use thiserror::Error;
 use crate::avoid_street::{MAX_AVOIDED_STREETS, SAME_STREET_M, same_name};
 use crate::check::{DrivenRoads, MAX_CHECK_M, MAX_PROBLEMS, MERGE_GAP_M, RoadRun, SPACING_M};
 use crate::xml::{check_size, clean_name};
-use crate::{ProblemKind, RouteCheck, RouteProblem};
+use crate::{ProblemKind, RouteCheck, RouteProblem, WeekTime};
 
 pub const MAX_REFUSED_SPOTS: usize = 50;
 pub const MAX_REFUSED_AREAS: usize = 20;
@@ -24,6 +24,11 @@ pub(crate) const MAX_STRETCH_POINTS: usize = 2_000;
 
 /// The first line of the kept form. It changes when the form does.
 const KEPT_FORM: &str = "dwrefused1";
+/// The form of a list with hours in it. One with none keeps the first form, which older
+/// versions of the app read too.
+const KEPT_FORM_HOURS: &str = "dwrefused2";
+const MINUTES_A_DAY: u16 = 24 * 60;
+const ALL_DAYS: u8 = 0b111_1111;
 
 /// A line this near a refused spot runs along it: half a wide road, and what a drawn line is
 /// off by. A spot has no direction of its own, so a road that crosses there counts too.
@@ -54,6 +59,8 @@ pub enum RefusedError {
     BadStreet,
     #[error(transparent)]
     BadArea(#[from] PolygonError),
+    #[error("the days or hours of an entry make no sense")]
+    BadHours,
     #[error("two entries have the same id")]
     SameId,
     #[error("what was kept is damaged or of another version")]
@@ -80,6 +87,58 @@ pub enum RefusedPlace {
     Area(Polygon),
 }
 
+/// The days and hours an entry holds, by the clock where the driver is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusedHours {
+    days: u8,
+    from: u16,
+    until: u16,
+}
+
+impl RefusedHours {
+    /// `days` has a bit for each day, the lowest for Monday. An `until` at or before `from` is
+    /// on the day after, so the same minute twice is a whole day.
+    ///
+    /// # Errors
+    /// [`RefusedError::BadHours`] with no day, a day that does not exist, or a minute past the
+    /// end of the day.
+    pub fn new(days: u8, from: u16, until: u16) -> Result<Self, RefusedError> {
+        let good = days != 0 && days <= ALL_DAYS && from < MINUTES_A_DAY && until < MINUTES_A_DAY;
+        good.then_some(Self { days, from, until })
+            .ok_or(RefusedError::BadHours)
+    }
+
+    #[must_use]
+    pub fn days(self) -> u8 {
+        self.days
+    }
+
+    #[must_use]
+    pub fn from(self) -> u16 {
+        self.from
+    }
+
+    #[must_use]
+    pub fn until(self) -> u16 {
+        self.until
+    }
+
+    /// Whether it holds at that moment.
+    #[must_use]
+    pub fn holds_at(self, at: WeekTime) -> bool {
+        let today = self.on(at.weekday % 7);
+        if self.from < self.until {
+            return today && (self.from..self.until).contains(&at.minute);
+        }
+        let yesterday = self.on((at.weekday % 7 + 6) % 7);
+        (today && at.minute >= self.from) || (yesterday && at.minute < self.until)
+    }
+
+    fn on(self, weekday: u8) -> bool {
+        self.days & (1 << weekday) != 0
+    }
+}
+
 /// One entry of the list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RefusedEntry {
@@ -89,6 +148,8 @@ pub struct RefusedEntry {
     /// One switched off is kept and refuses nothing.
     pub enabled: bool,
     pub place: RefusedPlace,
+    /// When it holds. At any time without it.
+    pub hours: Option<RefusedHours>,
 }
 
 /// The list of refused places, within its limits.
@@ -169,7 +230,9 @@ impl Refused {
     /// The text to keep, read again by [`Self::from_bytes`]. One entry for each line.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut text = format!("{KEPT_FORM}\n");
+        let timed = self.entries.iter().any(|entry| entry.hours.is_some());
+        let form = if timed { KEPT_FORM_HOURS } else { KEPT_FORM };
+        let mut text = format!("{form}\n");
         for entry in &self.entries {
             let kind = match entry.place {
                 RefusedPlace::Spot(_) => 's',
@@ -185,11 +248,11 @@ impl Refused {
                 entry.name.as_deref().unwrap_or_default()
             );
             let _ = match &entry.place {
-                RefusedPlace::Spot(point) => writeln!(text, "{}", kept_points(&[*point])),
-                RefusedPlace::Area(area) => writeln!(text, "{}", kept_points(area.corners())),
+                RefusedPlace::Spot(point) => write!(text, "{}", kept_points(&[*point])),
+                RefusedPlace::Area(area) => write!(text, "{}", kept_points(area.corners())),
                 RefusedPlace::Street(street) => {
                     let stretch = street.stretch.as_ref().map_or(&[][..], Polyline::points);
-                    writeln!(
+                    write!(
                         text,
                         "{}\t{}\t{}",
                         u8::from(street.one_way),
@@ -198,6 +261,10 @@ impl Refused {
                     )
                 }
             };
+            if let Some(hours) = entry.hours {
+                let _ = write!(text, "\t{} {} {}", hours.days, hours.from, hours.until);
+            }
+            text.push('\n');
         }
         text.into_bytes()
     }
@@ -212,13 +279,15 @@ impl Refused {
         check_size(bytes).map_err(|_| RefusedError::Damaged)?;
         let text = std::str::from_utf8(bytes).map_err(|_| RefusedError::Damaged)?;
         let mut rows = text.lines();
-        if rows.next() != Some(KEPT_FORM) {
-            return Err(RefusedError::Damaged);
-        }
+        let timed = match rows.next() {
+            Some(KEPT_FORM) => false,
+            Some(KEPT_FORM_HOURS) => true,
+            _ => return Err(RefusedError::Damaged),
+        };
         let most = MAX_REFUSED_SPOTS + MAX_AVOIDED_STREETS + MAX_REFUSED_AREAS;
         let entries: Vec<RefusedEntry> = rows
             .take(most + 1)
-            .map(|row| kept_entry(row).ok_or(RefusedError::Damaged))
+            .map(|row| kept_entry(row, timed).ok_or(RefusedError::Damaged))
             .collect::<Result<_, _>>()?;
         if entries.len() > most {
             return Err(RefusedError::Damaged);
@@ -258,6 +327,7 @@ impl Refused {
             name,
             enabled: true,
             place,
+            hours: None,
         };
         let spots = old
             .into_iter()
@@ -473,7 +543,18 @@ fn read_switch(text: &str) -> Option<bool> {
     }
 }
 
-fn kept_entry(row: &str) -> Option<RefusedEntry> {
+fn kept_hours(text: &str) -> Option<RefusedHours> {
+    let mut parts = text.split(' ');
+    let days = parts.next()?.parse().ok()?;
+    let from = parts.next()?.parse().ok()?;
+    let until = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    RefusedHours::new(days, from, until).ok()
+}
+
+fn kept_entry(row: &str, timed: bool) -> Option<RefusedEntry> {
     let mut fields = row.split('\t');
     let kind = fields.next()?;
     let id = fields.next()?.parse().ok().filter(|&id| id != 0)?;
@@ -502,11 +583,17 @@ fn kept_entry(row: &str) -> Option<RefusedEntry> {
         }
         _ => return None,
     };
+    let hours = match fields.next() {
+        Some(text) if timed => Some(kept_hours(text)?),
+        Some(_) => return None,
+        None => None,
+    };
     fields.next().is_none().then_some(RefusedEntry {
         id,
         name,
         enabled,
         place,
+        hours,
     })
 }
 
@@ -553,6 +640,7 @@ mod tests {
             name: Some(name.to_owned()),
             enabled: true,
             place,
+            hours: None,
         }
     }
 
@@ -632,7 +720,7 @@ mod tests {
     fn what_is_damaged_is_not_read_in_part() {
         for damaged in [
             "",
-            "dwrefused2\n",
+            "dwrefused9\n",
             "dwrefused1\ns\t1\t1\t\t1.0,2.0\nnonsense",
             "dwrefused1\ns\t1\t1\t\t91.0,2.0",
             "dwrefused1\ns\t0\t1\t\t1.0,2.0",
@@ -783,5 +871,57 @@ mod tests {
         };
         let refused = list(vec![street("High Street", None, false)]);
         assert_eq!(check_route(&line, Some(&roads), &refused).problems, []);
+    }
+
+    #[test]
+    fn hours_past_midnight_belong_to_the_day_they_begin() {
+        let at = |weekday, minute| WeekTime { weekday, minute };
+        // Friday, from 22:00 until 06:00.
+        let night = RefusedHours::new(1 << 4, 22 * 60, 6 * 60).unwrap();
+        assert!(night.holds_at(at(4, 22 * 60)));
+        assert!(night.holds_at(at(5, 5 * 60 + 59)));
+        assert!(!night.holds_at(at(5, 6 * 60)));
+        assert!(!night.holds_at(at(4, 5 * 60)));
+        assert!(!night.holds_at(at(5, 22 * 60)));
+
+        // Sunday night runs into Monday.
+        let sunday = RefusedHours::new(1 << 6, 22 * 60, 6 * 60).unwrap();
+        assert!(sunday.holds_at(at(0, 60)));
+
+        let day = RefusedHours::new(1, 7 * 60, 10 * 60).unwrap();
+        assert!(day.holds_at(at(0, 7 * 60)));
+        assert!(!day.holds_at(at(0, 10 * 60)));
+        assert!(!day.holds_at(at(1, 8 * 60)));
+
+        for (days, from, until) in [(0, 0, 60), (128, 0, 60), (1, 1_440, 60), (1, 0, 1_440)] {
+            assert_eq!(
+                RefusedHours::new(days, from, until),
+                Err(RefusedError::BadHours)
+            );
+        }
+    }
+
+    #[test]
+    fn hours_are_kept_and_a_list_without_them_stays_as_it_was() {
+        let plain = Refused::new(vec![spot(48.86, 2.33)]).unwrap();
+        assert!(plain.to_bytes().starts_with(b"dwrefused1\n"));
+
+        let mut timed = street("Rue de Rivoli", None, false);
+        timed.hours = RefusedHours::new(0b1_1111, 1_320, 360).ok();
+        let list = Refused::new(vec![spot(48.86, 2.33), timed]).unwrap();
+        let bytes = list.to_bytes();
+        assert_eq!(Refused::from_bytes(&bytes).unwrap(), list);
+
+        let text = String::from_utf8(bytes).unwrap();
+        for bad in [
+            text.replace("dwrefused2", "dwrefused1"),
+            text.replace("31 1320 360", "31 1320"),
+            text.replace("31 1320 360", "0 1320 360"),
+        ] {
+            assert_eq!(
+                Refused::from_bytes(bad.as_bytes()),
+                Err(RefusedError::Damaged)
+            );
+        }
     }
 }

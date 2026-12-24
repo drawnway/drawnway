@@ -53,4 +53,11 @@
     <string name="refused_list_no_number">O número %1$s está fora dos números conhecidos aqui.</string>
     <string name="refused_list_both_ways">Os dois sentidos</string>
     <string name="refused_list_one_way">Só do primeiro ponto ao segundo</string>
+    <string name="refused_hours_always">Sempre</string>
+    <string name="refused_hours_title">Quando evitar</string>
+    <string name="refused_hours_times">%1$s às %2$s</string>
+    <string name="refused_hours_days">%1$s, %2$s</string>
+    <string name="refused_hours_from">Das %1$s</string>
+    <string name="refused_hours_until">Até as %1$s</string>
+    <string name="refused_hours_of">Quando evitar %1$s</string>
 </resources>

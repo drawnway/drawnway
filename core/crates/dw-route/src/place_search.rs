@@ -1,6 +1,8 @@
 //! Puts what a place search found in the order a driver wants it: what the text names first,
 //! and of those the nearest.
 
+use std::collections::BTreeMap;
+
 use dw_geo::{LatLng, Meters};
 use serde_json::Value;
 
@@ -20,6 +22,29 @@ const MORE_USED: u32 = 20;
 
 /// A place whose name begins with another word counts as this much further away.
 const BEGINS_OTHERWISE_M: f64 = 5_000.0;
+/// So does one for each word typed that only says where it is, as the city in "hospital campinas".
+const UNNAMED_M: f64 = 5_000.0;
+
+/// Surnames written with an s in Portuguese and a z in Spanish. Listed, as most words that end
+/// like them are plurals.
+const TWO_SPELLINGS: [&str; 16] = [
+    "alvares",
+    "chaves",
+    "fernandes",
+    "gimenes",
+    "gomes",
+    "gonzales",
+    "hernandes",
+    "lopes",
+    "marques",
+    "martines",
+    "mendes",
+    "nunes",
+    "peres",
+    "ramires",
+    "rodrigues",
+    "sanches",
+];
 
 /// A place found, with what decides where in the list it goes.
 struct Candidate {
@@ -48,7 +73,11 @@ impl Candidate {
         } else {
             0.0
         };
-        self.away.map_or(0.0, |away| away.get() + further)
+        // The count is that of the words typed, far below what a float holds exactly.
+        #[expect(clippy::cast_precision_loss, reason = "a handful of words")]
+        let elsewhere = self.unnamed as f64 * UNNAMED_M;
+        self.away
+            .map_or(0.0, |away| away.get() + further + elsewhere)
     }
 }
 
@@ -84,10 +113,11 @@ pub fn ranked_places<T: AsRef<[u8]>>(
     }
     // Stable, so two that are equal in everything stay as the service ranked them.
     found.sort_by(|a, b| {
-        let order = |it: &Candidate| (it.missed, !it.is_named_town, it.is_stop, it.unnamed);
+        let order = |it: &Candidate| (it.missed, !it.is_named_town, it.is_stop);
         order(a)
             .cmp(&order(b))
             .then(a.reach().total_cmp(&b.reach()))
+            .then(a.unnamed.cmp(&b.unnamed))
     });
     let mut kept: Vec<Candidate> = Vec::new();
     for next in found {
@@ -128,7 +158,7 @@ fn respelled(word: &str) -> Option<String> {
     let plain = folded(word, false);
     let other = if ["iz", "ez", "oz"].iter().any(|end| plain.ends_with(end)) {
         's'
-    } else if plain.ends_with("is") {
+    } else if plain.ends_with("is") || TWO_SPELLINGS.contains(&plain.as_str()) {
         'z'
     } else {
         return None;
@@ -214,13 +244,19 @@ pub fn meant_word(typed: &str, uses: u32, known: &[(String, u32)]) -> Option<Str
     if typed.chars().count() < LEAST_FORGIVEN {
         return None;
     }
-    known
-        .iter()
-        .filter(|(word, many)| {
-            *many > uses.saturating_mul(MORE_USED) && word != typed && one_slip(word, typed)
+    // A word is in the list once for each region that has it.
+    let mut together: BTreeMap<&str, u32> = BTreeMap::new();
+    for (word, many) in known {
+        let sum = together.entry(word).or_default();
+        *sum = sum.saturating_add(*many);
+    }
+    together
+        .into_iter()
+        .filter(|&(word, many)| {
+            many > uses.saturating_mul(MORE_USED) && word != typed && one_slip(word, typed)
         })
-        .max_by_key(|(_, many)| *many)
-        .map(|(word, _)| word.clone())
+        .max_by_key(|&(_, many)| many)
+        .map(|(word, _)| word.to_owned())
 }
 
 /// Two parts of one street or park, or one place that both answers have.
@@ -406,6 +442,18 @@ mod tests {
         // Two names a letter apart that are both in use are two names.
         let both = [("kennedy".to_owned(), 145)];
         assert_eq!(meant_word("kenedy", 40, &both), None);
+        // Each of two regions has the slip once and the word 30 times.
+        let regions = [
+            ("paulita", 1),
+            ("paulista", 30),
+            ("paulita", 1),
+            ("paulista", 30),
+        ]
+        .map(|(word, many)| (word.to_owned(), many));
+        assert_eq!(
+            meant_word("paulita", 2, &regions).as_deref(),
+            Some("paulista")
+        );
     }
 
     #[test]
@@ -419,6 +467,18 @@ mod tests {
             feature("Rio Claro", "A", ("waterway", "river"), (-22.42, -47.57)),
         ];
         assert_eq!(names(&found, "rio claro", here()).len(), 2);
+    }
+
+    #[test]
+    fn a_word_that_says_the_city_does_not_send_the_driver_to_another_one() {
+        let found = [
+            feature("Hospital Campinas", "Far", HOSPITAL, (-16.07, -57.68)),
+            feature("Hospital Vera Cruz", "Campinas", HOSPITAL, (-22.9, -47.06)),
+        ];
+        assert_eq!(
+            names(&found, "hospital campinas", here()),
+            ["Hospital Vera Cruz", "Hospital Campinas"]
+        );
     }
 
     #[test]
@@ -462,6 +522,7 @@ mod tests {
             other_spelling("rua Perez, 10 Luiz").as_deref(),
             Some("rua Perez, 10 Luis")
         );
+        assert_eq!(other_spelling("rua Peres").as_deref(), Some("rua Perez"));
         assert_eq!(other_spelling("parque linear das flores"), None);
         assert_eq!(other_spelling(""), None);
     }

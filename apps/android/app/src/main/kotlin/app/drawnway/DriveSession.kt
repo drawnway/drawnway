@@ -586,9 +586,9 @@ internal class DriveSession(
                     )
             }
             _drive.value = null
+            // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
+            if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
         }
-        // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
-        if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
         route?.let(places::wentTo)
         val now = clock()
         onCore { startOfTrip(free, toPlace, takenUpNext, now) }
@@ -670,9 +670,11 @@ internal class DriveSession(
 
     /** Drops the trip offered again, or the record of the one that just ended, unless another than [number] is on its way by now. */
     fun forgetTrip(number: Int = tripNumber.get()) {
-        if (tripNumber.get() != number) return
-        preferenceStore.tripMarker = null
-        _state.update { if (it.resumable == null) it else it.copy(resumable = null) }
+        synchronized(tripLock) {
+            if (tripNumber.get() != number) return
+            preferenceStore.tripMarker = null
+            _state.update { if (it.resumable == null) it else it.copy(resumable = null) }
+        }
     }
 
     /** Keeps the way just driven to a place as a route of the library, under the name of the place. */

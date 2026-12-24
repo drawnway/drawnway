@@ -3,6 +3,7 @@ package app.drawnway.region
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.util.Log
+import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.core.RegionFileKind
 import app.drawnway.core.RegionList
@@ -64,10 +65,10 @@ internal class ReadyRegions(
             ?.file(RegionFileKind.ROADS)
     }
 
-    /** Whether the map around [point] is drawn from the device. */
-    fun mapHolds(point: Point): Boolean {
+    /** Whether all of the map on screen is drawn from the device. */
+    fun mapHolds(area: MapArea): Boolean {
         val now = known
-        return now.regions.values.any { it.file(RegionFileKind.MAP) != null && now.coversOf(it.id)?.at(point) == it.id }
+        return now.regions.values.any { it.file(RegionFileKind.MAP) != null && now.coversOf(it.id)?.holdsView(it.id, area) == true }
     }
 
     /** The region a point is in, kept or not. */

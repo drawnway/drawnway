@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -47,6 +48,51 @@ internal fun sightOf(
         else -> null
     }
 
+/** Tells what the positions say while the first one a trip could use is waited for. */
+internal class FirstSight(
+    private val scope: CoroutineScope,
+    private val tell: (GpsSight) -> Unit,
+) {
+    private var patience: Job? = null
+    private var quiet: Job? = null
+    private var vague = false
+    private var waited = false
+
+    fun begin() {
+        end()
+        vague = false
+        waited = false
+        patience =
+            scope.launch {
+                delay(PATIENCE_MS)
+                waited = true
+                tell(if (vague) GpsSight.Weak else GpsSight.Silent)
+            }
+    }
+
+    fun heard(usable: Boolean) {
+        quiet?.cancel()
+        vague = !usable
+        if (usable) {
+            patience?.cancel()
+        } else {
+            quiet =
+                scope.launch {
+                    // The vague ones stopped coming too: the signal is gone and no longer weak.
+                    delay(PATIENCE_MS)
+                    vague = false
+                    if (waited) tell(GpsSight.Silent)
+                }
+        }
+        sightOf(usable, waited)?.let(tell)
+    }
+
+    fun end() {
+        patience?.cancel()
+        quiet?.cancel()
+    }
+}
+
 /**
  * Looks for the first position a trip could use while collected, on the main thread, and then lets the GPS rest.
  * It also wakes the receiver up, so that a trip started right after finds it ready.
@@ -54,35 +100,20 @@ internal fun sightOf(
 internal fun Context.gpsSight(): Flow<GpsSight> =
     callbackFlow {
         val source = LocationSource(this@gpsSight)
-        var waiting: Job? = null
-        var vague = false
-        var waited = false
+        val first = FirstSight(this) { trySend(it) }
 
         fun look() {
-            waiting?.cancel()
+            first.end()
             source.stop()
-            vague = false
-            waited = false
             val off = source.hasPermission() && !source.isEnabled()
             trySend(if (off) GpsSight.Off else GpsSight.Unknown)
             val started =
                 source.start { location ->
                     val usable = location.isUsable()
-                    vague = !usable
-                    if (usable) {
-                        waiting?.cancel()
-                        source.stop()
-                    }
-                    sightOf(usable, waited)?.let(::trySend)
+                    if (usable) source.stop()
+                    first.heard(usable)
                 }
-            if (started) {
-                waiting =
-                    launch {
-                        delay(PATIENCE_MS)
-                        waited = true
-                        trySend(if (vague) GpsSight.Weak else GpsSight.Silent)
-                    }
-            }
+            if (started) first.begin()
         }
 
         // Turned on or off from the quick settings, with the app still in front.

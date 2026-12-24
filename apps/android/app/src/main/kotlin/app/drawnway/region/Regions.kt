@@ -10,6 +10,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
+import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFileKind
@@ -189,14 +190,14 @@ internal class Regions(
         }
     }
 
-    /** The middle of the map on screen. */
+    /** The part of the map on screen. */
     @Volatile
-    private var watched: Point? = null
+    private var watched: MapArea? = null
 
     /** Told where the map on screen is each time it comes to rest. */
-    fun watch(middle: Point) {
-        watched = middle
-        _state.update { it.copy(drawsMap = files.ready.mapHolds(middle)) }
+    fun watch(area: MapArea) {
+        watched = area
+        _state.update { it.copy(drawsMap = files.ready.mapHolds(area)) }
     }
 
     /** Brings the list again. Called when the driver opens the page. */

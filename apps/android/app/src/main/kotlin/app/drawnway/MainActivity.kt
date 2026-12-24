@@ -527,7 +527,7 @@ class MainActivity : ComponentActivity() {
                     ),
                 mapMoved = {
                     session.maps.visible = it
-                    session.regions.watch(it.middle)
+                    session.regions.watch(it)
                 },
                 tracker = session.tracker.actions,
                 voicePacks = voicePacks,

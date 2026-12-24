@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use dw_geo::LatLng;
+use dw_geo::{Area, LatLng};
 
-use crate::{Point, chain};
+use crate::{MapArea, Point, chain};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum RegionListError {
@@ -101,6 +101,16 @@ impl RegionList {
         self.regions
             .iter()
             .any(|known| known.id == region && known.holds_tile(zoom, column, row))
+    }
+
+    /// Whether every map tile a screen showing `area` needs lies inside a region.
+    #[must_use]
+    pub fn holds_view(&self, region: &str, area: MapArea) -> bool {
+        Area::new(area.south, area.west, area.north, area.east).is_some_and(|area| {
+            self.regions
+                .iter()
+                .any(|known| known.id == region && known.holds_view(&area))
+        })
     }
 }
 

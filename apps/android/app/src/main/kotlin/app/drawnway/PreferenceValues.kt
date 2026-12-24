@@ -38,8 +38,10 @@ private const val KEY_ROAD_LIMITS = "road_limits"
 private const val KEY_ROAD_LIMIT_ESTIMATES = "road_limit_estimates"
 private const val KEY_OVER_LOCK = "over_lock_screen"
 
-/** Not the first name it had: under that one it was on for everybody, chosen or not. */
 private const val KEY_FLOATING = "small_window"
+
+/** The first name of it. On was for everybody under this one, chosen or not, so only off says something. */
+private const val KEY_FLOATING_BEFORE = "floating_window"
 private const val KEY_PHONE_VOICE = "phone_voice"
 private const val KEY_HINTS = "hints"
 private const val KEY_MUSIC_BUTTONS = "music_buttons"
@@ -110,6 +112,7 @@ internal val PREFERENCE_KEYS =
         KEY_ROAD_LIMIT_ESTIMATES,
         KEY_OVER_LOCK,
         KEY_FLOATING,
+        KEY_FLOATING_BEFORE,
         KEY_PHONE_VOICE,
         KEY_HINTS,
         KEY_MUSIC_BUTTONS,
@@ -254,7 +257,7 @@ internal fun preferencesOf(
         roadLimits = values.switch(KEY_ROAD_LIMITS, kept.roadLimits),
         roadLimitEstimates = values.switch(KEY_ROAD_LIMIT_ESTIMATES, kept.roadLimitEstimates),
         overLockScreen = values.switch(KEY_OVER_LOCK, kept.overLockScreen),
-        floatingWindow = values.switch(KEY_FLOATING, kept.floatingWindow),
+        floatingWindow = values.switch(KEY_FLOATING, kept.floatingWindow && values[KEY_FLOATING_BEFORE] != "false"),
         hints = values.switch(KEY_HINTS, kept.hints),
         musicButtons = values.switch(KEY_MUSIC_BUTTONS, kept.musicButtons),
         hintsSeen = values[KEY_HINTS_SEEN]?.let(::hintsOf) ?: kept.hintsSeen,

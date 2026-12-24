@@ -25,7 +25,7 @@
     <string name="region_add_map">Incluir el mapa</string>
     <string name="region_getting">Descargando %1$s</string>
     <string name="regions_unreachable">No se pudo obtener la lista de regiones.</string>
-    <string name="regions_retry">Intentar de nuevo</string>
+    <string name="regions_retry">Reintentar</string>
     <string name="region_do">%1$s: %2$s</string>
     <string name="map_parts">Partes del mapa</string>
     <string name="search_in_regions">En tus regiones</string>

@@ -52,14 +52,14 @@
     <string name="sign_u_turn">Da la vuelta</string>
     <string name="sign_sharp_left">Giro cerrado a la izquierda</string>
     <string name="sign_left">Gira a la izquierda</string>
-    <string name="sign_slight_left">Gira levemente a la izquierda</string>
-    <string name="sign_slight_right">Gira levemente a la derecha</string>
+    <string name="sign_slight_left">Gira ligeramente a la izquierda</string>
+    <string name="sign_slight_right">Gira ligeramente a la derecha</string>
     <string name="sign_right">Gira a la derecha</string>
     <string name="sign_sharp_right">Giro cerrado a la derecha</string>
     <string name="sign_keep_left">Mantente a la izquierda</string>
     <string name="sign_keep_middle">Mantente en el centro</string>
     <string name="banner_exit">Salida %1$s</string>
-    <string name="banner_roundabout_exit">%1$dª salida</string>
+    <string name="banner_roundabout_exit">%1$d.ª salida</string>
     <string name="banner_toward">hacia %1$s</string>
     <string name="sign_keep_right">Mantente a la derecha</string>
     <string name="sign_merge">Incorpórate</string>
@@ -85,7 +85,7 @@
     <string name="vehicle_theme">Decoración</string>
     <string name="theme_none">Ninguna</string>
     <string name="theme_holidays">Fiestas de fin de año</string>
-    <string name="theme_lunar_new_year">Año Nuevo Lunar</string>
+    <string name="theme_lunar_new_year">Año Nuevo lunar</string>
     <string name="theme_carnival">Carnaval</string>
     <string name="theme_diwali">Diwali</string>
     <string name="theme_halloween">Halloween</string>
@@ -112,6 +112,7 @@
     <string name="voice_named_download">%1$s, se descarga al elegirla</string>
     <string name="voice_low">%1$s, hombre</string>
     <string name="voice_high">%1$s, mujer</string>
+    <string name="voice_accent">%1$s, %2$s</string>
     <string-array name="voice_names_low">
         <item>Carlos</item>
         <item>Diego</item>
@@ -154,11 +155,11 @@
         <item quantity="many">%d de giros</item>
         <item quantity="other">%d giros</item>
     </plurals>
-    <string name="signal_lost">Sin señal de GPS. La navegación vuelve cuando regrese la señal.</string>
+    <string name="signal_lost">Sin señal de GPS. La guía se reanudará cuando vuelva la señal.</string>
     <string name="duration_seconds">%1$d s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h %2$02d min</string>
-    <string name="arrival_at">Llegada a las %1$s</string>
+    <string name="arrival_at">Hora de llegada: %1$s</string>
     <string name="share_gpx">Compartir como GPX</string>
     <string name="order_newest">Más recientes</string>
     <string name="order_name">Por nombre</string>
@@ -210,7 +211,7 @@
     <string name="end_trip_title">¿Terminar este viaje?</string>
     <string name="keep_driving">Seguir conduciendo</string>
     <string name="share_arrival">Compartir la hora de llegada</string>
-    <string name="arrival_message">Llegaré sobre las %1$s.</string>
+    <string name="arrival_message">Mi hora de llegada aproximada: %1$s.</string>
     <string name="share_trip">Compartir el viaje</string>
     <string name="trip_message">Conduje %1$s en %2$s.</string>
     <string name="clear_colors">Colores para daltonismo</string>
@@ -316,7 +317,7 @@
     <string name="recent_clear">Borrar lugares recientes</string>
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>
     <string name="error_places_full">No hay espacio para más lugares guardados. Quita uno antes.</string>
-    <string name="place_waits">El lugar recibido se abre cuando se cierre esta ruta.</string>
+    <string name="place_waits">El lugar recibido se abrirá cuando se cierre esta ruta.</string>
     <string name="just_drive">Solo conducir</string>
     <string name="keep_driven">Guardar esta ruta</string>
     <string name="driven_kept">Guardada en tus rutas</string>
@@ -349,7 +350,7 @@
     <string name="route_avoid_highways">Evitar autopistas</string>
     <string name="route_avoid_tolls">Evitar peajes</string>
     <string name="error_no_road">Ninguna calle lleva desde aquí hasta ese lugar</string>
-    <string name="error_road_service">El servicio de búsqueda y de rutas no respondió. Inténtalo de nuevo en un minuto</string>
+    <string name="error_road_service">El servicio de búsqueda y de rutas no respondió. Inténtalo de nuevo en un minuto.</string>
     <string name="camera_alerts">Avisar de radares</string>
     <string name="road_marks">Mostrar radares, semáforos, reductores y pasos a nivel en el mapa</string>
     <string name="camera_ahead">Radar</string>
@@ -394,13 +395,13 @@
         <item quantity="other">Posición antigua: visto hace %d días</item>
     </plurals>
     <string name="tracker_bad_address">Escribe una dirección de servidor HTTPS</string>
-    <string name="tracker_bad_token">Esto no es un token. Cópialo de nuevo</string>
+    <string name="tracker_bad_token">Esto no es un token. Cópialo de nuevo.</string>
     <string name="tracker_unreachable">No se puede acceder al servidor</string>
     <string name="tracker_refused">El servidor rechazó el token</string>
-    <string name="tracker_bad_answer">El servidor no dio una respuesta útil. Revisa la dirección y el token</string>
+    <string name="tracker_bad_answer">El servidor no dio una respuesta útil. Revisa la dirección y el token.</string>
     <string name="tracker_no_devices">La cuenta no tiene dispositivos</string>
     <string name="tracker_no_position">Aún no hay posición</string>
-    <string name="tracker_storage">No se pudo guardar el token de forma segura. Olvídalo y configúralo de nuevo</string>
+    <string name="tracker_storage">No se pudo guardar el token de forma segura. Olvídalo y configúralo de nuevo.</string>
     <string name="plate_label">Matrícula</string>
     <string name="plate_warnings">Avisar de restricciones por matrícula</string>
     <string name="plate_forget">Olvidar matrícula</string>
@@ -414,12 +415,12 @@
     <string name="large_vehicle_weight">Peso (%1$s)</string>
     <string name="large_vehicle_range">De %1$s a %2$s %3$s</string>
     <string name="large_vehicle_missing">Sin efecto hasta completar los cuatro campos.</string>
-    <string name="large_vehicle_note">Las rutas calculadas evitan los límites que conoce OpenStreetMap, que pueden estar incompletos: sigue la señalización. Estos cuatro valores se envían al servicio de rutas. No garantizan el gálibo.</string>
+    <string name="large_vehicle_note">Las rutas calculadas evitan los límites que conoce OpenStreetMap, que pueden estar incompletos: sigue la señalización. Estos cuatro valores se envían al servicio de rutas. El servicio no garantiza que el vehículo quepa.</string>
     <string name="plate_blocked">Tu matrícula no puede circular en %1$s hasta las %2$s</string>
     <string name="plate_blocked_about">Tu matrícula no puede circular en la zona aproximada de %1$s hasta las %2$s</string>
     <string name="plate_rules_old">Las reglas de restricción pueden estar desactualizadas</string>
     <string name="notice_arrival">Llegada %1$s · %2$s</string>
-    <string name="notice_camera">Radar de velocidad a %1$s</string>
+    <string name="notice_camera">Radar a %1$s</string>
     <string name="notice_red_light">Cámara de semáforo a %1$s</string>
     <string name="notice_bump">Reductor de velocidad a %1$s</string>
     <string name="notice_crossing">Paso a nivel a %1$s</string>
@@ -518,7 +519,7 @@
     <string name="route_check_at">a %1$s</string>
     <string name="route_check_offline">La comprobación necesita conexión</string>
     <string name="route_check_unreachable">El servicio de rutas no respondió</string>
-    <string name="route_check_refused">El servicio de rutas está ocupado. Inténtalo en un minuto</string>
+    <string name="route_check_refused">El servicio de rutas está ocupado. Inténtalo en un minuto.</string>
     <string name="route_check_failed">No se pudo comprobar esta ruta</string>
     <string name="route_fix_failed">No se pudo corregir esta ruta</string>
     <plurals name="route_check_problems">
@@ -532,7 +533,7 @@
     <string name="voice_search">Buscar por voz</string>
     <string name="voice_search_stop">Dejar de escuchar</string>
     <string name="voice_search_listening">Escuchando</string>
-    <string name="voice_search_no_match">No se entendió nada. Inténtalo de nuevo</string>
+    <string name="voice_search_no_match">No se entendió nada. Inténtalo de nuevo.</string>
     <string name="voice_search_no_language">Este idioma no está disponible para la búsqueda por voz</string>
     <string name="voice_search_failed">La búsqueda por voz falló</string>
     <string name="draw_route">Dibujar una ruta</string>
@@ -558,7 +559,7 @@
     </plurals>
     <string name="road_alert_channel">Alertas en la vía</string>
     <string name="road_alert_popups">Mostrar alertas de la vía sobre otras apps durante el viaje</string>
-    <string name="report_problem">Informar un problema del mapa</string>
+    <string name="report_problem">Informar de un problema del mapa</string>
     <string name="report_kind_road_missing">Falta una calle</string>
     <string name="report_kind_direction">Sentido incorrecto</string>
     <string name="report_kind_limit">Límite de velocidad incorrecto</string>
@@ -574,7 +575,7 @@
     <string name="report_refused">OpenStreetMap rechazó la nota.</string>
     <string name="report_too_many">Demasiadas notas por ahora. Inténtalo más tarde.</string>
     <string name="report_unsure">No se pudo leer la respuesta. Puede que la nota ya esté publicada.</string>
-    <string name="report_how">Sin ninguna ruta abierta, mantén pulsado el lugar en el mapa y toca Informar un problema del mapa.</string>
+    <string name="report_how">Sin ninguna ruta abierta, mantén pulsado el lugar en el mapa y toca Informar de un problema del mapa.</string>
     <string name="way_back">Camino de vuelta</string>
     <string name="way_back_offline">Sin conexión</string>
     <string name="way_back_none">No hay camino de vuelta</string>
@@ -599,11 +600,11 @@
     <string name="limit_only_above">Mostrarlo solo cuando lo supere</string>
     <string name="speed_warning_sign_first">Donde la vía tiene señal de límite, el aviso sigue la señal</string>
     <string name="route_avoid_none">Con esta opción no se pueden evitar autopistas ni peajes</string>
-    <string name="route_avoid_ferries">Evitar transbordadores</string>
-    <string name="route_avoid_unpaved">Evitar caminos sin pavimentar</string>
+    <string name="route_avoid_ferries">Evitar ferris</string>
+    <string name="route_avoid_unpaved">Evitar caminos sin asfaltar</string>
     <string name="chip_no_toll">Sin peajes</string>
     <string name="chip_no_ferry">Sin ferris</string>
-    <string name="chip_no_unpaved">Sin tierra</string>
+    <string name="chip_no_unpaved">Sin caminos de tierra</string>
     <string name="road_ferry">Ferri</string>
     <string name="reason_no_ferry">Sin ferri</string>
     <string name="reason_no_toll">Sin peaje</string>
@@ -629,24 +630,24 @@
     <string name="tracks_join">Todos, unidos en orden</string>
     <string name="note_write">Escribir una nota aquí</string>
     <string name="note_title">Nota en la ruta</string>
-    <string name="note_help">La voz la lee cuando te acerques</string>
+    <string name="note_help">La voz la leerá cuando te acerques</string>
     <string name="note_remove">Quitar la nota: %1$s</string>
     <string name="notes_on_route">Tus notas</string>
     <string name="along_route">a %1$s del inicio</string>
     <string name="rehearse">Ver los cruces difíciles</string>
-    <string name="rehearse_none">Esta ruta no tiene cruces fáciles de equivocar</string>
+    <string name="rehearse_none">Esta ruta no tiene cruces en los que sea fácil equivocarse</string>
     <string name="rehearse_step">Cruce %1$d de %2$d</string>
-    <string name="never_again_hint">¿No te gustó un tramo? Mantenlo pulsado en el mapa y tus próximas rutas lo evitan</string>
+    <string name="never_again_hint">¿No te gustó un tramo? Mantenlo pulsado en el mapa y tus próximas rutas lo evitan.</string>
     <string name="place_more">Más opciones</string>
     <string name="locate_off">La ubicación del dispositivo está desactivada</string>
     <string name="locate_not_allowed">Drawnway no tiene permiso para usar la ubicación</string>
-    <string name="locate_none">Aún sin posición. Inténtalo de nuevo con el cielo a la vista</string>
-    <string name="where_to_draw">Dónde dibujar una ruta</string>
-    <string name="draw_here">En esta app, toca “%1$s”. O usa uno de estos sitios gratuitos. No son nuestros y tienen sus propias condiciones.</string>
+    <string name="locate_none">Aún sin posición. Inténtalo de nuevo con el cielo a la vista.</string>
+    <string name="where_to_draw">¿Dónde dibujar una ruta?</string>
+    <string name="draw_here">En esta app, toca «%1$s». O usa uno de estos sitios gratuitos. No son nuestros y tienen sus propias condiciones.</string>
     <string name="draw_site_graphhopper">Sin cuenta. Elige el coche, añade en orden los lugares por donde pasar y toca GPX.</string>
     <string name="draw_site_gpx_studio">Sin cuenta. Bueno para una línea exacta: elige el lápiz y Motorcycle, pues no hay coche, toca el mapa punto por punto y exporta en el menú File.</string>
     <string name="draw_site_my_maps">En un ordenador, con cuenta de Google. Dibuja la ruta y elige Exportar a KML/KMZ en el menú del mapa.</string>
-    <string name="draw_then_open">Después toca “%1$s” y elige el archivo, o compártelo con esta app.</string>
+    <string name="draw_then_open">Después toca «%1$s» y elige el archivo, o compártelo con esta app.</string>
     <string name="gps_off">La ubicación está desactivada. Toca para activarla.</string>
     <string name="gps_silent">Sin señal de GPS. Reintentando…</string>
 </resources>

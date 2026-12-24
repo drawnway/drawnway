@@ -13,6 +13,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val VOICE_CHOICES = 12
+
+/** Kept for the country of the device, when it has that many. */
+private const val HOME_CHOICES = VOICE_CHOICES / 2
 private const val LISTEN_LIMIT_MS = 6_000L
 
 /** Counted aloud to hear a voice: every engine reads digits, in every language. */
@@ -20,12 +23,14 @@ private const val LISTEN_TEXT = "1, 2, 3, 4, 5"
 
 /**
  * One voice of the speech engine. The engine fetches one that is not on the device when it is
- * picked. [tone] is how the voice sounds, when it could be heard.
+ * picked. [tone] is how the voice sounds, when it could be heard. [country] is the code of the
+ * country it speaks like, empty when the engine does not say.
  */
 data class VoiceOption(
     val name: String,
     val installed: Boolean,
     val tone: VoiceTone? = null,
+    val country: String = "",
 )
 
 /** The voices of the engine that read [languageTag] with no network, in a steady order. */
@@ -39,7 +44,47 @@ internal fun TextToSpeech.offlineVoices(languageTag: String): List<Voice> {
                 voice.locale.language == locale.language &&
                 (locale.country.isEmpty() || voice.locale.country.equals(locale.country, ignoreCase = true))
         }.sortedBy { it.name }
-        .take(VOICE_CHOICES)
+}
+
+/**
+ * The voices to offer out of [voices]: a language is spoken in many countries, and the first
+ * ones of the list may all be of the same. The country of the device, [home], comes first with
+ * up to half of the places. The others then take one place each in turn. The voice in use,
+ * [kept], is always there. Voices of one country stay together.
+ */
+internal fun <T> offeredVoices(
+    voices: List<T>,
+    home: String,
+    kept: (T) -> Boolean,
+    country: (T) -> String,
+): List<T> {
+    val groups =
+        voices
+            .groupBy { country(it).uppercase(Locale.ROOT) }
+            .toList()
+            .sortedWith(compareBy({ (code, _) -> !code.equals(home, ignoreCase = true) }, { (code, _) -> code }))
+    val turns =
+        groups.flatMap { (code, group) ->
+            val ahead = if (code.equals(home, ignoreCase = true)) HOME_CHOICES else 0
+            group.mapIndexed { index, voice -> voice to (index - ahead).coerceAtLeast(-1) }
+        }
+    val offered =
+        turns
+            .sortedWith(compareBy({ (voice, _) -> !kept(voice) }, { (_, turn) -> turn }))
+            .take(VOICE_CHOICES)
+            .mapTo(HashSet()) { (voice, _) -> voice }
+    return groups.flatMap { (_, group) -> group }.filter { it in offered }
+}
+
+/** The name of a country in the language of the screen. Null when there is none to show. */
+internal fun accentName(
+    country: String,
+    shown: Locale,
+): String? {
+    if (country.isEmpty()) return null
+    // A code that is not one gives a locale with no country, never an error.
+    val name = Locale.forLanguageTag("und-$country").getDisplayCountry(shown)
+    return name.takeIf { it.isNotEmpty() && !it.equals(country, ignoreCase = true) }
 }
 
 /**
@@ -56,8 +101,15 @@ internal class VoiceCatalog(
     /** Numbers the clips, so two listings at once never write to the same file. */
     private val clips = AtomicInteger()
 
-    /** Reads files and works on sound: not for the main thread. */
-    suspend fun list(languageTag: String): List<VoiceOption> {
+    /**
+     * The voices of [languageTag] to offer on a device of the country [home], with the one [inUse].
+     * Reads files and works on sound: not for the main thread.
+     */
+    suspend fun list(
+        languageTag: String,
+        home: String,
+        inUse: String?,
+    ): List<VoiceOption> {
         val engine = connectSpeech(context) ?: return emptyList()
         try {
             val finished = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
@@ -75,11 +127,12 @@ internal class VoiceCatalog(
                     }
                 },
             )
-            return engine.offlineVoices(languageTag).map { voice ->
+            val offered = offeredVoices(engine.offlineVoices(languageTag), home, { it.name == inUse }) { it.locale.country }
+            return offered.map { voice ->
                 val installed = voice.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true
                 // A voice that is not on the device would be read by another one.
                 val tone = if (installed) heard[voice.name] ?: listen(engine, voice, finished) else null
-                VoiceOption(voice.name, installed, tone)
+                VoiceOption(voice.name, installed, tone, voice.locale.country)
             }
         } finally {
             engine.shutdown()

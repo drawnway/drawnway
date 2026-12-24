@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="route_check_no_roads">Ruas e mãos únicas não verificadas</string>
+    <string name="route_check_no_roads">Ruas e sentidos não verificados</string>
     <string name="route_check_refused_street">Passa por uma rua que você evita</string>
     <string name="route_check_refused_spot">Passa por um ponto que você evita</string>
     <string name="route_check_refused_area">Entra em uma área que você evita</string>

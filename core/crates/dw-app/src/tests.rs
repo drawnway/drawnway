@@ -430,7 +430,7 @@ fn the_language_can_change_mid_drive() {
         drive.spoken,
         vec![
             "In 1 kilometer, turn left onto Main Street",
-            "En 300 metros, gire a la izquierda hacia Main Street"
+            "En 300 metros, gira a la izquierda hacia Main Street"
         ]
     );
     assert_eq!(drive.model.settings().locale, Some(Locale::Es));

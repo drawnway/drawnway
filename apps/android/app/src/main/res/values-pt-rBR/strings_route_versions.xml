@@ -36,11 +36,11 @@
     <string name="recalculate_chosen">Recalcular escolhidos</string>
     <string name="recalculate_all">Recalcular tudo</string>
     <string name="keep_my_route">Manter minha rota</string>
-    <string name="ask_recalculate">Perguntar se recalcula quando a rota tem um problema</string>
-    <string name="forbidden_first">Carros não podem passar em um trecho desta rota. Recalcule esse trecho para iniciar.</string>
-    <string name="forbidden_choose">Carros não podem passar em parte desta rota como foi desenhada. Escolha a corrigida para iniciar.</string>
-    <string name="forbidden_unsolved">Não foi possível recalcular agora a parte onde carros não podem passar. Tente de novo, ou siga a sinalização no local.</string>
-    <string name="forbidden_remains">Não achamos um desvio para um trecho onde carros não podem passar. Siga a sinalização no local.</string>
+    <string name="ask_recalculate">Oferecer recálculo quando a rota tiver um problema</string>
+    <string name="forbidden_first">Carros não podem passar por um trecho desta rota. Recalcule esse trecho para iniciar.</string>
+    <string name="forbidden_choose">Carros não podem passar por parte desta rota da forma como foi desenhada. Escolha a versão corrigida para iniciar.</string>
+    <string name="forbidden_unsolved">Não foi possível recalcular agora o trecho por onde carros não podem passar. Tente de novo ou siga a sinalização no local.</string>
+    <string name="forbidden_remains">Não foi encontrado um desvio para um trecho por onde carros não podem passar. Siga a sinalização no local.</string>
     <plurals name="recalculate_parts">
         <item quantity="one">%1$d trecho desta rota tem um problema. Recalcular?</item>
         <item quantity="other">%1$d trechos desta rota têm problemas. Recalcular?</item>

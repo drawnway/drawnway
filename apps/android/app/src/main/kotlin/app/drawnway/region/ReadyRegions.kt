@@ -64,6 +64,12 @@ internal class ReadyRegions(
             ?.file(RegionFileKind.ROADS)
     }
 
+    /** Whether the map around [point] is drawn from the device. */
+    fun mapHolds(point: Point): Boolean {
+        val now = known
+        return now.regions.values.any { it.file(RegionFileKind.MAP) != null && now.coversOf(it.id)?.at(point) == it.id }
+    }
+
     /** The region a point is in, kept or not. */
     fun regionAt(point: Point): String? = known.list?.at(point)
 

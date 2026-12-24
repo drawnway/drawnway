@@ -244,6 +244,7 @@
     <string name="search_none">No route with that name.</string>
     <string name="speed_unknown">Speed not known</string>
     <string name="voice_downloading">Downloading the voice file…</string>
+    <string name="map_on_device">Offline map</string>
     <string name="offline_maps">Offline maps</string>
     <string name="offline_download_area">Download the area on the map</string>
     <string name="offline_keep_route">Keep this route offline</string>
@@ -646,4 +647,7 @@
     <string name="draw_then_open">Then tap “%1$s” and pick the file, or share the file to this app.</string>
     <string name="gps_off">Location is off. Tap to turn it on.</string>
     <string name="gps_silent">No GPS signal. Retrying…</string>
+    <string name="gps_weak">Weak GPS signal. It improves in the open.</string>
+    <string name="signal_weak_title">Weak GPS signal</string>
+    <string name="signal_weak_note">Guidance resumes when it improves. Open sky helps.</string>
 </resources>

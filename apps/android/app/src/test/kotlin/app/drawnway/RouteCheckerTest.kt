@@ -62,6 +62,9 @@ class RouteCheckerTest {
     /** The list each corrected version on disk was made for. */
     private val marks = mutableMapOf<String, Int>()
 
+    /** The version the driver left each route on, by what was written of it. */
+    private val chosen = mutableMapOf<String, Boolean>()
+
     /** Runs once, while an answer is being read. */
     private var whileReading: (() -> Unit)? = null
     private val readWith = mutableListOf<List<RefusedEntry>>()
@@ -149,6 +152,7 @@ class RouteCheckerTest {
                     answersKept["$id/$reversed"] = bytes
                     true
                 },
+                choose = { id, reversed, corrected -> chosen["$id/$reversed"] = corrected },
             ),
             open = { opened += it },
         )
@@ -342,8 +346,10 @@ class RouteCheckerTest {
 
             checker.show(corrected = false)
 
-            assertFalse(opened.last().corrected)
+            assertEquals(false, opened.last().corrected)
             assertEquals("a", opened.last().id)
+            runCurrent()
+            assertEquals(mapOf("a/false" to false), chosen)
             following.cancel()
         }
 

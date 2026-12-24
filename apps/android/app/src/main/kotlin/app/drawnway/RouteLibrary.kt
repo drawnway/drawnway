@@ -20,15 +20,15 @@ data class SavedRoute(
 
 private const val INDEX = "index.tsv"
 
-/** Next to each route file, its small drawing. */
-private const val SKETCH_SUFFIX = ".sketch"
-
 /** Next to a route file, its corrected version for each way it is driven. */
 private const val FIXED_SUFFIX = ".fixed"
 private const val FIXED_BACK_SUFFIX = ".fixed-back"
 
 /** Next to a corrected version, the list of refused places it was made for. */
 private const val MARK_SUFFIX = "-list"
+
+/** Next to a corrected version, there when the driver went back to the line as drawn. */
+private const val SET_ASIDE_SUFFIX = "-aside"
 
 /** Next to a route file, what the driver chose to drive as drawn, for each way. */
 private const val ANSWERS_SUFFIX = ".answers"
@@ -86,7 +86,7 @@ internal class RouteLibrary(
             .readLines()
             .mapNotNull(::parseEntry)
             .filter { File(folder, it.id).isFile }
-            .map { it.copy(shape = readSketch(it.id)) }
+            .map { it.copy(shape = folder.readSketch(it.id)) }
             .sortedByDescending { it.addedAtMillis }
     }
 
@@ -103,7 +103,7 @@ internal class RouteLibrary(
             val current = readIndex()
             val known = current.firstOrNull { it.id == id }
             if (known == null) File(folder, id).writeAtomically(bytes)
-            val shape = known?.shape?.ifEmpty { null } ?: writeSketch(id, sketchOf(route.line))
+            val shape = known?.shape?.ifEmpty { null } ?: folder.writeSketch(id, sketchOf(route.line))
             // The name of a known entry is the user's, also when they cleared it. Two routes with
             // one name cannot be told apart in the list, so a new one gets a number.
             val name = if (known == null) uniqueName(route.name, current.mapNotNull { it.name }) else known.name
@@ -160,7 +160,29 @@ internal class RouteLibrary(
         File(folder, id + name + MARK_SUFFIX).delete()
         keepBeside(id, name, bytes)
         keepBeside(id, name + MARK_SUFFIX, listMark.toString().toByteArray())
+        File(folder, id + name + SET_ASIDE_SUFFIX).delete()
     }
+
+    /** Remembers which version of a route the driver left it on. */
+    @Throws(IOException::class)
+    fun choose(
+        id: String,
+        reversed: Boolean,
+        corrected: Boolean,
+    ) = synchronized(CHANGES) {
+        val aside = (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + SET_ASIDE_SUFFIX
+        if (corrected) File(folder, id + aside).delete() else keepBeside(id, aside, ByteArray(0))
+    }
+
+    /** The corrected version when the driver left the route on it, or null when the line as drawn is the one to open. */
+    fun chosen(
+        id: String,
+        reversed: Boolean,
+    ): ByteArray? =
+        synchronized(CHANGES) {
+            val aside = (if (reversed) FIXED_BACK_SUFFIX else FIXED_SUFFIX) + SET_ASIDE_SUFFIX
+            if (File(folder, id + aside).exists()) null else fixed(id, reversed)
+        }
 
     fun fixedMark(
         id: String,
@@ -215,7 +237,7 @@ internal class RouteLibrary(
             val file = folder.route(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
             listOf(SKETCH_SUFFIX, FIXED_SUFFIX, FIXED_BACK_SUFFIX, ANSWERS_SUFFIX, ANSWERS_BACK_SUFFIX)
-                .flatMap { listOf(it, it + MARK_SUFFIX) }
+                .flatMap { listOf(it, it + MARK_SUFFIX, it + SET_ASIDE_SUFFIX) }
                 .forEach { File(folder, id + it).delete() }
             write(readIndex().filterNot { it.id == id })
         }
@@ -227,7 +249,7 @@ internal class RouteLibrary(
         shape: List<Float>,
     ): List<SavedRoute> =
         synchronized(CHANGES) {
-            if (folder.route(id) != null) writeSketch(id, shape)
+            if (folder.route(id) != null) folder.writeSketch(id, shape)
             readIndex()
         }
 
@@ -244,22 +266,6 @@ internal class RouteLibrary(
             } else {
                 current
             }
-        }
-
-    private fun writeSketch(
-        id: String,
-        shape: List<Float>,
-    ): List<Float> {
-        File(folder, id + SKETCH_SUFFIX).writeAtomically(sketchText(shape).toByteArray())
-        return shape
-    }
-
-    /** A drawing that cannot be read is no drawing: the list still shows the route. */
-    private fun readSketch(id: String): List<Float> =
-        try {
-            File(folder, id + SKETCH_SUFFIX).takeIf(File::isFile)?.let { sketchFrom(it.readText()) }.orEmpty()
-        } catch (_: IOException) {
-            emptyList()
         }
 
     private fun write(routes: List<SavedRoute>): List<SavedRoute> {

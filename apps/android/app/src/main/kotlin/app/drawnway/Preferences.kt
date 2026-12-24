@@ -234,8 +234,8 @@ data class Preferences(
     val roadLimitEstimates: Boolean = true,
     /** Whether the trip stays on screen over the lock screen. */
     val overLockScreen: Boolean = true,
-    /** The next turn stays in a small window over other apps when the driver leaves this one. */
-    val floatingWindow: Boolean = true,
+    /** The next turn stays in a small window over other apps when the driver leaves this one. Off: it is one more thing to look at. */
+    val floatingWindow: Boolean = false,
     /** Whether the trip screen has buttons for the music another app plays. */
     val musicButtons: Boolean = true,
     /** Whether tips are shown, each one once. */

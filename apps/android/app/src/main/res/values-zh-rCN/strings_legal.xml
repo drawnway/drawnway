@@ -70,7 +70,7 @@
     <string name="privacy_row_map">您查看或驶过的地图区域。\n时间：只要显示地图。接收方：OpenFreeMap。默认：开启。阻止方法：断网使用已下载的区域，或关闭网络。</string>
     <string name="privacy_row_download">路线或屏幕所在的区域。\n时间：您下载地图时。接收方：OpenFreeMap。默认：点按前关闭。阻止方法：不下载。</string>
     <string name="privacy_row_regions">地区列表，以及您所选地区的文件。\n时间：您打开离线地图页面时，以及下载地区时。接收方：GitHub。地图图块的地址和地图文字来自 OpenFreeMap。默认：打开该页面之前关闭。阻止方法：不打开该页面，也不下载。</string>
-    <string name="privacy_row_search">搜索文字或街道名称，以及地图所显示区域或周边的大致范围。\n时间：您搜索地点或街道，或避开某条街道时。打开某个地点时，也会发送该点以查询地址，除非已关闭联网查询。接收方：Photon（komoot）。默认：使用时。阻止方法：不搜索。标记街道的部分路段时：街道名称及其上的一个点，发送给 Private.coffee 或 openstreetmap.fr（Overpass）。</string>
+    <string name="privacy_row_search">搜索文字或街道名称，以及您周边、该街道周边或地图所显示区域的大致范围。\n时间：您搜索地点或街道，或避开某条街道时。打开某个地点时，也会发送该点以查询地址，除非已关闭联网查询。接收方：Photon（komoot）。默认：使用时。阻止方法：不搜索。标记街道的部分路段时：街道名称及其上的一个点，发送给 Private.coffee 或 openstreetmap.fr（Overpass）。</string>
     <string name="privacy_row_route">起点、途经点、目的地、车辆类型和尺寸、避开的点、道路和区域。\n时间：您请求路线、跳过途经点或重新排序时。接收方：FOSSGIS 路线服务器。默认：使用时。阻止方法：不请求。</string>
     <string name="privacy_row_way_back">您的位置和朝向、路线上要返回到的点及其方向、车辆、避开的点、街道和区域。对于应用计算的路线，发送的是剩余的途经点和目的地，而不是要返回到的点。\n时间：您偏离线路时自动发送，以寻找返回路线。接收方：FOSSGIS。默认：开启。阻止方法：在“菜单”的“地图”中，为“返回路线”选择“从不，仅指示路线方向”。</string>
     <string name="privacy_row_drawing">每个新路段的两端。\n时间：开启“沿道路走”绘制时（绘制时默认开启）。接收方：FOSSGIS。阻止方法：绘制时关闭它。</string>

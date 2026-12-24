@@ -22,12 +22,12 @@ import app.drawnway.core.voiceClips
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.PhoneRouter
-import app.drawnway.nav.RoadService
 import app.drawnway.nav.Speaker
 import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.herePoint
+import app.drawnway.nav.roadServiceOf
 import app.drawnway.nav.valhalla
 import app.drawnway.region.PhoneMap
 import app.drawnway.region.PlaceFinder
@@ -198,16 +198,7 @@ internal class DriveSession(
 
     private val phoneRouter = PhoneRouter(regionFiles.ready::roadsFor, application::valhalla, scope, dispatchers.io)
 
-    val roadService =
-        RoadService(
-            BuildConfig.PLACE_SEARCH_URL,
-            BuildConfig.ROAD_ROUTE_URL,
-            BuildConfig.ROAD_POINTS_URLS.split(','),
-            agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
-            io = dispatchers.io,
-            clock = { clock().toLong() },
-            phone = phoneRouter,
-        )
+    val roadService = roadServiceOf(dispatchers.io, clock, phoneRouter)
 
     /** Whether anything can answer a question about roads: the network, or a region kept here. */
     private val roadsReachable = { application.isOnline() || !regionFiles.ready.isEmpty }
@@ -585,6 +576,7 @@ internal class DriveSession(
                         problem = null,
                         note = null,
                         signalLost = false,
+                        signalWeak = false,
                         paused = false,
                         demo = demoLine != null,
                         freeDrive = free,
@@ -603,7 +595,8 @@ internal class DriveSession(
         roadLimits.retry()
     }
 
-    fun stop() {
+    /** Ends the trip. With [offerAgain] it can be taken up the next time the app opens. */
+    fun stop(offerAgain: Boolean = false) {
         // Outside a trip only the prompt is stopped: the arrival screen stays, and so does a route
         // opened while the last prompt of the previous trip is still playing.
         // The name of a trip cut short, for the history. One that arrived is already in it.
@@ -631,7 +624,7 @@ internal class DriveSession(
         location.stop()
         demo.stop()
         wake.arm(null)
-        if (!demoed && !free) forgetTrip()
+        if (!demoed && !free && !offerAgain) forgetTrip()
         // Ends the reading of what was around, and takes its marks off the map.
         if (free) roadside.refresh()
         val now = clock()
@@ -645,6 +638,7 @@ internal class DriveSession(
                     parked.stopped(demo = false, goingTo, totals.distanceM)
                     _state.update { it.offeringDriven(free && totals.wayDriven) }
                 } else if (totals?.arrived == true && arrivalKept != trip) {
+                    forgetTrip(trip)
                     // The trip arrived in the core as the driver stopped it here, and its
                     // arrival was dropped as news of a trip that was over: it is kept now.
                     arrivalKept = trip
@@ -674,8 +668,9 @@ internal class DriveSession(
         onCore { if (following) sayWhatFollows(now) else repeatPrompt(now) }
     }
 
-    /** Drops the trip that was offered again, or the record of the one that just ended. */
-    fun forgetTrip() {
+    /** Drops the trip offered again, or the record of the one that just ended, unless another than [number] is on its way by now. */
+    fun forgetTrip(number: Int = tripNumber.get()) {
+        if (tripNumber.get() != number) return
         preferenceStore.tripMarker = null
         _state.update { if (it.resumable == null) it else it.copy(resumable = null) }
     }

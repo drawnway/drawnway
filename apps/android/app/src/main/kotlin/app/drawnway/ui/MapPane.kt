@@ -101,6 +101,8 @@ internal fun MapPane(
     line: List<Point>,
     along: List<Double>,
     drive: StateFlow<DriveState?>,
+    /** The vehicle is not seen for a while: the map can be moved by hand until it is again. */
+    blind: Boolean,
     look: VehicleLook,
     modifier: Modifier = Modifier,
     /** Told the part of the map on screen each time the map comes to rest. */
@@ -121,6 +123,8 @@ internal fun MapPane(
     coveredStart: Dp = 0.dp,
     /** The name of the road under the vehicle is shown while following it. */
     roadName: Boolean = false,
+    /** The map is drawn from the device, which it says beside its credit. */
+    onDevice: Boolean = false,
 ) {
     val context = LocalContext.current
     val mapView = rememberMapView(context)
@@ -164,22 +168,30 @@ internal fun MapPane(
     // Following starts with the first position, so the route stays framed until then. Reading
     // the flow through a derived state recomposes only when the answer changes, not every fix.
     val driveState = drive.collectAsStateWithLifecycle()
-    val following by remember(driveState) { derivedStateOf { driveState.value != null } }
+    val underway by remember(driveState) { derivedStateOf { driveState.value != null } }
+    val handled = movedByHand(map, blind)
+    val following = underway && !handled
     LaunchedEffect(mapView, saving, following) { mapView.setMaximumFps(frameCap(saving, following)) }
-    FitRoute(map, style, line, following, place.focus, sizePx, computeDispatcher)
+    FitRoute(map, style, line, underway, place.focus, sizePx, computeDispatcher)
     val frame = followFrame(sizePx, coveredStart, roadName)
 
     // While following, a pan or turn by hand would slide the map from under the vehicle.
-    LaunchedEffect(map, following) { map?.uiSettings?.setAllGesturesEnabled(!following) }
+    LaunchedEffect(map, following, blind) { map?.uiSettings?.setAllGesturesEnabled(!following || blind) }
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
     // than its heading, and a vehicle turned to the heading would point off the road.
-    FollowCamera(map.takeIf { style != null }, drive, frame, follow.copy(flat = saving || follow.northUp || follow.flat), junction)
+    FollowCamera(
+        map.takeIf { style != null && !handled },
+        drive,
+        frame,
+        follow.copy(flat = saving || follow.northUp || follow.flat),
+        junction,
+    )
 
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (following) RoadNamePill(rememberRoadName(style, drive, roadName, computeDispatcher), frame, sizePx, vehiclePx())
-        if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd))
+        if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd), onDevice)
 
         if (following) {
             Vehicle(drive, look, turns = follow.northUp, Modifier.align(BiasAbsoluteAlignment(frame.vehicleBias, frame.vehicleDrop)))
@@ -242,6 +254,8 @@ private class StyleFrom(
 internal fun MapCredit(
     map: MapLibreMap?,
     modifier: Modifier = Modifier,
+    /** The map is drawn from the device and not from the network. */
+    onDevice: Boolean = false,
 ) {
     // Beside the panel the map reaches the bottom of the window, where the system draws.
     val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
@@ -260,7 +274,8 @@ internal fun MapCredit(
                 },
     ) {
         Text(
-            stringResource(R.string.map_credit),
+            listOfNotNull(stringResource(R.string.map_on_device).takeIf { onDevice }, stringResource(R.string.map_credit))
+                .joinToString(" · "),
             style = MaterialTheme.typography.labelSmall,
             color = Navy,
             modifier =

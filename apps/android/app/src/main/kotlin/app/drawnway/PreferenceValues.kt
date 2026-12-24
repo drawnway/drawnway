@@ -37,7 +37,9 @@ private const val KEY_SPEEDOMETER = "speedometer"
 private const val KEY_ROAD_LIMITS = "road_limits"
 private const val KEY_ROAD_LIMIT_ESTIMATES = "road_limit_estimates"
 private const val KEY_OVER_LOCK = "over_lock_screen"
-private const val KEY_FLOATING = "floating_window"
+
+/** Not the first name it had: under that one it was on for everybody, chosen or not. */
+private const val KEY_FLOATING = "small_window"
 private const val KEY_HINTS = "hints"
 private const val KEY_MUSIC_BUTTONS = "music_buttons"
 private const val KEY_HINTS_SEEN = "hints_seen"

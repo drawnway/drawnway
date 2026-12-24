@@ -13,9 +13,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
+import app.drawnway.core.isUsableAccuracy
 
 private const val TAG = "LocationSource"
 private const val INTERVAL_MS = 1_000L
+
+/** With no position good enough from the satellites for this long, the other ways to find one are asked too. */
+internal const val FALLBACK_AFTER_MS = 5_000L
 
 /** How long to wait before each help to a receiver that finds nothing: at 5, 20 and 60 seconds, then each minute. */
 private val HELP_WAITS_MS = longArrayOf(5_000, 15_000, 40_000)
@@ -37,6 +41,9 @@ internal fun asksAnew(given: Int): Boolean = given >= HELP_WAITS_MS.size
  * The receiver searches by itself for as long as positions are asked for. What makes it find
  * them sooner is knowing where the satellites are and what time it is: with no position for a
  * while the system is asked to fetch both again, until one comes.
+ *
+ * Indoors or between tall buildings the satellites may not be enough. Then the position the system
+ * puts together, from Wi-Fi and cell towers too, stands in until the satellites are back.
  */
 class LocationSource(
     private val context: Context,
@@ -46,6 +53,9 @@ class LocationSource(
     private val handler = Handler(Looper.getMainLooper())
     private val help = Runnable(::helpReceiver)
     private var helped = 0
+    private val fallBack = Runnable(::askSystem)
+    private var standIn: LocationListenerCompat? = null
+    private var receiver: ((Location) -> Unit)? = null
 
     fun isEnabled(): Boolean = LocationManagerCompat.isLocationEnabled(manager)
 
@@ -61,16 +71,42 @@ class LocationSource(
             LocationListenerCompat { location ->
                 helped = 0
                 waitToHelp()
+                if (location.isUsable()) waitToFallBack()
                 onFix(location)
             }
-        if (!able || !request(created)) return false
+        if (!able || !request(LocationManager.GPS_PROVIDER, created)) return false
         listener = created
+        receiver = onFix
         helped = 0
         waitToHelp()
+        waitToFallBack()
         return true
     }
 
-    private fun request(updates: LocationListenerCompat): Boolean {
+    /** The satellites see the vehicle: whatever stood in for them goes, and the wait starts over. */
+    private fun waitToFallBack() {
+        handler.removeCallbacks(fallBack)
+        standIn?.let(::remove)
+        standIn = null
+        if (listener != null) handler.postDelayed(fallBack, FALLBACK_AFTER_MS)
+    }
+
+    private fun askSystem() {
+        val onFix = receiver ?: return
+        // Older systems have no such provider without Google Play services.
+        val known = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && manager.allProviders.contains(LocationManager.FUSED_PROVIDER)
+        if (!known || standIn != null) return
+        val created = LocationListenerCompat { location -> if (standIn != null) onFix(location) }
+        if (request(LocationManager.FUSED_PROVIDER, created)) {
+            standIn = created
+            Log.i(TAG, "No position from the satellites for a while: the system's own is used until they are back")
+        }
+    }
+
+    private fun request(
+        provider: String,
+        updates: LocationListenerCompat,
+    ): Boolean {
         val request =
             LocationRequestCompat
                 .Builder(INTERVAL_MS)
@@ -80,7 +116,7 @@ class LocationSource(
         return try {
             LocationManagerCompat.requestLocationUpdates(
                 manager,
-                LocationManager.GPS_PROVIDER,
+                provider,
                 request,
                 ContextCompat.getMainExecutor(context),
                 updates,
@@ -96,7 +132,11 @@ class LocationSource(
     fun stop() {
         val current = listener ?: return
         listener = null
+        receiver = null
         handler.removeCallbacks(help)
+        handler.removeCallbacks(fallBack)
+        standIn?.let(::remove)
+        standIn = null
         remove(current)
     }
 
@@ -130,8 +170,11 @@ class LocationSource(
         if (asksAnew(helped)) {
             remove(current)
             // Refused, as with location just turned off: the next help asks again.
-            request(current)
+            request(LocationManager.GPS_PROVIDER, current)
         }
         waitToHelp()
     }
 }
+
+/** Whether a trip can use it. One that does not say how vague it is is used too. */
+internal fun Location.isUsable(): Boolean = !hasAccuracy() || isUsableAccuracy(accuracy.toDouble())

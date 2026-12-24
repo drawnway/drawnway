@@ -242,6 +242,7 @@
     <string name="search_none">Nenhuma rota com esse nome.</string>
     <string name="speed_unknown">Velocidade desconhecida</string>
     <string name="voice_downloading">Baixando o arquivo de voz…</string>
+    <string name="map_on_device">Mapa offline</string>
     <string name="offline_maps">Mapas offline</string>
     <string name="offline_download_area">Baixar a área do mapa</string>
     <string name="offline_keep_route">Guardar esta rota offline</string>
@@ -650,4 +651,7 @@
     <string name="draw_then_open">Depois toque em “%1$s” e escolha o arquivo, ou compartilhe o arquivo com este app.</string>
     <string name="gps_off">A localização está desligada. Toque para ligar.</string>
     <string name="gps_silent">Sem sinal de GPS. Tentando de novo…</string>
+    <string name="gps_weak">Sinal de GPS fraco. Melhora em lugar aberto.</string>
+    <string name="signal_weak_title">Sinal de GPS fraco</string>
+    <string name="signal_weak_note">A orientação continua quando ele melhorar. Um lugar aberto ajuda.</string>
 </resources>

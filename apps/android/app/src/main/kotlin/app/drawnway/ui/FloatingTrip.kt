@@ -29,6 +29,7 @@ import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.core.DriveState
 import app.drawnway.hasSmallWindows
+import app.drawnway.signalTitle
 import app.drawnway.tripCommand
 import kotlinx.coroutines.flow.StateFlow
 
@@ -172,7 +173,7 @@ internal fun TripWindowOr(
     val units = state.preferences.unitsInUse
     CompositionLocalProvider(LocalUnits provides units) {
         when (showing) {
-            Floating.Trip -> FloatingSign(drive, state.route?.toPlace != null, state.signalLost, state.freeDrive)
+            Floating.Trip -> FloatingSign(drive, state.route?.toPlace != null, state.signalTitle(), state.freeDrive)
             Floating.Paused -> FloatingText(stringResource(R.string.paused))
             Floating.Arrived -> FloatingText(stringResource(R.string.arrived))
             Floating.Nothing -> FloatingText("")

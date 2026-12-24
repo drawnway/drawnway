@@ -21,6 +21,7 @@ import app.drawnway.R
 import app.drawnway.core.Point
 import app.drawnway.deviceCountry
 import app.drawnway.nav.herePoint
+import app.drawnway.nav.lastKnownPoint
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -72,20 +73,6 @@ internal fun startView(
     lastSeen: SeenFrom?,
     country: SeenFrom?,
 ): SeenFrom? = lastKnown?.let { SeenFrom(it.lat, it.lng, HERE_ZOOM) } ?: lastSeen ?: country
-
-/** The last position any provider had, with nothing asked of the GPS. */
-@Suppress("MissingPermission") // Checked first: without it nothing is read.
-private fun Context.lastKnownPoint(): Point? {
-    val allowed =
-        listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            .any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-    val manager = getSystemService(LocationManager::class.java)?.takeIf { allowed } ?: return null
-    return manager
-        .getProviders(true)
-        .mapNotNull(manager::getLastKnownLocation)
-        .maxByOrNull { it.time }
-        ?.let { Point(it.latitude, it.longitude) }
-}
 
 /** Why the driver was not found on the map. */
 @StringRes

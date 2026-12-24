@@ -372,8 +372,7 @@ impl NavEngine {
     }
 
     fn passes_gate(&self, trip: &Trip, fix: &Fix) -> bool {
-        let accuracy = fix.accuracy.get();
-        if !accuracy.is_finite() || accuracy > self.config.max_accuracy_m {
+        if !self.config.believes(fix.accuracy) {
             return false;
         }
         // A fix older than one already used is a late delivery, also after the reference

@@ -15,6 +15,9 @@ import kotlin.coroutines.resume
 
 private const val HERE_LIMIT_MS = 8_000L
 
+/** What the system makes of Wi-Fi, phone masts and satellites together, and before Android 12 of the first two. */
+private val ROUGH = listOf("fused", LocationManager.NETWORK_PROVIDER)
+
 /**
  * Where the device is now, asked once: the start of a route that is not being driven yet.
  * Null without the permission, with location off, or when no position comes in time. With
@@ -31,8 +34,9 @@ internal suspend fun herePoint(
     if (!granted || manager == null || !LocationManagerCompat.isLocationEnabled(manager)) return null
     val providers = manager.getProviders(true)
     val provider =
-        providers.firstOrNull { it == LocationManager.GPS_PROVIDER }
-            ?: providers.firstOrNull { approximate && it != LocationManager.PASSIVE_PROVIDER }
+        // Indoors satellites give nothing for as long as one waits. Roughly will do, and the system knows it at once.
+        ROUGH.firstOrNull { approximate && it in providers }
+            ?: providers.firstOrNull { it == LocationManager.GPS_PROVIDER }
             ?: return null
     val fresh =
         withTimeoutOrNull(HERE_LIMIT_MS) {
@@ -44,7 +48,21 @@ internal suspend fun herePoint(
                 }
             }
         }
+    // The one asked may know only where the device was last week, and another where it was just now.
+    if (fresh == null && approximate) return context.lastKnownPoint()
     return (fresh ?: manager.getLastKnownLocation(provider))?.let { Point(it.latitude, it.longitude) }
+}
+
+/** The last position any provider had, with nothing asked of the GPS. */
+@Suppress("MissingPermission") // Checked first: without it nothing is read.
+internal fun Context.lastKnownPoint(): Point? {
+    val allowed = isGranted(Manifest.permission.ACCESS_FINE_LOCATION) || isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+    val manager = getSystemService(LocationManager::class.java)?.takeIf { allowed } ?: return null
+    return manager
+        .getProviders(true)
+        .mapNotNull(manager::getLastKnownLocation)
+        .maxByOrNull { it.time }
+        ?.let { Point(it.latitude, it.longitude) }
 }
 
 private fun Context.isGranted(permission: String): Boolean =

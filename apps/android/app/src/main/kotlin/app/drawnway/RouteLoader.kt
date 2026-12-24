@@ -78,12 +78,13 @@ internal class RouteLoader(
         when (source) {
             is RouteSource.Saved -> {
                 val (entry, drawn) = shelf.open(source.id) ?: throw IOException("saved route is gone")
-                if (source.corrected) {
-                    val fixed = shelf.fixed(source.id, source.reversed) ?: throw IOException("the corrected version is gone")
-                    RouteBytes(fixed, entry, corrected = true)
-                } else {
-                    RouteBytes(drawn, entry)
-                }
+                val fixed =
+                    when (source.corrected) {
+                        true -> shelf.fixed(source.id, source.reversed) ?: throw IOException("the corrected version is gone")
+                        false -> null
+                        null -> shelf.fixed(source.id, source.reversed, ifChosen = true)
+                    }
+                RouteBytes(fixed ?: drawn, entry, corrected = fixed != null)
             }
 
             is RouteSource.Fetched -> {
@@ -180,8 +181,8 @@ internal sealed interface RouteSource {
         val id: String,
         /** Driven from the end of the file to its start. */
         val reversed: Boolean = false,
-        /** The corrected version kept beside the file. */
-        val corrected: Boolean = false,
+        /** The corrected version kept beside the file, or the line as drawn. Null for the one the driver left it on. */
+        val corrected: Boolean? = null,
     ) : RouteSource
 
     /** A route a service calculated, as the route file it was written into. */

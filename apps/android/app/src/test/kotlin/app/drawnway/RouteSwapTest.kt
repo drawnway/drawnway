@@ -48,7 +48,7 @@ class RouteSwapTest {
 
             assertEquals(under, state.value.route)
             assertTrue(followed.isEmpty())
-            assertEquals(listOf(RouteSource.Saved("a")), reopened)
+            assertEquals(listOf(RouteSource.Saved("a", corrected = false)), reopened)
             assertEquals(listOf("b"), dropped)
         }
 }

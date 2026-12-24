@@ -67,6 +67,7 @@ import app.drawnway.core.Point
 import app.drawnway.localMatches
 import app.drawnway.markedPlaces
 import app.drawnway.nav.herePoint
+import app.drawnway.nav.lastKnownPoint
 import kotlinx.coroutines.delay
 
 private const val TYPING_PAUSE_MS = 150L
@@ -90,7 +91,7 @@ internal fun SearchScreen(
     val lookup = remember { PlaceLookup(scope) }
     val context = LocalContext.current
     val keyboard = LocalFocusManager.current
-    val here by produceState<Point?>(null) { value = herePoint(context, approximate = true) }
+    val here by produceState(context.lastKnownPoint()) { herePoint(context, approximate = true)?.let { value = it } }
     val type: (String) -> Unit = { typed ->
         // A text too long is not taken at all: cut, it could read as another place.
         if (typed.length <= MAX_PLACE_TEXT) text = typed

@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,14 +74,14 @@ private fun windowView(
 internal fun FloatingSign(
     drive: StateFlow<DriveState?>,
     toPlace: Boolean,
-    signalLost: Boolean,
+    @StringRes signalTitle: Int?,
     freeDrive: Boolean,
 ) {
     val hud = LocalHudColors.current
     val current = drive.collectAsStateWithLifecycle().value
-    if (current == null || signalLost) {
+    if (current == null || signalTitle != null) {
         // An old turn and distance are not shown as if the vehicle were still seen.
-        FloatingText(stringResource(if (signalLost) R.string.signal_lost_title else R.string.waiting_for_gps))
+        FloatingText(stringResource(signalTitle ?: R.string.waiting_for_gps))
         return
     }
     val alert = windowAlert(current)

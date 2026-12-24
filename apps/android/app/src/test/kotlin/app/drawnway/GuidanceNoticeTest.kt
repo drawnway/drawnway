@@ -275,6 +275,8 @@ class GuidanceNoticeTest {
         val lost = UiState(phase = Phase.Driving, signalLost = true)
         val notice = guidanceNotice(lost, null, { _, _ -> error("no distance is shown") })
         assertEquals(GuidanceNotice(R.string.signal_lost_title, note = R.string.signal_lost), notice)
+        val weak = guidanceNotice(lost.copy(signalWeak = true), null, { _, _ -> error("no distance is shown") })
+        assertEquals(GuidanceNotice(R.string.signal_weak_title, note = R.string.signal_weak_note), weak)
     }
 
     @Test

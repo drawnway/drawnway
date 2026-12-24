@@ -352,6 +352,9 @@ pub struct Model {
     /// which may still be asking for it.
     break_asked_ms: Option<u64>,
     signal_lost: bool,
+    /// When the last position too vague to use arrived, forgotten once it is old. With the
+    /// signal lost it tells a weak one from none at all.
+    vague_at_ms: Option<u64>,
     /// The requests for a way back on this trip.
     rejoining: Rejoining,
     /// When the estimate of where the vehicle is has to be moved on, while one is under way.
@@ -411,6 +414,7 @@ impl Model {
             break_asked_ms: None,
             paused: false,
             signal_lost: false,
+            vague_at_ms: None,
             rejoining: Rejoining::default(),
             coast_at_ms: None,
             speeding: false,
@@ -659,14 +663,26 @@ impl Model {
         !self.active() && self.driven.is_whole()
     }
 
+    /// Whether the signal is lost with positions still arriving, all too vague to use: the
+    /// receiver works, and a better view of the sky is what it needs.
+    #[must_use]
+    pub const fn signal_is_weak(&self) -> bool {
+        self.signal_lost && self.vague_at_ms.is_some()
+    }
+
     /// When [`Input::Tick`] is next due, if nothing else is sent before.
     #[must_use]
     pub fn wake_at_ms(&self) -> Option<u64> {
         if !self.active() || self.paused {
             return None;
         }
-        let signal =
-            (!self.signal_lost).then(|| self.last_position_ms.saturating_add(SIGNAL_LIMIT_MS));
+        // With the signal lost, what is left to wait for is a weak one going too.
+        let since = if self.signal_lost {
+            self.vague_at_ms
+        } else {
+            Some(self.last_position_ms)
+        };
+        let signal = since.map(|since| since.saturating_add(SIGNAL_LIMIT_MS));
         match (signal, self.coast_at_ms) {
             (Some(signal), Some(coast)) => Some(signal.min(coast)),
             (signal, coast) => signal.or(coast),
@@ -814,6 +830,9 @@ fn stop(model: &mut Model, now: Timestamp, output: &mut Output) {
 fn tick(model: &mut Model, now: Timestamp, output: &mut Output) {
     let silent_ms = now.mono_ms.saturating_sub(model.last_position_ms);
     let watching = model.active() && !model.paused && !model.signal_lost;
+    model.vague_at_ms = model
+        .vague_at_ms
+        .filter(|&at| now.mono_ms.saturating_sub(at) < SIGNAL_LIMIT_MS);
     if watching && silent_ms >= SIGNAL_LIMIT_MS {
         model.signal_lost = true;
         // Where the vehicle went meanwhile is not known to the way that is kept.
@@ -1000,6 +1019,7 @@ fn begin(
     model.summary = None;
     model.driven.clear();
     model.signal_lost = false;
+    model.vague_at_ms = None;
     model.rejoining = Rejoining::default();
     model.coast_at_ms = None;
     model.paused = false;
@@ -1076,7 +1096,10 @@ const fn place_marks(units: Units) -> [f64; 5] {
 
 fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output) {
     // The trip begins at the first position good enough to be believed, as any other fix.
-    let believed = fix.accuracy.get() <= model.engine.config().max_accuracy_m;
+    let believed = model.engine.config().believes(fix.accuracy);
+    if !believed {
+        model.vague_at_ms = Some(now.mono_ms);
+    }
     if model.free.is_some() {
         if believed && !model.paused {
             on_free_location(model, fix, now, output);

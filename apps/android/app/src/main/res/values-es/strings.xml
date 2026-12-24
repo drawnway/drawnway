@@ -242,6 +242,7 @@
     <string name="search_none">Ninguna ruta con ese nombre.</string>
     <string name="speed_unknown">Velocidad desconocida</string>
     <string name="voice_downloading">Descargando el archivo de voz…</string>
+    <string name="map_on_device">Mapa sin conexión</string>
     <string name="offline_maps">Mapas sin conexión</string>
     <string name="offline_download_area">Descargar el área del mapa</string>
     <string name="offline_keep_route">Guardar esta ruta sin conexión</string>
@@ -650,4 +651,7 @@
     <string name="draw_then_open">Después toca «%1$s» y elige el archivo, o compártelo con esta app.</string>
     <string name="gps_off">La ubicación está desactivada. Toca para activarla.</string>
     <string name="gps_silent">Sin señal de GPS. Reintentando…</string>
+    <string name="gps_weak">Señal de GPS débil. Mejora al aire libre.</string>
+    <string name="signal_weak_title">Señal de GPS débil</string>
+    <string name="signal_weak_note">La guía se reanudará cuando mejore. Ayuda estar al aire libre.</string>
 </resources>

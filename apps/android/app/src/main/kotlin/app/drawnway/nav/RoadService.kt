@@ -1,5 +1,6 @@
 package app.drawnway.nav
 
+import app.drawnway.BuildConfig
 import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -34,7 +35,9 @@ private const val LONGEST_REST_DOUBLINGS = 6
 
 /** An answer larger than this is not a list of places or a route. */
 private const val MAX_ANSWER_BYTES = 4L * 1024 * 1024
-private const val PLACES_ASKED = 8
+
+/** More than are shown: the service gives one park in ten parts, before others that are nearer. */
+private const val PLACES_ASKED = 40
 
 /** Some rows are more stretches of a street already listed, so more are asked for than are shown. */
 private const val STREETS_ASKED = 20
@@ -348,3 +351,18 @@ private class Lane(
     @Volatile
     var restedUntil = 0L
 }
+
+/** The free public services this build asks about places and roads. */
+internal fun roadServiceOf(
+    io: CoroutineDispatcher,
+    clock: () -> ULong,
+    phone: PhoneRouter,
+) = RoadService(
+    BuildConfig.PLACE_SEARCH_URL,
+    BuildConfig.ROAD_ROUTE_URL,
+    BuildConfig.ROAD_POINTS_URLS.split(','),
+    agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
+    io = io,
+    clock = { clock().toLong() },
+    phone = phone,
+)

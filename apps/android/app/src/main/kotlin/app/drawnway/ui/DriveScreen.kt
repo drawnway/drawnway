@@ -95,9 +95,10 @@ fun DriveScreen(
     // The map of a route is cut along its line. A place to head for has none.
     val hasRoute = state.route?.line?.isNotEmpty() == true
     val hasMissed = state.missedTurns.isNotEmpty()
+    val driving = state.phase == Phase.Driving
     val lists =
-        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed) {
-            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed)
+        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, driving) {
+            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, driving)
         }
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
@@ -218,6 +219,7 @@ private fun MapWithPanel(
                     marks = state.roadMarks,
                     junction = junction.takeIf { showJunction },
                     drive = drive,
+                    blind = state.signalLost,
                     onArea = {
                         picking.area = it
                         panel.menu.mapMoved(it)
@@ -228,6 +230,7 @@ private fun MapWithPanel(
                     follow = with(state.preferences) { FollowChoice(northUp, zoom.levels, buildings, flatMap) },
                     coveredStart = banner.covered,
                     roadName = state.preferences.roadName,
+                    onDevice = panel.menu.offline.drawsMap(),
                 )
                 val gps = rememberGpsSight(driving = state.phase == Phase.Driving)
                 val top = with(LocalDensity.current) { topInsets.getTop(this).toDp() } + MAP_MARGIN + HOME_BAR_ROOM

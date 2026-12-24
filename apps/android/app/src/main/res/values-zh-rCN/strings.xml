@@ -236,6 +236,7 @@
     <string name="search_none">没有这个名称的路线。</string>
     <string name="speed_unknown">速度未知</string>
     <string name="voice_downloading">正在下载语音文件…</string>
+    <string name="map_on_device">离线地图</string>
     <string name="offline_maps">离线地图</string>
     <string name="offline_download_area">下载地图上的区域</string>
     <string name="offline_keep_route">离线保存此路线</string>
@@ -628,4 +629,7 @@
     <string name="draw_then_open">然后点按“%1$s”并选择文件，或将文件分享到本应用。</string>
     <string name="gps_off">位置信息已关闭。点按以开启。</string>
     <string name="gps_silent">无 GPS 信号，正在重试…</string>
+    <string name="gps_weak">GPS 信号弱，到开阔处会改善。</string>
+    <string name="signal_weak_title">GPS 信号弱</string>
+    <string name="signal_weak_note">信号改善后继续导航。开阔处信号更好。</string>
 </resources>

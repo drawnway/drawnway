@@ -23,10 +23,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.KeptEntry
 import app.drawnway.OfflineArea
 import app.drawnway.R
 import app.drawnway.keptEntries
+import app.drawnway.region.RegionRow
 
 /** What the menu can do with the maps kept on the device. */
 class OfflineActions(
@@ -39,6 +41,19 @@ class OfflineActions(
     /** The regions kept whole, for routes and searches with no network. */
     val regions: RegionActions,
 )
+
+/** Whether the map on screen is drawn from a region kept on the device. */
+@Composable
+internal fun OfflineActions.drawsMap(): Boolean =
+    regions.state
+        .collectAsStateWithLifecycle()
+        .value.drawsMap
+
+/** Whether the device has no map at all: a region kept whole counts as much as a part. */
+internal fun nothingKept(
+    maps: List<OfflineArea>,
+    regions: List<RegionRow>,
+): Boolean = maps.isEmpty() && regions.none { it.keptBytes > 0 }
 
 /** The parts of the map kept on the device, and the ways to keep more. */
 @Composable
@@ -59,10 +74,9 @@ internal fun OfflineMapsSection(
             onDownload()
         }
     }
-    if (maps.isEmpty()) {
-        TripLine(stringResource(R.string.offline_none), null)
-        return
-    }
+    val regions by actions.regions.state.collectAsStateWithLifecycle()
+    if (nothingKept(maps, regions.rows)) TripLine(stringResource(R.string.offline_none), null)
+    if (maps.isEmpty()) return
     val context = LocalContext.current
     // A map deleted by a slip costs the shared map server a whole download again, so it asks.
     var leaving by remember { mutableStateOf<KeptEntry?>(null) }

@@ -6,8 +6,10 @@ import app.drawnway.core.RegionEntry
 import app.drawnway.core.RegionFile
 import app.drawnway.core.RegionFileKind
 import app.drawnway.ui.bringLabel
+import app.drawnway.ui.nothingKept
 import app.drawnway.ui.regionDay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,6 +66,13 @@ class RegionsTest {
         assertEquals(RegionStatus.Failed(RegionProblem.NoSpace), status(job = failed))
         // A map that could not be added to a region that serves says why.
         assertEquals(RegionStatus.Failed(RegionProblem.NoSpace), status(mapOf(kept("br-sp")), failed))
+    }
+
+    @Test
+    fun aRegionKeptIsAMapOnTheDevice() {
+        val entries = listOf(entry("br-sp"), entry("br-rj"))
+        assertTrue(nothingKept(emptyList(), rows(entries)))
+        assertFalse(nothingKept(emptyList(), rows(entries, mapOf(kept("br-sp")))))
     }
 
     @Test

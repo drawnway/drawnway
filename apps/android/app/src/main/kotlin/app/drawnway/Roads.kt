@@ -2,8 +2,11 @@ package app.drawnway
 
 import app.drawnway.core.CoreException
 import app.drawnway.core.FoundPlace
+import app.drawnway.core.PlaceRanking
 import app.drawnway.core.Point
 import app.drawnway.core.foundPlaces
+import app.drawnway.core.otherSpelling
+import app.drawnway.core.rankedPlaces
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import app.drawnway.region.PlaceFinder
@@ -24,24 +27,61 @@ sealed interface PlaceSearch {
 internal class Roads(
     private val state: MutableStateFlow<UiState>,
     private val service: RoadService,
-    /** Where the search is ranked around: what the map shows. */
+    /** Where the search is ranked around when nobody knows where the driver is: what the map shows. */
     private val near: () -> Point?,
     /** Searches the regions kept on the device, for when the service cannot be reached. */
     private val finder: PlaceFinder,
 ) {
-    /** The nearest to [here] come first. It stays on the device: the service is told only the region. */
+    /** The nearest to [here] come first. The service is told only roughly where that is. */
     suspend fun find(
         text: String,
         here: Point?,
     ): PlaceSearch {
-        val answer = service.places(text.trim(), near(), state.value.languageTag())
+        val around = here ?: near()
+        val answer = service.places(text.trim(), around, state.value.languageTag())
         val bytes = answer.bytes ?: return onDevice(text, here, answer.problem ?: RoadProblem.Nothing)
         return try {
-            PlaceSearch.Found(foundPlaces(bytes.direct(), here))
+            val typed = ranked(text, bytes, around, here)
+            val shown = if (typed.allSaid) typed else corrected(text, around, here) ?: typed
+            PlaceSearch.Found(shown.places)
         } catch (_: CoreException) {
             PlaceSearch.Failed(RoadProblem.Nothing)
         }
     }
+
+    /**
+     * What is found with each slip in the text put right, or null when that is no better. The
+     * service takes a word only as the map has it, so nothing with every word may be a slip in one.
+     */
+    private suspend fun corrected(
+        text: String,
+        around: Point?,
+        here: Point?,
+    ): PlaceRanking? {
+        val meant = finder.corrected(text) ?: return null
+        val bytes = service.places(meant, around, state.value.languageTag()).bytes ?: return null
+        return orNull { ranked(meant, bytes, around, here) }?.takeIf(PlaceRanking::allSaid)
+    }
+
+    /** Asked in both spellings of a name that has two: Luis is Luiz as often as not. */
+    private suspend fun ranked(
+        text: String,
+        bytes: ByteArray,
+        around: Point?,
+        here: Point?,
+    ): PlaceRanking {
+        val other = otherSpelling(text)?.let { service.places(it, around, state.value.languageTag()).bytes }
+        return other?.let { orNull { rankedPlaces(listOf(bytes, it), text, around, here) } }
+            ?: rankedPlaces(listOf(bytes), text, around, here)
+    }
+
+    /** An answer asked for beside the first one, when it cannot be read, takes nothing from it. */
+    private inline fun orNull(read: () -> PlaceRanking): PlaceRanking? =
+        try {
+            read()
+        } catch (_: CoreException) {
+            null
+        }
 
     /** What the regions kept on the device have by that name. Costs no request, so it can follow the typing. */
     suspend fun findKept(
@@ -63,7 +103,7 @@ internal class Roads(
         if (!state.value.preferences.onlineLookups) return null
         val bytes = service.placeAt(place, state.value.languageTag()).bytes ?: return null
         return try {
-            foundPlaces(bytes.direct(), null).firstOrNull()?.let { found ->
+            foundPlaces(bytes.direct()).firstOrNull()?.let { found ->
                 listOf(found.name, found.detail).filter(String::isNotBlank).joinToString(", ")
             }
         } catch (_: CoreException) {

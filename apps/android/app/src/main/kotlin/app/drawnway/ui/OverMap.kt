@@ -89,7 +89,7 @@ internal fun UiState.roomOverMap(
         else -> mapHeight - MAP_CREDIT_ROOM
     }.coerceAtLeast(0.dp)
 
-/** The buttons over the map outside a trip. While driving the banner owns the top edge, and the menu is not for a moving car. */
+/** The buttons over the map. While driving the banner owns the top edge, so the menu is in the low corner, within reach of the thumb. */
 @Composable
 internal fun BoxScope.MapControls(
     state: UiState,
@@ -107,7 +107,9 @@ internal fun BoxScope.MapControls(
     } else if (state.atHome()) {
         HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter))
         if (buttons) HomeButtons(panel.freeDrive, askingLocationFirst(onLocate))
-    } else if (state.phase != Phase.Driving) {
+    } else if (state.phase == Phase.Driving) {
+        MenuButton(onOpenMenu, edge.align(Alignment.BottomStart).padding(bottom = MAP_CREDIT_ROOM))
+    } else {
         MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
     }
 }

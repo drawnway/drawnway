@@ -122,7 +122,9 @@ internal class RouteShelf(
     suspend fun fixed(
         id: String,
         reversed: Boolean,
-    ): ByteArray? = withContext(files) { library.fixed(id, reversed) }
+        /** Only when the driver left the route on it. */
+        ifChosen: Boolean = false,
+    ): ByteArray? = withContext(files) { if (ifChosen) library.chosen(id, reversed) else library.fixed(id, reversed) }
 
     suspend fun keepFixed(
         id: String,
@@ -139,6 +141,19 @@ internal class RouteShelf(
                 false
             }
         }
+
+    /** As [RouteLibrary.choose]. Not written, the route only opens on the other version next time. */
+    suspend fun choose(
+        id: String,
+        reversed: Boolean,
+        corrected: Boolean,
+    ) = withContext(files) {
+        try {
+            library.choose(id, reversed, corrected)
+        } catch (e: IOException) {
+            Log.w(TAG, "The version chosen was not kept (${e.javaClass.simpleName})")
+        }
+    }
 
     suspend fun fixedMark(
         id: String,

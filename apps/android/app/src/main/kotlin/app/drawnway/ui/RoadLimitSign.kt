@@ -24,7 +24,7 @@ internal fun SpeedGauges(
     // Nothing is laid out with nothing to show, so the panel keeps no gap for it.
     if (gauge == null && limit == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        gauge?.let { SpeedReadout(speedKnown(it, trip.signalLost || trip.paused), it.speeding, trip.signalLost) }
+        gauge?.let { SpeedReadout(speedKnown(it, trip.signalLost || trip.paused), it.speeding, trip.signalTitle) }
         limit?.let { RoadLimitSign(it) }
     }
 }

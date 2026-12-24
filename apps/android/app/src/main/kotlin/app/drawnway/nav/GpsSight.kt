@@ -27,34 +27,60 @@ enum class GpsSight {
     /** On, but no position came. */
     Silent,
 
+    /** Positions come, all too vague for a trip to use. */
+    Weak,
+
     Seen,
 }
 
 /**
- * Looks for the first position while collected, on the main thread, and then lets the GPS rest.
+ * What a position says, or null for nothing yet. The first ones are often vague and get better in
+ * a moment, so a weak signal is told only once the driver has [waited].
+ */
+internal fun sightOf(
+    usable: Boolean,
+    waited: Boolean,
+): GpsSight? =
+    when {
+        usable -> GpsSight.Seen
+        waited -> GpsSight.Weak
+        else -> null
+    }
+
+/**
+ * Looks for the first position a trip could use while collected, on the main thread, and then lets the GPS rest.
  * It also wakes the receiver up, so that a trip started right after finds it ready.
  */
 internal fun Context.gpsSight(): Flow<GpsSight> =
     callbackFlow {
         val source = LocationSource(this@gpsSight)
         var waiting: Job? = null
+        var vague = false
+        var waited = false
 
         fun look() {
             waiting?.cancel()
             source.stop()
+            vague = false
+            waited = false
             val off = source.hasPermission() && !source.isEnabled()
             trySend(if (off) GpsSight.Off else GpsSight.Unknown)
             val started =
-                source.start {
-                    waiting?.cancel()
-                    source.stop()
-                    trySend(GpsSight.Seen)
+                source.start { location ->
+                    val usable = location.isUsable()
+                    vague = !usable
+                    if (usable) {
+                        waiting?.cancel()
+                        source.stop()
+                    }
+                    sightOf(usable, waited)?.let(::trySend)
                 }
             if (started) {
                 waiting =
                     launch {
                         delay(PATIENCE_MS)
-                        trySend(GpsSight.Silent)
+                        waited = true
+                        trySend(if (vague) GpsSight.Weak else GpsSight.Silent)
                     }
             }
         }

@@ -28,7 +28,7 @@ class UiStateTest {
         )
 
     private fun update(vararg events: CoreEvent) =
-        Update(events = events.toList(), effects = emptyList(), drive = null, wakeAtMs = null, paused = false)
+        Update(events = events.toList(), effects = emptyList(), drive = null, wakeAtMs = null, paused = false, signalWeak = false)
 
     @Test
     fun arrivingEndsATripThatWasDriving() {
@@ -129,6 +129,16 @@ class UiStateTest {
         }
         val driving = UiState(phase = Phase.Driving, route = route)
         assertEquals(driving, driving.withoutRoute())
+    }
+
+    @Test
+    fun aWeakSignalIsNotCalledNoSignal() {
+        val driving = UiState(phase = Phase.Driving, route = route)
+        assertNull(driving.signalTitle())
+        val weak = driving.afterUpdate(update(CoreEvent.SIGNAL_LOST).copy(signalWeak = true))
+        assertEquals(R.string.signal_weak_title, weak.signalTitle())
+        assertEquals(R.string.signal_lost_title, weak.afterUpdate(update()).signalTitle())
+        assertNull(weak.afterUpdate(update(CoreEvent.SIGNAL_BACK)).signalTitle())
     }
 
     @Test

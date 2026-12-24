@@ -18,12 +18,12 @@ use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
     parse_place,
 };
-use dw_nav::{RouteKind, Trip};
+use dw_nav::{NavConfig, RouteKind, Trip};
 use dw_route::{
     DrawnFile, LineNote, MAX_STOPS, RoadLimits, RoadPoints, Route, RouteError, file_extension,
-    found_near, infer_maneuvers, is_road_route, line_notes, notes_along, road_points,
-    road_points_in_tiles, road_points_query, road_tiles, route_stops, waypoint_stops, with_stops,
-    with_stops_at, without_notes,
+    infer_maneuvers, is_road_route, line_notes, notes_along, road_points, road_points_in_tiles,
+    road_points_query, road_tiles, route_stops, waypoint_stops, with_stops, with_stops_at,
+    without_notes,
 };
 use dw_voice::Units as CoreUnits;
 use dw_voice::{Locale, SpokenDistance, Verbosity};
@@ -423,29 +423,94 @@ pub struct FoundPlace {
     pub away_m: Option<f64>,
 }
 
-/// The places in the answer of the place search, the nearest to `near` first. With no such
-/// point they are in the order the service ranked them.
+/// The places in the answer of the place search, in the order the service ranked them.
 ///
 /// # Errors
-/// [`CoreError::BadRouteFile`] when the answer is not a list of places, and
-/// [`CoreError::BadPlace`] when `near` is not on Earth.
+/// [`CoreError::BadRouteFile`] when the answer is not a list of places.
 #[uniffi::export]
-pub fn found_places(answer: &[u8], near: Option<Point>) -> Result<Vec<FoundPlace>, CoreError> {
-    let near = near
-        .map(|near| LatLng::new(near.lat, near.lng).map_err(|_| CoreError::BadPlace))
-        .transpose()?;
-    Ok(found_near(answer, near)?
+pub fn found_places(answer: &[u8]) -> Result<Vec<FoundPlace>, CoreError> {
+    let places = dw_route::found_places(answer)?;
+    Ok(places.into_iter().map(|it| shown(it, None)).collect())
+}
+
+/// The places a search found, the one most likely meant first.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PlaceRanking {
+    pub places: Vec<FoundPlace>,
+    /// Whether any of them has every word typed. When not, one of the words may be a slip.
+    pub all_said: bool,
+}
+
+/// A word of the map, and how many places have it in their name.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct KnownWord {
+    pub word: String,
+    pub uses: u32,
+}
+
+/// The word that `typed`, which `uses` places have, was meant to be. `None` when it stands.
+#[uniffi::export]
+#[must_use]
+pub fn meant_word(typed: &str, uses: u32, known: Vec<KnownWord>) -> Option<String> {
+    let known: Vec<_> = known.into_iter().map(|it| (it.word, it.uses)).collect();
+    dw_route::meant_word(typed, uses, &known)
+}
+
+/// The places in the `answers` to a search for `text`: those with every word typed first, and of
+/// these the nearest to `around`. How far each is comes from `here`, where the driver is.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when an answer is not a list of places, and
+/// [`CoreError::BadPlace`] when `around` or `here` is not on Earth.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "a list crosses the boundary only by value"
+)]
+pub fn ranked_places(
+    answers: Vec<Vec<u8>>,
+    text: &str,
+    around: Option<Point>,
+    here: Option<Point>,
+) -> Result<PlaceRanking, CoreError> {
+    let on_earth = |point: Option<Point>| {
+        point
+            .map(|it| LatLng::new(it.lat, it.lng).map_err(|_| CoreError::BadPlace))
+            .transpose()
+    };
+    let (around, here) = (on_earth(around)?, on_earth(here)?);
+    let ranking = dw_route::ranked_places(&answers, text, around)?;
+    let places = ranking
+        .places
         .into_iter()
-        .map(|(place, away)| FoundPlace {
-            away_m: away.map(Meters::get),
-            name: place.name,
-            detail: place.detail,
-            point: Point {
-                lat: place.position.lat(),
-                lng: place.position.lng(),
-            },
+        .map(|(place, _)| {
+            let away = here.map(|here| here.distance_to(place.position));
+            shown(place, away)
         })
-        .collect())
+        .collect();
+    Ok(PlaceRanking {
+        places,
+        all_said: ranking.all_said,
+    })
+}
+
+/// The text of a search with a name in it written the other way, as Luis and Luiz.
+#[uniffi::export]
+#[must_use]
+pub fn other_spelling(text: &str) -> Option<String> {
+    dw_route::other_spelling(text)
+}
+
+fn shown(place: dw_route::FoundPlace, away: Option<Meters>) -> FoundPlace {
+    FoundPlace {
+        away_m: away.map(Meters::get),
+        name: place.name,
+        detail: place.detail,
+        point: Point {
+            lat: place.position.lat(),
+            lng: place.position.lng(),
+        },
+    }
 }
 
 /// Rounds a distance for the screen. It needs no core, so a list can call it for every row.
@@ -740,6 +805,8 @@ pub struct Update {
     pub wake_at_ms: Option<u64>,
     /// Guidance is paused by the driver: `drive` is the view of the moment they paused.
     pub paused: bool,
+    /// The signal is lost, but positions still arrive, all too vague to use.
+    pub signal_weak: bool,
 }
 
 /// Points closer than this to the drawn line are left out of it: under a pixel on the map.
@@ -879,6 +946,13 @@ pub fn area_tiles(area: MapArea, min_zoom: u8, max_zoom: u8) -> u64 {
 #[uniffi::export]
 pub fn is_night(lat: f64, lng: f64, unix_ms: i64) -> bool {
     LatLng::new(lat, lng).is_ok_and(|place| dw_geo::is_night(place, unix_ms))
+}
+
+/// Whether a trip can use a position with this accuracy, in meters.
+#[must_use]
+#[uniffi::export]
+pub fn is_usable_accuracy(accuracy_m: f64) -> bool {
+    NavConfig::default().believes(Meters::new(accuracy_m))
 }
 
 /// Why a text is not a place, so the screen can say what to change.
@@ -1437,6 +1511,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         effects,
         drive,
         paused: model.is_paused(),
+        signal_weak: model.signal_is_weak(),
         wake_at_ms: model.wake_at_ms(),
     }
 }
@@ -2010,6 +2085,7 @@ mod tests {
                 drive: None,
                 wake_at_ms: None,
                 paused: false,
+                signal_weak: false,
             }
         );
         assert_eq!(core.speech_finished(42, true, 0).effects, vec![]);

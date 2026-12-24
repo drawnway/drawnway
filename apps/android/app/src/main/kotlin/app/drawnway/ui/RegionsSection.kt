@@ -35,6 +35,10 @@ import app.drawnway.region.RegionsState
 import app.drawnway.region.downloadBytes
 import app.drawnway.region.wanted
 import kotlinx.coroutines.flow.StateFlow
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.FormatStyle
 import java.util.Locale
 
 /** What the menu can do with the regions kept whole. */
@@ -70,6 +74,7 @@ internal fun RegionsSection(
     }
     GroupTitle(stringResource(R.string.regions_title))
     TripLine(stringResource(R.string.regions_intro), null)
+    TripLine(stringResource(R.string.regions_credit), null)
     SwitchRow(stringResource(R.string.regions_wifi), preferences.regionsOnWifi) { on -> change { it.copy(regionsOnWifi = on) } }
     SwitchRow(stringResource(R.string.regions_map), preferences.regionsWithMap) { on -> change { it.copy(regionsWithMap = on) } }
     if (state.loading &&
@@ -208,10 +213,23 @@ private fun linesOf(
         }
     return listOfNotNull(
         status,
+        stringResource(R.string.region_made, regionDay(row.made, LocalLocale.current.platformLocale)),
         stringResource(R.string.region_outdated).takeIf { row.outdated },
         stringResource(R.string.region_no_map).takeIf { row.withoutMap },
     )
 }
+
+/** The day the data of a region was made, as the language writes a date. */
+internal fun regionDay(
+    made: String,
+    locale: Locale,
+): String =
+    try {
+        LocalDate.parse(made).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+    } catch (_: DateTimeParseException) {
+        // The list comes from outside. A day it writes badly is shown as it came.
+        made
+    }
 
 @Composable
 private fun problemText(

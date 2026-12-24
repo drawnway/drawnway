@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -132,7 +133,8 @@ private fun PlaceCard(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { heading() },
     )
-    val address by produceState<String?>(null, place.point) { value = actions.addressOf(place.point) }
+    // Of this place alone: the address of the one before is never shown beside these coordinates.
+    val address by key(place.point) { produceState<String?>(null) { value = actions.addressOf(place.point) } }
     SelectionContainer {
         Column {
             address?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }

@@ -55,6 +55,7 @@ private fun terms(): List<Paragraph> {
         plain(R.string.terms_12),
         plain(R.string.terms_13),
         strong(R.string.terms_13_5),
+        strong(R.string.terms_13_6),
         plain(R.string.terms_14),
         plain(R.string.terms_15),
         plain(R.string.terms_16),

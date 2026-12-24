@@ -3,14 +3,9 @@ package app.drawnway
 import app.drawnway.core.Point
 import java.text.Normalizer
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.hypot
 
 /** The most matches of the device shown while typing. */
 private const val MAX_LOCAL = 8
-private const val METERS_PER_DEGREE = 111_195.0
-private const val HALF_TURN = 180.0
-private const val TURN = 360.0
 private val MARKS = Regex("\\p{Mn}+")
 
 /** Something kept on the device that the typed text names. */
@@ -36,16 +31,6 @@ internal sealed interface LocalMatch {
 internal fun plainText(text: String): String {
     val apart = Normalizer.normalize(text.trim(), Normalizer.Form.NFD)
     return apart.replace(MARKS, "").lowercase(Locale.ROOT)
-}
-
-/** Meters between two places, good to a percent for the distance shown beside a name. */
-internal fun metersApart(
-    a: Point,
-    b: Point,
-): Double {
-    val turns = (b.lng - a.lng + TURN + HALF_TURN) % TURN - HALF_TURN
-    val east = turns * cos(Math.toRadians((a.lat + b.lat) / 2))
-    return hypot(east, b.lat - a.lat) * METERS_PER_DEGREE
 }
 
 /**

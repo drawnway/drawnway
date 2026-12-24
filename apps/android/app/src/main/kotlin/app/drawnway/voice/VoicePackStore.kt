@@ -112,7 +112,8 @@ internal class VoicePackStore(
         source: InputStream,
     ): Boolean {
         if (!PACK_ID.matches(id)) return false
-        return File(folder, id).isDirectory || import(source, id) is ImportResult.Imported
+        val here = { File(folder, id).isDirectory }
+        return here() || import(source, id) is ImportResult.Imported || here()
     }
 
     /** Takes a ZIP archive in. Nothing of it stays unless all of it passed. */
@@ -162,7 +163,8 @@ internal class VoicePackStore(
         id: String,
         fill: (File) -> Unit,
     ): ImportResult {
-        val staging = File(folder, "$STAGING$id")
+        // Its own folder each time: two of the same pack at once must not clear each other's.
+        val staging = File(folder, "$STAGING${UUID.randomUUID()}")
         val problem =
             try {
                 if (!staging.mkdirs()) refuse(PackProblem.Failed)

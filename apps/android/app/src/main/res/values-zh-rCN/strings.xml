@@ -622,4 +622,6 @@
     <string name="draw_site_gpx_studio">无需账号。适合绘制精确路线：选择铅笔和 Motorcycle（没有汽车选项），在地图上逐点点按，然后在 File 菜单中导出。</string>
     <string name="draw_site_my_maps">在电脑上使用，需要 Google 账号。绘制路线，然后在地图菜单中选择导出为 KML/KMZ。</string>
     <string name="draw_then_open">然后点按“%1$s”并选择文件，或将文件分享到本应用。</string>
+    <string name="gps_off">位置信息已关闭。点按以开启。</string>
+    <string name="gps_silent">无 GPS 信号，正在重试…</string>
 </resources>

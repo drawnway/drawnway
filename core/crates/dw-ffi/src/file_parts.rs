@@ -127,9 +127,17 @@ impl Core {
         let maneuvers = route.maneuvers();
         Ok(dw_route::rehearsal(maneuvers)
             .into_iter()
-            .filter_map(|index| maneuvers.get(index))
-            .map(|maneuver| {
-                let before = Meters::new((maneuver.at.get() - APPROACH_M).max(0.0));
+            .filter_map(|index| {
+                let previous = index.checked_sub(1).and_then(|index| maneuvers.get(index));
+                Some((
+                    previous.map_or(0.0, |it| it.at.get()),
+                    maneuvers.get(index)?,
+                ))
+            })
+            .map(|(previous, maneuver)| {
+                // Between two turns close together, the road that joins them is the way in.
+                let between = f64::midpoint(previous, maneuver.at.get());
+                let before = Meters::new((maneuver.at.get() - APPROACH_M).max(between));
                 RehearsalStop {
                     point: route.line().point_at(maneuver.at).into(),
                     heading_deg: route.line().bearing_at(before).degrees(),
@@ -228,6 +236,25 @@ mod tests {
         let stops = core.rehearsal(load).unwrap();
         assert_eq!(stops.len(), 1);
         assert_eq!(stops[0].sign, Sign::Right);
+        // In from the south, over the 55 m between the two turns.
+        assert!(stops[0].heading_deg < 1.0 || stops[0].heading_deg > 359.0);
+    }
+
+    #[test]
+    fn the_way_into_a_turn_right_after_another_is_the_road_between_them() {
+        const STEP: &[u8] = br#"<gpx version="1.1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/><trkpt lat="0.00018" lon="0.01"/><trkpt lat="0.00018" lon="0.02"/></trkseg></trk></gpx>"#;
+        let core = core();
+        let load = core.load_route(STEP, false).unwrap().load;
+        let stops = core.rehearsal(load).unwrap();
+        let turn = stops.last().unwrap();
+        assert_eq!(turn.sign, Sign::Right);
+        assert!(turn.heading_deg < 1.0 || turn.heading_deg > 359.0);
+    }
+
+    #[test]
+    fn a_rehearsal_is_only_of_the_route_loaded() {
+        let core = core();
+        let load = core.load_route(TWO, false).unwrap().load;
         assert!(core.rehearsal(load + 1).is_err());
     }
 }

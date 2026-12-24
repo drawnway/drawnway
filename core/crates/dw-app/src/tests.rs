@@ -3162,6 +3162,25 @@ fn a_note_on_the_route_is_read_out_before_its_place_and_goes_with_the_route() {
 }
 
 #[test]
+fn a_note_is_not_read_out_while_muted_nor_left_over_once_the_trip_ends() {
+    let route = route();
+    let mut drive = started(Verbosity::Mute);
+    let notes = [400.0, 900.0].map(|at| LineNote {
+        at: Meters::new(at),
+        text: "Ask at the gate".to_owned(),
+        position: route.line().point_at(Meters::new(at)),
+    });
+    drive.send(Input::SetLineNotes(notes.to_vec()), 0);
+
+    let at = drive.along(route.line(), 0.0, 500.0, 1_000);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    assert_eq!(drive.model.notes_left().len(), 2);
+
+    drive.send(Input::StopTrip, at);
+    assert_eq!(drive.model.notes_left(), []);
+}
+
+#[test]
 fn the_end_of_another_sentence_does_not_drop_the_answer_that_waits() {
     let route = left_and_then_right();
     let (mut drive, now) = asked_what_follows(&route, true);

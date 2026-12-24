@@ -37,5 +37,7 @@ class LocalMatchesTest {
     fun distancesHoldAcrossTheDateLine() {
         assertEquals(111_195.0, metersApart(Point(0.0, 179.5), Point(0.0, -179.5)), 200.0)
         assertEquals(5_560.0, metersApart(here, far.point), 20.0)
+        // Over the pole, and not along the parallel.
+        assertEquals(6_671_700.0, metersApart(Point(60.0, -90.0), Point(60.0, 90.0)), 1_000.0)
     }
 }

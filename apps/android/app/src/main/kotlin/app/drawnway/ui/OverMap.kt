@@ -31,6 +31,7 @@ internal fun ColumnScope.OverMap(
     // Beside the menu button outside a trip, under the banner during one, and under the search bar at home.
     val side = if (driving) 0.dp else 60.dp
     val top = if (state.atHome()) 72.dp else 0.dp
+    GpsNotice(state, Modifier.padding(start = side, top = top, end = side))
     Downloads(state, Modifier.padding(start = side, top = top, end = side))
     NearbyOnMap(
         state = state,

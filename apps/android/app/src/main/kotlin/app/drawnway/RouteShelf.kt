@@ -88,17 +88,34 @@ internal class RouteShelf(
     suspend fun rewrite(
         id: String,
         bytes: ByteArray,
-        /** The corrected versions there are, by whether each is driven backwards. */
-        fixed: Map<Boolean, ByteArray> = emptyMap(),
     ): Boolean =
         withContext(files) {
             try {
-                library.rewrite(id, bytes, fixed)
-                forgetShared { it.name.startsWith(id) }
+                library.rewrite(id, bytes)
                 true
             } catch (e: IOException) {
                 Log.w(TAG, "A route was not written again (${e.javaClass.simpleName})")
                 false
+            } finally {
+                forgetShared { it.name.startsWith(id) }
+            }
+        }
+
+    /** As [RouteLibrary.swapFixed]. Null when it could not be written. */
+    suspend fun swapFixed(
+        id: String,
+        reversed: Boolean,
+        was: ByteArray,
+        now: ByteArray,
+    ): Boolean? =
+        withContext(files) {
+            try {
+                library.swapFixed(id, reversed, was, now)
+            } catch (e: IOException) {
+                Log.w(TAG, "A corrected route was not written again (${e.javaClass.simpleName})")
+                null
+            } finally {
+                forgetShared { it.name.startsWith(id) }
             }
         }
 

@@ -644,4 +644,6 @@
     <string name="draw_site_gpx_studio">Sin cuenta. Bueno para una línea exacta: elige el lápiz y Motorcycle, pues no hay coche, toca el mapa punto por punto y exporta en el menú File.</string>
     <string name="draw_site_my_maps">En un ordenador, con cuenta de Google. Dibuja la ruta y elige Exportar a KML/KMZ en el menú del mapa.</string>
     <string name="draw_then_open">Después toca “%1$s” y elige el archivo, o compártelo con esta app.</string>
+    <string name="gps_off">La ubicación está desactivada. Toca para activarla.</string>
+    <string name="gps_silent">Sin señal de GPS. Reintentando…</string>
 </resources>

@@ -194,9 +194,15 @@ pub fn with_line_note(
         position.lng()
     );
     write_name(&mut note, Some(&text));
-    let _ = write!(note, "<type>{NOTE_TYPE}</type></wpt>\n<trk>");
-    // Names are escaped, so the first of these is the start of the track.
-    openable(gpx.replacen("<trk>", &note, 1)).map(Some)
+    let _ = writeln!(note, "<type>{NOTE_TYPE}</type></wpt>");
+    let track = xml::with_document(gpx.as_bytes(), |document| {
+        Ok(elements(document.root_element())
+            .find(|node| node.tag_name().name() == "trk")
+            .map(|node| node.range().start))
+    })?;
+    let mut gpx = gpx;
+    gpx.insert_str(track.ok_or(RouteError::NoLine)?, &note);
+    openable(gpx).map(Some)
 }
 
 /// The route file without the note that says `text` at `position`. `None` when it has none.
@@ -240,10 +246,11 @@ fn own_gpx(bytes: &[u8]) -> Result<String, RouteError> {
     marked_gpx(&DrawnFile::from_bytes(bytes)?, bytes)
 }
 
+/// Whether the file may hold the `mark`, told without reading it as XML. A letter can also be
+/// written as a character reference, so a file with any of those may.
 fn mentions(bytes: &[u8], mark: &str) -> bool {
-    bytes
-        .windows(mark.len())
-        .any(|window| window == mark.as_bytes())
+    let holds = |part: &[u8]| bytes.windows(part.len()).any(|window| window == part);
+    holds(mark.as_bytes()) || holds(b"&#")
 }
 
 #[cfg(test)]
@@ -277,6 +284,26 @@ mod tests {
         let said: Vec<_> = placed.iter().map(|note| note.text.as_str()).collect();
         assert_eq!(said, ["Slow, children", "Gate opens at 7 <ask>"]);
         assert!(placed[0].at.get() < placed[1].at.get());
+    }
+
+    #[test]
+    fn a_note_goes_before_the_track_and_not_into_a_comment() {
+        let own = marked_gpx(&DrawnFile::from_bytes(DRAWN).unwrap(), DRAWN).unwrap();
+        let commented = own.replacen("<trk>", "<!-- <trk> --><trk>", 1);
+        let noted = with_line_note(commented.as_bytes(), at(0.0, 0.002), "Gate")
+            .unwrap()
+            .unwrap();
+        assert_eq!(line_notes(noted.as_bytes()).len(), 1);
+        assert!(noted.contains("<!-- <trk> -->"));
+    }
+
+    #[test]
+    fn a_note_whose_type_is_written_with_a_character_reference_is_a_note() {
+        let file = noted().replace("dw-note", "dw&#45;note");
+        assert_eq!(line_notes(file.as_bytes()).len(), 2);
+        assert!(waypoint_marks(file.as_bytes()).contains(&Mark::Note));
+        let left = without_line_note(file.as_bytes(), at(0.0, 0.002), "Slow, children");
+        assert_eq!(line_notes(left.unwrap().unwrap().as_bytes()).len(), 1);
     }
 
     #[test]

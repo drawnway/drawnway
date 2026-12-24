@@ -161,6 +161,10 @@ private fun Content(
 ) {
     val picking = remember { PickOnMap() }
     var located by remember { mutableIntStateOf(0) }
+    // A place or a route opened from another app takes the place of the one being picked.
+    LaunchedEffect(state.phase, state.place?.point) {
+        if (state.phase != Phase.Idle || state.place != null) picking.on = false
+    }
     // Only where it can lead somewhere: a trip or a route that opens takes the search away.
     val searchShown = searching && state.phase == Phase.Idle
     val locate = askingLocationFirst { located++ }

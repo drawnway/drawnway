@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import app.drawnway.core.RoadMarks
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -368,16 +370,18 @@ private fun FollowCamera(
         var seen: Point? = null
         var left = false
         screen.whileShown {
-            var aimed: CameraAim? = null
+            var aimed: Pair<CameraAim, Boolean>? = null
             var zoom: Double? = null
             // Back from another app the vehicle is elsewhere: the map is there at once.
             var jump = left
             left = true
-            drive.filterNotNull().collect { state ->
+            // The junction ahead can become known with the vehicle standing still.
+            val hard = snapshotFlow { junction?.view != null }
+            drive.filterNotNull().combine(hard, ::Pair).collect { (state, near) ->
                 // The state also changes in ways that move nothing, as a new time left.
                 val aim = cameraAim(state)
-                if (aim == aimed) return@collect
-                aimed = aim
+                if (aimed == aim to near) return@collect
+                aimed = aim to near
                 val nowMs = SystemClock.elapsedRealtime()
                 val glide = glideMillis(nowMs - lastFixMs)
                 // A move with no new position, as a pause, is not a fix: it must not shorten the
@@ -387,7 +391,7 @@ private fun FollowCamera(
                     lastFixMs = nowMs
                 }
                 val usual = followView(state.speedKph, choice.flat, choice.closer)
-                val close = closeUp(usual, state.next?.distanceM.takeIf { junction?.view != null })
+                val close = closeUp(usual, state.next?.distanceM.takeIf { near })
                 junction?.closeUp = close != usual
                 val view = close.copy(zoom = zoomStep(zoom.takeUnless { jump }, close.zoom))
                 zoom = view.zoom

@@ -66,6 +66,7 @@ internal fun WhereToDrawDialog(onDismiss: () -> Unit) {
                     Text(stringResource(site.how), style = MaterialTheme.typography.bodyMedium)
                 }
                 Text(stringResource(R.string.draw_then_open, stringResource(R.string.open_route)))
+                Text(stringResource(R.string.file_virus_notice), style = MaterialTheme.typography.bodyMedium)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },

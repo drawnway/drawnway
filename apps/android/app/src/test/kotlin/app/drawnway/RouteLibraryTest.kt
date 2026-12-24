@@ -2,8 +2,10 @@ package app.drawnway
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -217,7 +219,9 @@ class RouteLibraryTest {
     fun aCorrectedVersionWrittenAgainIsStillForTheSameList() {
         val id = library.add("way".toByteArray(), route("Loop"), nowMillis = 10).first().id
         library.keepFixed(id, reversed = true, "around".toByteArray(), listMark = 7)
-        library.rewrite(id, "way and a note".toByteArray(), mapOf(true to "around and a note".toByteArray()))
+        assertTrue(library.swapFixed(id, reversed = true, "around".toByteArray(), "around and a note".toByteArray()))
+        // Another one was kept since: it is not written over.
+        assertFalse(library.swapFixed(id, reversed = true, "around".toByteArray(), "old".toByteArray()))
         assertArrayEquals("around and a note".toByteArray(), library.fixed(id, reversed = true))
         assertEquals(7, library.fixedMark(id, reversed = true))
     }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -142,12 +143,16 @@ internal fun MapStart(
             resting.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(found.lat, found.lng), HERE_ZOOM))
         }
     }
+    val looking by rememberUpdatedState(target.focus to target.atRest)
     LaunchedEffect(map, target.locate) {
         if (map == null || target.locate == 0) return@LaunchedEffect
+        val before = looking
         val fresh = herePoint(context, approximate = true)
         if (fresh == null) Toast.makeText(context, context.whyNotLocated(), Toast.LENGTH_LONG).show()
         val found = fresh ?: context.lastKnownPoint() ?: return@LaunchedEffect
         here = found
+        // It can take seconds to come: a place or a route opened by then keeps the map.
+        if (looking != before) return@LaunchedEffect
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(found.lat, found.lng), PLACE_ZOOM), PLACE_MOVE_MS)
     }
     LaunchedEffect(style, here, target.atRest) { style?.showHere(here.takeIf { target.atRest }) }

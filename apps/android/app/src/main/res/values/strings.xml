@@ -640,4 +640,6 @@
     <string name="draw_site_gpx_studio">No account. Good for an exact line: choose the pencil and Motorcycle, as it has no car, touch the map point by point, then export in the File menu.</string>
     <string name="draw_site_my_maps">On a computer, with a Google account. Draw the route, then choose Export to KML/KMZ in the menu of the map.</string>
     <string name="draw_then_open">Then touch “%1$s” and pick the file, or share the file to this app.</string>
+    <string name="gps_off">Location is off. Touch to turn it on.</string>
+    <string name="gps_silent">No GPS signal. Retrying…</string>
 </resources>

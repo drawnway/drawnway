@@ -54,7 +54,8 @@ pub struct RoadChoice {
     pub has_toll: bool,
     pub has_highway: bool,
     pub has_ferry: bool,
-    /// How many times the driver has something to do on the way.
+    /// How many times the driver turns, leaves the road or keeps to a side. A road that only
+    /// joins another is not counted.
     pub turns: u32,
     /// The road to tell it by from the others offered. `None` when the answer names none.
     pub via: Option<String>,
@@ -84,39 +85,44 @@ pub fn road_choices(
         serde_json::from_slice(bytes).map_err(|error| RouteError::Json(Box::new(error)))?;
     let trip = answer.get("trip").ok_or(RouteError::UnknownFormat)?;
     let first = choice(trip, name, stop_names)?;
-    let mut roads = vec![roads_by_length(trip)];
     let others = answer
         .get("alternates")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let others: Vec<(RoadChoice, &Value)> = others
+    let others = others
         .iter()
         .filter_map(|other| {
             let trip = other.get("trip")?;
             Some((choice(trip, name, stop_names).ok()?, trip))
         })
-        .take(MAX_ROAD_CHOICES - 1)
-        .collect();
-    let mut choices = vec![first];
-    for (other, trip) in others {
-        choices.push(other);
-        roads.push(roads_by_length(trip));
-    }
-    for (choice, via) in choices.iter_mut().zip(telling_roads(&roads)) {
-        choice.via = via;
-    }
+        .take(MAX_ROAD_CHOICES - 1);
+    let mut choices: Vec<(RoadChoice, &Value)> =
+        std::iter::once((first, trip)).chain(others).collect();
     keep_off(&mut choices, options.avoid_ferries, |choice| {
         choice.has_ferry
     });
     keep_off(&mut choices, options.avoid_tolls, |choice| choice.has_toll);
-    Ok(choices)
+    // Told apart from those offered, not from one left out.
+    let roads: Vec<Vec<String>> = choices
+        .iter()
+        .map(|(_, trip)| roads_by_length(trip))
+        .collect();
+    Ok(choices
+        .into_iter()
+        .zip(telling_roads(&roads))
+        .map(|((choice, _), via)| RoadChoice { via, ..choice })
+        .collect())
 }
 
 /// Leaves out the choices that take what is `avoided`, unless all of them do.
-fn keep_off(choices: &mut Vec<RoadChoice>, avoided: bool, takes: impl Fn(&RoadChoice) -> bool) {
-    if avoided && !choices.iter().all(&takes) {
-        choices.retain(|choice| !takes(choice));
+fn keep_off(
+    choices: &mut Vec<(RoadChoice, &Value)>,
+    avoided: bool,
+    takes: impl Fn(&RoadChoice) -> bool,
+) {
+    if avoided && !choices.iter().all(|(choice, _)| takes(choice)) {
+        choices.retain(|(choice, _)| !takes(choice));
     }
 }
 
@@ -568,6 +574,29 @@ mod tests {
         let only = answer(&sails, &[]);
         let kept = road_choices(only.as_bytes(), None, &[], off).unwrap();
         assert!(kept[0].has_ferry);
+    }
+
+    #[test]
+    fn a_choice_left_out_does_not_decide_the_names_of_the_others() {
+        let way = |ferry: bool, first: &str, second: &str| {
+            let shape = encode(&[EIFFEL, NOTRE_DAME]);
+            format!(
+                r#"{{"summary":{{"time":60,"has_ferry":{ferry}}},"legs":[{{"shape":"{shape}","maneuvers":[{{"length":3,"street_names":["{first}"]}},{{"length":2,"street_names":["{second}"]}}]}}]}}"#
+            )
+        };
+        let bytes = format!(
+            r#"{{"trip":{},"alternates":[{{"trip":{}}},{{"trip":{}}}]}}"#,
+            way(false, "Common", "Alpha"),
+            way(false, "Common", "Beta"),
+            way(true, "Alpha", "Beta"),
+        );
+        let avoid = RouteOptions {
+            avoid_ferries: true,
+            ..RouteOptions::default()
+        };
+        let choices = road_choices(bytes.as_bytes(), None, &[], avoid).unwrap();
+        let via: Vec<_> = choices.iter().map(|it| it.via.as_deref()).collect();
+        assert_eq!(via, [Some("Alpha"), Some("Beta")]);
     }
 
     #[test]

@@ -521,10 +521,13 @@ impl Model {
             .min_by(|a, b| a.distance.get().total_cmp(&b.distance.get()))
     }
 
-    /// The notes of the route under way still to be read out.
+    /// The notes of the route under way still to be read out. None once the trip is over.
     #[must_use]
     pub fn notes_left(&self) -> &[LineNote] {
-        self.notes.left()
+        match self.trip {
+            Some(_) => self.notes.left(),
+            None => &[],
+        }
     }
 
     fn zone_ahead(&self) -> Option<ZoneAhead> {
@@ -1251,6 +1254,9 @@ fn watch_surface(model: &mut Model, now: Timestamp, output: &mut Output) {
 
 /// Reads out the notes written on the route as the vehicle comes near them.
 fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
+    if model.settings.verbosity == Verbosity::Mute {
+        return;
+    }
     let Some(cursor) = cursor_on_route(model) else {
         return;
     };

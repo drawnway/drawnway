@@ -20,6 +20,15 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "RouteExtras"
 
+/** A correction takes seconds to come, so a second one during one change is already unlikely. */
+private const val FIXED_TRIES = 3
+
+/** Whether the driver is still where they were at [before]: same phase, same route, nothing newly asked. */
+private fun UiState.isWhere(before: UiState): Boolean {
+    val sameRoute = before.route?.isStill(route) ?: (route == null)
+    return sameRoute && phase == before.phase && place == before.place && tracks == null
+}
+
 /** A file that holds several lines, waiting for the driver to say which one to follow. */
 class TrackQuestion(
     val tracks: List<Track>,
@@ -82,9 +91,14 @@ internal class RouteExtras(
     private fun openTrack(index: Int?) {
         val question = state.value.tracks ?: return
         state.update { it.copy(tracks = null) }
+        val asked = state.value
         scope.launch {
             val file = changed { routeOfTracks(question.bytes.direct(), index?.toUInt()) }
-            if (file == null || !open(RouteSource.Fetched(file))) state.update { it.copy(problem = Problem.BadFile) }
+            // The driver went on to something else meanwhile, and that stays.
+            if (state.value.isWhere(asked)) {
+                val opened = file != null && open(RouteSource.Fetched(file))
+                if (!opened) state.update { it.copy(problem = Problem.BadFile) }
+            }
         }
     }
 
@@ -95,12 +109,12 @@ internal class RouteExtras(
         scope.launch {
             // One change at a time: two at once would both start from the same file, and one would be lost.
             val kept = changes.withLock { rewriteFiles(id, change) }
-            // The driver may have opened another route or started by now.
-            val same = state.value.phase == Phase.Ready && state.value.route?.id == id
+            // The driver may have opened another route or started by now, or turned to another version of this one.
+            val shown = state.value.route?.takeIf { it.id == id && state.value.phase == Phase.Ready }
             if (!kept) {
                 state.update { it.copy(problem = Problem.RouteNotKept) }
-            } else if (same) {
-                open(RouteSource.Saved(id, route.reversed, route.corrected))
+            } else if (shown != null) {
+                open(RouteSource.Saved(id, shown.reversed, shown.corrected))
             }
         }
     }
@@ -111,11 +125,22 @@ internal class RouteExtras(
         change: (ByteArray) -> ByteArray?,
     ): Boolean {
         val bytes = shelf.bytes(id)?.let { changed { change(it) } } ?: return false
-        val fixed =
-            listOf(false, true).mapNotNull { reversed ->
-                shelf.fixed(id, reversed)?.let { changed { change(it) } }?.let { reversed to it }
-            }
-        return shelf.rewrite(id, bytes, fixed.toMap())
+        return shelf.rewrite(id, bytes) && changeFixed(id, false, change) && changeFixed(id, true, change)
+    }
+
+    /** Changes a corrected version, when there is one. One kept while it was being changed is read and changed instead. */
+    private suspend fun changeFixed(
+        id: String,
+        reversed: Boolean,
+        change: (ByteArray) -> ByteArray?,
+    ): Boolean {
+        repeat(FIXED_TRIES) {
+            val was = shelf.fixed(id, reversed) ?: return true
+            val now = changed { change(was) } ?: return true
+            val swapped = shelf.swapFixed(id, reversed, was, now) ?: return false
+            if (swapped) return true
+        }
+        return false
     }
 
     private suspend fun changed(change: () -> ByteArray?): ByteArray? =

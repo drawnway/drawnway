@@ -75,6 +75,7 @@ internal class Backups(
         val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
         var used = 0L
         var written = 0
+        var leftOut = 0
         BackupWriter(stream).use { backup ->
             backup.settings(current.preferences.toValues())
             if (current.places.isNotEmpty()) backup.places(current.places, current.marks)
@@ -90,15 +91,18 @@ internal class Backups(
                 written += 1
             }
             // Last, in the room the routes left.
-            for (pack in rest.voices.list().take(BACKUP_MAX_VOICES)) {
+            val packs = rest.voices.list()
+            leftOut = current.saved.size - written + packs.size
+            for (pack in packs.take(BACKUP_MAX_VOICES)) {
                 currentCoroutineContext().ensureActive()
                 val size = pack.files.sumOf(File::length)
                 if (used + size > BACKUP_ROUTE_BYTES) continue
                 backup.voice(pack.id) { rest.voices.export(pack, it) }
                 used += size
+                leftOut -= 1
             }
         }
-        return if (written < current.saved.size) Note.BackupSavedPartly else Note.BackupSaved
+        return if (leftOut > 0) Note.BackupSavedPartly else Note.BackupSaved
     }
 
     private suspend fun read(uri: Uri): Note {
@@ -139,7 +143,7 @@ internal class Backups(
             is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { Kept.All }
             is BackupItem.Places -> withContext(dispatchers.main) { addPlaces(item) }
             is BackupItem.Refused -> withContext(dispatchers.main) { rest.refused.restore(item.text) }
-            is BackupItem.Trips -> rest.trips.restore(item.trips).let { Kept.All }
+            is BackupItem.Trips -> if (rest.trips.restore(item.trips)) Kept.All else Kept.None
             is BackupItem.Voice -> if (rest.voices.restore(item.id, item.archive)) Kept.All else Kept.None
             is BackupItem.Route -> if (loader.restore(item.bytes, item.name)) Kept.All else Kept.None
         }

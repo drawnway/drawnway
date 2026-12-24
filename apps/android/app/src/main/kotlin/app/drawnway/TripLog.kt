@@ -230,7 +230,8 @@ internal class TripHistory(
 
     fun load() = change { list() }
 
-    fun restore(trips: List<TripEntry>) = change { merge(trips) }
+    /** Adds the trips of a backup. Answers, once they are written, whether they were. */
+    suspend fun restore(trips: List<TripEntry>): Boolean = withContext(inOrder) { changed { merge(trips) } }
 
     /** Adds a trip that just ended. One that barely moved is not kept. */
     fun record(
@@ -262,14 +263,17 @@ internal class TripHistory(
     ): File? = withContext(inOrder) { writeShared(sharedTripsFile(cache), tripsCsv(state.value.trips, zone)) }
 
     private fun change(work: TripLog.() -> List<TripEntry>) {
-        scope.launch(inOrder) {
-            try {
-                val trips = log.work()
-                state.update { it.copy(trips = trips) }
-            } catch (e: IOException) {
-                // The trip itself is not affected: only its line in the history is missing.
-                Log.w(TAG, "The trip history could not be changed (${e.javaClass.simpleName})")
-            }
-        }
+        scope.launch(inOrder) { changed(work) }
     }
+
+    private fun changed(work: TripLog.() -> List<TripEntry>): Boolean =
+        try {
+            val trips = log.work()
+            state.update { it.copy(trips = trips) }
+            true
+        } catch (e: IOException) {
+            // The trip itself is not affected: only its line in the history is missing.
+            Log.w(TAG, "The trip history could not be changed (${e.javaClass.simpleName})")
+            false
+        }
 }

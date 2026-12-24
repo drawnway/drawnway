@@ -31,4 +31,9 @@
     <string name="calendar_none">No event with a place in the next two weeks.</string>
     <string name="calendar_plan">Plan</string>
     <string name="calendar_not_found">The place was not found.</string>
+    <string name="usual_trip">Your usual trip at this time</string>
+    <string name="usual_trip_open">Open</string>
+    <string name="learned_trips">Usual trips</string>
+    <string name="learned_trips_offer">Offer the trips I repeat at the same time</string>
+    <string name="learned_trips_forget">Forget the trips learned</string>
 </resources>

@@ -100,9 +100,10 @@ fun DriveScreen(
     // The map of a route is cut along its line. A place to head for has none.
     val hasRoute = state.route?.line?.isNotEmpty() == true
     val hasMissed = state.missedTurns.isNotEmpty()
+    val hasLearned = state.tripStarts.isNotEmpty()
     val lists =
-        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed) {
-            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed)
+        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned) {
+            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned)
         }
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
@@ -458,6 +459,7 @@ private fun ColumnScope.IdlePanel(
         return
     }
     TripToResume(state, actions.library)
+    UsualTrip(state, actions)
     state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
     TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
     val scrolls = homeScrolls()

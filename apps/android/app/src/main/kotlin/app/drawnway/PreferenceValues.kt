@@ -51,6 +51,7 @@ private const val KEY_SPEED_MARGIN_PERCENT = "speed_margin_percent"
 private const val KEY_LIMIT_ONLY_ABOVE = "limit_only_above"
 private const val KEY_BREAK_AFTER = "break_after_min"
 internal const val KEY_MISSED_TURNS = "missed_turns"
+internal const val KEY_LEARN_TRIPS = "learn_trips"
 
 /** Written in place of the minutes when no break is to be suggested. */
 private const val NEVER = "off"
@@ -120,6 +121,7 @@ internal val PREFERENCE_KEYS =
         KEY_LIMIT_ONLY_ABOVE,
         KEY_BREAK_AFTER,
         KEY_MISSED_TURNS,
+        KEY_LEARN_TRIPS,
         KEY_VIBRATE,
         KEY_ROAD_MARKS,
         KEY_CAMERA_ALERTS,

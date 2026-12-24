@@ -10,6 +10,7 @@ internal fun MutableMap<String, String>.putRouting(chosen: Preferences) =
         put(KEY_AVOID_UNPAVED, avoidUnpaved.toString())
         put(KEY_UNLIT_COUNTS, unlitCounts.toString())
         put(KEY_MISSED_TURNS, missedTurns.toString())
+        put(KEY_LEARN_TRIPS, learnTrips.toString())
     }
 
 internal fun Preferences.withRouting(
@@ -23,4 +24,5 @@ internal fun Preferences.withRouting(
     avoidUnpaved = values.switch(KEY_AVOID_UNPAVED, kept.avoidUnpaved),
     unlitCounts = values.switch(KEY_UNLIT_COUNTS, kept.unlitCounts),
     missedTurns = values.switch(KEY_MISSED_TURNS, kept.missedTurns),
+    learnTrips = values.switch(KEY_LEARN_TRIPS, kept.learnTrips),
 )

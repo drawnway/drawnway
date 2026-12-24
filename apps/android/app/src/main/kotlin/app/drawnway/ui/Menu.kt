@@ -94,6 +94,8 @@ class MenuActions(
     val clearTrips: () -> Unit,
     /** Wipes the turns missed on earlier trips. */
     val forgetMissed: () -> Unit,
+    /** Wipes the trips learned. */
+    val forgetLearned: () -> Unit,
     /** Hands the trip history, as a table, to the app the driver picks. */
     val exportTrips: () -> Unit,
     /** Writes the trip history, as a table, to the file the driver picked. */
@@ -115,6 +117,7 @@ class MenuLists(
     val hasRoute: Boolean,
     val tracker: TrackerState,
     val hasMissedTurns: Boolean,
+    val hasLearnedTrips: Boolean,
 )
 
 /**

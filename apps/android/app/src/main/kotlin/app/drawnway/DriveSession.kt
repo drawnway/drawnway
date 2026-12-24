@@ -181,6 +181,7 @@ internal class DriveSession(
             herePoint(application, approximate = true) ?: maps.visible?.middleWhenClose()
         }
     val parked = ParkedCar(application, _state)
+    val learned = LearnedTrips(application, _state, wallClock)
     val missed = MissedTurns(application, _state, clock) { call -> onCore(call = call) }
     val tracker = trackerFor(application, _state, scope, dispatchers.io)
 
@@ -487,6 +488,7 @@ internal class DriveSession(
         avoidedRoads.load()
         parked.load()
         missed.load()
+        learned.load()
         val tag = voice.spoken
         // Before the first trip, so the first prompt finds its voice.
         voiceFetch.fetch(coreLanguage(tag).spokenTag())
@@ -604,6 +606,7 @@ internal class DriveSession(
             if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
         }
         route?.let(places::wentTo)
+        if (ownTrip) route?.let(learned::started)
         recording?.let(drivenWay::recording)
         tripClock.tell()
         val now = clock()

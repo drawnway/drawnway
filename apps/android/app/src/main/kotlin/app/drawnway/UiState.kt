@@ -255,6 +255,8 @@ data class UiState(
     val parked: Point? = null,
     /** The turns the driver missed on earlier trips, newest first. */
     val missedTurns: List<Point> = emptyList(),
+    /** The trips started, the newest first, for the ones the driver repeats. */
+    val tripStarts: List<TripStart> = emptyList(),
     /** The driver's own tracker server, and where it last saw the vehicle. */
     val tracker: TrackerState = TrackerState(),
     /** A road route to a place was asked for and has not come yet. */

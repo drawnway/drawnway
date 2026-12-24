@@ -253,6 +253,8 @@ data class Preferences(
     val breakAfterMin: Int? = BREAKS_AFTER_MIN[1],
     /** A turn missed on an earlier trip is told of from farther away. */
     val missedTurns: Boolean = true,
+    /** The trips repeated at one time of the day are offered then. */
+    val learnTrips: Boolean = true,
     /** A short vibration on leaving the route and on arriving. */
     val vibrate: Boolean = true,
     /** Speed cameras and traffic lights beside the route are asked of the map service and drawn. */

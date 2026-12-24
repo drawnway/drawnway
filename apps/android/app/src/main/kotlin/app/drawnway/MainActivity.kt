@@ -538,6 +538,7 @@ class MainActivity : ComponentActivity() {
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
                 forgetMissed = session.missed::forget,
+                forgetLearned = session.learned::forget,
                 clearTrips = { session.history.clear(cacheDir) },
                 exportTrips = { shareTrips(session) },
                 saveTrips = { saveTrips(this, session, it) },

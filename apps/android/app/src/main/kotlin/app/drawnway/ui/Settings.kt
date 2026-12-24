@@ -192,6 +192,7 @@ internal fun SettingsContent(
             RoadRouteChoices(preferences, change)
             RefusedMenuRow()
             MissedTurnChoices(preferences, lists.hasMissedTurns, actions.forgetMissed, change)
+            LearnedTripChoices(preferences, lists.hasLearnedTrips, actions.forgetLearned, change)
             BreakChoices(preferences, change)
         }
 

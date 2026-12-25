@@ -391,6 +391,29 @@ pub fn arrival_side(line_end: Vec<Point>, destination: Point) -> Option<ArrivalS
     }
 }
 
+/// The last piece of a trip, on foot. An estimate: no path was looked up.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct Walk {
+    /// In a straight line.
+    pub distance_m: f64,
+    pub seconds: f64,
+    /// Which way it is, in eighths of a turn from north: 2 is east.
+    pub eighth: u8,
+}
+
+/// The walk between two points. Absent for a place already reached or too far to walk to.
+#[uniffi::export]
+#[must_use]
+pub fn walk_to(from: Point, to: Point) -> Option<Walk> {
+    let from = dw_geo::LatLng::new(from.lat, from.lng).ok()?;
+    let to = dw_geo::LatLng::new(to.lat, to.lng).ok()?;
+    dw_nav::walk(from, to).map(|walk| Walk {
+        distance_m: walk.distance_m,
+        seconds: walk.seconds,
+        eighth: walk.eighth,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

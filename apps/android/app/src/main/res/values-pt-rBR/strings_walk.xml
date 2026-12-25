@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walk_to_car">Cerca de %1$s para o %2$s, %3$s a pé</string>
+    <string name="walk_to_place">O lugar fica a cerca de %1$s para o %2$s, %3$s a pé</string>
+    <string-array name="walk_ways">
+        <item>norte</item>
+        <item>nordeste</item>
+        <item>leste</item>
+        <item>sudeste</item>
+        <item>sul</item>
+        <item>sudoeste</item>
+        <item>oeste</item>
+        <item>noroeste</item>
+    </string-array>
+</resources>

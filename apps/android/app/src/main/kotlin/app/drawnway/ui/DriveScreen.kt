@@ -446,6 +446,7 @@ private fun Panel(
 
                 Phase.Arrived -> {
                     ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
+                    remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { WalkText(R.string.walk_to_place, it) }
                     if (state.route?.line?.isNotEmpty() == true) {
                         Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
                     }
@@ -485,7 +486,10 @@ private fun ColumnScope.IdlePanel(
     OfflineNotice(regions.rows.any { it.keptBytes > 0 })
     TripToResume(state, actions.library)
     UsualTrip(state, actions)
-    state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
+    state.parked?.let {
+        ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked)
+        WalkFromHere(it)
+    }
     TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
     val scrolls = homeScrolls()
     // Where the screen scrolls, bringing a route comes before the list, which may be long.

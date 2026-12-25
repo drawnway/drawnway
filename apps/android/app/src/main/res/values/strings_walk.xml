@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walk_to_car">About %1$s to the %2$s, %3$s on foot</string>
+    <string name="walk_to_place">The place is about %1$s to the %2$s, %3$s on foot</string>
+    <string-array name="walk_ways">
+        <item>north</item>
+        <item>north-east</item>
+        <item>east</item>
+        <item>south-east</item>
+        <item>south</item>
+        <item>south-west</item>
+        <item>west</item>
+        <item>north-west</item>
+    </string-array>
+</resources>

@@ -665,7 +665,8 @@
         <item quantity="one">%d could not be opened as a route.</item>
         <item quantity="other">%d could not be opened as routes.</item>
     </plurals>
-    <string name="note_write">Write a note here</string>
+    <string name="note_write">Leave a note here</string>
+    <string name="no_turns">no turns</string>
     <string name="note_not_corrected">Notes go on the line as you drew it, not on the corrected one. Go back to your line to write here.</string>
     <string name="note_title">Note on the route</string>
     <string name="note_help">The voice reads it when you get near</string>

@@ -672,7 +672,8 @@
         <item quantity="many">%d no se pudieron abrir como ruta.</item>
         <item quantity="other">%d no se pudieron abrir como ruta.</item>
     </plurals>
-    <string name="note_write">Escribir una nota aquí</string>
+    <string name="note_write">Dejar una nota aquí</string>
+    <string name="no_turns">sin giros</string>
     <string name="note_not_corrected">Las notas van en la línea como la dibujaste, no en la corregida. Vuelve a tu línea para escribir aquí.</string>
     <string name="note_title">Nota en la ruta</string>
     <string name="note_help">La voz la leerá cuando te acerques</string>

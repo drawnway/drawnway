@@ -5,6 +5,8 @@
     <string name="own_alert_mark">Marcar una alerta aquí</string>
     <string name="own_alert_no_place">Tu posición no es segura ahora. Intenta marcarlo de nuevo en un momento.</string>
     <string name="own_alert_undo">Bache marcado. Deshacer</string>
+    <string name="own_alert_undo_bump">Reductor marcado. Deshacer</string>
+    <string name="own_alert_undo_camera">Radar marcado. Deshacer</string>
     <string name="own_alert_hole">Bache</string>
     <string name="own_alert_bump">Reductor</string>
     <string name="own_alert_camera">Radar</string>

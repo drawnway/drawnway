@@ -26,6 +26,7 @@ internal class RouteShelf(
     private val state: MutableStateFlow<UiState>,
     /** Where the copies handed to other apps are kept. The file provider serves this folder. */
     private val shared: File,
+    internal val fits: CorrectionFits = CorrectionFits({ state.value.refusedNow() }),
 ) {
     private val files = io.limitedParallelism(1)
 
@@ -268,11 +269,15 @@ private const val SHARED_KEPT_MS = 24 * 60 * 60 * 1000L
 private val SPACES = Regex(" +")
 
 /**
- * A saved route as the driver drives it: with the corrected line when that is the one chosen.
+ * A saved route as the driver drives it: with the corrected line when that is the one chosen
+ * and it was made for the streets avoided now, as when the route is opened.
  * What is sent, cut, joined or compared is this one. Null when the route is gone.
  */
 internal suspend fun RouteShelf.inUse(id: String): Pair<SavedRoute, ByteArray>? =
-    open(id)?.let { (entry, drawn) -> entry to (fixed(id, reversed = false, ifChosen = true) ?: drawn) }
+    open(id)?.let { (entry, drawn) ->
+        val corrected = fixed(id, reversed = false, ifChosen = true)?.takeIf { fits(fixedMark(id, reversed = false), it) }
+        entry to (corrected ?: drawn)
+    }
 
 /** Accents and vowel signs written as their own character, as Thai, Hindi and decomposed Latin do. */
 private fun Char.isCombining() =

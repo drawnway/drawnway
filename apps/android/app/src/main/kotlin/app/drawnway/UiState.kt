@@ -241,8 +241,8 @@ data class UiState(
     val ownAlerts: List<OwnAlert> = emptyList(),
     /** The kind of a new mark is being chosen. */
     val markingAlert: Boolean = false,
-    /** The mark kept with its first kind, as nobody chose one. It can be taken back for a while. */
-    val markUnanswered: ULong? = null,
+    /** The mark just kept, told for a while in which it can be taken back. */
+    val freshMark: OwnAlert? = null,
     /** Where the vehicle was last seen on a trip stopped on the way, offered as where it is parked. */
     val parkHere: Point? = null,
     /** What the plate rules cover. Null until they were asked for. */

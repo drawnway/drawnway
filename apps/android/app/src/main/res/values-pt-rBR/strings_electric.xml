@@ -8,7 +8,7 @@
     <string name="electric_power">Recarga mais rápida que aceita (kW)</string>
     <string name="electric_range">De %1$s a %2$s</string>
     <string name="electric_note">Cada rota mostra se a bateria é suficiente e onde recarregar. É uma estimativa: frio, vento, subidas e velocidade mudam o resultado.</string>
-    <string name="electric_missing">Preencha a capacidade da bateria, o consumo e a potência de recarga do veículo em Configurações, Veículo, para ver a autonomia</string>
+    <string name="electric_missing">Para ver a autonomia, abra o menu, toque em Veículo e preencha a bateria, o consumo e a potência de recarga</string>
     <string name="electric_now">Bateria agora: %1$d%%</string>
     <string name="electric_asking">Procurando carregadores ao longo da rota</string>
     <string name="electric_arrives">Você chega com cerca de %1$d%%</string>

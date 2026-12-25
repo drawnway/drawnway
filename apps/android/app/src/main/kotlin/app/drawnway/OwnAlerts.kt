@@ -24,7 +24,7 @@ private const val TAG = "OwnAlerts"
 /** The choice of a kind stays this long, then the mark is taken for a hole. */
 internal const val OWN_ALERT_CHOICE_MS = 5_000L
 
-/** How long a mark nobody answered can be taken back with one tap. */
+/** How long a new mark can be taken back with one tap. */
 internal const val OWN_ALERT_UNDO_MS = 10_000L
 
 private const val SAVE_TRIES = 5
@@ -47,7 +47,7 @@ class OwnAlertActions(
     val begin: () -> Unit = {},
     val choose: (OwnAlertKind) -> Unit = {},
     val cancel: () -> Unit = {},
-    /** Takes back the mark kept with nobody choosing its kind. */
+    /** Takes back the mark just kept. */
     val undo: () -> Unit = {},
     val delete: (ULong) -> Unit = {},
     val deleteAll: () -> Unit = {},
@@ -119,41 +119,45 @@ internal class OwnAlerts(
             return
         }
         undoable?.cancel()
-        state.update { it.copy(markingAlert = true, markUnanswered = null) }
+        state.update { it.copy(markingAlert = true, freshMark = null) }
         closing =
             scope.launch {
                 delay(OWN_ALERT_CHOICE_MS)
-                keepUnanswered()
+                // Nobody chose a kind, or the tap was no mark at all: it is kept, and can be taken back.
+                choose(OwnAlertKind.HOLE)
             }
     }
 
-    /** Nobody chose a kind, or the tap was no mark at all: it is kept, and can be taken back. */
-    private fun keepUnanswered() {
-        val before = state.value.ownAlerts.size
-        choose(OwnAlertKind.HOLE)
-        val mark =
-            state.value.ownAlerts
-                .takeIf { it.size > before }
-                ?.last() ?: return
-        state.update { it.copy(markUnanswered = mark.id) }
+    /** The new mark lies under the vehicle: telling of it is also the way back from a wrong tap. */
+    private fun tellOf(mark: OwnAlert) {
+        state.update { it.copy(freshMark = mark) }
         undoable =
             scope.launch {
                 delay(OWN_ALERT_UNDO_MS)
-                state.update { it.copy(markUnanswered = null) }
+                state.update { it.copy(freshMark = null) }
             }
     }
 
     private fun undo() {
         undoable?.cancel()
-        state.value.markUnanswered?.let(::delete)
-        state.update { it.copy(markUnanswered = null) }
+        state.value.freshMark?.let { delete(it.id) }
+        state.update { it.copy(freshMark = null) }
     }
 
     private fun choose(kind: OwnAlertKind) {
         val spot = tapped ?: return
         close()
         val mark = ownAlertOf(0uL, kind, spot.position.lat, spot.position.lng, spot.bearingDeg) ?: return
+        val before =
+            state.value.ownAlerts
+                .map { it.id }
+                .toSet()
         state.update { it.copy(ownAlerts = added(it.ownAlerts, listOf(mark))) }
+        // None is new when the same one was there already.
+        state.value.ownAlerts
+            .lastOrNull()
+            ?.takeIf { it.id !in before }
+            ?.let(::tellOf)
     }
 
     private fun close() {

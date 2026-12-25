@@ -672,7 +672,8 @@
         <item quantity="many">%d não puderam ser abertos como rota.</item>
         <item quantity="other">%d não puderam ser abertos como rota.</item>
     </plurals>
-    <string name="note_write">Escrever uma nota aqui</string>
+    <string name="note_write">Deixar uma nota aqui</string>
+    <string name="no_turns">sem curvas</string>
     <string name="note_not_corrected">As notas ficam na linha como você desenhou, não na corrigida. Volte para a sua linha para escrever aqui.</string>
     <string name="note_title">Nota na rota</string>
     <string name="note_help">A voz lê quando você chegar perto</string>

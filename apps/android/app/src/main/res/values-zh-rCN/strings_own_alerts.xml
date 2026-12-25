@@ -5,6 +5,8 @@
     <string name="own_alert_mark">在此处标记提醒</string>
     <string name="own_alert_no_place">当前位置尚不确定，请稍后再标记。</string>
     <string name="own_alert_undo">已标记坑洼。撤销</string>
+    <string name="own_alert_undo_bump">已标记减速带。撤销</string>
+    <string name="own_alert_undo_camera">已标记摄像头。撤销</string>
     <string name="own_alert_hole">坑洼</string>
     <string name="own_alert_bump">减速带</string>
     <string name="own_alert_camera">摄像头</string>

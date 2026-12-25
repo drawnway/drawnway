@@ -5,6 +5,8 @@
     <string name="own_alert_mark">Marcar um alerta aqui</string>
     <string name="own_alert_no_place">Sua posição não está certa agora. Tente marcar de novo daqui a pouco.</string>
     <string name="own_alert_undo">Buraco marcado. Desfazer</string>
+    <string name="own_alert_undo_bump">Lombada marcada. Desfazer</string>
+    <string name="own_alert_undo_camera">Radar marcado. Desfazer</string>
     <string name="own_alert_hole">Buraco</string>
     <string name="own_alert_bump">Lombada</string>
     <string name="own_alert_camera">Radar</string>

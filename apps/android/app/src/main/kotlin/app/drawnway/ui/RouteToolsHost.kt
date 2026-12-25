@@ -46,6 +46,7 @@ internal fun RouteToolsHost(
     val shown = screen ?: return
     val close = { tools.show(null) }
     BackHandler(onBack = close)
+    DarkTopHere()
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier

@@ -32,13 +32,23 @@ internal val OwnAlertKind.label: Int
             OwnAlertKind.CAMERA -> R.string.own_alert_camera
         }
 
+/** Says that a mark of this kind was kept, and that a tap takes it back. */
+@get:StringRes
+private val OwnAlertKind.undo: Int
+    get() =
+        when (this) {
+            OwnAlertKind.HOLE -> R.string.own_alert_undo
+            OwnAlertKind.BUMP -> R.string.own_alert_undo_bump
+            OwnAlertKind.CAMERA -> R.string.own_alert_undo_camera
+        }
+
 /** One tap marks the place, and three large choices say what is there. */
 @Composable
 internal fun MarkAlertButton(modifier: Modifier = Modifier) {
     val own = LocalOwnAlerts.current
     if (!own.on) return
-    if (own.unanswered) {
-        Button(onClick = own.actions.undo, modifier = modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.own_alert_undo)) }
+    if (own.fresh != null) {
+        Button(onClick = own.actions.undo, modifier = modifier.heightIn(min = 56.dp)) { Text(stringResource(own.fresh.undo)) }
         return
     }
     if (!own.marking) {

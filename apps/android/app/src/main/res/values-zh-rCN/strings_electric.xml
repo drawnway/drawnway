@@ -8,7 +8,7 @@
     <string name="electric_power">可接受的最大充电功率（kW）</string>
     <string name="electric_range">%1$s 到 %2$s</string>
     <string name="electric_note">每条路线都会显示电量是否够用以及在哪里充电。这是估算值：低温、风、坡度和车速都会影响结果。</string>
-    <string name="electric_missing">请在“设置”的“车辆”中填写电池容量、能耗和充电功率，以查看续航</string>
+    <string name="electric_missing">要查看续航，请打开菜单，点按“车辆”，填写电池容量、能耗和充电功率</string>
     <string name="electric_now">当前电量：%1$d%%</string>
     <string name="electric_asking">正在查找沿途充电站</string>
     <string name="electric_arrives">到达时约剩 %1$d%%</string>

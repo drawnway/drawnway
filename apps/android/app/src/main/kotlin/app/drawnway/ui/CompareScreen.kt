@@ -134,7 +134,7 @@ private fun measures(
 
 /** Says which line on the map is which route, drawn as it is there. */
 @Composable
-private fun Legend(
+internal fun Legend(
     name: String,
     dashed: Boolean,
 ) {

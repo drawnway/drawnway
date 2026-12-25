@@ -82,6 +82,11 @@ fn speed(kph: u16) -> f64 {
     1.0 + DRAG_SHARE * (ratio * ratio - 1.0).max(0.0)
 }
 
+/// The percent of the battery a meter of flat road takes at everyday speeds.
+pub(crate) fn flat_percent_per_m(car: Use) -> f64 {
+    car.kwh_per_100_km / 100_000.0 * weather(car.temperature_c) * car.factor / car.kwh * 100.0
+}
+
 /// The charge used up to each place of a line, in percent of the battery.
 #[derive(Debug, Clone)]
 pub(crate) struct Profile {
@@ -140,7 +145,7 @@ impl Profile {
         Self {
             at,
             used,
-            flat_per_m: flat * percent,
+            flat_per_m: flat_percent_per_m(car),
         }
     }
 

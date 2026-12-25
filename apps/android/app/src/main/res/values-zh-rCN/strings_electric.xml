@@ -21,4 +21,11 @@
     <string name="electric_remind">到那里时提醒我</string>
     <string name="electric_note_text">在此充电：%1$s</string>
     <string name="electric_source">充电站数据：© OpenStreetMap 贡献者，ODbL。充电站可能被占用或发生故障。</string>
+    <string name="reach_open">在地图上查看续航范围</string>
+    <string name="reach_title">电量能开多远</string>
+    <string name="reach_likely">应可到达：%1$s</string>
+    <string name="reach_most">仅在道路笔直时：%1$s</string>
+    <string name="reach_note">这是从您所在位置按直线估算的范围，并保留%1$d%%的电量。坡道、车速和风会影响结果。</string>
+    <string name="reach_none">没有多余电量：您选择保留%1$d%%。</string>
+    <string name="reach_no_here">尚不知道您的位置。请开启定位后重新打开此页面。</string>
 </resources>

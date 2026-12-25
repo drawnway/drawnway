@@ -43,6 +43,7 @@ mod place_search;
 mod planned;
 mod plugs;
 mod provider;
+mod reach;
 mod reasons;
 mod refused;
 mod regions;
@@ -135,6 +136,7 @@ pub use provider::{
     found_places, road_points, road_points_around, road_points_in_tiles, road_points_query,
     road_tiles, road_tiles_around,
 };
+pub use reach::{Reach, reach_from};
 pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{
     MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedHours,

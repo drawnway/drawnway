@@ -148,7 +148,7 @@ private fun ConditionRows(
 private fun fahrenheit(celsius: Int): Int = (celsius * FAHRENHEIT_PER_CELSIUS + FAHRENHEIT_AT_ZERO).roundToInt()
 
 @Composable
-private fun BatteryNow(
+internal fun BatteryNow(
     percent: Int,
     onChange: (Int) -> Unit,
 ) {

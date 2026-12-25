@@ -62,17 +62,17 @@ pub struct Battery {
 }
 
 impl Battery {
+    pub(crate) fn consumption(&self) -> Use {
+        Use {
+            kwh: self.kwh,
+            kwh_per_100_km: self.kwh_per_100_km,
+            temperature_c: self.temperature_c,
+            factor: self.factor,
+        }
+    }
+
     pub(crate) fn profile(&self, line: &Polyline, ground: &Ground<'_>) -> Profile {
-        Profile::new(
-            meters(line.length()),
-            Use {
-                kwh: self.kwh,
-                kwh_per_100_km: self.kwh_per_100_km,
-                temperature_c: self.temperature_c,
-                factor: self.factor,
-            },
-            ground,
-        )
+        Profile::new(meters(line.length()), self.consumption(), ground)
     }
 }
 

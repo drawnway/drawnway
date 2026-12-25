@@ -314,6 +314,36 @@ pub fn chargers_query(line: Vec<Point>) -> Result<String, CoreError> {
     Ok(dw_route::chargers_query(&whole(line)?))
 }
 
+/// Two circles around a place: within the first the charge should do, past the second it does not.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChargeReach {
+    /// In a straight line, by roads that wind as roads do.
+    pub likely_m: f64,
+    /// In a straight line, by a road as straight.
+    pub most_m: f64,
+    pub likely_line: Vec<Point>,
+    pub most_line: Vec<Point>,
+}
+
+/// How far the battery goes from `here` before only the reserve is left, on flat roads. None when
+/// the charge is down to the reserve.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when `here` is not on Earth.
+#[uniffi::export]
+pub fn charge_reach(here: Point, battery: Battery) -> Result<Option<ChargeReach>, CoreError> {
+    let here = LatLng::new(here.lat, here.lng).map_err(|_| CoreError::BadPlace)?;
+    let points = |line: Vec<LatLng>| line.into_iter().map(Point::from).collect();
+    Ok(
+        dw_route::reach_from(here, &battery.into()).map(|reach| ChargeReach {
+            likely_m: reach.likely.get(),
+            most_m: reach.most.get(),
+            likely_line: points(reach.likely_line),
+            most_line: points(reach.most_line),
+        }),
+    )
+}
+
 /// Where to charge on the way along `line`, at the chargers of the `answer` that the car can
 /// use. With no answer it tells how far the charge there is goes.
 ///

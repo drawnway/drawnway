@@ -113,7 +113,7 @@ internal fun UiState.withRefused(entries: List<RefusedEntry>): UiState =
 
 /** The entries in force: switched on, within their hours, and not lifted for this trip, with the roads found closed on it. */
 internal fun UiState.refusedNow(): List<RefusedEntry> =
-    refused.filter { it.enabled && it.id !in lifted && it.id !in outsideHours } + closedEntries(closed)
+    refused.filter { it.enabled && it.id !in lifted && it.id !in outsideHours } + closedEntries(closed) + zoneEntries(zonesOff)
 
 /** The places the driver refuses, kept on this device only, in the form of the core. Used from the main thread. */
 internal class KeptAvoided(

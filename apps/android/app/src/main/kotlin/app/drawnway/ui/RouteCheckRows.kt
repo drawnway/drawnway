@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.CheckFailure
 import app.drawnway.Entered
 import app.drawnway.LoadedRoute
+import app.drawnway.PlateZone
 import app.drawnway.R
 import app.drawnway.RoadActions
 import app.drawnway.RouteCheckState
@@ -37,6 +38,7 @@ import app.drawnway.RouteVersions
 import app.drawnway.UiState
 import app.drawnway.VersionStatus
 import app.drawnway.canBeChecked
+import app.drawnway.canGoAroundZones
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteProblem
 import app.drawnway.versionsShown
@@ -57,6 +59,8 @@ class CheckActions(
     val show: (Boolean) -> Unit,
     /** Shows a problem on the map. */
     val focus: (RouteProblem) -> Unit,
+    /** Asks for a way around a zone the plate may not enter. */
+    val aroundZone: (PlateZone) -> Unit = {},
 )
 
 /** The other rows under an open route, its check against the map, then what is always avoided on it. */
@@ -68,7 +72,7 @@ internal fun CheckedRouteRows(
     roads: RoadActions,
     actions: CheckActions,
 ) {
-    RouteRows(route, state, roads)
+    RouteRows(route, state, roads, actions.aroundZone.takeIf { state.canGoAroundZones() })
     UncheckedNotice(route, state.routeCheck)
     val known = state.routeCheck.of(route)
     val versions = state.versionsShown()
@@ -253,4 +257,6 @@ internal fun CheckFailure.text(): Int =
         CheckFailure.ServerError -> R.string.route_check_server_error
         CheckFailure.NotChecked -> R.string.route_check_failed
         CheckFailure.NotFixed -> R.string.route_fix_failed
+        CheckFailure.InsideZone -> R.string.error_inside_zone
+        CheckFailure.ZoneNeedsRegion -> R.string.error_zone_needs_region
     }

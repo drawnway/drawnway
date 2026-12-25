@@ -7,7 +7,6 @@ import app.drawnway.core.Place
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
-import app.drawnway.core.keepOffZones
 import app.drawnway.core.roadChoices
 import app.drawnway.core.roadRequestAround
 import app.drawnway.core.roadRouteRequest
@@ -201,12 +200,9 @@ internal class RoadAsk(
     ): RoadAnswer {
         val zones = way.plan.zones
         if (zones.isEmpty()) return service.route(request, bestOrder = way.best)
-        val off = withContext(compute) { keepOffZones(request, zones) }
-        return when {
-            off != null -> service.routeOnDevice(off, bestOrder = way.best)
-            state.value.phase == Phase.Driving -> service.route(request, bestOrder = way.best)
-            else -> RoadAnswer(problem = RoadProblem.InsideZone)
-        }
+        val answer = service.wayOff(request, zones, compute, way.best)
+        val leaving = answer.problem == RoadProblem.InsideZone && state.value.phase == Phase.Driving
+        return if (leaving) service.route(request, bestOrder = way.best) else answer
     }
 
     private suspend fun noWay(

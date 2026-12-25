@@ -37,6 +37,7 @@ import app.drawnway.LoadedRoute
 import app.drawnway.MAX_KEPT_AVOIDED
 import app.drawnway.MAX_STOPS
 import app.drawnway.PlacePin
+import app.drawnway.PlateZone
 import app.drawnway.R
 import app.drawnway.RoadActions
 import app.drawnway.RoadPlan
@@ -113,9 +114,12 @@ internal fun RouteRows(
     route: LoadedRoute,
     state: UiState,
     actions: RoadActions,
+    /** Asks for a way around a zone, on a route the driver brought. */
+    aroundZone: ((PlateZone) -> Unit)? = null,
 ) {
     val plan = state.planNow()
-    PlateRows(route, state.plateNotice, actions.aroundZone.takeIf { plan != null && !state.findingRoad })
+    val replanned = { zone: PlateZone -> actions.aroundZone(zone.outline) }
+    PlateRows(route, state.plateNotice, if (plan != null) replanned.takeIf { !state.findingRoad } else aroundZone)
     if (state.findingRoad) Working(stringResource(R.string.road_finding))
     if (route.toPlace == null && plan != null) StopList(plan, state.findingRoad, actions)
 }

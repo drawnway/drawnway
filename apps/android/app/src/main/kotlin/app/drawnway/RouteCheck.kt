@@ -2,6 +2,7 @@ package app.drawnway
 
 import app.drawnway.core.CoreException
 import app.drawnway.core.CorrectedRoute
+import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteCorrectionAnswer
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Why the last tap gave nothing. */
-enum class CheckFailure { Offline, Unreachable, Refused, ServerError, NotChecked, NotFixed }
+enum class CheckFailure { Offline, Unreachable, Refused, ServerError, NotChecked, NotFixed, InsideZone, ZoneNeedsRegion }
 
 /** The check of the open route against the map. Kept in memory, for one route at a time. */
 data class RouteCheckState(
@@ -212,6 +213,8 @@ internal class CheckServices(
     val mapRules: suspend (String) -> ByteArray? = { null },
     /** Tells the core what to say before it is reached, on the route of a load. */
     val warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
+    /** A way that stays out of whole zones. */
+    val wayOff: suspend (String, List<List<Point>>) -> RoadAnswer = { _, _ -> RoadAnswer(problem = RoadProblem.NoRegion) },
 )
 
 internal fun checkServices(
@@ -220,6 +223,7 @@ internal fun checkServices(
     service: RoadService,
     match: suspend (List<String>) -> RoadAnswer,
     roads: StateFlow<KnownRoads?>,
+    compute: CoroutineDispatcher,
     warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
 ) = CheckServices(
     online,
@@ -235,7 +239,24 @@ internal fun checkServices(
     shelf::choose,
     mapRules = { service.beside(it).bytes },
     warn = warn,
+    wayOff = { body, zones -> service.wayOff(body, zones, compute) },
 )
+
+private suspend fun CheckServices.fileOf(route: LoadedRoute): DrivenFile? {
+    val id = route.id ?: return null
+    // A corrected version is written in the order driven.
+    return if (route.corrected) {
+        fixed(id, route.reversed)?.let { DrivenFile(it, false) }
+    } else {
+        file(id)?.let { DrivenFile(it, route.reversed) }
+    }
+}
+
+/** What finds a way, kept out of [zones] when there are any. */
+private fun CheckServices.wayFor(zones: List<ZoneOff>): suspend (String) -> RoadAnswer {
+    val outlines = zones.map { it.outline }
+    return if (outlines.isEmpty()) way else { body -> wayOff(body, outlines) }
+}
 
 private typealias Change = (RouteCheckState) -> RouteCheckState
 
@@ -247,7 +268,9 @@ private fun failureOf(
         RoadProblem.Unreachable -> CheckFailure.Unreachable
         RoadProblem.Refused -> CheckFailure.Refused
         RoadProblem.Nothing -> CheckFailure.ServerError
-        RoadProblem.NoWay, RoadProblem.NoRoad, RoadProblem.InsideZone, RoadProblem.NoRegion, null -> otherwise
+        RoadProblem.InsideZone -> CheckFailure.InsideZone
+        RoadProblem.NoRegion -> CheckFailure.ZoneNeedsRegion
+        RoadProblem.NoWay, RoadProblem.NoRoad, null -> otherwise
     }
 
 private fun failed(why: CheckFailure): Change = { it.copy(failure = why) }
@@ -329,7 +352,7 @@ internal class RouteChecker(
             .collect { now ->
                 if (tripEnded(before, now)) {
                     state.update {
-                        it.copy(lifted = emptySet(), endsKept = emptySet(), closed = emptyList())
+                        it.copy(lifted = emptySet(), endsKept = emptySet(), closed = emptyList(), zonesOff = emptyList())
                     }
                 }
                 before = now
@@ -376,13 +399,24 @@ internal class RouteChecker(
         state.update { if (route.isStill(it.route)) it.copy(versions = found) else it }
     }
 
-    private suspend fun fileOf(route: LoadedRoute): DrivenFile? {
-        val id = route.id ?: return null
-        // A corrected version is written in the order driven.
-        return if (route.corrected) {
-            services.fixed(id, route.reversed)?.let { DrivenFile(it, false) }
-        } else {
-            services.file(id)?.let { DrivenFile(it, route.reversed) }
+    /** The driver's yes to a way around a zone the plate may not enter now. The line as drawn stays beside it. */
+    fun aroundZone(zone: PlateZone) {
+        val now = state.value
+        val route = now.route?.takeIf { now.canGoAroundZones() } ?: return
+        val asked = now.withZoneOff(zone).refusedNow()
+        scope.launch(main) {
+            val file = route.id?.let { services.file(it) }?.let { DrivenFile(it, route.reversed) } ?: return@launch
+            val inside =
+                try {
+                    core.readKept(file, null, asked).problems.filter { it.refused.isZone() }
+                } catch (_: CoreException) {
+                    emptyList()
+                }
+            // The list and the question change at once: between the two, the corrected line would be put back.
+            if (inside.isEmpty() || !route.isStill(state.value.route) || !state.value.canGoAroundZones()) return@launch
+            val before = state.value.versionsShown()?.takeIf { route.corrected }
+            state.update { it.withZoneOff(zone) }
+            startCorrection(route, before?.asked.orEmpty().filterNot { it.refused.isZone() } + inside)
         }
     }
 
@@ -391,7 +425,7 @@ internal class RouteChecker(
         refused: List<RefusedEntry>,
         known: ByteArray?,
     ) {
-        val file = fileOf(route) ?: return
+        val file = services.fileOf(route) ?: return
         val current = state.value.versions?.takeIf { it.isFor(route, refused) }
         val ofVersion = current?.let { if (route.corrected) correctedRoads else drawnRoads }
         val answer = answered?.takeIf { it.route.isStill(route) }?.bytes ?: ofVersion
@@ -536,7 +570,7 @@ internal class RouteChecker(
             core.corrections(file, asking.asked, state.value.preferences.routeOptions, asking.refused)
         if (corrections.tooMany) return asking.copy(status = VersionStatus.TooMany)
         val answers =
-            when (val turns = askInTurn(corrections.asked, { isWanted(asking) }, services.way)) {
+            when (val turns = askInTurn(corrections.asked, { isWanted(asking) }, services.wayFor(state.value.zonesOff))) {
                 is Turns.All -> turns.answers
                 is Turns.Failed -> return asking.failed(failureOf(turns.problem, CheckFailure.NotFixed))
                 Turns.Dropped -> return asking
@@ -585,7 +619,7 @@ internal class RouteChecker(
     }
 
     private suspend fun ask(route: LoadedRoute): Change {
-        val file = fileOf(route) ?: return failed(CheckFailure.NotChecked)
+        val file = services.fileOf(route) ?: return failed(CheckFailure.NotChecked)
         val answer = services.match(core.requests(file))
         val bytes = answer.bytes ?: return failed(failureOf(answer.problem, CheckFailure.NotChecked))
         answered = Answered(route, bytes)

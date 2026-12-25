@@ -217,7 +217,7 @@ pub(crate) fn list_of(entries: Vec<RefusedEntry>) -> Result<Refused, RefusedErro
             let place = match entry.place {
                 RefusedPlace::Spot { point } => dw_route::RefusedPlace::Spot(place(point)?),
                 RefusedPlace::Area { corners } => {
-                    dw_route::RefusedPlace::Area(Polygon::new(places(corners)?)?)
+                    dw_route::RefusedPlace::Area(Polygon::zone(places(corners)?)?)
                 }
                 RefusedPlace::Street {
                     points,
@@ -293,6 +293,12 @@ pub fn read_refused(kept: &[u8]) -> Result<Vec<RefusedEntry>, RefusedError> {
 /// [`RefusedError`] when the list is over a limit or an entry makes no sense.
 #[uniffi::export]
 pub fn write_refused(entries: Vec<RefusedEntry>) -> Result<Vec<u8>, RefusedError> {
+    for entry in &entries {
+        if let RefusedPlace::Area { corners } = &entry.place {
+            // What is kept was drawn by hand. Only the list of a trip holds zones with more corners.
+            let _drawn = Polygon::new(places(corners.clone())?)?;
+        }
+    }
     Ok(list_of(entries)?.to_bytes())
 }
 
@@ -665,5 +671,30 @@ mod tests {
         let mut backwards = route_stops(original);
         backwards.reverse();
         assert_eq!(route_stops(&turned.gpx), backwards);
+    }
+
+    #[test]
+    fn a_zone_with_many_corners_serves_a_trip_and_is_never_kept() {
+        let corners = (0..120)
+            .map(|step| {
+                let turn = f64::from(step) * std::f64::consts::TAU / 120.0;
+                Point {
+                    lat: 0.08 * turn.sin(),
+                    lng: 0.5 + 0.08 * turn.cos(),
+                }
+            })
+            .collect();
+        let zone = RefusedEntry {
+            id: 4_000_000_000,
+            name: None,
+            enabled: true,
+            place: RefusedPlace::Area { corners },
+            hours: None,
+        };
+        assert!(list_of(vec![zone.clone()]).is_ok());
+        assert_eq!(
+            write_refused(vec![zone]),
+            Err(RefusedError::TooManyCorners { max: 50 })
+        );
     }
 }

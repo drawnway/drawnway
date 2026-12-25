@@ -230,7 +230,9 @@ class MainActivity : ComponentActivity() {
         draw = session.drawing::start,
         line = session.extras.actions,
         check =
-            session.routeCheck.let { CheckActions(it::check, it::recalculate, it::keep, it::askAgain, it::show, it::focus) },
+            session.routeCheck.let {
+                CheckActions(it::check, it::recalculate, it::keep, it::askAgain, it::show, it::focus, it::aroundZone)
+            },
     )
 
     /**

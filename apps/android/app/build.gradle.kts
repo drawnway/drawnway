@@ -66,9 +66,9 @@ android {
         buildConfigField("String", "ROAD_ROUTE_URL", "\"https://valhalla1.openstreetmap.de/route\"")
         // Cameras and traffic lights of the world, written every week by drawnway/roadside-data.
         buildConfigField("String", "ROADSIDE_DATA_URL", "\"https://drawnway.github.io/roadside-data/v1/7/\"")
-        // Plate driving restrictions of the world, published by drawnway/restrictions-data. Asked
+        // Plate driving restrictions of the world, published by drawnway/roadside-data. Asked
         // for only when the driver typed a plate.
-        buildConfigField("String", "RESTRICTIONS_URL", "\"https://drawnway.github.io/restrictions-data/v1/rules.json\"")
+        buildConfigField("String", "RESTRICTIONS_URL", "\"https://drawnway.github.io/roadside-data/v1/restrictions.json\"")
         // The regions that can be kept on the device whole, written by drawnway/roadside-data: the
         // list, and the address the files it names are under.
         buildConfigField("String", "REGION_LIST_URL", "\"https://drawnway.github.io/roadside-data/v1/regions.json\"")

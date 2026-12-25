@@ -26,7 +26,6 @@ import app.drawnway.LoadedRoute
 import app.drawnway.PlateNotice
 import app.drawnway.PlateZone
 import app.drawnway.R
-import app.drawnway.core.Point
 import java.util.Date
 import java.util.TimeZone
 
@@ -38,13 +37,13 @@ internal fun PlateRows(
     route: LoadedRoute,
     notice: PlateNotice?,
     /** Asks for a way around a zone. Null for a line that is not to be changed, and while one is looked for. */
-    around: ((List<Point>) -> Unit)? = null,
+    around: ((PlateZone) -> Unit)? = null,
 ) {
     if (notice == null || notice.line != route.line) return
     for (zone in notice.zones) {
         PlateRow(zone)
         if (around != null && zone.outline.isNotEmpty()) {
-            OutlinedButton(onClick = { around(zone.outline) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            OutlinedButton(onClick = { around(zone) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text(stringResource(R.string.plate_go_around))
             }
         }

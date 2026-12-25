@@ -407,7 +407,7 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads) { load, stretches ->
+            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads, dispatchers.compute) { load, stretches ->
                 withContext(dispatchers.core) { core?.setWarnedStretches(load, stretches, clock()) }
             },
             open = { open(it) },

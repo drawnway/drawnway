@@ -304,6 +304,8 @@ data class UiState(
     val endsKept: Set<UInt> = emptySet(),
     /** The roads the driver found closed on this trip. */
     val closed: List<Point> = emptyList(),
+    /** The zones the plate may not enter that the driver asked to have this route go around. */
+    val zonesOff: List<ZoneOff> = emptyList(),
     /** A closure was just told of, and a way around it is being looked for. */
     val closing: Boolean = false,
     /** The refused place that left no way, when [problem] says there is none around. */

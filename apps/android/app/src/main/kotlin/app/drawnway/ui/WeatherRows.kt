@@ -70,9 +70,10 @@ internal fun WeatherRows(
         }
 
         is Question.Known -> {
+            // What an agency warns of comes before what a forecast expects.
+            WarningRows(route, ask.warnings)
             // One that does not reach past the start tells nothing.
             now.forecast?.takeIf { it.knownToM != 0.0 }?.let { Ahead(it) } ?: Text(stringResource(R.string.weather_none))
-            WarningRows(route, ask.warnings)
         }
     }
 }

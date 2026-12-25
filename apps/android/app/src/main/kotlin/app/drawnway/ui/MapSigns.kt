@@ -96,7 +96,7 @@ internal fun SignNames(
         val tap =
             MapLibreMap.OnMapClickListener { at ->
                 val spot = map?.projection?.toScreenLocation(at)
-                val found = spot?.let { map?.signNear(it, reach) }
+                val found = spot?.let { map.signNear(it, reach) }
                 named = found
                 found != null
             }

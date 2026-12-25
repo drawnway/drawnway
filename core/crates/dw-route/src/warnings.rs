@@ -231,6 +231,18 @@ fn joined(mut found: Vec<OfficialWarning>) -> Vec<OfficialWarning> {
             joined.push(warning);
         }
     }
+    // Inside a worse one of its kind, for as long as it lasts, a milder one tells nothing more.
+    let worse = joined.clone();
+    joined.retain(|mild| {
+        !worse.iter().any(|worse| {
+            worse.level > mild.level
+                && worse.source == mild.source
+                && worse.title == mild.title
+                && worse.from.get() <= mild.from.get()
+                && worse.to.get() >= mild.to.get()
+                && worse.until_unix >= mild.until_unix
+        })
+    });
     joined
 }
 
@@ -538,6 +550,28 @@ mod tests {
         );
         let found = told(&brazil(), &[&format!(r#"{{"hoje":[{far},{near}]}}"#)]);
         assert_eq!(found.ahead.len(), 1, "{found:?}");
+    }
+
+    #[test]
+    fn a_milder_warning_inside_a_worse_one_of_the_same_kind_is_not_told() {
+        let mild = inmet("Tempestade", "Perigo Potencial", -47.0, TODAY);
+        let rain = inmet("Chuvas Intensas", "Perigo Potencial", -47.0, TODAY);
+        let worse = inmet("Tempestade", "Perigo", -47.0, TODAY);
+        let brief = inmet(
+            "Tempestade",
+            "Perigo",
+            -47.0,
+            ("2026-12-25 00:00", "2026-12-25 12:00"),
+        );
+        let levels = |warnings: [&str; 3]| {
+            let all = format!(r#"{{"hoje":[{}]}}"#, warnings.join(","));
+            let found = told(&brazil(), &[&all]);
+            found.ahead.iter().map(|one| one.level).collect::<Vec<_>>()
+        };
+        let (moderate, severe) = (WarningLevel::Moderate, WarningLevel::Severe);
+        assert_eq!(levels([&mild, &rain, &worse]), [severe, moderate]);
+        // The worse one ends before: the milder one still holds after it.
+        assert_eq!(levels([&mild, &mild, &brief]), [severe, moderate]);
     }
 
     #[test]

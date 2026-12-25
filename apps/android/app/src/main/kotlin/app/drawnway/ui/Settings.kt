@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -18,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,7 +128,23 @@ internal fun SettingsList(
 @Composable
 internal fun SettingsTitle(
     page: SettingsPage,
+    onHow: () -> Unit,
     onBack: () -> Unit,
+) {
+    PageTitle(stringResource(page.label), onBack) {
+        if (howTosOf(page).isEmpty()) return@PageTitle
+        TextButton(onClick = onHow, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.howto_how), color = Color.White)
+        }
+    }
+}
+
+/** The dark bar over a page, with room at its end for one thing to do. */
+@Composable
+internal fun PageTitle(
+    title: String,
+    onBack: () -> Unit,
+    end: @Composable () -> Unit = {},
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -141,11 +159,12 @@ internal fun SettingsTitle(
             Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back), tint = Color.White)
         }
         Text(
-            stringResource(page.label),
+            title,
             style = MaterialTheme.typography.titleLarge,
             color = Color.White,
-            modifier = Modifier.padding(start = 8.dp).semantics { heading() },
+            modifier = Modifier.weight(1f).padding(start = 8.dp).semantics { heading() },
         )
+        end()
     }
 }
 

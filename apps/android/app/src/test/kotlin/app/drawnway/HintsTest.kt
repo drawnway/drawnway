@@ -9,20 +9,31 @@ class HintsTest {
     private val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
     private val saved = SavedRoute(id = "a", name = "Loop", lengthMeters = 1_200.0, turns = 3, addedAtMillis = 0)
 
-    private fun seen(vararg hints: Hint) = Preferences(hintsSeen = hints.toSet(), floatingWindow = true)
+    private fun seen(vararg hints: Hint) =
+        Preferences(hintsSeen = hints.toSet() + Hint.Guide + Hint.Details + Hint.PressMap, floatingWindow = true)
 
     @Test
     fun aTipIsShownWhereItsSubjectIsAtHandAndOnlyUntilSeen() {
         // An empty list has no route whose options could be opened.
-        assertNull(UiState().hint())
-        val listed = UiState(saved = listOf(saved))
+        assertNull(UiState(preferences = seen()).hint())
+        val listed = UiState(saved = listOf(saved), preferences = seen())
         assertEquals(Hint.RouteOptions, listed.hint())
         assertNull(listed.copy(preferences = seen(Hint.RouteOptions)).hint())
 
-        val ready = UiState(phase = Phase.Ready, route = route)
+        val ready = UiState(phase = Phase.Ready, route = route, preferences = seen())
         assertEquals(Hint.BannerTouch, ready.hint())
         assertEquals(Hint.SmallWindow, ready.copy(preferences = seen(Hint.BannerTouch)).hint())
         assertNull(ready.copy(preferences = seen(Hint.BannerTouch, Hint.SmallWindow)).hint())
+    }
+
+    @Test
+    fun theGuideIsToldOfFirstAndTheDetailsWithARoute() {
+        assertEquals(Hint.Guide, UiState().hint())
+        val ready = UiState(phase = Phase.Ready, route = route)
+        assertEquals(Hint.Details, ready.hint())
+        assertEquals(Hint.PressMap, ready.copy(preferences = Preferences(hintsSeen = setOf(Hint.Details))).hint())
+        // With no line to follow there are no details, nor a line to leave a note on.
+        assertNull(ready.copy(route = route.copy(toPlace = Point(48.0, 2.0))).hint())
     }
 
     @Test

@@ -280,7 +280,6 @@
     <string name="tour_next">下一步</string>
     <string name="tour_done">完成</string>
     <string name="tour_skip">跳过</string>
-    <string name="learn">了解如何使用 %1$s</string>
     <string name="privacy">隐私</string>
     <string name="place">地点</string>
     <string name="place_find">查找地点</string>

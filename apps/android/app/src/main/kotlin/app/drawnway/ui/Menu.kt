@@ -142,6 +142,7 @@ internal fun Menu(
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var guided by rememberSaveable { mutableStateOf(false) }
     val change = actions.change
     val page = open
     BackHandler(enabled = page != null) { open = null }
@@ -151,15 +152,19 @@ internal fun Menu(
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 if (page == null) {
                     ProfileHeader(preferences, units, onRename = { renaming = true })
+                    BadgeRow(stringResource(R.string.howto_how), R.drawable.ic_help, BADGE_GUIDE, summary = null) { guided = true }
                     SettingsList(preferences, units, lists, onOpen = { open = it })
                     RefusedBadgeRow()
-                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty(), onLearn = onLearn)
+                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty())
                 } else {
-                    SettingsTitle(page, onBack = { open = null })
+                    SettingsTitle(page, onHow = { guided = true }, onBack = { open = null })
                     SettingsContent(page, preferences, units, actions, lists)
                 }
             }
         }
+    }
+    if (guided) {
+        MenuGuide(page, actions.learn, onLearn, onOpen = { open = it }) { guided = false }
     }
     if (renaming) {
         NameDialog(
@@ -345,3 +350,5 @@ internal fun MenuButton(
         }
     }
 }
+
+private val BADGE_GUIDE = Color(0xFF15803D)

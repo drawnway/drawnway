@@ -8,8 +8,13 @@ import androidx.annotation.StringRes
  */
 enum class Hint(
     @param:StringRes val text: Int,
+    /** The label of the button the text names. */
+    @param:StringRes val control: Int? = null,
 ) {
+    Guide(R.string.hint_guide, R.string.howto_how),
     RouteOptions(R.string.hint_route_options),
+    Details(R.string.hint_details, R.string.route_details),
+    PressMap(R.string.hint_press_map),
     BannerTouch(R.string.hint_banner_touch),
     SmallWindow(R.string.hint_small_window),
     ;
@@ -17,10 +22,12 @@ enum class Hint(
     /** Whether the screen shows what this tip is about. */
     internal fun fits(state: UiState): Boolean =
         when (this) {
+            Guide -> state.phase == Phase.Idle
+
             RouteOptions -> state.phase == Phase.Idle && state.saved.isNotEmpty()
 
             // A place with no road known to it has no turns to say again.
-            BannerTouch -> state.phase == Phase.Ready && state.route?.toPlace == null
+            Details, PressMap, BannerTouch -> state.phase == Phase.Ready && state.route?.toPlace == null
 
             SmallWindow -> state.phase == Phase.Ready && state.preferences.floatingWindow && state.smallWindows
         }

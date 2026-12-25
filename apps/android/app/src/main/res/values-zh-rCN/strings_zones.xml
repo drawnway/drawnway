@@ -3,4 +3,8 @@
     <string name="plate_go_around">查找绕行路线</string>
     <string name="error_inside_zone">起点、途经点或目的地在该区域内，无法绕行。</string>
     <string name="error_zone_needs_region">要绕开该区域，请先下载所在地区的离线地图：菜单，离线地图。</string>
+    <string name="low_emission_ends_inside">起点、途经点或目的地位于低排放区内，因此路线会进入该区域。</string>
+    <string name="low_emission_needs_region">路线会进入低排放区。如需绕行，请先下载该地区的地图：菜单，离线地图。</string>
+    <string name="low_emission_no_way">路线会进入低排放区，未找到绕行路线。</string>
+    <string name="low_emission_unknown">无法检查路线是否进入低排放区。</string>
 </resources>

@@ -83,6 +83,10 @@ private fun statusText(state: UiState): String? {
             Problem.NoRoadAround -> R.string.error_no_road_around
             Problem.InsideZone -> R.string.error_inside_zone
             Problem.ZoneNeedsRegion -> R.string.error_zone_needs_region
+            Problem.LowEmissionInside -> R.string.low_emission_ends_inside
+            Problem.LowEmissionNeedsRegion -> R.string.low_emission_needs_region
+            Problem.LowEmissionNoWay -> R.string.low_emission_no_way
+            Problem.LowEmissionUnknown -> R.string.low_emission_unknown
             Problem.RoadService -> R.string.error_road_service
             Problem.Other -> R.string.error_generic
             null -> quietText(state, lowWindow = lowWindow(LocalConfiguration.current))

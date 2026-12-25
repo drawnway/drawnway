@@ -405,8 +405,10 @@ internal class RoadTrips(
 
                     is PlanAnswer.Routes -> {
                         // What was counted before was of other routes.
-                        val asked = wanted.copy(stops = answer.stops, streets = answer.streets)
+                        val asked = wanted.copy(stops = answer.stops, streets = answer.streets, lowEmission = answer.lowEmission)
                         found(asked.copy(choices = answer.choices, selected = 0, unlit = emptyList(), entered = answer.entered))
+                        // Opening a route takes away what was told before it.
+                        answer.notice?.let { notice -> state.update { it.copy(problem = notice) } }
                     }
                 }
             }

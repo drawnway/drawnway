@@ -606,6 +606,7 @@
     <string name="route_avoid_none">此选项无法避开高速公路和收费道路</string>
     <string name="route_avoid_ferries">避开轮渡</string>
     <string name="route_avoid_unpaved">避开未铺装道路</string>
+    <string name="route_avoid_low_emission">避开低排放区</string>
     <string name="chip_no_toll">避开收费</string>
     <string name="chip_no_ferry">避开轮渡</string>
     <string name="chip_no_unpaved">避开土路</string>

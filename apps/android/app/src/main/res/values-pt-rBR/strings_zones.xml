@@ -3,4 +3,8 @@
     <string name="plate_go_around">Buscar um caminho por fora</string>
     <string name="error_inside_zone">A saída, uma parada ou o destino fica dentro dessa área, então não há caminho por fora.</string>
     <string name="error_zone_needs_region">Para contornar essa área, baixe antes a região dela: menu, mapas offline.</string>
+    <string name="low_emission_ends_inside">A partida, uma parada ou o destino fica em uma zona de baixa emissão, por isso a rota entra nela.</string>
+    <string name="low_emission_needs_region">A rota entra em uma zona de baixa emissão. Para desviar dela, baixe antes a região do mapa: menu, mapas offline.</string>
+    <string name="low_emission_no_way">A rota entra em uma zona de baixa emissão. Nenhum desvio foi encontrado.</string>
+    <string name="low_emission_unknown">Não foi possível verificar se a rota entra em uma zona de baixa emissão.</string>
 </resources>

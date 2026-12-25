@@ -625,6 +625,7 @@
     <string name="route_avoid_none">Highways and tolls cannot be avoided with this choice</string>
     <string name="route_avoid_ferries">Avoid ferries</string>
     <string name="route_avoid_unpaved">Avoid unpaved roads</string>
+    <string name="route_avoid_low_emission">Avoid low emission zones</string>
     <string name="chip_no_toll">No tolls</string>
     <string name="chip_no_ferry">No ferries</string>
     <string name="chip_no_unpaved">No dirt roads</string>

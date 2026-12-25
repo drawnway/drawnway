@@ -101,6 +101,9 @@ internal fun RoadRouteChoices(
     }
     SwitchRow(stringResource(R.string.route_avoid_ferries), preferences.avoidFerries) { on -> change { it.copy(avoidFerries = on) } }
     SwitchRow(stringResource(R.string.route_avoid_unpaved), preferences.avoidUnpaved) { on -> change { it.copy(avoidUnpaved = on) } }
+    SwitchRow(stringResource(R.string.route_avoid_low_emission), preferences.avoidLowEmission) { on ->
+        change { it.copy(avoidLowEmission = on) }
+    }
 }
 
 /** What of the routes few people change. */

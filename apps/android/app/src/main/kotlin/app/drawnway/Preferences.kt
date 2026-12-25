@@ -352,6 +352,7 @@ data class Preferences(
     val avoidTolls: Boolean = false,
     val avoidFerries: Boolean = false,
     val avoidUnpaved: Boolean = false,
+    val avoidLowEmission: Boolean = false,
     /** How many people are usually in the car, for the carpool lanes a route may take. */
     val aboard: Aboard = Aboard.One,
     /** A comfortable route goes around crossings of a larger road without a light. */

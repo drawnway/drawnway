@@ -33,6 +33,8 @@ data class RoadPlan(
     val streets: List<AvoidedStreet> = emptyList(),
     /** Whole zones the route stays out of, by their boundaries. Only the engine on the phone goes around these. */
     val zones: List<List<Point>> = emptyList(),
+    /** Low emission zones the last answer went around, by their boundaries. Kept off while they are to be avoided. */
+    val lowEmission: List<List<Point>> = emptyList(),
     /** For each of [choices], the crossings and turns without a light. Null where unknown. */
     val unlit: List<Int?> = emptyList(),
     /** A way with fewer crossings without a light is still being looked for. */

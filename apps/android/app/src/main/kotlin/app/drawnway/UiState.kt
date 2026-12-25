@@ -67,6 +67,12 @@ enum class Problem {
     InsideZone,
     ZoneNeedsRegion,
 
+    /** The routes offered enter a low emission zone the driver chose to avoid, or may enter one. */
+    LowEmissionInside,
+    LowEmissionNeedsRegion,
+    LowEmissionNoWay,
+    LowEmissionUnknown,
+
     /** The place search or the route service did not answer, or asked to be left alone. */
     RoadService,
 
@@ -82,6 +88,10 @@ enum class Problem {
     /** Whether this is about keeping maps on the device, and not about the route or the trip. */
     val isOfMaps: Boolean
         get() = this == MapTooLarge || this == MapDownload || this == MapWait
+
+    /** Whether a route was found all the same, and only an avoided zone is told of. */
+    val isOfLowEmission: Boolean
+        get() = this in LowEmissionInside..LowEmissionUnknown
 }
 
 /** Something that went well and is worth one line. */

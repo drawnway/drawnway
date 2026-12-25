@@ -630,6 +630,7 @@
     <string name="route_avoid_none">Com esta escolha, não dá para evitar rodovias e pedágios</string>
     <string name="route_avoid_ferries">Evitar balsas</string>
     <string name="route_avoid_unpaved">Evitar estradas de terra</string>
+    <string name="route_avoid_low_emission">Evitar zonas de baixa emissão</string>
     <string name="chip_no_toll">Sem pedágio</string>
     <string name="chip_no_ferry">Sem balsa</string>
     <string name="chip_no_unpaved">Sem estrada de terra</string>

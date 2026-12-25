@@ -53,6 +53,7 @@ class BackupTest {
                 limitOnlyAbove = true,
                 avoidFerries = true,
                 avoidUnpaved = true,
+                avoidLowEmission = true,
                 breakAfterMin = null,
                 buildings = true,
                 vibrate = false,

@@ -3,4 +3,8 @@
     <string name="plate_go_around">Find a route around it</string>
     <string name="error_inside_zone">The start, a stop or the destination is inside this area, so no route goes around it.</string>
     <string name="error_zone_needs_region">To go around this area, download its map region first: menu, offline maps.</string>
+    <string name="low_emission_ends_inside">The start, a stop or the destination is in a low emission zone, so the route enters it.</string>
+    <string name="low_emission_needs_region">The route enters a low emission zone. To go around it, download the map region first: menu, offline maps.</string>
+    <string name="low_emission_no_way">The route enters a low emission zone. No way around it was found.</string>
+    <string name="low_emission_unknown">Could not check whether the route enters a low emission zone.</string>
 </resources>

@@ -630,6 +630,7 @@
     <string name="route_avoid_none">Con esta opción no se pueden evitar autopistas ni peajes</string>
     <string name="route_avoid_ferries">Evitar ferris</string>
     <string name="route_avoid_unpaved">Evitar caminos sin asfaltar</string>
+    <string name="route_avoid_low_emission">Evitar zonas de bajas emisiones</string>
     <string name="chip_no_toll">Sin peajes</string>
     <string name="chip_no_ferry">Sin ferris</string>
     <string name="chip_no_unpaved">Sin caminos de tierra</string>

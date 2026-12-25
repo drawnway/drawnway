@@ -50,6 +50,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.route_avoid_tolls, SettingsPage.Driving),
         Setting(R.string.route_avoid_ferries, SettingsPage.Driving),
         Setting(R.string.route_avoid_unpaved, SettingsPage.Driving),
+        Setting(R.string.route_avoid_low_emission, SettingsPage.Driving),
         Setting(R.string.refused_list_title, SettingsPage.Driving),
         Setting(R.string.way_back, SettingsPage.Driving),
         Setting(R.string.road_unlit_counts, SettingsPage.Driving, advanced = true),

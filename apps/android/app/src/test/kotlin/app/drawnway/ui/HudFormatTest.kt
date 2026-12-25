@@ -104,4 +104,11 @@ class HudFormatTest {
         assertEquals(17 * 60 + 7L, arrivalMinute(now, 60.9))
         assertEquals(17 * 60 + 5L, arrivalMinute(now, Double.NaN))
     }
+
+    @Test
+    fun aClockWithNoRoomLeavesOutTheHalfOfTheDay() {
+        assertEquals("h:mm", "h:mm\u202fa".withoutDayHalf())
+        assertEquals("h:mm", "ah:mm".withoutDayHalf())
+        assertEquals("HH:mm", "HH:mm".withoutDayHalf())
+    }
 }

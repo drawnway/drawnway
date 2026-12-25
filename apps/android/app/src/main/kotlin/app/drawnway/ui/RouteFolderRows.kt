@@ -77,11 +77,7 @@ internal fun FolderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(
-            painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            Modifier.size(24.dp).rotate(if (folder.open) OPEN_CHEVRON else 0f),
-        )
+        OpenChevron(folder.open)
         FolderMenu(folder, actions)
     }
 }

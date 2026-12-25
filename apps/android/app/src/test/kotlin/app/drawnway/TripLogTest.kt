@@ -61,6 +61,16 @@ class TripLogTest {
     }
 
     @Test
+    fun oneTripIsForgottenAndTheOthersStay() {
+        val file = File(folder.root, "trips.tsv")
+        val log = TripLog(file)
+        for (ended in 1L..3L) log.add(trip(ended))
+        assertEquals(listOf(trip(3), trip(1)), log.remove(2))
+        assertEquals(listOf(trip(3), trip(1)), TripLog(file).list())
+        assertEquals(listOf(trip(3), trip(1)), log.remove(9))
+    }
+
+    @Test
     fun clearingLeavesNothingBehind() {
         val file = File(folder.root, "trips.tsv")
         val log = TripLog(file)

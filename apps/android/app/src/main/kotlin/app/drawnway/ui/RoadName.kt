@@ -179,6 +179,9 @@ private val PILL_GAP = 4.dp
 private val PILL_PADDING = 4.dp
 private val PILL_MAX_WIDTH = 280.dp
 
+/** What a round button at each side of the map takes, with the gap to it. */
+private val BUTTON_ROOM = 60.dp
+
 /** The credit of the map stands at the bottom edge, one line in a small box. The pill keeps above it. */
 private val CREDIT_BOX = 10.dp
 private val CREDIT_LINE = 16.sp
@@ -214,7 +217,7 @@ internal fun RoadNamePill(
             modifier =
                 Modifier
                     .layout { measurable, constraints ->
-                        val free = mapSize.width - frame.left - frame.right - 2 * MAP_MARGIN.roundToPx()
+                        val free = mapSize.width - frame.left - frame.right - 2 * (MAP_MARGIN + BUTTON_ROOM).roundToPx()
                         val widest = free.coerceIn(0, PILL_MAX_WIDTH.roundToPx())
                         val pill = measurable.measure(Constraints(maxWidth = widest))
                         val vehicle = frame.vehicleAt(mapSize)

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -60,11 +61,12 @@ private val LIST_HEIGHT = 240.dp
 internal fun RoadPreview(
     state: UiState,
     actions: RoadActions,
-    onStart: () -> Unit,
 ) {
+    ParkingEnd(state.plan)
     KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
     if (state.plan.improving) Working(stringResource(R.string.light_looking))
     ChoiceList(state.plan, state.preferences.unlitCounts, state.preferences.aKilometer, actions.select)
+    BlockedList(state.plan, state.findingRoad, actions.unblock)
     ClosedOnArrival(state.hoursOf(state.plan.destination), state.plan.chosen?.timeS ?: 0.0)
     StillEntered(
         state.plan.entered
@@ -76,13 +78,8 @@ internal fun RoadPreview(
             ?.line
             ?.let(state.plan::waypoints)
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
-    AvoidCostRow(state.plan.avoidCost)
-    // With a plate to watch, the route opens first: where it may not drive is told there.
-    val starts = state.preferences.watchedPlate == null
-    PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
-    TextButton(onClick = actions.cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.cancel))
-    }
+    // Said by the blocked ways themselves, when there are any.
+    if (state.plan.blocked.isEmpty()) AvoidCostRow(state.plan.avoidCost)
     AvoidedRows(state.plan.avoided, state.findingRoad, actions)
     AvoidedStreets(state.plan, state.findingRoad, actions)
 }
@@ -98,14 +95,50 @@ internal fun ColumnScope.RoadPlanning(
     /** Opens the route selected and starts the trip. */
     onStart: () -> Unit,
     onSearch: () -> Unit,
+    onPark: () -> Unit,
 ) {
     BackHandler(onBack = if (state.plan.choosing) places.roads.cancel else places.roads.backToRoute)
     if (state.findingRoad) Working(stringResource(R.string.road_finding))
     // The buttons after it are measured first, so a long list scrolls and never pushes them out.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        if (state.plan.choosing) RoadPreview(state, places.roads, onStart) else StopList(state.plan, state.findingRoad, places.roads)
+        if (state.plan.choosing) RoadPreview(state, places.roads) else StopList(state.plan, state.findingRoad, places.roads)
     }
+    if (state.plan.choosing) GoButtons(state, places.roads, onStart, onPark)
     if (state.plan.adding) PrimaryButton(stringResource(R.string.place_find), onSearch)
+}
+
+/** Says that the routes lead to a car park, and for which place. */
+@Composable
+private fun ParkingEnd(plan: RoadPlan) {
+    val place = plan.hunt?.place ?: return
+    val lot = plan.destination ?: return
+    val name = lot.name ?: stringResource(R.string.nearby_a_parking)
+    Text(stringResource(R.string.parking_end, name, place.name ?: placeText(place.point)), style = MaterialTheme.typography.bodyLarge)
+}
+
+/** Under the routes to choose among, in view however many there are. */
+@Composable
+private fun GoButtons(
+    state: UiState,
+    actions: RoadActions,
+    onStart: () -> Unit,
+    onPark: () -> Unit,
+) {
+    Column {
+        // With a plate to watch, the route opens first: where it may not drive is told there.
+        val starts = state.preferences.watchedPlate == null
+        if (state.plan.chosen != null) {
+            PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
+        }
+        FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+            if (state.preferences.offerParking && state.plan.chosen != null) {
+                TextButton(onClick = onPark, enabled = !state.findingRoad, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(if (state.plan.hunt == null) R.string.nearby_destination else R.string.parking_other))
+                }
+            }
+            TextButton(onClick = actions.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
+        }
+    }
 }
 
 /** Under the summary of an open route: the plate warnings, then the stops when it is a road route. */
@@ -118,6 +151,7 @@ internal fun RouteRows(
     aroundZone: ((PlateZone) -> Unit)? = null,
 ) {
     val plan = state.planNow()
+    if (plan != null) ParkingEnd(plan)
     val replanned = { zone: PlateZone -> actions.aroundZone(zone.outline) }
     PlateRows(route, state.plateNotice, if (plan != null) replanned.takeIf { !state.findingRoad } else aroundZone)
     if (state.findingRoad) Working(stringResource(R.string.road_finding))

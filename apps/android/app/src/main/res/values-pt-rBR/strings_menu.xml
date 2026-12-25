@@ -3,7 +3,7 @@
     <string name="settings_alerts">Alertas e velocidade</string>
     <string name="settings_routes">Rotas e ruas</string>
     <string name="settings_more">Mais opções</string>
-    <string name="settings_search">Buscar uma configuração</string>
+    <string name="settings_search">Buscar configuração</string>
     <string name="alerts_title">Alertas da via</string>
     <string name="alerts_all">Avisar sobre o que vem à frente</string>
     <string name="alert_sound">Som: %1$s</string>

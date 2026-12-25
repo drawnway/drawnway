@@ -21,4 +21,11 @@
     <string name="electric_remind">Recordármelo al llegar</string>
     <string name="electric_note_text">Carga aquí: %1$s</string>
     <string name="electric_source">Cargadores: © colaboradores de OpenStreetMap, ODbL. Pueden estar ocupados o averiados.</string>
+    <string name="reach_open">Ver en el mapa hasta dónde llego</string>
+    <string name="reach_title">Hasta dónde llega la carga</string>
+    <string name="reach_likely">Debería llegar: %1$s</string>
+    <string name="reach_most">Solo por carretera recta: %1$s</string>
+    <string name="reach_note">Es una estimación en línea recta desde donde estás, guardando el %1$d%% de la batería. Las cuestas, la velocidad y el viento la cambian.</string>
+    <string name="reach_none">No sobra carga: elegiste guardar el %1$d%% de la batería.</string>
+    <string name="reach_no_here">Aún no se conoce tu posición. Activa la ubicación y vuelve a abrir esta página.</string>
 </resources>

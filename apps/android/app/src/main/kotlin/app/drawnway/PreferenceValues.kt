@@ -32,7 +32,7 @@ private const val KEY_BUILDINGS = "buildings_3d"
 private const val KEY_FLAT_MAP = "flat_map"
 private const val KEY_CLEAR_COLORS = "clear_colors"
 private const val KEY_SPEED_ALERT = "speed_alert_kph"
-private const val KEY_SPEED_SOUND = "speed_sound"
+private const val KEY_SPEED_SOUND = "speed_sound_wanted"
 private const val KEY_SPEEDOMETER = "speedometer"
 private const val KEY_ROAD_LIMITS = "road_limits"
 private const val KEY_ROAD_LIMIT_ESTIMATES = "road_limit_estimates"
@@ -147,6 +147,7 @@ internal val PREFERENCE_KEYS =
         KEY_AVOID_TOLLS,
         KEY_AVOID_FERRIES,
         KEY_AVOID_UNPAVED,
+        KEY_AVOID_LOW_EMISSION,
         KEY_UNLIT_COUNTS,
         KEY_LIGHT_CROSSINGS,
         KEY_LIGHT_DETOUR,
@@ -257,7 +258,7 @@ internal fun preferencesOf(
         flatMap = values.switch(KEY_FLAT_MAP, kept.flatMap),
         clearColors = values.switch(KEY_CLEAR_COLORS, kept.clearColors),
         speedAlertKph = values[KEY_SPEED_ALERT]?.toIntOrNull()?.takeIf { it in SPEED_ALERT_RANGE },
-        speedSound = values[KEY_SPEED_SOUND] != "false",
+        speedSound = values.switch(KEY_SPEED_SOUND, kept.speedSound),
         speedometer = values[KEY_SPEEDOMETER] != "false",
         roadLimits = values.switch(KEY_ROAD_LIMITS, kept.roadLimits),
         roadLimitEstimates = values.switch(KEY_ROAD_LIMIT_ESTIMATES, kept.roadLimitEstimates),

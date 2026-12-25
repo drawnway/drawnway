@@ -50,10 +50,12 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.route_avoid_tolls, SettingsPage.Driving),
         Setting(R.string.route_avoid_ferries, SettingsPage.Driving),
         Setting(R.string.route_avoid_unpaved, SettingsPage.Driving),
+        Setting(R.string.route_avoid_low_emission, SettingsPage.Driving),
         Setting(R.string.refused_list_title, SettingsPage.Driving),
         Setting(R.string.way_back, SettingsPage.Driving),
         Setting(R.string.road_unlit_counts, SettingsPage.Driving, advanced = true),
         Setting(R.string.lit_streets, SettingsPage.Driving, advanced = true),
+        Setting(R.string.prefer_lit, SettingsPage.Driving, advanced = true),
         Setting(R.string.ask_recalculate, SettingsPage.Driving, advanced = true),
         Setting(R.string.offer_parking, SettingsPage.Driving, advanced = true),
         Setting(R.string.aboard_title, SettingsPage.Driving, advanced = true),
@@ -71,8 +73,10 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.speed_sound, SettingsPage.Speed),
         Setting(R.string.alerts_all, SettingsPage.Speed),
         Setting(R.string.camera_alerts, SettingsPage.Speed),
+        Setting(R.string.cameras_only_over, SettingsPage.Speed),
         Setting(R.string.red_light_alerts, SettingsPage.Speed),
         Setting(R.string.bump_alerts, SettingsPage.Speed),
+        Setting(R.string.school_alerts, SettingsPage.Speed),
         Setting(R.string.toll_alerts, SettingsPage.Speed),
         Setting(R.string.zone_alerts, SettingsPage.Speed, advanced = true),
         Setting(R.string.crossing_alerts, SettingsPage.Speed, advanced = true),
@@ -161,6 +165,7 @@ internal fun SettingsSearchField(
         onValueChange = { onQuery(it.take(QUERY_CHARS)) },
         label = { Text(stringResource(R.string.settings_search)) },
         singleLine = true,
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQuery("") }) {

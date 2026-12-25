@@ -13,6 +13,7 @@ import app.drawnway.core.roadLegRequest
 import app.drawnway.core.roadLegTime
 import app.drawnway.core.routeHeights
 import app.drawnway.nav.RoadService
+import app.drawnway.nav.heights
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -66,19 +67,23 @@ internal class RouteDrawing(
     fun start() = show(Drawing(), from = null)
 
     /** Opens a saved route to change it. */
-    fun change(id: String) = reopen(id) { show(it.drawing, it) }
+    fun change(id: String) = reopen(id, reversed = false) { show(it.drawing, it) }
 
     /** Opens a saved route to put the way there before it. It becomes another route, and the saved one stays. */
-    fun wayTo(id: String) = reopen(id) { show(it.drawing.copy(asksStart = true), it.asCopyOf(id)) }
+    fun wayTo(
+        id: String,
+        reversed: Boolean,
+    ) = reopen(id, reversed) { show(it.drawing.copy(asksStart = true), it.asCopyOf(id)) }
 
     private fun reopen(
         id: String,
+        reversed: Boolean,
         show: (Reopened) -> Unit,
     ) {
         opening?.cancel()
         opening =
             scope.launch(main) {
-                val saved = files.reopen(id)
+                val saved = files.reopen(id, reversed)
                 if (saved == null) files.unreadable() else show(saved)
             }
     }
@@ -102,9 +107,9 @@ internal class RouteDrawing(
                 val copied = draft.from?.takeIf { it.startsWith(COPY) }?.removePrefix(COPY)
                 val source =
                     if (copied != null) {
-                        files.reopen(copied)?.asCopyOf(copied)
+                        files.reopen(copied, false)?.asCopyOf(copied)
                     } else {
-                        draft.from?.let { files.reopen(it) }?.takeIf { it.id == draft.from }
+                        draft.from?.let { files.reopen(it, false) }?.takeIf { it.id == draft.from }
                     }
                 if (_drawing.value == null) show(draft.drawing.copy(restored = true), source)
             }
@@ -216,7 +221,7 @@ internal class DrawingFiles(
     val open: (file: ByteArray, onKept: () -> Unit) -> Unit,
     /** Writes the route file, keeping the notes of the file before it. Null when it cannot be one. */
     val write: suspend (PlannedRoute, before: ByteArray?) -> ByteArray?,
-    val reopen: suspend (id: String) -> Reopened? = { null },
+    val reopen: suspend (id: String, reversed: Boolean) -> Reopened? = { _, _ -> null },
     /** Puts the file in the place of a saved route's and opens it. */
     val replace: suspend (id: String, file: ByteArray, name: String) -> Boolean = { _, _, _ -> false },
     /** Opens a saved route that was looked at and not changed. */

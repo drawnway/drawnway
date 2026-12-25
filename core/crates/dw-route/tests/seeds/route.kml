@@ -1,0 +1,1 @@
+<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Map</name><Placemark><name>Avenue</name><LineString><coordinates>-46.6559,-23.5614,0 -46.654,-23.563,0 -46.6512,-23.5655,0 -46.646,-23.57,0</coordinates></LineString></Placemark><Placemark><name>Museum</name><Point><coordinates>-46.6559,-23.5614</coordinates></Point></Placemark></Document></kml>

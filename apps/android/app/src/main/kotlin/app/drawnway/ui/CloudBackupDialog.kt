@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -35,6 +36,10 @@ import app.drawnway.CloudActions
 import app.drawnway.CloudProblem
 import app.drawnway.CloudState
 import app.drawnway.R
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 private val TARGET = 48.dp
 
@@ -58,7 +63,7 @@ private fun CloudBackupDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 val server = state.server
-                if (server == null) CloudForm(state.busy, actions) else CloudFolder(server, state.busy, actions)
+                if (server == null) CloudForm(state.busy, actions) else CloudFolder(server, state, actions)
                 CloudNews(state)
             }
         },
@@ -105,17 +110,24 @@ private fun CloudForm(
 @Composable
 private fun CloudFolder(
     server: String,
-    busy: Boolean,
+    state: CloudState,
     actions: CloudActions,
 ) {
+    val busy = state.busy
     Text(server)
+    state.sentAt?.let { Text(stringResource(R.string.cloud_sent_at, rememberDayAndTime(it))) }
     Button(onClick = actions.save, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_save))
     }
     var asking by rememberSaveable { mutableStateOf(false) }
-    if (asking) RestoreQuestion(onDismiss = { asking = false }, actions.restore)
+    if (asking) CloudQuestion(R.string.cloud_restore, R.string.cloud_restore_ask, onDismiss = { asking = false }, actions.restore)
     OutlinedButton(onClick = { asking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_restore))
+    }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    if (deleting) CloudQuestion(R.string.cloud_delete, R.string.cloud_delete_ask, onDismiss = { deleting = false }, actions.delete)
+    TextButton(onClick = { deleting = true }, enabled = !busy, modifier = Modifier.heightIn(min = TARGET)) {
+        Text(stringResource(R.string.cloud_delete))
     }
     TextButton(onClick = actions.forget, enabled = !busy, modifier = Modifier.heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_forget))
@@ -123,22 +135,24 @@ private fun CloudFolder(
 }
 
 @Composable
-private fun RestoreQuestion(
+private fun CloudQuestion(
+    @StringRes title: Int,
+    @StringRes text: Int,
     onDismiss: () -> Unit,
-    restore: () -> Unit,
+    onYes: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.cloud_restore)) },
-        text = { Text(stringResource(R.string.cloud_restore_ask)) },
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(text)) },
         confirmButton = {
             TextButton(
                 onClick = {
                     onDismiss()
-                    restore()
+                    onYes()
                 },
                 modifier = Modifier.heightIn(min = TARGET),
-            ) { Text(stringResource(R.string.cloud_restore)) }
+            ) { Text(stringResource(title)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.cancel)) }
@@ -174,3 +188,15 @@ private fun CloudProblem.text(): Int =
         CloudProblem.Storage -> R.string.cloud_storage
         CloudProblem.Backup -> R.string.error_backup
     }
+
+/** A moment as the device writes a date and a time. */
+@Composable
+private fun rememberDayAndTime(atMs: Long): String {
+    val locale = LocalResources.current.configuration.locales[0]
+    return remember(atMs, locale) {
+        DateTimeFormatter
+            .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(locale)
+            .format(Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault()))
+    }
+}

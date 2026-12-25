@@ -7,6 +7,9 @@
     <string name="avoided_here">始终避开</string>
     <string name="avoided_more">再显示 %1$d 项</string>
     <string name="avoided_cost">避开这些会增加 %1$s</string>
+    <string name="blocked_ways">经过您避开的地方</string>
+    <string name="blocked_ways_through">经过%1$s</string>
+    <string name="blocked_ways_saves">少 %1$s</string>
     <string name="avoided_lift">本次行程放行</string>
     <string name="avoided_again">重新避开</string>
     <string name="avoided_action_label">%1$s：%2$s</string>

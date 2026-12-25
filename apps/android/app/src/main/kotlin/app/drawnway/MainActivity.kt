@@ -65,8 +65,11 @@ import app.drawnway.ui.UnlockDialog
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.blocksTheApp
 import app.drawnway.ui.during
+import app.drawnway.ui.isDark
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
+import app.drawnway.ui.rememberPowerSaving
+import app.drawnway.ui.rememberTunnel
 import app.drawnway.ui.rememberVoicePackActions
 import app.drawnway.ui.rememberWelcome
 import app.drawnway.ui.sampleAction
@@ -203,10 +206,10 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch { shareRouteLink(session, id, show, { tooLongForLink = id }) }
         },
         change = session.drawing::change,
-        wayTo = { id ->
+        wayTo = { id, reversed ->
             // The drawing takes the screen only with no route open.
             session.closeRoute()
-            session.drawing.wayTo(id)
+            session.drawing.wayTo(id, reversed)
         },
         resume = {
             session.state.value.resumable
@@ -341,7 +344,9 @@ class MainActivity : ComponentActivity() {
             if (state.preferences.language != shownLanguage) show(state.preferences.language)
         }
         val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), state.preferences.theme == ThemeChoice.Daylight)
-        val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
+        val dark =
+            state.preferences
+                .isDark(isSystemInDarkTheme(), night, state.phase == Phase.Driving, rememberTunnel(session.drive), rememberPowerSaving())
         val list = refusedList.editorOf(session)
         val listScreen by list.screen.collectAsStateWithLifecycle()
         val titled = menuOpen || (listScreen != null && state.phase != Phase.Driving)
@@ -571,7 +576,9 @@ class MainActivity : ComponentActivity() {
                 forgetMissed = session.missed::forget,
                 forgetLearned = session.learned::forget,
                 clearTrips = { session.history.clear(cacheDir) },
-                clearRecent = session.places::clearRecent,
+                removeTrip = { session.history.remove(it, cacheDir) },
+                clearRoutes = { shortcuts.deleteAll(session) },
+                clearRecent = { session.places.clearRecent() },
                 exportTrips = { shareTrips(session) },
                 saveTrips = { saveTrips(this, session, it) },
                 planned = plannedActions(this, session),
@@ -688,19 +695,4 @@ private fun gpxOf(bytes: ByteArray): Pair<String, ByteArray> =
         "gpx" to routeAsGpx(direct(bytes))
     } catch (e: CoreException) {
         throw IOException("the route could not be written as GPX", e)
-    }
-
-private fun ThemeChoice.isDark(
-    deviceDark: Boolean,
-    night: Boolean?,
-): Boolean =
-    when (this) {
-        // Until a place is known, the device decides.
-        ThemeChoice.Daylight -> night ?: deviceDark
-
-        ThemeChoice.System -> deviceDark
-
-        ThemeChoice.Light -> false
-
-        ThemeChoice.Dark -> true
     }

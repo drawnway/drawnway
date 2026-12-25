@@ -43,6 +43,10 @@ data class NearbyState(
  */
 internal fun LoadedRoute.destination(): Point? = toPlace ?: line.lastOrNull().takeIf { calculated }
 
+/** Who looks for parking on the way to a place wants it there: car parks along the way are of no use then. */
+internal fun NearbyTarget.on(route: LoadedRoute?): NearbyTarget =
+    if (this == NearbyTarget.Parking && route?.destination() != null) NearbyTarget.Destination else this
+
 /** What a row says of a place under its name. */
 internal sealed interface NearbyDetail {
     data class Off(

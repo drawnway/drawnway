@@ -5,7 +5,7 @@ use crate::assist::{LowEmissionAhead, TollAhead};
 use crate::zones::ZoneAhead;
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{Confidence, Deviation, Estimate, Trip, WayBackNext};
-use dw_route::{Lane, Maneuver, ManeuverKind, Modifier, SignStyle};
+use dw_route::{CarpoolStretch, Lane, Maneuver, ManeuverKind, Modifier, SignStyle};
 
 /// The picture for the turn banner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -191,10 +191,16 @@ pub struct DriveView {
     pub road_limit: Option<RoadLimit>,
     /// The low emission zone the driver was told of, until it is left.
     pub low_emission: Option<LowEmissionAhead>,
+    /// How far the school zone is that the driver was told of, until it is left. Zero in it.
+    pub school: Option<Meters>,
     /// The toll the driver was told of, until it is behind them.
     pub toll: Option<TollAhead>,
+    /// The carpool lane or road that starts here.
+    pub carpool: Option<CarpoolStretch>,
     /// The low sun is ahead of the vehicle, whatever the weather.
     pub sun_glare: bool,
+    /// The route is in a long tunnel here, also while the place is only estimated.
+    pub in_tunnel: bool,
     /// The family of road signs of the country of the route. None where it is not known.
     pub sign_style: Option<SignStyle>,
     /// Where the vehicle will be when the next position is due, for the map to glide to. None
@@ -244,8 +250,11 @@ impl DriveView {
             zone: None,
             road_limit: None,
             low_emission: None,
+            school: None,
             toll: None,
+            carpool: None,
             sun_glare: false,
+            in_tunnel: false,
             sign_style: None,
             ahead: None,
         })

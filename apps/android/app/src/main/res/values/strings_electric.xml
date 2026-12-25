@@ -21,4 +21,11 @@
     <string name="electric_remind">Remind me there</string>
     <string name="electric_note_text">Charge here: %1$s</string>
     <string name="electric_source">Chargers: © OpenStreetMap contributors, ODbL. They may be taken or out of order.</string>
+    <string name="reach_open">See on the map how far I get</string>
+    <string name="reach_title">How far the charge goes</string>
+    <string name="reach_likely">Should reach: %1$s</string>
+    <string name="reach_most">Only by a straight road: %1$s</string>
+    <string name="reach_note">An estimate, measured in a straight line from where you are, with %1$d%% kept in the battery. Hills, speed and wind change it.</string>
+    <string name="reach_none">Nothing to spare: you chose to keep %1$d%% in the battery.</string>
+    <string name="reach_no_here">Your position is not known yet. Turn on the location and open this page again.</string>
 </resources>

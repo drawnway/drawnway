@@ -50,6 +50,7 @@ status-danger-zone = 前方为测速路段
 status-red-light = 前方有闯红灯摄像头
 status-camera-near = 路线附近有测速摄像头
 status-low-emission = 前方是低排放区
+status-school-zone = 前方是学校区域
 status-toll = 前方有收费站
 status-kept-no-road = 前方地图上没有道路
 status-kept-wrong-way = 前方为逆行路段

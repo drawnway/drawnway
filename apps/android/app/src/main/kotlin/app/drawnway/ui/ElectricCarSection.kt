@@ -56,6 +56,7 @@ internal fun ElectricCarSection(
     if (missing.isNotEmpty()) Note(stringResource(R.string.electric_incomplete, missing.joinToString()), MaterialTheme.colorScheme.error)
     Note(stringResource(R.string.electric_note))
     ReserveChoice(car.reservePercent) { percent -> edit { it.copy(reservePercent = percent) } }
+    ReachButton(car)
     PlugChoice(car, edit)
     Learned(car.learned.size) { edit { it.copy(learned = emptyList()) } }
 }

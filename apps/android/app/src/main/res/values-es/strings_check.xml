@@ -25,4 +25,8 @@
         <item quantity="many">%1$d de giros aquí están prohibidos a ciertas horas. Fíjate en las señales.</item>
         <item quantity="other">%1$d giros aquí están prohibidos a ciertas horas. Fíjate en las señales.</item>
     </plurals>
+    <string name="ask_closed_now">%1$s está cerrada al tráfico a esta hora.</string>
+    <string name="ask_closed_now_unnamed">Un tramo de esta ruta está cerrado al tráfico a esta hora.</string>
+    <string name="route_check_closed_now">Cerrada a esta hora</string>
+    <string name="route_check_closing_later">Abierta ahora, pero cierra al tráfico a otras horas: %1$s</string>
 </resources>

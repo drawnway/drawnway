@@ -177,8 +177,8 @@
     <string name="road_limit_spoken">限速 %1$s</string>
     <string name="road_limit_estimated_spoken">估算限速 %1$s</string>
     <string name="speed_warning">超过设定速度时提醒</string>
+    <string name="speed_sound">超速时播放提示音</string>
     <string name="speed_warn_above">超过 %1$s 时提醒</string>
-    <string name="speed_sound">播放提示音</string>
     <string name="speed_lower">降低速度</string>
     <string name="speed_raise">提高速度</string>
     <string name="backup_save">保存备份</string>
@@ -478,7 +478,9 @@
     <string name="nearby_charging">充电</string>
     <string name="nearby_parking">停车</string>
     <string name="nearby_food">餐饮</string>
-    <string name="nearby_destination">附近停车场</string>
+    <string name="nearby_destination">在目的地附近停车</string>
+    <string name="parking_other">其他停车场</string>
+    <string name="parking_end">前往：%1$s。目的地：%2$s</string>
     <string name="nearby_a_fuel">加油站</string>
     <string name="nearby_a_charging">充电站</string>
     <string name="nearby_a_parking">停车场</string>
@@ -606,6 +608,7 @@
     <string name="route_avoid_none">此选项无法避开高速公路和收费道路</string>
     <string name="route_avoid_ferries">避开轮渡</string>
     <string name="route_avoid_unpaved">避开未铺装道路</string>
+    <string name="route_avoid_low_emission">避开低排放区</string>
     <string name="chip_no_toll">避开收费</string>
     <string name="chip_no_ferry">避开轮渡</string>
     <string name="chip_no_unpaved">避开土路</string>
@@ -675,4 +678,5 @@
     <string name="draw_wait_closed">路线已回到起点</string>
     <string name="draw_wait_locked">请先解锁路段</string>
     <string name="draw_wait_roads">请等待道路查找完成</string>
+    <string name="error_too_far">距离太远，无法计算：路线服务最多支持约 1,500 公里的直线距离</string>
 </resources>

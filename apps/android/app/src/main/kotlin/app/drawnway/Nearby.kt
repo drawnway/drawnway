@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,16 +121,24 @@ internal class Nearby(
 ) {
     private var asking: Job? = null
 
+    /** Waits for a route to open, to look for car parks at its end. */
+    private var waiting: Job? = null
+
     /** Offers the categories. */
     fun show() {
         val route = state.value.route ?: return
-        asking?.cancel()
+        stop()
         state.update { it.copy(nearby = NearbyState(route, open = true)) }
     }
 
     fun close() {
-        asking?.cancel()
+        stop()
         state.update { it.copy(nearby = NearbyState()) }
+    }
+
+    private fun stop() {
+        asking?.cancel()
+        waiting?.cancel()
     }
 
     /** Shows one place of the list on the map, with the list out of the way. */
@@ -137,11 +146,21 @@ internal class Nearby(
         state.update { it.copy(nearby = it.nearby.copy(open = false, focus = place)) }
     }
 
-    fun pick(target: NearbyTarget) {
+    /** The car parks at the end of the route that is opening, as soon as it is open. */
+    fun parkOnceOpen() {
+        waiting?.cancel()
+        waiting =
+            scope.launch {
+                if (state.first { it.phase != Phase.Loading }.phase == Phase.Ready) pick(NearbyTarget.Destination)
+            }
+    }
+
+    fun pick(wanted: NearbyTarget) {
         val route = state.value.route ?: return
+        val target = wanted.on(route)
         val current = state.value.nearby
         if (asking?.isActive == true && current.route?.isStill(route) == true && current.target == target) return
-        asking?.cancel()
+        stop()
         state.update { it.copy(nearby = NearbyState(route, open = true, target = target, asking = true)) }
         asking =
             scope.launch {
@@ -162,7 +181,13 @@ internal class Nearby(
     ): ReadList? {
         val driving = state.value.phase == Phase.Driving
         val from = outside.remaining()?.takeIf { driving }?.let { (route.lengthMeters - it).coerceAtLeast(0.0) } ?: 0.0
-        val request = NearbyAsk(target, from, route.destination())
+        // The walk counts to the place itself, not to the road by it nor to a car park chosen before.
+        val place =
+            state.value
+                .planNow()
+                ?.let { it.hunt?.place ?: it.destination }
+                ?.point
+        val request = NearbyAsk(target, from, place ?: route.destination())
         val kept = fileOf(route, request)
         return kept?.let { fromDisk(it, route, request) } ?: fromService(kept, request)
     }

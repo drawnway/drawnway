@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,7 +83,7 @@ internal fun PlaceBanner(
     Surface(
         color = hud.surface,
         contentColor = hud.onSurface,
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         shadowElevation = 6.dp,
         modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
     ) {

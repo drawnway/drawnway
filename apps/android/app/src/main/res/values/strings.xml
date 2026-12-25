@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Drawnway</string>
-    <string name="open_route">Open a route</string>
+    <string name="open_route">Open route</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="choose_another">Choose another route</string>
@@ -182,8 +182,8 @@
     <string name="road_limit_spoken">Speed limit %1$s</string>
     <string name="road_limit_estimated_spoken">Estimated speed limit %1$s</string>
     <string name="speed_warning">Warn me above a speed</string>
+    <string name="speed_sound">Play a sound when I go over</string>
     <string name="speed_warn_above">Warn above %1$s</string>
-    <string name="speed_sound">Play a sound</string>
     <string name="speed_lower">Lower the speed</string>
     <string name="speed_raise">Raise the speed</string>
     <string name="backup_save">Save a backup</string>
@@ -493,7 +493,9 @@
     <string name="nearby_charging">Charging</string>
     <string name="nearby_parking">Parking</string>
     <string name="nearby_food">Food</string>
-    <string name="nearby_destination">Parking nearby</string>
+    <string name="nearby_destination">Park near the destination</string>
+    <string name="parking_other">Another car park</string>
+    <string name="parking_end">To: %1$s. Parking for: %2$s</string>
     <string name="nearby_a_fuel">Fuel station</string>
     <string name="nearby_a_charging">Charging station</string>
     <string name="nearby_a_parking">Parking lot</string>
@@ -558,7 +560,7 @@
     <string name="voice_search_no_match">Nothing was understood. Try again.</string>
     <string name="voice_search_no_language">This language is not available for voice search</string>
     <string name="voice_search_failed">Voice search failed</string>
-    <string name="draw_route">Draw a route</string>
+    <string name="draw_route">Draw route</string>
     <string name="draw_add">Add point</string>
     <string name="draw_undo">Undo</string>
     <string name="draw_follow">Follow the roads</string>
@@ -625,6 +627,7 @@
     <string name="route_avoid_none">Highways and tolls cannot be avoided with this choice</string>
     <string name="route_avoid_ferries">Avoid ferries</string>
     <string name="route_avoid_unpaved">Avoid unpaved roads</string>
+    <string name="route_avoid_low_emission">Avoid low emission zones</string>
     <string name="chip_no_toll">No tolls</string>
     <string name="chip_no_ferry">No ferries</string>
     <string name="chip_no_unpaved">No dirt roads</string>
@@ -696,4 +699,5 @@
     <string name="draw_wait_closed">It already ends where it starts</string>
     <string name="draw_wait_locked">Unlock the legs first</string>
     <string name="draw_wait_roads">Wait for the roads to be found</string>
+    <string name="error_too_far">Too far to calculate: the route service goes up to about 1,500 km in a straight line</string>
 </resources>

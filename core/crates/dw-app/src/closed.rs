@@ -22,6 +22,8 @@ pub enum Notice {
     /// The average speed zone the vehicle is in.
     AverageZone,
     LowEmission,
+    School,
+    Carpool,
     LowSun,
     Toll,
 }
@@ -48,6 +50,10 @@ fn shown(view: &DriveView, notice: Notice) -> Option<(Subject, Option<f64>)> {
             .low_emission
             .as_ref()
             .map(|zone| (Subject::Only, Some(zone.distance.get()))),
+        Notice::School => view
+            .school
+            .map(|distance| (Subject::Only, Some(distance.get()))),
+        Notice::Carpool => view.carpool.map(|_| (Subject::Only, None)),
         Notice::LowSun => view.sun_glare.then_some((Subject::Only, None)),
         Notice::Toll => view
             .toll
@@ -135,6 +141,8 @@ impl Closed {
                 Notice::Hazard => view.hazard = None,
                 Notice::AverageZone => view.zone = None,
                 Notice::LowEmission => view.low_emission = None,
+                Notice::School => view.school = None,
+                Notice::Carpool => view.carpool = None,
                 Notice::LowSun => view.sun_glare = false,
                 Notice::Toll => view.toll = None,
             }
@@ -173,8 +181,11 @@ mod tests {
             zone: None,
             road_limit: None,
             low_emission: None,
+            school: None,
             toll: None,
+            carpool: None,
             sun_glare,
+            in_tunnel: false,
             sign_style: None,
             ahead: None,
         }

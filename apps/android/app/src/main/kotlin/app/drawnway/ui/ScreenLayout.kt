@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -210,7 +209,7 @@ internal fun HintNote(
     hint: Hint,
     onSeen: (Hint) -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp)) {
             Text(
                 text = stringResource(hint.text, hint.control?.let { stringResource(it) }.orEmpty()),
@@ -237,6 +236,8 @@ internal fun MapAndPanel(
     keepMap: Boolean = false,
     /** What the map keeps of a tall window whatever the panel has to list. */
     leastMap: Dp = 0.dp,
+    /** The panel under the map when it is one to pull up, over a map that keeps its size. */
+    sheet: HomeSheet? = null,
 ) {
     // Turning the phone moves the two from one arrangement to the other. They move as they
     // are: the map is not built again, and a dialog open in the panel stays open.
@@ -259,12 +260,14 @@ internal fun MapAndPanel(
                 movingPanel(Modifier.width(panelWidth).fillMaxHeight(), true, false)
             }
         } else {
-            // The panel sits under the map, not over it, so the map credits stay readable
-            // and a route fitted to the map is never hidden behind the panel.
-            Column(Modifier.fillMaxSize()) {
-                movingMap(Modifier.weight(1f).fillMaxWidth(), false)
-                movingPanel(Modifier.fillMaxWidth().heightIn(max = most), false, pinned)
-            }
+            val rest = minOf(most, SHEET_REST, maxHeight * SHEET_REST_SHARE)
+            UnderMap(
+                map = { movingMap(Modifier.fillMaxSize(), false) },
+                panel = { movingPanel(Modifier.fillMaxWidth(), false, pinned) },
+                most = if (sheet == null) most else rest,
+                sheet = sheet,
+                range = most - rest,
+            )
         }
     }
 }

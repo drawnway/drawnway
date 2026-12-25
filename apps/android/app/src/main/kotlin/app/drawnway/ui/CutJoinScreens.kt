@@ -130,7 +130,7 @@ internal fun ColumnScope.JoinScreen(
         val answer = (joined ?: return@ToolPanel).value ?: return@ToolPanel UnreadableText()
         JoinAnswer(answer, name, first, tools) {
             tools.show(null)
-            library.wayTo(screen.second)
+            library.wayTo(screen.second, false)
         }
     }
 }

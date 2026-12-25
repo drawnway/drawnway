@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="open_route">Abrir una ruta</string>
+    <string name="open_route">Abrir ruta</string>
     <string name="start">Iniciar</string>
     <string name="stop">Detener</string>
     <string name="choose_another">Elegir otra ruta</string>
@@ -181,8 +181,8 @@
     <string name="road_limit_spoken">Límite de velocidad %1$s</string>
     <string name="road_limit_estimated_spoken">Límite de velocidad estimado %1$s</string>
     <string name="speed_warning">Avisar por encima de una velocidad</string>
+    <string name="speed_sound">Reproducir un sonido cuando lo supere</string>
     <string name="speed_warn_above">Avisar por encima de %1$s</string>
-    <string name="speed_sound">Reproducir un sonido</string>
     <string name="speed_lower">Bajar la velocidad</string>
     <string name="speed_raise">Subir la velocidad</string>
     <string name="backup_save">Guardar una copia de seguridad</string>
@@ -494,7 +494,9 @@
     <string name="nearby_charging">Carga</string>
     <string name="nearby_parking">Aparcamiento</string>
     <string name="nearby_food">Comida</string>
-    <string name="nearby_destination">Aparcamiento cercano</string>
+    <string name="nearby_destination">Aparcar cerca del destino</string>
+    <string name="parking_other">Otro aparcamiento</string>
+    <string name="parking_end">Hasta: %1$s. Aparcar para: %2$s</string>
     <string name="nearby_a_fuel">Gasolinera</string>
     <string name="nearby_a_charging">Punto de carga</string>
     <string name="nearby_a_parking">Aparcamiento</string>
@@ -561,7 +563,7 @@
     <string name="voice_search_no_match">No se entendió nada. Inténtalo de nuevo.</string>
     <string name="voice_search_no_language">Este idioma no está disponible para la búsqueda por voz</string>
     <string name="voice_search_failed">La búsqueda por voz falló</string>
-    <string name="draw_route">Dibujar una ruta</string>
+    <string name="draw_route">Dibujar ruta</string>
     <string name="draw_add">Añadir punto</string>
     <string name="draw_undo">Deshacer</string>
     <string name="draw_follow">Seguir las calles</string>
@@ -630,6 +632,7 @@
     <string name="route_avoid_none">Con esta opción no se pueden evitar autopistas ni peajes</string>
     <string name="route_avoid_ferries">Evitar ferris</string>
     <string name="route_avoid_unpaved">Evitar caminos sin asfaltar</string>
+    <string name="route_avoid_low_emission">Evitar zonas de bajas emisiones</string>
     <string name="chip_no_toll">Sin peajes</string>
     <string name="chip_no_ferry">Sin ferris</string>
     <string name="chip_no_unpaved">Sin caminos de tierra</string>
@@ -703,4 +706,5 @@
     <string name="draw_wait_closed">Ya termina donde empieza</string>
     <string name="draw_wait_locked">Desbloquea los tramos primero</string>
     <string name="draw_wait_roads">Espera a que se encuentren las calles</string>
+    <string name="error_too_far">Demasiado lejos para calcular: el servicio de rutas llega hasta unos 1.500 km en línea recta</string>
 </resources>

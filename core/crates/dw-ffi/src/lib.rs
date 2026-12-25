@@ -60,6 +60,7 @@ mod tolls;
 mod tracker;
 mod voice;
 mod way_back;
+mod weather;
 
 /// Why a call failed. The message is for logs; the kind is for the screen to choose its text.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -485,6 +486,15 @@ impl From<RouteOptions> for dw_route::RouteOptions {
     }
 }
 
+/// A route request for a car that leaves at `local_time`, such as `2027-01-10T11:00`, by the
+/// clock where it is, so that roads closed at that hour are gone around. As it is for what is not
+/// a time.
+#[uniffi::export]
+#[must_use]
+pub fn request_leaving_at(request: &str, local_time: &str) -> String {
+    dw_route::leaving_at(request, local_time)
+}
+
 /// The body to send the route service for a road route between two points, through `stops`
 /// in order, staying off the road nearest each of the `avoided` points and off the `streets`.
 /// With no stops the
@@ -766,15 +776,32 @@ pub struct DriveState {
     /// The low emission zone the driver was told of, until it is left.
     #[uniffi(default = None)]
     pub low_emission: Option<LowEmission>,
+    /// How far the school zone is that the driver was told of, until it is left. Zero in it.
+    #[uniffi(default = None)]
+    pub school_m: Option<f64>,
     /// The toll the driver was told of, until it is behind them.
     #[uniffi(default = None)]
     pub toll: Option<TollAhead>,
+    /// The carpool lane or road that starts here.
+    #[uniffi(default = None)]
+    pub carpool: Option<Carpool>,
     /// The low sun is ahead, whatever the weather.
     #[uniffi(default = false)]
     pub sun_glare: bool,
+    /// The route is in a long tunnel here, also while the place is only estimated.
+    #[uniffi(default = false)]
+    pub in_tunnel: bool,
     /// The road signs of the country of the route. None where the map points do not tell it.
     #[uniffi(default = None)]
     pub sign_style: Option<SignStyle>,
+}
+
+/// A lane, or a whole road, for cars with several people.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct Carpool {
+    pub whole_road: bool,
+    /// The fewest people in the car. None where the map does not say.
+    pub people: Option<u8>,
 }
 
 /// The speed limit of the road the vehicle is on.
@@ -902,6 +929,8 @@ pub enum CoreEvent {
     ZoneLeft,
     /// A low emission zone is coming up, or the trip is in one.
     LowEmissionAhead,
+    /// A school zone is coming up, or the trip is in one.
+    SchoolZoneAhead,
     /// A toll is coming up.
     TollAhead,
     /// The low sun is ahead.
@@ -1770,8 +1799,14 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: zone.distance.get(),
             name: zone.name.as_deref().map(str::to_owned),
         }),
+        school_m: view.school.map(Meters::get),
         toll: view.toll.map(TollAhead::from),
+        carpool: view.carpool.map(|lane| Carpool {
+            whole_road: lane.whole,
+            people: lane.people,
+        }),
         sun_glare: view.sun_glare,
+        in_tunnel: view.in_tunnel,
         sign_style: view.sign_style.map(SignStyle::from),
         ahead: view.ahead.map(|ahead| AheadPoint {
             position: ahead.position.into(),
@@ -1850,6 +1885,7 @@ impl From<Event> for CoreEvent {
             Event::ZoneEntered => Self::ZoneEntered,
             Event::ZoneLeft => Self::ZoneLeft,
             Event::LowEmissionAhead => Self::LowEmissionAhead,
+            Event::SchoolZoneAhead => Self::SchoolZoneAhead,
             Event::TollAhead => Self::TollAhead,
             Event::SunGlare => Self::SunGlare,
             Event::OwnAlertAhead => Self::OwnAlertAhead,

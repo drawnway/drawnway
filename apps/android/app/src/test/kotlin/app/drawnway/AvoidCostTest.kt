@@ -38,7 +38,7 @@ class AvoidCostTest {
             val costs =
                 AvoidCosts(state, backgroundScope) {
                     asked++
-                    choice(660.0, 5_000.0)
+                    listOf(BlockedWay(choice(660.0, 5_000.0), emptyList()))
                 }
 
             costs.ask(plan)

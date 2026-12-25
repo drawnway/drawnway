@@ -224,6 +224,27 @@ class PlacesTest {
     }
 
     @Test
+    fun aTripByRoadIsRememberedByThePlaceItGoesTo() {
+        val route = LoadedRoute(name = "Gate", lengthMeters = 900.0, turns = 2, line = emptyList(), load = 1uL, calculated = true)
+        val gate = PlacePin(Point(3.0, 4.0), "Gate")
+        val going = UiState(route = route, plan = RoadPlan(destination = gate))
+        assertEquals(gate, going.placeGoneTo(route))
+        // A line the driver brought has no place at its end, and a demonstration goes nowhere.
+        assertNull(going.placeGoneTo(route.copy(calculated = false)))
+        assertNull(going.copy(demo = true).placeGoneTo(route))
+        // The way back to the vehicle has its own row.
+        assertNull(going.copy(parked = gate.point).placeGoneTo(route))
+        assertEquals(PlacePin(lookout.point, lookout.name), UiState().placeGoneTo(routeTo(lookout)))
+    }
+
+    @Test
+    fun oneRecentPlaceIsForgottenAndTheOthersStay() {
+        val spots = List(3) { PlacePin(Point(1.0 + it, 2.0)) }
+        assertEquals(listOf(spots[0], spots[2]), recentWithout(spots, spots[1].copy(name = "Gate")))
+        assertEquals(spots, recentWithout(spots, lookout))
+    }
+
+    @Test
     fun aPointOfASavedPlaceIsThatPlaceAndTheShortcutToItReadsBack() {
         assertEquals(lookout, savedAt(listOf(unnamed, lookout), Point(-17.7134001, 178.0650002)))
         assertNull(savedAt(listOf(unnamed, lookout), Point(-17.7135, 178.065)))

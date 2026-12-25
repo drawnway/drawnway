@@ -66,6 +66,7 @@ status-danger-zone = speed check zone ahead
 status-red-light = red light camera ahead
 status-camera-near = speed camera near the route
 status-low-emission = low emission zone ahead
+status-school-zone = school zone ahead
 status-toll = toll ahead
 status-kept-no-road = no road on the map ahead
 status-kept-wrong-way = one way street against you ahead

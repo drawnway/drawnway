@@ -130,6 +130,8 @@ internal fun MapPane(
     roadName: Boolean = false,
     /** The map is drawn from the device, which it says beside its credit. */
     onDevice: Boolean = false,
+    /** What of its lower edge is beneath something else. */
+    covered: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val mapView = rememberMapView(context)
@@ -145,6 +147,8 @@ internal fun MapPane(
         mapView.getMapAsync { ready ->
             // The map turns with the vehicle while driving, and the banner owns the top edge.
             ready.uiSettings.isCompassEnabled = false
+            // The credit of the map is the text in the corner. The library asks for no logo.
+            ready.uiSettings.isLogoEnabled = false
             ready.setMaxZoomPreference(CLOSEST_ZOOM)
             map = ready
         }
@@ -193,11 +197,11 @@ internal fun MapPane(
     Box(modifier.onSizeChanged { sizePx = it }) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (following) RoadNamePill(rememberRoadName(style, drive, roadName, computeDispatcher), frame, sizePx, vehiclePx())
-        if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd), onDevice)
+        if (credited) MapCredit(map, Modifier.align(Alignment.BottomEnd).padding(bottom = covered), onDevice)
 
         if (underway && hand.moved) {
             VehicleOnMap(style, drive, look, vehiclePx())
-            FollowAgain(hand::letGo, Modifier.align(Alignment.BottomEnd))
+            FollowAgain(hand::letGo, Modifier.align(Alignment.BottomEnd).padding(bottom = covered))
         }
         if (following) {
             Vehicle(drive, look, turns = follow.northUp, Modifier.align(BiasAbsoluteAlignment(frame.vehicleBias, frame.vehicleDrop)))
@@ -468,7 +472,7 @@ private fun Places(
     ToPlaceLine(style, drive, target.toward)
     RoadMarksLayer(style, marked.beside, marked.clear)
     OwnAlertLayer(style)
-    OtherRoutes(style, target.others)
+    OtherRoutes(style, target.others, target.blocked)
     NearbyLayer(style, LocalNearbyPlaces.current)
     StopNumbersLayer(style, LocalStops.current)
     AvoidedMarksLayer(style, LocalAvoided.current)

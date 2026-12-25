@@ -79,6 +79,11 @@ internal class TripLog(
                 .also(::write)
         }
 
+    /** Forgets the trip that ended at [endedAtMillis], also in the copy a failed write left behind. */
+    @Throws(IOException::class)
+    fun remove(endedAtMillis: Long): List<TripEntry> =
+        synchronized(lock) { read().filterNot { it.endedAtMillis == endedAtMillis }.also(::write) }
+
     @Throws(IOException::class)
     fun clear(): List<TripEntry> =
         synchronized(lock) {
@@ -275,6 +280,15 @@ internal class TripHistory(
             forgetSharedTrips(cache)
             clear()
         }
+
+    /** Forgets one trip. The copies handed out hold it too, so they go as well. */
+    fun remove(
+        endedAtMillis: Long,
+        cache: File,
+    ) = change {
+        forgetSharedTrips(cache)
+        remove(endedAtMillis)
+    }
 
     /**
      * The history as a new file under [cache] to hand to another app, written where the history

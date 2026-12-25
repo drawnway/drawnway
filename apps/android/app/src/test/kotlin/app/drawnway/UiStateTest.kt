@@ -58,6 +58,13 @@ class UiStateTest {
     }
 
     @Test
+    fun `what a calculated route could not keep off is told again once it is open`() {
+        val plan = RoadPlan(notice = Problem.LowEmissionInside)
+        val after = UiState(phase = Phase.Loading, plan = plan).afterRouteLoad(RouteLoad.Loaded(route))
+        assertEquals(Problem.LowEmissionInside, after.problem)
+    }
+
+    @Test
     fun aRouteThatCouldNotBeSavedIsReadyAndSaysSo() {
         val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.Loaded(route, kept = false))
         assertEquals(Phase.Ready, after.phase)

@@ -1,17 +1,22 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.drawnway.Phase
@@ -104,7 +109,7 @@ internal fun UiState.roomOverMap(
 
 /** The buttons over the map. While driving the banner owns the top edge, so the menu is in the low corner, within reach of the thumb. */
 @Composable
-internal fun BoxScope.MapControls(
+internal fun MapControls(
     state: UiState,
     panel: PanelActions,
     picking: Boolean,
@@ -115,28 +120,75 @@ internal fun BoxScope.MapControls(
 ) {
     val insets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
     val edge = Modifier.windowInsetsPadding(insets).padding(12.dp)
-    if (picking && state.phase == Phase.Idle) {
-        PickPin()
-    } else if (state.atHome()) {
-        HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter)) { CommandMic(state, panel, onOpenMenu) }
-        if (buttons) HomeButtons(panel.freeDrive, askingLocationFirst(onLocate))
-    } else if (state.phase == Phase.Driving) {
-        val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
-        val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = corner.padding(bottom = MAP_CREDIT_ROOM)) {
+    Box(Modifier.fillMaxSize().padding(bottom = mapUnderPanel())) {
+        if (picking && state.phase == Phase.Idle) {
+            PickPin()
+        } else if (state.atHome()) {
+            HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter)) { CommandMic(state, panel, onOpenMenu) }
+            if (buttons) LocateButton(askingLocationFirst(onLocate))
+        } else if (state.phase == Phase.Driving) {
+            val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
+            val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
             // The kinds of a mark take the whole width while they are asked.
             if (!state.markingAlert) {
-                MenuButton(onOpenMenu)
-                FloatingCommandMic(state, panel, onOpenMenu)
+                LowButtons(
+                    corner.padding(bottom = MAP_CREDIT_ROOM),
+                    menu = { MenuButton(onOpenMenu) },
+                    mic = { FloatingCommandMic(state, panel, onOpenMenu) },
+                )
             }
+            val end = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(low).padding(12.dp)
+            if (!state.paused && !state.demo) MarkAlertButton(end.padding(bottom = MAP_CREDIT_ROOM))
+        } else {
+            MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
         }
-        val end = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(low).padding(12.dp)
-        if (!state.paused && !state.demo) MarkAlertButton(end.padding(bottom = MAP_CREDIT_ROOM))
+    }
+}
+
+/** The two buttons in the low corner of a trip. Under a banner one is over the other: the middle is for the name of the road. */
+@Composable
+private fun LowButtons(
+    modifier: Modifier,
+    menu: @Composable () -> Unit,
+    mic: @Composable () -> Unit,
+) {
+    val gap = Arrangement.spacedBy(12.dp)
+    if (LocalPanelBeside.current) {
+        Row(modifier, horizontalArrangement = gap) {
+            menu()
+            mic()
+        }
     } else {
-        MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
+        Column(modifier, verticalArrangement = gap) {
+            mic()
+            menu()
+        }
     }
 }
 
 /** The edges the buttons low on the map keep clear of. Beside the panel the map reaches the bottom of the window. */
 internal fun lowInsets(beside: Boolean): WindowInsetsSides =
     if (beside) WindowInsetsSides.Bottom + WindowInsetsSides.Start else WindowInsetsSides.Horizontal
+
+/** Clear of the edges of the window, of the search on the first screen, and no wider than a banner is read. */
+internal fun Modifier.overMap(
+    insets: WindowInsets,
+    atHome: Boolean,
+    place: BannerPlace,
+) = windowInsetsPadding(insets)
+    .padding(MAP_MARGIN)
+    .padding(top = if (atHome) HOME_BAR_ROOM else 0.dp)
+    .widthIn(max = place.maxWidthDp?.dp ?: Dp.Unspecified)
+
+/** The least of the map, below its upper edge, that has room for the search, a word on the GPS and the button over the first screen. */
+@Composable
+internal fun homeRoom(
+    insets: WindowInsets,
+    gps: GpsSight,
+): Dp {
+    val density = LocalDensity.current
+    val top = with(density) { insets.getTop(this).toDp() } + MAP_MARGIN + HOME_BAR_ROOM
+    // On a map too low for both, a GPS that sees nothing is told instead of offering what needs it.
+    val told = if (gpsWords(gps) == null) 0.dp else HOME_BAR_ROOM * density.fontScale.coerceAtLeast(1f)
+    return top + told + HOME_BUTTONS_ROOM
+}

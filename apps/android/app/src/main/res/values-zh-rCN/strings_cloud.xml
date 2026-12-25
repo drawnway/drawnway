@@ -7,8 +7,12 @@
     <string name="cloud_password">密码</string>
     <string name="cloud_connect">连接</string>
     <string name="cloud_save">立即发送备份</string>
+    <string name="cloud_sent_at">上次发送：%1$s</string>
     <string name="cloud_restore">恢复备份</string>
     <string name="cloud_restore_ask">此手机上的设置将被备份中的设置替换，备份中的路线和地点会添加到现有内容中。</string>
+    <string name="cloud_delete">删除服务器上的备份</string>
+    <string name="cloud_delete_ask">此操作无法撤销。本手机上的内容会保留。</string>
+    <string name="cloud_deleted">服务器上的备份已删除</string>
     <string name="cloud_forget">忘记服务器和密码</string>
     <string name="cloud_busy">正在处理。较大的备份需要一些时间。</string>
     <string name="cloud_bad_address">地址必须以 https 开头并指向一个文件夹</string>

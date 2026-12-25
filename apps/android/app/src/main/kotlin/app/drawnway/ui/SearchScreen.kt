@@ -132,7 +132,7 @@ internal fun SearchScreen(
                             onPickOnMap()
                         }
                     }
-                    KnownMatches(text, state, here, actions.look, onOpenRoute, onDone)
+                    KnownMatches(text, state, here, actions, onOpenRoute, onDone)
                     if (text.isBlank()) {
                         if (state.recent.isNotEmpty()) ClearRecent(actions.clearRecent)
                     } else {
@@ -151,14 +151,14 @@ private fun KnownMatches(
     text: String,
     state: UiState,
     here: Point?,
-    onLook: (PlacePin) -> Unit,
+    actions: PlaceActions,
     onOpenRoute: (String) -> Unit,
     onDone: () -> Unit,
 ) {
     val matches = remember(text, state.places, state.recent, state.saved, here) { localMatches(text, state, here) }
-    LocalMatches(matches) { match ->
+    LocalMatches(matches, actions.forgetRecent) { match ->
         when (match) {
-            is LocalMatch.Kept -> onLook(match.place)
+            is LocalMatch.Kept -> actions.look(match.place)
             is LocalMatch.Route -> onOpenRoute(match.route.id)
         }
         onDone()
@@ -270,6 +270,7 @@ private fun SearchChip(
 @Composable
 private fun LocalMatches(
     matches: List<LocalMatch>,
+    onForget: (PlacePin) -> Unit,
     onPick: (LocalMatch) -> Unit,
 ) {
     if (matches.isEmpty()) return
@@ -279,7 +280,8 @@ private fun LocalMatches(
             is LocalMatch.Kept -> {
                 val icon = if (match.saved) R.drawable.ic_star else R.drawable.ic_recent
                 val detail = stringResource(if (match.saved) R.string.search_saved else R.string.search_recent)
-                ResultRow(match.name, detail, match.awayM, icon) { onPick(match) }
+                val forget = if (match.saved) null else ({ onForget(match.place) })
+                ResultRow(match.name, detail, match.awayM, icon, forget) { onPick(match) }
             }
 
             is LocalMatch.Route -> {
@@ -331,6 +333,8 @@ internal fun ResultRow(
     detail: String,
     awayM: Double?,
     @DrawableRes icon: Int,
+    /** Takes it off the list, for one that can go. */
+    onForget: (() -> Unit)? = null,
     onPick: () -> Unit,
 ) {
     Row(
@@ -356,5 +360,10 @@ internal fun ResultRow(
             }
         }
         awayM?.let { Text(rememberDistanceText(it), style = MaterialTheme.typography.titleSmall) }
+        if (onForget != null) {
+            IconButton(onClick = onForget, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_remove), contentDescription = stringResource(R.string.stop_remove, name))
+            }
+        }
     }
 }

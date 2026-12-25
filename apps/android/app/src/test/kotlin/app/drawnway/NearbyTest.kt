@@ -33,6 +33,7 @@ class NearbyTest {
     private val state = MutableStateFlow(UiState(phase = Phase.Ready, route = route))
     private val fuel = place("Fuel")
     private val sent = mutableListOf<String>()
+    private val around = mutableListOf<Point?>()
     private var answer: CompletableDeferred<ByteArray?> = CompletableDeferred("yes".encodeToByteArray())
     private var readable = true
     private var now = System.currentTimeMillis()
@@ -53,7 +54,10 @@ class NearbyTest {
                 remaining = { left },
             ),
             NearbyCore(
-                query = { "${it.target}@${it.fromM.toInt()}" },
+                query = {
+                    around += it.destination
+                    "${it.target}@${it.fromM.toInt()}"
+                },
                 read = { _, _ -> listOf(fuel).takeIf { readable } },
                 covers = { asked, from, _ -> from - asked <= 10_000 },
             ),
@@ -87,6 +91,47 @@ class NearbyTest {
         now += 8 * DAY_MS
         nearby(folder).take(NearbyTarget.Fuel)
         assertEquals(listOf("Fuel@0", "Fuel@15000", "Fuel@15000"), sent)
+    }
+
+    @Test
+    fun `parking is looked for where the route leads and along a line that leads nowhere in particular`() {
+        assertEquals(NearbyTarget.Destination, nearby(temporary.newFolder()).take(NearbyTarget.Parking).target)
+        state.value = state.value.copy(route = route.copy(calculated = false))
+        assertEquals(NearbyTarget.Parking, nearby(temporary.newFolder()).take(NearbyTarget.Parking).target)
+    }
+
+    @Test
+    fun `the car parks are listed once the chosen route is open and not when it did not open`() {
+        for ((phase, target) in listOf(Phase.Ready to NearbyTarget.Destination, Phase.Idle to null)) {
+            state.value = UiState(phase = Phase.Loading)
+            nearby(temporary.newFolder()).parkOnceOpen()
+            scope.advanceUntilIdle()
+            assertEquals(null, state.value.nearby.target)
+            state.value = UiState(phase = phase, route = route)
+            scope.advanceUntilIdle()
+            assertEquals(target, state.value.nearby.target)
+        }
+    }
+
+    @Test
+    fun `a list put away while the route opens does not come back`() {
+        state.value = UiState(phase = Phase.Loading)
+        val nearby = nearby(temporary.newFolder())
+        nearby.parkOnceOpen()
+        scope.advanceUntilIdle()
+        nearby.close()
+        state.value = UiState(phase = Phase.Ready, route = route)
+        scope.advanceUntilIdle()
+        assertEquals(null, state.value.nearby.target)
+    }
+
+    @Test
+    fun `another car park is looked for around the place and not around the one chosen`() {
+        val place = Point(48.86, 2.3)
+        val plan = RoadPlan(destination = PlacePin(end), hunt = ParkingHunt(PlacePin(place), emptyList()))
+        state.value = state.value.copy(plan = plan)
+        nearby(temporary.newFolder()).take(NearbyTarget.Destination)
+        assertEquals(listOf(place), around)
     }
 
     @Test

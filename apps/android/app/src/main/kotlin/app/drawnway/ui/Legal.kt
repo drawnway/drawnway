@@ -89,6 +89,7 @@ private fun privacy(): List<Paragraph> {
         plain(R.string.privacy_row_way_back),
         plain(R.string.privacy_row_drawing),
         plain(R.string.privacy_row_heights),
+        plain(R.string.privacy_row_weather),
         plain(R.string.privacy_row_line),
         plain(R.string.privacy_row_unlit),
         plain(R.string.privacy_row_squares),

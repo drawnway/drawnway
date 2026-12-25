@@ -6,8 +6,8 @@ use dw_route::{Camera, RoadPoints, RoadRules, Route, SignStyle, read_road_rules}
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{
-    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Output, OwnAlert, OwnAlertKind,
-    Settings, step,
+    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Notice, Output, OwnAlert,
+    OwnAlertKind, Settings, step,
 };
 
 const DEGREE_M: f64 = 111_195.0;
@@ -425,4 +425,95 @@ fn a_camera_the_driver_marked_waits_for_the_country_and_its_law() {
     assert_eq!(told(Some(&["BR"])), 1);
     assert_eq!(told(Some(&["DE"])), 0);
     assert_eq!(told(None), 0);
+}
+
+#[test]
+fn a_carpool_lane_is_told_where_it_starts_and_not_all_along_it() {
+    let lane = |id: u32, from: f64, to: f64, tags: &str| {
+        let (a, b) = (at(from, 0.0), at(to, 0.0));
+        format!(
+            r#"{{"type":"way","id":{id},"tags":{{{tags}}},"geometry":[{{"lat":{},"lon":{}}},{{"lat":{},"lon":{}}}]}}"#,
+            a.lat(),
+            a.lng(),
+            b.lat(),
+            b.lng()
+        )
+    };
+    let two = r#""oneway":"yes","hov:lanes":"designated|no|no","hov:minimum":"2""#;
+    let answer = format!(
+        r#"{{"elements":[{},{},{}]}}"#,
+        lane(1, 1_000.0, 1_600.0, two),
+        lane(2, 1_600.0, 2_600.0, two),
+        lane(3, 0.0, 800.0, r#""hov":"no""#),
+    );
+    let rules = read_road_rules(answer.as_bytes(), &road()).unwrap();
+    assert_eq!(rules.carpool.len(), 1, "two pieces of one lane are one");
+    let mut drive = Drive::new();
+    drive.send(Input::SetRoadRules(Arc::new(rules)));
+    let mut told = |from: f64, to: f64| {
+        drive.to(from, to);
+        let lane = drive.model.drive_view().unwrap().carpool;
+        lane.map(|lane| (lane.whole, lane.people))
+    };
+    assert_eq!(told(0.0, 900.0), None);
+    assert_eq!(told(910.0, 1_700.0), Some((false, Some(2))));
+    assert_eq!(told(1_710.0, 2_000.0), None);
+
+    drive.to(0.0, 1_100.0);
+    assert!(drive.model.drive_view().unwrap().carpool.is_some());
+    drive.send(Input::CloseNotice(Notice::Carpool));
+    drive.to(1_110.0, 1_300.0);
+    assert_eq!(drive.model.drive_view().unwrap().carpool, None);
+}
+
+/// A school zone in two pieces, from 1 000 to 1 800 m.
+fn school_zone() -> Input {
+    let piece = |id: u32, from: f64, to: f64| {
+        let (a, b) = (at(from, 0.0), at(to, 0.0));
+        format!(
+            r#"{{"type":"way","id":{id},"tags":{{"hazard":"school_zone"}},"geometry":[{{"lat":{},"lon":{}}},{{"lat":{},"lon":{}}}]}}"#,
+            a.lat(),
+            a.lng(),
+            b.lat(),
+            b.lng()
+        )
+    };
+    let answer = format!(
+        r#"{{"elements":[{},{}]}}"#,
+        piece(1, 1_000.0, 1_400.0),
+        piece(2, 1_400.0, 1_800.0)
+    );
+    let rules = read_road_rules(answer.as_bytes(), &road()).unwrap();
+    assert_eq!(rules.schools.len(), 1);
+    Input::SetRoadRules(Arc::new(rules))
+}
+
+#[test]
+fn a_school_zone_is_told_once_before_it_and_shown_until_left() {
+    let mut drive = Drive::new();
+    drive.send(school_zone());
+    drive.to(0.0, 800.0);
+    assert_eq!(drive.count(Event::SchoolZoneAhead), 0);
+    drive.to(810.0, 900.0);
+    assert_eq!(drive.count(Event::SchoolZoneAhead), 1);
+    let ahead = drive.model.drive_view().unwrap().school.unwrap();
+    assert!((ahead.get() - 100.0).abs() < 5.0, "{ahead:?}");
+    drive.to(910.0, 1_700.0);
+    assert_eq!(drive.count(Event::SchoolZoneAhead), 1);
+    assert_eq!(
+        drive.model.drive_view().unwrap().school,
+        Some(Meters::new(0.0))
+    );
+    drive.to(1_710.0, 1_900.0);
+    assert_eq!(drive.model.drive_view().unwrap().school, None);
+}
+
+#[test]
+fn a_school_zone_is_neither_told_nor_shown_with_its_switch_off() {
+    let mut drive = Drive::new();
+    drive.send(school_zone());
+    drive.send(Input::SetAssist(Assist::SchoolZones, false));
+    drive.to(0.0, 1_200.0);
+    assert_eq!(drive.count(Event::SchoolZoneAhead), 0);
+    assert_eq!(drive.model.drive_view().unwrap().school, None);
 }

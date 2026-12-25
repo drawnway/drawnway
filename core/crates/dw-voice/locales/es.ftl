@@ -62,6 +62,7 @@ status-danger-zone = zona de control de velocidad más adelante
 status-red-light = cámara de semáforo más adelante
 status-camera-near = radar cerca de la ruta
 status-low-emission = zona de bajas emisiones más adelante
+status-school-zone = zona escolar más adelante
 status-toll = peaje más adelante
 status-kept-no-road = tramo sin carretera en el mapa más adelante
 status-kept-wrong-way = sentido contrario más adelante

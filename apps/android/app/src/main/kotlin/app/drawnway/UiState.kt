@@ -59,6 +59,7 @@ enum class Problem {
 
     /** No road leads from here to the place. */
     NoRoad,
+    TooFar,
 
     /** No road leads there without the ones the driver chose to avoid. */
     NoRoadAround,
@@ -66,6 +67,12 @@ enum class Problem {
     /** A zone cannot be gone around: the way begins or ends in it, or its region is not on the phone. */
     InsideZone,
     ZoneNeedsRegion,
+
+    /** The routes offered enter a low emission zone the driver chose to avoid, or may enter one. */
+    LowEmissionInside,
+    LowEmissionNeedsRegion,
+    LowEmissionNoWay,
+    LowEmissionUnknown,
 
     /** The place search or the route service did not answer, or asked to be left alone. */
     RoadService,
@@ -90,6 +97,9 @@ enum class Note {
     BackupSavedPartly,
     BackupRestored,
     BackupRestoredPartly,
+
+    /** The backup on the driver's own server is gone. */
+    CloudCopyDeleted,
     SpeakerRefused,
     MapSaved,
 
@@ -365,7 +375,7 @@ internal sealed interface RouteLoad {
 /** The state after a file was opened. A failed open keeps the route that was loaded before. */
 internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
     when (load) {
-        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = Problem.RouteNotKept.takeUnless { load.kept })
+        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = if (load.kept) plan.notice else Problem.RouteNotKept)
         is RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = load.problem)
         is RouteLoad.WhichTrack -> copy(phase = phaseWithoutLoad(), tracks = load.question)
         RouteLoad.Unavailable -> copy(phase = phaseWithoutLoad(), problem = Problem.Other)

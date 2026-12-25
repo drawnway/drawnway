@@ -18,6 +18,10 @@
     <string name="privacy_read">Read the full privacy text</string>
     <string name="privacy_clear_recent">Clear recent places</string>
     <string name="privacy_clear_recent_title">Clear the recent places?</string>
+    <string name="privacy_clear_routes">Delete all saved routes</string>
+    <string name="privacy_clear_routes_title">Delete all saved routes?</string>
+    <string name="privacy_clear_routes_text">They cannot be brought back without a backup. A route that is open now stays.</string>
+    <string name="trip_delete_title">Delete this trip?</string>
     <string name="privacy_clear_learned">Forget what was learned</string>
     <string name="privacy_clear_learned_title">Forget the usual trips and the missed turns?</string>
     <string name="privacy_erase">Erase everything on this phone</string>

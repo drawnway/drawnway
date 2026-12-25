@@ -146,6 +146,8 @@ private fun sentence(problem: RouteProblem): String {
             // A turn is at a junction, which has no name of its own.
             ProblemKind.BANNED_TURN -> R.string.ask_banned_turn to R.string.ask_banned_turn
 
+            ProblemKind.CLOSED_NOW -> R.string.ask_closed_now to R.string.ask_closed_now_unnamed
+
             ProblemKind.LOW_BRIDGE -> R.string.ask_low_bridge to R.string.ask_low_bridge_unnamed
 
             ProblemKind.NARROW_ROAD -> R.string.ask_narrow to R.string.ask_narrow_unnamed

@@ -4,13 +4,20 @@
     <string name="low_emission_ahead">Zona de baixa emissão</string>
     <string name="low_emission_inside">Em zona de baixa emissão</string>
     <string name="low_sun_ahead">Sol baixo à frente</string>
+    <string name="carpool_people">%1$d+ pessoas</string>
+    <string name="carpool_lane">Faixa para carona</string>
+    <string name="carpool_road">Via para carona</string>
+    <string name="school_zone">Zona escolar</string>
     <string name="camera_near">Radar perto da rota</string>
     <string name="notice_camera_near">Radar perto da rota em %1$s</string>
     <string name="reason_better_lit">Mais iluminada</string>
     <string name="nearby_camera_alerts">Avisar sobre radares perto da rota</string>
+    <string name="cameras_only_over">Falar dos radares só quando eu passar do limite</string>
     <string name="timed_limits">Limites de velocidade por horário</string>
     <string name="low_emission_alerts">Avisar sobre zonas de baixa emissão</string>
+    <string name="school_alerts">Avisar sobre zonas escolares</string>
     <string name="sun_glare_alerts">Avisar sobre sol baixo à frente</string>
     <string name="lit_streets">Indicar rotas mais iluminadas à noite</string>
+    <string name="prefer_lit">Já deixar escolhida a rota mais iluminada</string>
     <string name="local_names">Falar nomes de rua só no idioma da voz</string>
 </resources>

@@ -5,10 +5,15 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -16,11 +21,30 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import app.drawnway.R
 
 private const val ENTER_MS = 260
 
@@ -95,3 +119,57 @@ internal fun OverScreen(
         label = "over",
     ) { content() }
 }
+
+/** What opens under a row and closes back into it. Two of them, one closing as the other opens, read as one move. */
+@Composable
+internal fun Reveal(
+    shown: Boolean,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = shown,
+        enter = expandVertically(tween(ENTER_MS, easing = Settling), Alignment.Top) + fadeIn(tween(ENTER_MS, easing = Settling)),
+        exit = shrinkVertically(tween(BACK_MS, easing = Settling), Alignment.Top) + fadeOut(tween(EXIT_MS)),
+        label = "reveal",
+    ) { Column { content() } }
+}
+
+/** The arrow of a row that opens, turning as it does. */
+@Composable
+internal fun OpenChevron(
+    open: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val turn by animateFloatAsState(if (open) OPEN_CHEVRON else 0f, tween(BACK_MS, easing = Settling), label = "chevron")
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier.size(24.dp).graphicsLayer { rotationZ = turn })
+}
+
+/**
+ * A page over the whole window that comes and goes as the pages of the menu do. [content] is given
+ * the way to close it, and [onClosed] is told once it has left.
+ */
+@Composable
+internal fun PageDialog(
+    onClosed: () -> Unit,
+    content: @Composable (close: () -> Unit) -> Unit,
+) {
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    val close = { shown.targetState = false }
+    val gone = shown.isIdle && !shown.currentState
+    val told by rememberUpdatedState(onClosed)
+    LaunchedEffect(gone) { if (gone) told() }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        // The page brings its own move. With that of the system on top it would come twice.
+        SideEffect { window?.setWindowAnimations(0) }
+        AnimatedVisibility(
+            visibleState = shown,
+            enter = slideInHorizontally(tween(ENTER_MS, easing = Settling)) { it },
+            exit = slideOutHorizontally(tween(BACK_MS, easing = Settling)) { it },
+            label = "page dialog",
+        ) { Surface(Modifier.fillMaxSize()) { content(close) } }
+    }
+}
+
+/** How long a page or a sheet takes to settle where it was let go. */
+internal val SettleSpec: AnimationSpec<Float> = tween(ENTER_MS, easing = Settling)

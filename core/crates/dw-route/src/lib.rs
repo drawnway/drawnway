@@ -4,6 +4,7 @@
 //! Maneuvers are data, never sentences: text and speech are built elsewhere.
 
 mod avoid_street;
+mod carpool;
 mod check;
 mod comfort;
 mod conditional;
@@ -42,6 +43,7 @@ mod place_search;
 mod planned;
 mod plugs;
 mod provider;
+mod reach;
 mod reasons;
 mod refused;
 mod regions;
@@ -53,6 +55,7 @@ mod road_limits;
 mod road_part;
 mod road_rules;
 mod road_surface;
+mod school;
 mod sign_style;
 mod signs;
 mod street_part;
@@ -63,11 +66,14 @@ mod tracker;
 mod tracks;
 mod trip_charge;
 mod way_match;
+mod weather;
 mod xml;
+mod zones_entered;
 
 pub use avoid_street::{
     AvoidedStreet, MAX_AVOIDED_STREETS, NamedStretch, found_streets, still_along, street_points,
 };
+pub use carpool::CarpoolStretch;
 pub use check::{
     DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
     route_check_requests,
@@ -106,7 +112,7 @@ pub use line_notes::{
 };
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use lit::{LitShare, MAX_LIT_ROUTE_M, better_lit, lit_query, read_lit};
-pub use map_rules::{MapRules, map_rules_query, read_map_rules};
+pub use map_rules::{Closure, MapRules, map_rules_query, read_map_rules};
 pub use model::{
     ExitSign, Maneuver, ManeuverKind, Modifier, Route, SpeedLimit, SpeedLimitSource, StreetName,
 };
@@ -131,6 +137,7 @@ pub use provider::{
     found_places, road_points, road_points_around, road_points_in_tiles, road_points_query,
     road_tiles, road_tiles_around,
 };
+pub use reach::{Reach, reach_from};
 pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{
     MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedHours,
@@ -142,7 +149,7 @@ pub use regions::{
 };
 pub use rehearsal::{MAX_REHEARSED, rehearsal};
 pub use request::{
-    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_leg_request,
+    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, leaving_at, road_leg_request,
     road_leg_ways_request, road_route_request, way_back_request,
 };
 pub use restrictions::{
@@ -160,6 +167,7 @@ pub use road_limits::{
 pub use road_part::road_part;
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
+pub use school::SchoolStretch;
 pub use sign_style::SignStyle;
 pub use signs::RoadSigns;
 pub use street_part::{HouseNumber, StreetMap, street_map, street_query};
@@ -168,3 +176,5 @@ pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
 pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};
 pub use trip_charge::{ChargerAhead, LiveCharge, TripCharge};
+pub use weather::{Forecast, WeatherAhead, WeatherKind, read_weather, weather_request};
+pub use zones_entered::{ZoneEntered, read_zones_entered, zones_entered_query};

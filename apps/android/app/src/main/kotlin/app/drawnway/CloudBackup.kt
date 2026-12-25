@@ -23,6 +23,7 @@ private const val KEY_ALIAS = "drawnway.cloud_backup"
 private const val KEY_SERVER = "server"
 private const val KEY_USER = "user"
 private const val KEY_PASSWORD = "password"
+private const val KEY_SENT_AT = "sent_at"
 private const val MAX_FIELD = 256
 
 /** Why a backup did not go to the driver's own server, or did not come from it. */
@@ -45,6 +46,8 @@ enum class CloudProblem {
 data class CloudState(
     /** The address of the folder. Null when none is set up. */
     val server: String? = null,
+    /** When the backup there was sent from this phone, in milliseconds since 1970. */
+    val sentAt: Long? = null,
     val busy: Boolean = false,
     /** What the last backup or restore came to. */
     val note: Note? = null,
@@ -58,6 +61,8 @@ class CloudActions(
     val connect: (String, String, String) -> Unit,
     val save: () -> Unit,
     val restore: () -> Unit,
+    /** Deletes the backup from the server. What is on the phone stays. */
+    val delete: () -> Unit,
     /** Wipes the address, the user and the password from the phone. The backup stays on the server. */
     val forget: () -> Unit,
 )
@@ -95,6 +100,11 @@ internal class CloudVault(
         return true
     }
 
+    fun sentAt(): Long? = disk.read(KEY_SENT_AT)?.toLongOrNull()
+
+    /** Keeps when a backup was sent, or that none is there any more. */
+    fun sent(at: Long?) = disk.write(mapOf(KEY_SENT_AT to at?.toString().orEmpty()))
+
     fun forget() {
         disk.clear()
         box.destroy()
@@ -120,12 +130,13 @@ internal class CloudBackup(
     private val scope: CoroutineScope,
     /** One lane for the vault, so that forgetting always comes after a save already under way. */
     private val lane: CoroutineDispatcher,
+    private val nowMs: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = { Log.w(TAG, it) },
 ) {
-    private val state = MutableStateFlow(CloudState(server = vault.server()))
+    private val state = MutableStateFlow(CloudState(server = vault.server(), sentAt = vault.sentAt()))
     private var job: Job? = null
 
-    val actions = CloudActions(state.asStateFlow(), ::connect, ::save, ::restore, ::forget)
+    val actions = CloudActions(state.asStateFlow(), ::connect, ::save, ::restore, ::delete, ::forget)
 
     private fun connect(
         address: String,
@@ -147,8 +158,22 @@ internal class CloudBackup(
     private fun save() =
         transfer { folder, file ->
             val note = files.save(file)
-            service.put(folder, file)?.let { Outcome(problem = it) } ?: Outcome(note)
+            service.put(folder, file)?.let { Outcome(problem = it) } ?: Outcome(note).also { keepSent(nowMs()) }
         }
+
+    private fun delete() =
+        ask {
+            val folder = withContext(lane) { vault.folder() }
+            val problem = if (folder == null) CloudProblem.Storage else service.delete(folder)
+            // One that is not there is no longer kept as sent either.
+            if (problem == null || problem == CloudProblem.NoBackup) keepSent(null)
+            state.value.copy(note = Note.CloudCopyDeleted.takeIf { problem == null }, problem = problem)
+        }
+
+    private suspend fun keepSent(at: Long?) {
+        withContext(lane) { vault.sent(at) }
+        state.value = state.value.copy(sentAt = at)
+    }
 
     private fun restore() =
         transfer { folder, file -> service.get(folder, file)?.let { Outcome(problem = it) } ?: Outcome(files.restore(file)) }

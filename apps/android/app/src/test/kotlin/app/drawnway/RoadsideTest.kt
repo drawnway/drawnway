@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +61,9 @@ class RoadsideTest {
     /** What the published files hold for the one tile of the route. Null when they cannot be had. */
     private var file: ByteArray? = null
 
+    /** What the rest that is asked about a route says at each turn: whether it had its answer. */
+    private val settledAt = mutableListOf<Boolean>()
+
     /** A core that reads an answer, or a file, as one camera for each of its bytes. */
     private val roadside by lazy {
         Roadside(
@@ -93,6 +97,7 @@ class RoadsideTest {
             ),
             folder = disk.root,
             wallClock = { now },
+            afterPoints = { settledAt.isEmpty() || settledAt.removeFirst() },
         )
     }
 
@@ -104,9 +109,10 @@ class RoadsideTest {
             signals = emptyList(),
         )
 
+    /** What a route has after it was asked about once. What had no answer is asked again only later. */
     private fun refreshed(): RoadMarks? {
         roadside.refresh()
-        scope.advanceUntilIdle()
+        scope.runCurrent()
         return state.value.roadMarks
     }
 
@@ -331,5 +337,47 @@ class RoadsideTest {
 
             assertTrue(read.exists())
             assertFalse(other.exists())
+        }
+
+    @Test
+    fun marksTheServiceGaveNoAnswerAboutComeOnceItIsBack() =
+        scope.runTest {
+            answer = null
+            roadside.refresh()
+            runCurrent()
+            assertNull(state.value.roadMarks)
+
+            answer = "back".toByteArray()
+            advanceUntilIdle()
+            assertEquals(
+                4,
+                state.value.roadMarks
+                    ?.cameras
+                    ?.size,
+            )
+            assertEquals(2, asked.size)
+        }
+
+    @Test
+    fun theRestIsAskedAgainWithoutAskingForTheMarksOnceMore() =
+        scope.runTest {
+            settledAt += listOf(false, false, true)
+
+            assertEquals(answer?.size, refreshed()?.cameras?.size)
+            advanceUntilIdle()
+
+            assertTrue(settledAt.isEmpty())
+            assertEquals(1, asked.size)
+        }
+
+    @Test
+    fun aServiceThatStaysAwayIsNotAskedForEver() =
+        scope.runTest {
+            answer = null
+
+            assertNull(refreshed())
+            advanceUntilIdle()
+
+            assertTrue(asked.size in 2..60)
         }
 }

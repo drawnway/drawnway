@@ -44,6 +44,8 @@ internal fun TwoLinesMap(
     first: List<Point>,
     second: List<Point>,
     modifier: Modifier = Modifier,
+    /** What the map opens on. */
+    frame: List<Point> = first + second,
     onTap: (Point) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -52,7 +54,7 @@ internal fun TwoLinesMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     val tapped by rememberUpdatedState(onTap)
-    val all by rememberUpdatedState(first + second)
+    val all by rememberUpdatedState(frame)
     LaunchedEffect(mapView) {
         mapView.getMapAsync { ready ->
             ready.uiSettings.isRotateGesturesEnabled = false

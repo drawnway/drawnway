@@ -7,8 +7,12 @@
     <string name="cloud_password">Contraseña</string>
     <string name="cloud_connect">Conectar</string>
     <string name="cloud_save">Enviar una copia ahora</string>
+    <string name="cloud_sent_at">Último envío: %1$s</string>
     <string name="cloud_restore">Restaurar la copia</string>
     <string name="cloud_restore_ask">Los ajustes de este teléfono se sustituyen por los de la copia. Sus rutas y lugares se suman a los tuyos.</string>
+    <string name="cloud_delete">Borrar la copia del servidor</string>
+    <string name="cloud_delete_ask">No se puede deshacer. Lo que hay en este teléfono se queda.</string>
+    <string name="cloud_deleted">La copia se borró del servidor</string>
     <string name="cloud_forget">Olvidar el servidor y la contraseña</string>
     <string name="cloud_busy">En curso. Las copias grandes tardan.</string>
     <string name="cloud_bad_address">La dirección debe empezar por https y llevar a una carpeta</string>

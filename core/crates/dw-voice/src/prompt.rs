@@ -89,6 +89,8 @@ pub enum Status {
     CameraNear,
     /// The route is about to enter a low emission zone.
     LowEmissionZone,
+    /// The route is about to enter a school zone.
+    SchoolZone,
     /// A toll is coming up.
     Toll,
     /// The low sun is ahead of the driver.
@@ -230,6 +232,7 @@ impl Prompt {
                 | Status::LevelCrossing
                 | Status::CameraNear
                 | Status::LowEmissionZone
+                | Status::SchoolZone
                 | Status::Toll
                 | Status::KeptNoRoad
                 | Status::KeptWrongWay

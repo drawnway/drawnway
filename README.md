@@ -22,10 +22,11 @@ You know a better way than the app does. Draw it, and Drawnway drives you along 
 turn, by voice. It never swaps your line for a "faster" one.
 
 <p align="center">
-  <img src="docs/assets/screens/route.png" alt="Ways to a place, each with the reason to choose it" width="24%">
-  <img src="docs/assets/screens/drive.png" alt="Driving into a roundabout: the map comes closer and the banner shows the roads of the junction" width="24%">
-  <img src="docs/assets/screens/check.png" alt="A drawn route checked against the map: the wrong ways are ticked, to be recalculated before the start" width="24%">
-  <img src="docs/assets/screens/menu.png" alt="The menu, with the choices in groups" width="24%">
+  <img src="docs/assets/screens/home.png" alt="The first screen: the map, the search and four ways to begin" width="19%">
+  <img src="docs/assets/screens/route.png" alt="Ways to a place. The one through a street you avoid is locked, with a button to let it through on this trip" width="19%">
+  <img src="docs/assets/screens/drive.png" alt="Driving into a roundabout: the map comes closer and the banner shows the roads of the junction" width="19%">
+  <img src="docs/assets/screens/check.png" alt="A drawn route checked against the map: the wrong ways are ticked, to be recalculated before the start" width="19%">
+  <img src="docs/assets/screens/menu.png" alt="The menu, with the choices in groups" width="19%">
 </p>
 
 Free and open source, with no ads and no account. Your data is not sold.
@@ -45,12 +46,12 @@ the comfortable way and the short way, says what each one costs you, and you pic
 |---|---|
 | Take the scenic road on Sunday, when the highway saves 20 minutes | Draw the scenic road, in the app or on Google My Maps. The highway is not suggested again on the way. With no line of your own, ask for a road with more curves |
 | Never drive through an area where you do not feel safe | Mark the area on the map once. Every route the app calculates goes around it, and if the only way back to your line goes in, it tells you. A route you import warns you that it goes in, and asks |
-| Avoid the street that floods, or only the bad half of it | Add the street to your list, or mark only a stretch of it with two taps on the map. It counts for every trip after that, or only at the hours you set |
+| Avoid the street that floods, or only the bad half of it | Add the street to your list, or mark only a stretch of it with two taps on the map. It counts for every trip after that, or only at the hours you set. A faster way through it is still shown, locked and with its time, and one tap lets it through on this trip |
 | Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
 | Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it. Not at its start? The app calculates the way there and leaves their line as it is |
-| Drive electric farther than one charge | Give your battery in the settings. Each route says whether it should last, and looks for chargers on the way and for how long to stop. It knows the chargers that are on the open map |
-| Keep the way you just drove | Tap "Record a route" and drive. At the end it is saved as a route you can follow again |
+| Drive electric farther than one charge | Give your battery in the settings. The map shows how far the charge should go from where you are. Each route says whether it should last, and looks for chargers on the way and for how long to stop. It knows the chargers that are on the open map |
+| Keep the way you just drove | Tap "Record route" and drive. At the end it is saved as a route you can follow again |
 | Plan a tour for the weekend | Tap the map, drag the line, add stops, or ask for a round trip of the length you want. See the climbs, and pass it on as a QR code |
 | Drive a motorhome or a truck under a low bridge | Pick truck and give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
 | Drive where there is no signal | Download the region before you go. Routes, the check of your route, the search and the map then work with no network |
@@ -61,8 +62,9 @@ the comfortable way and the short way, says what each one costs you, and you pic
 
 - **Your line stays as you drew it.** It reads GPX, TCX, GeoJSON and TomTom ITN files, and KML
   or KMZ from Google My Maps.
-- **It is checked against the map first.** Places with no road, and one-way streets taken the
-  wrong way, are listed one by one. You choose what is recalculated and what stays. The one
+- **It is checked against the map first.** Places with no road, one-way streets taken the wrong
+  way, and streets closed to cars at this hour, such as an avenue given to walkers on Sundays,
+  are listed one by one. You choose what is recalculated and what stays. The one
   exception is a part where cars may not go: that has to change before the start, when there is
   a way around.
 - **Off the line, you are led back.** The app shows how far you are, gives you the way back with
@@ -77,19 +79,20 @@ the comfortable way and the short way, says what each one costs you, and you pic
 
 **Driving.** Voice guidance in stages, a turn banner, a 3D or 2D map, a close view of a hard
 junction in the banner and on the map, speed and the limit of the road (signed, or estimated for the country and marked so),
-a warning speed you choose, speed camera alerts, arrival time, an earlier warning at a turn you
+a warning speed you choose, speed cameras told when you are over the limit, or always if you prefer, arrival time, an earlier warning at a turn you
 missed on an earlier trip, pause and continue, guidance
 with the screen off and in the notification, a demo drive. Commands by voice after a tap on the
-microphone. Street names are left to a voice that can say them.
+microphone. Set to follow the daylight, the map also goes dark in a long tunnel. A trip that saves the battery is drawn dark. Street names are left to a voice that can say them.
 
 **Planning.** Draw by tapping the map: each leg follows the roads or goes straight by hand. Drag,
 lock, reorder, undo, and open a saved plan again to change it. Cut a saved route in two, join two of them, or compare two on
-one map: distance, crossings without a traffic light, tolls, climb. Climbs along the line. Set a time
+one map: distance, crossings without a traffic light, tolls, climb. Climbs along the line, and the rain, fog, storm or strong wind you
+meet on it if you leave now. Set a time
 to leave, or start from an appointment in the calendar, if you allow it. Compare other ways for one
 leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
-emission zones, cameras near the route, low sun in your eyes, a preference for lit streets at
+emission zones, with a switch to keep off them, the start of a lane for cars with several people, school zones, cameras near the route, low sun in your eyes, a preference for lit streets at
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
 there. Mark a hole, a bump or a camera of your own with a tap and
 be told the next time you pass. Each kind of alert has its own sound switch. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,
@@ -101,9 +104,10 @@ the name of the road still show, also with no network inside a downloaded region
 **On the car screen.** An Android Auto screen with the map, the next turn and your saved routes.
 It is new and not yet tried in a car.
 
-**Routes.** A library with a drawing of each line, search, sort, rename, reverse, share as the
+**Routes.** A library with a drawing of each line, search, sort, rename, share as the
 file kept or as GPX, open from another app. Several files, or a file with several lines, come in at
 once. A whole folder of files comes in with one choice.
+Drive a route in reverse, and join it part way when its start is far.
 A route can sit on the home screen, and so can a widget with home, work and your last routes. Two quick settings tiles start
 a drive or a recording. Trips you repeat are offered at their usual time, learned
 on the phone. Other routes to choose from. Places along the way
@@ -138,7 +142,7 @@ consumption, and switch before a trip. The last months of driving in numbers. Wh
 Portuguese, Spanish and Simplified Chinese ship together. Choices and routes go into one backup
 file, which you keep where you like or on your own Nextcloud or other WebDAV server. Or pick a folder,
 and the app keeps the last five copies there by itself. They can be encrypted: a recovery code, shown once, opens them on
-another phone. A page about privacy lists what leaves the phone, with a switch for each, and erases what is kept. A short tour on the first start, shown again from the menu, and a demo
+another phone. A page about privacy lists what leaves the phone, with a switch for each, and erases what is kept: one place, one trip, all your routes or everything. A short tour on the first start, shown again from the menu, and a demo
 trip drives a sample route with the voice on.
 
 ## Status
@@ -165,7 +169,8 @@ welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
   Map data is [OpenStreetMap](https://www.openstreetmap.org).
 - **Free public services, used politely.** Map tiles from [OpenFreeMap](https://openfreemap.org),
   routes from the [FOSSGIS](https://www.fossgis.de) Valhalla server, search from
-  [Photon](https://photon.komoot.io), places from Overpass. Requests are made only when you ask,
+  [Photon](https://photon.komoot.io), places from Overpass, the forecast from
+  [Open-Meteo](https://open-meteo.com). Requests are made only when you ask,
   at the pace each server allows, with a spare server when one is down.
 - **Text is data.** Every sentence lives in a translation file, so a new language needs no
   code change. Camera positions come from

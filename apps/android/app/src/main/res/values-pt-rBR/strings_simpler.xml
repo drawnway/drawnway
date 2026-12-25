@@ -18,6 +18,10 @@
     <string name="privacy_read">Ler o texto completo de privacidade</string>
     <string name="privacy_clear_recent">Limpar lugares recentes</string>
     <string name="privacy_clear_recent_title">Limpar os lugares recentes?</string>
+    <string name="privacy_clear_routes">Excluir todas as rotas salvas</string>
+    <string name="privacy_clear_routes_title">Excluir todas as rotas salvas?</string>
+    <string name="privacy_clear_routes_text">Sem um backup, não dá para recuperar. Uma rota aberta agora continua salva.</string>
+    <string name="trip_delete_title">Excluir esta viagem?</string>
     <string name="privacy_clear_learned">Esquecer o que foi aprendido</string>
     <string name="privacy_clear_learned_title">Esquecer as viagens de costume e as entradas perdidas?</string>
     <string name="privacy_erase">Apagar tudo neste aparelho</string>

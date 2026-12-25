@@ -7,8 +7,12 @@
     <string name="cloud_password">Password</string>
     <string name="cloud_connect">Connect</string>
     <string name="cloud_save">Send a backup now</string>
+    <string name="cloud_sent_at">Last sent: %1$s</string>
     <string name="cloud_restore">Restore the backup</string>
     <string name="cloud_restore_ask">The settings on this phone are replaced by those of the backup. Its routes and places are added to yours.</string>
+    <string name="cloud_delete">Delete the backup from the server</string>
+    <string name="cloud_delete_ask">It cannot be undone. What is on this phone stays.</string>
+    <string name="cloud_deleted">The backup was deleted from the server</string>
     <string name="cloud_forget">Forget the server and password</string>
     <string name="cloud_busy">Working. Large backups take a while.</string>
     <string name="cloud_bad_address">The address must start with https and lead to a folder</string>

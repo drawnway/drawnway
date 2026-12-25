@@ -31,7 +31,7 @@
     <string name="plan_climbs_sum">Sobe %1$s · Desce %2$s</string>
     <string name="share_qr">Mostrar como QR code</string>
     <string name="share_qr_help">Leia com a câmera de um celular que tem o Drawnway. O código leva a linha inteira, com o ponto de partida.</string>
-    <string name="record_route">Gravar uma rota</string>
+    <string name="record_route">Gravar rota</string>
     <string name="recording">Gravando sua rota</string>
     <string name="record_name">Trajeto gravado, %1$s</string>
     <string name="record_nothing">Nenhuma rota foi criada: o trajeto foi curto demais ou faltou sinal de GPS.</string>

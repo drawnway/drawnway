@@ -66,7 +66,14 @@ class RoadRulesKeeperTest {
             keeper.fetch(route)
             state.value =
                 state.value.copy(
-                    preferences = Preferences(onlineLookups = true, timedLimits = false, lowEmissionAlerts = false, tollAlerts = false),
+                    preferences =
+                        Preferences(
+                            onlineLookups = true,
+                            timedLimits = false,
+                            lowEmissionAlerts = false,
+                            schoolAlerts = false,
+                            tollAlerts = false,
+                        ),
                 )
             keeper.fetch(route)
 
@@ -114,5 +121,19 @@ class RoadRulesKeeperTest {
             keeper.fetch(route)
 
             assertTrue(!kept.exists())
+        }
+
+    @Test
+    fun onlyAServiceThatGaveNothingIsToBeAskedAgain() =
+        scope.runTest {
+            answer = null
+            assertTrue(!keeper.fetch(route))
+            answer = "rules".toByteArray()
+            assertTrue(keeper.fetch(route))
+            assertTrue(keeper.fetch(route))
+
+            state.value = state.value.copy(preferences = Preferences(onlineLookups = false))
+            kept.delete()
+            assertTrue(keeper.fetch(route))
         }
 }

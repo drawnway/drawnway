@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,25 +33,48 @@ internal fun costOver(
 internal class AvoidCosts(
     private val state: MutableStateFlow<UiState>,
     private val scope: CoroutineScope,
-    private val free: suspend (RoadPlan) -> RoadChoice?,
+    /** The ways of a plan with nothing of the list kept off, the one the service prefers first. */
+    private val through: suspend (RoadPlan) -> List<BlockedWay>,
 ) {
     private var job: Job? = null
 
-    fun ask(plan: RoadPlan) {
+    /** [done] is told once nothing more will be found out. */
+    fun ask(
+        plan: RoadPlan,
+        done: () -> Unit = {},
+    ) {
         stop()
-        val way = plan.chosen?.line ?: return
+        if (!hasListedNear(plan)) return done()
+        job =
+            scope.launch {
+                val found = through(plan)
+                state.update { if (it.plan.asksAs(plan)) it.copy(plan = it.plan.withThrough(found, it.refused)) else it }
+                done()
+            }
+    }
+
+    /** The list leaves no way at all: those through it are shown, for the driver to let one through. */
+    suspend fun offerOnlyThrough(plan: RoadPlan) {
+        val before = state.value
+        val shown = plan.copy(choices = emptyList(), choosing = true, adding = false).withThrough(through(plan), state.value.refused)
+        if (shown.blocked.isEmpty()) return
+        state.update { now ->
+            // The driver went on to something else meanwhile.
+            val waits = now.phase == before.phase && now.plan === before.plan && now.place == before.place && !now.findingRoad
+            if (waits) now.copy(plan = shown, place = null) else now
+        }
+    }
+
+    /** Whether anything of the list is around the way of this plan. */
+    fun hasListedNear(plan: RoadPlan): Boolean {
+        val way = plan.chosen?.line ?: return false
         // With nothing of the list around, it costs nothing and nothing is asked.
         val listed =
             state.value
                 .refusedNow()
                 .map { it.id }
                 .toSet()
-        if (state.value.avoidedHere(plan.waypoints(way), emptySet()).none { it.id in listed }) return
-        job =
-            scope.launch {
-                val found = free(plan) ?: return@launch
-                state.update { if (it.plan.choices === plan.choices) it.copy(plan = it.plan.copy(free = found)) else it }
-            }
+        return state.value.avoidedHere(plan.waypoints(way), emptySet()).any { it.id in listed }
     }
 
     fun stop() {
@@ -58,3 +82,12 @@ internal class AvoidCosts(
         job = null
     }
 }
+
+private fun RoadPlan.withThrough(
+    found: List<BlockedWay>,
+    list: List<RefusedEntry>,
+): RoadPlan = copy(free = found.firstOrNull()?.choice, blocked = found.toOffer(choices, list.map { it.id }.toSet()))
+
+/** Whether this plan asks for the same way. Its routes may have been put in another order meanwhile. */
+private fun RoadPlan.asksAs(other: RoadPlan): Boolean =
+    destination == other.destination && stops == other.stops && avoided == other.avoided && streets == other.streets

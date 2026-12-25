@@ -22,19 +22,24 @@ class AssistTest {
     fun theHelpsOfTheRoadAreOnByDefaultAndKeptInTheBackup() {
         val fresh = preferencesOf(emptyMap())
         assertTrue(
-            fresh.nearbyCameraAlerts && fresh.timedLimits && fresh.lowEmissionAlerts && fresh.tollAlerts && fresh.sunGlareAlerts &&
+            fresh.camerasOnlyOver && fresh.nearbyCameraAlerts && fresh.timedLimits && fresh.lowEmissionAlerts && fresh.schoolAlerts &&
+                fresh.tollAlerts &&
+                fresh.sunGlareAlerts &&
                 fresh.litStreets &&
                 fresh.localNames,
         )
         val off =
             Preferences(
                 nearbyCameraAlerts = false,
+                camerasOnlyOver = false,
                 timedLimits = false,
                 lowEmissionAlerts = false,
+                schoolAlerts = false,
                 tollAlerts = false,
                 sunGlareAlerts = false,
                 localNames = false,
                 litStreets = false,
+                preferLit = true,
             )
         assertEquals(off, preferencesOf(off.toValues()))
         assertEquals(off, preferencesOf(emptyMap(), kept = off))
@@ -46,7 +51,9 @@ class AssistTest {
         assertTrue(Preferences(timedLimits = false).wantsRoadRules())
         assertTrue(Preferences(lowEmissionAlerts = false).wantsRoadRules())
         assertTrue(Preferences(timedLimits = false, lowEmissionAlerts = false).wantsRoadRules())
-        val none = Preferences(timedLimits = false, lowEmissionAlerts = false, tollAlerts = false)
+        val schools = Preferences(timedLimits = false, lowEmissionAlerts = false, tollAlerts = false)
+        assertTrue(schools.wantsRoadRules())
+        val none = schools.copy(schoolAlerts = false)
         assertFalse(none.wantsRoadRules())
         assertFalse(none.asksOfRoadside() == Preferences().asksOfRoadside())
         assertFalse(Preferences(sunGlareAlerts = false).roadAlertSwitches() == Preferences().roadAlertSwitches())
@@ -74,9 +81,18 @@ class AssistTest {
     fun theBetterLitRouteIsMarkedUnlessTheRoutesHaveChanged() {
         val offered = listOf(choice(), choice())
         val plan = RoadPlan(choices = offered)
-        val marked = plan.wellLitAt(offered, 1)
+        val marked = plan.wellLitAt(plan, 1)
         assertSame(offered[1], marked.wellLit)
         assertEquals(0, marked.selected)
-        assertNull(plan.wellLitAt(listOf(choice()), 0).wellLit)
+        assertNull(plan.wellLitAt(plan.copy(choices = listOf(choice())), 0).wellLit)
+    }
+
+    @Test
+    fun theBetterLitRouteIsChosenOnlyWhenAskedForAndNotAgainstThePickOfTheDriver() {
+        val asked = RoadPlan(choices = listOf(choice(), choice(), choice()))
+
+        assertEquals(0, asked.wellLitAt(asked, 1).selected)
+        assertEquals(1, asked.wellLitAt(asked, 1, take = true).selected)
+        assertEquals(2, asked.selecting(2).wellLitAt(asked, 1, take = true).selected)
     }
 }

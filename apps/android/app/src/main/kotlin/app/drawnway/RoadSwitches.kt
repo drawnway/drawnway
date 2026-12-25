@@ -36,8 +36,10 @@ internal fun Core.setRoadAlerts(
     setRoadLimitShown(chosen.roadLimits, chosen.roadLimitEstimates, nowMs)
     setWayBackMode(chosen.wayBack.mode, nowMs)
     setNearbyCameraAlerts(chosen.nearbyCameraAlerts, nowMs)
+    setCamerasOnlyOver(chosen.camerasOnlyOver, nowMs)
     setTimedLimits(chosen.timedLimits, nowMs)
     setLowEmissionAlerts(chosen.lowEmissionAlerts, nowMs)
+    setSchoolAlerts(chosen.schoolAlerts, nowMs)
     setTollAlerts(chosen.tollAlerts, nowMs)
     setSunGlareAlerts(chosen.sunGlareAlerts, nowMs)
     setLocalNames(chosen.localNames, nowMs)
@@ -59,8 +61,8 @@ internal fun Preferences.roadAlertSwitches(): List<Any> =
         signWarning,
         wayBack,
     ) +
-        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, tollAlerts, sunGlareAlerts, localNames) +
-        listOf(roadAlerts, quietAlerts, tollPricesSaid)
+        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, schoolAlerts, tollAlerts, sunGlareAlerts, localNames) +
+        listOf(roadAlerts, quietAlerts, tollPricesSaid, camerasOnlyOver)
 
 /**
  * Whether the roads of a route are of use: for their limits, surface and junctions. What is on the device is

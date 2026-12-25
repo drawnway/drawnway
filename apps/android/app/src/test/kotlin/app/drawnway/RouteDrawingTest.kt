@@ -67,7 +67,7 @@ class RouteDrawingTest {
                         before = old
                         byteArrayOf(1).takeIf { writes }
                     },
-                    reopen = { id ->
+                    reopen = { id, _ ->
                         val saved = straight(TOWER, ARCH).copy(name = "Paris")
                         Reopened(saved, byteArrayOf(7), id.takeUnless { it == "other" })
                     },
@@ -244,7 +244,7 @@ class RouteDrawingTest {
 
     @Test
     fun `the way to a saved route makes another one and leaves the saved one`() {
-        drawing.wayTo("mine")
+        drawing.wayTo("mine", reversed = false)
         scope.runCurrent()
         assertEquals(true, drawing.drawing.value?.asksStart)
 
@@ -260,7 +260,7 @@ class RouteDrawingTest {
 
     @Test
     fun `the way to a route goes on after the app was closed, still as another route`() {
-        drawing.wayTo("mine")
+        drawing.wayTo("mine", reversed = false)
         scope.runCurrent()
         scope.advanceUntilIdle()
         val again = drawingWith(drafts())

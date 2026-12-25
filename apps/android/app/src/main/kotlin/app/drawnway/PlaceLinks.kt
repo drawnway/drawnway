@@ -167,6 +167,10 @@ internal fun nearbyActions(
         focusRest = rest::focus,
         park = roads::parkAt,
         nextLot = roads::nextLot,
+        parkAtEnd = {
+            roads.actions.go()
+            nearby.parkOnceOpen()
+        },
         stopAt = roads::stopAt,
     )
 
@@ -198,6 +202,7 @@ internal fun PlaceActions.picking(
         forget = {},
         mark = { _, _ -> },
         clearRecent = clearRecent,
+        forgetRecent = forgetRecent,
         forgetParked = {},
         share = {},
         copy = {},
@@ -230,7 +235,8 @@ internal fun placeActions(
         save = places::save,
         forget = places::forget,
         mark = places::mark,
-        clearRecent = places::clearRecent,
+        clearRecent = { places.clearRecent() },
+        forgetRecent = places::clearRecent,
         forgetParked = { session.parked.set(null) },
         parkHere = session.parked::answer,
         share = { share(placeShareText(it)) },

@@ -57,6 +57,8 @@ pub enum ProblemKind {
     NotForCars,
     /// The line makes a turn the map bans.
     BannedTurn,
+    /// The road under the line is closed to cars at this hour, and open at others.
+    ClosedNow,
     /// The vehicle is taller than what the map says fits.
     LowBridge,
     /// The vehicle is wider than what the map says fits.
@@ -428,6 +430,7 @@ impl DrivenRoads {
                 // The refused are found again each time, from the list as it is then, and what
                 // the map rules say is kept on its own.
                 ProblemKind::BannedTurn
+                | ProblemKind::ClosedNow
                 | ProblemKind::LowBridge
                 | ProblemKind::NarrowRoad
                 | ProblemKind::WeakRoad

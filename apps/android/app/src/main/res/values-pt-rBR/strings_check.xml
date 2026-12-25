@@ -25,4 +25,8 @@
         <item quantity="many">%1$d de conversões aqui são proibidas em alguns horários. Observe as placas.</item>
         <item quantity="other">%1$d conversões aqui são proibidas em alguns horários. Observe as placas.</item>
     </plurals>
+    <string name="ask_closed_now">%1$s está fechada para carros neste horário.</string>
+    <string name="ask_closed_now_unnamed">Um trecho desta rota está fechado para carros neste horário.</string>
+    <string name="route_check_closed_now">Fechada neste horário</string>
+    <string name="route_check_closing_later">Aberta agora, mas fecha para carros em outros horários: %1$s</string>
 </resources>

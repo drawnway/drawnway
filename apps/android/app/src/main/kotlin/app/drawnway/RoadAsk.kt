@@ -35,7 +35,22 @@ internal sealed interface PlanAnswer {
         /** For each of [choices], the refused places it still enters. */
         val entered: List<List<Entered>> = emptyList(),
         override val endsOn: List<Entered> = emptyList(),
-    ) : PlanAnswer
+        /** The low emission zones the routes were asked to go around, by their boundaries. */
+        val lowEmission: List<List<Point>> = emptyList(),
+        /** What the driver chose to avoid and these routes do not, or may not. */
+        val notice: Problem? = null,
+        /** Whether the low emission zones on these routes were looked for. */
+        val emissionKnown: Boolean = false,
+    ) : PlanAnswer {
+        fun with(
+            choices: List<RoadChoice> = this.choices,
+            entered: List<List<Entered>> = this.entered,
+            endsOn: List<Entered> = this.endsOn,
+            lowEmission: List<List<Point>> = this.lowEmission,
+            notice: Problem? = this.notice,
+            emissionKnown: Boolean = this.emissionKnown,
+        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown)
+    }
 
     class Failed(
         val problem: Problem,
@@ -52,6 +67,8 @@ private class Way(
     val destination: PlacePin,
     val plan: RoadPlan,
     val best: Boolean,
+    /** Whole zones kept off, by their boundaries. */
+    val zones: List<List<Point>> = plan.zones,
 ) {
     val points = listOf(from) + plan.stops.map { it.point } + destination.point
 }
@@ -72,6 +89,9 @@ internal class RoadAsk(
     private val offRefused: OffRefused,
     /** The way the vehicle moves while it is off the route under way, in degrees. */
     private val heading: suspend () -> Double? = { null },
+    /** Puts the hour in a request, for the streets that close at some. */
+    private val leaving: (String) -> String = { it },
+    private val lowEmission: LowEmissionOff = LowEmissionOff(state, service, compute),
 ) {
     /** [street] is one just picked, to avoid with those of the plan. */
     suspend fun routes(
@@ -82,16 +102,51 @@ internal class RoadAsk(
         val destination = plan.destination ?: return PlanAnswer.Failed(Problem.NoRoad)
         val from = here() ?: return PlanAnswer.Failed(Problem.NoLocation)
         val own = street?.let { withStreet(plan.streets, streets.whole(it)) } ?: plan.streets
-        val way = Way(from, heading(), destination, plan, best)
+        // On the road the zones found before the trip are kept off, and no others are looked for.
+        val zones = if (state.value.phase == Phase.Driving) plan.zones + emissionZonesOf(plan) else plan.zones
+        val way = Way(from, heading(), destination, plan, best, zones)
         val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
-        val write: suspend (List<AvoidedStreet>) -> String? = { streets -> withContext(compute) { requestFor(way, streets) } }
-        val answer = offStreets(away, own.size, write) { request, streets -> once(way, request, streets) }
+        val answer = routesOf(way, away, own.size)
         val ends = endsOn(way, answer)
         if (answer is PlanAnswer.Failed) return PlanAnswer.Failed(answer.problem, answer.blocked, ends)
-        val routes = answer as PlanAnswer.Routes
+        val routes = outOfEmissionZones(answer as PlanAnswer.Routes, way, away, own.size)
         val entered = withContext(compute) { routes.choices.map { offRefused.entered(it.gpx) } }
-        return PlanAnswer.Routes(routes.choices, routes.stops, routes.streets, entered, ends)
+        return routes.with(entered = entered, endsOn = ends)
     }
+
+    private suspend fun routesOf(
+        way: Way,
+        away: List<AvoidedStreet>,
+        own: Int,
+    ): PlanAnswer {
+        val write: suspend (List<AvoidedStreet>) -> String? = { streets -> withContext(compute) { requestFor(way, streets) } }
+        return offStreets(away, own, write) { request, streets -> once(way, request, streets) }
+    }
+
+    private suspend fun outOfEmissionZones(
+        routes: PlanAnswer.Routes,
+        way: Way,
+        away: List<AvoidedStreet>,
+        own: Int,
+    ): PlanAnswer.Routes {
+        if (!lowEmission.wanted) {
+            val avoids = state.value.preferences.avoidLowEmission
+            val known = avoids && way.plan.emissionKnown
+            val notice = Problem.LowEmissionUnknown.takeIf { avoids && !known }
+            return routes.with(lowEmission = way.plan.lowEmission, notice = notice, emissionKnown = known)
+        }
+        val apart: suspend (List<List<Point>>) -> List<List<Point>> = { outlines ->
+            withContext(compute) { requestFor(way, away) }?.let { zonesOutside(it, outlines, compute) }.orEmpty()
+        }
+        val off =
+            offEmissionZones(routes, lowEmission::entered, apart) { outlines ->
+                routesOf(Way(way.from, way.heading, way.destination, way.plan, way.best, way.zones + outlines), away, own)
+            }
+        return off.with(emissionKnown = off.notice != Problem.LowEmissionUnknown)
+    }
+
+    private fun emissionZonesOf(plan: RoadPlan): List<List<Point>> =
+        if (state.value.preferences.avoidLowEmission) plan.lowEmission else emptyList()
 
     /** The way of [plan] off the roads that lead into [spots] too. Null when there is none, or nothing new to ask. */
     suspend fun around(
@@ -104,12 +159,12 @@ internal class RoadAsk(
                 ?.line
                 ?.firstOrNull()
         if (destination == null || from == null) return null
-        val way = Way(from, heading(), destination, plan, best = false)
+        val way = Way(from, heading(), destination, plan, best = false, plan.zones + emissionZonesOf(plan))
         val away = plan.streets + streetsNear(state.value.refusedNow().wholeStreets(), plan.streets, way.points)
         val request = withContext(compute) { requestFor(way, away)?.let { roadRequestAround(it, spots) } } ?: return null
         val answer = once(way, request, away) as? PlanAnswer.Routes ?: return null
         // A way with fewer crossings along a street to avoid would be no better.
-        val clear = answer.choices.filter { it.stillAlong.isEmpty() }
+        val clear = lowEmission.clearOf(answer.choices.filter { it.stillAlong.isEmpty() })
         val entered = withContext(compute) { clear.map { offRefused.entered(it.gpx) } }
         return if (clear.isEmpty()) null else PlanAnswer.Routes(clear, answer.stops, answer.streets, entered)
     }
@@ -143,17 +198,24 @@ internal class RoadAsk(
     ): List<RoadChoice> {
         val streets = streetsNear(refused.wholeStreets(), emptyList(), way.points)
         if (streets.isEmpty()) return emptyList()
-        return freely(way, emptyList(), streets)
+        return freely(Way(way.from, way.heading, way.destination, way.plan, way.best, zones = emptyList()), emptyList(), streets)
     }
 
-    /** The way of [plan] with nothing of the list kept off, or null when none is known. The streets of the plan still are. */
-    suspend fun free(plan: RoadPlan): RoadChoice? {
-        val destination = plan.destination ?: return null
+    /** The ways of [plan] with nothing of the list kept off, and what of it each goes through. The streets of the plan still are. */
+    suspend fun through(plan: RoadPlan): List<BlockedWay> {
         val from =
             plan.chosen
                 ?.line
-                ?.firstOrNull() ?: return null
-        return freely(Way(from, heading(), destination, plan, best = false), plan.streets, plan.streets).firstOrNull()
+                ?.firstOrNull() ?: here()
+        val destination = plan.destination
+        if (from == null || destination == null) return emptyList()
+        val way = Way(from, heading(), destination, plan, best = false, plan.zones + emissionZonesOf(plan))
+        val refused = state.value.refusedNow()
+        val near = streetsNear(refused.wholeStreets(), plan.streets, way.points)
+        val found = freely(way, plan.streets, plan.streets + near)
+        return withContext(compute) {
+            found.map { BlockedWay(it, (offRefused.entered(it.gpx) + refused.along(it, near)).distinctBy(Entered::refused)) }
+        }
     }
 
     private suspend fun freely(
@@ -170,8 +232,8 @@ internal class RoadAsk(
             } catch (_: CoreException) {
                 return emptyList()
             }
-        val bytes = service.route(request, bestOrder = false).bytes ?: return emptyList()
-        val inOrder = Way(way.from, way.heading, way.destination, way.plan, best = false)
+        val inOrder = Way(way.from, way.heading, way.destination, way.plan, best = false, way.zones)
+        val bytes = asked(inOrder, request).bytes ?: return emptyList()
         return withContext(compute) { (read(bytes, null, inOrder, named) as? PlanAnswer.Routes)?.choices.orEmpty() }
     }
 
@@ -186,6 +248,7 @@ internal class RoadAsk(
         return when {
             bytes != null -> withContext(compute) { read(bytes, answer.order, way, away) }
             answer == null || answer.problem == RoadProblem.NoRoad -> PlanAnswer.Failed(Problem.NoRoad)
+            answer.problem == RoadProblem.TooFar -> PlanAnswer.Failed(Problem.TooFar)
             answer.problem == RoadProblem.NoWay -> noWay(way, away)
             answer.problem == RoadProblem.InsideZone -> PlanAnswer.Failed(Problem.InsideZone)
             answer.problem == RoadProblem.NoRegion -> PlanAnswer.Failed(Problem.ZoneNeedsRegion)
@@ -196,9 +259,10 @@ internal class RoadAsk(
     /** A driver already inside a zone is led on all the same: the way out of it is a way through it. The other zones are still kept off. */
     private suspend fun asked(
         way: Way,
-        request: String,
+        timeless: String,
     ): RoadAnswer {
-        val zones = way.plan.zones
+        val request = leaving(timeless)
+        val zones = way.zones
         if (zones.isEmpty()) return service.route(request, bestOrder = way.best)
         val answer = service.wayOff(request, zones, compute, way.best)
         val leaving = answer.problem == RoadProblem.InsideZone && state.value.phase == Phase.Driving

@@ -212,15 +212,21 @@ internal class RouteLoader(
     /**
      * A saved route as a drawing. One that was not planned here opens as its line, to be kept
      * as another route, and so does the corrected version when that is the one being used.
+     * With [reversed] it is the line driven from its end to its start.
      */
-    suspend fun reopen(id: String): Reopened? {
+    suspend fun reopen(
+        id: String,
+        reversed: Boolean,
+    ): Reopened? {
         val (entry, drawn) = shelf.open(id) ?: return null
-        val corrected = shelf.fixed(id, reversed = false, ifChosen = true)
+        val corrected = shelf.fixed(id, reversed, ifChosen = true)
         val bytes = corrected ?: drawn
         return try {
             withContext(dispatchers.compute) {
                 val planned = if (corrected == null) readPlannedRoute(bytes.direct())?.toDrawing() else null
-                val drawing = planned ?: drawingOn(routeInfo(bytes.direct()).geometry)
+                val opened = planned ?: drawingOn(routeInfo(bytes.direct()).geometry)
+                // A corrected version is written in the order driven.
+                val drawing = if (reversed && corrected == null) opened?.turnedRound() else opened
                 drawing?.let { Reopened(it.copy(name = entry.name.orEmpty()), bytes, id.takeIf { planned != null }) }
             }
         } catch (e: CoreException) {

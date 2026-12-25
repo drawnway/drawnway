@@ -1915,6 +1915,91 @@ fn camera_alerts_can_be_switched_off_and_a_muted_voice_still_shows_them() {
     assert_eq!(muted.spoken, Vec::<String>::new());
 }
 
+/// What is said on the way to a camera at 1,000 m, driven at `before` km/h, and at `after`
+/// from 800 m on. The camera is shown in every case.
+fn said_of_a_camera(points: Arc<dw_route::RoadPoints>, before: f64, after: f64) -> Vec<String> {
+    let mut drive = started(Verbosity::AlertsOnly);
+    let only_over = crate::Assist::CamerasOnlyOver;
+    drive.send(Input::SetAssist(only_over, true), 0);
+    drive.send(Input::SetRoadPoints(points), 0);
+    approach(&mut drive, before, after);
+    drive.spoken
+}
+
+fn approach(drive: &mut Drive, before: f64, after: f64) {
+    let path = line(&[(2_000.0, 0.0)]);
+    let (mut along, mut now_ms) = (0.0, 1_000);
+    while along < 1_300.0 {
+        let speed = Kph::new(if along < 800.0 { before } else { after });
+        let fix = Fix {
+            position: path.point_at(Meters::new(along)),
+            accuracy: Meters::new(5.0),
+            speed: Some(speed),
+            bearing: Some(path.bearing_at(Meters::new(along))),
+            time_ms: now_ms,
+        };
+        drive.send(Input::Location(fix), now_ms);
+        along += speed.meters_per_second();
+        now_ms += 1_000;
+    }
+    let shown = drive.events.iter().filter(|&&e| e == Event::CameraAhead);
+    assert_eq!(shown.count(), 1);
+}
+
+#[test]
+fn a_speed_camera_is_said_only_to_a_driver_over_its_limit_and_shown_to_all() {
+    let camera = || camera_at(1_000.0, &["BR"]);
+    let quiet: [String; 0] = [];
+    assert_eq!(said_of_a_camera(camera(), 40.0, 40.0), quiet);
+    assert_eq!(said_of_a_camera(camera(), 50.0, 50.0), quiet);
+    let over = said_of_a_camera(camera(), 60.0, 60.0);
+    assert_eq!(over, ["Speed camera in 300 meters"]);
+    // Slowed down after it was said: it is not said again.
+    assert_eq!(said_of_a_camera(camera(), 60.0, 40.0), over);
+}
+
+#[test]
+fn a_driver_who_speeds_up_on_the_way_to_a_camera_only_shown_is_told_of_it_once() {
+    let late = said_of_a_camera(camera_at(1_000.0, &["BR"]), 40.0, 70.0);
+    assert_eq!(late.len(), 1, "{late:?}");
+    assert!(late[0].starts_with("Speed camera in"), "{late:?}");
+}
+
+#[test]
+fn a_camera_with_no_limit_known_is_said_at_any_speed_and_a_zone_keeps_its_limit_unsaid() {
+    let mut unknown = Arc::unwrap_or_clone(camera_at(1_000.0, &["BR"]));
+    unknown.cameras[0].limit_kph = None;
+    let said = said_of_a_camera(Arc::new(unknown), 30.0, 30.0);
+    assert_eq!(said, ["Speed camera in 300 meters"]);
+
+    let zone = || camera_at(1_000.0, &["FR"]);
+    assert_eq!(
+        said_of_a_camera(zone(), 60.0, 60.0),
+        ["Speed check zone ahead"]
+    );
+    assert_eq!(said_of_a_camera(zone(), 40.0, 40.0), Vec::<String>::new());
+}
+
+#[test]
+fn on_a_drive_with_no_route_a_camera_is_said_only_over_its_limit_too() {
+    let said = |before: f64, after: f64| {
+        let mut drive = Drive::new(model(Locale::En));
+        drive.send(Input::SetVerbosity(Verbosity::AlertsOnly), 0);
+        let only_over = crate::Assist::CamerasOnlyOver;
+        drive.send(Input::SetAssist(only_over, true), 0);
+        drive.send(Input::StartFreeDrive, 0);
+        let points = camera_at(1_000.0, &["BR"]);
+        let at = line(&[(2_000.0, 0.0)]).point_at(Meters::ZERO);
+        drive.send(Input::SetAroundPoints { points, at }, 0);
+        approach(&mut drive, before, after);
+        drive.spoken.len()
+    };
+    assert_eq!(
+        [said(40.0, 40.0), said(60.0, 60.0), said(40.0, 70.0)],
+        [0, 1, 1]
+    );
+}
+
 #[test]
 fn a_prompt_names_the_clips_in_the_word_order_of_the_recorded_voice() {
     let route = route();
@@ -2716,6 +2801,44 @@ fn past_junction(turn_at: Option<f64>, choice: &str) -> (Drive, Arc<Route>) {
     );
     drive.along(told.line(), 50.0, 380.0, at);
     (drive, told)
+}
+
+#[test]
+fn a_tunnel_is_known_to_be_one_also_with_no_position_and_ends_where_it_ends() {
+    let route = route();
+    let length = route.line().length().get();
+    let kept = format!("dwlimits5,{length:.0}\nv\nv,500,900\n");
+    let limits = Arc::new(dw_route::RoadLimits::from_bytes(kept.as_bytes(), route.line()).unwrap());
+    let mut drive = Drive::new(model(Locale::En));
+    let kind = RouteKind::Drawn;
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind,
+        },
+        0,
+    );
+    let told = Arc::clone(&route);
+    drive.send(
+        Input::SetRoadLimits {
+            route: told,
+            limits,
+        },
+        500,
+    );
+    let inside = |drive: &Drive| drive.model.drive_view().unwrap().in_tunnel;
+
+    let at = drive.along(route.line(), 0.0, 490.0, 1_000);
+    assert!(!inside(&drive));
+    // The signal is lost at the mouth of it, at 10 m/s.
+    for second in 1..=10 {
+        drive.send(Input::Tick, at + second * 1_000);
+    }
+    assert!(!drive.model.drive_view().unwrap().confident);
+    assert!(inside(&drive));
+
+    drive.along(route.line(), 910.0, 950.0, at + 45_000);
+    assert!(!inside(&drive));
 }
 
 #[test]

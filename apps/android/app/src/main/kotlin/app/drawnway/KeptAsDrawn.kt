@@ -111,9 +111,12 @@ internal fun UiState.question(): List<RouteProblem> {
     return known.problems.filter { it in asked }
 }
 
+private val FORBIDDEN =
+    setOf(ProblemKind.WRONG_WAY, ProblemKind.NOT_FOR_CARS, ProblemKind.BANNED_TURN, ProblemKind.CLOSED_NOW)
+
 /** Where the law lets no car through. Not the driver's to keep, unlike a street on their own list. */
 internal val RouteProblem.isForbidden: Boolean
-    get() = kind == ProblemKind.WRONG_WAY || kind == ProblemKind.NOT_FOR_CARS || kind == ProblemKind.BANNED_TURN
+    get() = kind in FORBIDDEN
 
 /** A limit of the map the vehicle does not meet. The map can be wrong, so the driver may keep the route. */
 private val RouteProblem.isOfSize: Boolean

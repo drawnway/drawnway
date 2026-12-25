@@ -28,6 +28,14 @@ internal class RouteShortcuts(
         ShortcutManagerCompat.disableShortcuts(context, listOf(PREFIX + id), context.getString(R.string.shortcut_gone))
     }
 
+    /** Deletes the saved routes but the one open, and greys the shortcuts to them. */
+    fun deleteAll(session: DriveSession) {
+        for (id in session.state.value.routesToDelete()) {
+            session.deleteRoute(id)
+            routeDeleted(id)
+        }
+    }
+
     /** Gives the shortcuts the names the routes have now, and brings back those whose route is back. */
     fun follow(saved: List<SavedRoute>) {
         val shortcuts =

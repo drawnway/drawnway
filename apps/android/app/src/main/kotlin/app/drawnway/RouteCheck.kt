@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.core.CoreException
 import app.drawnway.core.CorrectedRoute
 import app.drawnway.core.Point
+import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteCorrectionAnswer
@@ -34,6 +35,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Why the last tap gave nothing. */
 enum class CheckFailure { Offline, Unreachable, Refused, ServerError, NotChecked, NotFixed, InsideZone, ZoneNeedsRegion }
@@ -137,6 +140,7 @@ internal interface CheckCore {
 /** The core's own functions. They need no loaded route, so they stay off the trip's thread. */
 internal class NativeCheckCore(
     private val compute: CoroutineDispatcher,
+    private val now: () -> LocalWeekTime = { localWeekTime(System.currentTimeMillis(), ZoneId.systemDefault()) },
 ) : CheckCore {
     override suspend fun requests(file: DrivenFile): List<String> =
         withContext(compute) { routeCheckRequests(file.bytes.direct(), file.reversed) }
@@ -184,7 +188,11 @@ internal class NativeCheckCore(
         check: RouteCheck,
         kept: String,
         options: RouteOptions,
-    ): RouteCheck = withContext(compute) { routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options) }
+    ): RouteCheck =
+        withContext(compute) {
+            val at = now()
+            routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options, at.weekday, at.minute)
+        }
 }
 
 /** What a check needs from outside: the network, the library and the routing service. */
@@ -215,6 +223,8 @@ internal class CheckServices(
     val warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
     /** A way that stays out of whole zones. */
     val wayOff: suspend (String, List<List<Point>>) -> RoadAnswer = { _, _ -> RoadAnswer(problem = RoadProblem.NoRegion) },
+    /** The day where the phone is, as a corrected line around a street closed now is marked with it. */
+    val today: () -> String = { LocalDate.now().toString() },
 )
 
 internal fun checkServices(
@@ -229,7 +239,7 @@ internal fun checkServices(
     online,
     shelf::bytes,
     match,
-    service::route,
+    { service.route(leavingNow(it)) },
     roads,
     shelf::fixed,
     shelf::keepFixed,
@@ -239,7 +249,7 @@ internal fun checkServices(
     shelf::choose,
     mapRules = { service.beside(it).bytes },
     warn = warn,
-    wayOff = { body, zones -> service.wayOff(body, zones, compute) },
+    wayOff = { body, zones -> service.wayOff(leavingNow(body), zones, compute) },
 )
 
 private suspend fun CheckServices.fileOf(route: LoadedRoute): DrivenFile? {
@@ -270,7 +280,7 @@ private fun failureOf(
         RoadProblem.Nothing -> CheckFailure.ServerError
         RoadProblem.InsideZone -> CheckFailure.InsideZone
         RoadProblem.NoRegion -> CheckFailure.ZoneNeedsRegion
-        RoadProblem.NoWay, RoadProblem.NoRoad, null -> otherwise
+        RoadProblem.NoWay, RoadProblem.NoRoad, RoadProblem.TooFar, null -> otherwise
     }
 
 private fun failed(why: CheckFailure): Change = { it.copy(failure = why) }
@@ -381,7 +391,7 @@ internal class RouteChecker(
         val versions = state.value.versions?.takeIf { it.routeId == route.id && it.reversed == route.reversed }
         if (versions != null) return versions.refused.isSameListAs(refused, route.line)
         val mark = route.id?.let { services.fixedMark(it, route.reversed) }
-        return mark == null || isListOf(mark, refused, route.line)
+        return mark == null || (mark.isGoodOn(services.today()) && isListOf(mark, refused, route.line))
     }
 
     /** The versions are kept in memory: after a restart they are read back from what is beside the route. */
@@ -392,7 +402,7 @@ internal class RouteChecker(
         val id = route.id ?: return
         if (state.value.versions?.isFor(route, refused) == true) return
         val mark = services.fixedMark(id, route.reversed)
-        if (mark == null || !isListOf(mark, refused, route.line)) return
+        if (mark == null || !mark.isGoodOn(services.today()) || !isListOf(mark, refused, route.line)) return
         drawnRoads = null
         correctedRoads = null
         val found = RouteVersions(id, route.reversed, refused, VersionStatus.Ready, asked = emptyList())
@@ -585,7 +595,9 @@ internal class RouteChecker(
         val fixed = core.corrected(file, asking.asked, answers, asking.refused, route.name.orEmpty())
         val told = asking.copy(noWayAround = fixed.noWayAround, notAsked = fixed.notAsked)
         if (fixed.replaced == 0u) return told.copy(status = VersionStatus.NoneFound)
-        if (!services.keepFixed(asking.routeId, asking.reversed, fixed.gpx, listMark(asking.refused, route.line))) {
+        val list = listMark(asking.refused, route.line)
+        val mark = if (asking.asked.any { it.kind == ProblemKind.CLOSED_NOW }) list.onlyOn(services.today()) else list
+        if (!services.keepFixed(asking.routeId, asking.reversed, fixed.gpx, mark)) {
             return asking.failed(CheckFailure.NotFixed)
         }
         val made = DrivenFile(fixed.gpx, false)

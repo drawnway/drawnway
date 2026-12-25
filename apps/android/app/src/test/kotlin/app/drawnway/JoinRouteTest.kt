@@ -119,6 +119,17 @@ class JoinRouteTest {
         assertTrue(route.startsAwayFrom(null))
         assertFalse(route.startsAwayFrom(START))
         assertFalse(route.copy(calculated = true).startsAwayFrom(HOME))
-        assertFalse(route.copy(reversed = true).startsAwayFrom(HOME))
+    }
+
+    @Test
+    fun `a route turned round is joined from afar too, from what was its end`() {
+        val back = LoadedRoute(name = null, lengthMeters = 5_000.0, turns = 0, line = line.reversed(), id = "a", reversed = true)
+        assertTrue(back.startsAwayFrom(HOME))
+        assertFalse(back.startsAwayFrom(END))
+
+        val joined = received.turnedRound().joined(Spot(HOME), join = null)
+        assertEquals(HOME, joined.trace.points.first())
+        assertEquals(START, joined.trace.points.last())
+        assertEquals(received.trace.line().reversed(), joined.trace.line().drop(1))
     }
 }

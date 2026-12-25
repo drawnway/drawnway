@@ -1,9 +1,14 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,8 +19,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -72,6 +79,7 @@ internal fun TripsSection(
     trips: List<TripEntry>,
     onExport: () -> Unit,
     onClear: () -> Unit,
+    onRemove: (Long) -> Unit,
     now: () -> Long = System::currentTimeMillis,
 ) {
     var clearing by rememberSaveable { mutableStateOf(false) }
@@ -98,7 +106,7 @@ internal fun TripsSection(
     for (trip in trips.take(SHOWN_TRIPS)) {
         val day = remember(trip.endedAtMillis, locale) { tripDay(trip.endedAtMillis, ZoneId.systemDefault(), locale) }
         val drive = "${rememberDistanceText(trip.distanceM)} · ${rememberElapsedText(trip.durationS)}"
-        TripLine(trip.name ?: day, if (trip.name == null) drive else "$day · $drive")
+        RemovableTrip(trip.name ?: day, if (trip.name == null) drive else "$day · $drive") { onRemove(trip.endedAtMillis) }
     }
     MenuRow(stringResource(R.string.trips_export), onClick = onExport)
     MenuRow(stringResource(R.string.trips_clear), onClick = { clearing = true })
@@ -113,6 +121,36 @@ internal fun TripsSection(
                 }) { Text(stringResource(R.string.trips_clear)) }
             },
             dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** A trip of the list with the way to forget it, which asks first: it cannot be brought back. */
+@Composable
+private fun RemovableTrip(
+    title: String,
+    detail: String,
+    onRemove: () -> Unit,
+) {
+    var asking by rememberSaveable(title, detail) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 12.dp)) {
+        Box(Modifier.weight(1f)) { TripLine(title, detail) }
+        IconButton(onClick = { asking = true }, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_remove), contentDescription = stringResource(R.string.stop_remove, title))
+        }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.trip_delete_title)) },
+            text = { Text("$title\n$detail") },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    onRemove()
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

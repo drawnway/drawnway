@@ -33,6 +33,12 @@ data class RoadPlan(
     val streets: List<AvoidedStreet> = emptyList(),
     /** Whole zones the route stays out of, by their boundaries. Only the engine on the phone goes around these. */
     val zones: List<List<Point>> = emptyList(),
+    /** Low emission zones the last answer went around, by their boundaries. Kept off while they are to be avoided. */
+    val lowEmission: List<List<Point>> = emptyList(),
+    /** Whether the low emission zones around were looked for, which a route opened again was not. */
+    val emissionKnown: Boolean = false,
+    /** What the driver chose to avoid and the routes do not, or may not. Told again once one is open. */
+    val notice: Problem? = null,
     /** For each of [choices], the crossings and turns without a light. Null where unknown. */
     val unlit: List<Int?> = emptyList(),
     /** A way with fewer crossings without a light is still being looked for. */
@@ -43,6 +49,8 @@ data class RoadPlan(
     val entered: List<List<Entered>> = emptyList(),
     /** The route there would be with nothing of the list kept off. Null while it is not known. */
     val free: RoadChoice? = null,
+    /** Ways through what is on the list, offered to be let through and not to be driven as they are. */
+    val blocked: List<BlockedWay> = emptyList(),
     /** Set once the trip ends at a car park near the place it is for. */
     val hunt: ParkingHunt? = null,
 ) {

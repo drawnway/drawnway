@@ -46,10 +46,12 @@ internal fun ColumnScope.ReadyPanel(
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
             RouteAnswer(route, state, actions.library.line.charge)
             if (route.calculated) HoursAtTheEnd(state.hoursAtTheEnd(), route.seconds ?: state.plan.chosen?.timeS)
-            // What asks for a decision comes before what is only told.
+            // What asks for a decision comes before what is only offered.
+            val decides = question.isNotEmpty()
+            if (decides) CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             JoinRow(route, actions.library.wayTo)
             CompareWithCalculated(route, state.saved, actions.library.tools)
-            CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
+            if (!decides) CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             RouteDetails(route) { DetailRows(route, state, actions) }
         }
     }
@@ -85,6 +87,7 @@ private fun DetailRows(
     }
     LineRows(route.notes, route.turns, line)
     Climbs(route.line, line.heights)
+    WeatherRows(route, line.weather)
     RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
 }
 

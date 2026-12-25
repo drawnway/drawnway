@@ -60,6 +60,7 @@ private val ERROR_CODE = Regex(""""error_code"\s*:\s*(\d+)""")
 
 /** What the router calls no path between the places, and places it finds no road at. */
 private const val NO_PATH = "442"
+private const val PAST_THE_LONGEST = "154"
 private val NO_ROAD_THERE = setOf("170", "171")
 
 /** The languages the place search answers in. Any other gets the names as they are written locally. */
@@ -78,6 +79,9 @@ enum class RoadProblem {
 
     /** The router knows no road at one of the places. */
     NoRoad,
+
+    /** The places are further apart than the service calculates. */
+    TooFar,
 
     /** The way starts, stops or ends inside the zone to go around. */
     InsideZone,
@@ -105,6 +109,8 @@ internal fun searchLanguage(languageTag: String): String =
  * and promise nothing, so this asks one thing at a time, never more than once a second, only
  * when the driver asked, and stays away for a while after a refusal.
  */
+private val FORM = "application/x-www-form-urlencoded".toMediaType()
+
 internal class RoadService(
     private val searchUrl: String,
     private val routeUrl: String,
@@ -126,6 +132,7 @@ internal class RoadService(
     private val routing = Lane()
     private val points = pointsUrls.map { Lane(it) }
     private val files = Lane()
+    private val forecasts = Lane()
 
     suspend fun places(
         text: String,
@@ -252,10 +259,8 @@ internal class RoadService(
     /** The same, from the regions kept on the device or not at all. */
     suspend fun matchOnDevice(request: String): RoadAnswer? = phone?.match(request)
 
-    /** How high the ground is along a line, as the core wrote the request. Only the server knows. */
-    suspend fun heights(request: String): RoadAnswer = askRouter("/height", request)
-
-    private suspend fun askRouter(
+    /** Asks the server for what only it knows. */
+    internal suspend fun askRouter(
         path: String,
         request: String,
     ): RoadAnswer {
@@ -317,6 +322,10 @@ internal class RoadService(
      */
     suspend fun file(url: String): RoadAnswer = ask(files, Request.Builder().url(url), between = 0)
 
+    /** The forecast for the places of a [form] the core wrote. */
+    suspend fun forecast(form: String): RoadAnswer =
+        ask(forecasts, Request.Builder().url(BuildConfig.FORECAST_URL).post(form.toRequestBody(FORM)))
+
     private suspend fun ask(
         lane: Lane,
         request: Request.Builder,
@@ -369,11 +378,15 @@ internal class RoadService(
 
 private fun problemOf(error: String): RoadProblem = problemOfCode(ERROR_CODE.find(error)?.groupValues?.get(1))
 
+/** How high the ground is along a line, as the core wrote the request. */
+internal suspend fun RoadService.heights(request: String): RoadAnswer = askRouter("/height", request)
+
 /** What a number the router gives in place of an answer means. */
 internal fun problemOfCode(code: String?): RoadProblem =
     when (code) {
         NO_PATH -> RoadProblem.NoWay
         in NO_ROAD_THERE -> RoadProblem.NoRoad
+        PAST_THE_LONGEST -> RoadProblem.TooFar
         else -> RoadProblem.Nothing
     }
 

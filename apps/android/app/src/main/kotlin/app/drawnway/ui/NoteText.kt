@@ -21,4 +21,5 @@ internal fun noteText(note: Note): Int =
         Note.SpeakerRefused -> R.string.speaker_refused
         Note.BackupRestored -> R.string.backup_restored
         Note.BackupRestoredPartly -> R.string.backup_restored_partly
+        Note.CloudCopyDeleted -> R.string.cloud_deleted
     }

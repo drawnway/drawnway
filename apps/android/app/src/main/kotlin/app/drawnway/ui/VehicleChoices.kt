@@ -105,9 +105,9 @@ private fun VehicleTile(
         modifier =
             Modifier
                 .width(TILE_WIDTH)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-                .border(if (selected) 3.dp else 1.dp, outline, RoundedCornerShape(16.dp))
+                .border(if (selected) 3.dp else 1.dp, outline, MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(horizontal = 4.dp, vertical = 10.dp),
     ) {

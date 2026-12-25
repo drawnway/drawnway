@@ -4,13 +4,20 @@
     <string name="low_emission_ahead">低排放区</string>
     <string name="low_emission_inside">正在低排放区内</string>
     <string name="low_sun_ahead">前方低角度阳光</string>
+    <string name="carpool_people">%1$d人及以上</string>
+    <string name="carpool_lane">多人乘车车道</string>
+    <string name="carpool_road">多人乘车道路</string>
+    <string name="school_zone">学校区域</string>
     <string name="camera_near">路线附近有摄像头</string>
     <string name="notice_camera_near">%1$s后路线附近有摄像头</string>
     <string name="reason_better_lit">照明更好</string>
     <string name="nearby_camera_alerts">路线附近摄像头提醒</string>
+    <string name="cameras_only_over">仅在超速时播报测速摄像头</string>
     <string name="timed_limits">分时段限速</string>
     <string name="low_emission_alerts">低排放区提醒</string>
+    <string name="school_alerts">学校区域提醒</string>
     <string name="sun_glare_alerts">低角度阳光提醒</string>
     <string name="lit_streets">夜间标出照明更好的路线</string>
+    <string name="prefer_lit">自动选中照明更好的路线</string>
     <string name="local_names">仅播报与语音语言一致的街道名</string>
 </resources>

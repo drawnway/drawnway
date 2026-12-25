@@ -10,8 +10,10 @@ use dw_geo::{LatLng, Meters, Polyline, SegmentIndex};
 use serde_json::Value;
 
 use crate::RouteError;
+use crate::carpool::{CarpoolStretch, carpool_stretches, joined};
 use crate::conditional::{TimedRule, timed_rules};
 use crate::provider::query_points;
+use crate::school::{SchoolStretch, school_stretches, whole_zones};
 use crate::tolls::{OwnToll, TollPlaza, plazas_along, toll_points_query, with_own_prices};
 use crate::way_match::{ON_WAY_M, along_way, geometry_of};
 use crate::xml::{check_size, clean_name};
@@ -21,9 +23,9 @@ const MAX_ELEMENTS: usize = 5_000;
 /// Stretches kept of each kind.
 const MAX_STRETCHES: usize = 1_000;
 /// Zones measured against the route.
-const MAX_ZONES: usize = 30;
+pub(crate) const MAX_ZONES: usize = 30;
 /// Zones asked for around the route, most of which it may not enter.
-const MAX_ZONES_ASKED: usize = 300;
+pub(crate) const MAX_ZONES_ASKED: usize = 300;
 /// Corners of the boundary of one zone.
 const MAX_ZONE_CORNERS: usize = 50_000;
 /// A shorter run along a road is where the route only meets it.
@@ -71,6 +73,10 @@ pub struct RoadRules {
     pub low_emission: Vec<ZoneStretch>,
     /// In route order.
     pub tolls: Vec<TollPlaza>,
+    /// In route order.
+    pub carpool: Vec<CarpoolStretch>,
+    /// In route order.
+    pub schools: Vec<SchoolStretch>,
 }
 
 /// The query for the roads beside `line` with limits of some hours, the toll points on it, and
@@ -80,24 +86,37 @@ pub fn road_rules_query(line: &Polyline) -> String {
     let (points, tolerance) = query_points(line);
     let reach = ON_WAY_M + tolerance;
     let mut around = String::new();
-    let mut bounds = [90.0_f64, 180.0, -90.0, -180.0];
     for point in &points {
         // Writing to a `String` cannot fail.
         let _ = write!(around, ",{:.5},{:.5}", point.lat(), point.lng());
     }
-    for point in line.points() {
-        let [south, west, north, east] = bounds;
-        bounds = [
-            south.min(point.lat()),
-            west.min(point.lng()),
-            north.max(point.lat()),
-            east.max(point.lng()),
-        ];
-    }
-    let [south, west, north, east] = bounds;
+    format!(
+        "[out:json][timeout:25];{}\
+         way(around:{reach:.0}{around})[highway][~\"^(maxspeed(:forward|:backward)?:conditional|hov(:lanes)?(:forward|:backward)?|hazard)$\"\
+         ~\"@|designated|lane|^school_zone$\"];\
+         out geom {MAX_ELEMENTS};{}",
+        zones_part(line.points()),
+        toll_points_query(&around, tolerance)
+    )
+}
+
+/// The part of a query for the low emission zones in the box around `points`, and those the
+/// first of them is inside.
+pub(crate) fn zones_part(points: &[LatLng]) -> String {
+    let [south, west, north, east] = points.iter().fold(
+        [90.0_f64, 180.0, -90.0, -180.0],
+        |[south, west, north, east], point| {
+            [
+                south.min(point.lat()),
+                west.min(point.lng()),
+                north.max(point.lat()),
+                east.max(point.lng()),
+            ]
+        },
+    );
     // Over the antimeridian the box goes the short way round, from its west side to its east.
     let (west, east) = if east - west > 180.0 {
-        let lngs = || line.points().iter().map(|point| point.lng());
+        let lngs = || points.iter().map(|point| point.lng());
         (
             lngs().filter(|lng| *lng >= 0.0).fold(180.0, f64::min),
             lngs().filter(|lng| *lng < 0.0).fold(-180.0, f64::max),
@@ -105,19 +124,17 @@ pub fn road_rules_query(line: &Polyline) -> String {
     } else {
         (west, east)
     };
-    let start = line.point_at(Meters::ZERO);
+    let Some(start) = points.first() else {
+        return String::new();
+    };
     format!(
-        "[out:json][timeout:25];\
-         is_in({:.5},{:.5})->.start;area.start[boundary=low_emission_zone]->.zones;\
+        "is_in({:.5},{:.5})->.start;area.start[boundary=low_emission_zone]->.zones;\
          (rel(pivot.zones);way(pivot.zones););out geom;\
          (rel[boundary=low_emission_zone]({south:.5},{west:.5},{north:.5},{east:.5});\
          way[boundary=low_emission_zone]({south:.5},{west:.5},{north:.5},{east:.5}););\
-         out geom {MAX_ZONES_ASKED};\
-         way(around:{reach:.0}{around})[highway][~\"^maxspeed(:forward|:backward)?:conditional$\"~\"@\"];\
-         out geom {MAX_ELEMENTS};{}",
+         out geom {MAX_ZONES_ASKED};",
         start.lat(),
         start.lng(),
-        toll_points_query(&around, tolerance)
     )
 }
 
@@ -148,6 +165,8 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
     let index = SegmentIndex::build(line);
     let mut timed = Vec::new();
     let mut zones = Vec::new();
+    let mut carpool = Vec::new();
+    let mut schools = Vec::new();
     let mut seen = HashSet::new();
     let samples = samples_of(line);
     let mut zones_left = MAX_ZONES;
@@ -168,8 +187,12 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
                     zones_left -= 1;
                 }
             }
-        } else if kind == Some("way") && timed.len() < MAX_STRETCHES {
+        } else if kind == Some("way")
+            && timed.len().max(carpool.len()).max(schools.len()) < MAX_STRETCHES
+        {
             timed_stretches(element, line, &index, &mut timed);
+            carpool_stretches(element, line, &index, &mut carpool);
+            school_stretches(element, line, &index, &mut schools);
         }
     }
     zones.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
@@ -180,6 +203,8 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
         timed: apart(timed),
         low_emission: zones,
         tolls,
+        carpool: joined(carpool),
+        schools: whole_zones(schools),
     })
 }
 
@@ -272,7 +297,7 @@ fn inside(sides: &[(LatLng, LatLng)], at: LatLng) -> bool {
 }
 
 /// Places along the line, from its start to its end, that are looked up in every zone.
-fn samples_of(line: &Polyline) -> Vec<(f64, LatLng)> {
+pub(crate) fn samples_of(line: &Polyline) -> Vec<(f64, LatLng)> {
     let length = line.length().get();
     let step = (length / ZONE_SAMPLES).max(ZONE_STEP_M);
     let mut samples = Vec::new();
@@ -286,7 +311,7 @@ fn samples_of(line: &Polyline) -> Vec<(f64, LatLng)> {
 }
 
 /// The stretches of the line inside one zone. False when it has none.
-fn zone_stretches(
+pub(crate) fn zone_stretches(
     element: &Value,
     zone: u64,
     name: Option<&str>,

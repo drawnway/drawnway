@@ -291,3 +291,6 @@ private fun File.forget(gone: (File) -> Boolean) {
         if (!copy.deleteRecursively()) Log.w(TAG, "A shared copy could not be removed and is tried again later")
     }
 }
+
+/** What goes when every saved route is deleted: all but the one open, which a trip may be following. */
+internal fun UiState.routesToDelete(): List<String> = saved.map { it.id }.filter { it != route?.id }

@@ -6,7 +6,8 @@ use std::sync::Arc;
 use dw_app::{AlertSound as AppAlertSound, Assist, Input, Notice, step};
 use dw_geo::{LatLng, Meters, Timestamp, is_night};
 use dw_route::{
-    DrawnFile, LitShare as RouteLitShare, RoadRules, read_road_rules, road_rules_query,
+    DrawnFile, LitShare as RouteLitShare, RoadRules, read_road_rules, read_zones_entered,
+    road_rules_query, zones_entered_query,
 };
 
 use crate::tolls::{OwnToll, Tolls, own_prices};
@@ -79,6 +80,7 @@ pub enum AlertSound {
     LowEmissionZones,
     Tolls,
     SunGlare,
+    SchoolZones,
 }
 
 impl From<AlertSound> for AppAlertSound {
@@ -93,6 +95,7 @@ impl From<AlertSound> for AppAlertSound {
             AlertSound::LowEmissionZones => Self::LowEmissionZones,
             AlertSound::Tolls => Self::Tolls,
             AlertSound::SunGlare => Self::SunGlare,
+            AlertSound::SchoolZones => Self::SchoolZones,
         }
     }
 }
@@ -175,6 +178,67 @@ pub fn lit_share(gpx: &[u8], answer: &[u8]) -> Result<LitShare, CoreError> {
         lit: share.lit,
         told: share.told,
     })
+}
+
+/// A low emission zone that at least one of the routes offered enters.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EmissionZone {
+    /// Its boundaries, for [`crate::keep_off_zones`]. Empty when no way around it can be asked for.
+    pub outlines: Vec<Vec<Point>>,
+    /// The routes that enter it, by their place in the list asked about.
+    pub routes: Vec<u32>,
+}
+
+fn lines_of(routes: &[Vec<u8>]) -> Result<Vec<dw_geo::Polyline>, CoreError> {
+    routes.iter().map(|gpx| line_of(gpx)).collect()
+}
+
+/// What to ask the map service about the low emission zones around the route files offered. None
+/// for no route.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when a file holds no line.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the foreign side hands over an owned list"
+)]
+pub fn emission_zones_query(routes: Vec<Vec<u8>>) -> Result<Option<String>, CoreError> {
+    Ok(zones_entered_query(&lines_of(&routes)?))
+}
+
+/// Reads the answer to [`emission_zones_query`] for the same route files, or for others between
+/// the same places.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when a file holds no line or the answer is not one of the map
+/// service.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the foreign side hands over an owned list"
+)]
+pub fn emission_zones(routes: Vec<Vec<u8>>, answer: &[u8]) -> Result<Vec<EmissionZone>, CoreError> {
+    let zones = read_zones_entered(answer, &lines_of(&routes)?)?;
+    let point = |at: &LatLng| Point {
+        lat: at.lat(),
+        lng: at.lng(),
+    };
+    Ok(zones
+        .into_iter()
+        .map(|zone| EmissionZone {
+            outlines: zone
+                .areas
+                .iter()
+                .map(|area| area.corners().iter().map(point).collect())
+                .collect(),
+            routes: zone
+                .routes
+                .into_iter()
+                .filter_map(|index| u32::try_from(index).ok())
+                .collect(),
+        })
+        .collect())
 }
 
 /// Which of the routes offered to suggest for its lights, by its place in `shares`, the first
@@ -298,9 +362,19 @@ impl Core {
         self.set_assist(Assist::NearbyCameras, on, now_ms)
     }
 
+    /// Whether a speed camera is said only to a driver over its limit. It is shown either way.
+    pub fn set_cameras_only_over(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::CamerasOnlyOver, on, now_ms)
+    }
+
     /// Whether the limits of some hours or days take the place of the usual one.
     pub fn set_timed_limits(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::TimedLimits, on, now_ms)
+    }
+
+    /// Whether the driver is warned of school zones.
+    pub fn set_school_alerts(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::SchoolZones, on, now_ms)
     }
 
     /// Whether the driver is warned of low emission zones.
@@ -341,6 +415,8 @@ impl Core {
             DriveNotice::Hazard => Notice::Hazard,
             DriveNotice::AverageZone => Notice::AverageZone,
             DriveNotice::LowEmission => Notice::LowEmission,
+            DriveNotice::School => Notice::School,
+            DriveNotice::Carpool => Notice::Carpool,
             DriveNotice::LowSun => Notice::LowSun,
             DriveNotice::Toll => Notice::Toll,
         };
@@ -357,6 +433,8 @@ pub enum DriveNotice {
     /// The average speed zone the vehicle is in.
     AverageZone,
     LowEmission,
+    School,
+    Carpool,
     LowSun,
     Toll,
 }

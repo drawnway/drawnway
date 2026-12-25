@@ -73,6 +73,7 @@ status-danger-zone = zona de fiscalização de velocidade à frente
 status-red-light = câmera de avanço de sinal à frente
 status-camera-near = radar perto da rota
 status-low-emission = zona de baixa emissão à frente
+status-school-zone = zona escolar à frente
 status-toll = pedágio à frente
 status-kept-no-road = trecho sem estrada no mapa à frente
 status-kept-wrong-way = contramão à frente

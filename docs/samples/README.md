@@ -14,7 +14,7 @@ of your own. Each one follows real streets.
 | `beijing-tiananmen-to-temple-of-heaven.gpx` | Tiananmen to the Temple of Heaven, Beijing | 4.7 km |
 | `shanghai-the-bund-to-oriental-pearl-tower.gpx` | The Bund to the Oriental Pearl Tower, Shanghai | 4.3 km |
 
-Copy a file to the phone and pick it with "Open a route".
+Copy a file to the phone and pick it with "Open route".
 
 The lines were calculated on OpenStreetMap data, © OpenStreetMap contributors, and are
 available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).

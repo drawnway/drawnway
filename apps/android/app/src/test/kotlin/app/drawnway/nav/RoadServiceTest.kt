@@ -91,6 +91,16 @@ class RoadServiceTest {
         }
 
     @Test
+    fun thePlacesOfAForecastGoInTheBodyAndNotInTheAddress() =
+        runTest {
+            service.forecast("latitude=-23.6&longitude=-46.7")
+            val sent = asked.single()
+            assertEquals(null, sent.url.query)
+            assertEquals("application/x-www-form-urlencoded; charset=utf-8", sent.body!!.contentType().toString())
+            assertEquals("latitude=-23.6&longitude=-46.7", Buffer().also { sent.body!!.writeTo(it) }.readUtf8())
+        }
+
+    @Test
     fun aServiceThatRefusesIsLeftAloneForAWhile() =
         runTest {
             code = 429
@@ -123,6 +133,9 @@ class RoadServiceTest {
             now += 2_000
             assertEquals(RoadProblem.NoRoad, service.route(request).problem)
             body = """{"error_code":154}"""
+            now += 2_000
+            assertEquals(RoadProblem.TooFar, service.route(request).problem)
+            body = """{"error_code":199}"""
             now += 2_000
             assertEquals(RoadProblem.Nothing, service.route(request).problem)
         }

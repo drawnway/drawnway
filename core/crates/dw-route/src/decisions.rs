@@ -205,7 +205,7 @@ pub(crate) fn road(edge: &Value) -> Road<'_> {
 /// Which way the road may be driven. The service leaves it out for a road no car may take, as a
 /// crossing on foot. None when it is there in a form that cannot be read.
 pub(crate) fn way_of(road: &Value) -> Option<&str> {
-    match road.get("driveability") {
+    match road.as_object()?.get("driveability") {
         None => Some("none"),
         Some(way) => way
             .as_str()
@@ -723,7 +723,7 @@ mod tests {
             [first, after.clone()]
         };
         let way_not_told = json!([{"driveability": null, "use": "road"}]);
-        for others in [json!("damaged"), Value::Null, way_not_told] {
+        for others in [json!("damaged"), Value::Null, json!([null]), way_not_told] {
             let edges = roads(others);
             assert!(!road(&edges[0]).tells_others());
             let Junctions { decisions, unknown } = judged(&edges);

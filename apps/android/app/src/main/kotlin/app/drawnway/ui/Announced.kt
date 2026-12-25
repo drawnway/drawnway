@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,27 +55,28 @@ internal fun AnnouncedOffRoute(
 private const val ANOTHER_ALERT_M = 40.0
 
 /** Tells an alert from the next one of the same name, which takes its place on the same card. */
-internal class AlertTurns {
-    private var lastM = Double.POSITIVE_INFINITY
-    private var odd = false
+internal data class AlertTurn(
+    private val lastM: Double = Double.POSITIVE_INFINITY,
+    private val odd: Boolean = false,
+) {
+    fun next(distanceM: Double?): AlertTurn =
+        if (distanceM == null) this else AlertTurn(distanceM, odd = odd != (distanceM > lastM + ANOTHER_ALERT_M))
 
     /** [name], with an unseen mark at its end that comes and goes from one alert to the next. */
-    fun spoken(
-        name: String,
-        distanceM: Double?,
-    ): String {
-        if (distanceM != null) {
-            if (distanceM > lastM + ANOTHER_ALERT_M) odd = !odd
-            lastM = distanceM
-        }
-        return if (odd) name + NO_BREAK_SPACE else name
-    }
+    fun spoken(name: String): String = if (odd) name + NO_BREAK_SPACE else name
 }
 
 private const val NO_BREAK_SPACE = '\u00A0'
 
+/** What to announce of an alert whose place is told only by its distance. */
 @Composable
 internal fun rememberSpokenAlert(
     name: String,
     distanceM: Double?,
-): String = remember { AlertTurns() }.spoken(name, distanceM)
+): String {
+    val last = remember { arrayOf(AlertTurn()) }
+    val turn = last[0].next(distanceM)
+    // Kept only when this composition is the one shown.
+    SideEffect { last[0] = turn }
+    return turn.spoken(name)
+}

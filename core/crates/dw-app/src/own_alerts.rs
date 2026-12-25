@@ -47,6 +47,8 @@ pub struct OwnAlert {
 /// The mark coming up, for the screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OwnAlertAhead {
+    /// Which mark it is, as another of the same kind may take its place at once.
+    pub id: u64,
     pub kind: OwnAlertKind,
     pub distance: Meters,
 }
@@ -145,6 +147,7 @@ impl OwnAlerts {
         }
         self.shown = Some(next);
         Some(OwnAlertAhead {
+            id: next.id,
             kind: next.kind,
             distance: Meters::new(distance),
         })
@@ -155,6 +158,7 @@ impl OwnAlerts {
         let shown = self.shown.filter(|_| self.owed)?;
         let (distance, along, _) = offset(position, course, shown.position);
         (along > 0.0).then_some(OwnAlertAhead {
+            id: shown.id,
             kind: shown.kind,
             distance: Meters::new(distance),
         })
@@ -169,6 +173,7 @@ impl OwnAlerts {
     pub(crate) fn ahead(&self) -> Option<OwnAlertAhead> {
         let (shown, here) = self.shown.zip(self.last)?;
         Some(OwnAlertAhead {
+            id: shown.id,
             kind: shown.kind,
             distance: here.distance_to(shown.position),
         })
@@ -260,6 +265,19 @@ mod tests {
         let told = drive(&mut own, 0.0, 480.0, CameraRule::Exact);
         assert_eq!(told, [OwnAlertKind::Hole]);
         assert!(own.ahead().is_some());
+    }
+
+    #[test]
+    fn a_mark_that_takes_the_place_of_one_like_it_is_told_apart() {
+        let kind = OwnAlertKind::Camera;
+        let mut own = with(vec![mark(1, kind, 500.0), mark(2, kind, 530.0)]);
+        let mut shown = Vec::new();
+        for east in (0_u16..55).map(|step| f64::from(step) * 10.0) {
+            own.advance(at(east), Bearing::new(EAST), SPEED, CameraRule::Exact);
+            shown.extend(own.ahead().map(|ahead| ahead.id));
+        }
+        shown.dedup();
+        assert_eq!(shown, [1, 2]);
     }
 
     #[test]

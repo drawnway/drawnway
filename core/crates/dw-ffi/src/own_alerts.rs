@@ -33,6 +33,8 @@ pub struct OwnAlert {
 /// The mark coming up, for the screen.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct OwnAlertAhead {
+    /// The id of the mark, to tell it from another of the same kind.
+    pub id: u64,
     pub kind: OwnAlertKind,
     pub distance_m: f64,
 }
@@ -40,6 +42,7 @@ pub struct OwnAlertAhead {
 impl From<dw_app::OwnAlertAhead> for OwnAlertAhead {
     fn from(ahead: dw_app::OwnAlertAhead) -> Self {
         Self {
+            id: ahead.id,
             kind: match ahead.kind {
                 dw_app::OwnAlertKind::Hole => OwnAlertKind::Hole,
                 dw_app::OwnAlertKind::Bump => OwnAlertKind::Bump,

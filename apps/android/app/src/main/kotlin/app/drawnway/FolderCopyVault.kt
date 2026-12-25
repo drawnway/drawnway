@@ -12,8 +12,12 @@ private const val KEY_NAME = "name"
 private const val KEY_ON = "on"
 private const val KEY_SECRET = "key"
 private const val KEY_WRITING = "writing"
+private const val KEY_MADE = "made"
 private const val KEY_PRINT = "print"
 private const val KEY_PROBLEM = "problem"
+
+/** More names than the folder ever holds of this install, the few it failed to remove included. */
+private const val MADE_KEPT = 20
 
 /** Why the last copy did not reach the folder. */
 enum class FolderProblem {
@@ -56,7 +60,9 @@ internal class FolderCopyVault(
         key: ByteArray?,
     ): Boolean {
         val secret = if (key == null) "" else box.seal(key)?.let { Base64.getEncoder().encodeToString(it) } ?: return false
+        val before = if (tree == this.tree) made else emptyList()
         disk.clear()
+        made = before
         disk.write(mapOf(KEY_TREE to tree, KEY_NAME to name, KEY_ON to true.toString(), KEY_SECRET to secret))
         return true
     }
@@ -67,6 +73,16 @@ internal class FolderCopyVault(
     var writing: String?
         get() = disk.read(KEY_WRITING)?.takeIf { it.isNotEmpty() }
         set(value) = disk.write(mapOf(KEY_WRITING to value.orEmpty()))
+
+    /** The names of the copies this install wrote to the folder, the newest last. Only these may be removed. */
+    var made: List<String>
+        get() =
+            disk
+                .read(KEY_MADE)
+                ?.split('\n')
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+        set(value) = disk.write(mapOf(KEY_MADE to value.takeLast(MADE_KEPT).joinToString("\n")))
 
     /** What the routes and choices added up to when the last copy was made. */
     var print: String?

@@ -23,15 +23,18 @@ internal fun copyName(
 ): String = "drawnway-copy-${STAMP.format(utc)}.${if (sealed) "dwsealed" else "zip"}"
 
 /**
- * Which files of a folder go once [written] is in it: copies of this app beyond the newest five.
+ * Which files of a folder go once [written] is in it: those of [made], the copies this install
+ * wrote, beyond the newest five. A copy of another phone, or from before a reinstall, may be the
+ * only one with the routes of its driver, so it is never touched.
  * The one just written stays even if the clock of the phone went back.
  */
 internal fun copiesToDrop(
     names: List<String>,
+    made: Set<String>,
     written: String,
 ): List<String> =
     names
-        .filter { it != written && COPY_NAME.matches(it) }
+        .filter { it != written && it in made && COPY_NAME.matches(it) }
         // By the time in the name, whatever follows it.
         .sortedDescending()
         .drop(KEPT - 1)
@@ -58,6 +61,7 @@ internal class CopyFolder(
         source: File,
         name: String,
         leftOver: String?,
+        made: Set<String>,
         writing: (String?) -> Unit,
     ) {
         if (leftOver != null) files().filter { it.first == leftOver }.forEach { delete(it.second) }
@@ -65,7 +69,7 @@ internal class CopyFolder(
         write(source, name)
         writing(null)
         val files = files()
-        val old = copiesToDrop(files.map { it.first }, name).toHashSet()
+        val old = copiesToDrop(files.map { it.first }, made, name).toHashSet()
         files.filter { it.first in old }.forEach { delete(it.second) }
     }
 

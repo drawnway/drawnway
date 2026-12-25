@@ -1792,7 +1792,13 @@ fn watch_own(model: &mut Model, now: Timestamp, output: &mut Output) {
     let Some((position, course, speed)) = heading_now(model) else {
         return;
     };
-    let rule = CameraRule::of(&model.countries);
+    // A mark of the driver comes with no country. Until the map tells which one this is, a camera
+    // of theirs is kept quiet: it may be where the law forbids the warning.
+    let rule = if model.countries.is_empty() {
+        CameraRule::Silent
+    } else {
+        CameraRule::of(&model.countries)
+    };
     let Some(ahead) = model.own.advance(position, course, speed, rule) else {
         return;
     };

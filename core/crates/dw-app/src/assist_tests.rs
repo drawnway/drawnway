@@ -6,7 +6,8 @@ use dw_route::{Camera, RoadPoints, RoadRules, Route, SignStyle, read_road_rules}
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{
-    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Output, Settings, step,
+    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Output, OwnAlert, OwnAlertKind,
+    Settings, step,
 };
 
 const DEGREE_M: f64 = 111_195.0;
@@ -355,4 +356,51 @@ fn the_signs_are_those_of_the_country_of_the_route() {
     drive.to(0.0, 50.0);
     let style = drive.model.drive_view().unwrap().sign_style;
     assert_eq!(style, Some(SignStyle::Mutcd));
+}
+
+fn own(id: u64, kind: OwnAlertKind, east_m: f64) -> OwnAlert {
+    OwnAlert {
+        id,
+        kind,
+        position: at(east_m, 0.0),
+        course: dw_geo::Bearing::new(90.0),
+    }
+}
+
+#[test]
+fn a_hole_the_driver_marked_is_told_on_a_route() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetOwnAlerts(vec![own(
+        1,
+        OwnAlertKind::Hole,
+        1_000.0,
+    )]));
+    drive.to(0.0, 1_100.0);
+
+    assert_eq!(drive.count(Event::OwnAlertAhead), 1);
+    assert_eq!(drive.spoken, ["Hole ahead"]);
+}
+
+#[test]
+fn a_camera_the_driver_marked_waits_for_the_country_and_its_law() {
+    let told = |countries: Option<&[&str]>| {
+        let mut drive = Drive::new();
+        drive.send(Input::SetOwnAlerts(vec![own(
+            1,
+            OwnAlertKind::Camera,
+            1_000.0,
+        )]));
+        if let Some(countries) = countries {
+            drive.send(Input::SetRoadPoints(Arc::new(RoadPoints {
+                countries: countries.iter().map(|&code| code.to_owned()).collect(),
+                ..RoadPoints::default()
+            })));
+        }
+        drive.to(0.0, 1_100.0);
+        drive.count(Event::OwnAlertAhead)
+    };
+
+    assert_eq!(told(Some(&["BR"])), 1);
+    assert_eq!(told(Some(&["DE"])), 0);
+    assert_eq!(told(None), 0);
 }

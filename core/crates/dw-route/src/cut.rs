@@ -18,6 +18,10 @@ pub const JOIN_MAX_M: f64 = 200.0;
 const SAME_END_M: f64 = 200.0;
 /// A named point this far past a cut still belongs to the part that ends there.
 const AT_CUT_M: f64 = 1.0;
+/// Two passes by a place this alike in distance are both beside it.
+const SAME_PASS_M: f64 = 5.0;
+/// Each place is measured against the whole line. No route a person made has more of them.
+const MAX_CUT_PLACES: usize = 2_000;
 
 /// What joining two routes came to.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,6 +113,17 @@ pub fn distance_in_file(bytes: &[u8], place: LatLng) -> Result<Meters, RouteErro
     Ok(distance_of_place(&Saved::read(bytes)?.line.line, place))
 }
 
+/// Which of the two parts of a cut line pass by `place`. Both do where the way goes there twice,
+/// as at the end of a loop. A place beside the cut itself belongs to the first.
+fn parts_beside(before: &Polyline, after: &Polyline, place: LatLng) -> (bool, bool) {
+    let (first, second) = (before.project(place), after.project(place));
+    let (to_first, to_second) = (first.lateral.get(), second.lateral.get());
+    let in_second = to_second <= to_first + SAME_PASS_M && second.along.get() > AT_CUT_M;
+    let at_its_end = first.along.get() >= before.length().get() - AT_CUT_M;
+    let in_first = to_first <= to_second + SAME_PASS_M && !(at_its_end && in_second);
+    (in_first, in_second)
+}
+
 /// The route files of the two parts of the route of `bytes`, cut at `at`. Each stop, note and
 /// named place goes with the part it is beside. `None` when the cut is at or too near an end.
 ///
@@ -120,9 +135,21 @@ pub fn cut_file(bytes: &[u8], at: Meters) -> Result<Option<(String, String)>, Ro
     let Some((before, after)) = cut_line(&saved.line.line, at) else {
         return Ok(None);
     };
-    let (first, second): (Vec<_>, Vec<_>) = saved.places.iter().cloned().partition(|(place, _)| {
-        distance_of_place(&saved.line.line, place.position).get() <= at.get() + AT_CUT_M
-    });
+    if saved.places.len() > MAX_CUT_PLACES {
+        return Err(RouteError::TooComplex {
+            limit: MAX_CUT_PLACES,
+        });
+    }
+    let (mut first, mut second) = (Vec::new(), Vec::new());
+    for place in saved.places {
+        let (in_first, in_second) = parts_beside(&before, &after, place.0.position);
+        if in_first {
+            first.push(place.clone());
+        }
+        if in_second {
+            second.push(place);
+        }
+    }
     let name = saved.line.name;
     Ok(Some((
         written(name.clone(), before, first)?,
@@ -276,6 +303,31 @@ mod tests {
 
         assert!(first.contains("near") && !first.contains("far"));
         assert!(second.contains("far") && !second.contains("near"));
+    }
+
+    #[test]
+    fn a_stop_the_way_passes_twice_stays_in_both_parts() {
+        // Out and back by the same street, with the last stop where it all began.
+        let whole = line(&[at(0.0, 0.0), at(4.0, 0.0), at(4.0, 1.0), at(0.0, 0.0)]);
+        let file = gpx(&whole, &[("home", at(0.0, 0.0)), ("out", at(2.0, 0.0))]);
+
+        let (first, second) = cut_file(&file, Meters::new(408.0))
+            .expect("readable")
+            .expect("in the middle");
+
+        assert!(first.contains("home") && first.contains("out"));
+        assert!(second.contains("home") && !second.contains("out"));
+    }
+
+    #[test]
+    fn a_file_with_more_places_than_a_person_makes_is_not_cut() {
+        let whole = line(&[at(0.0, 0.0), at(4.0, 0.0)]);
+        let many = vec![("p", at(1.0, 0.0)); MAX_CUT_PLACES + 1];
+
+        assert!(matches!(
+            cut_file(&gpx(&whole, &many), Meters::new(200.0)),
+            Err(RouteError::TooComplex { .. })
+        ));
     }
 
     #[test]

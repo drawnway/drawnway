@@ -96,90 +96,90 @@ stretch-length = { $said }, por { $distance }
 toll-price = pedágio à frente, { $price }
 # $n is the price already written, and $count its amount.
 money-ars = { $n } { $count ->
-    [one] peso
+    [1] peso
    *[other] pesos
 }
 money-aud = { $n } { $count ->
-    [one] dólar
+    [1] dólar
    *[other] dólares
 }
 money-brl = { $n } { $count ->
-    [one] real
+    [1] real
    *[other] reais
 }
 money-cad = { $n } { $count ->
-    [one] dólar
+    [1] dólar
    *[other] dólares
 }
 money-clp = { $n } { $count ->
-    [one] peso
+    [1] peso
    *[other] pesos
 }
 money-cny = { $n } { $count ->
-    [one] yuan
+    [1] yuan
    *[other] yuans
 }
 money-cop = { $n } { $count ->
-    [one] peso
+    [1] peso
    *[other] pesos
 }
 money-czk = { $n } { $count ->
-    [one] coroa
+    [1] coroa
    *[other] coroas
 }
 money-dkk = { $n } { $count ->
-    [one] coroa
+    [1] coroa
    *[other] coroas
 }
 money-eur = { $n } { $count ->
-    [one] euro
+    [1] euro
    *[other] euros
 }
 money-gbp = { $n } { $count ->
-    [one] libra
+    [1] libra
    *[other] libras
 }
 money-huf = { $n } { $count ->
-    [one] florim
+    [1] florim
    *[other] florins
 }
 money-inr = { $n } { $count ->
-    [one] rúpia
+    [1] rúpia
    *[other] rúpias
 }
 money-jpy = { $n } { $count ->
-    [one] iene
+    [1] iene
    *[other] ienes
 }
 money-krw = { $n } { $count ->
-    [one] won
+    [1] won
    *[other] wons
 }
 money-mxn = { $n } { $count ->
-    [one] peso
+    [1] peso
    *[other] pesos
 }
 money-nok = { $n } { $count ->
-    [one] coroa
+    [1] coroa
    *[other] coroas
 }
 money-pen = { $n } { $count ->
-    [one] sol
+    [1] sol
    *[other] soles
 }
 money-pln = { $n } { $count ->
-    [one] zloty
+    [1] zloty
    *[other] zlotys
 }
 money-sek = { $n } { $count ->
-    [one] coroa
+    [1] coroa
    *[other] coroas
 }
 money-usd = { $n } { $count ->
-    [one] dólar
+    [1] dólar
    *[other] dólares
 }
 money-zar = { $n } { $count ->
-    [one] rand
+    [1] rand
    *[other] rands
 }

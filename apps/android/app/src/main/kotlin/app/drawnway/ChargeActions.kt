@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 private const val TAG = "ElectricCar"
-private const val USUAL_PERCENT = 80
+internal const val USUAL_PERCENT = 80
 
 /** The answer of a service about one line. */
 data class OfLine<T>(

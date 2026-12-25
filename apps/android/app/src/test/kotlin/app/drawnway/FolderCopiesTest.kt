@@ -14,18 +14,25 @@ class FolderCopiesTest {
     @Test
     fun theFiveNewestCopiesStay() {
         val names = (1..7).map { copy(it, sealed = it % 2 == 0) }
-        assertEquals(listOf(copy(2, sealed = true), copy(1)), copiesToDrop(names.shuffled(), copy(7)))
+        assertEquals(listOf(copy(2, sealed = true), copy(1)), copiesToDrop(names.shuffled(), names.toSet(), copy(7)))
     }
 
     @Test
     fun filesTheAppDidNotWriteAreNeverDropped() {
         val others = listOf("drawnway-backup.zip", "drawnway-copy-20200101-000000 (1).zip", "my-drawnway-copy-20200101-000000.zip", "a.txt")
-        assertTrue(copiesToDrop(others + (1..5).map(::copy), copy(5)).isEmpty())
+        val ours = (1..5).map { copy(it) }
+        assertTrue(copiesToDrop(others + ours, ours.toSet() + others, copy(5)).isEmpty())
     }
 
     @Test
     fun theCopyJustWrittenStaysWhenTheClockWentBack() {
         val names = (2..6).map(::copy) + copy(1)
-        assertEquals(listOf(copy(2)), copiesToDrop(names, copy(1)))
+        assertEquals(listOf(copy(2)), copiesToDrop(names, names.toSet(), copy(1)))
+    }
+
+    @Test
+    fun theCopiesOfAnotherPhoneOrOfBeforeAReinstallAreNeverDropped() {
+        val theirs = (1..6).map { copy(it) }
+        assertEquals(emptyList<String>(), copiesToDrop(theirs + copy(7), emptySet(), copy(7)))
     }
 }

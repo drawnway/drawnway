@@ -90,7 +90,10 @@ class FolderCopyWorker(
     ): FolderProblem? =
         try {
             val name = copyName(LocalDateTime.now(ZoneOffset.UTC), isSealed(copy))
-            CopyFolder(applicationContext.contentResolver, tree).add(copy, name, vault.writing) { vault.writing = it }
+            CopyFolder(applicationContext.contentResolver, tree).add(copy, name, vault.writing, vault.made.toHashSet()) {
+                vault.writing = it
+            }
+            vault.made += name
             null
         } catch (e: CancellationException) {
             throw e

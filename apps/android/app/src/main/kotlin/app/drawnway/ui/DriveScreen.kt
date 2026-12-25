@@ -63,6 +63,7 @@ import app.drawnway.hint
 import app.drawnway.hoursOf
 import app.drawnway.middle
 import app.drawnway.nextStage
+import app.drawnway.ownAlertsInForce
 import app.drawnway.placeText
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
@@ -115,7 +116,7 @@ fun DriveScreen(
     ClosedByWhatOpens(state.route?.id to state.place, drawer)
     val signs = providedSignStyle(state)
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs)
-    val own = LocalOwnAlerts provides OwnAlertsUi(state.preferences.myAlerts, state.ownAlerts, state.markingAlert, menu.ownAlerts)
+    val own = LocalOwnAlerts provides OwnAlertsUi(state.preferences.ownAlertsInForce(), state.ownAlerts, state.markingAlert, menu.ownAlerts)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
     val back = LocalWayBack provides trip.wayBack.shown
     val closing = LocalCloseNotice provides trip.closeNotice

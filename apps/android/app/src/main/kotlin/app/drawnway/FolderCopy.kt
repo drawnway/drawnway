@@ -162,6 +162,8 @@ internal class FolderCopy(
                     return@withContext
                 }
                 if (before != null && before != chosen.tree.toString()) release(before.toUri())
+                // A copy made for the setup before may be open, and this one may ask for encryption.
+                staging.withLock { File(waiting, STAGED).delete() }
                 stage(lastPrint, now = true)
             }
             refresh()

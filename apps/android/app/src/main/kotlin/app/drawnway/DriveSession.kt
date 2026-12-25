@@ -772,6 +772,8 @@ internal class DriveSession(
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         speaker.volume = after.volume.gain
         voiceFollows(before, after)
+        // The charge told was of the vehicle left.
+        if (after.changedVehicle(before)) charge.percent.value = USUAL_PERCENT
         coreChanges(before, after).forEach { change -> clock().let { now -> onCore { change(now) } } }
         missed.follow(before, after)
         if (after.asksOfRoadside() != before.asksOfRoadside()) roadside.refresh()

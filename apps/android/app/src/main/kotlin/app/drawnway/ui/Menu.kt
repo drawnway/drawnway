@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -166,7 +167,8 @@ internal fun Menu(
     ModalDrawerSheet(modifier) {
         // Each page starts at its top: where the list was scrolled to says nothing about it.
         key(page) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            // The page takes the focus as the menu opens. Left to the search field, it would bring the keyboard up.
+            Column(Modifier.focusable().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 CompositionLocalProvider(LocalSought provides sought) {
                     if (page != null) {
                         SettingsTitle(page, onHow = { guided = true }, onBack = { openPage(null) })

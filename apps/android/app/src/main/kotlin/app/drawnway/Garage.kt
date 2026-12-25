@@ -127,6 +127,9 @@ internal fun Preferences.removeVehicle(index: Int): Preferences {
     return using(rest, inUse)
 }
 
+/** Whether another vehicle is in use than in [before]. */
+internal fun Preferences.changedVehicle(before: Preferences): Boolean = garage.at != before.garage.at || garage.size != before.garage.size
+
 /** The garage as text, for the store and for a backup. */
 internal fun Preferences.garageValues(): Map<String, String> =
     buildMap {

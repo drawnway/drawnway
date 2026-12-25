@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -76,6 +79,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.rough_alerts, SettingsPage.Speed, advanced = true),
         Setting(R.string.low_emission_alerts, SettingsPage.Speed, advanced = true),
         Setting(R.string.sun_glare_alerts, SettingsPage.Speed, advanced = true),
+        Setting(R.string.own_alerts_switch, SettingsPage.Speed),
         Setting(R.string.nearby_camera_alerts, SettingsPage.Speed, advanced = true),
         Setting(R.string.toll_price_said, SettingsPage.Speed, advanced = true),
         Setting(R.string.kept_warnings, SettingsPage.Speed, advanced = true),
@@ -157,6 +161,13 @@ internal fun SettingsSearchField(
         onValueChange = { onQuery(it.take(QUERY_CHARS)) },
         label = { Text(stringResource(R.string.settings_search)) },
         singleLine = true,
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQuery("") }) {
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.search_clear))
+                }
+            }
+        },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
     )
 }

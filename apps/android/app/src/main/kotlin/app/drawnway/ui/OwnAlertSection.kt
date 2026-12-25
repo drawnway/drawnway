@@ -104,14 +104,15 @@ private fun OwnAlertFiles() {
     failed?.let { Note(stringResource(it), MaterialTheme.colorScheme.error) }
 }
 
-/** False when the file the driver picked cannot be opened, read or written. */
+/** False when the file the driver picked cannot be opened, read or written. Its app can fail with any exception. */
+@Suppress("TooGenericExceptionCaught")
 private suspend fun onDisk(work: () -> Boolean): Boolean =
     withContext(Dispatchers.IO) {
         try {
             work()
         } catch (expected: IOException) {
             false
-        } catch (expected: SecurityException) {
+        } catch (expected: RuntimeException) {
             false
         }
     }

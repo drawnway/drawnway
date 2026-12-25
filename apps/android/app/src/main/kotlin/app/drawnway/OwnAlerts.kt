@@ -62,7 +62,7 @@ internal class OwnAlerts(
             state.update { it.copy(ownAlerts = added(kept.orEmpty(), it.ownAlerts)) }
             if (kept != null) launch { keep(kept) }
             state
-                .map { if (it.preferences.myAlerts) it.ownAlerts else emptyList() }
+                .map { if (it.preferences.ownAlertsInForce()) it.ownAlerts else emptyList() }
                 .distinctUntilChanged()
                 .collect { send(it) }
         }
@@ -82,7 +82,8 @@ internal class OwnAlerts(
     }
 
     private fun begin() {
-        if (tapped != null) return
+        // A demo drives where nobody is: nothing of it may stay.
+        if (tapped != null || state.value.demo) return
         tapped = here() ?: return
         state.update { it.copy(markingAlert = true) }
         closing =
@@ -124,6 +125,9 @@ internal class OwnAlerts(
 
     private fun write(out: OutputStream) = writeOwnAlerts(state.value.ownAlerts, out)
 }
+
+/** The marks are road alerts like the others, so the switch of them all stops them too. */
+internal fun Preferences.ownAlertsInForce(): Boolean = roadAlerts && myAlerts
 
 /** [more] after [alerts], each new one with an id of its own and none twice. The oldest go when full. */
 internal fun added(

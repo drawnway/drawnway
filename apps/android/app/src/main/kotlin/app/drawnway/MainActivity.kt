@@ -411,7 +411,8 @@ class MainActivity : ComponentActivity() {
         // A demo asked for and then given up (a permission refused, a dialog closed) must not
         // turn the next real start into one.
         val startAs = { demo: Boolean, free: Boolean ->
-            session.demoNext = demo
+            // The sample is never driven for real, not even after a demo that was given up.
+            session.demoNext = demo || state.route?.sample == true
             session.freeNext = free
             startNavigation()
         }

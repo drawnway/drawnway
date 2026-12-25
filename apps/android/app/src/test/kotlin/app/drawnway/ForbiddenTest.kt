@@ -49,6 +49,15 @@ class ForbiddenTest {
     }
 
     @Test
+    fun aStreetClosedAtThisHourHoldsTheTripBackAsAWrongWayDoes() {
+        val closed = problem(ProblemKind.CLOSED_NOW, 400.0)
+        val state = found(closed, asks = false)
+        assertEquals(listOf(closed), state.question())
+        assertEquals(setOf(closed), listOf(closed).toBeRecalculated())
+        assertEquals(Forbidden.First, state.forbidden())
+    }
+
+    @Test
     fun noTipTakesTheRoomOfAQuestion() {
         assertNull(found(noRoad).hint())
         assertNull(found(wrongWay).with(VersionStatus.Asking).hint())

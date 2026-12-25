@@ -23,6 +23,9 @@ private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_NOT_FOUND = 404
 
+/** What a file sent to a folder that is not there is answered with. */
+private const val HTTP_CONFLICT = 409
+
 /** A folder on the driver's own server, and who opens it. */
 internal class DavFolder(
     val address: HttpUrl,
@@ -98,7 +101,7 @@ internal class DavService(
         when {
             isSuccessful -> null
             code == HTTP_UNAUTHORIZED || code == HTTP_FORBIDDEN -> CloudProblem.Refused
-            code == HTTP_NOT_FOUND -> missing
+            code == HTTP_NOT_FOUND || code == HTTP_CONFLICT -> missing
             else -> CloudProblem.BadAnswer
         }
 

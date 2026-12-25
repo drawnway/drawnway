@@ -165,4 +165,22 @@ class DrawingTest {
 
         assertArrayEquals(expected.toByteArray(), drawnGpx("Tower & <Arch>", listOf(TOWER, ARCH)))
     }
+
+    @Test
+    fun aLegNobodyAnsweredForIsAskedForAgainAndOneWithNoRoadIsNot() {
+        val two = Drawing().add(Point(0.0, 0.0)).add(Point(0.0, 0.1))
+        val id =
+            two.trace.legs
+                .first()
+                .id
+
+        val silent = two.solved(id, null, unanswered = true)
+        assertTrue(silent.unanswered)
+        assertFalse(silent.roadMissed)
+        assertTrue(silent.askedAgain().waiting)
+
+        val none = two.solved(id, null)
+        assertTrue(none.roadMissed)
+        assertFalse(none.askedAgain().waiting)
+    }
 }

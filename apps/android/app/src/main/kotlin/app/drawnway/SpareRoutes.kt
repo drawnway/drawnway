@@ -52,3 +52,6 @@ private fun UiState.entry(id: String): Came? = saved.firstOrNull { it.id == id }
 
 /** Whether the route [id] is open, on its way to be, put aside or offered to be driven on. */
 private fun UiState.needs(id: String): Boolean = phase == Phase.Loading || route?.id == id || plan.asideId == id || resumable?.routeId == id
+
+/** What the search may offer: no saved route while a stop is added, since one that opens ends the plan. */
+internal fun UiState.forSearch(): UiState = if (plan.adding) copy(saved = emptyList()) else this

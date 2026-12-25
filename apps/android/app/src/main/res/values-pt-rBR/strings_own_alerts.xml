@@ -3,6 +3,8 @@
     <string name="own_alerts_switch">Meus alertas</string>
     <string name="own_alerts_note">Marque um buraco, uma lombada ou um radar enquanto dirige. Você é avisado quando passar de novo no mesmo sentido. Fica só neste celular.</string>
     <string name="own_alert_mark">Marcar um alerta aqui</string>
+    <string name="own_alert_no_place">Sua posição não está certa agora. Tente marcar de novo daqui a pouco.</string>
+    <string name="own_alert_undo">Buraco marcado. Desfazer</string>
     <string name="own_alert_hole">Buraco</string>
     <string name="own_alert_bump">Lombada</string>
     <string name="own_alert_camera">Radar</string>

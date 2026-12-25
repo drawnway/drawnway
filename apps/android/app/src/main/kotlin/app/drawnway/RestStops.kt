@@ -2,6 +2,9 @@ package app.drawnway
 
 import app.drawnway.core.Core
 import app.drawnway.core.CoreException
+import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
+import app.drawnway.core.OpenState
 import app.drawnway.core.RestStop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -78,6 +81,17 @@ internal class RestStops(
                     it.copy(rest = it.rest.copy(stops = found.orEmpty(), asking = false, failed = found == null))
                 }
             }
+    }
+
+    /** Shows one on the map, with what can be done there, and the list out of the way. */
+    fun focus(
+        stop: RestStop,
+        name: String,
+    ) {
+        asking?.cancel()
+        val open = if (stop.open == OpenState.UNKNOWN) emptyMap() else mapOf(stop.position to (stop.open == OpenState.OPEN))
+        val place = NearbyPlace(name, NearbyKind.PARKING, stop.position, stop.distanceM, 0.0, null, null, null, null)
+        state.update { it.copy(rest = RestState(), nearby = NearbyState(it.route, focus = place, openNow = open)) }
     }
 
     fun close() {

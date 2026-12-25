@@ -232,7 +232,7 @@ internal class RouteShelf(
         convert: (ByteArray) -> Pair<String, ByteArray>,
     ): File? =
         withContext(files) {
-            val (entry, bytes) = open(id) ?: return@withContext null
+            val (entry, bytes) = inUse(id) ?: return@withContext null
             try {
                 shared.forget { System.currentTimeMillis() - it.lastModified() > SHARED_KEPT_MS }
                 val folder = File(shared, "$id-${UUID.randomUUID()}")
@@ -266,6 +266,13 @@ private const val SHARE_NAME_MAX = 60
 /** How long a shared copy stays: long enough for a chat app to send it, also when it waits for a network. */
 private const val SHARED_KEPT_MS = 24 * 60 * 60 * 1000L
 private val SPACES = Regex(" +")
+
+/**
+ * A saved route as the driver drives it: with the corrected line when that is the one chosen.
+ * What is sent, cut, joined or compared is this one. Null when the route is gone.
+ */
+internal suspend fun RouteShelf.inUse(id: String): Pair<SavedRoute, ByteArray>? =
+    open(id)?.let { (entry, drawn) -> entry to (fixed(id, reversed = false, ifChosen = true) ?: drawn) }
 
 /** Accents and vowel signs written as their own character, as Thai, Hindi and decomposed Latin do. */
 private fun Char.isCombining() =

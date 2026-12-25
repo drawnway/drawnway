@@ -241,6 +241,19 @@ impl RestrictionRules {
         self.skipped
     }
 
+    /// What each zone is called, once each and in the order of the file.
+    #[must_use]
+    pub fn names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = Vec::new();
+        for zone in &self.zones {
+            // A file has a few dozen zones at most.
+            if !names.contains(&zone.name.as_str()) {
+                names.push(&zone.name);
+            }
+        }
+        names
+    }
+
     /// The first moment at which some rule of the file is no longer vouched for, in
     /// milliseconds since 1970 UTC. A newer file is due by then.
     #[must_use]

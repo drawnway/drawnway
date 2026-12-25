@@ -35,4 +35,22 @@ class RouteShelfTest {
             assertEquals(7, state.value.route?.turns)
             assertEquals(listOf(2), library.list().map { it.turns })
         }
+
+    @Test
+    fun theRouteInUseIsTheCorrectedOneOnlyWhileItIsChosen() =
+        scope.runTest {
+            val library = RouteLibrary(File(disk.root, "routes"))
+            val drawn = LoadedRoute(name = "Test", lengthMeters = 900.0, turns = 2, line = emptyList(), load = 1uL)
+            val id = library.add("drawn".toByteArray(), drawn, nowMillis = 1).first().id
+            val shelf =
+                RouteShelf(library, scope, StandardTestDispatcher(testScheduler), MutableStateFlow(UiState()), File(disk.root, "shared"))
+
+            assertEquals("drawn", shelf.inUse(id)?.second?.decodeToString())
+            library.keepFixed(id, false, "corrected".toByteArray(), "")
+            library.choose(id, false, true)
+            assertEquals("corrected", shelf.inUse(id)?.second?.decodeToString())
+            library.choose(id, false, false)
+            assertEquals("drawn", shelf.inUse(id)?.second?.decodeToString())
+            assertEquals(null, shelf.inUse("gone"))
+        }
 }

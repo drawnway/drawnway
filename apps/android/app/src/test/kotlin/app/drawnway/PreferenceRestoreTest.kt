@@ -137,4 +137,13 @@ class PreferenceRestoreTest {
         assertEquals(VehicleTheme.None, reset.decoration)
         assertEquals(chosen, preferencesOf(chosen.toValues()))
     }
+
+    @Test
+    fun theWarningOfTheSignsIsOnUntilTurnedOff() {
+        assertTrue(Preferences().warnsOfSpeed)
+        val off = Preferences(signWarning = false)
+        assertFalse(off.warnsOfSpeed)
+        assertFalse(preferencesOf(off.toValues()).signWarning)
+        assertTrue(off.copy(speedAlertKph = 80).warnsOfSpeed)
+    }
 }

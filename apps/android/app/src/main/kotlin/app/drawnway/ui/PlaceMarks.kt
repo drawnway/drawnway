@@ -71,3 +71,14 @@ internal fun ParkedCarRow(
         TextButton(onClick = onForget, modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.parked_forget)) }
     }
 }
+
+/** After a trip stopped on the way: whether the vehicle stays there. */
+@Composable
+internal fun ParkHereRow(onAnswer: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        FilledTonalButton(onClick = { onAnswer(true) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+            Text(stringResource(R.string.parked_here), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(onClick = { onAnswer(false) }, modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.close)) }
+    }
+}

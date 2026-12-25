@@ -172,6 +172,7 @@
     <string name="speed">速度</string>
     <string name="speedometer">显示我的速度</string>
     <string name="road_limits">显示道路限速</string>
+    <string name="sign_warning">超过标志限速时提醒</string>
     <string name="road_limit_estimates">地图没有限速时进行估算</string>
     <string name="road_limit_spoken">限速 %1$s</string>
     <string name="road_limit_estimated_spoken">估算限速 %1$s</string>
@@ -304,6 +305,7 @@
     <string name="place_shortcut_gone">此地点已不再标记</string>
     <string name="parked_name">停车位置</string>
     <string name="parked_go">返回停车位置</string>
+    <string name="parked_here">我停在这里了</string>
     <string name="parked_forget">清除</string>
     <string name="missed_turns">错过的路口</string>
     <string name="missed_turns_earlier">在我曾错过的路口提前提醒</string>
@@ -322,6 +324,7 @@
     <string name="error_place_unread">无法读取收到的地点。</string>
     <string name="error_places_full">已保存的地点已满。请先移除一个。</string>
     <string name="place_waits">关闭这条路线后会打开收到的地点。</string>
+    <string name="route_waits">收到的路线会在本次行程结束后打开。</string>
     <string name="just_drive">自由驾驶</string>
     <string name="keep_driven">保存这条路线</string>
     <string name="driven_kept">已保存到我的路线</string>
@@ -405,6 +408,8 @@
     <string name="tracker_storage">无法安全保存令牌，请清除后重新设置。</string>
     <string name="plate_label">车牌号</string>
     <string name="plate_warnings">车牌限行提醒</string>
+    <string name="plate_unread">无法加载限行规则，因此目前不会检查。下次联网打开应用时会重试。</string>
+    <string name="plate_covers">已收录限行规则的地区：%1$s。其他地区不会检查。</string>
     <string name="plate_forget">清除车牌</string>
     <string name="ridden_vehicle">路线适用于</string>
     <string name="ridden_car">汽车</string>
@@ -546,6 +551,7 @@
     <string name="draw_point">第 %1$d 个点，共 %2$d 个</string>
     <string name="draw_finding">正在查找道路…</string>
     <string name="draw_no_road">未找到道路，此段为直线。</string>
+    <string name="draw_unanswered">路线服务没有响应。在收到响应前，此路段显示为直线。</string>
     <string name="draw_name">路线名称</string>
     <string name="draw_unnamed">绘制的路线</string>
     <string name="draw_discard">放弃这次绘制？</string>

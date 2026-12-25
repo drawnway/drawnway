@@ -32,6 +32,7 @@ import app.drawnway.R
 import app.drawnway.core.NearbyKind
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.ParkingKind
+import app.drawnway.core.RestStop
 import app.drawnway.details
 
 private val TARGET_HEIGHT = 56.dp
@@ -47,6 +48,8 @@ class NearbyActions(
     /** Lists the places to take a break at ahead. */
     val showRest: () -> Unit,
     val closeRest: () -> Unit,
+    /** Shows one of them on the map, under the name given. */
+    val focusRest: (RestStop, String) -> Unit = { _, _ -> },
     /** Ends the trip at a car park, with the others to try and how many stops are still ahead. */
     val park: (PlacePin, List<PlacePin>, Int) -> Unit = { _, _, _ -> },
     val nextLot: (Int) -> Unit = {},

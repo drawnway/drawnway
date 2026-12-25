@@ -107,6 +107,8 @@ internal class DrawActions(
     val ask: (DrawQuestion) -> Unit,
     /** Asks for the other ways to drive the leg that starts at a point. */
     val compareWays: (Int) -> Unit,
+    /** Asks again for the legs nobody answered for. */
+    val askAgain: () -> Unit,
     val heights: suspend (List<Point>) -> RouteHeights?,
 )
 
@@ -122,6 +124,8 @@ private fun DrawScreen(
 ) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var asked by rememberSaveable { mutableStateOf<DrawQuestion?>(null) }
+    val online by rememberOnline()
+    LaunchedEffect(online) { if (online) routeDrawing.askAgain() }
     var byHand by rememberSaveable { mutableStateOf(false) }
     val close: () -> Unit = {
         if (!drawing.losesWork) {
@@ -233,6 +237,7 @@ private fun drawActions(
         moveHere = { index -> map.middle()?.let { at -> routeDrawing.edit { it.move(index, at) } } },
         ask = ask,
         compareWays = routeDrawing::compareWays,
+        askAgain = routeDrawing::askAgain,
         heights = heights,
     )
 

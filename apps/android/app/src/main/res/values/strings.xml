@@ -177,6 +177,7 @@
     <string name="speed">Speed</string>
     <string name="speedometer">Show my speed</string>
     <string name="road_limits">Show the speed limit of the road</string>
+    <string name="sign_warning">Warn above the limit on the signs</string>
     <string name="road_limit_estimates">Estimate where the map has no limit</string>
     <string name="road_limit_spoken">Speed limit %1$s</string>
     <string name="road_limit_estimated_spoken">Estimated speed limit %1$s</string>
@@ -313,6 +314,7 @@
     <string name="place_shortcut_gone">This place is no longer marked</string>
     <string name="parked_name">Parked car</string>
     <string name="parked_go">Back to the parked car</string>
+    <string name="parked_here">I parked here</string>
     <string name="parked_forget">Forget</string>
     <string name="missed_turns">Missed turns</string>
     <string name="missed_turns_earlier">Warn earlier where I missed a turn before</string>
@@ -332,6 +334,7 @@
     <string name="error_place_unread">The place you received could not be read.</string>
     <string name="error_places_full">No room for more saved places. Remove one first.</string>
     <string name="place_waits">The place you received opens when this route is closed.</string>
+    <string name="route_waits">The route you received opens when this trip ends.</string>
     <string name="just_drive">Just drive</string>
     <string name="keep_driven">Save this route</string>
     <string name="driven_kept">Saved to your routes</string>
@@ -419,6 +422,8 @@
     <string name="tracker_storage">The token could not be kept safely. Forget it and set it up again.</string>
     <string name="plate_label">License plate</string>
     <string name="plate_warnings">Warn of plate restrictions</string>
+    <string name="plate_unread">The plate rules could not be loaded, so nothing is checked now. The app tries again the next time it opens with a network.</string>
+    <string name="plate_covers">Plate rules known for: %1$s. Other places are not checked.</string>
     <string name="plate_forget">Forget plate</string>
     <string name="ridden_vehicle">Routes for</string>
     <string name="ridden_car">Car</string>
@@ -563,6 +568,7 @@
     <string name="draw_point">Point %1$d of %2$d</string>
     <string name="draw_finding">Finding the road…</string>
     <string name="draw_no_road">No road found. This leg is straight.</string>
+    <string name="draw_unanswered">The route service did not answer. This leg is straight until it does.</string>
     <string name="draw_name">Route name</string>
     <string name="draw_unnamed">Drawn route</string>
     <string name="draw_discard">Discard this drawing?</string>

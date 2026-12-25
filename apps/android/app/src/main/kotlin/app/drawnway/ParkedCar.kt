@@ -52,6 +52,17 @@ internal fun parkedAfterStop(
 }
 
 /**
+ * What is offered as the parking place after a trip stopped on the way: where the vehicle was
+ * [lastSeen], when nothing else tells where it stands. Stopping can also mean driving on with no guide.
+ */
+internal fun parkingToOffer(
+    demo: Boolean,
+    drivenM: Double,
+    parked: Point?,
+    lastSeen: Point?,
+): Point? = lastSeen.takeIf { !demo && parked == null && drivenM >= LEFT_AFTER_M }
+
+/**
  * Where the vehicle was left: the place the last trip arrived at. Kept on the device only, and
  * until the driver clears it or arrives somewhere else.
  */
@@ -88,7 +99,14 @@ internal class ParkedCar(
         goingTo: Point?,
         drivenM: Double,
         left: Point?,
-    ) = keep(parkedAfterStop(state.value.parked, demo, goingTo, drivenM, left))
+        lastSeen: Point?,
+    ) {
+        keep(parkedAfterStop(state.value.parked, demo, goingTo, drivenM, left))
+        state.update { it.copy(parkHere = parkingToOffer(demo, drivenM, it.parked, lastSeen)) }
+    }
+
+    /** The answer to the offer of [parkingToOffer]. */
+    fun answer(here: Boolean) = if (here) set(state.value.parkHere) else state.update { it.copy(parkHere = null) }
 
     private fun keep(at: Point?) {
         if (at != state.value.parked) set(at)
@@ -97,7 +115,7 @@ internal class ParkedCar(
     /** Remembers where the vehicle is, or forgets it with null. */
     fun set(at: Point?) {
         store.edit { if (at == null) remove(KEY) else putString(KEY, encodeTripPlace(at)) }
-        state.update { it.copy(parked = at) }
+        state.update { it.copy(parked = at, parkHere = null) }
     }
 }
 

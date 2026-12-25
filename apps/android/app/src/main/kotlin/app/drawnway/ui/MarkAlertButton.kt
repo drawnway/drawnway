@@ -37,9 +37,13 @@ internal val OwnAlertKind.label: Int
 internal fun MarkAlertButton(modifier: Modifier = Modifier) {
     val own = LocalOwnAlerts.current
     if (!own.on) return
+    if (own.unanswered) {
+        Button(onClick = own.actions.undo, modifier = modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.own_alert_undo)) }
+        return
+    }
     if (!own.marking) {
         Surface(shape = CircleShape, shadowElevation = 6.dp, modifier = modifier) {
-            IconButton(onClick = own.actions.begin, modifier = Modifier.size(56.dp)) {
+            IconButton(onClick = own.actions.begin, enabled = own.placed, modifier = Modifier.size(56.dp)) {
                 Icon(painterResource(R.drawable.ic_mark_alert), contentDescription = stringResource(R.string.own_alert_mark))
             }
         }

@@ -3,8 +3,10 @@ package app.drawnway
 import android.content.Context
 import android.util.Log
 import app.drawnway.core.Core
+import app.drawnway.core.RestrictionException
 import app.drawnway.core.Restrictions
 import app.drawnway.core.restrictionRulesExpireAt
+import app.drawnway.core.restrictionRulesNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,9 +50,18 @@ internal fun watchPlate(
                 withContext(dispatchers.core) { restrictionsOf(sources.core(), bytes, plate, vehicle, at) }
             },
             wallClock = sources.wallClock,
+            names = { bytes -> withContext(dispatchers.compute) { namesOfRules(bytes) } },
         )
     return scope.launch { warnings.watch() }
 }
+
+private fun namesOfRules(bytes: ByteArray): List<String> =
+    try {
+        restrictionRulesNames(bytes.direct())
+    } catch (e: RestrictionException) {
+        Log.w(TAG, "The rules have no names to show (${e.javaClass.simpleName})")
+        emptyList()
+    }
 
 // As for any call into the core: whatever the native code throws must never end a drive. Only the
 // class is logged, since a message could quote what was passed in.

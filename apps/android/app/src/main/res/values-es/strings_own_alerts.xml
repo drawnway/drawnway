@@ -3,6 +3,8 @@
     <string name="own_alerts_switch">Mis alertas</string>
     <string name="own_alerts_note">Marca un bache, un reductor de velocidad o un radar mientras conduces. Se te avisa cuando vuelvas a pasar en el mismo sentido. Se guarda solo en este teléfono.</string>
     <string name="own_alert_mark">Marcar una alerta aquí</string>
+    <string name="own_alert_no_place">Tu posición no es segura ahora. Intenta marcarlo de nuevo en un momento.</string>
+    <string name="own_alert_undo">Bache marcado. Deshacer</string>
     <string name="own_alert_hole">Bache</string>
     <string name="own_alert_bump">Reductor</string>
     <string name="own_alert_camera">Radar</string>

@@ -14,6 +14,7 @@ private const val KEY_SECRET = "key"
 private const val KEY_WRITING = "writing"
 private const val KEY_MADE = "made"
 private const val KEY_PRINT = "print"
+private const val KEY_PARTLY = "partly"
 private const val KEY_PROBLEM = "problem"
 
 /** More names than the folder ever holds of this install, the few it failed to remove included. */
@@ -67,6 +68,9 @@ internal class FolderCopyVault(
         return true
     }
 
+    /** The next copies are written open. Those already made still ask for the recovery code. */
+    fun unseal() = disk.write(mapOf(KEY_SECRET to ""))
+
     fun turn(on: Boolean) = disk.write(mapOf(KEY_ON to on.toString()))
 
     /** The file being written to the folder, until it is whole. */
@@ -88,6 +92,10 @@ internal class FolderCopyVault(
     var print: String?
         get() = disk.read(KEY_PRINT)
         set(value) = disk.write(mapOf(KEY_PRINT to value.orEmpty()))
+
+    var partly: Boolean
+        get() = disk.read(KEY_PARTLY) == true.toString()
+        set(value) = disk.write(mapOf(KEY_PARTLY to value.toString()))
 
     var problem: FolderProblem?
         get() = disk.read(KEY_PROBLEM)?.let { kept -> FolderProblem.entries.firstOrNull { it.name == kept } }

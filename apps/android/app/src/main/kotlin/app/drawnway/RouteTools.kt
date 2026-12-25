@@ -121,7 +121,7 @@ internal class RouteTools(
         }
 
     private suspend fun line(id: String): RouteLine? =
-        shelf.open(id)?.let { (entry, bytes) ->
+        shelf.inUse(id)?.let { (entry, bytes) ->
             fromCore { routeInfo(bytes.direct()) }?.let { RouteLine(entry, bytes, it.geometry, it.geometryAlongM, it.lengthM) }
         }
 

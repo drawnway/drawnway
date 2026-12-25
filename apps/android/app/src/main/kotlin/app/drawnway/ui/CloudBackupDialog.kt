@@ -112,12 +112,38 @@ private fun CloudFolder(
     Button(onClick = actions.save, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_save))
     }
-    OutlinedButton(onClick = actions.restore, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    if (asking) RestoreQuestion(onDismiss = { asking = false }, actions.restore)
+    OutlinedButton(onClick = { asking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_restore))
     }
     TextButton(onClick = actions.forget, enabled = !busy, modifier = Modifier.heightIn(min = TARGET)) {
         Text(stringResource(R.string.cloud_forget))
     }
+}
+
+@Composable
+private fun RestoreQuestion(
+    onDismiss: () -> Unit,
+    restore: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cloud_restore)) },
+        text = { Text(stringResource(R.string.cloud_restore_ask)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    restore()
+                },
+                modifier = Modifier.heightIn(min = TARGET),
+            ) { Text(stringResource(R.string.cloud_restore)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable

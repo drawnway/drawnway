@@ -89,6 +89,16 @@ pub fn restriction_rules_expire_at(rules: &[u8]) -> Result<Option<i64>, Restrict
     Ok(RestrictionRules::from_bytes(rules)?.expires_unix_ms())
 }
 
+/// What the zones of a rules file are called, for the screen to say what is covered.
+///
+/// # Errors
+/// [`RestrictionError::BadRules`] when the file cannot be used.
+#[uniffi::export]
+pub fn restriction_rules_names(rules: &[u8]) -> Result<Vec<String>, RestrictionError> {
+    let rules = RestrictionRules::from_bytes(rules)?;
+    Ok(rules.names().into_iter().map(str::to_owned).collect())
+}
+
 #[uniffi::export]
 impl Core {
     /// What the plate restricts on a drive of the loaded route that starts at `unix_ms`,

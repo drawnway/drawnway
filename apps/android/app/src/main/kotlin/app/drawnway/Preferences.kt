@@ -264,6 +264,8 @@ data class Preferences(
     val speedAlertKph: Int? = null,
     /** Whether going over that speed also makes a sound. */
     val speedSound: Boolean = true,
+    /** Warn above the limit on the signs of the road, also with no speed of one's own chosen. */
+    val signWarning: Boolean = true,
     /** Whether the speed is shown while driving. */
     val speedometer: Boolean = true,
     /** Whether the speed limit of the road is shown while driving. */
@@ -392,6 +394,12 @@ data class Preferences(
     /** The country the device is set to. Read from it each time, never saved with the choices. */
     val country: String = "",
 ) {
+    /** The limits on the signs are read only where they are shown. */
+    val warnsOfSigns: Boolean get() = roadLimits && signWarning
+
+    /** Whether a speed is ever warned of: over the signs of the road, or over the one chosen. */
+    val warnsOfSpeed: Boolean get() = speedAlertKph != null || warnsOfSigns
+
     /** What the core is told when a road route is asked for. */
     val routeOptions: RouteOptions
         get() =

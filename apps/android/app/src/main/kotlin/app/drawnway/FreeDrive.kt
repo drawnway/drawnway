@@ -21,6 +21,8 @@ internal fun UiState.started(
         recording = recording,
         driven = DrivenWay.None,
         totals = null,
+        parkHere = null,
+        markUnanswered = null,
         resumable = resumable.takeIf { demo || free },
     )
 

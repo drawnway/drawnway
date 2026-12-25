@@ -66,6 +66,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.lookups_switch, SettingsPage.Speed),
         Setting(R.string.speedometer, SettingsPage.Speed),
         Setting(R.string.road_limits, SettingsPage.Speed),
+        Setting(R.string.sign_warning, SettingsPage.Speed),
         Setting(R.string.speed_warning, SettingsPage.Speed),
         Setting(R.string.speed_sound, SettingsPage.Speed),
         Setting(R.string.alerts_all, SettingsPage.Speed),

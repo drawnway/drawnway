@@ -112,7 +112,7 @@ private fun RestChip(
     // A place to head for has no line to look along.
     if (state.breakDue && route.toPlace == null) Chip(R.string.rest_ahead, actions.showRest)
     val rest = state.rest.of(route)
-    if (rest.open) RestSheet(rest, actions.showRest, actions.closeRest)
+    if (rest.open) RestSheet(rest, actions.showRest, actions.closeRest, actions.focusRest)
 }
 
 private fun stopsLeft(drive: StateFlow<DriveState?>): Int = drive.value?.stopsLeft?.toInt() ?: 0

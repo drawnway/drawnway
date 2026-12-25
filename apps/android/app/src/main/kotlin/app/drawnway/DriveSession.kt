@@ -434,11 +434,10 @@ internal class DriveSession(
     /** Keeps the map of a saved route, at the driver's tap, and deletes it. */
     val routeMaps = SavedRouteMaps(state, scope, dispatchers.main, routeKeeper, { open(it) }, roadside::refresh)
 
-    /** Removes a route from the library, its map with it. */
-    val deleteRoute: (String) -> Unit = { id ->
-        shelf.delete(id)
-        routeKeeper.forget(id)
-    }
+    internal val told = Told(_state)
+
+    /** Removes a route from the library, its map and its plans with it. */
+    val deleteRoute: (String) -> Unit = { id -> listOf(shelf::delete, routeKeeper::forget, planned::forgetRoute).forEach { it(id) } }
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -694,7 +693,7 @@ internal class DriveSession(
                 val totals = tripTotals()?.takeIf { cut?.demo == false }
                 if (totals != null && CoreEvent.TRIP_STOPPED in update.events) {
                     history.record(totals, cut?.name)
-                    parked.stopped(demo = false, cut?.goingTo, totals.distanceM, cut?.leftAt)
+                    parked.stopped(demo = false, cut?.goingTo, totals.distanceM, cut?.leftAt, cut?.lastSeen)
                     _state.update { it.offeringDriven(free && totals.wayDriven) }
                     cut?.recording?.let(drivenWay::recorded)
                 } else if (totals?.arrived == true && arrivalKept != trip) {

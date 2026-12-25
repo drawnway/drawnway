@@ -1,6 +1,7 @@
 package app.drawnway.ui
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import app.drawnway.PlannedDrive
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.core.Point
+import app.drawnway.planOpening
 import kotlinx.coroutines.flow.StateFlow
 
 /** What the planned drives can be asked. */
@@ -52,15 +54,19 @@ internal fun PlannedSection(
     var picking by rememberSaveable { mutableStateOf(false) }
     var planning by remember { mutableStateOf<PlanDraft?>(null) }
     val context = LocalContext.current
+    val wholeScreen = LocalWholeScreen.current
     if (plans.isEmpty()) TripLine(stringResource(R.string.planned_none), null)
     for (plan in plans) {
         val format = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
         val leave = stringResource(R.string.planned_leave_at, DateUtils.formatDateTime(context, plan.leaveAtMillis, format))
         TripLine(plan.title, leave)
-        // The text of the button starts where the lines above it do.
-        TextButton(onClick = {
-            actions.delete(plan.id)
-        }, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.planned_delete)) }
+        // The text of the buttons starts where the lines above them do.
+        Row(Modifier.padding(horizontal = 12.dp)) {
+            TextButton(onClick = { wholeScreen { context.startActivity(planOpening(context, plan)) } }) {
+                Text(stringResource(R.string.planned_open))
+            }
+            TextButton(onClick = { actions.delete(plan.id) }) { Text(stringResource(R.string.planned_delete)) }
+        }
     }
     MenuRow(stringResource(R.string.planned_new), onClick = { picking = true })
     CalendarSection(preferences, actions, change) { planning = it }

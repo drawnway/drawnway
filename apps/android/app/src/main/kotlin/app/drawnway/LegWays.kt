@@ -4,6 +4,7 @@ import android.util.Log
 import app.drawnway.core.CoreException
 import app.drawnway.core.roadLegWays
 import app.drawnway.core.roadLegWaysRequest
+import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,8 @@ internal data class LegWays(
     val ways: List<SolvedLeg>? = null,
     /** The one the line runs along, when it is one of these. */
     val chosen: Int? = null,
+    /** The service did not answer, which says nothing of the ways there are. */
+    val failed: Boolean = false,
 )
 
 /** The leg that starts at the point [index], when its road can be changed for another. */
@@ -37,9 +40,11 @@ internal fun Drawing.askingWays(index: Int): Pair<Drawing, LegRequest>? =
 /** Takes the ways of the leg [id]. An answer for a leg nobody asks about any more changes nothing. */
 internal fun Drawing.withWays(
     id: Int,
-    found: List<SolvedLeg>,
+    /** Null when the service did not answer. */
+    found: List<SolvedLeg>?,
 ): Drawing {
     val asked = ways?.takeIf { it.leg == id } ?: return this
+    if (found == null) return copy(ways = asked.copy(ways = emptyList(), failed = true))
     val line = trace.legs.firstNotNullOfOrNull { leg -> (leg as? DrawnLeg.Road)?.takeIf { it.id == id }?.line }
     // One way alone is the one already drawn, or the only one there is.
     val offered = found.takeIf { it.size > 1 }.orEmpty()
@@ -57,13 +62,13 @@ internal fun Drawing.takingWay(
     return changed(trace.copy(legs = legs), made = 1, select = selected).copy(ways = offered.copy(leg = nextLeg, chosen = choice))
 }
 
-/** Asks the route service for the ways to drive one leg, off all the driver refuses. Empty when there is no answer. */
+/** Asks the route service for the ways to drive one leg, off all the driver refuses. Null when there is no answer. */
 internal fun legWays(
     state: StateFlow<UiState>,
     service: RoadService,
     offRefused: OffRefused,
     compute: CoroutineDispatcher,
-): suspend (LegRequest) -> List<SolvedLeg> =
+): suspend (LegRequest) -> List<SolvedLeg>? =
     { leg ->
         try {
             val now = state.value
@@ -72,11 +77,16 @@ internal fun legWays(
             val avoided = spotsToAvoid(emptyList(), refused.spots().map { it.point }, way)
             val away = streetsNear(refused.wholeStreets(), emptyList(), way)
             val request = roadLegWaysRequest(leg.from, leg.to, now.preferences.routeOptions, avoided, away)
-            val bytes = service.route(offRefused.off(request)).bytes
-            withContext(compute) { bytes?.let { roadLegWays(it.direct()) }.orEmpty().map { SolvedLeg(it.line, it.timeS) } }
+            val answer = service.route(offRefused.off(request))
+            val found = withContext(compute) { answer.bytes?.let { roadLegWays(it.direct()) } }
+            // No way around what is refused is an answer too.
+            found.orEmpty().map { SolvedLeg(it.line, it.timeS) }.takeIf { found != null || answer.problem.isAnswer() }
         } catch (e: CoreException) {
             // The class only: the message can hold the points asked about.
             Log.w(TAG, "A leg has no other ways (${e.javaClass.simpleName})")
             emptyList()
         }
     }
+
+/** Whether the router did answer, with no way to give. */
+internal fun RoadProblem?.isAnswer(): Boolean = this == RoadProblem.NoWay || this == RoadProblem.NoRoad

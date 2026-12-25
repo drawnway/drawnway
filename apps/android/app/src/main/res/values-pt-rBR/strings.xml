@@ -176,6 +176,7 @@
     <string name="speed">Velocidade</string>
     <string name="speedometer">Mostrar minha velocidade</string>
     <string name="road_limits">Mostrar o limite de velocidade da via</string>
+    <string name="sign_warning">Avisar acima do limite das placas</string>
     <string name="road_limit_estimates">Estimar onde o mapa não tem limite</string>
     <string name="road_limit_spoken">Limite de velocidade %1$s</string>
     <string name="road_limit_estimated_spoken">Limite de velocidade estimado %1$s</string>
@@ -312,6 +313,7 @@
     <string name="place_shortcut_gone">Este lugar não está mais marcado</string>
     <string name="parked_name">Carro estacionado</string>
     <string name="parked_go">Voltar ao carro estacionado</string>
+    <string name="parked_here">Estacionei aqui</string>
     <string name="parked_forget">Esquecer</string>
     <string name="missed_turns">Entradas perdidas</string>
     <string name="missed_turns_earlier">Avisar antes onde já perdi uma entrada</string>
@@ -332,6 +334,7 @@
     <string name="error_place_unread">Não foi possível ler o lugar recebido.</string>
     <string name="error_places_full">Não há espaço para mais lugares salvos. Remova um antes.</string>
     <string name="place_waits">O lugar recebido será aberto quando você fechar esta rota.</string>
+    <string name="route_waits">A rota recebida abre quando esta viagem terminar.</string>
     <string name="just_drive">Só dirigir</string>
     <string name="keep_driven">Salvar esta rota</string>
     <string name="driven_kept">Salva nas suas rotas</string>
@@ -421,6 +424,8 @@
     <string name="tracker_storage">Não foi possível guardar o token com segurança. Esqueça-o e configure de novo.</string>
     <string name="plate_label">Placa</string>
     <string name="plate_warnings">Avisar sobre restrição de placa (rodízio)</string>
+    <string name="plate_unread">Não foi possível carregar as regras de placa, então nada é conferido agora. O app tenta de novo quando abrir com internet.</string>
+    <string name="plate_covers">Regras de placa conhecidas em: %1$s. Outros lugares não são conferidos.</string>
     <string name="plate_forget">Esquecer placa</string>
     <string name="ridden_vehicle">Rotas para</string>
     <string name="ridden_car">Carro</string>
@@ -566,6 +571,7 @@
     <string name="draw_point">Ponto %1$d de %2$d</string>
     <string name="draw_finding">Procurando a rua…</string>
     <string name="draw_no_road">Nenhuma rua encontrada. Este trecho é reto.</string>
+    <string name="draw_unanswered">O serviço de rotas não respondeu. Este trecho fica em linha reta até ele responder.</string>
     <string name="draw_name">Nome da rota</string>
     <string name="draw_unnamed">Rota desenhada</string>
     <string name="draw_discard">Descartar este desenho?</string>

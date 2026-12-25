@@ -12,11 +12,14 @@
     <string name="trip_cost_per_km">Cost per km</string>
     <string name="trip_cost_per_mile">Cost per mile</string>
     <string name="trip_cost_total">Total cost: %1$s</string>
+    <string name="trip_cost_wrong">Type a price above zero, like 0.85</string>
+    <string name="trip_cost_from_now">Counts for trips from now on. Those already in the list stay as they are.</string>
     <string name="planned_drives">Planned drives</string>
     <string name="planned_none">No planned drives.</string>
     <string name="planned_new">Plan a drive</string>
     <string name="planned_no_targets">Save a place or a route first.</string>
     <string name="planned_delete">Delete</string>
+    <string name="planned_open">Open</string>
     <string name="planned_save">Save</string>
     <string name="planned_arrive">Arrive at</string>
     <string name="planned_leave">Leave at</string>

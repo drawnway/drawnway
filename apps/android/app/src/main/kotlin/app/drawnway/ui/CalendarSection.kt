@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import app.drawnway.PlanTarget
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.core.FoundPlace
+import app.drawnway.nav.RoadProblem
 
 /**
  * The switch for the calendar, off until the driver turns it on, and the events it offers. The
@@ -101,7 +103,11 @@ private fun EventPlaceDialog(
     onDismiss: () -> Unit,
     onPick: (FoundPlace) -> Unit,
 ) {
-    val search by produceState<PlaceSearch?>(null, event) { value = actions.find(event.location) }
+    var tries by remember { mutableIntStateOf(0) }
+    val search by produceState<PlaceSearch?>(null, event, tries) {
+        value = null
+        value = actions.find(event.location)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(event.location) },
@@ -113,7 +119,9 @@ private fun EventPlaceDialog(
                     }
 
                     is PlaceSearch.Failed -> {
-                        Text(stringResource(R.string.calendar_not_found))
+                        val nothing = answer.problem == RoadProblem.Nothing
+                        Text(stringResource(if (nothing) R.string.calendar_not_found else R.string.error_road_service))
+                        if (!nothing) TextButton(onClick = { tries++ }) { Text(stringResource(R.string.nearby_retry)) }
                     }
 
                     is PlaceSearch.Found -> {

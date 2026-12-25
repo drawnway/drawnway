@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
 import app.drawnway.RestState
@@ -33,6 +35,7 @@ internal fun RestSheet(
     rest: RestState,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    onPick: (RestStop, String) -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(
@@ -56,7 +59,7 @@ internal fun RestSheet(
 
                 else -> {
                     LazyColumn(Modifier.heightIn(max = REST_ROW * REST_ROWS)) {
-                        items(rest.stops) { RestRow(it) }
+                        items(rest.stops) { RestRow(it, onPick) }
                     }
                 }
             }
@@ -65,7 +68,10 @@ internal fun RestSheet(
 }
 
 @Composable
-private fun RestRow(stop: RestStop) {
+private fun RestRow(
+    stop: RestStop,
+    onPick: (RestStop, String) -> Unit,
+) {
     val kind = stringResource(if (stop.kind == RestKind.REST_AREA) R.string.rest_area else R.string.rest_toilets)
     val open =
         when (stop.open) {
@@ -73,8 +79,10 @@ private fun RestRow(stop: RestStop) {
             OpenState.CLOSED -> stringResource(R.string.place_closed)
             OpenState.UNKNOWN -> null
         }
-    Column(verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().heightIn(min = REST_ROW)) {
-        Text(stop.name ?: kind, style = MaterialTheme.typography.titleMedium)
+    val name = stop.name ?: kind
+    val row = Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(stop, name) }.heightIn(min = REST_ROW)
+    Column(verticalArrangement = Arrangement.Center, modifier = row) {
+        Text(name, style = MaterialTheme.typography.titleMedium)
         Text(
             text = listOfNotNull(rememberDistanceText(stop.distanceM), kind.takeIf { stop.name != null }, open).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,

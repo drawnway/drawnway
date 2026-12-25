@@ -164,6 +164,7 @@ internal fun nearbyActions(
         close = nearby::close,
         showRest = rest::show,
         closeRest = rest::close,
+        focusRest = rest::focus,
         park = roads::parkAt,
         nextLot = roads::nextLot,
         stopAt = roads::stopAt,
@@ -231,6 +232,7 @@ internal fun placeActions(
         mark = places::mark,
         clearRecent = places::clearRecent,
         forgetParked = { session.parked.set(null) },
+        parkHere = session.parked::answer,
         share = { share(placeShareText(it)) },
         // Under the name of the place when it is on the map kept, and as any other area when not.
         allowPhoneVoice = { session.choose { it.copy(phoneVoice = true) } },

@@ -1284,6 +1284,7 @@ impl Core {
             crossing_alerts: true,
             rough_alerts: true,
             road_limit: RoadLimitShown::default(),
+            sign_warning: false,
             way_back: WayBackMode::default(),
             assists: dw_app::Assists::default(),
             quiet: dw_app::QuietAlerts::default(),

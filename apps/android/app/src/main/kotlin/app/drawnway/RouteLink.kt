@@ -55,7 +55,7 @@ internal suspend fun shareRouteLink(
     tooLong: () -> Unit,
     work: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    val saved = session.shelf.open(id)
+    val saved = session.shelf.inUse(id)
     if (saved == null) {
         session.startFailed(Problem.Other)
         return

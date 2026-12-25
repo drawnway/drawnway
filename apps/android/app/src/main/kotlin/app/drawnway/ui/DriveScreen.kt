@@ -59,11 +59,11 @@ import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
 import app.drawnway.core.MapArea
 import app.drawnway.core.Point
+import app.drawnway.forSearch
 import app.drawnway.hint
 import app.drawnway.hoursOf
 import app.drawnway.middle
 import app.drawnway.nextStage
-import app.drawnway.ownAlertsInForce
 import app.drawnway.placeText
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
@@ -116,8 +116,9 @@ fun DriveScreen(
     ClosedByWhatOpens(state.route?.id to state.place, drawer)
     DarkTopUnder(drawer)
     val signs = providedSignStyle(state)
-    val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs)
-    val own = LocalOwnAlerts provides OwnAlertsUi(state.preferences.ownAlertsInForce(), state.ownAlerts, state.markingAlert, menu.ownAlerts)
+    val shown =
+        arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs, state.providedPlates())
+    val own = LocalOwnAlerts provides state.ownAlertsUi(menu.ownAlerts)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
     val back = LocalWayBack provides trip.wayBack.shown
     val closing = LocalCloseNotice provides trip.closeNotice
@@ -208,7 +209,7 @@ private fun Content(
     state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
     if (state.phase != Phase.Driving) RouteToolsHost(state, panel.library)
     OverScreen(searchShown) {
-        SearchScreen(state, panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
+        SearchScreen(state.forSearch(), panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
     }
 }
 
@@ -375,7 +376,10 @@ class LibraryActions(
     val wayTo: (String) -> Unit,
     /** Takes up the trip the app was closed under. */
     val resume: () -> Unit,
-    val forgetTrip: () -> Unit,
+    /** Not now: the offer is made again the next time the app opens. */
+    val putOffTrip: () -> Unit,
+    /** Opens a saved route and starts on it, unless it asks something first. */
+    val startNow: (String) -> Unit = {},
     val rename: (String, String) -> Unit,
     val delete: (String) -> Unit,
     /** Puts the route on the home screen of the phone. Null where that takes none. */
@@ -462,7 +466,7 @@ private fun Panel(
                     PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
                 }
             }
-            PanelNews(state, actions.menu.installVoice)
+            PanelNews(state, actions.menu.installVoice, actions.places.parkHere)
         }
     }
 }
@@ -524,7 +528,7 @@ private fun TripToResume(
     val toPlace = state.resumable?.place
     val trip =
         toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
-    if (trip != null) ResumeOffer(trip, library.resume, library.forgetTrip)
+    if (trip != null) ResumeOffer(trip, library.resume, library.putOffTrip)
 }
 
 /** The ways to a route of one's own: the drive just made, a file, a drawing. */

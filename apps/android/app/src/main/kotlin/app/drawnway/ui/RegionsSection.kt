@@ -84,7 +84,10 @@ internal fun RegionsSection(
     GroupTitle(stringResource(R.string.regions_title))
     TripLine(stringResource(R.string.regions_intro), null)
     TripLine(stringResource(R.string.regions_credit), null)
-    SwitchRow(stringResource(R.string.regions_wifi), preferences.regionsOnWifi) { on -> change { it.copy(regionsOnWifi = on) } }
+    SwitchRow(stringResource(R.string.regions_wifi), preferences.regionsOnWifi) { on ->
+        change { it.copy(regionsOnWifi = on) }
+        if (!on) state.rows.filter(RegionRow::waitsForWifi).forEach { actions.download(it.entry.id, false, it.bringsMap ?: true) }
+    }
     SwitchRow(stringResource(R.string.regions_map), preferences.regionsWithMap) { on -> change { it.copy(regionsWithMap = on) } }
     SwitchRow(stringResource(R.string.regions_updated), preferences.regionsUpdated) { on -> change { it.copy(regionsUpdated = on) } }
     if (state.loading &&
@@ -106,6 +109,9 @@ internal fun RegionsSection(
         key(country) { CountryRows(country, rows, state.rows, preferences, actions, line) }
     }
 }
+
+/** Asked for on Wi-Fi only. One already kept may be renewing itself, which never leaves Wi-Fi. */
+internal fun RegionRow.waitsForWifi(): Boolean = keptBytes == 0L && (status as? RegionStatus.Waiting)?.forWifi == true
 
 /** What concerns the driver now: where they are, what is kept, and what is on its way or was stopped. */
 internal fun RegionRow.isAtHand(): Boolean = here || keptBytes > 0 || status != RegionStatus.Absent

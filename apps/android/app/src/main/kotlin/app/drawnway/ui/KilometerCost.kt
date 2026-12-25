@@ -40,9 +40,8 @@ internal fun KilometerCost(money: MoneyActions) {
         CostDialog(label, price.orEmpty(), money.preferences.usualFuelUse(), onDismiss = { typing = false }) { typed ->
             typing = false
             money.change { kept ->
-                // Emptied, the log stops. Text that is no price leaves the one there was.
-                val next = if (typed.isBlank()) null else costPerKmOf(typed, units) ?: kept.tripCostPerKmMicros
-                kept.copy(tripCostPerKmMicros = next)
+                // Emptied, the log stops.
+                kept.copy(tripCostPerKmMicros = costPerKmOf(typed, units))
             }
         }
     }
@@ -57,17 +56,19 @@ private fun CostDialog(
     onSave: (String) -> Unit,
 ) {
     var typed by rememberSaveable { mutableStateOf(current) }
+    val wrong = typed.isNotBlank() && costPerKmOf(typed, LocalUnits.current) == null
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(label) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Amount(label, typed) { typed = it }
+                Amount(label, typed, wrong) { typed = it }
+                Text(stringResource(R.string.trip_cost_from_now), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.fuel_work_out), style = MaterialTheme.typography.titleSmall)
                 WorkedOut(usual) { typed = it }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(typed) }) { Text(stringResource(R.string.planned_save)) } },
+        confirmButton = { TextButton(onClick = { onSave(typed) }, enabled = !wrong) { Text(stringResource(R.string.planned_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -112,12 +113,15 @@ private fun WorkedOut(
 private fun Amount(
     label: String,
     typed: String,
+    wrong: Boolean = false,
     onType: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = typed,
         onValueChange = onType,
         label = { Text(label) },
+        isError = wrong,
+        supportingText = if (wrong) ({ Text(stringResource(R.string.trip_cost_wrong)) }) else null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )

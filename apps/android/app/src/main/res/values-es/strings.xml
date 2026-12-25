@@ -176,6 +176,7 @@
     <string name="speed">Velocidad</string>
     <string name="speedometer">Mostrar mi velocidad</string>
     <string name="road_limits">Mostrar el límite de velocidad de la vía</string>
+    <string name="sign_warning">Avisar al superar el límite de las señales</string>
     <string name="road_limit_estimates">Estimar donde el mapa no tiene límite</string>
     <string name="road_limit_spoken">Límite de velocidad %1$s</string>
     <string name="road_limit_estimated_spoken">Límite de velocidad estimado %1$s</string>
@@ -312,6 +313,7 @@
     <string name="place_shortcut_gone">Este lugar ya no está marcado</string>
     <string name="parked_name">Coche aparcado</string>
     <string name="parked_go">Volver al coche aparcado</string>
+    <string name="parked_here">Aparqué aquí</string>
     <string name="parked_forget">Olvidar</string>
     <string name="missed_turns">Giros perdidos</string>
     <string name="missed_turns_earlier">Avisar antes donde ya me pasé un giro</string>
@@ -332,6 +334,7 @@
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>
     <string name="error_places_full">No hay espacio para más lugares guardados. Quita uno antes.</string>
     <string name="place_waits">El lugar recibido se abrirá cuando se cierre esta ruta.</string>
+    <string name="route_waits">La ruta recibida se abre cuando termine este viaje.</string>
     <string name="just_drive">Solo conducir</string>
     <string name="keep_driven">Guardar esta ruta</string>
     <string name="driven_kept">Guardada en tus rutas</string>
@@ -421,6 +424,8 @@
     <string name="tracker_storage">No se pudo guardar el token de forma segura. Olvídalo y configúralo de nuevo.</string>
     <string name="plate_label">Matrícula</string>
     <string name="plate_warnings">Avisar de restricciones por matrícula</string>
+    <string name="plate_unread">No se pudieron cargar las reglas de matrícula, así que ahora no se comprueba nada. La app lo intentará de nuevo al abrirse con internet.</string>
+    <string name="plate_covers">Reglas de matrícula conocidas en: %1$s. Los demás lugares no se comprueban.</string>
     <string name="plate_forget">Olvidar matrícula</string>
     <string name="ridden_vehicle">Rutas para</string>
     <string name="ridden_car">Coche</string>
@@ -566,6 +571,7 @@
     <string name="draw_point">Punto %1$d de %2$d</string>
     <string name="draw_finding">Buscando la calle…</string>
     <string name="draw_no_road">No se encontró ninguna calle. Este tramo es recto.</string>
+    <string name="draw_unanswered">El servicio de rutas no respondió. Este tramo queda recto hasta que responda.</string>
     <string name="draw_name">Nombre de la ruta</string>
     <string name="draw_unnamed">Ruta dibujada</string>
     <string name="draw_discard">¿Descartar este dibujo?</string>

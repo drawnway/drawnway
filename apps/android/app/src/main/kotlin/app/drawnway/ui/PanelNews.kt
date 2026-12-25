@@ -24,7 +24,9 @@ import app.drawnway.UiState
 internal fun PanelNews(
     state: UiState,
     onInstallVoice: () -> Unit,
+    onParkHere: (Boolean) -> Unit,
 ) {
+    if (state.parkHere != null && state.phase != Phase.Driving) ParkHereRow(onParkHere)
     val message = statusText(state)
     if (message != null) {
         Text(

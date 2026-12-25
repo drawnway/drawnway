@@ -190,7 +190,9 @@ class MainActivity : ComponentActivity() {
     private fun libraryActions(
         session: DriveSession,
         onResume: (TripMarker) -> Unit,
+        startNow: (String) -> Unit,
     ) = LibraryActions(
+        startNow = startNow,
         open = { session.open(RouteSource.Saved(it)) },
         openReversed = { session.open(RouteSource.Saved(it, reversed = true)) },
         share = { share(session, it, asGpx = false) },
@@ -210,7 +212,7 @@ class MainActivity : ComponentActivity() {
             session.state.value.resumable
                 ?.let(onResume)
         },
-        forgetTrip = session::forgetTrip,
+        putOffTrip = session.told::putOffTrip,
         rename = session.shelf::rename,
         delete = { id ->
             session.deleteRoute(id)
@@ -437,13 +439,13 @@ class MainActivity : ComponentActivity() {
         val resume = resumeAction(session, state, startTrip)
         val sample = sampleAction(session, lifecycleScope) { startAs(true, false) }
         val menu = menuActions(session, welcome::learn, sample)
-        val library = remember(session, resume) { libraryActions(session, resume) }
+        val startNow = startNowAction(session, state, startTrip)
+        val library = remember(session, resume, startNow) { libraryActions(session, resume, startNow) }
         LaunchedEffect(state.saved) { shortcuts.follow(state.saved) }
         FollowWidgets(state)
         QuickStarts(session, state.phase, quickStart, record, drive) { quickStart = null }
         val openRoute = openRouteAction(session)
         val tour = welcome.step.during(state.phase)
-        val trip = remember(service, session) { tripActions(service, ::shareText) }
         DriveScreen(
             state = state,
             drive = session.drive,
@@ -455,7 +457,7 @@ class MainActivity : ComponentActivity() {
             onFreeDrive = drive,
             onRecord = record,
             onDemo = { startAs(true, false) },
-            trip = trip,
+            trip = remember(service, session) { tripActions(service, ::shareText) },
             nearby = remember(session) { nearbyActions(session.nearby, session.rest, session.roadTrips) },
             onGoNow = goNowAction(session, state, startTrip),
             // Under the tour the app stays as it was, map and menu, but out of reach of a
@@ -492,6 +494,8 @@ class MainActivity : ComponentActivity() {
                 forgetRoute()
             } else if (free && !asks) {
                 take()
+            } else if (read is Handed.Route && phase == Phase.Driving) {
+                session.told.tell(Note.RouteWaits)
             }
         }
     }

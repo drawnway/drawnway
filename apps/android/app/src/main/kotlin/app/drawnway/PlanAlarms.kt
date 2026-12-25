@@ -104,13 +104,21 @@ internal fun routeOpening(
     id: String,
 ): Intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_ROUTE, id)
 
-/** Opens the app, on the place or the saved route of the plan. */
+/** Opens the app on the place or the saved route of the plan. */
+internal fun planOpening(
+    context: Context,
+    plan: PlannedDrive,
+): Intent {
+    val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    plan.point?.let { open.setAction(Intent.ACTION_VIEW).setData(geoAddress(it).toUri()) }
+    plan.routeId?.let { open.putExtra(EXTRA_ROUTE, it) }
+    return open
+}
+
 private fun openingOf(
     context: Context,
     plan: PlannedDrive,
 ): PendingIntent {
-    val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    plan.point?.let { open.setAction(Intent.ACTION_VIEW).setData(geoAddress(it).toUri()) }
-    plan.routeId?.let { open.putExtra(EXTRA_ROUTE, it) }
+    val open = planOpening(context, plan)
     return PendingIntent.getActivity(context, plan.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }

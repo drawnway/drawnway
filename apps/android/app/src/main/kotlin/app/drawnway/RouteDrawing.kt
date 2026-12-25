@@ -47,7 +47,7 @@ internal class RouteDrawing(
     /** The part of the world the map showed last, where drawing starts. */
     val startArea: () -> MapArea? = { null },
     /** The ways to drive a leg, the one the service prefers first. */
-    private val waysOf: suspend (LegRequest) -> List<SolvedLeg> = { emptyList() },
+    private val waysOf: suspend (LegRequest) -> List<SolvedLeg>? = { emptyList() },
 ) {
     private val _drawing = MutableStateFlow<Drawing?>(null)
 
@@ -130,6 +130,11 @@ internal class RouteDrawing(
         solving = scope.launch(main) { solve() }
     }
 
+    /** Asks again for the legs the service did not answer for. */
+    fun askAgain() {
+        if (_drawing.value?.unanswered == true) edit(Drawing::askedAgain)
+    }
+
     /** Asks for the other ways to drive the leg that starts at the point [index]. */
     fun compareWays(index: Int) {
         val (asking, leg) = _drawing.value?.askingWays(index) ?: return
@@ -185,7 +190,9 @@ internal class RouteDrawing(
         while (true) {
             val leg = _drawing.value?.pending() ?: return
             val answer = byRoad(leg)
-            _drawing.update { it?.solved(leg.id, answer?.line, answer?.seconds) }
+            _drawing.update {
+                it?.solved(leg.id, answer?.line?.ifEmpty { null }, answer?.seconds, unanswered = answer == SolvedLeg.NoAnswer)
+            }
             keepDraft()
         }
     }
@@ -282,7 +289,12 @@ internal suspend fun <T : Any> legOrNearest(
 internal data class SolvedLeg(
     val line: List<Point>,
     val seconds: Double? = null,
-)
+) {
+    companion object {
+        /** The service was not reached, which says nothing of the roads there are. */
+        val NoAnswer = SolvedLeg(emptyList())
+    }
+}
 
 /** Asks the route service for one leg, through the same pacing as every other request to it. */
 internal fun roadLegs(
@@ -292,7 +304,7 @@ internal fun roadLegs(
     offRefused: OffRefused,
     compute: CoroutineDispatcher,
 ): suspend (LegRequest) -> SolvedLeg? {
-    val ask: suspend (LegRequest, Boolean) -> SolvedLeg? = { leg, keepOff ->
+    val ask: suspend (LegRequest, Boolean) -> SolvedLeg? = ask@{ leg, keepOff ->
         val now = state.value
         val refused = if (keepOff) now.refusedNow() else emptyList()
         val way = listOf(leg.from, leg.to)
@@ -300,6 +312,7 @@ internal fun roadLegs(
         val away = streetsNear(refused.wholeStreets(), emptyList(), way)
         val request = roadLegRequest(leg.from, leg.to, now.preferences.routeOptions, avoided, away, leg.onto)
         val answer = service.route(if (keepOff) offRefused.off(request) else request)
+        if (answer.bytes == null && !answer.problem.isAnswer()) return@ask SolvedLeg.NoAnswer
         answer.bytes
             ?.let { bytes -> withContext(compute) { SolvedLeg(roadLeg(bytes.direct()), roadLegTime(bytes.direct())) } }
             ?.takeIf { it.line.size >= 2 }

@@ -102,6 +102,12 @@ enum class Note {
     /** A place another app handed over cannot show while a route is open. */
     PlaceWaits,
 
+    /** A route another app handed over opens when the trip ends. */
+    RouteWaits,
+
+    /** A mark was asked for with no sure position to put it at. */
+    NoPlaceToMark,
+
     /** The road ahead is closed and the route is the driver's own: the way back goes around it. */
     ClosureKept,
 
@@ -225,6 +231,12 @@ data class UiState(
     val ownAlerts: List<OwnAlert> = emptyList(),
     /** The kind of a new mark is being chosen. */
     val markingAlert: Boolean = false,
+    /** The mark kept with its first kind, as nobody chose one. It can be taken back for a while. */
+    val markUnanswered: ULong? = null,
+    /** Where the vehicle was last seen on a trip stopped on the way, offered as where it is parked. */
+    val parkHere: Point? = null,
+    /** What the plate rules cover. Null until they were asked for. */
+    val plateCoverage: PlateCoverage? = null,
     /** No position has arrived for a while during the trip. */
     val signalLost: Boolean = false,
     /** With the signal lost: positions still arrive, all too vague to use. */

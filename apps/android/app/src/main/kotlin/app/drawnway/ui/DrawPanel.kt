@@ -82,7 +82,7 @@ internal fun DrawPanel(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            DrawnSoFar(drawing)
+            DrawnSoFar(drawing, actions.askAgain)
             SwitchLine(stringResource(R.string.draw_by_hand), byHand, onByHand)
             // A line drawn by hand is kept as it is drawn, roads or not.
             if (!byHand) {
@@ -182,7 +182,10 @@ private fun MoreMenu(
 
 /** How much is drawn, and what became of the last leg. */
 @Composable
-private fun DrawnSoFar(drawing: Drawing) {
+private fun DrawnSoFar(
+    drawing: Drawing,
+    onAskAgain: () -> Unit,
+) {
     val meters = remember(drawing.trace) { lengthMeters(drawing.trace.line()) }
     val points = drawing.trace.points.size
     val count = pluralStringResource(R.plurals.draw_points, points, points)
@@ -193,11 +196,15 @@ private fun DrawnSoFar(drawing: Drawing) {
         when {
             drawing.saveFailed -> R.string.plan_not_saved
             drawing.waiting -> R.string.draw_finding
+            drawing.unanswered -> R.string.draw_unanswered
             drawing.roadMissed || drawing.gapIsStraight -> R.string.draw_no_road
             drawing.incomplete -> R.string.record_incomplete
             else -> null
         }
     if (news != null) Text(stringResource(news), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    if (news == R.string.draw_unanswered) {
+        TextButton(onClick = onAskAgain, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.nearby_retry)) }
+    }
 }
 
 /** Picking a point without touching it on the map, and what can be done with the one picked. */
@@ -262,7 +269,9 @@ private fun PickedPoint(
         if (drawing.hasRoadAt(index)) PointButton(R.string.draw_ways, enabled = true) { actions.compareWays(index) }
         PointButton(R.string.draw_remove, free) { actions.edit { it.remove(index) } }
     }
-    drawing.waysAt(index)?.let { ways -> LegWayRows(ways) { way -> actions.edit { it.takingWay(index, way) } } }
+    drawing.waysAt(index)?.let { ways ->
+        LegWayRows(ways, onRetry = { actions.compareWays(index) }) { way -> actions.edit { it.takingWay(index, way) } }
+    }
 }
 
 @Composable

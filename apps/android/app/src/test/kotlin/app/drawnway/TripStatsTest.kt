@@ -35,7 +35,7 @@ class TripStatsTest {
 
     @Test
     fun withNoSpeedChosenAndNoPriceNothingIsMadeUp() {
-        val trip = tripEntryOf(totals, null, Preferences(), 7)
+        val trip = tripEntryOf(totals, null, Preferences(signWarning = false), 7)
         assertNull(trip.overLimitS)
         assertNull(tripCost(trip))
         assertNull(totalCost(listOf(trip)))
@@ -43,6 +43,13 @@ class TripStatsTest {
         // Written as it was before these figures existed, and read back the same.
         assertEquals(tabbedLine("7|12500.0|900.0|true|"), encodeTrips(listOf(trip)))
         assertEquals(listOf(trip), decodeTrips(encodeTrips(listOf(trip))))
+    }
+
+    @Test
+    fun theTimeOverTheSignsIsToldOnlyWhenThereWasSome() {
+        assertEquals(90.0, tripEntryOf(totals, null, Preferences(), 7).overLimitS)
+        assertNull(tripEntryOf(totals.copy(overLimitS = 0.0), null, Preferences(), 7).overLimitS)
+        assertNull(tripEntryOf(totals, null, Preferences(roadLimits = false), 7).overLimitS)
     }
 
     @Test

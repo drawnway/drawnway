@@ -42,6 +42,7 @@ class PlateWarningsTest {
                 Restrictions(listOf(RestrictedZone("xx", "Test zone", 0.0, 420u, 600u, 0L, false, emptyList())), emptyList(), null)
             },
             wallClock = { now },
+            names = { listOf("Test zone") },
         )
 
     private fun watched(steps: suspend TestScope.() -> Unit) =
@@ -150,5 +151,16 @@ class PlateWarningsTest {
             type("ABC1D23")
 
             assertNull(state.value.plateNotice)
+        }
+
+    @Test
+    fun whatTheRulesCoverIsToldAndSoIsAFileThatCannotBeRead() =
+        watched {
+            type("ABC1D23")
+            assertEquals(listOf("Test zone"), state.value.plateCoverage?.zones)
+
+            file = null
+            type("ABC1D24")
+            assertEquals(PlateCoverage(null), state.value.plateCoverage)
         }
 }

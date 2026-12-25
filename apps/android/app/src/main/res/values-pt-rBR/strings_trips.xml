@@ -12,11 +12,14 @@
     <string name="trip_cost_per_km">Custo por km</string>
     <string name="trip_cost_per_mile">Custo por milha</string>
     <string name="trip_cost_total">Custo total: %1$s</string>
+    <string name="trip_cost_wrong">Digite um valor acima de zero, como 0,85</string>
+    <string name="trip_cost_from_now">Vale para as viagens feitas a partir de agora. As que já estão na lista ficam como estão.</string>
     <string name="planned_drives">Viagens planejadas</string>
     <string name="planned_none">Nenhuma viagem planejada.</string>
     <string name="planned_new">Planejar viagem</string>
     <string name="planned_no_targets">Salve um lugar ou uma rota antes.</string>
     <string name="planned_delete">Excluir</string>
+    <string name="planned_open">Abrir</string>
     <string name="planned_save">Salvar</string>
     <string name="planned_arrive">Chegar às</string>
     <string name="planned_leave">Sair às</string>

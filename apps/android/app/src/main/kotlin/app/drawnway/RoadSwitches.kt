@@ -32,6 +32,7 @@ internal fun Core.setRoadAlerts(
     setBumpAlerts(chosen.bumpAlerts, nowMs)
     setCrossingAlerts(chosen.crossingAlerts, nowMs)
     setRoughAlerts(chosen.roughAlerts, nowMs)
+    setSignWarning(chosen.warnsOfSigns, nowMs)
     setRoadLimitShown(chosen.roadLimits, chosen.roadLimitEstimates, nowMs)
     setWayBackMode(chosen.wayBack.mode, nowMs)
     setNearbyCameraAlerts(chosen.nearbyCameraAlerts, nowMs)
@@ -46,7 +47,18 @@ internal fun Core.setRoadAlerts(
 
 /** All that [setRoadAlerts] tells the core. */
 internal fun Preferences.roadAlertSwitches(): List<Any> =
-    listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates, wayBack) +
+    listOf(
+        cameraAlerts,
+        redLightAlerts,
+        zoneAlerts,
+        bumpAlerts,
+        crossingAlerts,
+        roughAlerts,
+        roadLimits,
+        roadLimitEstimates,
+        signWarning,
+        wayBack,
+    ) +
         listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, tollAlerts, sunGlareAlerts, localNames) +
         listOf(roadAlerts, quietAlerts, tollPricesSaid)
 

@@ -32,7 +32,7 @@ private const val ANSWERS_WITHIN_MS = 3_000L
 
 /** Whether there is internet, followed while the screen that asks is shown. */
 @Composable
-private fun rememberOnline(): State<Boolean> {
+internal fun rememberOnline(): State<Boolean> {
     val context = LocalContext.current
     return produceState(true, context) {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return@produceState

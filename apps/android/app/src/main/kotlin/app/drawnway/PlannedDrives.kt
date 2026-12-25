@@ -44,6 +44,9 @@ internal class PlannedDrives(
         if (write(_plans.value.filter { it.id != id })) cancelNotice(appContext, id)
     }
 
+    /** Drops the plans of a route that was deleted: their notice would open nothing. */
+    fun forgetRoute(id: String) = _plans.value.filter { it.routeId == id }.forEach { delete(it.id) }
+
     private fun write(plans: List<PlannedDrive>): Boolean =
         try {
             file.writeAtomically(encodePlans(plans).toByteArray())

@@ -84,7 +84,7 @@ private fun DetailRows(
     ChargeRows(route, state.preferences.electricCar, line) { edit ->
         actions.menu.change { it.copy(electricCar = edit(it.electricCar)) }
     }
-    LineRows(route.notes, route.turns, line)
+    LineRows(route, line)
     Climbs(route.line, line.heights)
     WeatherRows(route, line.weather)
     RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)

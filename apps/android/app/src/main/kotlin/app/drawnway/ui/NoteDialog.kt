@@ -50,6 +50,8 @@ internal fun NoteDialog(
     at: Point,
     line: LineActions,
     onDone: () -> Unit,
+    /** After the note is kept, and not when it is given up. */
+    onSaved: () -> Unit = {},
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     val most = remember { routeNoteMaxChars().toInt() }
@@ -82,6 +84,7 @@ internal fun NoteDialog(
                     onDone()
                     // The recording is let go of once it is in the file.
                     if (said) line.addVoiceNote(at, text.ifBlank { untitled }) else line.addNote(at, text)
+                    onSaved()
                 },
                 enabled = take != NoteTake.Recording && (said || text.isNotBlank()),
                 modifier = Modifier.heightIn(min = 48.dp),

@@ -92,7 +92,12 @@ internal enum class HowTo(
     Signs(HowToGroup.Trip, R.string.howto_signs, R.string.howto_signs_text, labels()),
     Closed(HowToGroup.Trip, R.string.howto_closed, R.string.howto_closed_text, labels(R.string.closed_ahead)),
     Nearby(HowToGroup.Trip, R.string.howto_nearby, R.string.howto_nearby_text, labels(R.string.nearby_along)),
-    Note(HowToGroup.Trip, R.string.howto_note, R.string.howto_note_text, labels(R.string.note_write, R.string.note_record)),
+    Note(
+        HowToGroup.Trip,
+        R.string.howto_note,
+        R.string.howto_note_text,
+        labels(R.string.note_write, R.string.note_record, R.string.note_add),
+    ),
     Voice(HowToGroup.Trip, R.string.howto_voice, R.string.howto_voice_text, labels(R.string.command_say, R.string.command_examples)),
     Electric(
         HowToGroup.Vehicle,

@@ -30,12 +30,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.drawnway.LineActions
+import app.drawnway.LoadedRoute
 import app.drawnway.MOST_FILES
 import app.drawnway.R
 import app.drawnway.Rehearsal
 import app.drawnway.RoutesBrought
 import app.drawnway.TrackQuestion
-import app.drawnway.core.RouteNote
 import app.drawnway.signDrawable
 
 private val TARGET = 56.dp
@@ -98,22 +98,22 @@ internal fun BroughtDialog(
 /** The notes of the open route in the order they are driven past, and the look at its junctions. */
 @Composable
 internal fun LineRows(
-    notes: List<RouteNote>,
-    turns: Int,
+    route: LoadedRoute,
     actions: LineActions,
 ) {
-    if (turns > 0) {
+    if (route.turns > 0) {
         OutlinedButton(onClick = actions.rehearse, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
             Text(stringResource(R.string.rehearse))
         }
     }
-    if (notes.isEmpty()) return
+    NewNoteButton(route, actions)
+    if (route.notes.isEmpty()) return
     Text(
         stringResource(R.string.notes_on_route),
         style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.semantics { heading() },
     )
-    for (note in notes) {
+    for (note in route.notes) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(note.text, style = MaterialTheme.typography.bodyLarge)

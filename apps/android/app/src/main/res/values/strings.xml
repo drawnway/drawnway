@@ -668,6 +668,10 @@
     <string name="note_write">Leave a note here</string>
     <string name="no_turns">no turns</string>
     <string name="note_not_corrected">Notes go on the line as you drew it, not on the corrected one. Go back to your line to write here.</string>
+    <string name="note_add">Leave a note on the route</string>
+    <string name="note_where">Where on the route?</string>
+    <string name="note_before">A little before</string>
+    <string name="note_after">A little after</string>
     <string name="note_title">Note on the route</string>
     <string name="note_help">The voice reads it when you get near</string>
     <string name="note_record">Say it in my voice</string>

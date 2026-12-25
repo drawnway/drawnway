@@ -20,6 +20,11 @@ const WINDING_FREE_M: f64 = 150.0;
 const ROUND_THE_BLOCK: f64 = 1.3;
 /// A point further than this from the road found is not on it.
 const ON_ROAD_M: f64 = 150.0;
+/// How far before and after a point the way is looked at to tell where it heads.
+const HEADING_REACH_M: f64 = 5.0;
+/// How much of what is driven on the other carriageway is driven against the stretch: half
+/// allows for one that leaves at an angle, and not for a side street.
+const AGAINST: f64 = 0.5;
 /// Shorter than this there is nothing to stay away from.
 const LEAST_M: f64 = 5.0;
 
@@ -85,8 +90,24 @@ fn other_side(stretch: &Polyline, other: &Polyline) -> Vec<LatLng> {
         })
         .filter(|&point| {
             (SAME_LINE_M..=OTHER_SIDE_M).contains(&stretch.project(point).lateral.get().abs())
+                && runs_against(stretch, other, point)
         })
         .collect()
+}
+
+/// Whether `other` goes against `stretch` where it passes `point`. A way back round the block
+/// starts and ends on side streets, near the stretch but across it.
+fn runs_against(stretch: &Polyline, other: &Polyline, point: LatLng) -> bool {
+    let at = other.project(point).along.get();
+    let near = (at - HEADING_REACH_M).max(0.0);
+    let far = (at + HEADING_REACH_M).min(other.length().get());
+    let along = |meters: f64| {
+        stretch
+            .project(other.point_at(Meters::new(meters)))
+            .along
+            .get()
+    };
+    along(near) - along(far) >= (far - near) * AGAINST
 }
 
 #[cfg(test)]
@@ -147,6 +168,14 @@ mod tests {
                 .iter()
                 .all(|point| (point.lat() - 0.0002).abs() < 1e-6)
         );
+    }
+
+    #[test]
+    fn the_side_streets_of_a_way_back_round_the_block_stay_open() {
+        let there = answer(&[(0.0, 0.0), (0.0, 0.002)]);
+        let back = answer(&[(0.0, 0.002), (0.001, 0.002), (0.001, 0.0), (0.0, 0.0)]);
+        let part = road_part(Some(&there), Some(&back), p(0.0, 0.0), p(0.0, 0.002), false);
+        assert_eq!(part.unwrap().points, []);
     }
 
     #[test]

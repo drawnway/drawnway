@@ -69,7 +69,9 @@ internal class Closures(
         scope.launch {
             try {
                 around()
-                if (state.value.phase == Phase.Driving) keep(state.value.closed)
+                // A demo is not the trip that waits to be taken up again.
+                val now = state.value
+                if (now.phase == Phase.Driving && !now.demo) keep(now.closed)
             } finally {
                 state.update { it.copy(closing = false) }
             }

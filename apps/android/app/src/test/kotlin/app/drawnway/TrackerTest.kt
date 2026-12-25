@@ -24,11 +24,13 @@ private const val TOKEN = "not-a-real-token"
 class TrackerTest {
     private val asked = mutableListOf<Request>()
     private var code = 200
+    private var meanwhile: () -> Unit = {}
 
     /** Answers on the spot, so no request leaves the test. */
     private val answering =
         Interceptor { chain ->
             asked += chain.request()
+            meanwhile()
             Response
                 .Builder()
                 .request(chain.request())
@@ -122,6 +124,17 @@ class TrackerTest {
         assertEquals("${SERVER}api/positions?deviceId=3", asked.single().url.toString())
         assertEquals(seen, shown.car)
         assertNull(shown.problem)
+    }
+
+    @Test
+    fun aPositionThatComesAfterAnotherVehicleIsPickedIsNotShownAsIts() {
+        setUp()
+        val other = TrackerDevice(4, "Van")
+        meanwhile = { tracker.actions.pick(other) }
+        tracker.actions.locate()
+        assertEquals(other, shown.device)
+        assertNull(shown.car)
+        assertFalse(shown.busy)
     }
 
     @Test

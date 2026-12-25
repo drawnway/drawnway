@@ -250,8 +250,13 @@ internal class Backups(
         answers: List<RouteAnswers>,
         ids: Map<Int, String>,
     ): Kept {
-        for (one in answers) ids[one.number]?.let { shelf.keepAnswers(it, one.reversed, one.kept.encode()) }
-        return Kept.All
+        var all = true
+        for (one in answers) {
+            val id = ids[one.number] ?: continue
+            // A route already here has answers as new or newer, with the rules of the map beside them.
+            if (shelf.answers(id, one.reversed) == null) all = shelf.keepAnswers(id, one.reversed, one.kept.encode()) && all
+        }
+        return if (all) Kept.All else Kept.Some
     }
 }
 

@@ -140,6 +140,14 @@ class ClosuresTest {
     }
 
     @Test
+    fun `a road closed in a demo is not written on the trip that waits`() {
+        state.value = state.value.copy(demo = true)
+        tell(calculated = false)
+
+        assertEquals(emptyList<List<Point>>(), written)
+    }
+
+    @Test
     fun `a trip taken up again has its closed roads before its route is asked for`() {
         val trip = TripMarker("a", reversed = false, startedAtMillis = 0, closed = listOf(AHEAD))
 

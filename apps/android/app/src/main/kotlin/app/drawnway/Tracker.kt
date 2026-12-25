@@ -177,20 +177,21 @@ internal class Tracker(
         token: String,
         deviceId: Long,
     ) {
-        when (val reply = service.position(server, token, deviceId)) {
-            is TrackerReply.Failed -> {
-                change { failed(reply.problem) }
-            }
+        val reply = service.position(server, token, deviceId)
+        val found = (reply as? TrackerReply.Answer)?.let { withContext(lane) { reader.position(it.bytes) } }
+        val car = found?.firstOrNull()
+        when {
+            // Another vehicle was picked meanwhile: this is not where that one is.
+            state.value.tracker.device
+                ?.id != deviceId -> change { copy(busy = false) }
 
-            is TrackerReply.Answer -> {
-                val found = withContext(lane) { reader.position(reply.bytes) }
-                val car = found?.firstOrNull()
-                when {
-                    found == null -> change { failed(TrackerProblem.BadAnswer) }
-                    car == null -> change { failed(TrackerProblem.NoPosition) }
-                    else -> see(car)
-                }
-            }
+            reply is TrackerReply.Failed -> change { failed(reply.problem) }
+
+            found == null -> change { failed(TrackerProblem.BadAnswer) }
+
+            car == null -> change { failed(TrackerProblem.NoPosition) }
+
+            else -> see(car)
         }
     }
 

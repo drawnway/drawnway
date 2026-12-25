@@ -45,15 +45,16 @@ the comfortable way and the short way, says what each one costs you, and you pic
 |---|---|
 | Take the scenic road on Sunday, when the highway saves 20 minutes | Draw the scenic road, in the app or on Google My Maps. The highway is not suggested again on the way. With no line of your own, ask for a road with more curves |
 | Never drive through an area where you do not feel safe | Mark the area on the map once. Every route the app calculates goes around it, and if the only way back to your line goes in, it tells you. A route you import warns you that it goes in, and asks |
-| Avoid the street that floods, or only the bad half of it | Add the street, or the stretch, to your list. It counts for every trip after that, or only at the hours you set |
+| Avoid the street that floods, or only the bad half of it | Add the street to your list, or mark only a stretch of it with two taps on the map. It counts for every trip after that, or only at the hours you set |
 | Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
 | Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it. Not at its start? The app calculates the way there and leaves their line as it is |
 | Drive electric farther than one charge | Give your battery in the settings. Each route says whether it should last, and looks for chargers on the way and for how long to stop. It knows the chargers that are on the open map |
 | Keep the way you just drove | Tap "Record a route" and drive. At the end it is saved as a route you can follow again |
 | Plan a tour for the weekend | Tap the map, drag the line, add stops, or ask for a round trip of the length you want. See the climbs, and pass it on as a QR code |
-| Drive a motorhome or a truck under a low bridge | Give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
+| Drive a motorhome or a truck under a low bridge | Pick truck and give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
 | Drive where there is no signal | Download the region before you go. Routes, the check of your route, the search and the map then work with no network |
+| Know if your plate may drive downtown today | Type the plate, which never leaves the phone. In the cities whose rules it knows, the app warns you, and can go around the zone or keep your line |
 | Hear directions in a voice you like | Record your own, or add a voice pack made by someone else |
 
 ## How it treats your route
@@ -106,7 +107,9 @@ once. A whole folder of files comes in with one choice.
 A route can sit on the home screen, and so can a widget with home, work and your last routes. Two quick settings tiles start
 a drive or a recording. Trips you repeat are offered at their usual time, learned
 on the phone. Other routes to choose from. Places along the way
-(fuel, charging, food, parking) and parking near the destination. Sample routes between
+(fuel, charging, food, parking) and parking near the destination. One tap makes a car park the end of
+the trip, and another takes you to the next one when it is full. The last metres on foot are shown,
+to the door when the map has it, and so is the way back to where you parked. Sample routes between
 landmarks of eight cities in [`docs/samples`](docs/samples).
 
 **No network.** Download a whole region and the phone calculates routes, checks the ones you
@@ -128,8 +131,8 @@ closed as you arrive. A destination on a street you avoid is asked about, for th
 list of places to avoid can be shared as a file.
 
 **Your car.** A vehicle on the map in several shapes and colors. Keep more than one vehicle, each with its own size, fuel and
-consumption, and switch before a trip. What the trip costs can be split between the people in the car. If you run your own
-[Traccar](https://www.traccar.org) server, the app shows where the car is and takes you there.
+consumption, and switch before a trip. The last months of driving in numbers. What the trip costs can be split between the people in the car. If you run your own
+[Traccar](https://www.traccar.org) server, the app shows where the car is and takes you there. A question mark beside it explains how to set it up.
 
 **Yours to set.** Every feature has its switch, in one menu in groups. English, Brazilian
 Portuguese, Spanish and Simplified Chinese ship together. Choices and routes go into one backup

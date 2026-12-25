@@ -404,12 +404,16 @@ internal class RouteChecker(
         val now = state.value
         val route = now.route?.takeIf { now.canGoAroundZones() } ?: return
         val asked = now.withZoneOff(zone).refusedNow()
+        val id = route.id ?: return
         scope.launch(main) {
-            val file = route.id?.let { services.file(it) }?.let { DrivenFile(it, route.reversed) } ?: return@launch
+            val file = services.file(id)?.let { DrivenFile(it, route.reversed) } ?: return@launch
             val inside =
                 try {
                     core.readKept(file, null, asked).problems.filter { it.refused.isZone() }
                 } catch (_: CoreException) {
+                    // The zone does not fit in a list that is full of areas.
+                    val none = RouteVersions(id, route.reversed, now.refusedNow(), VersionStatus.Asking, asked = emptyList())
+                    state.update { if (route.isStill(it.route)) it.copy(versions = none.failed(CheckFailure.NotFixed)) else it }
                     emptyList()
                 }
             // The list and the question change at once: between the two, the corrected line would be put back.

@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedPlace
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -24,9 +25,10 @@ class StreetPickerTest {
                 from: Point,
                 to: Point,
                 oneWay: Boolean,
-            ) = answers[from to to]
+            ) = waiting?.await() ?: answers[from to to]
                 ?: StreetPart.Found(RefusedPlace.Street(points = emptyList(), stretch = listOf(from, to), oneWay = oneWay))
         }
+    private var waiting: CompletableDeferred<StreetPart>? = null
     private val answers = mutableMapOf<Pair<Point, Point>, StreetPart>()
     private val saved = mutableListOf<Pair<RefusedPlace, String?>>()
     private val streets =
@@ -86,6 +88,20 @@ class StreetPickerTest {
         assertEquals("Avenue Gabriel", pick.name)
         assertNull(pick.part)
         assertFalse(pick.canSave)
+    }
+
+    @Test
+    fun `an answer for a stretch already left is not saved for the next one`() {
+        val late = CompletableDeferred<StreetPart>()
+        waiting = late
+        picker.openRoad(START, null)
+        picker.tap(END)
+        picker.tap(END)
+        late.complete(StreetPart.Found(RefusedPlace.Street(points = emptyList(), stretch = listOf(START, END), oneWay = false)))
+
+        val pick = checkNotNull(picker.pick.value)
+        assertNull(pick.part)
+        assertFalse(pick.busy)
     }
 
     @Test

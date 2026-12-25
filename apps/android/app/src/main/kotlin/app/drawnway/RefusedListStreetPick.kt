@@ -124,7 +124,9 @@ internal class StreetPicker(
         val marks = now.marks.tap(at)
         // A stretch started again may be of another road.
         val known = if (now.found == null && marks.to == null) name else now.name ?: name
-        _pick.value = now.copy(marks = marks, name = known, part = null, problem = null)
+        // The answer to the marks before would be saved as the part between these.
+        job?.cancel()
+        _pick.value = now.copy(marks = marks, name = known, part = null, problem = null, busy = false)
         measure()
     }
 

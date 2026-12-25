@@ -155,7 +155,9 @@ internal fun HandedOverPlace(
 internal fun nearbyActions(
     nearby: Nearby,
     rest: RestStops,
-): NearbyActions = NearbyActions(nearby::show, nearby::pick, nearby::focus, nearby::close, rest::show, rest::close)
+    roads: RoadTrips,
+): NearbyActions =
+    NearbyActions(nearby::show, nearby::pick, nearby::focus, nearby::close, rest::show, rest::close, roads::parkAt, roads::nextLot)
 
 /** The search of a screen that only wants a place from it: whatever is picked goes to [pick]. */
 internal fun PlaceActions.picking(

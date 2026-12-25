@@ -21,7 +21,7 @@ import app.drawnway.planNow
 /** What is left on foot after the arrival, when the place asked for is off the road. */
 internal fun UiState.lastWalk(): Walk? {
     val stopped = totals?.arrivedAt ?: return null
-    val place = route?.toPlace ?: planNow()?.destination?.point ?: return null
+    val place = plan.hunt?.place?.point ?: route?.toPlace ?: planNow()?.destination?.point ?: return null
     return walkTo(stopped, place)
 }
 

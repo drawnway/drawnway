@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="parking_here">停在这里</string>
+    <string name="parking_next">已满？去下一个停车场</string>
+</resources>

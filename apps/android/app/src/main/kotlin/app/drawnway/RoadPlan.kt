@@ -41,6 +41,8 @@ data class RoadPlan(
     val entered: List<List<Entered>> = emptyList(),
     /** The route there would be with nothing of the list kept off. Null while it is not known. */
     val free: RoadChoice? = null,
+    /** Set once the trip ends at a car park near the place it is for. */
+    val hunt: ParkingHunt? = null,
 ) {
     internal val chosen: RoadChoice? get() = choices.getOrNull(selected)
 

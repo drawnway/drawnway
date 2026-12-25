@@ -165,8 +165,36 @@ internal class RoadTrips(
         val route = current.route ?: return
         if (!current.canSkipStop() || left < 1) return
         val plan = planUnderWay(current.plan, route) ?: return
+        askUnderWay(plan.copy(stops = stopsAfterSkip(plan.stops, left), choosing = false, adding = false))
+    }
+
+    /** Moves the end of the trip to the car park [lot], with [others] to try when it is full. */
+    fun parkAt(
+        lot: PlacePin,
+        others: List<PlacePin>,
+        left: Int,
+    ) = park(left) { it.parkingAt(lot, others) }
+
+    /** The car park is full: on to the next one. */
+    fun nextLot(left: Int) = park(left) { it.nextLot() }
+
+    private fun park(
+        left: Int,
+        change: (RoadPlan) -> RoadPlan?,
+    ) {
+        val now = state.value
+        val plan = now.planNow()?.takeIf { now.canPark() }?.let(change) ?: return
+        if (now.phase == Phase.Driving) {
+            askUnderWay(plan.copy(stops = plan.stops.takeLast(left.coerceAtLeast(0))))
+        } else {
+            ask(plan, found = ::take)
+        }
+    }
+
+    /** Asks for the way of a trip being driven again, and puts it under the trip. */
+    private fun askUnderWay(plan: RoadPlan) {
         val known = savedIds()
-        ask(plan.copy(stops = stopsAfterSkip(plan.stops, left), choosing = false, adding = false)) { found ->
+        ask(plan) { found ->
             val gpx = found.chosen?.gpx
             // The route driven so far stays in the library. The one that took its place is the
             // plan's from here on, so a later change of the stops replaces that one and no other.

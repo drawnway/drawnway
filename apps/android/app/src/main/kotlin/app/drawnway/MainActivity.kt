@@ -447,7 +447,7 @@ class MainActivity : ComponentActivity() {
             onRecord = record,
             onDemo = { startAs(true, false) },
             trip = trip,
-            nearby = remember(session) { nearbyActions(session.nearby, session.rest) },
+            nearby = remember(session) { nearbyActions(session.nearby, session.rest, session.roadTrips) },
             onGoNow = goNowAction(session, state, startTrip),
             // Under the tour the app stays as it was, map and menu, but out of reach of a
             // screen reader too.

@@ -297,7 +297,10 @@ pub(crate) fn within(
     off_per_m: f64,
 ) -> bool {
     let along = place.distance.get();
-    along >= from && ahead.need_to(along) + place.off.get() * off_per_m <= budget
+    // A hill on the way is behind by the time the line is left.
+    along >= from
+        && ahead.need_to(along) <= budget
+        && ahead.used_to(along) + place.off.get() * off_per_m <= budget
 }
 
 fn kw_of(place: &NearbyPlace) -> f64 {

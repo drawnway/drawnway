@@ -159,12 +159,23 @@ impl Profile {
             used: vec![0.0],
             peaks: vec![0.0],
         };
+        let room = room.max(0.0);
         let (mut lost, mut most) = (0.0_f64, 0.0_f64);
+        let mut before = (from, 0.0);
         for (&at, &used) in self.at.iter().zip(&self.used).skip(first) {
             // What a full battery could not take is not there further on.
-            lost = lost.max(start - used - room.max(0.0));
-            let used = used - start + lost;
+            let free = used - start + lost;
+            if free < -room {
+                // It is full somewhere since the place before, and stays so.
+                let part = (before.1 + room) / (before.1 - free);
+                ahead.at.push(before.0 + (at - before.0) * part);
+                ahead.used.push(-room);
+                ahead.peaks.push(most);
+                lost -= free + room;
+            }
+            let used = free.max(-room);
             most = most.max(used);
+            before = (at, used);
             ahead.at.push(at);
             ahead.used.push(used);
             ahead.peaks.push(most);
@@ -368,6 +379,10 @@ mod tests {
         assert!((down.ahead(0.0, 0.0).used() - 5.0).abs() < 1e-9);
         assert!(down.ahead(0.0, 50.0).used() < 5.0);
         assert!((down.ahead(0.0, 0.0).need() - 5.0).abs() < 1e-9);
+        // Half the room the descent has use for: it is full halfway down, not at the bottom.
+        let half = -down.used_at(10_000.0) / 2.0;
+        assert!((down.ahead(0.0, half).used_to(5_000.0) + half).abs() < 1e-6);
+        assert!((down.ahead(0.0, half).used_to(7_500.0) + half).abs() < 1e-6);
     }
 
     #[test]

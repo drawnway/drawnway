@@ -366,6 +366,33 @@ mod tests {
     }
 
     #[test]
+    fn a_hill_before_a_charger_is_behind_when_the_line_is_left() {
+        let height = |at: f64, height: f64| HeightAt {
+            at: Meters::new(at),
+            height: Meters::new(height),
+        };
+        let heights = [
+            height(0.0, 0.0),
+            height(10_000.0, 800.0),
+            height(20_000.0, 0.0),
+        ];
+        let ground = Ground {
+            heights: &heights,
+            limits: &[],
+        };
+        let line = Polyline::new(vec![at(0.0), at(30.0)]).unwrap();
+        let profile = trip(50.0, Vec::new()).battery.profile(&line, &ground);
+        let ahead = profile.ahead(0.0, 100.0);
+        let place = NearbyPlace {
+            off: Meters::new(900.0),
+            ..charger(20.0)
+        };
+        let top = ahead.need_to(20_000.0);
+        assert!(within(&place, 0.0, top + 0.01, &ahead, profile.flat_per_m));
+        assert!(!within(&place, 0.0, top - 0.01, &ahead, profile.flat_per_m));
+    }
+
+    #[test]
     fn a_charger_given_up_is_passed_over_and_with_none_left_none_is_offered() {
         let mut trip = trip(50.0, vec![charger(30.0), charger(60.0)]);
         let first = trip.moved(at(0.0), 0.0, false).next.unwrap();

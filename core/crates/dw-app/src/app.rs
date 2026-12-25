@@ -1349,6 +1349,7 @@ fn begin(
     model.road_limits = None;
     model.rough = RoughWarning::default();
     model.kept = KeptAhead::default();
+    model.when_quiet = None;
     model.notes = NotesAhead::default();
     model.heading_to = heading_to;
     model.free = None;

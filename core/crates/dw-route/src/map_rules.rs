@@ -33,6 +33,11 @@ const TURN_MARGIN_M: f64 = 20.0;
 const SAME_POINT_M: f64 = 0.5;
 /// A line that goes through a barrier is on its road this far to either side of it.
 const THROUGH_M: f64 = 30.0;
+/// Nearer than this to a barrier, and along its road, the line goes through it though it turns
+/// off right before or after.
+const AT_BARRIER_M: f64 = 5.0;
+/// Two directions this near are the same way or its opposite.
+const ALONG_ROAD_DEG: f64 = 45.0;
 /// A barrier across the road is marked this far to either side of it.
 const BARRIER_MARGIN_M: f64 = 5.0;
 /// A road as wide as the vehicle leaves no room for it.
@@ -515,6 +520,15 @@ impl Reading<'_> {
             {
                 return true;
             }
+            let road_way = road.bearing_at(on.along);
+            let along_it = self.passes(place).into_iter().map(Meters::new).any(|pass| {
+                let apart = self.line.bearing_at(pass).difference(road_way).abs();
+                self.line.point_at(pass).distance_to(place).get() <= AT_BARRIER_M
+                    && apart.min(180.0 - apart) <= ALONG_ROAD_DEG
+            });
+            if along_it {
+                return true;
+            }
         }
         !known
     }
@@ -920,6 +934,23 @@ mod tests {
         assert_eq!(with(&[at(50.0, 0.0), place, at(50.0, 60.0)]), 0);
         assert_eq!(with(&[at(10.0, 8.0), place, at(90.0, 8.0)]), 1);
         assert_eq!(read(&left_turn(), &barrier, van()).problems.len(), 1);
+    }
+
+    #[test]
+    fn a_barrier_counts_though_the_line_turns_off_right_after_it() {
+        // The line turns at 100 m, and the road of the barrier goes on.
+        let place = at(90.0, 0.0);
+        let barrier = format!(
+            r#"{{"type":"node","id":7,"lat":{},"lon":{},"tags":{{"maxheight":"2"}}}}"#,
+            place.lat(),
+            place.lng()
+        );
+        let way = road(
+            r#""highway":"residential""#,
+            &[at(0.0, 0.0), place, at(300.0, 0.0)],
+        );
+        let found = read(&left_turn(), &format!("{barrier},{way}"), van());
+        assert_eq!(found.problems.len(), 1);
     }
 
     #[test]

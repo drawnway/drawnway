@@ -79,6 +79,7 @@ class RegionWorker(
         val problem =
             oneAtATime.withLock {
                 try {
+                    show(notification(wanted.entry, begun).also(underWay::set))
                     files.writer(wanted.entry.id).withLock { bring(files, wanted) }
                 } finally {
                     underWay.set(null)

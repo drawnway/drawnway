@@ -36,6 +36,11 @@ pub(crate) fn watched_heading(field: Option<&str>) -> Option<Bearing> {
     (degrees < 360).then(|| Bearing::new(f64::from(degrees)))
 }
 
+/// A check has a start or two and few devices. More in one relation, or in all those of one
+/// device, are left out: an answer from outside must not make the work grow with its square.
+const MAX_STARTS: usize = 8;
+const MAX_DEVICES: usize = 32;
+
 /// Which way the devices of the enforcement relations of an answer look, by node. It is the
 /// way from where the check starts to the device, or to where it ends when the two are too
 /// close to tell. The `direction` tag of a camera is not read: it says where the lens points,
@@ -65,18 +70,24 @@ pub(crate) fn watched_from(elements: &[Value]) -> HashMap<u64, Vec<Bearing>> {
                 .filter_map(|member| member.get("ref")?.as_u64())
         };
         let end = with_role("to").find_map(|id| places.get(&id).copied());
-        for device in with_role("device") {
+        for device in with_role("device").take(MAX_DEVICES) {
             let Some(&at) = places.get(&device) else {
                 continue;
             };
             // One relation may tell of both ways of the road, each with its own start.
-            for from in with_role("from").filter_map(|id| places.get(&id).copied()) {
+            for from in with_role("from")
+                .take(MAX_STARTS)
+                .filter_map(|id| places.get(&id).copied())
+            {
                 let toward = [Some(at), end]
                     .into_iter()
                     .flatten()
                     .find(|&to| from.distance_to(to).get() >= MIN_APPROACH_M);
                 if let Some(to) = toward {
-                    ways.entry(device).or_default().push(from.bearing_to(to));
+                    let told = ways.entry(device).or_default();
+                    if told.len() < MAX_STARTS {
+                        told.push(from.bearing_to(to));
+                    }
                 }
             }
         }
@@ -189,6 +200,26 @@ mod tests {
         ]}"#;
         let found = road_points(answer).unwrap();
         assert_eq!(found.watched_way(found.cameras[0].position), None);
+    }
+
+    #[test]
+    fn a_relation_with_too_many_members_is_read_in_part() {
+        let mut elements = vec![r#"{"type":"node","id":0,"lat":-23.57,"lon":-46.65}"#.to_owned()];
+        let mut members = Vec::new();
+        for id in 1..=100 {
+            elements.push(format!(
+                r#"{{"type":"node","id":{id},"lat":-23.571,"lon":-46.65}}"#
+            ));
+            members.push(format!(r#"{{"type":"node","ref":{id},"role":"from"}}"#));
+            members.push(r#"{"type":"node","ref":0,"role":"device"}"#.to_owned());
+        }
+        elements.push(format!(
+            r#"{{"type":"relation","id":9,"tags":{{"enforcement":"maxspeed"}},"members":[{}]}}"#,
+            members.join(",")
+        ));
+        let elements: Vec<Value> =
+            serde_json::from_str(&format!("[{}]", elements.join(","))).unwrap();
+        assert_eq!(watched_from(&elements)[&0].len(), MAX_STARTS);
     }
 
     #[test]

@@ -2,6 +2,8 @@ package app.drawnway.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import app.drawnway.Preferences
+import app.drawnway.ThemeChoice
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.core.isNight
@@ -30,3 +32,23 @@ internal fun rememberNight(
             delay(SUN_CHECK_MS)
         }
     }.value
+
+/**
+ * Whether the app is drawn dark. A dark screen takes less from the battery on many phones, so a trip that saves
+ * it is dark, except for the driver who asked for light: they may need it to read the map in the sun.
+ */
+internal fun Preferences.isDark(
+    deviceDark: Boolean,
+    night: Boolean?,
+    driving: Boolean,
+): Boolean =
+    when (theme) {
+        // Until a place is known, the device decides.
+        ThemeChoice.Daylight -> (saveBattery && driving) || night ?: deviceDark
+
+        ThemeChoice.System -> (saveBattery && driving) || deviceDark
+
+        ThemeChoice.Light -> false
+
+        ThemeChoice.Dark -> true
+    }

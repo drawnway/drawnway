@@ -65,6 +65,7 @@ import app.drawnway.ui.UnlockDialog
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.blocksTheApp
 import app.drawnway.ui.during
+import app.drawnway.ui.isDark
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberVoicePackActions
@@ -341,7 +342,7 @@ class MainActivity : ComponentActivity() {
             if (state.preferences.language != shownLanguage) show(state.preferences.language)
         }
         val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), state.preferences.theme == ThemeChoice.Daylight)
-        val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
+        val dark = state.preferences.isDark(isSystemInDarkTheme(), night, state.phase == Phase.Driving)
         val list = refusedList.editorOf(session)
         val listScreen by list.screen.collectAsStateWithLifecycle()
         val titled = menuOpen || (listScreen != null && state.phase != Phase.Driving)
@@ -688,19 +689,4 @@ private fun gpxOf(bytes: ByteArray): Pair<String, ByteArray> =
         "gpx" to routeAsGpx(direct(bytes))
     } catch (e: CoreException) {
         throw IOException("the route could not be written as GPX", e)
-    }
-
-private fun ThemeChoice.isDark(
-    deviceDark: Boolean,
-    night: Boolean?,
-): Boolean =
-    when (this) {
-        // Until a place is known, the device decides.
-        ThemeChoice.Daylight -> night ?: deviceDark
-
-        ThemeChoice.System -> deviceDark
-
-        ThemeChoice.Light -> false
-
-        ThemeChoice.Dark -> true
     }

@@ -38,7 +38,7 @@ fn found(answer: &[u8], joined: &Joined) -> Option<Vec<Option<u32>>> {
     // A ramp or a fast road not told as one would be taken for neither.
     if roads
         .iter()
-        .any(|road| road.kind.class.is_none() || road.kind.used_as.is_none())
+        .any(|road| road.kind.class.is_none() || road.kind.used_as.is_none() || !tells_length(road))
     {
         return None;
     }
@@ -48,7 +48,7 @@ fn found(answer: &[u8], joined: &Joined) -> Option<Vec<Option<u32>>> {
         .zip(matched)
         .filter(|(_, point)| is_on_road(point))
         .collect();
-    let weaves = weaves(&roads, &road_ends(&roads, &on_road));
+    let weaves = weaves(&roads, &road_ends(&roads, &on_road))?;
     Some(
         joined
             .spans
@@ -67,6 +67,12 @@ fn found(answer: &[u8], joined: &Joined) -> Option<Vec<Option<u32>>> {
     )
 }
 
+/// A length left out is read as none, which would make a stretch shorter than it is.
+fn tells_length(road: &Road<'_>) -> bool {
+    let length = road.raw.get("length").and_then(Value::as_f64);
+    length.is_some_and(|length| length.is_finite() && length >= 0.0)
+}
+
 fn is_ramp(road: &Road<'_>) -> bool {
     road.kind.used_as == Some("ramp")
 }
@@ -77,20 +83,27 @@ fn is_fast(road: &Road<'_>) -> bool {
 }
 
 /// Where along the joined line each weave begins and ends. Both ends must be ramps: a road
-/// whose class changes for a stretch is not one joined and left.
-fn weaves(roads: &[Road<'_>], ends: &[Option<f64>]) -> Vec<(f64, f64)> {
+/// whose class changes for a stretch is not one joined and left. None where it is not known
+/// at which point a fast road was joined or left.
+fn weaves(roads: &[Road<'_>], ends: &[Option<f64>]) -> Option<Vec<(f64, f64)>> {
     let mut found = Vec::new();
     let mut joined: Option<f64> = None;
     for (pair, &end) in roads.windows(2).zip(ends) {
         let [before, after] = pair else { continue };
-        if !is_fast(before) && is_fast(after) {
-            joined = end.filter(|_| is_ramp(before));
-        } else if is_fast(before) && !is_fast(after) {
-            let weave = joined.take().zip(end);
-            found.extend(weave.filter(|&(from, to)| is_ramp(after) && to - from <= WEAVE_M));
+        if is_fast(before) == is_fast(after) {
+            continue;
+        }
+        let end = end?;
+        if is_fast(after) {
+            joined = is_ramp(before).then_some(end);
+        } else if let Some(from) = joined.take()
+            && is_ramp(after)
+            && end - from <= WEAVE_M
+        {
+            found.push((from, end));
         }
     }
-    found
+    Some(found)
 }
 
 #[cfg(test)]
@@ -121,10 +134,9 @@ mod tests {
         ]
     }
 
-    /// The count for a line matched to `edges`, with no road between the meters of `off`.
-    fn counted(edges: &[Value], off: (f64, f64)) -> Option<u32> {
-        let lines = [straight()];
-        let points: Vec<Value> = samples(&join(&lines).unwrap().line)
+    /// The line matched to `edges`, with no road between the meters of `off`.
+    fn matched(edges: &[Value], off: (f64, f64)) -> Vec<Value> {
+        samples(&join(&[straight()]).unwrap().line)
             .into_iter()
             .map(|along| {
                 if along > off.0 && along < off.1 {
@@ -143,9 +155,16 @@ mod tests {
                 json!({"type": "matched", "edge_index": index,
                     "distance_from_trace_point": 1.0, "distance_along_edge": share})
             })
-            .collect();
+            .collect()
+    }
+
+    fn read(edges: &[Value], points: &[Value]) -> Option<u32> {
         let answer = json!({"edges": edges, "matched_points": points});
-        short_weaves(&serde_json::to_vec(&answer).unwrap(), &lines)[0]
+        short_weaves(&serde_json::to_vec(&answer).unwrap(), &[straight()])[0]
+    }
+
+    fn counted(edges: &[Value], off: (f64, f64)) -> Option<u32> {
+        read(edges, &matched(edges, off))
     }
 
     const NOWHERE: (f64, f64) = (0.0, 0.0);
@@ -168,5 +187,26 @@ mod tests {
         assert_eq!(counted(&edges, NOWHERE), None);
         assert_eq!(counted(&through(200.0, "ramp"), (700.0, 1_000.0)), None);
         assert_eq!(short_weaves(b"{}", &[straight()]), [None]);
+    }
+
+    #[test]
+    fn a_length_not_told_makes_no_weave() {
+        let mut edges = through(410.0, "ramp");
+        assert_eq!(counted(&edges, NOWHERE), Some(0));
+        let told = matched(&edges, NOWHERE);
+        edges[2].as_object_mut().unwrap().remove("length");
+        assert_eq!(read(&edges, &told), None);
+    }
+
+    #[test]
+    fn a_ramp_that_ends_nobody_knows_where_is_unknown() {
+        let edges = through(200.0, "ramp");
+        let mut told = matched(&edges, NOWHERE);
+        for point in &mut told {
+            if point["edge_index"].as_u64() <= Some(1) {
+                point.as_object_mut().unwrap().remove("distance_along_edge");
+            }
+        }
+        assert_eq!(read(&edges, &told), None);
     }
 }

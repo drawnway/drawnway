@@ -23,7 +23,9 @@ private const val MORE_FIELDS = 4
 private const val MORE_ID = 1
 private const val MORE_DAY = 2
 private const val MORE_STREET = 3
-private const val MAX_STREET = 64
+
+/** With this the most marks, written as GPX, are still a file its reader takes. */
+private const val MAX_STREET = 60
 
 /** Days since 1970-01-01, to past the year 2200. A date is not made of any number. */
 private val DAYS = 0L..100_000L

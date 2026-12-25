@@ -109,7 +109,8 @@ impl Road<'_> {
     pub(crate) fn tells_others(&self) -> bool {
         !self.unreadable
             && self.others.iter().all(|road| {
-                tells_way(road) && (!may_be_taken(road) || heading(road, "begin_heading").is_some())
+                way_of(road).is_some()
+                    && (!may_be_taken(road) || heading(road, "begin_heading").is_some())
             })
     }
 }
@@ -201,21 +202,21 @@ pub(crate) fn road(edge: &Value) -> Road<'_> {
     }
 }
 
-/// Whether the answer says, in a form that can be read, which way the road may be driven.
-fn tells_way(road: &Value) -> bool {
-    matches!(
-        road.get("driveability").and_then(Value::as_str),
-        Some("forward" | "backward" | "both" | "none")
-    )
+/// Which way the road may be driven. The service leaves it out for a road no car may take, as a
+/// crossing on foot. None when it is there in a form that cannot be read.
+pub(crate) fn way_of(road: &Value) -> Option<&str> {
+    match road.get("driveability") {
+        None => Some("none"),
+        Some(way) => way
+            .as_str()
+            .filter(|way| matches!(*way, "forward" | "backward" | "both" | "none")),
+    }
 }
 
 /// Whether a road leaves the junction and cars may take it that way. One that only comes in
 /// cannot be taken by mistake, and neither is a yard or a bicycle path a way on.
 fn may_be_taken(road: &Value) -> bool {
-    let open = matches!(
-        road.get("driveability").and_then(Value::as_str),
-        Some("forward" | "both")
-    );
+    let open = matches!(way_of(road), Some("forward" | "both"));
     let kind = Kind::of(road);
     let for_cars = kind.class != Some("service_other")
         && kind
@@ -687,6 +688,24 @@ mod tests {
         first["end_node"]["intersecting_edges"][0]["driveability"] = json!("none");
         let left = found(&[first, after]);
         assert_eq!(left[0].choice, Choice::Fork(Keep::Left));
+    }
+
+    #[test]
+    fn a_road_with_no_way_for_cars_does_not_hide_the_junction() {
+        let mut first = edge(
+            0,
+            0,
+            "road",
+            "secondary",
+            &[(20, "forward"), (40, "forward")],
+        );
+        let after = edge(30, 30, "road", "secondary", &[]);
+        // As the service answers for a crossing on foot: with no word on driving.
+        first["end_node"]["intersecting_edges"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"begin_heading": 90, "use": "pedestrian_crossing", "road_class": "service_other"}));
+        assert_eq!(found(&[first, after])[0].choice, Choice::Fork(Keep::Middle));
     }
 
     #[test]

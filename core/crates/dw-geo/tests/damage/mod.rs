@@ -15,10 +15,12 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, fs, process, thread};
 
+static KEPT: AtomicUsize = AtomicUsize::new(0);
 const ROUNDS: u64 = 300;
 /// Far above what a file of this size takes, so a busy machine does not fail the test.
 const TOO_LONG: Duration = Duration::from_secs(5);
@@ -88,7 +90,9 @@ fn number(name: &str) -> Option<u64> {
 }
 
 fn keep(bytes: &[u8]) -> PathBuf {
-    let kept = env::temp_dir().join(format!("damaged-{}", process::id()));
+    // More than one worker may fail.
+    let nth = KEPT.fetch_add(1, Ordering::Relaxed);
+    let kept = env::temp_dir().join(format!("damaged-{}-{nth}", process::id()));
     fs::write(&kept, bytes).unwrap();
     kept
 }

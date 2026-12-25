@@ -181,7 +181,7 @@ internal class OwnAlerts(
         // A file of marks may be read at the same time: the new one is told by the change that added it.
         val before = state.getAndUpdate { it.copy(ownAlerts = added(it.ownAlerts, listOf(mark))) }.ownAlerts
         // None is new when the same one was there already.
-        added(before, listOf(mark)).lastOrNull()?.takeIf { it !in before }?.let(::tellOf)
+        added(before, listOf(mark)).lastOrNull()?.takeIf { new -> before.none { it.id == new.id } }?.let(::tellOf)
     }
 
     private fun close() {
@@ -213,15 +213,23 @@ internal class OwnAlerts(
 /** The marks are road alerts like the others, so the switch of them all stops them too. */
 internal fun Preferences.ownAlertsInForce(): Boolean = roadAlerts && myAlerts
 
-/** [more] after [alerts], each new one with an id of its own and none twice. The oldest go when full. */
+/**
+ * [more] after [alerts], each new one with an id of its own and none twice. One there already takes the
+ * street and the day it lacks. The oldest go when full.
+ */
 internal fun added(
     alerts: List<OwnAlert>,
     more: List<OwnAlert>,
 ): List<OwnAlert> {
+    val said = more.associateBy { it.compared() }
+    val kept =
+        alerts.map { mark ->
+            said[mark.compared()]?.let { mark.copy(street = mark.street ?: it.street, madeDay = mark.madeDay ?: it.madeDay) } ?: mark
+        }
     val known = alerts.mapTo(HashSet()) { it.compared() }
     var id = alerts.maxOfOrNull { it.id } ?: 0uL
     val new = more.filter { known.add(it.compared()) }.map { it.copy(id = ++id) }
-    return (alerts + new).takeLast(MAX_OWN_ALERTS)
+    return (kept + new).takeLast(MAX_OWN_ALERTS)
 }
 
 /** What tells one mark from another: not its id, and not what the list says of it. */

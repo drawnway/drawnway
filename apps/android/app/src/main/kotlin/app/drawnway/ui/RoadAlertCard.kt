@@ -86,7 +86,7 @@ private fun CameraCard(
     val limit = limitShown(camera)?.let { shownSpeed(it.toDouble(), units) }
     val spoken = listOfNotNull(title, distance, limit?.let { "$it ${speedUnit(units)}" }).joinToString(", ")
     val icon = if (redLight) R.drawable.ic_map_red_light else R.drawable.ic_map_camera
-    NoticeCard(icon, spoken, onClose, announced = title) {
+    NoticeCard(icon, spoken, onClose, announced = rememberSpokenAlert(title, camera.distanceM)) {
         DistanceAndName(distance, title)
         if (limit != null) LimitSign(limit.toString(), road = road)
     }
@@ -114,7 +114,9 @@ private fun HazardCard(
     val distance = rememberDistanceText(hazard.distanceM)
     val name = stringResource(hazard.kind.aheadName)
     val title = hazard.lengthM?.let { stringResource(R.string.stretch_length, name, rememberDistanceText(it)) } ?: name
-    NoticeCard(hazard.kind.mapIcon, "$title, $distance", onClose, announced = name) { DistanceAndName(distance, title) }
+    NoticeCard(hazard.kind.mapIcon, "$title, $distance", onClose, announced = rememberSpokenAlert(name, hazard.distanceM)) {
+        DistanceAndName(distance, title)
+    }
 }
 
 /** The distance large, the name under it. With no distance to give, the name takes its place. */

@@ -19,5 +19,5 @@ internal fun OwnAlertCard(ahead: OwnAlertAhead) {
             OwnAlertKind.CAMERA -> R.string.camera_ahead to R.drawable.ic_map_camera
         }
     val name = stringResource(title)
-    NoticeCard(icon, "$name, $distance", announced = name) { DistanceAndName(distance, name) }
+    NoticeCard(icon, "$name, $distance", announced = rememberSpokenAlert(name, ahead.distanceM)) { DistanceAndName(distance, name) }
 }

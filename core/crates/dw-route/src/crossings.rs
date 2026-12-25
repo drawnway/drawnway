@@ -11,7 +11,7 @@ use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::check::{ACCURACY_M, MAX_EDGES, NOT_FOR_CARS, OFF_M, request_shape, samples};
-use crate::decisions::{Kind, Road, road, road_ends, tells_junctions, turn_between};
+use crate::decisions::{Kind, Road, road, road_ends, tells_junctions, turn_between, way_of};
 use crate::xml::check_size;
 
 /// All alternatives together. The service takes 200 km, and its answer must stay small.
@@ -297,7 +297,7 @@ fn is_lit(lights: &[f64], at: f64) -> bool {
 fn car_roads(others: &[Value], from: Kind<'_>) -> Option<Vec<(f64, bool)>> {
     let mut roads = Vec::new();
     for other in others.iter().take(MAX_ROADS) {
-        let driveability = other.get("driveability")?.as_str()?;
+        let driveability = way_of(other)?;
         let kind = Kind::of(other);
         let for_cars = driveability != "none"
             && kind.class != Some("service_other")
@@ -496,6 +496,21 @@ mod tests {
         ];
         let answer = answer(&lines, &edges, 200.0, NOWHERE);
         assert_eq!(crossing_counts(&answer, &lines), [Some(0)]);
+    }
+
+    #[test]
+    fn a_crossing_on_foot_told_with_no_way_to_drive_is_no_road() {
+        let lines = [straight()];
+        let mut edges = five_edges(true);
+        let before = crossing_counts(&answer(&lines, &edges, 200.0, NOWHERE), &lines);
+        assert!(before[0].is_some());
+        for edge in &mut edges {
+            if let Some(others) = edge["end_node"]["intersecting_edges"].as_array_mut() {
+                others.push(json!({"begin_heading": 90.0, "road_class": "service_other", "use": "pedestrian_crossing"}));
+            }
+        }
+        let with = crossing_counts(&answer(&lines, &edges, 200.0, NOWHERE), &lines);
+        assert_eq!(with, before);
     }
 
     #[test]

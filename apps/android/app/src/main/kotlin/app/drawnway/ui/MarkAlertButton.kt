@@ -3,6 +3,7 @@ package app.drawnway.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -66,12 +67,14 @@ internal fun MarkAlertButton(modifier: Modifier = Modifier) {
         return
     }
     BackHandler(onBack = own.actions.cancel)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth()) {
-        Announced(OwnAlertKind.entries.map { stringResource(it.label) }.joinToString(", "))
-        for (kind in OwnAlertKind.entries) {
-            Button(onClick = { own.actions.choose(kind) }, modifier = Modifier.weight(1f).heightIn(min = 80.dp)) {
-                Text(stringResource(kind.label), textAlign = TextAlign.Center)
+    Box(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            for (kind in OwnAlertKind.entries) {
+                Button(onClick = { own.actions.choose(kind) }, modifier = Modifier.weight(1f).heightIn(min = 80.dp)) {
+                    Text(stringResource(kind.label), textAlign = TextAlign.Center)
+                }
             }
         }
+        Announced(OwnAlertKind.entries.map { stringResource(it.label) }.joinToString(", "))
     }
 }

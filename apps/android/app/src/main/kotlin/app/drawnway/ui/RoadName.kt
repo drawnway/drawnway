@@ -150,7 +150,12 @@ internal fun rememberRoadName(
     val seen by rememberUpdatedState(LocalOwnAlerts.current.actions.onRoad)
     LaunchedEffect(style, drive, wanted, screen, computeDispatcher) {
         name.value = null
-        val loaded = style?.takeIf { wanted } ?: return@LaunchedEffect
+        val loaded = style?.takeIf { wanted }
+        if (loaded == null) {
+            // With no names a mark must not take one read before.
+            seen(null, drive.value?.position ?: Point(lat = 0.0, lng = 0.0))
+            return@LaunchedEffect
+        }
         val reads = NameReads()
         var roads = emptyList<NamedRoad>()
         screen.whileShown {

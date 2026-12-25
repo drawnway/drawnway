@@ -3,6 +3,11 @@ package app.drawnway.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -12,12 +17,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
 
-/** Says [text] once to who uses a screen reader, when it comes on the screen and when it changes. */
+/**
+ * Says [text] once to who uses a screen reader, when it comes on the screen and when it changes. It has
+ * to be drawn over what it stands on: what is covered is not told to the reader.
+ */
 @Composable
 internal fun Announced(text: String) {
+    // Put in after the node is there: a change of a node is announced, and a new node may not be.
+    var said by remember { mutableStateOf("") }
+    LaunchedEffect(text) { said = text }
     Box(
         Modifier.size(1.dp).semantics {
-            contentDescription = text
+            contentDescription = said
             liveRegion = LiveRegionMode.Polite
         },
     )
@@ -34,7 +45,36 @@ internal fun AnnouncedOffRoute(
     banner: @Composable () -> Unit,
 ) {
     Box(modifier) {
-        if (offRoute) Announced(stringResource(R.string.off_route))
         banner()
+        if (offRoute) Announced(stringResource(R.string.off_route))
     }
 }
+
+/** An alert this much farther than the one before it is another one. A position does not jump so far. */
+private const val ANOTHER_ALERT_M = 40.0
+
+/** Tells an alert from the next one of the same name, which takes its place on the same card. */
+internal class AlertTurns {
+    private var lastM = Double.POSITIVE_INFINITY
+    private var odd = false
+
+    /** [name], with an unseen mark at its end that comes and goes from one alert to the next. */
+    fun spoken(
+        name: String,
+        distanceM: Double?,
+    ): String {
+        if (distanceM != null) {
+            if (distanceM > lastM + ANOTHER_ALERT_M) odd = !odd
+            lastM = distanceM
+        }
+        return if (odd) name + NO_BREAK_SPACE else name
+    }
+}
+
+private const val NO_BREAK_SPACE = '\u00A0'
+
+@Composable
+internal fun rememberSpokenAlert(
+    name: String,
+    distanceM: Double?,
+): String = remember { AlertTurns() }.spoken(name, distanceM)

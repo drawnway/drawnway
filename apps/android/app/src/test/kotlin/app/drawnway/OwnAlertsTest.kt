@@ -168,7 +168,7 @@ class OwnAlertsTest {
     @Test
     fun `a street from outside is one bounded line`() {
         assertEquals("Example Street", cleanStreet(" Example\t\n\u202E Street "))
-        assertEquals(64, cleanStreet("a".repeat(200))?.length)
+        assertEquals(60, cleanStreet("a".repeat(200))?.length)
         assertNull(cleanStreet(" \n "))
         assertNull(MARKS[0].labelled(null, Long.MAX_VALUE).madeDay)
     }
@@ -177,7 +177,26 @@ class OwnAlertsTest {
     fun `a street or a day does not make another mark`() {
         val named = MARKS[0].copy(id = 0uL).labelled("Example Street", 20_000)
 
-        assertEquals(MARKS, added(MARKS, listOf(named)))
+        assertEquals(MARKS.map { it.id }, added(MARKS, listOf(named)).map { it.id })
+    }
+
+    @Test
+    fun `the most marks with the longest names are still read back from GPX`() {
+        val street = "&".repeat(200)
+        val first = MARKS.first().copy(courseDeg = 123.45678901234567)
+        val most = List(2_000) { first.copy(id = it.toULong(), lat = -23.123456789012345 - it / 1e4).labelled(street, 99_999L) }
+        val out = ByteArrayOutputStream()
+        writeOwnAlerts(most, out)
+        assertEquals(most.size, readOwnAlerts(ByteArrayInputStream(out.toByteArray()))?.size)
+    }
+
+    @Test
+    fun `a mark there already takes the street and the day it lacks and keeps its own`() {
+        val plain = MARKS.first().copy(id = 7uL)
+        val told = plain.copy(id = 1uL, street = "Main Street", madeDay = 20_000L)
+        assertEquals(listOf(told.copy(id = 7uL)), added(listOf(plain), listOf(told)))
+        val other = told.copy(street = "Side Road", madeDay = 1L)
+        assertEquals(listOf(told), added(listOf(told), listOf(other)))
     }
 
     @Test

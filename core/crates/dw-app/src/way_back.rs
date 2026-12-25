@@ -45,9 +45,22 @@ pub(crate) struct Rejoining {
     unsaid_since_ms: Option<u64>,
     /// How far the trip had gone when a new route took the place of the one left.
     rerouted_at_m: Option<f64>,
+    /// The driver left the line for a charger: the way asked for leads there, and nothing is
+    /// said about leaving.
+    to_charger: bool,
 }
 
 impl Rejoining {
+    /// Starts or ends the way to a charger. Either way the next request is due at once.
+    pub(crate) fn set_to_charger(&mut self, on: bool) {
+        self.to_charger = on;
+        self.asked_ms = None;
+        self.waiting = false;
+        self.errors = 0;
+        self.ignored = 0;
+        self.unsaid_since_ms = None;
+    }
+
     fn wait_ms(&self) -> u64 {
         (LEAST_WAIT_MS << self.errors.min(MOST_DOUBLINGS)).min(MOST_WAIT_MS)
     }
@@ -66,6 +79,10 @@ impl Rejoining {
         if let Some(from) = self.rerouted_at_m.take() {
             let followed = driven_m - from >= FOLLOWED_M;
             self.ignored = if followed { 0 } else { self.ignored + 1 };
+        }
+        if self.to_charger {
+            self.unsaid_since_ms = None;
+            return true;
         }
         let holds = leads && self.errors == 0 && self.may_ask(now_ms);
         self.unsaid_since_ms = holds.then_some(now_ms);
@@ -233,5 +250,19 @@ mod tests {
         assert!(!rejoining.route_changed(2_000, 0.0, false));
         rejoining.asked(1_000);
         assert!(rejoining.route_changed(1_000 + ANSWER_LIMIT_MS, 0.0, true));
+    }
+
+    #[test]
+    fn going_to_a_charger_leaving_the_line_is_not_told_and_a_way_is_asked_for_at_once() {
+        let mut rejoining = Rejoining::default();
+        rejoining.asked(1_000);
+        rejoining.failed(true);
+        rejoining.set_to_charger(true);
+        assert!(rejoining.left(2_000, 0.0, true));
+        assert!(!rejoining.tell_left(60_000));
+        rejoining.judge(2_000, true, WayBackMode::Automatic);
+        assert!(rejoining.is_due());
+        rejoining.asked(2_000);
+        assert!(!rejoining.answered());
     }
 }

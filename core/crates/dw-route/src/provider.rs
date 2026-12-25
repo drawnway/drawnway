@@ -8,7 +8,9 @@ use std::fmt::Write as _;
 use dw_geo::{Bearing, LatLng, Meters, Nearby, Polyline, SegmentIndex};
 use serde_json::Value;
 
-use crate::enforcement::{ZoneGate, red_light_devices, watches_red_light, zone_id};
+use crate::enforcement::{
+    ZoneGate, red_light_devices, watched_from, watched_heading, watches_red_light, zone_id,
+};
 use crate::xml::{check_size, clean_name, push_line};
 use crate::{DrawnFile, RouteError};
 
@@ -64,12 +66,29 @@ pub struct Camera {
     pub limit_kph: Option<u16>,
 }
 
+/// The way a camera looks at the road, when the map says it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WatchedWay {
+    /// Where the camera is, as in the list it is in.
+    pub position: LatLng,
+    /// The direction of travel of those it watches.
+    pub heading: Bearing,
+}
+
+/// A camera whose ways differ by more than this watches more than one.
+const SAME_WAY_DEG: f64 = 45.0;
+/// Past this angle to the way a camera watches, the vehicle goes the other way.
+const OTHER_WAY_DEG: f64 = 135.0;
+
 /// What the map knows beside a route that the driver is told of or shown.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RoadPoints {
     pub cameras: Vec<Camera>,
     /// Cameras that watch a red light.
     pub red_lights: Vec<LatLng>,
+    /// Which way some of the cameras of both kinds look. A camera with none here is told of
+    /// whichever way it is passed.
+    pub watched: Vec<WatchedWay>,
     /// Where average speed zones start.
     pub zone_starts: Vec<ZoneGate>,
     /// Where average speed zones end.
@@ -274,7 +293,9 @@ pub fn road_points_query(line: &Polyline) -> String {
         "[out:json][timeout:25];(node(around:{cameras:.0}{around})[highway=speed_camera];\
          node(around:{reach:.0}{around})[highway=traffic_signals];)->.beside;\
          .beside out body {MAX_ROAD_POINTS};\
-         rel(bn.beside:\"device\")[enforcement=traffic_signals];out body {MAX_ROAD_POINTS};"
+         rel(bn.beside:\"device\")[enforcement~\"^(maxspeed|traffic_signals)$\"]->.watching;\
+         .watching out body {MAX_ROAD_POINTS};\
+         (node(r.watching:\"from\");node(r.watching:\"to\"););out skel {MAX_ROAD_POINTS};"
     );
     query_countries(&mut query, line, COUNTRY_SAMPLES);
     query
@@ -465,6 +486,7 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
         .and_then(Value::as_array)
         .ok_or(RouteError::UnknownFormat)?;
     let watching = red_light_devices(elements);
+    let ways = watched_from(elements);
     let mut found = RoadPoints::default();
     for element in elements {
         let tag = |key: &str| element.get("tags")?.get(key)?.as_str();
@@ -473,10 +495,15 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
             let lng = element.get("lon")?.as_f64()?;
             LatLng::new(lat, lng).ok()
         };
-        let device = element
-            .get("id")
-            .and_then(Value::as_u64)
-            .is_some_and(|id| watching.contains(&id));
+        let id = element.get("id").and_then(Value::as_u64);
+        let device = id.is_some_and(|id| watching.contains(&id));
+        if let Some(headings) = id.and_then(|id| ways.get(&id))
+            && let Some(position) = position()
+        {
+            for &heading in headings {
+                found.keep_way(position, heading);
+            }
+        }
         match (tag("highway"), tag("ISO3166-1")) {
             (Some("speed_camera"), _) => {
                 let limit = tag("maxspeed").and_then(limit_kph);
@@ -512,6 +539,31 @@ pub fn road_points(bytes: &[u8]) -> Result<RoadPoints, RouteError> {
 }
 
 impl RoadPoints {
+    /// The way the camera at `position` looks, when the map says one and only one.
+    #[must_use]
+    pub fn watched_way(&self, position: LatLng) -> Option<Bearing> {
+        let mut ways = self
+            .watched
+            .iter()
+            .filter(|way| way.position == position)
+            .map(|way| way.heading);
+        let first = ways.next()?;
+        ways.all(|other| other.difference(first) <= SAME_WAY_DEG)
+            .then_some(first)
+    }
+
+    /// Whether a camera that looks `way` says nothing to a vehicle that goes `heading`.
+    #[must_use]
+    pub fn looks_the_other_way(way: Bearing, heading: Bearing) -> bool {
+        heading.difference(way) > OTHER_WAY_DEG
+    }
+
+    fn keep_way(&mut self, position: LatLng, heading: Bearing) {
+        if self.watched.len() < MAX_ROAD_POINTS {
+            self.watched.push(WatchedWay { position, heading });
+        }
+    }
+
     /// Whether a row of this kind would be kept. False for a kind not known.
     fn has_room(&self, kind: Option<&str>) -> bool {
         let held = match kind {
@@ -534,8 +586,14 @@ impl RoadPoints {
         kind: Option<&str>,
         position: LatLng,
         limit_kph: Option<u16>,
-        zone: Option<&str>,
+        extra: Option<&str>,
     ) -> bool {
+        // The sixth field: the zone of an end of one, or the way a camera looks.
+        if matches!(kind, Some("c" | "r"))
+            && let Some(heading) = watched_heading(extra)
+        {
+            self.keep_way(position, heading);
+        }
         match kind {
             Some("c") if self.cameras.len() < MAX_ROAD_POINTS => {
                 self.cameras.push(Camera {
@@ -567,7 +625,7 @@ impl RoadPoints {
                 } else {
                     &mut self.zone_ends
                 };
-                let Some(id) = zone_id(zone).filter(|_| gates.len() < MAX_ROAD_POINTS) else {
+                let Some(id) = zone_id(extra).filter(|_| gates.len() < MAX_ROAD_POINTS) else {
                     return false;
                 };
                 gates.push(ZoneGate {

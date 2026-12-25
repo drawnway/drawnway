@@ -2,6 +2,7 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.core.CoreException
+import app.drawnway.core.OwnToll
 import app.drawnway.core.Point
 import app.drawnway.core.Tolls
 import app.drawnway.core.tollsAlong
@@ -21,10 +22,11 @@ private const val TAG = "RouteTolls"
 internal fun tollsOf(
     ask: suspend (String) -> ByteArray?,
     compute: CoroutineDispatcher,
+    paid: () -> List<OwnToll>,
 ): suspend (List<Point>) -> Tolls? =
     { line ->
         try {
-            ask(withContext(compute) { tollsQuery(line) })?.let { withContext(compute) { tollsAlong(line, it.direct()) } }
+            ask(withContext(compute) { tollsQuery(line) })?.let { withContext(compute) { tollsAlong(line, it.direct(), paid()) } }
         } catch (e: CoreException) {
             Log.w(TAG, "No tolls can be told (${e.javaClass.simpleName})")
             null

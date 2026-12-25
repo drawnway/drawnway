@@ -7,7 +7,7 @@ use dw_nav::{
 };
 use dw_route::{
     LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, RoadRules, Route, SignStyle,
-    SpeedLimitSource,
+    SpeedLimitSource, road_here_request,
 };
 use dw_voice::{
     Catalog, Cue, Locale, Priority, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
@@ -18,8 +18,10 @@ use crate::alerts::RoadAlerts;
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
 use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, TollAhead, dazzles};
 use crate::clock::Clock;
+use crate::closed::{Closed, Notice};
 use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
+use crate::kept::{KeptAhead, KeptStretch};
 use crate::notes::NotesAhead;
 use crate::speech::{SpeechQueue, Topic, Turn, Utterance};
 use crate::surface::RoughWarning;
@@ -142,6 +144,10 @@ pub enum Input {
     WayBackFailed,
     /// What is done when the driver leaves the route.
     SetWayBackMode(WayBackMode),
+    /// The driver is going to a charger, or no longer. Meanwhile leaving the line is not told.
+    SetChargerStop(bool),
+    /// The battery of an electric car will not take the driver to the end: they are told.
+    SayChargeShort,
     /// The points of the area around `at`, for a drive with no route. Sent when
     /// [`Model::points_due`] asks. Without such a drive they are dropped.
     SetAroundPoints {
@@ -165,6 +171,9 @@ pub enum Input {
         limits: Arc<RoadLimits>,
     },
     /// What of the limit of the road is shown.
+    /// The limit of the road the vehicle is on, on a drive with no route: the answer to the last
+    /// question of [`Model::ask_road_here`]. None when it is not known.
+    SetLimitHere(Option<(u16, SpeedLimitSource)>),
     SetRoadLimitShown(RoadLimitShown),
     /// The date and time now, as milliseconds since 1970 UTC, and how far the clock of the
     /// place is from UTC, in minutes. Limits of some hours and the low sun need it. Sent at
@@ -176,8 +185,13 @@ pub enum Input {
     /// The limits of some hours and the low emission zones along the route of the trip under
     /// way. Without a trip on a route they are dropped.
     SetRoadRules(Arc<RoadRules>),
+    /// The stretches of the route of the trip under way with a problem that the driver drives
+    /// anyway. An empty list says nothing more.
+    SetKeptStretches(Arc<[KeptStretch]>),
     /// Whether one of the helps of [`Assists`] is wanted.
     SetAssist(Assist, bool),
+    /// The driver closed a notice: it is not shown again while it lasts.
+    CloseNotice(Notice),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -361,8 +375,13 @@ pub struct Model {
     alerts: Option<RoadAlerts>,
     /// The average speed zones along the same route.
     zones: Zones,
+    /// The notices the driver closed and is not shown again while they last.
+    closed: Closed,
+    /// To be said once nothing else is: what waits behind another sentence may never be heard.
+    when_quiet: Option<Status>,
     /// The limits of some hours, the low emission zones and the tolls along the same route.
     rules: RulesAhead,
+    kept: KeptAhead,
     /// The date and time, once told.
     clock: Option<Clock>,
     /// When the low sun was last spoken of.
@@ -446,7 +465,10 @@ impl Model {
             trip: None,
             alerts: None,
             zones: Zones::default(),
+            closed: Closed::default(),
+            when_quiet: None,
             rules: RulesAhead::default(),
+            kept: KeptAhead::default(),
             clock: None,
             glare_told_ms: None,
             sign_style: None,
@@ -506,9 +528,19 @@ impl Model {
     /// What the driving screen shows, while a trip has a position.
     #[must_use]
     pub fn drive_view(&self) -> Option<DriveView> {
+        let mut view = self.whole_view()?;
+        self.closed.hide(&mut view);
+        Some(view)
+    }
+
+    /// The view with the closed notices still in it.
+    fn whole_view(&self) -> Option<DriveView> {
         if let Some(free) = &self.free {
             let mut view = free.view(self.speeding, !self.signal_lost)?;
             view.sign_style = self.sign_style;
+            view.road_limit = self
+                .estimates_shown()
+                .and_then(|estimates| free.road_limit(estimates));
             view.sun_glare = free
                 .course()
                 .is_some_and(|course| self.sun_ahead(view.position, course, view.speed));
@@ -650,6 +682,9 @@ impl Model {
     fn limit_judged(&self) -> Option<f64> {
         let chosen = f64::from(self.settings.speed_limit_kph?);
         let signed = || {
+            if let Some(free) = &self.free {
+                return Some(f64::from(free.road_limit(false)?.kph));
+            }
             let along = cursor_on_route(self)?.along;
             let kph = self.timed_limit(along);
             let kph = kph.or_else(|| Some(self.road_limits.as_ref()?.at(along, false)?.kph))?;
@@ -658,12 +693,17 @@ impl Model {
         Some(signed().unwrap_or(chosen))
     }
 
+    /// Whether an estimated limit is shown too. None when the driver wants no limit shown.
+    const fn estimates_shown(&self) -> Option<bool> {
+        match self.settings.road_limit {
+            RoadLimitShown::Nothing => None,
+            RoadLimitShown::Signed => Some(false),
+            RoadLimitShown::SignedAndEstimated => Some(true),
+        }
+    }
+
     fn road_limit(&self) -> Option<RoadLimit> {
-        let estimates = match self.settings.road_limit {
-            RoadLimitShown::Nothing => return None,
-            RoadLimitShown::Signed => false,
-            RoadLimitShown::SignedAndEstimated => true,
-        };
+        let estimates = self.estimates_shown()?;
         // The signs beside the route say nothing of the road a driver off it is on.
         let along = cursor_on_route(self)?.along;
         if let Some(kph) = self.timed_limit(along) {
@@ -683,6 +723,14 @@ impl Model {
     #[must_use]
     pub fn points_due(&self) -> Option<LatLng> {
         self.free.as_ref().and_then(FreeDrive::points_due)
+    }
+
+    /// What to ask the router on the device about the road the vehicle is on, on a drive with no
+    /// route. None while the last answer serves, and when no limit is shown or warned of.
+    pub fn ask_road_here(&mut self) -> Option<String> {
+        let wanted = self.estimates_shown().is_some() || self.settings.speed_limit_kph.is_some();
+        let free = self.free.as_mut().filter(|_| wanted)?;
+        free.road.ask().map(road_here_request)
     }
 
     /// The trip of a driver who is off the route with no way back to it.
@@ -908,7 +956,9 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::RepeatPrompt => say_maneuver(model, 0, now, &mut output),
         Input::SayWhatFollows => say_maneuver(model, 1, now, &mut output),
         Input::Location(fix) => on_location(model, &fix, now, &mut output),
-        Input::SetLocale(locale) => model.settings.locale = Some(locale),
+        voice @ (Input::SetLocale(_) | Input::SetVerbosity(_)) => {
+            change_voice(model, &voice, &mut output);
+        }
         Input::SetClipLocale(locale) => model.clip_locale = locale,
         Input::SetUnits(units) => change_units(model, units, now, &mut output),
         Input::SetSpeedTolerance(kph) => {
@@ -936,6 +986,9 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.rejoining.failed(needed);
         }
         Input::SetWayBackMode(mode) => model.settings.way_back = mode,
+        charge @ (Input::SetChargerStop(_) | Input::SayChargeShort) => {
+            take_charge(model, &charge, now, &mut output);
+        }
         Input::SetAroundPoints { points, at } => {
             if let Some(free) = model.free.as_mut() {
                 model.sign_style = SignStyle::shared(&points.countries);
@@ -948,26 +1001,83 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
         Input::SetHazardAlerts(kind, on) => model.settings.set_warns(kind, on),
         Input::SetRoadLimits { route, limits } => take_road_limits(model, route, limits),
+        Input::SetLimitHere(limit) => take_limit_here(model, limit),
         Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
         }
         Input::Tick => tick(model, now, &mut output),
-        help @ (Input::SetClock { .. } | Input::SetRoadRules(_) | Input::SetAssist(..)) => {
+        help @ (Input::SetClock { .. }
+        | Input::SetRoadRules(_)
+        | Input::SetKeptStretches(_)
+        | Input::SetAssist(..)
+        | Input::CloseNotice(_)) => {
             take_help(model, help, now);
         }
+        Input::EffectResult { id, result } => effect_ended(model, id, result, now, &mut output),
+    }
+    watch_way_back(model, now, &mut output);
+    follow_closed(model, now);
+    output.wake_at_ms = model.wake_at_ms();
+    output
+}
+
+/// What an electric car's battery asks of the trip.
+fn take_charge(model: &mut Model, input: &Input, now: Timestamp, output: &mut Output) {
+    match *input {
+        Input::SetChargerStop(on) => model.rejoining.set_to_charger(on),
+        Input::SayChargeShort => {
+            model.when_quiet = Some(Status::ChargeShort);
+            say_when_quiet(model, now, output);
+        }
+        _ => {}
+    }
+}
+
+/// Says what was left for a quiet moment, once.
+fn say_when_quiet(model: &mut Model, now: Timestamp, output: &mut Output) {
+    if !model.active() {
+        model.when_quiet = None;
+    }
+    if model.speech.is_busy(now.mono_ms) {
+        return;
+    }
+    if let Some(prompt) = model
+        .when_quiet
+        .take()
+        .and_then(|status| alert_prompt(status, model.settings.verbosity))
+    {
+        say(model, &prompt, now, output);
+    }
+}
+
+/// The language or how much is said changed.
+fn change_voice(model: &mut Model, input: &Input, output: &mut Output) {
+    match *input {
+        Input::SetLocale(locale) => model.settings.locale = Some(locale),
         Input::SetVerbosity(verbosity) => {
             model.settings.verbosity = verbosity;
             if matches!(verbosity, Verbosity::AlertsOnly | Verbosity::Mute) {
                 model.speech.clear(&mut output.effects);
             }
         }
-        Input::EffectResult { id, result } => effect_ended(model, id, result, now, &mut output),
+        _ => return,
     }
-    watch_way_back(model, now, &mut output);
-    output.wake_at_ms = model.wake_at_ms();
-    output
+    // What was timed is of other words now.
+    if let Some(trip) = model.trip.as_mut() {
+        trip.forget_sentence();
+    }
+}
+
+/// Forgets the closed notices of what is now behind the driver.
+fn follow_closed(model: &mut Model, now: Timestamp) {
+    // With none closed the view is not put together for nothing.
+    if !model.closed.is_empty()
+        && let Some(view) = model.whole_view()
+    {
+        model.closed.follow(&view, now.mono_ms);
+    }
 }
 
 fn stop(model: &mut Model, now: Timestamp, output: &mut Output) {
@@ -1112,7 +1222,13 @@ fn take_help(model: &mut Model, input: Input, now: Timestamp) {
             utc_offset_min,
         } => model.clock = Some(Clock::new(unix_ms, utc_offset_min, now.mono_ms)),
         Input::SetRoadRules(rules) => take_road_rules(model, rules),
+        Input::SetKeptStretches(stretches) => model.kept.take(stretches),
         Input::SetAssist(assist, on) => model.settings.assists.set(assist, on),
+        Input::CloseNotice(notice) => {
+            if let Some(view) = model.whole_view() {
+                model.closed.close(notice, &view, now.mono_ms);
+            }
+        }
         // Every other input is taken by `step` itself.
         _ => {}
     }
@@ -1127,6 +1243,12 @@ fn take_road_rules(model: &mut Model, rules: Arc<RoadRules>) {
         .is_some_and(|trip| trip.kind() != RouteKind::Direct);
     if on_route {
         model.rules.take(rules);
+    }
+}
+
+fn take_limit_here(model: &mut Model, limit: Option<(u16, SpeedLimitSource)>) {
+    if let Some(free) = model.free.as_mut() {
+        free.road.take(limit);
     }
 }
 
@@ -1217,6 +1339,7 @@ fn begin(
     output: &mut Output,
 ) {
     model.speech.clear(&mut output.effects);
+    model.closed = Closed::default();
     model.trip = trip;
     model.alerts = None;
     model.zones = Zones::default();
@@ -1225,6 +1348,8 @@ fn begin(
     model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
+    model.kept = KeptAhead::default();
+    model.when_quiet = None;
     model.notes = NotesAhead::default();
     model.heading_to = heading_to;
     model.free = None;
@@ -1284,6 +1409,7 @@ fn change_route(
     model.countries.clear();
     model.road_limits = None;
     model.rough = RoughWarning::default();
+    model.kept = KeptAhead::default();
     model.notes = NotesAhead::default();
     model.coast_at_ms = None;
     model.trip = Some(trip);
@@ -1329,6 +1455,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
             model.heading_to = Some(place);
         }
     }
+    time_next_turn(model);
     let Some(trip) = model.trip.as_mut().filter(|_| !model.paused) else {
         return;
     };
@@ -1383,6 +1510,8 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_surface(model, now, output);
     watch_notes(model, now, output);
     watch_low_emission(model, now, output);
+    watch_kept(model, now, output);
+    say_when_quiet(model, now, output);
     watch_tolls(model, now, output);
     watch_sun(model, now, output);
     suggest_break(model, now, output);
@@ -1546,6 +1675,25 @@ fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
     );
 }
 
+/// Tells the driver of the next stretch with a problem, once.
+fn watch_kept(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // Muted, nothing is marked as said, so a stretch ahead is said when the voice is back. Nor
+    // is it while something else is said: what waits behind it may never be heard.
+    if model.settings.verbosity == Verbosity::Mute || model.speech.is_busy(now.mono_ms) {
+        return;
+    }
+    let Some(cursor) = cursor_on_route(model) else {
+        return;
+    };
+    if let Some(prompt) = model
+        .kept
+        .advance(cursor.along, cursor.speed)
+        .and_then(|status| alert_prompt(status, model.settings.verbosity))
+    {
+        say(model, &prompt, now, output);
+    }
+}
+
 /// Tells the driver of the low emission zone coming up, once.
 fn watch_low_emission(model: &mut Model, now: Timestamp, output: &mut Output) {
     // With the switch off nothing is marked as told, so a zone is told when it goes on.
@@ -1646,6 +1794,8 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
     if let Some(entered) = step.entered {
         output.events.push(Event::ZoneEntered);
+        // It may start where the one before ends, and be closed with that.
+        model.closed.forget(Notice::AverageZone);
         if let Some(prompt) = zone_prompt(entered.limit_kph, settings.verbosity, settings.units) {
             say(model, &prompt, now, output);
         }
@@ -2052,6 +2202,34 @@ fn say_about(
         &mut model.effect_ids,
         &mut output.effects,
     )
+}
+
+/// Tells the engine how long the instruction of the coming turn takes to say, once for each
+/// turn, so that it starts in time to end before the turn.
+fn time_next_turn(model: &mut Model) {
+    let Some(trip) = model.trip.as_ref() else {
+        return;
+    };
+    let Some(index) = trip.cursor().map(|cursor| cursor.next_maneuver) else {
+        return;
+    };
+    if trip.timed_maneuver() == Some(index) {
+        return;
+    }
+    let maneuvers = trip.route().maneuvers();
+    let settings = model.settings;
+    let prompt = maneuvers
+        .get(index)
+        .and_then(|maneuver| {
+            maneuver_prompt(maneuver, Cue::Now, settings.verbosity, settings.units)
+        })
+        .map(|prompt| with_what_follows(prompt, &model.engine, trip, maneuvers, index, true));
+    let seconds = prompt
+        .and_then(|prompt| utterance(model, &prompt, Topic::Other))
+        .map_or(0.0, |said| said.locale.seconds_to_say(&said.text));
+    if let Some(trip) = model.trip.as_mut() {
+        trip.now_takes(index, seconds);
+    }
 }
 
 /// The words of a prompt in the language chosen. One that cannot be built is skipped and counted:

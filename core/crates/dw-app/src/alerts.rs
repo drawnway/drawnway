@@ -2,7 +2,7 @@
 //! crossings. Which one is next, when the driver is told, and what the law of the country
 //! lets the app say of a camera.
 
-use dw_geo::{Kph, LatLng, Meters, Nearby};
+use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby};
 use dw_route::{Camera, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, Route, SurfaceKind};
 
 /// A camera farther than this from the route line is on another road.
@@ -180,13 +180,15 @@ struct Queue {
 
 impl Queue {
     /// Keeps what is within `beside_m` of the line. Points closer together than
-    /// `same_place_m` along it are one.
+    /// `same_place_m` along it are one. A pass the other way from the one `watched` says a
+    /// point looks is left out.
     fn on_route(
         route: &Route,
         found: impl Iterator<Item = (LatLng, Option<u16>)>,
         beside_m: f64,
         same_place_m: f64,
         retire_m: f64,
+        watched: impl Fn(LatLng) -> Option<Bearing>,
     ) -> Self {
         // The index of the route answers for the segments near a point, where a search of
         // the whole line for each of thousands of points is felt on a long route.
@@ -194,6 +196,19 @@ impl Queue {
         let mut spots: Vec<Spot> = Vec::new();
         for (position, limit_kph) in found {
             route.within(position, Meters::new(beside_m), &mut nearby);
+            if nearby.hits.is_empty() {
+                continue;
+            }
+            let way = watched(position);
+            let mut keep = |along: f64| {
+                let other = way.is_some_and(|way| {
+                    let heading = route.line().bearing_at(Meters::new(along));
+                    RoadPoints::looks_the_other_way(way, heading)
+                });
+                if !other {
+                    spots.push(Spot { along, limit_kph });
+                }
+            };
             // One spot for each pass of the route by the point: the closest of each.
             let mut pass: Option<(f64, f64)> = None;
             let mut closest = f64::INFINITY;
@@ -201,10 +216,9 @@ impl Queue {
                 let (along, lateral) = (hit.along.get(), hit.lateral.get());
                 match pass {
                     Some((last, _)) if along - last > NEW_PASS_M => {
-                        spots.extend(pass.map(|(_, best)| Spot {
-                            along: best,
-                            limit_kph,
-                        }));
+                        if let Some((_, best)) = pass {
+                            keep(best);
+                        }
                         pass = Some((along, along));
                         closest = lateral;
                     }
@@ -219,10 +233,9 @@ impl Queue {
                     }
                 }
             }
-            spots.extend(pass.map(|(_, best)| Spot {
-                along: best,
-                limit_kph,
-            }));
+            if let Some((_, best)) = pass {
+                keep(best);
+            }
         }
         spots.sort_by(|a, b| a.along.total_cmp(&b.along));
         spots.dedup_by(|later, earlier| later.along - earlier.along < same_place_m);
@@ -290,12 +303,20 @@ pub(crate) struct RoadAlerts {
 impl RoadAlerts {
     pub(crate) fn on_route(route: &Route, points: &RoadPoints) -> Self {
         let rule = CameraRule::of(&points.countries);
+        let watched = |position| points.watched_way(position);
         let speed = if rule == CameraRule::Silent {
             Queue::default()
         } else {
             let found = points.cameras.iter();
             let found = found.map(|c: &Camera| (c.position, c.limit_kph));
-            Queue::on_route(route, found, BESIDE_ROUTE_M, SAME_PLACE_M, PASSED_M)
+            Queue::on_route(
+                route,
+                found,
+                BESIDE_ROUTE_M,
+                SAME_PLACE_M,
+                PASSED_M,
+                watched,
+            )
         };
         let near = if rule == CameraRule::Exact {
             let mut on_line = Nearby::default();
@@ -305,14 +326,14 @@ impl RoadAlerts {
                 on_line.hits.is_empty()
             });
             let found = found.map(|c: &Camera| (c.position, None));
-            Queue::on_route(route, found, NEAR_CAMERA_M, SAME_PLACE_M, PASSED_M)
+            Queue::on_route(route, found, NEAR_CAMERA_M, SAME_PLACE_M, PASSED_M, watched)
         } else {
             Queue::default()
         };
         // Where only a stretch of speed checks may be named, a red light camera is a place.
         let places = |positions: &[LatLng], beside_m, same_place_m, retire_m| {
             let found = positions.iter().map(|&position| (position, None));
-            Queue::on_route(route, found, beside_m, same_place_m, retire_m)
+            Queue::on_route(route, found, beside_m, same_place_m, retire_m, watched)
         };
         Self {
             speed,
@@ -466,5 +487,45 @@ impl RoadAlerts {
         .min_by(|a, b| a.1.along.total_cmp(&b.1.along))
         .map(|(kind, spot)| self.view_of(kind, spot, along))
         .or_else(close)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dw_geo::Polyline;
+    use dw_route::WatchedWay;
+
+    use super::*;
+
+    /// How many cameras are told of on a line north that comes back south along itself.
+    fn told(watches: Option<f64>) -> Vec<f64> {
+        let at = |lat| LatLng::new(lat, 2.3).unwrap();
+        let line = Polyline::new(vec![at(48.0), at(48.01), at(48.0)]).unwrap();
+        let route = Route::new(line, Vec::new()).unwrap();
+        let points = RoadPoints {
+            cameras: vec![Camera {
+                position: at(48.005),
+                limit_kph: Some(50),
+            }],
+            watched: watches
+                .map(|degrees| WatchedWay {
+                    position: at(48.005),
+                    heading: Bearing::new(degrees),
+                })
+                .into_iter()
+                .collect(),
+            ..RoadPoints::default()
+        };
+        let alerts = RoadAlerts::on_route(&route, &points);
+        alerts.speed.spots.iter().map(|spot| spot.along).collect()
+    }
+
+    #[test]
+    fn a_camera_is_told_only_on_the_way_it_looks() {
+        let both = told(None);
+        assert_eq!(both.len(), 2);
+        assert_eq!(told(Some(0.0)), both[..1]);
+        assert_eq!(told(Some(180.0)), both[1..]);
+        assert_eq!(told(Some(90.0)), both);
     }
 }

@@ -10,6 +10,20 @@ pub enum Locale {
 impl Locale {
     pub const ALL: [Self; 4] = [Self::En, Self::PtBr, Self::Es, Self::ZhCn];
 
+    /// About how many seconds a speech engine at its usual rate takes to say `text`, the
+    /// time it takes to start included. Good enough to start a sentence early, no more.
+    #[must_use]
+    pub fn seconds_to_say(self, text: &str) -> f64 {
+        const TO_START_S: f64 = 0.3;
+        // A Chinese character is a syllable, several letters of the other languages.
+        let per_second = match self {
+            Self::En | Self::PtBr | Self::Es => 14.0,
+            Self::ZhCn => 4.5,
+        };
+        let characters = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
+        TO_START_S + f64::from(characters) / per_second
+    }
+
     /// The BCP 47 tag, as a speech engine expects it.
     #[must_use]
     pub fn tag(self) -> &'static str {
@@ -49,6 +63,14 @@ impl Locale {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_longer_sentence_takes_longer_to_say() {
+        let short = Locale::En.seconds_to_say("Turn left");
+        assert!(short > 0.5 && short < 1.5, "{short}");
+        assert!(Locale::En.seconds_to_say("Turn left onto Main Street") > short);
+        assert!(Locale::ZhCn.seconds_to_say("左转进入长安街") > 1.5);
+    }
 
     #[test]
     fn negotiates_by_language() {

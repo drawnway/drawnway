@@ -34,6 +34,8 @@ internal data class GuidanceNotice(
     val camera: CameraNotice? = null,
     /** A bump, crossing or rough stretch coming up, while no camera is. */
     val hazard: HazardNotice? = null,
+    /** A toll coming up. */
+    val toll: TollNotice? = null,
     /** A fixed line under the title, for a state that has no distances to show. */
     @StringRes val note: Int? = null,
     /** How much of the route is behind, out of [PROGRESS_STEPS]. Null when the trip has no length to measure by. */
@@ -59,10 +61,17 @@ internal data class HazardNotice(
     val distance: ShownDistance,
 )
 
+internal data class TollNotice(
+    val distance: ShownDistance,
+    val tag: TollTag,
+)
+
 /** What the notification says of the road ahead: a text, and the distance written into it if any. */
 internal data class AlertLine(
     @StringRes val text: Int,
     val distance: ShownDistance?,
+    /** What a toll line adds under it. */
+    val toll: TollTag? = null,
 )
 
 internal fun alertLine(notice: GuidanceNotice): AlertLine? {
@@ -79,7 +88,7 @@ internal fun alertLine(notice: GuidanceNotice): AlertLine? {
 
         camera != null -> AlertLine(R.string.camera_zone, null)
 
-        else -> null
+        else -> notice.toll?.let { AlertLine(R.string.notice_toll, it.distance, it.tag) }
     }
 }
 
@@ -194,6 +203,7 @@ private fun onRouteNotice(
                 CameraNotice(camera.distanceM?.let { round(it, preferences) }, camera.kind == CameraKind.RED_LIGHT, camera.near)
             },
         hazard = hazardShown(fix.camera, fix.hazard)?.let { HazardNotice(it.kind, round(it.distanceM, preferences)) },
+        toll = fix.toll?.let { TollNotice(round(it.distanceM, preferences), it.tag) },
         progress = tripProgress(state.route?.lengthMeters?.takeIf { state.route.toPlace == null }, fix.remainingM),
         clearColors = preferences.clearColors,
     )

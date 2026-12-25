@@ -142,7 +142,8 @@ internal class NavigationNotification(
     private fun roadLine(): String? {
         val line = alertLine(notice) ?: return null
         val distance = line.distance ?: return localized.getString(line.text)
-        return localized.getString(line.text, written(distance))
+        val said = localized.getString(line.text, written(distance))
+        return line.toll?.let { "$said · ${tollDetail(localized, it)}" } ?: said
     }
 
     private fun progressStyle(progress: Int): NotificationCompat.ProgressStyle =

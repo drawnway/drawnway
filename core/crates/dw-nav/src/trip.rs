@@ -104,6 +104,9 @@ pub(crate) enum Beginning {
 /// A place on one route is on another when that passes this close to it.
 const SAME_PLACE_M: f64 = 15.0;
 
+/// No instruction takes longer than this to say: more is a mistake in the measure.
+const LONGEST_SENTENCE_S: f64 = 12.0;
+
 /// The state of one drive along one route. Small on purpose: the geometry lives in the route.
 #[derive(Debug, Clone)]
 pub struct Trip {
@@ -139,6 +142,8 @@ pub struct Trip {
     pub(crate) rejected_in_a_row: u32,
     pub(crate) pending_jump: Option<PendingJump>,
     pub(crate) reversing_since_ms: Option<u64>,
+    /// How far back along the route the vehicle went since then.
+    pub(crate) reversed_m: f64,
     pub(crate) wrong_way_reported: bool,
     pub(crate) progress_m: f64,
     /// The furthest place on the route a believed position reached, for telling a slow
@@ -152,6 +157,8 @@ pub struct Trip {
     pub(crate) missed: Missed,
     /// The last stage announced, and for which maneuver.
     pub(crate) announced: Option<(usize, Stage)>,
+    /// A maneuver of the route and how many seconds it takes to say what to do there.
+    pub(crate) sentence: Option<(usize, f64)>,
     /// The speed shown, in meters per second, smoothed over the last readings.
     pub(crate) shown_speed_mps: Option<f64>,
     /// The reading before this one, as the receiver gave it. The top speed is taken from two
@@ -228,12 +235,14 @@ impl Trip {
             rejected_in_a_row: 0,
             pending_jump: None,
             reversing_since_ms: None,
+            reversed_m: 0.0,
             wrong_way_reported: false,
             progress_m: 0.0,
             reached_along: None,
             arrived: false,
             missed: Missed::default(),
             announced: None,
+            sentence: None,
             shown_speed_mps: None,
             last_speed_mps: None,
             pace_mps: None,
@@ -316,6 +325,8 @@ impl Trip {
     /// map become known during the drive. What was already announced is not said again unless
     /// it now goes another way, and what was already passed does not come back.
     pub(crate) fn retell(&mut self, route: Arc<Route>) {
+        // The places in the list may have moved.
+        self.sentence = None;
         self.announced = self.announced.and_then(|(index, stage)| {
             let now = self.retold(index, &route)?;
             let said = self.route.maneuvers().get(index)?;
@@ -340,6 +351,28 @@ impl Trip {
         }
         self.route = route;
         self.find_missed();
+    }
+
+    /// The sentence that tells to act at this maneuver takes `seconds` to say, so it has to
+    /// start that much earlier. Kept for one maneuver, the one coming.
+    pub fn now_takes(&mut self, maneuver: usize, seconds: f64) {
+        let seconds = if seconds.is_finite() {
+            seconds.clamp(0.0, LONGEST_SENTENCE_S)
+        } else {
+            0.0
+        };
+        self.sentence = Some((maneuver, seconds));
+    }
+
+    /// The maneuver whose sentence is timed.
+    #[must_use]
+    pub fn timed_maneuver(&self) -> Option<usize> {
+        self.sentence.map(|(maneuver, _)| maneuver)
+    }
+
+    /// What was timed is of words that changed, as with another language.
+    pub fn forget_sentence(&mut self) {
+        self.sentence = None;
     }
 
     /// The next maneuver is announced again, as when what was made to say of it was never said.

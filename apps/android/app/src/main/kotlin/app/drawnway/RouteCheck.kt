@@ -8,11 +8,15 @@ import app.drawnway.core.RouteCorrectionAnswer
 import app.drawnway.core.RouteCorrections
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.RouteProblem
+import app.drawnway.core.WarnedStretch
 import app.drawnway.core.correctedRoute
 import app.drawnway.core.routeCheck
 import app.drawnway.core.routeCheckKept
 import app.drawnway.core.routeCheckRequests
+import app.drawnway.core.routeCheckWithRules
 import app.drawnway.core.routeCorrections
+import app.drawnway.core.routeRulesKept
+import app.drawnway.core.routeRulesQuery
 import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
@@ -44,6 +48,10 @@ data class RouteCheckState(
     val asDrawn: KeptAsDrawn? = null,
     /** The problem the map was asked to show. */
     val focus: RouteProblem? = null,
+    /** What is kept of the banned turns and limits of size the map told of the route. */
+    val rules: String? = null,
+    /** Whether the check was for a large vehicle, whose limits then matter. */
+    val sized: Boolean = false,
 ) {
     val problems: List<RouteProblem> get() = check?.problems.orEmpty()
 
@@ -102,6 +110,27 @@ internal interface CheckCore {
         refused: List<RefusedEntry>,
         name: String,
     ): CorrectedRoute
+
+    /** What to ask the map about the banned turns and limits of size. Null for a core that asks nothing. */
+    suspend fun rulesQuery(
+        file: DrivenFile,
+        options: RouteOptions,
+    ): String? = null
+
+    /** The answer to [rulesQuery] as the text to keep. */
+    suspend fun rulesKept(
+        file: DrivenFile,
+        answer: ByteArray,
+        options: RouteOptions,
+    ): String? = null
+
+    /** [check] with what [rulesKept] wrote added to it. */
+    suspend fun withRules(
+        file: DrivenFile,
+        check: RouteCheck,
+        kept: String,
+        options: RouteOptions,
+    ): RouteCheck = check
 }
 
 /** The core's own functions. They need no loaded route, so they stay off the trip's thread. */
@@ -137,6 +166,24 @@ internal class NativeCheckCore(
         refused: List<RefusedEntry>,
         name: String,
     ): CorrectedRoute = withContext(compute) { correctedRoute(file.bytes.direct(), file.reversed, problems, answers, refused, name) }
+
+    override suspend fun rulesQuery(
+        file: DrivenFile,
+        options: RouteOptions,
+    ): String = withContext(compute) { routeRulesQuery(file.bytes.direct(), file.reversed, options) }
+
+    override suspend fun rulesKept(
+        file: DrivenFile,
+        answer: ByteArray,
+        options: RouteOptions,
+    ): String = withContext(compute) { routeRulesKept(file.bytes.direct(), file.reversed, answer.direct(), options) }
+
+    override suspend fun withRules(
+        file: DrivenFile,
+        check: RouteCheck,
+        kept: String,
+        options: RouteOptions,
+    ): RouteCheck = withContext(compute) { routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options) }
 }
 
 /** What a check needs from outside: the network, the library and the routing service. */
@@ -161,6 +208,10 @@ internal class CheckServices(
     val keepAnswers: suspend (String, Boolean, ByteArray) -> Boolean,
     /** Remembers which version of a saved route driven one way the driver left it on: the corrected one or not. */
     val choose: suspend (String, Boolean, Boolean) -> Unit,
+    /** Asks the map service for the banned turns and limits of size. Null with no answer. */
+    val mapRules: suspend (String) -> ByteArray? = { null },
+    /** Tells the core what to say before it is reached, on the route of a load. */
+    val warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
 )
 
 internal fun checkServices(
@@ -169,6 +220,7 @@ internal fun checkServices(
     service: RoadService,
     match: suspend (List<String>) -> RoadAnswer,
     roads: StateFlow<KnownRoads?>,
+    warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
 ) = CheckServices(
     online,
     shelf::bytes,
@@ -181,6 +233,8 @@ internal fun checkServices(
     shelf::answers,
     shelf::keepAnswers,
     shelf::choose,
+    mapRules = { service.beside(it).bytes },
+    warn = warn,
 )
 
 private typealias Change = (RouteCheckState) -> RouteCheckState
@@ -205,6 +259,9 @@ private data class Held(
     val roads: KnownRoads?,
     /** A list changed during a trip is held against the route again once the trip is over. */
     val driving: Boolean,
+    /** Another vehicle meets other limits. */
+    val vehicle: PlateVehicle,
+    val online: Boolean,
 )
 
 /** What the service answered about a route, to read again when the list of refused places changes. */
@@ -239,13 +296,20 @@ internal class RouteChecker(
     fun follow(): Job =
         scope.launch(main) {
             launch { endLifts() }
+            launch {
+                state.map { it.warned() }.distinctUntilChanged().collect { (load, stretches) -> services.warn(load, stretches) }
+            }
             combine(state, services.roads) { now, known ->
                 val held = now.route?.takeIf { it.hasFile() }
-                Held(held, now.refusedNow(), known?.takeIf { it.load == held?.load }, now.phase == Phase.Driving)
+                val driving = now.phase == Phase.Driving
+                val roads = known?.takeIf { it.load == held?.load }
+                Held(held, now.refusedNow(), roads, driving, now.preferences.plateVehicle, now.preferences.onlineLookups)
             }.distinctUntilChanged { before, now ->
                 before.refused == now.refused &&
                     before.roads === now.roads &&
                     before.driving == now.driving &&
+                    before.vehicle == now.vehicle &&
+                    before.online == now.online &&
                     before.route.isSameLine(now.route)
             }.collectLatest { held ->
                 val route = held.route ?: return@collectLatest
@@ -343,9 +407,18 @@ internal class RouteChecker(
                 return
             }
         val answers = route.id?.let { services.answers(it, route.reversed) }?.let(KeptAsDrawn::decode)
+        val options = state.value.preferences.routeOptions
+        val before = state.value.routeCheck.of(route)
+        val kept = before.rules ?: answers?.rules
+        val checked = if (route.canBeChecked()) core.adding(file, found, kept, options) else found
         state.update {
-            val checked = it.routeCheck.of(route).copy(route = route, check = found, asDrawn = answers)
-            if (route.isStill(it.route)) it.copy(routeCheck = checked) else it
+            val of = it.routeCheck.of(route).copy(route = route, check = checked, asDrawn = answers, rules = kept, sized = options.isSized)
+            if (route.isStill(it.route)) it.copy(routeCheck = of) else it
+        }
+        core.askUnbidden(route, file, services, state.value, checked)?.let { fresh ->
+            val again = core.adding(file, found, fresh, options)
+            change(route) { it.copy(check = again, rules = fresh) }
+            services.keepRules(route, state.value, fresh)
         }
     }
 
@@ -382,7 +455,8 @@ internal class RouteChecker(
         val id = route.id ?: return
         if (problems.isEmpty()) return
         val now = state.value
-        val kept = KeptAsDrawn.adding(now.routeCheck.of(route).asDrawn, answerMark(route, now.refused), problems)
+        val known = now.routeCheck.of(route)
+        val kept = KeptAsDrawn.adding(known.asDrawn, answerMark(route, now.refused), problems).copy(rules = known.rules)
         change(route) { it.copy(asDrawn = kept) }
         scope.launch(main) {
             // Not written, the question only comes back the next time the route is opened.
@@ -477,7 +551,9 @@ internal class RouteChecker(
         val roads = services.match(core.requests(made)).bytes
         correctedRoads = roads
         val again = if (roads == null) core.readKept(made, null, asking.refused) else core.read(made, roads, asking.refused)
-        return told.copy(status = VersionStatus.Ready, left = again.problems)
+        val options = state.value.preferences.routeOptions
+        val rules = core.askRules(made, services.mapRules, options)
+        return told.copy(status = VersionStatus.Ready, left = core.adding(made, again, rules, options).problems)
     }
 
     fun check() {
@@ -513,14 +589,22 @@ internal class RouteChecker(
         val answer = services.match(core.requests(file))
         val bytes = answer.bytes ?: return failed(failureOf(answer.problem, CheckFailure.NotChecked))
         answered = Answered(route, bytes)
-        // The list can change while the answer is read: what was read for the old one is not shown.
+        val options = state.value.preferences.routeOptions
+        val fresh = core.askRules(file, services.mapRules, options)
+        val rules =
+            fresh ?: state.value.routeCheck
+                .of(route)
+                .rules
         var refused: List<RefusedEntry>
-        var found: RouteCheck
+        var checked: RouteCheck
         do {
             refused = state.value.refusedNow()
-            found = core.read(file, bytes, refused)
+            checked = core.adding(file, core.read(file, bytes, refused), rules, options)
         } while (refused != state.value.refusedNow())
-        return { it.copy(check = found) }
+        // With another route open, what the driver answered of this one is not known here any more.
+        val open = route.isStill(state.value.routeCheck.route)
+        if (fresh != null && !route.corrected && open) services.keepRules(route, state.value, fresh)
+        return { it.copy(check = checked, rules = rules, sized = options.isSized) }
     }
 
     fun focus(problem: RouteProblem) {

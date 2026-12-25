@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use dw_geo::{Meters, Polyline};
+use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::check::{
@@ -107,6 +107,31 @@ pub fn road_limits_requests(line: &Polyline) -> Vec<String> {
     bodies
 }
 
+/// The body of the request that asks for the limit of the road a vehicle with no route is on,
+/// from its last positions, the latest last. [`read_road_here`] reads the answer.
+#[must_use]
+pub fn road_here_request(trail: &[LatLng]) -> String {
+    let points: Vec<String> = trail
+        .iter()
+        .map(|at| format!(r#"{{"lat":{:.6},"lon":{:.6}}}"#, at.lat(), at.lng()))
+        .collect();
+    let mut body = format!(r#"{{"shape":[{}]"#, points.join(","));
+    ask_of_limits(&mut body);
+    body
+}
+
+/// The limit of the road the last position lies on, and where it comes from. None when no road
+/// was found there, when its limit is not known, and for an answer that cannot be read.
+#[must_use]
+pub fn read_road_here(answer: &[u8]) -> Option<(u16, SpeedLimitSource)> {
+    check_size(answer).ok()?;
+    let answer: Value = serde_json::from_slice(answer).ok()?;
+    let list = |key: &str| answer.get(key).and_then(Value::as_array);
+    let point = list("matched_points")?.last()?;
+    let edge = list("edges")?.get(edge_of(point)?)?;
+    limit_of(edge, list("admins").map_or(&[][..], Vec::as_slice))
+}
+
 fn ask_of_limits(body: &mut String) {
     // Writing to a `String` cannot fail. Kilometers make the service answer limits in km/h.
     let _ = write!(
@@ -193,8 +218,8 @@ struct Edge {
     surface_told: bool,
 }
 
-/// The road one point of the line lies on.
-fn edge_at(point: &Value, edges: &[Edge]) -> Option<Edge> {
+/// The place, in the list of roads, of the one a point lies on.
+fn edge_of(point: &Value) -> Option<usize> {
     let far = point
         .get("distance_from_trace_point")
         .and_then(Value::as_f64)
@@ -203,7 +228,12 @@ fn edge_at(point: &Value, edges: &[Edge]) -> Option<Edge> {
         return None;
     }
     let index = point.get("edge_index").and_then(Value::as_u64)?;
-    edges.get(usize::try_from(index).ok()?).copied()
+    usize::try_from(index).ok()
+}
+
+/// The road one point of the line lies on.
+fn edge_at(point: &Value, edges: &[Edge]) -> Option<Edge> {
+    edges.get(edge_of(point)?).copied()
 }
 
 /// A run of the line where one thing holds.
@@ -799,7 +829,6 @@ impl RoadLimits {
 
 #[cfg(test)]
 mod tests {
-    use dw_geo::LatLng;
     use serde_json::json;
 
     use super::*;
@@ -849,6 +878,38 @@ mod tests {
             .iter()
             .map(|s| (s.from.get(), s.to.get(), s.kph, s.source))
             .collect()
+    }
+
+    #[test]
+    fn the_road_under_the_last_position_tells_its_limit() {
+        let line = east(0.002);
+        let last = samples(&line).len() - 1;
+        let here = |edge: Option<usize>| {
+            let told = |index| if index == last { edge } else { Some(0) };
+            read_road_here(&answer(&line, &[SIGNED, TOWN], told))
+        };
+
+        assert_eq!(here(Some(0)), Some((60, SpeedLimitSource::Signed)));
+        assert_eq!(here(Some(1)), Some((40, SpeedLimitSource::Default)));
+        assert_eq!(here(Some(9)), None);
+        assert_eq!(here(None), None);
+        for broken in ["", "not json", "{}", r#"{"error":"No suitable edges"}"#] {
+            assert_eq!(read_road_here(broken.as_bytes()), None, "{broken}");
+        }
+    }
+
+    #[test]
+    fn the_request_for_the_road_here_is_whole_json_with_the_positions_in_order() {
+        let trail = [
+            LatLng::new(-10.0, 20.0).unwrap(),
+            LatLng::new(-10.5, 20.0).unwrap(),
+        ];
+        let request: Value = serde_json::from_str(&road_here_request(&trail)).unwrap();
+        assert_eq!(
+            request["shape"],
+            json!([{"lat": -10.0, "lon": 20.0}, {"lat": -10.5, "lon": 20.0}])
+        );
+        assert_eq!(request["shape_match"], "map_snap");
     }
 
     #[test]

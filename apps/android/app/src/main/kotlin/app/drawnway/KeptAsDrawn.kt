@@ -3,10 +3,12 @@ package app.drawnway
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteProblem
+import app.drawnway.core.WarnedStretch
 import kotlin.math.abs
 
 private const val SAME_PROBLEM_M = 1.0
 private const val FIELDS = 4
+private const val RULES_MARK = "map "
 
 /** The same problem of the same route, found again. What is kept of an answer has its distances in whole meters. */
 internal fun RouteProblem.isSameAs(other: RouteProblem): Boolean =
@@ -33,6 +35,8 @@ internal fun answerMark(
 data class KeptAsDrawn(
     val mark: Int,
     val problems: List<Kept>,
+    /** What the core wrote of the banned turns and limits of size of the map, to have them with no network. */
+    val rules: String? = null,
 ) {
     data class Kept(
         val kind: ProblemKind,
@@ -59,6 +63,7 @@ data class KeptAsDrawn(
         buildString {
             appendLine(mark)
             problems.forEach { appendLine("${it.kind.name} ${it.refused ?: "-"} ${it.fromM} ${it.toM}") }
+            rules?.lineSequence()?.filter { it.isNotEmpty() }?.forEach { appendLine(RULES_MARK + it) }
         }.encodeToByteArray()
 
     companion object {
@@ -69,14 +74,16 @@ data class KeptAsDrawn(
             found: List<RouteProblem>,
         ): KeptAsDrawn {
             val old = before?.takeIf { it.mark == mark }?.problems.orEmpty()
-            return KeptAsDrawn(mark, (old + found.map { Kept(it.kind, it.refused, it.fromM, it.toM) }).distinct())
+            return KeptAsDrawn(mark, (old + found.map { Kept(it.kind, it.refused, it.fromM, it.toM) }).distinct(), before?.rules)
         }
 
         /** Null for what cannot be read, which only means that the driver is asked once more. */
         internal fun decode(bytes: ByteArray): KeptAsDrawn? {
             val lines = bytes.decodeToString().lines().filter { it.isNotBlank() }
             val mark = lines.firstOrNull()?.toIntOrNull() ?: return null
-            return KeptAsDrawn(mark, lines.drop(1).mapNotNull(::kept))
+            val (rules, answers) = lines.drop(1).partition { it.startsWith(RULES_MARK) }
+            val map = rules.joinToString("\n") { it.removePrefix(RULES_MARK) }.takeIf { it.isNotEmpty() }
+            return KeptAsDrawn(mark, answers.mapNotNull(::kept), map)
         }
 
         private fun kept(line: String): Kept? {
@@ -99,12 +106,29 @@ internal fun UiState.question(): List<RouteProblem> {
     val forbidden = known.problems.toBeRecalculated()
     val others = known.problems - forbidden
     val left = known.asDrawn?.unanswered(others, answerMark(open, refused)) ?: others
-    val asked = forbidden + if (preferences.askToRecalculate) left else emptyList()
+    // A vehicle that may not fit is asked about also with the questions turned off.
+    val asked = forbidden + left.filter { preferences.askToRecalculate || it.isOfSize }
     return known.problems.filter { it in asked }
 }
 
 /** Where the law lets no car through. Not the driver's to keep, unlike a street on their own list. */
-internal val RouteProblem.isForbidden: Boolean get() = kind == ProblemKind.WRONG_WAY || kind == ProblemKind.NOT_FOR_CARS
+internal val RouteProblem.isForbidden: Boolean
+    get() = kind == ProblemKind.WRONG_WAY || kind == ProblemKind.NOT_FOR_CARS || kind == ProblemKind.BANNED_TURN
+
+/** A limit of the map the vehicle does not meet. The map can be wrong, so the driver may keep the route. */
+private val RouteProblem.isOfSize: Boolean
+    get() = kind == ProblemKind.LOW_BRIDGE || kind == ProblemKind.NARROW_ROAD || kind == ProblemKind.WEAK_ROAD
+
+/**
+ * The stretches to say before they are reached, for the route of a load: whatever is on the line the
+ * driver drives, but for what they let through on this trip.
+ */
+internal fun UiState.warned(): Pair<ULong, List<WarnedStretch>> {
+    val load = route?.load ?: 0uL
+    val wanted = preferences.keptWarnings && (phase == Phase.Ready || phase == Phase.Driving)
+    val problems = if (wanted) problemsOnMap().filterNot { it.refused in lifted } else emptyList()
+    return load to problems.map { WarnedStretch(it.fromM, it.toM, it.kind) }
+}
 
 /** Stretches closer than this are one piece of trouble: there is no road to join between them. */
 private const val JOINED_M = 60.0

@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use dw_app::{Assist, Input, step};
+use dw_app::{Assist, Input, Notice, step};
 use dw_geo::{LatLng, Meters, Timestamp, is_night};
 use dw_route::{
     DrawnFile, LitShare as RouteLitShare, RoadRules, read_road_rules, road_rules_query,
 };
 
+use crate::tolls::{OwnToll, Tolls, own_prices};
 use crate::{Core, CoreError, Point, State, Update, advance};
 
 /// An arrow painted on a lane.
@@ -201,6 +202,13 @@ fn zones_of(rules: &RoadRules) -> Vec<ZoneOnRoute> {
         .collect()
 }
 
+/// What the rules along a route have to tell before it is driven.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RulesOnRoute {
+    pub zones: Vec<ZoneOnRoute>,
+    pub tolls: Tolls,
+}
+
 #[uniffi::export]
 impl Core {
     /// The date and time, as milliseconds since 1970 UTC, and the offset of the local clock
@@ -222,8 +230,8 @@ impl Core {
         Some(road_rules_query(route.line()))
     }
 
-    /// Takes the answer to [`Self::road_rules_query`], also on a trip under way. Answers with
-    /// the low emission zones on the route, to warn of before the drive.
+    /// Takes the answer to [`Self::road_rules_query`], also on a trip under way, with what the
+    /// driver paid at tolls before. Answers with what of it there is to tell before the drive.
     ///
     /// # Errors
     /// [`CoreError::NoRoute`] with no route loaded, [`CoreError::OtherRoute`] when another was
@@ -233,12 +241,18 @@ impl Core {
         &self,
         load: u64,
         answer: &[u8],
+        own: Vec<OwnToll>,
         now_ms: u64,
-    ) -> Result<Vec<ZoneOnRoute>, CoreError> {
+    ) -> Result<RulesOnRoute, CoreError> {
         let route = self.route_of(load)?;
         // Read with the core free: a position must not wait for it.
-        let rules = Arc::new(read_road_rules(answer, route.line())?);
-        let zones = zones_of(&rules);
+        let mut rules = read_road_rules(answer, route.line())?;
+        rules.price_tolls(&own_prices(own));
+        let told = RulesOnRoute {
+            zones: zones_of(&rules),
+            tolls: dw_route::Tolls::of(rules.tolls.clone()).into(),
+        };
+        let rules = Arc::new(rules);
         let mut state = self.lock();
         if state.load != load {
             return Err(CoreError::OtherRoute);
@@ -246,7 +260,7 @@ impl Core {
         state.rules = Some(rules);
         state.follow_rules(now_ms);
         drop(state);
-        Ok(zones)
+        Ok(told)
     }
 
     /// Whether speed cameras near the route, not on it, are told of.
@@ -278,6 +292,32 @@ impl Core {
     pub fn set_local_names(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::LocalNames, on, now_ms)
     }
+
+    /// Closes a notice of the drive: it is not shown again while it lasts.
+    pub fn close_notice(&self, notice: DriveNotice, now_ms: u64) -> Update {
+        let notice = match notice {
+            DriveNotice::Camera => Notice::Camera,
+            DriveNotice::Hazard => Notice::Hazard,
+            DriveNotice::AverageZone => Notice::AverageZone,
+            DriveNotice::LowEmission => Notice::LowEmission,
+            DriveNotice::LowSun => Notice::LowSun,
+            DriveNotice::Toll => Notice::Toll,
+        };
+        advance(&mut self.lock(), Input::CloseNotice(notice), now_ms)
+    }
+}
+
+/// A notice of the drive that can be closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DriveNotice {
+    Camera,
+    /// A bump, a level crossing or a rough stretch.
+    Hazard,
+    /// The average speed zone the vehicle is in.
+    AverageZone,
+    LowEmission,
+    LowSun,
+    Toll,
 }
 
 impl Core {
@@ -364,14 +404,17 @@ mod tests {
         let zone = r#"{"elements":[{"type":"way","id":1,"tags":{"boundary":"low_emission_zone","name":"Centro"},"geometry":[
             {"lat":-23.57,"lon":-46.66},{"lat":-23.57,"lon":-46.654},{"lat":-23.55,"lon":-46.654},
             {"lat":-23.55,"lon":-46.66},{"lat":-23.57,"lon":-46.66}]}]}"#;
-        let zones = core.set_road_rules(load, zone.as_bytes(), 0).unwrap();
+        let zones = core
+            .set_road_rules(load, zone.as_bytes(), Vec::new(), 0)
+            .unwrap()
+            .zones;
         assert_eq!(zones[0].name.as_deref(), Some("Centro"));
         assert!(matches!(
-            core.set_road_rules(load + 1, zone.as_bytes(), 0),
+            core.set_road_rules(load + 1, zone.as_bytes(), Vec::new(), 0),
             Err(CoreError::OtherRoute)
         ));
         assert!(matches!(
-            core.set_road_rules(load, b"{}", 0),
+            core.set_road_rules(load, b"{}", Vec::new(), 0),
             Err(CoreError::BadRouteFile { .. })
         ));
 
@@ -397,7 +440,8 @@ mod tests {
         let zone = r#"{"elements":[{"type":"way","id":1,"tags":{"boundary":"low_emission_zone"},"geometry":[
             {"lat":-23.57,"lon":-46.66},{"lat":-23.57,"lon":-46.654},{"lat":-23.55,"lon":-46.654},
             {"lat":-23.55,"lon":-46.66},{"lat":-23.57,"lon":-46.66}]}]}"#;
-        core.set_road_rules(load, zone.as_bytes(), 0).unwrap();
+        core.set_road_rules(load, zone.as_bytes(), Vec::new(), 0)
+            .unwrap();
         core.follow_loaded_route(500, true).unwrap();
         let update = core.location(fix(-46.655_5, 1_000), 1_000);
         assert!(update.drive.unwrap().low_emission.is_some());

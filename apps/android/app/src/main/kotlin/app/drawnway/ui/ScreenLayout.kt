@@ -213,7 +213,7 @@ internal fun HintNote(
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp)) {
             Text(
-                text = stringResource(hint.text),
+                text = stringResource(hint.text, hint.control?.let { stringResource(it) }.orEmpty()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f).padding(vertical = 8.dp),

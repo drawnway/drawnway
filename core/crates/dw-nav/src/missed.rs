@@ -128,6 +128,13 @@ impl NavEngine {
         distance: f64,
         speed_mps: f64,
     ) -> Option<Stage> {
+        let said_from = trip
+            .sentence
+            .filter(|&(timed, _)| timed == maneuver)
+            .map(|(_, seconds)| speed_mps * (seconds + self.config().say_margin_s));
+        if said_from.is_some_and(|from| distance <= from) {
+            return Some(Stage::Now);
+        }
         let stage = self.stage_at(distance, speed_mps);
         if stage == Some(Stage::Now) || trip.missed.maneuvers.binary_search(&maneuver).is_err() {
             return stage;

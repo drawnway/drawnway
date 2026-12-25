@@ -2,6 +2,8 @@ package app.drawnway.nav
 
 import app.drawnway.core.Point
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -156,6 +158,18 @@ class RoadServiceTest {
             now += 5 * 60_000
             assertNull(service.beside("query").problem)
             assertEquals(listOf("points.invalid"), asked.map { it.url.host })
+        }
+
+    @Test
+    fun thoseWhoWaitedForAMapServiceThatFailedDoNotTryItAgain() =
+        runTest {
+            // Asked just now, so the next one waits a moment, and the others wait for it.
+            service.beside("query")
+            asked.clear()
+            bodies["points.invalid"] = "down"
+            val answers = List(3) { async { service.beside("query") } }.awaitAll()
+            assertTrue(answers.all { it.problem == null })
+            assertEquals(1, asked.count { it.url.host == "points.invalid" })
         }
 
     @Test

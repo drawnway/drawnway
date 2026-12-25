@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="regions_on_map">Escolher no mapa</string>
+    <string name="regions_tap">Toque em uma região no mapa.</string>
+    <string name="regions_more">Outras regiões: %1$s (%2$d)</string>
+    <string name="regions_less">Ocultar regiões: %1$s (%2$d)</string>
+    <string name="regions_all">%1$s inteiro, %2$s</string>
+    <string name="regions_all_ask">%1$d regiões, uma depois da outra. Elas ocupam %2$s no celular, que tem %3$s livres.</string>
+</resources>

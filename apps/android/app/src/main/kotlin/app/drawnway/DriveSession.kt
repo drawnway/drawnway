@@ -6,9 +6,9 @@ import android.location.Location
 import android.os.SystemClock
 import android.util.Log
 import app.drawnway.core.Core
-import app.drawnway.core.CoreEffect
 import app.drawnway.core.CoreEvent
 import app.drawnway.core.CoreException
+import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
 import app.drawnway.core.Language
 import app.drawnway.core.LocationFix
@@ -251,12 +251,17 @@ internal class DriveSession(
     val manyRoutes =
         ManyRoutes(_state, scope, loader::readPicked, nativeLinesOf(dispatchers.compute), { file, name -> loader.restore(file, name) })
 
+    /** Asks again for what lies along the route shown. With no route both stop what they were asking. */
+    private val refreshRoads = {
+        roadside.refresh()
+        roadLimits.refresh()
+    }
+
     private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
         preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
         val now = clock()
         onCore { followLoadedRoute(now, rerouted) }
-        roadside.refresh()
-        roadLimits.refresh()
+        refreshRoads()
     }
 
     private val swapRoute =
@@ -313,20 +318,44 @@ internal class DriveSession(
             trip = tripNumber::get,
         )
 
+    /** What the range of an electric car is told with, on the route before and during a drive. */
+    private val charge =
+        chargesOf(roadService, dispatchers.compute, roadLimits.roads, preferenceStore.chargePercent)
+
+    /** The battery of an electric car while driving, and the way to a charger. */
+    val electric: ElectricDrive =
+        ElectricDrive(
+            state,
+            drive,
+            charge,
+            ElectricOutside(
+                say = { clock().let { now -> onCore { sayChargeShort(now) } } },
+                setStop = { on -> clock().let { now -> onCore { setChargerStop(on, now) } } },
+                askWay = { wayBack.ask() },
+                show = _state::showCharger,
+                keep = { change -> choose { it.copy(electricCar = change(it.electricCar)) } },
+                keepPercent = { preferenceStore.chargePercent = it },
+            ),
+            scope,
+            dispatchers,
+        )
+
     /** The way back to the route, asked for when the core says so or the driver taps. */
     val wayBack =
         WayBack(
             scope,
             dispatchers.main,
-            nativeWayBackCore(
-                { core },
-                dispatchers.core,
-                clock,
-                choices = { state.value.wayBackChoices() },
-                handOn = { update -> onCore { update } },
-                offRefused,
-                dispatchers.compute,
-            ),
+            electric.around(
+                nativeWayBackCore(
+                    { core },
+                    dispatchers.core,
+                    clock,
+                    choices = { state.value.wayBackChoices() },
+                    handOn = { update -> onCore { update } },
+                    offRefused,
+                    dispatchers.compute,
+                ),
+            ) { state.value.wayBackChoices() },
             drive,
             { left -> roadTrips.reroute(left) },
             roadService::route,
@@ -342,18 +371,17 @@ internal class DriveSession(
             reroute = { left -> roadTrips.reroute(left, offClosures = true) },
         )
 
+    private val besideRoute =
+        NearbyOutside(ask = { query -> roadService.beside(query).bytes }, remaining = { drive.value?.remainingM })
+
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
     val nearby =
         Nearby(
             _state,
             scope,
             dispatchers.io,
-            outside =
-                NearbyOutside(
-                    ask = { query -> roadService.beside(query).bytes },
-                    remaining = { drive.value?.remainingM },
-                ),
-            core = nearbyCore({ core }, dispatchers.core),
+            outside = besideRoute,
+            core = nearbyCore({ core }, dispatchers.core).fittingCar({ state.value.preferences.electricCar }),
             folder = File(application.filesDir, "nearby"),
             wallClock = wallClock,
         )
@@ -363,7 +391,7 @@ internal class DriveSession(
         RestStops(
             _state,
             scope,
-            NearbyOutside(ask = { query -> roadService.beside(query).bytes }, remaining = { drive.value?.remainingM }),
+            besideRoute,
             restCore({ core }, dispatchers, wallClock),
         )
 
@@ -380,7 +408,9 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads),
+            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads) { load, stretches ->
+                withContext(dispatchers.core) { core?.setWarnedStretches(load, stretches, clock()) }
+            },
             open = { open(it) },
         )
 
@@ -392,9 +422,9 @@ internal class DriveSession(
             shelf,
             { open(it) },
             dispatchers.compute,
-            lineHeights(roadService, dispatchers.compute),
-            chargeActions({ query -> roadService.beside(query).bytes }, dispatchers.compute),
-            tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute),
+            charge.heights::ask,
+            charge,
+            tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
             manyRoutes::openEachTrack,
         ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 
@@ -522,6 +552,7 @@ internal class DriveSession(
             PlateSources(fetch = { roadService.file(BuildConfig.RESTRICTIONS_URL).bytes }, core = { core }, wallClock = wallClock)
         watchPlate(application, _state, scope, dispatchers, plateSources)
         wayBack.follow()
+        electric.follow()
         routeCheck.follow()
     }
 
@@ -548,10 +579,7 @@ internal class DriveSession(
             _state.update { state -> state.afterRouteLoad(load).let { if (it.route != null) it.copy(place = null) else it } }
             if (load is RouteLoad.Loaded) {
                 // Their state is the main thread's, as every other caller is there.
-                withContext(dispatchers.main) {
-                    roadside.refresh()
-                    roadLimits.refresh()
-                }
+                withContext(dispatchers.main) { refreshRoads() }
             }
         }
         return true
@@ -560,9 +588,7 @@ internal class DriveSession(
     /** Back to the list of routes. Only a route that is not being driven can be put away. */
     fun closeRoute() {
         _state.update { it.withoutRoute() }
-        // With no route both stop what they were asking for it.
-        roadside.refresh()
-        roadLimits.refresh()
+        refreshRoads()
     }
 
     fun startFailed(problem: Problem) {
@@ -628,34 +654,21 @@ internal class DriveSession(
     fun stop(offerAgain: Boolean = false) {
         // Outside a trip only the prompt is stopped: the arrival screen stays, and so does a route
         // opened while the last prompt of the previous trip is still playing.
-        // The name of a trip cut short, for the history. One that arrived is already in it.
-        var cut: String? = null
-        var goingTo: Point? = null
-        var driving = false
-        var demoed = false
-        var lastSeen: Point? = null
-        var free = false
-        var recording: String? = null
         val trip = tripNumber.get()
-        synchronized(tripLock) {
-            val onTrip = _state.value.phase == Phase.Driving
-            // A demo is not a trip driven, so it stays out of the history.
-            demoed = onTrip && _state.value.demo
-            driving = onTrip && !demoed
-            if (onTrip) {
-                cut = _state.value.route?.name
-                goingTo = _state.value.route?.toPlace
-                lastSeen = _drive.value?.position
-                free = _state.value.freeDrive
-                recording = _state.value.recording
-                _state.update { it.stopped() }
-                _drive.value = null
+        val cut =
+            synchronized(tripLock) {
+                _state.value.cutShort(_drive.value?.position).also {
+                    if (it != null) {
+                        _state.update { state -> state.stopped() }
+                        _drive.value = null
+                    }
+                }
             }
-        }
         location.stop()
         demo.stop()
         wake.arm(null)
-        if (!demoed && !free && !offerAgain) forgetTrip()
+        val free = cut?.free == true
+        if (cut?.demo != true && !free && !offerAgain) forgetTrip()
         // Ends the reading of what was around, and takes its marks off the map.
         if (free) roadside.refresh()
         val now = clock()
@@ -663,19 +676,19 @@ internal class DriveSession(
             stopTrip(now).also { update ->
                 // The core sums the trip up when it ends, so the totals are read after the stop,
                 // and only when this stop ended it: one that arrived is in the history already.
-                val totals = tripTotals()?.takeIf { driving }
+                val totals = tripTotals()?.takeIf { cut?.demo == false }
                 if (totals != null && CoreEvent.TRIP_STOPPED in update.events) {
-                    history.record(totals, cut)
-                    parked.stopped(demo = false, goingTo, totals.distanceM)
+                    history.record(totals, cut?.name)
+                    parked.stopped(demo = false, cut?.goingTo, totals.distanceM)
                     _state.update { it.offeringDriven(free && totals.wayDriven) }
-                    recording?.let(drivenWay::recorded)
+                    cut?.recording?.let(drivenWay::recorded)
                 } else if (totals?.arrived == true && arrivalKept != trip) {
                     forgetTrip(trip)
                     // The trip arrived in the core as the driver stopped it here, and its
                     // arrival was dropped as news of a trip that was over: it is kept now.
                     arrivalKept = trip
-                    history.record(totals, cut)
-                    parked.arrived(demo = false, totals.arrivedAt, lastSeen)
+                    history.record(totals, cut?.name)
+                    parked.arrived(demo = false, totals.arrivedAt, cut?.lastSeen)
                 }
             }
         }
@@ -692,6 +705,12 @@ internal class DriveSession(
         demo.pause(false)
         val now = clock()
         onCore { resumeTrip(now) }
+    }
+
+    /** Keeps a notice of the drive closed until what it tells of is behind. */
+    fun closeNotice(notice: DriveNotice) {
+        val now = clock()
+        onCore { closeNotice(notice, now) }
     }
 
     /** Says the next maneuver again or, with [following], the one after it. */
@@ -739,21 +758,10 @@ internal class DriveSession(
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         speaker.volume = after.volume.gain
         voiceFollows(before, after)
-        if (after.speedMargin() != before.speedMargin()) clock().let { now -> onCore { setSpeedMargin(after, now) } }
-        if (after.roadAlertSwitches() != before.roadAlertSwitches()) clock().let { now -> onCore { setRoadAlerts(after, now) } }
+        coreChanges(before, after).forEach { change -> clock().let { now -> onCore { change(now) } } }
         missed.follow(before, after)
         if (after.asksOfRoadside() != before.asksOfRoadside()) roadside.refresh()
         if (after.asksOfRoads() != before.asksOfRoads()) roadLimits.refresh()
-        if (after.coreUnits() != before.coreUnits()) clock().let { now -> onCore { setUnits(after.coreUnits(), now) } }
-        if (after.coreTalk() != before.coreTalk()) clock().let { now -> onCore { setTalk(after.coreTalk(), now) } }
-        if (after.speedAlertKph != before.speedAlertKph || after.breakAfterMin != before.breakAfterMin) {
-            clock().let { now ->
-                onCore {
-                    setBreakReminder(after.breakAfterMin?.toUShort(), now)
-                    setSpeedLimit(after.speedAlertKph?.toUShort(), now)
-                }
-            }
-        }
     }
 
     /**
@@ -812,19 +820,7 @@ internal class DriveSession(
         update: Update,
         trip: Int,
     ) {
-        for (effect in update.effects) {
-            when (effect) {
-                is CoreEffect.Speak -> {
-                    speech.started(effect.id)
-                    speaker.speak(effect.id, effect.text, effect.languageTag, voicePacks.recordedFor(effect.clips))
-                }
-
-                is CoreEffect.StopSpeaking -> {
-                    speaker.stop()
-                    speech.finished(effect.id)
-                }
-            }
-        }
+        update.effects.forEach { speaker.perform(it, speech, voicePacks) }
         // An update that was queued before the driver stopped belongs to a trip that is over,
         // also when the next trip has started since: its arrival must not end that one.
         // What the trip is, read once: by the time the main thread answers below, the next one may have started.
@@ -832,7 +828,8 @@ internal class DriveSession(
         if (driven.phase != Phase.Driving || trip != tripNumber.get()) return
         wake.arm(update.wakeAtMs)
         alerts.play(update.events, _state.value.preferences)
-        if (CoreEvent.LEFT_ROUTE in update.events) core?.let { missed.leftRoute(it, driven.demo) }
+        // A turn taken on purpose, to a charger, is not one that was missed.
+        if (CoreEvent.LEFT_ROUTE in update.events && !electric.detouring) core?.let { missed.leftRoute(it, driven.demo) }
         val arrived = CoreEvent.ARRIVED in update.events
         // Read and recorded before this coroutine waits for anything: the core sums up the trip
         // that just arrived only until the next one starts.

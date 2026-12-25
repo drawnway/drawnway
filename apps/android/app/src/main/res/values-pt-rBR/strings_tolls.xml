@@ -5,6 +5,7 @@
     <string name="aboard_two">Duas</string>
     <string name="aboard_more">Três ou mais</string>
     <string name="aboard_note">Com duas ou mais, uma rota calculada pode usar as faixas de carona que o mapa conhece. Vale a sinalização da via.</string>
+    <string name="tolls_ask_passes">Ver se é preciso selo de rodovia</string>
     <string name="tolls_ask">Pedágios desta rota</string>
     <string name="tolls_asking">Procurando pedágios</string>
     <string name="tolls_none">O mapa não mostra nenhum pedágio nesta rota</string>

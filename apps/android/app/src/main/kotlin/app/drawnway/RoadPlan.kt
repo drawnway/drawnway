@@ -33,6 +33,8 @@ data class RoadPlan(
     val streets: List<AvoidedStreet> = emptyList(),
     /** For each of [choices], the crossings and turns without a light. Null where unknown. */
     val unlit: List<Int?> = emptyList(),
+    /** A way with fewer crossings without a light is still being looked for. */
+    val improving: Boolean = false,
     /** The one of [choices] with clearly more street lights, found out at night only. */
     val wellLit: RoadChoice? = null,
     /** For each of [choices], the refused places it still enters. */

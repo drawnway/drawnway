@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="light_crossings">Cruzar vías mayores con semáforo</string>
+    <string name="light_crossings_needs">Necesita las consultas en línea y el conteo de cruces sin semáforo, ambos en este menú.</string>
+    <string name="light_detour_short">Hasta 15% más de tiempo</string>
+    <string name="light_detour_medium">Hasta 30% más de tiempo</string>
+    <string name="light_detour_long">Hasta 60% más de tiempo</string>
+    <string name="light_looking">Buscando un camino con más semáforos en los cruces</string>
+    <string name="chip_lights">Cruzar con semáforo</string>
+    <string name="chip_no_highway">Sin autopistas</string>
+    <string name="reason_other">Otro camino</string>
+</resources>

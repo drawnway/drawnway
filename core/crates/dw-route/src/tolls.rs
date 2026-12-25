@@ -16,6 +16,8 @@ use crate::xml::check_size;
 const BESIDE_M: f64 = 15.0;
 /// The booths of one plaza are this close along the line.
 const ONE_PLAZA_M: f64 = 500.0;
+/// A price the driver paid belongs to a plaza this near.
+const OWN_PRICE_M: f64 = 250.0;
 /// More than this in one place is a mistake in the map, whatever the currency.
 const MAX_PRICE: f64 = 1_000_000.0;
 /// A country crossed in less than this may be missed on a long route. A short one has the fewest
@@ -36,16 +38,29 @@ pub struct TollSum {
 /// A toll plaza on a route.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TollPlaza {
+    pub at: LatLng,
     pub along: Meters,
     /// The price for a car, when the map has one clear price.
     pub price: Option<TollSum>,
     /// The year and month of that price in the map, as `2026-03`: the day it was checked where
     /// the map tells it, or else when the toll point was last changed there.
     pub as_of: Option<String>,
+    /// The price is the one the driver paid, and not that of the map.
+    pub own: bool,
+}
+
+/// What the driver paid at a toll, which counts for more than the map.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnToll {
+    pub at: LatLng,
+    pub price: TollSum,
+    /// The year and month it was paid, as `2026-03`.
+    pub as_of: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Tolls {
+    pub plazas: Vec<TollPlaza>,
     /// How many toll points the route goes through.
     pub points: u32,
     /// How many of them the map has one clear price for.
@@ -96,7 +111,7 @@ pub(crate) fn toll_points_query(around: &str, tolerance: f64) -> String {
 /// # Errors
 /// [`RouteError::Json`] for broken JSON, [`RouteError::UnknownFormat`] when it is not a whole
 /// answer of the map service, and the size errors of any file.
-pub fn tolls_along(answer: &[u8], line: &Polyline) -> Result<Tolls, RouteError> {
+pub fn tolls_along(answer: &[u8], line: &Polyline, own: &[OwnToll]) -> Result<Tolls, RouteError> {
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -116,22 +131,29 @@ pub fn tolls_along(answer: &[u8], line: &Polyline) -> Result<Tolls, RouteError> 
             passes.insert(code.to_owned());
         }
     }
-    let mut tolls = Tolls {
+    let mut plazas = plazas_along(elements, line, &SegmentIndex::build(line));
+    with_own_prices(&mut plazas, own);
+    Ok(Tolls {
         passes: passes.into_iter().collect(),
-        ..Tolls::default()
-    };
-    for plaza in plazas_along(elements, line, &SegmentIndex::build(line)) {
-        tolls.points += 1;
-        if let Some(price) = &plaza.price {
-            tolls.priced += 1;
-            tolls.add(price);
-            tolls.as_of = match (tolls.as_of.take(), plaza.as_of) {
-                (Some(oldest), Some(this)) => Some(oldest.min(this)),
-                (oldest, this) => oldest.or(this),
-            };
+        ..Tolls::of(plazas)
+    })
+}
+
+/// Puts what the driver paid in place of the price of the map. A plaza has booths apart from each
+/// other, so the nearest price paid around it is its own.
+pub(crate) fn with_own_prices(plazas: &mut [TollPlaza], own: &[OwnToll]) {
+    for plaza in plazas {
+        let paid = own
+            .iter()
+            .map(|paid| (paid, paid.at.distance_to(plaza.at).get()))
+            .filter(|(_, away)| *away <= OWN_PRICE_M)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((paid, _)) = paid {
+            plaza.price = Some(paid.price.clone());
+            plaza.as_of = Some(paid.as_of.clone());
+            plaza.own = true;
         }
     }
-    Ok(tolls)
 }
 
 /// The toll plazas among `elements` that the route goes through, in route order.
@@ -162,9 +184,11 @@ pub(crate) fn plazas_along(
             let along = hit.along.get();
             if along - last > ONE_PLAZA_M {
                 booths.push(TollPlaza {
+                    at,
                     along: hit.along,
                     price: price.clone(),
                     as_of: as_of.clone(),
+                    own: false,
                 });
             }
             last = along;
@@ -179,7 +203,7 @@ pub(crate) fn plazas_along(
 
 /// The booths of one place as one plaza, at the first of them.
 fn plaza_of(booths: &[TollPlaza]) -> Option<TollPlaza> {
-    let along = booths.first()?.along;
+    let first = booths.first()?;
     // Booths that name different prices are for different vehicles or times: none is told.
     let mut known = booths.iter().filter_map(|booth| booth.price.as_ref());
     let price = known
@@ -191,9 +215,11 @@ fn plaza_of(booths: &[TollPlaza]) -> Option<TollPlaza> {
         priced.filter_map(|booth| booth.as_of.clone()).max()
     });
     Some(TollPlaza {
-        along,
+        at: first.at,
+        along: first.along,
         price,
         as_of,
+        own: false,
     })
 }
 
@@ -208,15 +234,49 @@ fn month_of(date: &str) -> Option<String> {
 }
 
 impl Tolls {
-    fn add(&mut self, price: &Price) {
-        match self
-            .sums
-            .iter_mut()
-            .find(|sum| sum.currency == price.currency)
-        {
-            Some(sum) => sum.amount += price.amount,
-            None => self.sums.push(price.clone()),
+    /// What these plazas come to. The countries on the way are told by the answer of the map only.
+    #[must_use]
+    pub fn of(plazas: Vec<TollPlaza>) -> Self {
+        let count = |some: usize| u32::try_from(some).unwrap_or(u32::MAX);
+        let priced = || plazas.iter().filter(|plaza| plaza.price.is_some());
+        let mut sums = Vec::new();
+        for price in priced().filter_map(|plaza| plaza.price.as_ref()) {
+            add_to(&mut sums, price);
         }
+        Self {
+            points: count(plazas.len()),
+            priced: count(priced().count()),
+            as_of: priced().filter_map(|plaza| plaza.as_of.clone()).min(),
+            sums,
+            passes: Vec::new(),
+            plazas,
+        }
+    }
+}
+
+/// Adds `price` to the sum of its currency.
+pub(crate) fn add_to(sums: &mut Vec<TollSum>, price: &TollSum) {
+    match sums.iter_mut().find(|sum| sum.currency == price.currency) {
+        Some(sum) => sum.amount += price.amount,
+        None => sums.push(price.clone()),
+    }
+}
+
+impl TollSum {
+    /// None for what cannot be a price: a currency has three capital letters.
+    #[must_use]
+    pub fn new(amount: f64, currency: &str) -> Option<Self> {
+        Self::total(amount, currency).filter(|price| price.amount <= MAX_PRICE)
+    }
+
+    /// Many prices together, which come to more than one price can.
+    #[must_use]
+    pub fn total(amount: f64, currency: &str) -> Option<Self> {
+        let named = currency.len() == 3 && currency.bytes().all(|byte| byte.is_ascii_uppercase());
+        (named && amount.is_finite() && amount >= 0.0).then(|| Self {
+            amount,
+            currency: currency.to_owned(),
+        })
     }
 }
 
@@ -247,18 +307,11 @@ fn price(text: &str) -> Option<Price> {
 fn amount(text: &str) -> Option<Price> {
     let (number, currency) = text.split_at_checked(text.len().checked_sub(3)?)?;
     let number = number.trim_end();
-    if !currency.bytes().all(|byte| byte.is_ascii_uppercase())
-        || !number
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || byte == b'.')
-    {
+    let plain = |byte: u8| byte.is_ascii_digit() || byte == b'.';
+    if !number.bytes().all(plain) {
         return None;
     }
-    let amount = number.parse::<f64>().ok()?;
-    (0.0..=MAX_PRICE).contains(&amount).then(|| Price {
-        amount,
-        currency: currency.to_owned(),
-    })
+    TollSum::new(number.parse().ok()?, currency)
 }
 
 #[cfg(test)]
@@ -280,7 +333,7 @@ mod tests {
 
     fn read(elements: &[String]) -> Tolls {
         let answer = format!(r#"{{"elements":[{}]}}"#, elements.join(","));
-        tolls_along(answer.as_bytes(), &road()).unwrap()
+        tolls_along(answer.as_bytes(), &road(), &[]).unwrap()
     }
 
     #[test]
@@ -360,6 +413,47 @@ mod tests {
     }
 
     #[test]
+    fn what_the_driver_paid_goes_before_the_price_of_the_map() {
+        let at = |meters: f64| LatLng::new(0.0, meters / 111_195.0).unwrap();
+        let paid = |meters, amount| OwnToll {
+            at: at(meters),
+            price: TollSum::new(amount, "BRL").unwrap(),
+            as_of: "2026-12".to_owned(),
+        };
+        let answer = format!(
+            r#"{{"elements":[{},{},{}]}}"#,
+            booth(
+                2_000.0,
+                r#","charge":"12.50 BRL","check_date":"2020-01-01""#
+            ),
+            booth(6_000.0, ""),
+            booth(9_000.0, "")
+        );
+        // One a kilometer away is of another plaza.
+        let own = [
+            paid(2_100.0, 15.0),
+            paid(2_020.0, 14.0),
+            paid(6_000.0, 5.0),
+            paid(8_000.0, 1.0),
+        ];
+        let tolls = tolls_along(answer.as_bytes(), &road(), &own).unwrap();
+
+        let prices: Vec<_> = tolls
+            .plazas
+            .iter()
+            .map(|plaza| (plaza.price.as_ref().map(|price| price.amount), plaza.own))
+            .collect();
+        assert_eq!(
+            prices,
+            [(Some(14.0), true), (Some(5.0), true), (None, false)]
+        );
+        assert_eq!((tolls.points, tolls.priced), (3, 2));
+        assert_eq!(tolls.as_of.as_deref(), Some("2026-12"));
+        assert_eq!(TollSum::new(f64::NAN, "BRL"), None);
+        assert_eq!(TollSum::new(1.0, "real"), None);
+    }
+
+    #[test]
     fn a_toll_of_the_other_direction_is_not_counted() {
         let across = booth(2_000.0, "").replace("0.00005", "0.00025");
         assert_eq!(read(&[across]).points, 0);
@@ -383,7 +477,7 @@ mod tests {
         let far = LatLng::new(0.0, 599_000.0 / 111_195.0).unwrap();
         let long = Polyline::new(vec![LatLng::new(0.0, 0.0).unwrap(), far]).unwrap();
         assert_eq!(tolls_query(&long).matches("is_in(").count(), 21);
-        assert!(tolls_along(br#"{"elements":[],"remark":"timed out"}"#, &road()).is_err());
-        assert!(tolls_along(b"no", &road()).is_err());
+        assert!(tolls_along(br#"{"elements":[],"remark":"timed out"}"#, &road(), &[]).is_err());
+        assert!(tolls_along(b"no", &road(), &[]).is_err());
     }
 }

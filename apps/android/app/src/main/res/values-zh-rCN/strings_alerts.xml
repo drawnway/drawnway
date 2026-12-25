@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_toll">%1$s后收费站</string>
+    <string name="car_repeat">重复指令</string>
+</resources>

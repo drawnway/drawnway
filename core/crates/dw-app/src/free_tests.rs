@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Timestamp};
 use dw_nav::Fix;
-use dw_route::{Camera, RoadPoints};
+use dw_route::{Camera, RoadPoints, SpeedLimitSource, WatchedWay};
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{CameraKind, Event, HazardKind, Input, Model, RoadLimitShown, Settings, step};
@@ -111,6 +111,27 @@ impl Drive {
     fn told(&self, event: Event) -> usize {
         self.events.iter().filter(|&&one| one == event).count()
     }
+}
+
+#[test]
+fn a_camera_that_looks_the_other_way_is_not_told_of() {
+    let spot = at(600.0, 5.0);
+    let watched = |degrees| {
+        let mut points = Arc::unwrap_or_clone(cameras(&[spot]));
+        points.watched = vec![WatchedWay {
+            position: spot,
+            heading: Bearing::new(degrees),
+        }];
+        Arc::new(points)
+    };
+    let told = |degrees| {
+        let mut drive = Drive::new(watched(degrees));
+        drive.east(0.0, 400.0);
+        drive.told(Event::CameraAhead)
+    };
+
+    assert_eq!(told(EAST + 180.0), 0);
+    assert_eq!(told(EAST), 1);
 }
 
 #[test]
@@ -335,6 +356,67 @@ fn the_way_moved_during_a_pause_is_not_driven() {
 
     let driven = drive.model.summary().unwrap().distance.get();
     assert!((driven - 200.0).abs() < 1.0, "{driven}");
+}
+
+#[test]
+fn the_limit_of_the_road_is_asked_for_shown_and_warned_of() {
+    let mut drive = Drive::new(cameras(&[]));
+    drive.send(Input::SetRoadLimitShown(RoadLimitShown::Signed));
+    drive.send(Input::SetSpeedLimit(Some(110)));
+    let limit = |drive: &Drive| {
+        drive
+            .model
+            .drive_view()
+            .unwrap()
+            .road_limit
+            .map(|it| it.kph)
+    };
+    drive.fix(at(0.0, 0.0), SPEED_MPS, Some(EAST));
+    assert_eq!(drive.model.ask_road_here(), None, "one position is no road");
+
+    drive.east(10.0, 60.0);
+    assert!(drive.model.ask_road_here().is_some());
+    assert_eq!(drive.model.ask_road_here(), None, "asked once");
+    drive.send(Input::SetLimitHere(Some((30, SpeedLimitSource::Signed))));
+    assert_eq!(limit(&drive), Some(30));
+    // 36 km/h is far under what the driver chose, and over the sign of this road by a margin.
+    drive.east(70.0, 100.0);
+    assert_eq!(drive.told(Event::Speeding), 1);
+
+    drive.east(110.0, 170.0);
+    assert!(
+        drive.model.ask_road_here().is_some(),
+        "the vehicle moved on"
+    );
+    drive.send(Input::SetLimitHere(Some((50, SpeedLimitSource::Default))));
+    assert_eq!(
+        limit(&drive),
+        None,
+        "an estimate, and only signs are wanted"
+    );
+    drive.send(Input::SetRoadLimitShown(RoadLimitShown::SignedAndEstimated));
+    assert_eq!(limit(&drive), Some(50));
+
+    drive.east(180.0, 700.0);
+    assert_eq!(limit(&drive), None, "too far back to hold here");
+}
+
+#[test]
+fn a_turn_asks_for_the_limit_again_and_a_pause_forgets_it() {
+    let mut drive = Drive::new(cameras(&[]));
+    drive.send(Input::SetRoadLimitShown(RoadLimitShown::Signed));
+    drive.east(0.0, 60.0);
+    assert!(drive.model.ask_road_here().is_some());
+    drive.send(Input::SetLimitHere(Some((60, SpeedLimitSource::Signed))));
+    for north in 1..=4 {
+        drive.fix(at(60.0, f64::from(north) * 10.0), SPEED_MPS, Some(0.0));
+    }
+    assert!(drive.model.ask_road_here().is_some());
+
+    drive.send(Input::PauseTrip);
+    drive.send(Input::ResumeTrip);
+    drive.fix(at(60.0, 50.0), SPEED_MPS, Some(0.0));
+    assert_eq!(drive.model.drive_view().unwrap().road_limit, None);
 }
 
 #[test]

@@ -303,7 +303,13 @@ pub struct CorrectedLine {
 /// The stretch a problem is replaced by, before the margins of its anchors.
 fn span_of(problem: &RouteProblem, length: f64) -> (f64, f64) {
     let margin = match problem.kind {
-        ProblemKind::NoRoad | ProblemKind::WrongWay | ProblemKind::NotForCars => 0.0,
+        ProblemKind::NoRoad
+        | ProblemKind::WrongWay
+        | ProblemKind::NotForCars
+        | ProblemKind::BannedTurn
+        | ProblemKind::LowBridge
+        | ProblemKind::NarrowRoad
+        | ProblemKind::WeakRoad => 0.0,
         ProblemKind::RefusedStreet | ProblemKind::RefusedSpot | ProblemKind::RefusedArea => {
             REFUSED_MARGIN_M
         }

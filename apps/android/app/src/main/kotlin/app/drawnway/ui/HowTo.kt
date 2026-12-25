@@ -1,93 +1,126 @@
 package app.drawnway.ui
 
-import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.drawnway.R
 
-/** What the app does that is worth being shown how, with the labels of the buttons each text names. */
-internal enum class HowTo(
-    @param:StringRes val title: Int,
-    @param:StringRes val text: Int,
-    @param:StringRes vararg val controls: Int,
-) {
-    Own(R.string.howto_own, R.string.howto_own_text, R.string.open_route, R.string.draw_route, R.string.join_route),
-    Avoid(
-        R.string.howto_avoid,
-        R.string.howto_avoid_text,
-        R.string.menu,
-        R.string.refused_list_title,
-        R.string.avoided_lift,
-        R.string.refused_hours_always,
-    ),
-    Electric(
-        R.string.howto_electric,
-        R.string.howto_electric_text,
-        R.string.menu,
-        R.string.settings_vehicle,
-        R.string.electric_on,
-        R.string.electric_find,
-    ),
-    Tolls(R.string.howto_tolls, R.string.howto_tolls_text, R.string.tolls_ask),
-    Record(R.string.howto_record, R.string.howto_record_text, R.string.record_route),
-    Stages(R.string.howto_stages, R.string.howto_stages_text, R.string.folder_put, R.string.stages_on),
-    Voice(R.string.howto_voice, R.string.howto_voice_text, R.string.command_say, R.string.command_examples),
-    Offline(R.string.howto_offline, R.string.howto_offline_text, R.string.menu, R.string.offline_maps),
-}
+/** Where the guide leads: to the pictures of the opening, and to a page of the menu. */
+internal class HowToWays(
+    val tour: () -> Unit,
+    val open: (SettingsPage) -> Unit,
+)
 
-/** The guide: one subject open at a time, and the way back to the opening. */
+/** The guide over the whole screen: what the driver wants to do, found by its words or by its moment. */
 @Composable
 internal fun HowToDialog(
-    onTour: () -> Unit,
+    /** Only what is set there, or everything with none. */
+    page: SettingsPage?,
+    ways: HowToWays,
     onDismiss: () -> Unit,
 ) {
-    var open by rememberSaveable { mutableStateOf<HowTo?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.learn, stringResource(R.string.app_name))) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (subject in HowTo.entries) {
-                    Subject(subject, open == subject) { open = subject.takeIf { it != open } }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.imePadding()) {
+                val title = page?.let { stringResource(it.label) } ?: stringResource(R.string.howto_how)
+                PageTitle(title, onBack = onDismiss)
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    Subjects(page, ways)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
-        dismissButton = { TextButton(onClick = onTour) { Text(stringResource(R.string.howto_tour)) } },
-    )
+        }
+    }
 }
+
+@Composable
+private fun Subjects(
+    page: SettingsPage?,
+    ways: HowToWays,
+) {
+    val all = howTosOf(page)
+    var query by rememberSaveable { mutableStateOf("") }
+    // A page with one subject has nothing to choose from.
+    var open by rememberSaveable { mutableStateOf(all.singleOrNull()) }
+    val resources = LocalResources.current
+    val found =
+        remember(query, all, resources) {
+            all.about(query) { resources.getString(it.title) + ' ' + resources.getString(it.text, *it.names(resources::getString)) }
+        }
+    if (page == null) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(QUERY_CHARS) },
+            label = { Text(stringResource(R.string.howto_search)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (found.isEmpty()) Text(stringResource(R.string.howto_none), Modifier.padding(vertical = 24.dp))
+    for ((group, subjects) in found.groupBy { it.group }) {
+        if (page == null) GroupTitle(stringResource(group.title))
+        for (subject in subjects) {
+            Subject(subject, open == subject, onTap = { open = subject.takeIf { it != open } }, onOpen = ways.open.takeIf { page == null })
+        }
+    }
+    if (page == null && query.isBlank()) {
+        OutlinedButton(onClick = ways.tour, modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.howto_tour))
+        }
+    }
+}
+
+private fun HowTo.names(read: (Int) -> String): Array<String> = controls.map(read).toTypedArray()
 
 @Composable
 private fun Subject(
     subject: HowTo,
     open: Boolean,
     onTap: () -> Unit,
+    onOpen: ((SettingsPage) -> Unit)?,
 ) {
     val state = stringResource(if (open) R.string.folder_open else R.string.folder_closed)
     Row(
@@ -102,7 +135,40 @@ private fun Subject(
         Text(stringResource(subject.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(24.dp).rotate(if (open) OPEN_CHEVRON else 0f))
     }
-    if (!open) return
-    val labels = subject.controls.map { stringResource(it) }.toTypedArray()
-    Text(stringResource(subject.text, *labels), modifier = Modifier.padding(bottom = 16.dp))
+    if (open) Explained(subject, onOpen)
 }
+
+@Composable
+private fun Explained(
+    subject: HowTo,
+    onOpen: ((SettingsPage) -> Unit)?,
+) {
+    val resources = LocalResources.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 20.dp)) {
+        subject.picture?.let { picture ->
+            GuideArt(
+                picture,
+                active = true,
+                Modifier
+                    .widthIn(max = PICTURE_WIDTH)
+                    .fillMaxWidth()
+                    .aspectRatio(ART_RATIO)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.background),
+            )
+        }
+        // A line each, with room between them: one step is read at a time.
+        for (step in stringResource(subject.text, *subject.names(resources::getString)).lines()) {
+            Text(step, style = MaterialTheme.typography.bodyLarge)
+        }
+        val page = subject.page
+        if (page != null && onOpen != null) {
+            OutlinedButton(onClick = { onOpen(page) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.howto_go, stringResource(page.label)))
+            }
+        }
+    }
+}
+
+private const val QUERY_CHARS = 60
+private val PICTURE_WIDTH = 420.dp

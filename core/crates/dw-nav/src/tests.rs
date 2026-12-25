@@ -1782,3 +1782,37 @@ fn leaving_the_route_at_a_turn_names_the_turn() {
     assert_eq!(trip.turn_missed_at(Meters::new(1_000.0)), None);
     assert_eq!(trip.turn_missed_at(Meters::new(2_490.0)), None);
 }
+
+#[test]
+fn the_instruction_to_act_ends_a_few_seconds_before_the_turn_at_any_speed() {
+    let straight = line(&[(3_000.0, 0.0)]);
+    let turning = route(straight.clone(), &[(2_000.0, ManeuverKind::Turn)]);
+    let engine = NavEngine::new(NavConfig::default());
+    for kph in [30.0, 60.0, 120.0] {
+        for seconds in [1.0, 2.5, 5.0, 8.0] {
+            let speed_mps = kph / 3.6;
+            let mut trip = Trip::new(Arc::clone(&turning), RouteKind::Drawn);
+            trip.now_takes(0, seconds);
+            let mut events = Vec::new();
+            for second in 0_u32..1_000 {
+                let along = f64::from(second) * speed_mps;
+                if along > 2_000.0 {
+                    break;
+                }
+                let mut fix = fix_at(&straight, along, u64::from(second) * 1_000);
+                fix.speed = Some(Kph::new(kph));
+                engine.update(&mut trip, &fix, &mut events);
+            }
+            let distance = announced(&events)
+                .into_iter()
+                .find_map(|(_, stage, distance)| (stage == Stage::Now).then_some(distance))
+                .unwrap();
+            let spare = distance / speed_mps - seconds;
+            assert!(
+                // A hair under two is the rounding of a position that falls on the mark.
+                (1.99..=5.0).contains(&spare),
+                "{kph} km/h, {seconds} s to say: {spare} s before the turn"
+            );
+        }
+    }
+}

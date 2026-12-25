@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ask_banned_turn">Esta ruta hace un giro prohibido.</string>
+    <string name="ask_low_bridge">Tu vehículo puede ser demasiado alto para %1$s.</string>
+    <string name="ask_low_bridge_unnamed">Tu vehículo puede ser demasiado alto para parte de esta ruta.</string>
+    <string name="ask_narrow">Tu vehículo puede ser demasiado ancho para %1$s.</string>
+    <string name="ask_narrow_unnamed">Tu vehículo puede ser demasiado ancho para parte de esta ruta.</string>
+    <string name="ask_weak">Tu vehículo puede pesar demasiado para %1$s.</string>
+    <string name="ask_weak_unnamed">Tu vehículo puede pesar demasiado para parte de esta ruta.</string>
+    <string name="route_check_banned_turn">Giro prohibido</string>
+    <string name="route_check_low_bridge">Puente bajo o límite de altura</string>
+    <string name="route_check_narrow">Vía estrecha para tu vehículo</string>
+    <string name="route_check_weak">Límite de peso inferior a tu vehículo</string>
+    <string name="route_check_turns">Giros prohibidos sin comprobar</string>
+    <string name="route_check_size">Límites de altura, anchura y peso sin comprobar</string>
+    <string name="route_check_size_partly">La mayoría de las vías no tienen altura, anchura ni peso en el mapa. Que no haya aviso no significa que quepas.</string>
+    <string name="kept_warnings">Avisar antes de un problema en mi ruta</string>
+    <plurals name="route_check_bridges">
+        <item quantity="one">%1$d puente sobre esta ruta no tiene altura en el mapa</item>
+        <item quantity="many">%1$d de puentes sobre esta ruta no tienen altura en el mapa</item>
+        <item quantity="other">%1$d puentes sobre esta ruta no tienen altura en el mapa</item>
+    </plurals>
+    <plurals name="route_check_timed_turns">
+        <item quantity="one">%1$d giro aquí está prohibido a ciertas horas. Fíjate en las señales.</item>
+        <item quantity="many">%1$d de giros aquí están prohibidos a ciertas horas. Fíjate en las señales.</item>
+        <item quantity="other">%1$d giros aquí están prohibidos a ciertas horas. Fíjate en las señales.</item>
+    </plurals>
+</resources>

@@ -5,6 +5,7 @@
     <string name="aboard_two">两人</string>
     <string name="aboard_more">三人或以上</string>
     <string name="aboard_note">两人或以上时，计算的路线可以使用地图中已知的多乘员车道。以道路标志为准。</string>
+    <string name="tolls_ask_passes">查询是否需要高速公路通行票</string>
     <string name="tolls_ask">此路线的收费</string>
     <string name="tolls_asking">正在查找收费站</string>
     <string name="tolls_none">地图上此路线没有收费站</string>

@@ -30,6 +30,15 @@ internal fun OpenNowRow(hours: String?) {
     Text(text, style = MaterialTheme.typography.bodyLarge)
 }
 
+/** Closed on arrival, or whether it is open now for a route kept without the time it takes. */
+@Composable
+internal fun HoursAtTheEnd(
+    hours: String?,
+    driveSeconds: Double?,
+) {
+    if (driveSeconds != null) ClosedOnArrival(hours, driveSeconds) else OpenNowRow(hours)
+}
+
 /** Told before the driver sets off: the place is closed by the time they get there. */
 @Composable
 internal fun ClosedOnArrival(

@@ -8,6 +8,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
 import app.drawnway.core.roadChoices
+import app.drawnway.core.roadRequestAround
 import app.drawnway.core.roadRouteRequest
 import app.drawnway.core.roadStopOrder
 import app.drawnway.nav.RoadProblem
@@ -89,6 +90,27 @@ internal class RoadAsk(
         val routes = answer as PlanAnswer.Routes
         val entered = withContext(compute) { routes.choices.map { offRefused.entered(it.gpx) } }
         return PlanAnswer.Routes(routes.choices, routes.stops, routes.streets, entered, ends)
+    }
+
+    /** The way of [plan] off the roads that lead into [spots] too. Null when there is none, or nothing new to ask. */
+    suspend fun around(
+        plan: RoadPlan,
+        spots: List<Point>,
+    ): PlanAnswer.Routes? {
+        val destination = plan.destination
+        val from =
+            plan.chosen
+                ?.line
+                ?.firstOrNull()
+        if (destination == null || from == null) return null
+        val way = Way(from, heading(), destination, plan, best = false)
+        val away = plan.streets + streetsNear(state.value.refusedNow().wholeStreets(), plan.streets, way.points)
+        val request = withContext(compute) { requestFor(way, away)?.let { roadRequestAround(it, spots) } } ?: return null
+        val answer = once(way, request, away) as? PlanAnswer.Routes ?: return null
+        // A way with fewer crossings along a street to avoid would be no better.
+        val clear = answer.choices.filter { it.stillAlong.isEmpty() }
+        val entered = withContext(compute) { clear.map { offRefused.entered(it.gpx) } }
+        return if (clear.isEmpty()) null else PlanAnswer.Routes(clear, answer.stops, answer.streets, entered)
     }
 
     /** Nobody is asked while driving, so it is not looked for then. */

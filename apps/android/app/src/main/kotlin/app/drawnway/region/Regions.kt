@@ -115,6 +115,13 @@ internal fun rowsOf(
             compareByDescending(RegionRow::here).thenByDescending { it.keptBytes > 0 }.thenBy { it.entry.country }.thenBy { it.entry.name },
         )
 
+/** The regions of a country not kept here as published, and not on their way. */
+internal fun List<RegionRow>.missing(country: String): List<RegionRow> =
+    filter { row ->
+        val coming = row.status is RegionStatus.Getting || row.status is RegionStatus.Waiting
+        row.entry.country == country && row.entry.files.isNotEmpty() && !coming && (row.keptBytes == 0L || row.outdated)
+    }
+
 /** A region kept here that is published no more. It stays in the menu, or it could not be deleted. */
 private fun ReadyRegion.unlisted() = RegionEntry(id, country, name, made, files = emptyList())
 
@@ -218,6 +225,20 @@ internal class Regions(
         deleted -= id
         work.bring(id, onlyWifi, withMap)
     }
+
+    /** Brings what is missing of a whole country, one region after another. */
+    fun downloadAll(
+        country: String,
+        onlyWifi: Boolean,
+        withMap: Boolean,
+    ) {
+        for (row in _state.value.rows.missing(country)) download(row.entry.id, onlyWifi, withMap)
+    }
+
+    /** The region a point of the map is in, and the lines around all of them. */
+    fun at(point: Point): String? = files.ready.regionAt(point)
+
+    suspend fun outlines(): Map<String, List<List<Point>>> = withContext(io) { files.ready.outlines() }
 
     /** Stops the download. What arrived stays, to go on from there. */
     fun pause(id: String) {

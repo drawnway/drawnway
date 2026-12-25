@@ -20,6 +20,9 @@ import java.time.ZoneId
 private const val TAG = "Drawnway"
 private const val MILLIS = 1_000.0
 
+/** One place is a small question, and the driver is about to leave. */
+private const val ONE_PLACE_TIMEOUT_S = 12L
+
 /** The hours of [place], as the map writes them. */
 data class PlaceHours(
     val place: PlacePin,
@@ -27,10 +30,13 @@ data class PlaceHours(
 )
 
 /** The place whose hours matter now: the one looked at, else where the routes on offer go. Not while driving. */
-private fun UiState.placeWithHours(): PlacePin? = (place ?: plan.destination)?.takeIf { phase != Phase.Driving && it.name != null }
+private fun UiState.placeWithHours(): PlacePin? = (place ?: planNow()?.destination)?.takeIf { phase != Phase.Driving && it.name != null }
 
 /** The hours known of [of]. Never those of the place before. */
 internal fun UiState.hoursOf(of: PlacePin?): String? = placeHours?.takeIf { it.place.point == of?.point && it.place.name == of.name }?.text
+
+/** The hours of the place the road route ends at, also for one opened again from the library. */
+internal fun UiState.hoursAtTheEnd(): String? = planNow()?.destination?.let(::hoursOf)
 
 /** Asks for the hours of each place looked at, where the driver allows lookups. */
 internal suspend fun followPlaceHours(
@@ -51,7 +57,7 @@ internal fun hoursAsker(
 ): suspend (PlacePin) -> String? =
     { place ->
         try {
-            val answer = service.beside(placeHoursQuery(place.point)).bytes
+            val answer = service.beside(placeHoursQuery(place.point), ONE_PLACE_TIMEOUT_S).bytes
             withContext(compute) { answer?.let { placeHours(it.direct(), place.point, place.name.orEmpty()) } }
         } catch (e: CoreException) {
             // The place is there all the same, only its hours are not told.

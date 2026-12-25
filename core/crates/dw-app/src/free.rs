@@ -12,7 +12,8 @@ use crate::alerts::{
     BUMP_RUN_M, CameraAhead, CameraKind, CameraRule, HazardAhead, HazardKind, PASSED_M,
     SAME_BUMP_M, SAME_PLACE_M, WARN_RANGE_M, WARN_SECONDS, ZONE_WARN_M,
 };
-use crate::view::{DriveView, TripSummary};
+use crate::road_here::RoadHere;
+use crate::view::{DriveView, RoadLimit, TripSummary};
 
 /// How far to the side of the way ahead a camera may stand. Tighter than along a route: with
 /// no line to follow, a camera farther out is as likely to watch the next street.
@@ -165,6 +166,8 @@ pub struct FreeDrive {
     told: Vec<Told>,
     camera: Option<Point>,
     hazard: Option<Point>,
+    /// The road it is on, for its limit.
+    pub road: RoadHere,
     first_ms: Option<u64>,
     last_ms: u64,
     driven_m: f64,
@@ -213,6 +216,9 @@ impl FreeDrive {
                 .filter(|heading| heading.difference(way) <= config.heading_course_degrees)
                 .unwrap_or(way)
         });
+        if let Some(heading) = self.heading {
+            self.road.moved(fix.position, heading);
+        }
         self.course = self
             .heading
             .or_else(|| fix.bearing.filter(|_| moving))
@@ -243,6 +249,12 @@ impl FreeDrive {
         self.step_from = None;
         self.over_ground = None;
         self.seen.clear();
+        self.road = RoadHere::default();
+    }
+
+    /// The limit of the road the vehicle is on.
+    pub fn road_limit(&self, estimates: bool) -> Option<RoadLimit> {
+        self.road.limit(self.position()?, estimates)
     }
 
     /// The speed at the last position, while it is still followed.
@@ -284,7 +296,8 @@ impl FreeDrive {
                 let offset = Offset::of(fix.position, heading, point.at);
                 let near = offset.along > BEHIND_M
                     && offset.side <= point.thing.side_reach()
-                    && offset.distance <= reach;
+                    && offset.distance <= reach
+                    && !self.watches_the_other_way(&point, heading);
                 near.then_some((point, offset.distance))
             })
             .collect();
@@ -304,6 +317,14 @@ impl FreeDrive {
             .map(|(point, _)| (point.thing, point.at))
             .collect();
         chosen.map(|found| found.map(|(point, distance)| self.tell(point, distance, rule)))
+    }
+
+    fn watches_the_other_way(&self, point: &Point, heading: Bearing) -> bool {
+        matches!(point.thing, Thing::Camera(_))
+            && self
+                .points
+                .watched_way(point.at)
+                .is_some_and(|way| RoadPoints::looks_the_other_way(way, heading))
     }
 
     /// The sentence for an alert could not be said now, so the next of its run is spoken of.

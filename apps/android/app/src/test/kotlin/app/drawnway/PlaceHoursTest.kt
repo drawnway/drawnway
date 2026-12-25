@@ -62,6 +62,22 @@ class PlaceHoursTest {
         }
 
     @Test
+    fun aRoadRouteOpenedAgainTellsTheHoursOfThePlaceItEndsAt() =
+        runTest {
+            val line = listOf(Point(0.0, 0.0), museum.point)
+            val route = LoadedRoute(name = museum.name, lengthMeters = 1_000.0, turns = 0, line = line, calculated = true)
+            val state = MutableStateFlow(UiState(route = route, preferences = Preferences(onlineLookups = true)))
+            backgroundScope.launch { followPlaceHours(state) { "24/7" } }
+            runCurrent()
+
+            assertEquals("24/7", state.value.hoursAtTheEnd())
+            // A line the driver brought in ends anywhere: its name is not that of a place.
+            state.value = UiState(route = route.copy(calculated = false), preferences = Preferences(onlineLookups = true))
+            runCurrent()
+            assertNull(state.value.hoursAtTheEnd())
+        }
+
+    @Test
     fun nothingIsAskedWithLookupsOffOrForASpotWithNoName() =
         runTest {
             val asked = mutableListOf<PlacePin>()

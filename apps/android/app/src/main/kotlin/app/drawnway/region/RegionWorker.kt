@@ -29,14 +29,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "RegionWorker"
 private const val CHANNEL = "regions"
 private const val UPDATED = "region-updated"
 
-/** Beside the notifications of the trip, whose numbers are 1 and up. Each region has its own from here on. */
-private const val FIRST_NOTIFICATION = 4_201
-private const val NOTIFICATIONS = 1_000
+/**
+ * Beside the notifications of the trip, whose numbers are 1 and up. One for all the regions: a
+ * whole country is dozens of them waiting, and only the one that comes has something to tell.
+ */
+private const val NOTIFICATION = 4_201
 private const val PERCENT = 100
 
 internal const val REGION_ID = "id"
@@ -47,6 +50,9 @@ internal const val PROBLEM = "problem"
 
 /** Regions come one after another: two at once would take twice the room and not half the time. */
 private val oneAtATime = Mutex()
+
+/** What the notification tells of the region that comes now. Those that wait show it too, for they have the same one. */
+private val underWay = AtomicReference<Notification?>()
 
 /** The files of a region that were asked for. The map is a choice, as it is a third of the size. */
 internal fun RegionEntry.wanted(withMap: Boolean): RegionEntry =
@@ -68,8 +74,17 @@ class RegionWorker(
         val files = RegionFiles.of(applicationContext)
         val wanted = wanted(files) ?: return failed(RegionProblem.Broken)
         // Before the wait: with no notification the system stops a work that waits for minutes.
-        show(wanted.entry, files.store.begun(wanted.entry))
-        val problem = oneAtATime.withLock { files.writer(wanted.entry.id).withLock { bring(files, wanted) } }
+        val begun = files.store.begun(wanted.entry)
+        show(underWay.get() ?: notification(wanted.entry, begun))
+        val problem =
+            oneAtATime.withLock {
+                try {
+                    show(notification(wanted.entry, begun).also(underWay::set))
+                    files.writer(wanted.entry.id).withLock { bring(files, wanted) }
+                } finally {
+                    underWay.set(null)
+                }
+            }
         return when (problem) {
             null -> done(files, wanted.entry)
             RegionProblem.Network -> Result.retry()
@@ -108,7 +123,7 @@ class RegionWorker(
         setProgress(workDataOf(DONE_BYTES to files.store.begun(wanted.entry)))
         return files.fetch.fetch(wanted.entry, wanted.list) { done ->
             setProgress(workDataOf(DONE_BYTES to done))
-            show(wanted.entry, done)
+            show(notification(wanted.entry, done).also(underWay::set))
         }
     }
 
@@ -159,23 +174,17 @@ class RegionWorker(
     private fun failed(problem: RegionProblem): Result = Result.failure(workDataOf(PROBLEM to problem.name))
 
     /** Without the notification the system gives the work ten minutes at a time, which is enough to go on. */
-    private suspend fun show(
-        entry: RegionEntry,
-        done: Long,
-    ) {
+    private suspend fun show(notification: Notification) {
         try {
-            setForeground(foreground(entry, done))
+            setForeground(foreground(notification))
         } catch (e: IllegalStateException) {
             Log.i(TAG, "The download goes on without a notification", e)
         }
     }
 
-    private fun foreground(
-        entry: RegionEntry,
-        done: Long,
-    ): ForegroundInfo {
+    private fun foreground(notification: Notification): ForegroundInfo {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        return ForegroundInfo(FIRST_NOTIFICATION + entry.id.hashCode().mod(NOTIFICATIONS), notification(entry, done), type)
+        return ForegroundInfo(NOTIFICATION, notification, type)
     }
 
     private fun notification(

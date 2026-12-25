@@ -12,6 +12,8 @@ import app.drawnway.R
 import app.drawnway.core.TollAhead
 import app.drawnway.moneyText
 import app.drawnway.monthText
+import app.drawnway.tag
+import app.drawnway.tollSource
 
 /** A toll coming up: what a car pays there, and in small print how old that price is in the map. */
 @Composable
@@ -24,12 +26,7 @@ internal fun TollCard(
     val price = toll.price?.let { moneyText(it.amount, it.currency, locale) }
     val title = if (price == null) stringResource(R.string.toll_ahead) else stringResource(R.string.toll_ahead_price, price)
     val month = rememberMonthText(toll.asOf)
-    val source =
-        when {
-            price == null -> stringResource(R.string.toll_no_price)
-            month == null -> stringResource(R.string.toll_price_undated)
-            else -> stringResource(R.string.toll_price_dated, month)
-        }
+    val source = stringResource(tollSource(toll.tag, month), month.orEmpty())
     NoticeCard(R.drawable.ic_map_toll, listOf(title, distance, source).joinToString(", "), onClose) {
         Column {
             DistanceAndName(distance, title)
@@ -37,12 +34,6 @@ internal fun TollCard(
         }
     }
 }
-
-/** The toll to show: none when it is the one the driver [closed], told by its place on the route. */
-internal fun openToll(
-    toll: TollAhead?,
-    closed: Double?,
-): TollAhead? = toll?.takeIf { it.alongM != closed }
 
 /** A month such as `2026-03`, as it is written in the language of the app. */
 @Composable

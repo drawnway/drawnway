@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ask_banned_turn">此路线包含禁止的转弯。</string>
+    <string name="ask_low_bridge">您的车辆对于%1$s可能过高。</string>
+    <string name="ask_low_bridge_unnamed">您的车辆对于此路线的部分路段可能过高。</string>
+    <string name="ask_narrow">您的车辆对于%1$s可能过宽。</string>
+    <string name="ask_narrow_unnamed">您的车辆对于此路线的部分路段可能过宽。</string>
+    <string name="ask_weak">您的车辆对于%1$s可能过重。</string>
+    <string name="ask_weak_unnamed">您的车辆对于此路线的部分路段可能过重。</string>
+    <string name="route_check_banned_turn">禁止转弯</string>
+    <string name="route_check_low_bridge">低桥或限高</string>
+    <string name="route_check_narrow">道路对您的车辆过窄</string>
+    <string name="route_check_weak">限重低于您的车辆</string>
+    <string name="route_check_turns">未检查禁止转弯</string>
+    <string name="route_check_size">未检查限高、限宽和限重</string>
+    <string name="route_check_size_partly">地图上大多数道路没有高度、宽度或重量数据。没有提示不代表能通过。</string>
+    <string name="kept_warnings">在路线上的问题路段前提醒我</string>
+    <plurals name="route_check_bridges">
+        <item quantity="other">此路线上方有 %1$d 座桥在地图上没有高度</item>
+    </plurals>
+    <plurals name="route_check_timed_turns">
+        <item quantity="other">此处有 %1$d 个转弯在部分时段禁止。请留意标志。</item>
+    </plurals>
+</resources>

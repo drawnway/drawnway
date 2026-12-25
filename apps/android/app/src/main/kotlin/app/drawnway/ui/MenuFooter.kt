@@ -14,28 +14,40 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.Developer
 import app.drawnway.R
 
+/** The guide over the menu: of the [page] that is open, or of the whole app. */
 @Composable
-private fun LearnRow(onTour: () -> Unit) {
-    var shown by rememberSaveable { mutableStateOf(false) }
-    MenuRow(stringResource(R.string.learn, stringResource(R.string.app_name)), onClick = { shown = true })
-    if (!shown) return
-    HowToDialog(
-        onTour = {
-            shown = false
-            onTour()
-        },
-        onDismiss = { shown = false },
-    )
+internal fun MenuGuide(
+    page: SettingsPage?,
+    tour: () -> Unit,
+    /** Gets the menu out of the way, so that what the tour opens is seen. */
+    onLearn: () -> Unit,
+    onOpen: (SettingsPage) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val wholeScreen = LocalWholeScreen.current
+    val ways =
+        HowToWays(
+            tour = {
+                onDismiss()
+                wholeScreen {
+                    onLearn()
+                    tour()
+                }
+            },
+            open = { chosen ->
+                onDismiss()
+                onOpen(chosen)
+            },
+        )
+    HowToDialog(page, ways, onDismiss)
 }
 
-/** The end of the menu: the backup, the guide, and what the app is and does with data. */
+/** The end of the menu: the backup, and what the app is and does with data. */
 @Composable
 internal fun MenuFooter(
     actions: MenuActions,
     developer: Developer,
     hasTrips: Boolean,
-    /** Gets the menu out of the way, so that what the tour opens is seen. */
-    onLearn: () -> Unit,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
@@ -44,17 +56,10 @@ internal fun MenuFooter(
     var showSites by rememberSaveable { mutableStateOf(false) }
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    val wholeScreen = LocalWholeScreen.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
     WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
     WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
     CloudBackupRow(actions.cloud)
-    LearnRow {
-        wholeScreen {
-            onLearn()
-            actions.learn()
-        }
-    }
     MenuRow(stringResource(R.string.where_to_draw), onClick = { showSites = true })
     // The menu has no place to report, and the position of the driver must not stand in for one.
     MenuRow(stringResource(R.string.report_problem), onClick = { showReport = true })

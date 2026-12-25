@@ -40,6 +40,11 @@ class RoadsideTest {
 
     private val fetched = mutableListOf<RoadTile>()
 
+    /** What the core asks of the road under the vehicle, what the device answers, and what the core was handed. */
+    private val roadQuestions = mutableListOf<String>()
+    private val matched = mutableMapOf<String, ByteArray>()
+    private val roadAnswers = mutableListOf<String>()
+
     /** What happens while the core reads the files of a route. */
     private var whileReading: () -> Unit = {}
 
@@ -70,6 +75,7 @@ class RoadsideTest {
                     asked += query
                     answer
                 },
+                match = { request -> matched[request] },
             ),
             RoadsideCore(
                 tiles = { listOf(RoadTile(47u, 72u)) },
@@ -82,6 +88,8 @@ class RoadsideTest {
                         else -> AnswerTaken.Taken(marks(bytes.size))
                     }
                 },
+                roadHere = { roadQuestions.removeFirstOrNull() },
+                takeRoadHere = { roadAnswers += it.decodeToString() },
             ),
             folder = disk.root,
             wallClock = { now },
@@ -101,6 +109,21 @@ class RoadsideTest {
         scope.advanceUntilIdle()
         return state.value.roadMarks
     }
+
+    @Test
+    fun theRoadUnderTheVehicleIsAskedOfTheDeviceOnly() =
+        scope.runTest {
+            state.value = UiState(freeDrive = true, preferences = Preferences(onlineLookups = false))
+            roadQuestions += listOf("in a region", "outside")
+            matched["in a region"] = "50".toByteArray()
+            repeat(3) {
+                roadside.follow()
+                advanceUntilIdle()
+            }
+            // With no answer the core is told so, and shows no limit of a road left behind.
+            assertEquals(listOf("50", ""), roadAnswers)
+            assertTrue(asked.isEmpty())
+        }
 
     @Test
     fun aLateAnswerForAnEarlierRouteIsNotPutOnTheCurrentOne() =

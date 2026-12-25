@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::RouteError;
 use crate::conditional::{TimedRule, timed_rules};
 use crate::provider::query_points;
-use crate::tolls::{TollPlaza, plazas_along, toll_points_query};
+use crate::tolls::{OwnToll, TollPlaza, plazas_along, toll_points_query, with_own_prices};
 use crate::way_match::{ON_WAY_M, along_way, geometry_of};
 use crate::xml::{check_size, clean_name};
 
@@ -119,6 +119,13 @@ pub fn road_rules_query(line: &Polyline) -> String {
         start.lng(),
         toll_points_query(&around, tolerance)
     )
+}
+
+impl RoadRules {
+    /// Puts what the driver paid in place of the prices of the map.
+    pub fn price_tolls(&mut self, own: &[OwnToll]) {
+        with_own_prices(&mut self.tolls, own);
+    }
 }
 
 /// Reads the answer to [`road_rules_query`] for the same line.

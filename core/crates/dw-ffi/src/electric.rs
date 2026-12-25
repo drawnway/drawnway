@@ -1,19 +1,32 @@
-//! The range of an electric vehicle on a route and its stops to charge, as records.
+//! The range of an electric vehicle on a route, its stops to charge and the charge of its
+//! battery while driving, as records.
 
-use dw_geo::{Meters, Polyline};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::nearby::NearbyPlace;
+use dw_geo::{LatLng, Meters, Polyline};
+
+use crate::nearby::{Charger, NearbyPlace};
+use crate::planned::RouteHeights;
 use crate::{CoreError, Point, places};
 
 /// The battery of the vehicle and what it has in it. A number no vehicle has is taken as the
 /// nearest one that can be.
-#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Battery {
     pub kwh: f64,
     pub kwh_per_100_km: f64,
     /// The most power it takes, in kilowatts.
     pub max_kw: f64,
     pub now_percent: f64,
+    /// The charge never to go below, in percent.
+    #[uniffi(default = 10.0)]
+    pub reserve_percent: f64,
+    /// How cold or hot it is outside.
+    #[uniffi(default = 20.0)]
+    pub temperature_c: f64,
+    /// Real use over estimated use on past trips, oldest first. See [`TripCharge::ratio`].
+    #[uniffi(default = [])]
+    pub learned: Vec<f64>,
 }
 
 impl From<Battery> for dw_route::Battery {
@@ -23,8 +36,83 @@ impl From<Battery> for dw_route::Battery {
             kwh_per_100_km: battery.kwh_per_100_km.clamp(1.0, 500.0),
             max_kw: battery.max_kw.clamp(1.0, 1_000.0),
             now_percent: battery.now_percent.clamp(0.0, 100.0),
+            reserve_percent: battery.reserve_percent.clamp(0.0, 90.0),
+            temperature_c: battery.temperature_c,
+            factor: dw_route::learned_factor(&battery.learned),
         }
     }
+}
+
+/// A kind of plug of a charging station.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Plug {
+    Type1,
+    Type2,
+    Ccs1,
+    Ccs2,
+    Chademo,
+    Nacs,
+    GbAc,
+    GbDc,
+}
+
+impl From<Plug> for dw_route::Plug {
+    fn from(plug: Plug) -> Self {
+        match plug {
+            Plug::Type1 => Self::Type1,
+            Plug::Type2 => Self::Type2,
+            Plug::Ccs1 => Self::Ccs1,
+            Plug::Ccs2 => Self::Ccs2,
+            Plug::Chademo => Self::Chademo,
+            Plug::Nacs => Self::Nacs,
+            Plug::GbAc => Self::GbAc,
+            Plug::GbDc => Self::GbDc,
+        }
+    }
+}
+
+impl From<dw_route::Plug> for Plug {
+    fn from(plug: dw_route::Plug) -> Self {
+        match plug {
+            dw_route::Plug::Type1 => Self::Type1,
+            dw_route::Plug::Type2 => Self::Type2,
+            dw_route::Plug::Ccs1 => Self::Ccs1,
+            dw_route::Plug::Ccs2 => Self::Ccs2,
+            dw_route::Plug::Chademo => Self::Chademo,
+            dw_route::Plug::Nacs => Self::Nacs,
+            dw_route::Plug::GbAc => Self::GbAc,
+            dw_route::Plug::GbDc => Self::GbDc,
+        }
+    }
+}
+
+/// A plug a station has, and the most power it gives where the map says.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct PlugPower {
+    pub plug: Plug,
+    pub kw: Option<f64>,
+}
+
+/// What a car needs of a charger. Nothing chosen means anything does.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChargerNeeds {
+    pub plugs: Vec<Plug>,
+    pub least_kw: Option<f64>,
+}
+
+impl From<ChargerNeeds> for dw_route::ChargerNeeds {
+    fn from(needs: ChargerNeeds) -> Self {
+        Self {
+            plugs: needs.plugs.into_iter().map(Into::into).collect(),
+            least_kw: needs.least_kw,
+        }
+    }
+}
+
+/// Whether the car can use a charger. What the map does not say is not held against it.
+#[uniffi::export]
+pub fn charger_fits(charger: Charger, needs: ChargerNeeds) -> bool {
+    dw_route::fitting(&charger.into(), &needs.into()).is_some()
 }
 
 /// A halt to charge at.
@@ -47,6 +135,175 @@ pub struct ChargePlan {
     pub reach_m: f64,
 }
 
+/// A charger that can be got to with what is left.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ChargerAhead {
+    pub place: NearbyPlace,
+    /// Where the driver leaves the route for it.
+    pub on_route: Point,
+    pub arrive_percent: f64,
+}
+
+/// The battery as it is taken to be now.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LiveCharge {
+    pub now_percent: f64,
+    /// What is left at the destination. Absent when it is not reached.
+    pub arrive_percent: Option<f64>,
+    /// The destination is not reached with the reserve kept.
+    pub short: bool,
+    /// The driver is to be told now.
+    pub warn: bool,
+    pub along_m: f64,
+    /// The charger to go to if the driver asks. Absent with none in reach.
+    pub next: Option<ChargerAhead>,
+}
+
+impl From<dw_route::LiveCharge> for LiveCharge {
+    fn from(live: dw_route::LiveCharge) -> Self {
+        Self {
+            now_percent: live.now_percent,
+            arrive_percent: live.arrive_percent,
+            short: live.short,
+            warn: live.warn,
+            along_m: live.along_m,
+            next: live.next.map(|next| ChargerAhead {
+                place: next.place.into(),
+                on_route: next.on_route.into(),
+                arrive_percent: next.arrive_percent,
+            }),
+        }
+    }
+}
+
+/// The charge of the battery over one drive of one route.
+#[derive(uniffi::Object)]
+pub struct TripCharge {
+    state: Mutex<dw_route::TripCharge>,
+}
+
+#[uniffi::export]
+impl TripCharge {
+    /// `battery.now_percent` is the charge at the first position. `heights` and `roads`, the
+    /// road data kept of the line, are absent when not known, and the `answer` with the
+    /// chargers when they were not asked for.
+    ///
+    /// # Errors
+    /// As [`charge_plan`].
+    #[uniffi::constructor]
+    pub fn new(
+        line: Vec<Point>,
+        battery: Battery,
+        needs: ChargerNeeds,
+        answer: Option<Vec<u8>>,
+        heights: Option<RouteHeights>,
+        roads: Option<Vec<u8>>,
+    ) -> Result<Arc<Self>, CoreError> {
+        let line = whole(line)?;
+        let chargers = chargers(&line, answer, needs)?;
+        let known = Known::of(&line, heights, roads);
+        let trip = dw_route::TripCharge::new(line, battery.into(), chargers, &known.ground());
+        Ok(Arc::new(Self {
+            state: Mutex::new(trip),
+        }))
+    }
+
+    /// Takes a position: `along_m` is how far the route is done.
+    ///
+    /// # Errors
+    /// [`CoreError::BadPlace`] when the position is not on Earth.
+    pub fn moved(&self, at: Point, along_m: f64, off_route: bool) -> Result<LiveCharge, CoreError> {
+        Ok(self.lock().moved(on_earth(at)?, along_m, off_route).into())
+    }
+
+    /// The driver says what the car shows.
+    #[must_use]
+    pub fn correct(&self, percent: f64) -> LiveCharge {
+        self.lock().correct(percent).into()
+    }
+
+    /// Takes the `answer` to [`chargers_query`], asked for on the way.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] for an answer that cannot be read.
+    pub fn chargers(&self, answer: Vec<u8>, needs: ChargerNeeds) -> Result<LiveCharge, CoreError> {
+        let line = self.lock().line().clone();
+        let found = chargers(&line, Some(answer), needs)?;
+        Ok(self.lock().set_chargers(found).into())
+    }
+
+    /// The charger at `at` is taken or broken.
+    ///
+    /// # Errors
+    /// [`CoreError::BadPlace`] when the place is not on Earth.
+    pub fn give_up(&self, at: Point) -> Result<LiveCharge, CoreError> {
+        Ok(self.lock().give_up(on_earth(at)?).into())
+    }
+
+    /// Real use over estimated use, told by the charge `left` at the end. To be kept, and
+    /// given back in [`Battery::learned`]. Absent when the trip tells nothing.
+    #[must_use]
+    pub fn ratio(&self, left: f64) -> Option<f64> {
+        self.lock().ratio(left)
+    }
+}
+
+impl TripCharge {
+    fn lock(&self) -> std::sync::MutexGuard<'_, dw_route::TripCharge> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn on_earth(point: Point) -> Result<LatLng, CoreError> {
+    LatLng::new(point.lat, point.lng).map_err(|_| CoreError::BadPlace)
+}
+
+/// What is known of the road under a line.
+struct Known {
+    heights: Vec<dw_route::HeightAt>,
+    roads: Option<dw_route::RoadLimits>,
+}
+
+impl Known {
+    /// Road data of another line, or damaged, is left out.
+    fn of(line: &Polyline, heights: Option<RouteHeights>, roads: Option<Vec<u8>>) -> Self {
+        let heights = heights.map_or_else(Vec::new, |heights| {
+            heights
+                .along
+                .into_iter()
+                .map(|it| dw_route::HeightAt {
+                    at: Meters::new(it.at_m),
+                    height: Meters::new(it.height_m),
+                })
+                .collect()
+        });
+        let roads = roads.and_then(|bytes| dw_route::RoadLimits::from_bytes(&bytes, line).ok());
+        Self { heights, roads }
+    }
+
+    fn ground(&self) -> dw_route::Ground<'_> {
+        dw_route::Ground {
+            heights: &self.heights,
+            limits: self
+                .roads
+                .as_ref()
+                .map_or(&[][..], dw_route::RoadLimits::stretches),
+        }
+    }
+}
+
+/// The chargers of an answer that the car can use.
+fn chargers(
+    line: &Polyline,
+    answer: Option<Vec<u8>>,
+    needs: ChargerNeeds,
+) -> Result<Vec<dw_route::NearbyPlace>, CoreError> {
+    Ok(match answer {
+        Some(answer) => dw_route::usable(&dw_route::chargers_along(&answer, line)?, &needs.into()),
+        None => Vec::new(),
+    })
+}
+
 /// The query for the chargers beside a whole route. [`charge_plan`] reads the answer.
 ///
 /// # Errors
@@ -57,8 +314,8 @@ pub fn chargers_query(line: Vec<Point>) -> Result<String, CoreError> {
     Ok(dw_route::chargers_query(&whole(line)?))
 }
 
-/// Where to charge on the way along `line`, at the chargers of the `answer`. With no answer it
-/// tells how far the charge there is goes.
+/// Where to charge on the way along `line`, at the chargers of the `answer` that the car can
+/// use. With no answer it tells how far the charge there is goes.
 ///
 /// # Errors
 /// As [`chargers_query`], and [`CoreError::BadRouteFile`] for an answer that cannot be read.
@@ -66,14 +323,15 @@ pub fn chargers_query(line: Vec<Point>) -> Result<String, CoreError> {
 pub fn charge_plan(
     line: Vec<Point>,
     battery: Battery,
+    needs: ChargerNeeds,
     answer: Option<Vec<u8>>,
+    heights: Option<RouteHeights>,
+    roads: Option<Vec<u8>>,
 ) -> Result<ChargePlan, CoreError> {
     let line = whole(line)?;
-    let chargers = match answer {
-        Some(answer) => dw_route::chargers_along(&answer, &line)?,
-        None => Vec::new(),
-    };
-    let plan = dw_route::charge_plan(&line, battery.into(), &chargers);
+    let chargers = chargers(&line, answer, needs)?;
+    let known = Known::of(&line, heights, roads);
+    let plan = dw_route::charge_plan(&line, battery.into(), &chargers, &known.ground());
     Ok(ChargePlan {
         stops: plan
             .stops

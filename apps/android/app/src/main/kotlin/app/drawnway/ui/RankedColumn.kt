@@ -18,6 +18,9 @@ internal enum class MapRank(
 ) {
     Turn(notice = false),
     Gps(notice = true),
+
+    /** A download the driver asked for before a trip, told beside whatever the GPS has to say. */
+    Asked(notice = false),
     Alert(notice = true),
     Zone(notice = true),
     WayBack(notice = true),

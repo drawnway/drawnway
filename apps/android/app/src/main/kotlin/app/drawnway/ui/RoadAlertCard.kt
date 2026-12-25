@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +35,7 @@ import app.drawnway.R
 import app.drawnway.aheadName
 import app.drawnway.core.CameraAhead
 import app.drawnway.core.CameraKind
+import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.SignStyle
@@ -44,6 +46,9 @@ import kotlinx.coroutines.flow.StateFlow
 
 private val ALERT_ICON = 44.dp
 
+/** What closing a notice does. The core keeps it closed, so it is closed wherever the trip is shown. */
+internal val LocalCloseNotice = staticCompositionLocalOf<(DriveNotice) -> Unit> { {} }
+
 /**
  * What the road has ahead that the driver should know of now, shown over the map under the
  * turn: it is about the road, so it sits with the road and not among the trip's numbers.
@@ -53,21 +58,28 @@ private val ALERT_ICON = 44.dp
 internal fun PointAlertCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
     val hazard = hazardShown(state.camera, state.hazard)
+    val close = LocalCloseNotice.current
     // One card at a time. A hazard is only here beside a long stretch with cameras, whose card comes back after it.
-    if (hazard != null) HazardCard(hazard) else state.camera?.let { CameraCard(it, state.signStyle) }
+    if (hazard != null) {
+        HazardCard(hazard) { close(DriveNotice.HAZARD) }
+    } else {
+        state.camera?.let { camera -> CameraCard(camera, state.signStyle) { close(DriveNotice.CAMERA) } }
+    }
 }
 
 /** The stretch of an average speed the vehicle is in. A camera inside it does not hide it: each has a card of its own. */
 @Composable
 internal fun ZoneAlertCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
-    state.zone?.let { ZoneCard(it, state.signStyle) }
+    val close = LocalCloseNotice.current
+    state.zone?.let { zone -> ZoneCard(zone, state.signStyle) { close(DriveNotice.AVERAGE_ZONE) } }
 }
 
 @Composable
 private fun CameraCard(
     camera: CameraAhead,
     road: SignStyle?,
+    onClose: () -> Unit,
 ) {
     val units = LocalUnits.current
     val redLight = camera.kind == CameraKind.RED_LIGHT
@@ -76,7 +88,7 @@ private fun CameraCard(
     val limit = limitShown(camera)?.let { shownSpeed(it.toDouble(), units) }
     val spoken = listOfNotNull(title, distance, limit?.let { "$it ${speedUnit(units)}" }).joinToString(", ")
     val icon = if (redLight) R.drawable.ic_map_red_light else R.drawable.ic_map_camera
-    NoticeCard(icon, spoken) {
+    NoticeCard(icon, spoken, onClose) {
         DistanceAndName(distance, title)
         if (limit != null) LimitSign(limit.toString(), road = road)
     }
@@ -97,10 +109,13 @@ internal fun limitShown(camera: CameraAhead): UShort? = camera.limitKph.takeUnle
 
 /** A speed bump, a level crossing or a rough stretch coming up: something to slow down for. */
 @Composable
-private fun HazardCard(hazard: HazardAhead) {
+private fun HazardCard(
+    hazard: HazardAhead,
+    onClose: () -> Unit,
+) {
     val distance = rememberDistanceText(hazard.distanceM)
     val title = stringResource(hazard.kind.aheadName)
-    NoticeCard(hazard.kind.mapIcon, "$title, $distance") { DistanceAndName(distance, title) }
+    NoticeCard(hazard.kind.mapIcon, "$title, $distance", onClose) { DistanceAndName(distance, title) }
 }
 
 /** The distance large, the name under it. With no distance to give, the name takes its place. */
@@ -121,6 +136,7 @@ internal fun DistanceAndName(
 private fun ZoneCard(
     zone: ZoneAhead,
     road: SignStyle?,
+    onClose: () -> Unit,
 ) {
     val units = LocalUnits.current
     val title = stringResource(R.string.zone_title)
@@ -128,7 +144,7 @@ private fun ZoneCard(
     val average = zone.averageKph?.let { stringResource(R.string.zone_average, shownSpeed(it, units).toString()) }
     val over = if (zone.over) stringResource(R.string.zone_over) else null
     val spoken = listOfNotNull(title, limit?.let { "$it ${speedUnit(units)}" }, average, over).joinToString(", ")
-    NoticeCard(R.drawable.ic_map_zone, spoken) {
+    NoticeCard(R.drawable.ic_map_zone, spoken, onClose) {
         Column {
             if (average != null) AverageSpeed(average, zone.over)
             Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 1)
@@ -165,7 +181,7 @@ private fun AverageSpeed(
 internal fun NoticeCard(
     @DrawableRes icon: Int?,
     spoken: String,
-    /** Closes the card, for one that may stay longer than it is needed. */
+    /** Closes the card until what it tells of is behind. */
     onClose: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {

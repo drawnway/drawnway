@@ -210,7 +210,7 @@ private const val HALF = 0.5f
 
 /** A window of its own has the bar icons of no theme: over a light screen they are set dark, to be seen. */
 @Composable
-private fun DarkBarIcons(dark: Boolean) {
+internal fun DarkBarIcons(dark: Boolean) {
     val view = LocalView.current
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect

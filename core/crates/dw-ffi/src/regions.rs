@@ -71,14 +71,31 @@ impl RegionList {
         self.regions.iter().map(entry).collect()
     }
 
-    /// The region a point is in, when it is in one.
+    /// The region a point is in, when it is in one. A region may be listed with no hole for one
+    /// that lies inside it, and there the inner one is meant.
     #[must_use]
     pub fn at(&self, point: Point) -> Option<String> {
         let at = LatLng::new(point.lat, point.lng).ok()?;
         self.regions
             .iter()
-            .find(|region| region.holds(at))
+            .filter(|region| region.holds(at))
+            .min_by(|a, b| a.extent().total_cmp(&b.extent()))
             .map(|region| region.id.clone())
+    }
+
+    /// The lines around a region, to draw it on a map. Empty for one not listed.
+    #[must_use]
+    pub fn outline(&self, region: &str) -> Vec<Vec<Point>> {
+        let known = self.regions.iter().find(|known| known.id == region);
+        let rings = known.map(dw_route::Region::outline).unwrap_or_default();
+        let point = |at: &LatLng| Point {
+            lat: at.lat(),
+            lng: at.lng(),
+        };
+        rings
+            .iter()
+            .map(|ring| ring.iter().map(point).collect())
+            .collect()
     }
 
     /// The region, of those `kept` on the device, whose files can answer a request to the
@@ -165,4 +182,33 @@ pub fn in_best_order(request: &str, times: &[u8]) -> Option<OrderedRequest> {
             .filter_map(|stop| u32::try_from(stop).ok())
             .collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_region_inside_another_is_the_one_a_point_is_in() {
+        let region = |id: &str, from: u8, to: u8| {
+            let hash = "0".repeat(64);
+            format!(
+                r#"{{"id":"{id}","country":"AA","name":"{id}","made":"2026-12-24",
+                "outline":[[[{from},{from}],[{to},{from}],[{to},{to}],[{from},{to}],[{from},{from}]]],
+                "files":[{{"kind":"roads","path":"r/{id}","bytes":1,"unpacked":1,"sha256":"{hash}"}}]}}"#
+            )
+        };
+        let list = format!(
+            r#"{{"format":1,"regions":[{},{}]}}"#,
+            region("aa-around", 0, 9),
+            region("aa-inner", 4, 5)
+        );
+        let list = RegionList::read(list.as_bytes()).unwrap();
+        let at = |lat, lng| list.at(Point { lat, lng });
+        assert_eq!(at(4.5, 4.5).as_deref(), Some("aa-inner"));
+        assert_eq!(at(1.0, 1.0).as_deref(), Some("aa-around"));
+        assert_eq!(at(20.0, 1.0), None);
+        assert_eq!(list.outline("aa-inner").concat().len(), 4);
+        assert_eq!(list.outline("aa-none").len(), 0);
+    }
 }

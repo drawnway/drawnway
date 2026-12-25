@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_details">详情</string>
+    <string name="route_details_less">收起详情</string>
+    <string name="cost_running">燃油或电费：约 %1$s</string>
+    <string name="cost_tolls">过路费：约 %1$s</string>
+    <string name="cost_both">燃油或电费加过路费：约 %1$s</string>
+    <string name="cost_tolls_unknown">此路线的过路费未知</string>
+    <string name="toll_correct">更正价格</string>
+    <string name="toll_paid">您支付的金额（%1$s）</string>
+    <string name="toll_paid_note">按小客车实际支付填写。仅保存在本机，今后将使用此价格。留空则恢复地图上的价格。</string>
+    <string name="toll_price_own">您支付的价格，%1$s</string>
+    <string name="fuel_work_out">或自行计算</string>
+    <string name="fuel_liters">每百公里升数</string>
+    <string name="fuel_km">每升公里数</string>
+    <string name="fuel_mpg_us">英里/加仑（美制）</string>
+    <string name="fuel_mpg_uk">英里/加仑（英制）</string>
+    <string name="fuel_kwh">每百公里千瓦时</string>
+    <string name="fuel_price_liter">每升价格</string>
+    <string name="fuel_price_gallon">每加仑价格</string>
+    <string name="fuel_price_kwh">每千瓦时价格</string>
+    <plurals name="cost_unpriced">
+        <item quantity="other">%d 个收费站价格未知</item>
+    </plurals>
+</resources>

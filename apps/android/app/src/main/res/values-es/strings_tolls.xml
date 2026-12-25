@@ -5,6 +5,7 @@
     <string name="aboard_two">Dos</string>
     <string name="aboard_more">Tres o más</string>
     <string name="aboard_note">Con dos o más, una ruta calculada puede usar los carriles de alta ocupación que el mapa conoce. Mandan las señales de la vía.</string>
+    <string name="tolls_ask_passes">Ver si hace falta viñeta de autopista</string>
     <string name="tolls_ask">Peajes de esta ruta</string>
     <string name="tolls_asking">Buscando peajes</string>
     <string name="tolls_none">El mapa no muestra ningún peaje en esta ruta</string>

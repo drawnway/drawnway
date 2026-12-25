@@ -115,13 +115,14 @@ class MenuActions(
 )
 
 /** What the menu lists besides the choices. */
-class MenuLists(
+internal class MenuLists(
     val trips: List<TripEntry>,
     val maps: List<OfflineArea>,
     val hasRoute: Boolean,
     val tracker: TrackerState,
     val hasMissedTurns: Boolean,
     val hasLearnedTrips: Boolean,
+    val part: PartNews,
 )
 
 /**
@@ -130,17 +131,18 @@ class MenuLists(
  * Everything shown here is kept on this device. There is no account behind the profile.
  */
 @Composable
-fun Menu(
+internal fun Menu(
     preferences: Preferences,
     units: UnitSystem,
     actions: MenuActions,
     lists: MenuLists,
     modifier: Modifier = Modifier,
-    /** Called when a map download or the tour was asked for, so the menu can get out of its way. */
-    onDownload: () -> Unit = {},
+    /** Called when the tour was asked for, so the menu can get out of its way. */
+    onLearn: () -> Unit = {},
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var guided by rememberSaveable { mutableStateOf(false) }
     val change = actions.change
     val page = open
     BackHandler(enabled = page != null) { open = null }
@@ -150,15 +152,19 @@ fun Menu(
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 if (page == null) {
                     ProfileHeader(preferences, units, onRename = { renaming = true })
+                    BadgeRow(stringResource(R.string.howto_how), R.drawable.ic_help, BADGE_GUIDE, summary = null) { guided = true }
                     SettingsList(preferences, units, lists, onOpen = { open = it })
                     RefusedBadgeRow()
-                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty(), onLearn = onDownload)
+                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty())
                 } else {
-                    SettingsTitle(page, onBack = { open = null })
-                    SettingsContent(page, preferences, units, actions, lists, onDownload)
+                    SettingsTitle(page, onHow = { guided = true }, onBack = { open = null })
+                    SettingsContent(page, preferences, units, actions, lists)
                 }
             }
         }
+    }
+    if (guided) {
+        MenuGuide(page, actions.learn, onLearn, onOpen = { open = it }) { guided = false }
     }
     if (renaming) {
         NameDialog(
@@ -344,3 +350,5 @@ internal fun MenuButton(
         }
     }
 }
+
+private val BADGE_GUIDE = Color(0xFF15803D)

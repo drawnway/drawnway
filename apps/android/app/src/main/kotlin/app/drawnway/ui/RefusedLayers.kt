@@ -29,6 +29,7 @@ internal fun showAreas(
     id: String,
     areas: List<List<Point>>,
     edge: Color,
+    tint: Color = TraveledGray,
 ) {
     val edgeId = "$id-edge"
     if (style.getSource(id) == null) {
@@ -37,7 +38,7 @@ internal fun showAreas(
         style.addSource(GeoJsonSource(id))
         style.addUnderRoute(
             FillLayer(id, id).withProperties(
-                PropertyFactory.fillColor(TraveledGray.toArgb()),
+                PropertyFactory.fillColor(tint.toArgb()),
                 PropertyFactory.fillOpacity(TINT),
             ),
         )

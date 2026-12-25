@@ -5,6 +5,7 @@
     <string name="aboard_two">Two</string>
     <string name="aboard_more">Three or more</string>
     <string name="aboard_note">With two or more, a calculated route may take the carpool lanes the map knows. The signs on the road decide.</string>
+    <string name="tolls_ask_passes">Check for motorway passes</string>
     <string name="tolls_ask">Tolls on this route</string>
     <string name="tolls_asking">Looking for tolls</string>
     <string name="tolls_none">No toll point is on the map for this route</string>

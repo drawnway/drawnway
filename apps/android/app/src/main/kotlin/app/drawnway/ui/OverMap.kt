@@ -54,7 +54,7 @@ internal fun OverMap(
             RankedItem(MapRank.Gps) { GpsNotice(state, gps, side) }
         }
         RankedItem(MapRank.Download) { VoiceDownload(state, side) }
-        RankedItem(MapRank.Download) { MapDownload(state, side) }
+        RankedItem(if (driving) MapRank.Download else MapRank.Asked) { MapDownload(state, side) }
         RankedItem(MapRank.Nearby, Alignment.End) {
             NearbyOnMap(
                 state = state,

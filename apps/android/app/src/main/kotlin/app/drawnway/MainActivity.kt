@@ -553,7 +553,10 @@ class MainActivity : ComponentActivity() {
                                 ?.let({ session.routeMaps.keep(it) })
                         },
                         delete = { ids -> session.maps.kept.delete { id, _ -> id in ids } },
-                        regions = with(session.regions) { RegionActions(state, ::refresh, ::download, ::pause, ::delete) },
+                        regions =
+                            with(session.regions) {
+                                RegionActions(state, ::refresh, ::download, ::downloadAll, ::pause, ::delete, ::at, ::outlines)
+                            },
                     ),
                 mapMoved = {
                     session.maps.visible = it

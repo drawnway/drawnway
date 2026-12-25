@@ -3,11 +3,17 @@
 //! All of it works on the route file, so it needs no loaded route and no lock. The distances
 //! are those of the line as driven, the same ones the loaded route has.
 
-use dw_geo::{Meters, Polyline};
-use dw_route::{DrawnFile, RoadLimits, RouteError, check_route, rewritten_gpx};
+use std::sync::Arc;
+
+use dw_app::{Input, KeptProblem, KeptStretch, step};
+use dw_geo::{Meters, Polyline, Timestamp};
+use dw_route::{
+    DrawnFile, MapRules, RoadLimits, RouteError, check_route, map_rules_query, read_map_rules,
+    rewritten_gpx,
+};
 
 use crate::refused::{RefusedEntry, list_of};
-use crate::{CoreError, Point};
+use crate::{Core, CoreError, Point, RouteOptions, State};
 
 /// How far a drawn stretch may stray from the line, so a long one does not cross the interface
 /// with every point of it.
@@ -18,6 +24,14 @@ pub enum ProblemKind {
     NoRoad,
     WrongWay,
     NotForCars,
+    /// The route makes a turn the map bans.
+    BannedTurn,
+    /// The vehicle is taller than what the map says fits.
+    LowBridge,
+    /// The vehicle is wider than what the map says fits.
+    NarrowRoad,
+    /// The vehicle is heavier than the road or bridge takes.
+    WeakRoad,
     /// The route runs along a street the driver refuses.
     RefusedStreet,
     /// The route passes a spot the driver refuses.
@@ -43,6 +57,10 @@ pub struct RouteProblem {
     pub refused: Option<u32>,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says on its own whether one thing was looked for"
+)]
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RouteCheck {
     pub problems: Vec<RouteProblem>,
@@ -55,6 +73,81 @@ pub struct RouteCheck {
     /// clean route.
     #[uniffi(default = true)]
     pub roads_checked: bool,
+    /// Whether banned turns were looked for.
+    #[uniffi(default = false)]
+    pub turns_checked: bool,
+    /// Whether the limits of the map were held against the size of this vehicle. False also
+    /// with no size given.
+    #[uniffi(default = false)]
+    pub size_checked: bool,
+    /// Turns on the route that are banned at some hours only, and are not listed.
+    #[uniffi(default = 0)]
+    pub timed_turns: u32,
+    /// Bridges over the route with no height in the map.
+    #[uniffi(default = 0)]
+    pub unmeasured_bridges: u32,
+}
+
+/// A stretch of the route with a problem that the driver drives anyway.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct WarnedStretch {
+    pub from_m: f64,
+    pub to_m: f64,
+    pub kind: ProblemKind,
+}
+
+impl From<WarnedStretch> for KeptStretch {
+    fn from(stretch: WarnedStretch) -> Self {
+        let problem = match stretch.kind {
+            ProblemKind::NoRoad => KeptProblem::NoRoad,
+            ProblemKind::WrongWay => KeptProblem::WrongWay,
+            ProblemKind::NotForCars => KeptProblem::NotForCars,
+            ProblemKind::BannedTurn => KeptProblem::BannedTurn,
+            ProblemKind::LowBridge => KeptProblem::LowBridge,
+            ProblemKind::NarrowRoad => KeptProblem::NarrowRoad,
+            ProblemKind::WeakRoad => KeptProblem::WeakRoad,
+            ProblemKind::RefusedStreet | ProblemKind::RefusedSpot | ProblemKind::RefusedArea => {
+                KeptProblem::Refused
+            }
+        };
+        Self {
+            from: Meters::new(stretch.from_m),
+            to: Meters::new(stretch.to_m),
+            problem,
+        }
+    }
+}
+
+impl State {
+    /// Hands the stretches to warn of to a trip that follows the loaded route.
+    pub(crate) fn follow_kept(&mut self, now_ms: u64) {
+        let driving = self.route.as_ref().is_some_and(|route| {
+            self.model
+                .trip()
+                .is_some_and(|trip| Arc::ptr_eq(trip.route(), route))
+        });
+        if driving {
+            // Nothing is said from this alone.
+            step(
+                &mut self.model,
+                Input::SetKeptStretches(Arc::clone(&self.kept)),
+                Timestamp::new(now_ms),
+            );
+        }
+    }
+}
+
+#[uniffi::export]
+impl Core {
+    /// The stretches of the route of a `load` to say before they are reached, in place of those
+    /// given before. Also on a trip under way. Nothing for a route no longer loaded.
+    pub fn set_warned_stretches(&self, load: u64, stretches: Vec<WarnedStretch>, now_ms: u64) {
+        let mut state = self.lock();
+        if state.load == load {
+            state.kept = stretches.into_iter().map(KeptStretch::from).collect();
+            state.follow_kept(now_ms);
+        }
+    }
 }
 
 /// The first line of the file, in the direction it is driven, with the rest of the file.
@@ -138,7 +231,67 @@ fn checked(line: &Polyline, check: dw_route::RouteCheck) -> Result<RouteCheck, C
         total_m: line.length().get(),
         one_ways_checked: check.one_ways_checked,
         roads_checked: check.roads_checked,
+        turns_checked: false,
+        size_checked: false,
+        timed_turns: 0,
+        unmeasured_bridges: 0,
     })
+}
+
+/// What to ask the map service about the turns and the limits of size along the route.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file cannot be read.
+#[uniffi::export]
+pub fn route_rules_query(
+    bytes: &[u8],
+    reversed: bool,
+    options: RouteOptions,
+) -> Result<String, CoreError> {
+    Ok(map_rules_query(&driven(bytes, reversed)?.1, options.into()))
+}
+
+/// Reads the answer to [`route_rules_query`] into the text to keep beside the route.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file or the answer cannot be read.
+#[uniffi::export]
+pub fn route_rules_kept(
+    bytes: &[u8],
+    reversed: bool,
+    answer: &[u8],
+    options: RouteOptions,
+) -> Result<String, CoreError> {
+    let line = driven(bytes, reversed)?.1;
+    let options = dw_route::RouteOptions::from(options);
+    Ok(read_map_rules(answer, &line, options)?.to_kept(&line, options))
+}
+
+/// `check` with what [`route_rules_kept`] wrote added to it. What was kept of another line, or
+/// damaged, leaves the check as it was: turns and limits are then not checked.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file cannot be read.
+#[uniffi::export]
+pub fn route_check_with_rules(
+    bytes: &[u8],
+    reversed: bool,
+    check: RouteCheck,
+    kept: &str,
+    options: RouteOptions,
+) -> Result<RouteCheck, CoreError> {
+    let line = driven(bytes, reversed)?.1;
+    let Ok(rules) = MapRules::from_kept(kept, &line, options.into()) else {
+        return Ok(check);
+    };
+    let mut check = check;
+    check.problems.extend(problems_on(&line, rules.problems)?);
+    check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
+    check.turns_checked = true;
+    check.size_checked = rules.size_checked;
+    check.timed_turns = rules.timed_turns;
+    check.unmeasured_bridges = rules.unmeasured_bridges;
+    Ok(check)
 }
 
 /// The problems of a line, each with its part of the line.
@@ -175,6 +328,10 @@ impl From<dw_route::ProblemKind> for ProblemKind {
             dw_route::ProblemKind::NoRoad => Self::NoRoad,
             dw_route::ProblemKind::WrongWay => Self::WrongWay,
             dw_route::ProblemKind::NotForCars => Self::NotForCars,
+            dw_route::ProblemKind::BannedTurn => Self::BannedTurn,
+            dw_route::ProblemKind::LowBridge => Self::LowBridge,
+            dw_route::ProblemKind::NarrowRoad => Self::NarrowRoad,
+            dw_route::ProblemKind::WeakRoad => Self::WeakRoad,
             dw_route::ProblemKind::RefusedStreet => Self::RefusedStreet,
             dw_route::ProblemKind::RefusedSpot => Self::RefusedSpot,
             dw_route::ProblemKind::RefusedArea => Self::RefusedArea,
@@ -188,6 +345,10 @@ impl From<ProblemKind> for dw_route::ProblemKind {
             ProblemKind::NoRoad => Self::NoRoad,
             ProblemKind::WrongWay => Self::WrongWay,
             ProblemKind::NotForCars => Self::NotForCars,
+            ProblemKind::BannedTurn => Self::BannedTurn,
+            ProblemKind::LowBridge => Self::LowBridge,
+            ProblemKind::NarrowRoad => Self::NarrowRoad,
+            ProblemKind::WeakRoad => Self::WeakRoad,
             ProblemKind::RefusedStreet => Self::RefusedStreet,
             ProblemKind::RefusedSpot => Self::RefusedSpot,
             ProblemKind::RefusedArea => Self::RefusedArea,

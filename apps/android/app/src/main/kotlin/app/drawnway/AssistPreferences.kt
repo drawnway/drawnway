@@ -7,9 +7,19 @@ private const val KEY_TOLLS = "toll_alerts"
 private const val KEY_SUN_GLARE = "sun_glare_alerts"
 private const val KEY_LOCAL_NAMES = "local_names"
 private const val KEY_LIT_STREETS = "lit_streets"
+private const val KEY_KEPT_WARNINGS = "kept_warnings"
 
 internal val ASSIST_KEYS =
-    listOf(KEY_NEARBY_CAMERAS, KEY_TIMED_LIMITS, KEY_LOW_EMISSION, KEY_TOLLS, KEY_SUN_GLARE, KEY_LOCAL_NAMES, KEY_LIT_STREETS)
+    listOf(
+        KEY_NEARBY_CAMERAS,
+        KEY_TIMED_LIMITS,
+        KEY_LOW_EMISSION,
+        KEY_TOLLS,
+        KEY_SUN_GLARE,
+        KEY_LOCAL_NAMES,
+        KEY_LIT_STREETS,
+        KEY_KEPT_WARNINGS,
+    )
 
 internal fun Preferences.assistValues(): Map<String, String> =
     mapOf(
@@ -20,6 +30,7 @@ internal fun Preferences.assistValues(): Map<String, String> =
         KEY_SUN_GLARE to sunGlareAlerts.toString(),
         KEY_LOCAL_NAMES to localNames.toString(),
         KEY_LIT_STREETS to litStreets.toString(),
+        KEY_KEPT_WARNINGS to keptWarnings.toString(),
     )
 
 internal fun Preferences.withAssist(
@@ -34,4 +45,5 @@ internal fun Preferences.withAssist(
         sunGlareAlerts = values.switch(KEY_SUN_GLARE, kept.sunGlareAlerts),
         localNames = values.switch(KEY_LOCAL_NAMES, kept.localNames),
         litStreets = values.switch(KEY_LIT_STREETS, kept.litStreets),
+        keptWarnings = values.switch(KEY_KEPT_WARNINGS, kept.keptWarnings),
     )

@@ -74,6 +74,10 @@ internal class ReadyRegions(
     /** The region a point is in, kept or not. */
     fun regionAt(point: Point): String? = known.list?.at(point)
 
+    /** The lines around each region of the list, to draw them. Not for the main thread. */
+    fun outlines(): Map<String, List<List<Point>>> =
+        known.list?.let { list -> list.entries().associate { it.id to list.outline(it.id) } }.orEmpty()
+
     /** The search files, that of the region around [near] first. */
     fun places(near: Point?): List<SQLiteDatabase> {
         val now = known

@@ -26,7 +26,9 @@ import app.drawnway.LoadedRoute
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.forbidden
+import app.drawnway.hoursAtTheEnd
 import app.drawnway.question
+import app.drawnway.tollsNow
 
 /** A route before it is driven: what is known of it scrolls, and the way to start it stays in view. */
 @Composable
@@ -42,14 +44,12 @@ internal fun ColumnScope.ReadyPanel(
         val room = if (LocalPanelPinned.current) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = room.fillMaxWidth()) {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
-            // What asks for a decision comes first.
+            RouteAnswer(route, state, actions.library.line.charge)
+            if (route.calculated) HoursAtTheEnd(state.hoursAtTheEnd(), route.seconds ?: state.plan.chosen?.timeS)
+            // What asks for a decision comes before what is only told.
             JoinRow(route, actions.library.wayTo)
             CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
-            LineRows(route.notes, route.turns, actions.library.line)
-            Climbs(route.line, actions.library.line.heights)
-            if (route.toPlace == null) TollRows(route.line, actions.library.line.tolls)
-            ChargeRows(route, state.preferences.electricCar, actions.library.line)
-            RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
+            RouteDetails(route) { DetailRows(route, state, actions) }
         }
     }
     val forbidden = state.forbidden()
@@ -64,6 +64,26 @@ internal fun ColumnScope.ReadyPanel(
         )
     }
     OtherStarts(onChooseAnother = actions.library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
+}
+
+@Composable
+private fun DetailRows(
+    route: LoadedRoute,
+    state: UiState,
+    actions: PanelActions,
+) {
+    val line = actions.library.line
+    if (route.toPlace == null) {
+        val money = MoneyActions(state.preferences, actions.menu.change)
+        KilometerCost(money)
+        TollRows(route.line, state.tollsNow, line.tolls, money)
+    }
+    ChargeRows(route, state.preferences.electricCar, line) { edit ->
+        actions.menu.change { it.copy(electricCar = edit(it.electricCar)) }
+    }
+    LineRows(route.notes, route.turns, line)
+    Climbs(route.line, line.heights)
+    RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
 }
 
 @StringRes

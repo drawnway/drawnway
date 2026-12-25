@@ -27,6 +27,7 @@ internal enum class CarCommand(
     Pause(R.string.pause),
     Resume(R.string.resume_continue),
     Follows(R.string.car_follows),
+    Repeat(R.string.car_repeat),
     Mute(R.string.notice_mute),
     Unmute(R.string.notice_unmute),
 }
@@ -69,6 +70,15 @@ internal fun carCommands(view: CarView): List<CarCommand> =
         }
     }
 
+/**
+ * The buttons over the map beside the zoom, which the template draws as pictures alone. The last
+ * instruction is said again from here: the other strip is full while driving.
+ */
+internal fun carMapCommands(view: CarView): List<CarCommand> {
+    val spoken = view is CarView.Driving && view.turn != null && !view.notice.muted
+    return listOfNotNull(CarCommand.Repeat.takeIf { spoken })
+}
+
 /** Builds the one template of the map screen. Any change to it counts as a refresh for the host. */
 internal class CarTemplates(
     private val carContext: CarContext,
@@ -81,7 +91,7 @@ internal class CarTemplates(
             NavigationTemplate
                 .Builder()
                 .setActionStrip(actions(carCommands(view)))
-                .setMapActionStrip(zoomButtons())
+                .setMapActionStrip(mapButtons(view))
         if (view is CarView.Driving) {
             driving(template, view)
         } else {
@@ -104,7 +114,7 @@ internal class CarTemplates(
         return strip.build()
     }
 
-    private fun zoomButtons(): ActionStrip {
+    private fun mapButtons(view: CarView): ActionStrip {
         val button = { icon: Int, steps: Int ->
             Action
                 .Builder()
@@ -112,11 +122,21 @@ internal class CarTemplates(
                 .setOnClickListener { zoom(steps) }
                 .build()
         }
-        return ActionStrip
-            .Builder()
-            .addAction(button(R.drawable.ic_car_zoom_in, 1))
-            .addAction(button(R.drawable.ic_car_zoom_out, -1))
-            .build()
+        val strip =
+            ActionStrip
+                .Builder()
+                .addAction(button(R.drawable.ic_car_zoom_in, 1))
+                .addAction(button(R.drawable.ic_car_zoom_out, -1))
+        for (command in carMapCommands(view)) {
+            strip.addAction(
+                Action
+                    .Builder()
+                    .setIcon(carIcon(carContext, R.drawable.ic_car_repeat))
+                    .setOnClickListener { run(command) }
+                    .build(),
+            )
+        }
+        return strip.build()
     }
 
     private fun driving(

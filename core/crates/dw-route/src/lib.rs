@@ -5,12 +5,15 @@
 
 mod avoid_street;
 mod check;
+mod comfort;
 mod conditional;
+mod cost;
 mod crossings;
 mod curves;
 mod decisions;
 mod drawn;
 mod electric;
+mod energy;
 mod enforcement;
 mod error;
 mod format;
@@ -27,6 +30,7 @@ mod limits;
 mod line_notes;
 mod link;
 mod lit;
+mod map_rules;
 mod model;
 mod nearby;
 mod note;
@@ -34,6 +38,7 @@ mod opening_hours;
 mod pieces;
 mod place_search;
 mod planned;
+mod plugs;
 mod provider;
 mod reasons;
 mod refused;
@@ -53,6 +58,7 @@ mod tolls;
 mod tour;
 mod tracker;
 mod tracks;
+mod trip_charge;
 mod way_match;
 mod xml;
 
@@ -63,14 +69,17 @@ pub use check::{
     DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
     route_check_requests,
 };
+pub use comfort::{Detour, around_crossings, most_comfortable};
 pub use conditional::TimedRule;
-pub use crossings::{crossing_count_request, crossing_counts};
+pub use cost::{TripCost, trip_cost};
+pub use crossings::{crossing_count_request, unlit_crossings};
 pub use curves::{Curves, bends};
 pub use decisions::{Choice, Decision, Keep};
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use electric::{
-    Battery, ChargePlan, ChargeStop, Charger, charge_plan, chargers_along, chargers_query,
+    Battery, ChargePlan, ChargeStop, Charger, RESERVE, charge_plan, chargers_along, chargers_query,
 };
+pub use energy::{Ground, MILD_C, learned_factor, use_ratio};
 pub use enforcement::ZoneGate;
 pub use error::RouteError;
 pub use format::file_extension;
@@ -89,6 +98,7 @@ pub use line_notes::{
 };
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use lit::{LitShare, MAX_LIT_ROUTE_M, better_lit, lit_query, read_lit};
+pub use map_rules::{MapRules, map_rules_query, read_map_rules};
 pub use model::{
     ExitSign, Maneuver, ManeuverKind, Modifier, Route, SpeedLimit, SpeedLimitSource, StreetName,
 };
@@ -107,10 +117,11 @@ pub use place_search::{Ranking, meant_word, other_spelling, ranked_places};
 pub use planned::{
     MAX_PLAN_POINTS, PlanLeg, PlanLegKind, PlanPoint, PlannedRoute, planned_gpx, planned_route,
 };
+pub use plugs::{ChargerNeeds, Plug, PlugPower, fitting, usable};
 pub use provider::{
-    Camera, FoundPlace, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, RoadTile, found_places,
-    road_points, road_points_around, road_points_in_tiles, road_points_query, road_tiles,
-    road_tiles_around,
+    Camera, FoundPlace, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, RoadTile, WatchedWay,
+    found_places, road_points, road_points_around, road_points_in_tiles, road_points_query,
+    road_tiles, road_tiles_around,
 };
 pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
 pub use refused::{
@@ -134,13 +145,17 @@ pub use road::{
     LegWay, MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, road_leg_ways,
     road_route_time, route_stops, stop_order, waypoint_stops, with_stops, with_stops_at,
 };
-pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_requests};
+pub use road_limits::{
+    LimitStretch, RoadLimits, read_road_here, read_road_limits, road_here_request,
+    road_limits_requests,
+};
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
 pub use sign_style::SignStyle;
 pub use signs::RoadSigns;
 pub use street_part::{HouseNumber, StreetMap, street_map, street_query};
-pub use tolls::{TollPlaza, TollSum, Tolls, tolls_along, tolls_query};
+pub use tolls::{OwnToll, TollPlaza, TollSum, Tolls, tolls_along, tolls_query};
 pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
 pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};
+pub use trip_charge::{ChargerAhead, LiveCharge, TripCharge};

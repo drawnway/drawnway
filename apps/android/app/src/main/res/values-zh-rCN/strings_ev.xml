@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ev_outside">车外温度：%1$s</string>
+    <string name="ev_colder">更冷</string>
+    <string name="ev_warmer">更热</string>
+    <string name="ev_hills_counted">已计入上下坡。</string>
+    <string name="ev_flat">高度未知：按平路计算。</string>
+    <string name="ev_count_hills">计入坡度</string>
+    <string name="ev_reserve">到达时至少剩余 %1$d%%</string>
+    <string name="ev_plugs">车辆支持的接口</string>
+    <string name="ev_plugs_none">未选择时，显示所有充电站。</string>
+    <string name="ev_least_kw">充电站最低功率（kW）</string>
+    <string name="ev_forget">清除学习记录</string>
+    <string name="ev_plug_unknown">地图未标注接口</string>
+    <string name="ev_now">电量约 %1$d%%</string>
+    <string name="ev_below_reserve">到达时约剩 %1$d%%，低于预留电量</string>
+    <string name="ev_not_reached">电量不够到达终点</string>
+    <string name="ev_less">少 %1$d%%</string>
+    <string name="ev_more">多 %1$d%%</string>
+    <string name="ev_go">去充电站</string>
+    <string name="ev_none">剩余电量到不了任何充电站</string>
+    <string name="ev_leave">%1$s：%2$s后离开路线</string>
+    <string name="ev_at">您在%1$s</string>
+    <string name="ev_going">正前往%1$s</string>
+    <string name="ev_taken">被占用或损坏</string>
+    <string name="ev_back">回到我的路线</string>
+    <string name="ev_charged">已充到 %1$d%%</string>
+    <string name="ev_left_question">还剩多少电量？%1$d%%</string>
+    <string name="ev_keep">保存</string>
+    <string name="ev_skip">跳过</string>
+    <plurals name="ev_learned">
+        <item quantity="other">根据 %1$d 次行程学习</item>
+    </plurals>
+</resources>

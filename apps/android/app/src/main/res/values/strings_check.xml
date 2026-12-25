@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ask_banned_turn">This route makes a turn that is not allowed.</string>
+    <string name="ask_low_bridge">Your vehicle may be too tall for %1$s.</string>
+    <string name="ask_low_bridge_unnamed">Your vehicle may be too tall for part of this route.</string>
+    <string name="ask_narrow">Your vehicle may be too wide for %1$s.</string>
+    <string name="ask_narrow_unnamed">Your vehicle may be too wide for part of this route.</string>
+    <string name="ask_weak">Your vehicle may be too heavy for %1$s.</string>
+    <string name="ask_weak_unnamed">Your vehicle may be too heavy for part of this route.</string>
+    <string name="route_check_banned_turn">Turn not allowed</string>
+    <string name="route_check_low_bridge">Low bridge or height limit</string>
+    <string name="route_check_narrow">Narrow road for your vehicle</string>
+    <string name="route_check_weak">Weight limit below your vehicle</string>
+    <string name="route_check_turns">Banned turns not checked</string>
+    <string name="route_check_size">Height, width and weight limits not checked</string>
+    <string name="route_check_size_partly">Most roads have no height, width or weight in the map. No warning does not mean you fit.</string>
+    <string name="kept_warnings">Warn before a problem on my route</string>
+    <plurals name="route_check_bridges">
+        <item quantity="one">%1$d bridge over this route has no height in the map</item>
+        <item quantity="other">%1$d bridges over this route have no height in the map</item>
+    </plurals>
+    <plurals name="route_check_timed_turns">
+        <item quantity="one">%1$d turn here is banned at some hours. Watch the signs.</item>
+        <item quantity="other">%1$d turns here are banned at some hours. Watch the signs.</item>
+    </plurals>
+</resources>

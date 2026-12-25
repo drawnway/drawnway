@@ -24,6 +24,7 @@ import app.drawnway.Aboard
 import app.drawnway.BREAKS_AFTER_MIN
 import app.drawnway.CurveStrength
 import app.drawnway.FIRST_ALERT_KPH
+import app.drawnway.LightDetour
 import app.drawnway.MapZoom
 import app.drawnway.Preferences
 import app.drawnway.R
@@ -167,6 +168,7 @@ internal fun RoadRouteChoices(
             }
         }
     }
+    if (preferences.routeChoice == RouteChoice.Comfortable) LightChoices(preferences, change)
     // The shortest way is weighed by distance alone, and the route service has no say on
     // highways or tolls for a scooter, so there is nothing to avoid with either.
     if (preferences.routeChoice != RouteChoice.Shortest && preferences.ridden != RiddenVehicle.Scooter) {
@@ -183,6 +185,23 @@ internal fun RoadRouteChoices(
     if (preferences.ridden == RiddenVehicle.Car && !preferences.largeVehicle.on) AboardChoices(preferences, change)
     SwitchRow(stringResource(R.string.road_unlit_counts), preferences.unlitCounts) { on -> change { it.copy(unlitCounts = on) } }
     SwitchRow(stringResource(R.string.lit_streets), preferences.litStreets) { on -> change { it.copy(litStreets = on) } }
+}
+
+/** Whether a comfortable route crosses at lights, and how much longer it may take for that. */
+@Composable
+private fun LightChoices(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    SwitchRow(stringResource(R.string.light_crossings), preferences.lightCrossings) { on -> change { it.copy(lightCrossings = on) } }
+    if (!preferences.lightCrossings) return
+    // It is done with the counts, which are read online or from a region on the phone.
+    if (!preferences.crossesAtLights) Note(stringResource(R.string.light_crossings_needs))
+    Column(Modifier.selectableGroup()) {
+        for (detour in LightDetour.entries) {
+            Choice(stringResource(detour.label), preferences.lightDetour == detour) { change { it.copy(lightDetour = detour) } }
+        }
+    }
 }
 
 /** How many people are in the car. With two or more a route may take the lanes kept for them. */

@@ -45,7 +45,7 @@ internal class RoadLimitsCore(
 )
 
 /** What the core keeps of the roads under the route of a [load]: its limits, and all a check of the route needs. */
-internal class KnownRoads(
+class KnownRoads(
     val load: ULong,
     val kept: ByteArray,
 )

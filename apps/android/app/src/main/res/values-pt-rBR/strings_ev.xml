@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ev_outside">Temperatura lá fora: %1$s</string>
+    <string name="ev_colder">Mais frio</string>
+    <string name="ev_warmer">Mais quente</string>
+    <string name="ev_hills_counted">Subidas e descidas contam.</string>
+    <string name="ev_flat">Sem alturas: a estrada conta como plana.</string>
+    <string name="ev_count_hills">Contar as subidas</string>
+    <string name="ev_reserve">Chegar com pelo menos %1$d%%</string>
+    <string name="ev_plugs">Plugues do seu carro</string>
+    <string name="ev_plugs_none">Sem nenhum marcado, todo carregador é oferecido.</string>
+    <string name="ev_least_kw">Potência mínima do carregador (kW)</string>
+    <string name="ev_forget">Esquecer o que foi aprendido</string>
+    <string name="ev_plug_unknown">Plugue não está no mapa</string>
+    <string name="ev_now">Bateria em torno de %1$d%%</string>
+    <string name="ev_below_reserve">Você chega com cerca de %1$d%%, abaixo da reserva</string>
+    <string name="ev_not_reached">A bateria não chega ao fim</string>
+    <string name="ev_less">%1$d%% a menos</string>
+    <string name="ev_more">%1$d%% a mais</string>
+    <string name="ev_go">Ir a um carregador</string>
+    <string name="ev_none">Nenhum carregador dá para alcançar com o que resta</string>
+    <string name="ev_leave">%1$s: saia da rota em %2$s</string>
+    <string name="ev_at">Você está em %1$s</string>
+    <string name="ev_going">A caminho de %1$s</string>
+    <string name="ev_taken">Ocupado ou quebrado</string>
+    <string name="ev_back">Voltar para a minha rota</string>
+    <string name="ev_charged">Carreguei até %1$d%%</string>
+    <string name="ev_left_question">Quanta bateria sobrou? %1$d%%</string>
+    <string name="ev_keep">Guardar</string>
+    <string name="ev_skip">Pular</string>
+    <plurals name="ev_learned">
+        <item quantity="one">Aprendido com %1$d viagem</item>
+        <item quantity="many">Aprendido com %1$d de viagens</item>
+        <item quantity="other">Aprendido com %1$d viagens</item>
+    </plurals>
+</resources>

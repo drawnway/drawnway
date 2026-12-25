@@ -14,6 +14,8 @@ mod junction;
 mod matcher;
 mod missed;
 #[cfg(test)]
+mod simulated_drive;
+#[cfg(test)]
 mod tests;
 mod trip;
 mod way_back;

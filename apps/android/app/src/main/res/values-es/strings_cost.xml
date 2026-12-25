@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_details">Detalles</string>
+    <string name="route_details_less">Menos detalles</string>
+    <string name="cost_running">Combustible o energía: unos %1$s</string>
+    <string name="cost_tolls">Peajes: unos %1$s</string>
+    <string name="cost_both">Combustible o energía y peajes: unos %1$s</string>
+    <string name="cost_tolls_unknown">No se conocen los peajes de esta ruta</string>
+    <string name="toll_correct">Corregir el precio</string>
+    <string name="toll_paid">Lo que pagaste (%1$s)</string>
+    <string name="toll_paid_note">Para un coche, tal como lo pagaste. Se queda en este teléfono y se usa desde ahora. Déjalo vacío para volver al precio del mapa.</string>
+    <string name="toll_price_own">Lo que pagaste, %1$s</string>
+    <string name="fuel_work_out">O calcúlalo</string>
+    <string name="fuel_liters">Litros cada 100 km</string>
+    <string name="fuel_km">Km por litro</string>
+    <string name="fuel_mpg_us">Millas por galón (EE. UU.)</string>
+    <string name="fuel_mpg_uk">Millas por galón (Reino Unido)</string>
+    <string name="fuel_kwh">kWh cada 100 km</string>
+    <string name="fuel_price_liter">Precio del litro</string>
+    <string name="fuel_price_gallon">Precio del galón</string>
+    <string name="fuel_price_kwh">Precio del kWh</string>
+    <plurals name="cost_unpriced">
+        <item quantity="one">%d peaje sin precio conocido</item>
+        <item quantity="many">%d de peajes sin precio conocido</item>
+        <item quantity="other">%d peajes sin precio conocido</item>
+    </plurals>
+</resources>

@@ -127,6 +127,22 @@ impl Outline {
 }
 
 impl Region {
+    /// The rings around it, as [`Region::holds`] reads them.
+    #[must_use]
+    pub fn outline(&self) -> &[Vec<LatLng>] {
+        &self.outline.rings
+    }
+
+    /// How large the box around it is, in square degrees: enough to tell a region from one that
+    /// surrounds it.
+    #[must_use]
+    pub fn extent(&self) -> f64 {
+        let lngs = || self.outline.rings.iter().flatten().map(|at| at.lng());
+        let east = lngs().fold(f64::NEG_INFINITY, f64::max);
+        let west = lngs().fold(f64::INFINITY, f64::min);
+        (self.outline.north - self.outline.south) * (east - west)
+    }
+
     /// Whether a point is inside the region.
     #[must_use]
     pub fn holds(&self, point: LatLng) -> bool {

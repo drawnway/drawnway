@@ -99,6 +99,8 @@ pub struct TollAhead {
     pub price: Option<TollSum>,
     /// The year and month of that price in the map, as `2026-03`.
     pub as_of: Option<String>,
+    /// The price is the one the driver paid before.
+    pub own: bool,
 }
 
 /// A zone the driver was told of.
@@ -238,6 +240,7 @@ impl RulesAhead {
             distance: Meters::new((next.along.get() - along.get()).max(0.0)),
             price: next.price.clone(),
             as_of: next.as_of.clone(),
+            own: next.own,
         })
     }
 

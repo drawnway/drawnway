@@ -227,7 +227,7 @@ internal class FolderCopy(
 internal fun copyPrint(state: UiState): Int =
     listOf(
         state.preferences.toValues(),
-        state.saved.map { listOf(it.id, it.name, it.folder) },
+        state.saved,
         encodePlaces(state.places),
         state.marks.entries
             .map { "${it.key.key}=${it.value}" }

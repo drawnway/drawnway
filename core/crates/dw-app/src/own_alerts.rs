@@ -58,6 +58,8 @@ pub(crate) struct OwnAlerts {
     points: Vec<OwnAlert>,
     told: Vec<OwnAlert>,
     shown: Option<OwnAlert>,
+    /// The voice refused the sentence for the mark shown, so it is asked again.
+    owed: bool,
     last: Option<LatLng>,
 }
 
@@ -89,6 +91,7 @@ impl OwnAlerts {
     pub(crate) fn restart(&mut self) {
         self.told.clear();
         self.shown = None;
+        self.owed = false;
         self.last = None;
     }
 
@@ -145,6 +148,21 @@ impl OwnAlerts {
             kind: next.kind,
             distance: Meters::new(distance),
         })
+    }
+
+    /// The mark whose sentence the voice refused, while it is still ahead.
+    pub(crate) fn owed(&self, position: LatLng, course: Bearing) -> Option<OwnAlertAhead> {
+        let shown = self.shown.filter(|_| self.owed)?;
+        let (distance, along, _) = offset(position, course, shown.position);
+        (along > 0.0).then_some(OwnAlertAhead {
+            kind: shown.kind,
+            distance: Meters::new(distance),
+        })
+    }
+
+    /// Whether the voice took the sentence for the mark shown.
+    pub(crate) fn answered(&mut self, taken: bool) {
+        self.owed = !taken;
     }
 
     /// The mark told of and not yet passed.

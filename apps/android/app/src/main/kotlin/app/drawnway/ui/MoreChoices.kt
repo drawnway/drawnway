@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -71,6 +72,10 @@ internal fun Modifier.sought(label: String): Modifier {
     val sought = LocalSought.current ?: return this
     if (stringResource(sought.name) != label) return this
     val asker = remember { BringIntoViewRequester() }
-    LaunchedEffect(sought) { asker.bringIntoView() }
+    LaunchedEffect(sought) {
+        // The page that scrolls has no size before its first frame.
+        withFrameNanos {}
+        asker.bringIntoView()
+    }
     return bringIntoViewRequester(asker).background(MaterialTheme.colorScheme.secondaryContainer)
 }

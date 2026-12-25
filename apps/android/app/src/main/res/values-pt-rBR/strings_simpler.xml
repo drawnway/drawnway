@@ -8,7 +8,7 @@
     <string name="split_fewer">Uma pessoa a menos</string>
     <string name="split_more">Uma pessoa a mais</string>
     <string name="split_share">Compartilhar</string>
-    <string name="offline_with_region">Sem internet. A busca e as rotas novas funcionam nas regiões salvas no aparelho. Pedágios, horários e conferência de rota estão desligados.</string>
+    <string name="offline_with_region">Sem internet. A busca e as rotas novas funcionam nas regiões salvas no aparelho. Pedágios e horários estão desligados.</string>
     <string name="offline_without_region">Sem internet. Suas rotas, a voz e as partes do mapa já vistas funcionam. A busca e as rotas novas estão desligadas.</string>
     <string name="privacy_leaves">O que sai deste aparelho sozinho</string>
     <string name="privacy_way_back">Pedir um caminho de volta quando eu sair da rota</string>

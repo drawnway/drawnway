@@ -1799,13 +1799,48 @@ fn watch_own(model: &mut Model, now: Timestamp, output: &mut Output) {
     } else {
         CameraRule::of(&model.countries)
     };
-    let Some(ahead) = model.own.advance(position, course, speed, rule) else {
+    let next = model.own.advance(position, course, speed, rule);
+    if next.is_some() {
+        output.events.push(Event::OwnAlertAhead);
+    }
+    let Some(ahead) = next.or_else(|| model.own.owed(position, course)) else {
         return;
     };
-    output.events.push(Event::OwnAlertAhead);
-    if let Some(prompt) = own_prompt(ahead, model.settings.verbosity, model.settings.units) {
-        say(model, &prompt, now, output);
+    // Behind a turn that waits the voice takes nothing else, and a mark is told only once.
+    let taken = own_prompt(ahead, model.settings.verbosity, model.settings.units)
+        .filter(|prompt| !model.settings.quiet.keep_back(prompt))
+        .is_none_or(|prompt| say(model, &prompt, now, output) || waits(model, &prompt));
+    model.own.answered(taken);
+}
+
+#[cfg(test)]
+impl Model {
+    /// Keeps the voice busy with one turn and another waiting behind it.
+    pub(crate) fn keep_voice_busy(&mut self, now_ms: u64) {
+        for turn in 0..2 {
+            let turn = Utterance {
+                text: "turn".to_owned(),
+                locale: Locale::En,
+                clips: Vec::new(),
+                topic: Topic::Maneuver(Turn::Route(turn)),
+                names_units: false,
+            };
+            let priority = Priority::Normal;
+            let ids = &mut self.effect_ids;
+            self.speech
+                .say(turn, priority, now_ms, ids, &mut Vec::new());
+        }
     }
+
+    /// Both are said, and the voice is free.
+    pub(crate) fn free_voice(&mut self) {
+        self.speech.clear(&mut Vec::new());
+    }
+}
+
+/// Whether the sentence of `prompt` is the one to be said next.
+fn waits(model: &mut Model, prompt: &Prompt) -> bool {
+    utterance(model, prompt, Topic::Other).is_none_or(|next| model.speech.waits(&next))
 }
 
 /// Tells the driver of the next camera, bump and crossing once, when it is near enough to

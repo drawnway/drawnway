@@ -2,8 +2,11 @@ package app.drawnway
 
 import app.drawnway.core.OwnAlert
 import app.drawnway.core.OwnAlertKind
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -76,4 +79,14 @@ class OwnAlertsTest {
 
         assertEquals(listOf(1uL, 2uL, 3uL, 4uL), all.map { it.id })
     }
+
+    @Test
+    fun `a write that fails is tried again and given up in the end`() =
+        runTest {
+            var tries = 0
+
+            assertTrue(triedAgain { ++tries == 3 })
+            assertEquals(3, tries)
+            assertFalse(triedAgain { false })
+        }
 }

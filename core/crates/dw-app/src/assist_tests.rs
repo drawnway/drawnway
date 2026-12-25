@@ -382,6 +382,28 @@ fn a_hole_the_driver_marked_is_told_on_a_route() {
 }
 
 #[test]
+fn a_hole_the_voice_had_no_room_for_is_said_once_when_it_has() {
+    let mut drive = Drive::new();
+    let hole = own(1, OwnAlertKind::Hole, 1_000.0);
+    drive.send(Input::SetOwnAlerts(vec![hole]));
+    let mut east = 0.0;
+    while drive.count(Event::OwnAlertAhead) == 0 {
+        assert!(east < 1_000.0);
+        drive.model.free_voice();
+        drive.model.keep_voice_busy(drive.now_ms);
+        drive.to(east, east);
+        east += 10.0;
+    }
+    assert_eq!(drive.spoken, [""; 0]);
+
+    drive.model.free_voice();
+    drive.to(east, 1_100.0);
+
+    assert_eq!(drive.count(Event::OwnAlertAhead), 1);
+    assert_eq!(drive.spoken, ["Hole ahead"]);
+}
+
+#[test]
 fn a_camera_the_driver_marked_waits_for_the_country_and_its_law() {
     let told = |countries: Option<&[&str]>| {
         let mut drive = Drive::new();

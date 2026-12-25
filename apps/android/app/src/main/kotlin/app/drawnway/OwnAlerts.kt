@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -22,6 +23,20 @@ private const val TAG = "OwnAlerts"
 
 /** The choice of a kind stays this long, then the mark is taken for a hole. */
 internal const val OWN_ALERT_CHOICE_MS = 5_000L
+
+private const val SAVE_TRIES = 5
+private const val SAVE_WAIT_MS = 2_000L
+
+/** Runs [save] until it works, a few times at most, each wait twice the one before. */
+internal suspend fun triedAgain(save: suspend () -> Boolean): Boolean {
+    var wait = SAVE_WAIT_MS
+    repeat(SAVE_TRIES - 1) {
+        if (save()) return true
+        delay(wait)
+        wait *= 2
+    }
+    return save()
+}
 
 /** What the screen can ask about the marks. */
 class OwnAlertActions(
@@ -69,15 +84,22 @@ internal class OwnAlerts(
     }
 
     private suspend fun keep(kept: List<OwnAlert>) {
-        var saved = kept
-        state.map { it.ownAlerts }.distinctUntilChanged().collect { alerts ->
-            if (alerts == saved) return@collect
-            try {
-                withContext(disk) { store.save(alerts) }
-                saved = alerts
-            } catch (e: IOException) {
-                Log.w(TAG, "The marked alerts could not be written (${e.javaClass.simpleName})")
-            }
+        // Null while it is not known what the file holds.
+        var saved: List<OwnAlert>? = kept
+        state.map { it.ownAlerts }.distinctUntilChanged().collectLatest { alerts ->
+            if (alerts == saved) return@collectLatest
+            saved = null
+            val written =
+                triedAgain {
+                    try {
+                        withContext(disk) { store.save(alerts) }
+                        true
+                    } catch (e: IOException) {
+                        Log.w(TAG, "The marked alerts could not be written (${e.javaClass.simpleName})")
+                        false
+                    }
+                }
+            if (written) saved = alerts
         }
     }
 

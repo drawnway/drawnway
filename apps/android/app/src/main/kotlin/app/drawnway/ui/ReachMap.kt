@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.drawnway.ElectricCar
 import app.drawnway.R
@@ -33,6 +35,7 @@ import app.drawnway.nav.herePoint
 import app.drawnway.nav.lastKnownPoint
 
 private const val FULL = 100
+private const val WORDS_SHARE = 0.55f
 
 /** Opens the map with how far the charge of [car] goes. Not there while its battery is not described. */
 @Composable
@@ -52,7 +55,10 @@ internal fun ReachButton(car: ElectricCar) {
             if (from == null) {
                 Text(stringResource(R.string.reach_no_here), Modifier.padding(20.dp))
             } else {
-                ReachFrom(from, car)
+                BoxWithConstraints {
+                    val words = maxHeight * WORDS_SHARE
+                    Column { ReachFrom(from, car, words) }
+                }
             }
         }
     }
@@ -62,6 +68,8 @@ internal fun ReachButton(car: ElectricCar) {
 private fun ColumnScope.ReachFrom(
     here: Point,
     car: ElectricCar,
+    /** What the words may take from the map, at a large font. */
+    wordsHeight: Dp,
 ) {
     var percent by rememberSaveable { mutableIntStateOf(USUAL_PERCENT) }
     val reach = remember(here, car, percent) { reachOf(here, car, percent) }
@@ -70,7 +78,7 @@ private fun ColumnScope.ReachFrom(
     TwoLinesMap(reach?.likelyLine.orEmpty(), reach?.mostLine.orEmpty(), Modifier.weight(1f).fillMaxWidth(), frame)
     Column(
         Modifier
-            .weight(1f, fill = false)
+            .heightIn(max = wordsHeight)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),

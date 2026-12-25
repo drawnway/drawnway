@@ -6,8 +6,8 @@ use dw_route::{Camera, RoadPoints, RoadRules, Route, SignStyle, read_road_rules}
 use dw_voice::{Locale, Units, Verbosity};
 
 use crate::{
-    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Output, OwnAlert, OwnAlertKind,
-    Settings, step,
+    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Notice, Output, OwnAlert,
+    OwnAlertKind, Settings, step,
 };
 
 const DEGREE_M: f64 = 111_195.0;
@@ -458,6 +458,12 @@ fn a_carpool_lane_is_told_where_it_starts_and_not_all_along_it() {
     assert_eq!(told(0.0, 900.0), None);
     assert_eq!(told(910.0, 1_700.0), Some((false, Some(2))));
     assert_eq!(told(1_710.0, 2_000.0), None);
+
+    drive.to(0.0, 1_100.0);
+    assert!(drive.model.drive_view().unwrap().carpool.is_some());
+    drive.send(Input::CloseNotice(Notice::Carpool));
+    drive.to(1_110.0, 1_300.0);
+    assert_eq!(drive.model.drive_view().unwrap().carpool, None);
 }
 
 /// A school zone in two pieces, from 1 000 to 1 800 m.

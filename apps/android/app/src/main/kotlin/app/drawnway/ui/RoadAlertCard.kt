@@ -122,12 +122,19 @@ private fun HazardCard(
 /** The distance large, the name under it. With no distance to give, the name takes its place. */
 @Composable
 internal fun DistanceAndName(
+    /** What is told first and large. Without it the title is. */
     distance: String?,
     title: String,
 ) {
     Column {
-        Text(distance ?: title, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         // Two lines: the name is what tells one warning from another, and it is long at a large font.
+        Text(
+            distance ?: title,
+            fontSize = 28.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = if (distance == null) 2 else 1,
+        )
         if (distance != null) Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 2)
     }
 }

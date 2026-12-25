@@ -61,7 +61,7 @@ internal fun AdviceCard(drive: StateFlow<DriveState?>) {
         is Advice.Toll -> TollCard(advice.toll) { close(DriveNotice.TOLL) }
         is Advice.Zone -> LowEmissionCard(advice.zone) { close(DriveNotice.LOW_EMISSION) }
         is Advice.School -> SchoolCard(advice.distanceM) { close(DriveNotice.SCHOOL) }
-        is Advice.Lane -> CarpoolCard(advice.lane)
+        is Advice.Lane -> CarpoolCard(advice.lane) { close(DriveNotice.CARPOOL) }
         Advice.LowSun -> LowSunCard { close(DriveNotice.LOW_SUN) }
         null -> Unit
     }
@@ -92,15 +92,15 @@ private fun SchoolCard(
 
 /** Told for the first stretch of the lane only, so it goes by itself. The signs on the road decide. */
 @Composable
-private fun CarpoolCard(lane: Carpool) {
-    val people = lane.people?.toInt()
-    val title =
-        when {
-            people == null -> stringResource(if (lane.wholeRoad) R.string.carpool_road else R.string.carpool_lane)
-            lane.wholeRoad -> stringResource(R.string.carpool_road_people, people)
-            else -> stringResource(R.string.carpool_lane_people, people)
-        }
-    NoticeCard(null, title) { DistanceAndName(null, title) }
+private fun CarpoolCard(
+    lane: Carpool,
+    onClose: () -> Unit,
+) {
+    val people = lane.people?.let { stringResource(R.string.carpool_people, it.toInt()) }
+    val title = stringResource(if (lane.wholeRoad) R.string.carpool_road else R.string.carpool_lane)
+    NoticeCard(R.drawable.ic_map_carpool, listOfNotNull(title, people).joinToString(", "), onClose) {
+        DistanceAndName(people, title)
+    }
 }
 
 @Composable

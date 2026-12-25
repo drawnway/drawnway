@@ -23,6 +23,7 @@ pub enum Notice {
     AverageZone,
     LowEmission,
     School,
+    Carpool,
     LowSun,
     Toll,
 }
@@ -52,6 +53,7 @@ fn shown(view: &DriveView, notice: Notice) -> Option<(Subject, Option<f64>)> {
         Notice::School => view
             .school
             .map(|distance| (Subject::Only, Some(distance.get()))),
+        Notice::Carpool => view.carpool.map(|_| (Subject::Only, None)),
         Notice::LowSun => view.sun_glare.then_some((Subject::Only, None)),
         Notice::Toll => view
             .toll
@@ -140,6 +142,7 @@ impl Closed {
                 Notice::AverageZone => view.zone = None,
                 Notice::LowEmission => view.low_emission = None,
                 Notice::School => view.school = None,
+                Notice::Carpool => view.carpool = None,
                 Notice::LowSun => view.sun_glare = false,
                 Notice::Toll => view.toll = None,
             }

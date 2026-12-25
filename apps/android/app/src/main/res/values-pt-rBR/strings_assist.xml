@@ -4,11 +4,10 @@
     <string name="low_emission_ahead">Zona de baixa emissão</string>
     <string name="low_emission_inside">Em zona de baixa emissão</string>
     <string name="low_sun_ahead">Sol baixo à frente</string>
+    <string name="carpool_people">%1$d+ pessoas</string>
+    <string name="carpool_lane">Faixa para carona</string>
+    <string name="carpool_road">Via para carona</string>
     <string name="school_zone">Zona escolar</string>
-    <string name="carpool_lane">Faixa para carros com mais pessoas</string>
-    <string name="carpool_lane_people">Faixa para carros com %1$d ou mais pessoas</string>
-    <string name="carpool_road">Via para carros com mais pessoas</string>
-    <string name="carpool_road_people">Via para carros com %1$d ou mais pessoas</string>
     <string name="camera_near">Radar perto da rota</string>
     <string name="notice_camera_near">Radar perto da rota em %1$s</string>
     <string name="reason_better_lit">Mais iluminada</string>

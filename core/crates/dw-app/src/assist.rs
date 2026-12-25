@@ -7,13 +7,13 @@ use dw_geo::{Bearing, Kph, LatLng, Meters, sun_position};
 use dw_route::{CarpoolStretch, RoadRules, SchoolStretch, TollPlaza, TollSum, ZoneStretch};
 
 /// The driver is told of a low emission zone this far before it, while there is still a road
+/// to turn off onto.
+const ZONE_NOTICE_M: f64 = 500.0;
 /// A school zone is told of this long before it, and never nearer than this.
 const SCHOOL_NOTICE_S: f64 = 10.0;
 const SCHOOL_NOTICE_M: f64 = 150.0;
 /// How far along a carpool lane the driver is told of it.
 const CARPOOL_TOLD_M: f64 = 800.0;
-/// to turn off onto.
-const ZONE_NOTICE_M: f64 = 500.0;
 /// Farther than this from where a zone starts, and out of it, it may be told of again.
 const ZONE_FORGOTTEN_M: f64 = 2_000.0;
 /// The driver is told of a toll this long before it, within these bounds: enough to find the money

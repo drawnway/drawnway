@@ -416,6 +416,7 @@ impl Core {
             DriveNotice::AverageZone => Notice::AverageZone,
             DriveNotice::LowEmission => Notice::LowEmission,
             DriveNotice::School => Notice::School,
+            DriveNotice::Carpool => Notice::Carpool,
             DriveNotice::LowSun => Notice::LowSun,
             DriveNotice::Toll => Notice::Toll,
         };
@@ -433,6 +434,7 @@ pub enum DriveNotice {
     AverageZone,
     LowEmission,
     School,
+    Carpool,
     LowSun,
     Toll,
 }

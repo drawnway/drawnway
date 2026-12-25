@@ -64,6 +64,7 @@ mod tracks;
 mod trip_charge;
 mod way_match;
 mod xml;
+mod zones_entered;
 
 pub use avoid_street::{
     AvoidedStreet, MAX_AVOIDED_STREETS, NamedStretch, found_streets, still_along, street_points,
@@ -168,3 +169,4 @@ pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
 pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};
 pub use trip_charge::{ChargerAhead, LiveCharge, TripCharge};
+pub use zones_entered::{ZoneEntered, read_zones_entered, zones_entered_query};

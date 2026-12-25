@@ -280,7 +280,7 @@ private fun failureOf(
         RoadProblem.Nothing -> CheckFailure.ServerError
         RoadProblem.InsideZone -> CheckFailure.InsideZone
         RoadProblem.NoRegion -> CheckFailure.ZoneNeedsRegion
-        RoadProblem.NoWay, RoadProblem.NoRoad, null -> otherwise
+        RoadProblem.NoWay, RoadProblem.NoRoad, RoadProblem.TooFar, null -> otherwise
     }
 
 private fun failed(why: CheckFailure): Change = { it.copy(failure = why) }

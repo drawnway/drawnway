@@ -704,4 +704,5 @@
     <string name="draw_wait_closed">Ya termina donde empieza</string>
     <string name="draw_wait_locked">Desbloquea los tramos primero</string>
     <string name="draw_wait_roads">Espera a que se encuentren las calles</string>
+    <string name="error_too_far">Demasiado lejos para calcular: el servicio de rutas llega hasta unos 1.500 km en línea recta</string>
 </resources>

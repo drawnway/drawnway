@@ -59,6 +59,7 @@ enum class Problem {
 
     /** No road leads from here to the place. */
     NoRoad,
+    TooFar,
 
     /** No road leads there without the ones the driver chose to avoid. */
     NoRoadAround,

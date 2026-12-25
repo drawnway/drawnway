@@ -177,7 +177,7 @@ internal fun carProblemText(problem: Problem): Int =
         Problem.NoLocation -> R.string.car_problem_permission
         Problem.LocationOff -> R.string.car_problem_location_off
         Problem.NoGps -> R.string.car_problem_no_gps
-        Problem.NoRoad, Problem.NoRoadAround, Problem.InsideZone, Problem.ZoneNeedsRegion -> R.string.car_problem_no_road
+        Problem.NoRoad, Problem.TooFar, Problem.NoRoadAround, Problem.InsideZone, Problem.ZoneNeedsRegion -> R.string.car_problem_no_road
         Problem.RoadService -> R.string.car_problem_road_service
         in Problem.LowEmissionInside..Problem.LowEmissionUnknown -> R.string.low_emission_ahead
         else -> R.string.car_problem_other

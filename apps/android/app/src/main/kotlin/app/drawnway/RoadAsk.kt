@@ -238,6 +238,7 @@ internal class RoadAsk(
         return when {
             bytes != null -> withContext(compute) { read(bytes, answer.order, way, away) }
             answer == null || answer.problem == RoadProblem.NoRoad -> PlanAnswer.Failed(Problem.NoRoad)
+            answer.problem == RoadProblem.TooFar -> PlanAnswer.Failed(Problem.TooFar)
             answer.problem == RoadProblem.NoWay -> noWay(way, away)
             answer.problem == RoadProblem.InsideZone -> PlanAnswer.Failed(Problem.InsideZone)
             answer.problem == RoadProblem.NoRegion -> PlanAnswer.Failed(Problem.ZoneNeedsRegion)

@@ -676,4 +676,5 @@
     <string name="draw_wait_closed">路线已回到起点</string>
     <string name="draw_wait_locked">请先解锁路段</string>
     <string name="draw_wait_roads">请等待道路查找完成</string>
+    <string name="error_too_far">距离太远，无法计算：路线服务最多支持约 1,500 公里的直线距离</string>
 </resources>

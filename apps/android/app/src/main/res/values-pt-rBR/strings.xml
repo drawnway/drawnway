@@ -704,4 +704,5 @@
     <string name="draw_wait_closed">Ela já termina onde começa</string>
     <string name="draw_wait_locked">Destrave os trechos antes</string>
     <string name="draw_wait_roads">Espere o app achar as ruas</string>
+    <string name="error_too_far">Longe demais para calcular: o serviço de rotas vai até cerca de 1.500 km em linha reta</string>
 </resources>

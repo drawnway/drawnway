@@ -60,6 +60,7 @@ private val ERROR_CODE = Regex(""""error_code"\s*:\s*(\d+)""")
 
 /** What the router calls no path between the places, and places it finds no road at. */
 private const val NO_PATH = "442"
+private const val PAST_THE_LONGEST = "154"
 private val NO_ROAD_THERE = setOf("170", "171")
 
 /** The languages the place search answers in. Any other gets the names as they are written locally. */
@@ -78,6 +79,9 @@ enum class RoadProblem {
 
     /** The router knows no road at one of the places. */
     NoRoad,
+
+    /** The places are further apart than the service calculates. */
+    TooFar,
 
     /** The way starts, stops or ends inside the zone to go around. */
     InsideZone,
@@ -374,6 +378,7 @@ internal fun problemOfCode(code: String?): RoadProblem =
     when (code) {
         NO_PATH -> RoadProblem.NoWay
         in NO_ROAD_THERE -> RoadProblem.NoRoad
+        PAST_THE_LONGEST -> RoadProblem.TooFar
         else -> RoadProblem.Nothing
     }
 

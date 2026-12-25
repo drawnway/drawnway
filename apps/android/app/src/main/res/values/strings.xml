@@ -697,4 +697,5 @@
     <string name="draw_wait_closed">It already ends where it starts</string>
     <string name="draw_wait_locked">Unlock the legs first</string>
     <string name="draw_wait_roads">Wait for the roads to be found</string>
+    <string name="error_too_far">Too far to calculate: the route service goes up to about 1,500 km in a straight line</string>
 </resources>

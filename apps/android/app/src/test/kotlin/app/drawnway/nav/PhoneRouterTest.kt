@@ -71,6 +71,7 @@ class PhoneRouterTest {
     @Test
     fun theWordsOfTheLibraryAreReadToo() {
         assertEquals(RoadProblem.NoRoad, answerOf("ValhallaError(code=171, No suitable edges near location)").problem)
+        assertEquals(RoadProblem.TooFar, answerOf("ValhallaError(code=154, Path distance exceeds the max distance limit)").problem)
     }
 
     @Test

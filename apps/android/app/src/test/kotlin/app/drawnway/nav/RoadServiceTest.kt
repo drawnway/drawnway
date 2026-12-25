@@ -124,6 +124,9 @@ class RoadServiceTest {
             assertEquals(RoadProblem.NoRoad, service.route(request).problem)
             body = """{"error_code":154}"""
             now += 2_000
+            assertEquals(RoadProblem.TooFar, service.route(request).problem)
+            body = """{"error_code":199}"""
+            now += 2_000
             assertEquals(RoadProblem.Nothing, service.route(request).problem)
         }
 

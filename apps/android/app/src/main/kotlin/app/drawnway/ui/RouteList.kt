@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -56,50 +56,24 @@ import app.drawnway.R
 import app.drawnway.RouteMap
 import app.drawnway.RouteOrder
 import app.drawnway.SavedRoute
+import app.drawnway.ToolScreen
 import app.drawnway.inOrder
 import app.drawnway.listRows
 import app.drawnway.named
 import java.text.Collator
 
-private val LIST_MAX_HEIGHT = 264.dp
+private val LIST_MAX_HEIGHT = 336.dp
 
 /** The share of the window the list may take, so the map stays on screen when it is short. */
-private const val LIST_WINDOW_SHARE = 0.3f
-private val ROW_MIN_HEIGHT = 64.dp
+private const val LIST_WINDOW_SHARE = 0.42f
+private val ROW_MIN_HEIGHT = 56.dp
 private val TARGET = 48.dp
-private val SKETCH_SIZE = 44.dp
+private val SKETCH_SIZE = 40.dp
 private val FOLDER_INSET = 16.dp
 private val SKETCH_STROKE = 2.5.dp
 
 /** What the user asked to do with one saved route, waiting for a dialog to confirm it. */
 private enum class Pending { Rename, Delete, Link, Folder }
-
-/** With fewer routes than this the list needs no search. */
-private const val SEARCH_FROM = 6
-private const val QUERY_MAX = 60
-
-@Composable
-private fun RouteSearch(
-    query: String,
-    found: Boolean,
-    onQuery: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = { onQuery(it.take(QUERY_MAX)) },
-        label = { Text(stringResource(R.string.search_routes)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-    )
-    if (!found) {
-        Text(
-            stringResource(R.string.search_none),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-    }
-}
 
 /** The routes kept in the app. A tap opens one; its menu renames or deletes it. */
 @Composable
@@ -115,7 +89,8 @@ internal fun SavedRoutes(
     val context = LocalContext.current
     val store = remember(context) { PreferenceStore(context) }
     var query by rememberSaveable { mutableStateOf("") }
-    // A short list is read at a glance: the search shows up when there is something to search.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    // A short list is read at a glance: the search is there when there is something to search.
     val searchable = routes.size >= SEARCH_FROM
     val shown =
         remember(routes, order, locale, query, searchable) {
@@ -136,8 +111,15 @@ internal fun SavedRoutes(
     val dismiss = { pending = null }
 
     Column(modifier) {
-        ListHeader(order, onOrder)
-        if (searchable) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
+        ListHeader(order, onOrder) {
+            if (searchable) {
+                SearchToggle(searching) {
+                    searching = !searching
+                    query = ""
+                }
+            }
+        }
+        if (searchable && searching) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
         val windowPixels = LocalWindowInfo.current.containerSize.height
         val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
         // Beside the map the panel has the whole height: the list takes what the buttons leave.
@@ -230,6 +212,9 @@ private fun rowMenu(
     moveStage = route.folder?.stage?.let { { by: Int -> actions.folders.moveStage(route.id, by) } },
     rename = { ask(route.id, Pending.Rename) },
     delete = { ask(route.id, Pending.Delete) },
+    cut = { actions.tools.show(ToolScreen.Cut(route.id)) },
+    join = { actions.tools.show(ToolScreen.PickJoin(route.id)) },
+    compare = { actions.tools.show(ToolScreen.PickCompare(route.id)) },
 )
 
 /** What the menu of one row can do. */
@@ -248,6 +233,9 @@ private class RowMenu(
     val moveStage: ((Int) -> Unit)?,
     val rename: () -> Unit,
     val delete: () -> Unit,
+    val cut: () -> Unit,
+    val join: () -> Unit,
+    val compare: () -> Unit,
 )
 
 @Composable
@@ -267,7 +255,7 @@ private fun SavedRouteRow(
                 .padding(start = if (route.folder == null) 0.dp else FOLDER_INSET),
     ) {
         RouteSketch(route.shape, Modifier.padding(end = 12.dp).size(SKETCH_SIZE))
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             val name = route.name ?: stringResource(R.string.unnamed_route)
             Text(
                 route.folder?.stage?.let { "$it. $name" } ?: name,
@@ -301,6 +289,8 @@ private fun RouteMenu(
     menu: RowMenu,
 ) {
     var open by remember { mutableStateOf(false) }
+    // The ways to share take the place of the menu, which would be too long with them.
+    var sharing by remember(open) { mutableStateOf(false) }
     val label = stringResource(R.string.route_options, routeName)
     Box {
         Box(
@@ -314,16 +304,32 @@ private fun RouteMenu(
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (sharing) {
+                val ways =
+                    listOf(
+                        R.string.share_file to menu.share,
+                        R.string.share_gpx to menu.shareGpx,
+                        R.string.share_link to menu.shareLink,
+                        R.string.share_qr to menu.shareCode,
+                    )
+                for ((label, action) in ways) {
+                    MenuChoice(label) {
+                        open = false
+                        action()
+                    }
+                }
+                return@DropdownMenu
+            }
+            MenuChoice(R.string.share) { sharing = true }
             val items =
                 listOfNotNull(
                     R.string.drive_reversed to menu.reverse,
                     R.string.offline_keep_route to menu.keepOffline,
-                    R.string.share to menu.share,
-                    R.string.share_gpx to menu.shareGpx,
-                    R.string.share_link to menu.shareLink,
-                    R.string.share_qr to menu.shareCode,
                     R.string.plan_change to menu.change,
                     R.string.join_route to menu.wayTo,
+                    R.string.tool_cut to menu.cut,
+                    R.string.tool_join to menu.join,
+                    R.string.tool_compare to menu.compare,
                     menu.pin?.let { R.string.shortcut_add to it },
                     R.string.folder_put to menu.folder,
                     menu.moveStage?.let { move -> R.string.stage_earlier to { move(-1) } },
@@ -332,23 +338,27 @@ private fun RouteMenu(
                     R.string.delete to menu.delete,
                 )
             for ((label, action) in items) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    onClick = {
-                        open = false
-                        action()
-                    },
-                )
+                MenuChoice(label) {
+                    open = false
+                    action()
+                }
             }
         }
     }
 }
+
+@Composable
+private fun MenuChoice(
+    @StringRes label: Int,
+    onClick: () -> Unit,
+) = DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick)
 
 /** The title of the list and the order it is in. A tap on the order changes it. */
 @Composable
 private fun ListHeader(
     order: RouteOrder,
     onOrder: (RouteOrder) -> Unit,
+    search: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,6 +368,7 @@ private fun ListHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
+        search()
         Box {
             TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = TARGET)) {
                 Text(stringResource(order.label))

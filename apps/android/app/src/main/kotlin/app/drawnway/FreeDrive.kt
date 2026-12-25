@@ -25,15 +25,19 @@ internal fun UiState.started(
     )
 
 /** The state after the driver stopped a trip: back to the route it was on, or to the start with none. */
-internal fun UiState.stopped(): UiState =
-    copy(
-        phase = if (freeDrive) Phase.Idle else Phase.Ready,
+internal fun UiState.stopped(): UiState {
+    // The route of the demo goes with it: the driver has it nowhere else.
+    val sample = route?.sample == true
+    return copy(
+        phase = if (freeDrive || sample) Phase.Idle else Phase.Ready,
+        route = route.takeUnless { sample },
         paused = false,
         breakDue = false,
         signalLost = signalLost && !freeDrive,
         freeDrive = false,
         recording = null,
     )
+}
 
 /**
  * A drive with no route never arrives, so the way driven is offered once it is stopped. The

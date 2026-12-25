@@ -10,6 +10,7 @@ mod conditional;
 mod cost;
 mod crossings;
 mod curves;
+mod cut;
 mod decisions;
 mod drawn;
 mod electric;
@@ -74,6 +75,10 @@ pub use conditional::TimedRule;
 pub use cost::{TripCost, trip_cost};
 pub use crossings::{crossing_count_request, unlit_crossings};
 pub use curves::{Curves, bends};
+pub use cut::{
+    JOIN_MAX_M, JOIN_WARN_M, JoinedFile, MIN_CUT_PART_M, cut_file, cut_line, distance_in_file,
+    distance_of_place, join_files, join_gap, joined_line, same_ends,
+};
 pub use decisions::{Choice, Decision, Keep};
 pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use electric::{

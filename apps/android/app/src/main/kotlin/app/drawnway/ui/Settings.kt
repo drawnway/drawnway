@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
 import app.drawnway.Preferences
 import app.drawnway.R
-import app.drawnway.RiddenVehicle
 import app.drawnway.UnitSystem
 
 private val BADGE_GENERAL = Color(0xFF2AA8C7)
@@ -44,7 +43,6 @@ private val BADGE_SPEED = Color(0xFFE2553D)
 private val BADGE_DRIVING = Color(0xFFD9822B)
 private val BADGE_OFFLINE = Color(0xFF3D5A80)
 private val BADGE_TRIPS = Color(0xFFC2477F)
-private val BADGE_PLANNED = Color(0xFF8A6D3B)
 
 /** One group of choices. Each has a page of its own, opened from the list in the menu. */
 enum class SettingsPage(
@@ -53,15 +51,15 @@ enum class SettingsPage(
     /** The colour of its badge: by it a group is found again without reading. */
     val tint: Color,
 ) {
-    General(R.string.settings_general, R.drawable.ic_set_general, BADGE_GENERAL),
-    Map(R.string.settings_map, R.drawable.ic_set_map, BADGE_MAP),
-    Voice(R.string.settings_voice, R.drawable.ic_volume_on, BADGE_VOICE),
+    // In the order they are changed: the car and the way first, the app itself last.
     Vehicle(R.string.settings_vehicle, R.drawable.ic_set_vehicle, BADGE_VEHICLE),
-    Speed(R.string.speed, R.drawable.ic_set_speed, BADGE_SPEED),
-    Driving(R.string.settings_driving, R.drawable.ic_set_driving, BADGE_DRIVING),
+    Driving(R.string.settings_routes, R.drawable.ic_set_driving, BADGE_DRIVING),
+    Speed(R.string.settings_alerts, R.drawable.ic_set_speed, BADGE_SPEED),
+    Voice(R.string.settings_voice, R.drawable.ic_volume_on, BADGE_VOICE),
+    Map(R.string.settings_map, R.drawable.ic_set_map, BADGE_MAP),
     Offline(R.string.offline_maps, R.drawable.ic_set_offline, BADGE_OFFLINE),
     Trips(R.string.trips, R.drawable.ic_set_trips, BADGE_TRIPS),
-    Planned(R.string.planned_drives, R.drawable.ic_set_planned, BADGE_PLANNED),
+    General(R.string.settings_general, R.drawable.ic_set_general, BADGE_GENERAL),
 }
 
 /** What a group is set to now, shown under its name so the common answer needs no tap. */
@@ -91,11 +89,11 @@ private fun SettingsPage.summary(
         }
 
         SettingsPage.Speed -> {
-            stringResource(R.string.speedometer).takeIf { preferences.speedometer }
+            stringResource(R.string.alerts_off).takeIf { !preferences.roadAlerts }
         }
 
-        SettingsPage.Driving, SettingsPage.Planned -> {
-            null
+        SettingsPage.Driving -> {
+            stringResource(preferences.routeChoice.label)
         }
 
         SettingsPage.Offline -> {
@@ -191,28 +189,27 @@ internal fun SettingsContent(
         SettingsPage.Voice -> {
             VoiceChoices(preferences, change)
             VoicePicker(preferences, actions)
+            MoreChoices(page) { VoiceExtras(preferences, change) }
         }
 
         SettingsPage.Vehicle -> {
-            RiddenVehicleChoices(preferences, change)
-            VehicleChoices(preferences, change)
-            if (preferences.ridden != RiddenVehicle.Scooter) ElectricCarSection(preferences, change)
-            // Only a car can be a large one.
-            if (preferences.ridden == RiddenVehicle.Car) LargeVehicleSection(preferences, units, change)
-            PlateSection(preferences, change)
-            TrackerSection(lists.tracker, actions.tracker)
+            VehiclePage(preferences, units, actions, lists)
         }
 
         SettingsPage.Speed -> {
-            SpeedChoices(preferences, units, change)
+            AlertsPage(preferences, units, change)
         }
 
         SettingsPage.Driving -> {
             RoadRouteChoices(preferences, change)
             RefusedMenuRow()
-            MissedTurnChoices(preferences, lists.hasMissedTurns, actions.forgetMissed, change)
-            LearnedTripChoices(preferences, lists.hasLearnedTrips, actions.forgetLearned, change)
-            BreakChoices(preferences, change)
+            WayBackChoices(preferences, change)
+            MoreChoices(page) {
+                RoadRouteExtras(preferences, change)
+                MissedTurnChoices(preferences, lists.hasMissedTurns, actions.forgetMissed, change)
+                LearnedTripChoices(preferences, lists.hasLearnedTrips, actions.forgetLearned, change)
+                BreakChoices(preferences, change)
+            }
         }
 
         SettingsPage.Offline -> {
@@ -221,12 +218,9 @@ internal fun SettingsContent(
         }
 
         SettingsPage.Trips -> {
+            PlannedSection(preferences, actions.planned, change)
             TripsSection(lists.trips, actions.exportTrips, actions.clearTrips)
             TripCostSection(lists.trips, preferences, change, actions.saveTrips)
-        }
-
-        SettingsPage.Planned -> {
-            PlannedSection(preferences, actions.planned, change)
         }
     }
 }

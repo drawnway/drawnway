@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_alerts">Alertas e velocidade</string>
+    <string name="settings_routes">Rotas e ruas</string>
+    <string name="settings_more">Mais opções</string>
+    <string name="settings_search">Buscar uma configuração</string>
+    <string name="alerts_title">Alertas da via</string>
+    <string name="alerts_all">Avisar sobre o que vem à frente</string>
+    <string name="alert_sound">Som: %1$s</string>
+    <string name="toll_price_said">Falar o preço do pedágio</string>
+    <string name="speed_margin_title">Quando avisar</string>
+    <string name="alerts_off">Alertas desligados</string>
+    <string name="sample_trip">Ver uma viagem de demonstração</string>
+</resources>

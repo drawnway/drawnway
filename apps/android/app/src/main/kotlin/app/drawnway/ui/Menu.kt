@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,9 +40,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
 import app.drawnway.CloudActions
+import app.drawnway.FolderCopyActions
 import app.drawnway.OfflineArea
+import app.drawnway.OwnAlertActions
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.RecordingActions
@@ -94,6 +99,8 @@ class MenuActions(
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
     val clearTrips: () -> Unit,
+    /** Wipes the places gone to lately. */
+    val clearRecent: () -> Unit,
     /** Wipes the turns missed on earlier trips. */
     val forgetMissed: () -> Unit,
     /** Wipes the trips learned. */
@@ -105,13 +112,17 @@ class MenuActions(
     val planned: PlannedActions,
     /** Shows the tour of the app again. */
     val learn: () -> Unit,
+    /** Drives a route that comes with the app, with no need to leave the place. */
+    val demo: () -> Unit,
     val offline: OfflineActions,
     /** The map reports the part it shows, so that part can be downloaded. */
     val mapMoved: (MapArea) -> Unit,
     val tracker: TrackerActions,
     val recording: RecordingActions,
     val cloud: CloudActions,
+    val folderCopy: FolderCopyActions,
     val voicePacks: VoicePackActions,
+    val ownAlerts: OwnAlertActions = OwnAlertActions(),
 )
 
 /** What the menu lists besides the choices. */
@@ -142,29 +153,49 @@ internal fun Menu(
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var soughtName by rememberSaveable { mutableStateOf<Int?>(null) }
+    val sought = remember(soughtName) { SETTINGS.firstOrNull { it.name == soughtName } }
+    val openPage = { chosen: SettingsPage? ->
+        soughtName = null
+        open = chosen
+    }
     var guided by rememberSaveable { mutableStateOf(false) }
     val change = actions.change
     val page = open
-    BackHandler(enabled = page != null) { open = null }
+    BackHandler(enabled = page != null || query.isNotEmpty()) { if (page != null) openPage(null) else query = "" }
     ModalDrawerSheet(modifier) {
         // Each page starts at its top: where the list was scrolled to says nothing about it.
         key(page) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                if (page == null) {
+            // The page takes the focus as the menu opens. Left to the search field, it would bring the keyboard up.
+            Column(Modifier.focusable().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+                CompositionLocalProvider(LocalSought provides sought) {
+                    if (page != null) {
+                        SettingsTitle(page, onHow = { guided = true }, onBack = { openPage(null) })
+                        SettingsContent(page, preferences, units, actions, lists)
+                        return@CompositionLocalProvider
+                    }
                     ProfileHeader(preferences, units, onRename = { renaming = true })
-                    BadgeRow(stringResource(R.string.howto_how), R.drawable.ic_help, BADGE_GUIDE, summary = null) { guided = true }
-                    SettingsList(preferences, units, lists, onOpen = { open = it })
-                    RefusedBadgeRow()
-                    MenuFooter(actions, preferences.developer, lists.trips.isNotEmpty())
-                } else {
-                    SettingsTitle(page, onHow = { guided = true }, onBack = { open = null })
-                    SettingsContent(page, preferences, units, actions, lists)
+                    SettingsSearchField(query) { query = it }
+                    if (query.isNotBlank()) {
+                        SettingsFound(query) { setting ->
+                            soughtName = setting.name
+                            open = setting.page
+                            // A row of the menu itself is seen once what was found is gone.
+                            if (setting.page == null) query = ""
+                        }
+                    } else {
+                        BadgeRow(stringResource(R.string.howto_how), R.drawable.ic_help, BADGE_GUIDE, summary = null) { guided = true }
+                        SettingsList(preferences, units, lists, onOpen = openPage)
+                        RefusedBadgeRow()
+                        MenuFooter(actions, preferences)
+                    }
                 }
             }
         }
     }
     if (guided) {
-        MenuGuide(page, actions.learn, onLearn, onOpen = { open = it }) { guided = false }
+        MenuGuide(page, actions.learn, actions.demo, onLearn, onOpen = openPage) { guided = false }
     }
     if (renaming) {
         NameDialog(
@@ -247,13 +278,21 @@ internal fun VoiceChoices(
         }
     }
     SwitchRow(stringResource(R.string.mute), preferences.muted) { muted -> change { it.copy(muted = muted) } }
-    SwitchRow(stringResource(R.string.local_names), preferences.localNames) { on -> change { it.copy(localNames = on) } }
     GroupTitle(stringResource(R.string.volume))
     Column(Modifier.selectableGroup()) {
         for (volume in VoiceVolume.entries) {
             Choice(stringResource(volume.label), preferences.volume == volume) { change { it.copy(volume = volume) } }
         }
     }
+}
+
+/** What of the voice few people change. */
+@Composable
+internal fun VoiceExtras(
+    preferences: Preferences,
+    change: ((Preferences) -> Preferences) -> Unit,
+) {
+    SwitchRow(stringResource(R.string.local_names), preferences.localNames) { on -> change { it.copy(localNames = on) } }
     // Older Android versions cannot send one app's sound to a chosen output.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         GroupTitle(stringResource(R.string.voice_output))
@@ -271,7 +310,7 @@ internal fun GroupTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
+        modifier = Modifier.sought(text).padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
     )
 }
 
@@ -309,6 +348,7 @@ internal fun SwitchRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier =
             Modifier
+                .sought(label)
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
@@ -329,6 +369,7 @@ internal fun MenuRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
+                .sought(label)
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .clickable(role = Role.Button, onClick = onClick)

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">家、公司和路线</string>
+    <string name="widget_empty">打开 Drawnway 保存路线和地点</string>
+    <string name="quick_record_body">行驶轨迹将保存为路线。</string>
+    <string name="quick_drive_body">不设路线，使用地图和提醒行驶。</string>
+</resources>

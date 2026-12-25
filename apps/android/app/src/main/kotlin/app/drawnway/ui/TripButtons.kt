@@ -58,7 +58,7 @@ internal fun TripButtons(
     if (ending) EndTripDialog(onEnd = actions.stop, onDismiss = { ending = false })
 }
 
-private const val STACKED_FONT_SCALE = 1.5f
+internal const val STACKED_FONT_SCALE = 1.5f
 
 /** Less at the sides than usual: on a narrow phone three buttons share the row, and the labels must stay whole. */
 private val LABEL_ROOM = PaddingValues(horizontal = 8.dp, vertical = 8.dp)

@@ -106,6 +106,7 @@ private fun privacy(): List<Paragraph> {
         plain(R.string.privacy_row_note),
         plain(R.string.privacy_row_tracker),
         plain(R.string.privacy_row_cloud),
+        plain(R.string.privacy_row_folder),
         plain(R.string.privacy_row_share),
         plain(R.string.privacy_row_recording),
         plain(R.string.privacy_regions_local),

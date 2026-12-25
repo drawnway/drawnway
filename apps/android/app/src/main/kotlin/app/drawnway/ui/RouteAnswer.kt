@@ -23,6 +23,7 @@ import app.drawnway.LoadedRoute
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.aKilometer
+import app.drawnway.core.TollSum
 import app.drawnway.core.TripCost
 import app.drawnway.core.tripCost
 import app.drawnway.moneyText
@@ -63,6 +64,18 @@ internal fun RouteAnswer(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (line in lines) Text(line, style = MaterialTheme.typography.titleMedium)
     }
+}
+
+/** The whole cost of the route in one money, or null while a part of it is not known. */
+@Composable
+internal fun wholeCost(
+    route: LoadedRoute,
+    state: UiState,
+): TollSum? {
+    val each = state.preferences.aKilometer
+    val tolls = state.tollsNow
+    val cost = remember(route.lengthMeters, each, tolls) { tripCost(route.lengthMeters, each, tolls) }
+    return cost.sums.singleOrNull()?.takeIf { it.amount > 0.0 && tolls != null && cost.unpriced == 0u }
 }
 
 @Composable

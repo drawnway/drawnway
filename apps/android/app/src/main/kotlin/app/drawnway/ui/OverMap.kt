@@ -122,9 +122,14 @@ internal fun BoxScope.MapControls(
         val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
         val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = corner.padding(bottom = MAP_CREDIT_ROOM)) {
-            MenuButton(onOpenMenu)
-            FloatingCommandMic(state, panel, onOpenMenu)
+            // The kinds of a mark take the whole width while they are asked.
+            if (!state.markingAlert) {
+                MenuButton(onOpenMenu)
+                FloatingCommandMic(state, panel, onOpenMenu)
+            }
         }
+        val end = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(low).padding(12.dp)
+        if (!state.paused && !state.demo) MarkAlertButton(end.padding(bottom = MAP_CREDIT_ROOM))
     } else {
         MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
     }

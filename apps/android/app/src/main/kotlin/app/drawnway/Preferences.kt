@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import app.drawnway.core.AlertSound
 import app.drawnway.core.Curves
 import app.drawnway.core.Detour
 import app.drawnway.core.OwnToll
@@ -125,10 +126,10 @@ private const val QUIET_GAIN = 0.35f
 private const val MEDIUM_GAIN = 0.65f
 
 /** The margins over the chosen speed a driver can pick, in km/h. The second is the default. */
-internal val SPEED_MARGINS_KPH = listOf(0, 3, 5, 10)
+internal val SPEED_MARGINS_KPH = listOf(0, 3, 5, 10, 15, 20)
 
 /** The same as a share of the limit, in percent. None is on by itself. */
-internal val SPEED_MARGINS_PERCENT = listOf(5, 10, 20)
+internal val SPEED_MARGINS_PERCENT = listOf(5, 10, 15, 20)
 
 /** The times at the wheel after which a break can be suggested, in minutes. */
 internal val BREAKS_AFTER_MIN = listOf(60, 120, 180)
@@ -311,6 +312,8 @@ data class Preferences(
     val tollAlerts: Boolean = true,
     /** The driver is told of the low sun ahead. */
     val sunGlareAlerts: Boolean = true,
+    /** The driver is told of the holes, bumps and cameras they marked, and can mark more. */
+    val myAlerts: Boolean = true,
     /** Street names are said only by a voice of the language of the country. The banner always has them. */
     val localNames: Boolean = true,
     /** At night the better lit of the routes offered is marked. */
@@ -369,6 +372,14 @@ data class Preferences(
     /** The size of a van, motorhome or truck. Off for a plain car, which needs none. */
     val largeVehicle: LargeVehicle = LargeVehicle(),
     val electricCar: ElectricCar = ElectricCar(),
+    /** The other vehicles of the driver. The one in use is in the fields above. */
+    val garage: Garage = Garage(),
+    /** The one switch for every kind of road alert. Off, each kind keeps its own choice for later. */
+    val roadAlerts: Boolean = true,
+    /** The kinds of road alert shown and not said. */
+    val quietAlerts: Set<AlertSound> = emptySet(),
+    /** The price of a toll said, and not only shown. */
+    val tollPricesSaid: Boolean = false,
     val developer: Developer = Developer(),
     /** A road alert drops over other apps while the app is off screen during a trip. */
     val roadAlertPopups: Boolean = true,

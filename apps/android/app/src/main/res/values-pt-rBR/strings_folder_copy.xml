@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_copy_switch">Copiar para uma pasta</string>
+    <string name="folder_copy_folder">Pasta: %1$s</string>
+    <string name="folder_copy_encrypted">As cópias são criptografadas, inclusive a do seu servidor</string>
+    <string name="folder_copy_encrypt">Criptografar as cópias</string>
+    <string name="folder_copy_encrypt_help">Depois de uma mudança, o app salva uma cópia nesta pasta e mantém as cinco últimas. O app que oferece a pasta pode enviá-la para a nuvem dele.</string>
+    <string name="folder_copy_continue">Continuar</string>
+    <string name="folder_copy_refused">A pasta sumiu ou recusou a cópia. Escolha a pasta de novo.</string>
+    <string name="folder_copy_failed">Não foi possível fazer a cópia. Verifique o espaço livre no celular.</string>
+    <string name="folder_copy_no_key">Este celular não conseguiu guardar a chave, então nenhuma cópia foi feita</string>
+    <string name="recovery_code_title">Código de recuperação</string>
+    <string name="recovery_code_warning">Anote este código agora. Ele aparece uma única vez. Se você o perder, as cópias criptografadas não poderão ser abertas, e ninguém consegue recuperá-las.</string>
+    <string name="recovery_code_written">Já anotei</string>
+    <string name="recovery_code_ask">Digite o código de recuperação deste backup</string>
+    <string name="recovery_code_open">Abrir</string>
+    <string name="recovery_code_mistyped">O código tem um caractere errado ou faltando</string>
+    <string name="recovery_code_other">Este código é de outras cópias</string>
+    <string name="recovery_code_damaged">Este backup está danificado e não pode ser aberto</string>
+</resources>

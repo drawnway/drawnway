@@ -80,7 +80,78 @@ status-charge-short = the battery may not last to the end of the route. Charge o
 status-average-zone = average speed zone
 status-average-zone-end = end of the average speed zone
 status-speed-bump = speed bump ahead
+status-hole = hole ahead
 status-level-crossing = level crossing ahead
 status-unpaved = unpaved road ahead
 status-rough-paving = rough paving ahead
 average-zone-limit = average speed zone, limit { $limit }
+stretch-length = { $said }, for { $distance }
+toll-price = toll ahead, { $price }
+# $n is the price already written, and $count its amount.
+money-ars = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-aud = { $n } { $count ->
+    [one] dollar
+   *[other] dollars
+}
+money-brl = { $n } { $count ->
+    [one] real
+   *[other] reais
+}
+money-cad = { $n } { $count ->
+    [one] dollar
+   *[other] dollars
+}
+money-clp = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-cny = { $n } yuan
+money-cop = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-czk = { $n } koruna
+money-dkk = { $n } { $count ->
+    [one] krone
+   *[other] kroner
+}
+money-eur = { $n } { $count ->
+    [one] euro
+   *[other] euros
+}
+money-gbp = { $n } { $count ->
+    [one] pound
+   *[other] pounds
+}
+money-huf = { $n } forint
+money-inr = { $n } { $count ->
+    [one] rupee
+   *[other] rupees
+}
+money-jpy = { $n } yen
+money-krw = { $n } won
+money-mxn = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-nok = { $n } { $count ->
+    [one] krone
+   *[other] kroner
+}
+money-pen = { $n } { $count ->
+    [one] sol
+   *[other] soles
+}
+money-pln = { $n } zloty
+money-sek = { $n } { $count ->
+    [one] krona
+   *[other] kronor
+}
+money-usd = { $n } { $count ->
+    [one] dollar
+   *[other] dollars
+}
+money-zar = { $n } rand

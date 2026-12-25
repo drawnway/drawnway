@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reason_cheapest">最便宜</string>
+    <string name="cost_and_toll">%1$s，另加收费站费用</string>
+    <string name="split_cost">分摊费用</string>
+    <string name="split_each">每人支付 %1$s</string>
+    <string name="split_whole">本次行程费用 %1$s，%2$s。</string>
+    <string name="split_fewer">减少一人</string>
+    <string name="split_more">增加一人</string>
+    <string name="split_share">分享</string>
+    <string name="offline_with_region">没有网络。在本机已下载的地区内可以搜索和规划新路线。收费站和营业时间不可用。</string>
+    <string name="offline_without_region">没有网络。您的路线、语音和已看过的地图部分可以使用。搜索和新路线不可用。</string>
+    <string name="privacy_leaves">会自动离开本机的内容</string>
+    <string name="privacy_way_back">偏离路线时请求返回路线</string>
+    <string name="privacy_on_tap">其他内容只在您点按需要它的功能时发送。完整文本列出了每种情况。</string>
+    <string name="privacy_learns">应用学习的内容，仅在本机</string>
+    <string name="privacy_kept">保存在本机的内容</string>
+    <string name="privacy_read">阅读完整隐私文本</string>
+    <string name="privacy_clear_recent">清除最近的地点</string>
+    <string name="privacy_clear_recent_title">清除最近的地点？</string>
+    <string name="privacy_clear_learned">忘记已学习的内容</string>
+    <string name="privacy_clear_learned_title">忘记常用行程和错过的转弯？</string>
+    <string name="privacy_erase">清除本机上的所有内容</string>
+    <string name="privacy_erase_title">清除本机上的所有内容？</string>
+    <string name="privacy_erase_text">路线、地点、行程、设置、提醒和已下载的地图都会被清除，应用随后关闭，再次打开时如同新安装。您保存在其他地方的备份不受影响。此操作无法撤销。</string>
+    <plurals name="split_people">
+        <item quantity="other">%1$d 人</item>
+    </plurals>
+    <plurals name="split_part">
+        <item quantity="other">%1$d 人各付 %2$s</item>
+    </plurals>
+    <string name="stretch_length">%1$s，长 %2$s</string>
+</resources>

@@ -1,19 +1,24 @@
 package app.drawnway.ui
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,7 +57,7 @@ internal val HOME_BUTTONS_ROOM = BAR_HEIGHT + MAP_CREDIT_ROOM + 8.dp
 internal val HOME_BAR_ROOM = BAR_HEIGHT + 8.dp
 
 /** What the first screen leaves to the map: the search, one notice and the buttons, one under the other. */
-internal val HOME_MAP_ROOM = 272.dp
+internal val HOME_MAP_ROOM = 232.dp
 
 /** Whether the first screen is up, with nothing chosen, looked at or being put together. */
 internal fun UiState.atHome(): Boolean = phase == Phase.Idle && place == null && !plan.choosing && !plan.adding
@@ -132,33 +138,50 @@ internal fun BoxScope.HomeButtons(
     }
 }
 
-/** The ways to a line of one's own: a file, drawing it, or driving it. */
+/** The ways to a line of one's own: a file, drawing it, or driving it. One row, to leave the room to the routes. */
 @Composable
 internal fun OwnLineButtons(
     onOpen: () -> Unit,
     onDraw: () -> Unit,
     onRecord: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Button(onClick = onOpen, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
-            ButtonText(R.drawable.ic_folder, R.string.open_route)
+    // Side by side, large letters would break inside a word.
+    if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            val wide = Modifier.fillMaxWidth()
+            OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen, wide)
+            OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw, wide)
+            OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord, wide)
         }
-        FilledTonalButton(onClick = onDraw, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
-            ButtonText(R.drawable.ic_draw, R.string.draw_route)
-        }
+        return
     }
-    FilledTonalButton(onClick = onRecord, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        ButtonText(R.drawable.ic_record, R.string.record_route)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        // As tall as the one with the longest name.
+        val third = Modifier.weight(1f).fillMaxHeight()
+        OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen, third)
+        OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw, third)
+        OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord, third)
     }
 }
 
 @Composable
-private fun ButtonText(
+private fun OwnLineButton(
     @DrawableRes icon: Int,
-    label: Int,
+    @StringRes label: Int,
+    onClick: () -> Unit,
+    modifier: Modifier,
 ) {
-    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-    Text(stringResource(label), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    FilledTonalButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+        modifier = modifier.heightIn(min = 64.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+    }
 }
 
 /** The mark the driver puts on a place by moving the map under it. */

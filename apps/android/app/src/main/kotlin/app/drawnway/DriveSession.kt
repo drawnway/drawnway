@@ -248,8 +248,7 @@ internal class DriveSession(
 
     /** Reads route files. Also used to bring routes back from a backup. */
     val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
-    val manyRoutes =
-        ManyRoutes(_state, scope, loader::readPicked, nativeLinesOf(dispatchers.compute), { file, name -> loader.restore(file, name) })
+    val manyRoutes = manyRoutesOf(_state, scope, loader, dispatchers.compute)
 
     /** Asks again for what lies along the route shown. With no route both stop what they were asking. */
     private val refreshRoads = {
@@ -448,6 +447,13 @@ internal class DriveSession(
             onCore { tick(now) }
         }
 
+    /** What is done with saved routes beside driving one: cut, join, compare, bring a folder. */
+    internal val routeTools = routeToolsOf(shelf, loader, manyRoutes, roadService, charge.heights::ask, dispatchers.compute, _state)
+
+    /** The holes, bumps and cameras the driver marked. */
+    internal val ownAlerts =
+        OwnAlerts(OwnAlertStore(File(application.filesDir, "own-alerts.tsv")), scope, dispatchers.io, _state) { _drive.value }
+
     private val voiceStore = VoicePackStore(File(application.filesDir, "voices"), ::knownClipIds)
 
     val backups =
@@ -462,10 +468,14 @@ internal class DriveSession(
             ::restore,
             addPlaces = { places.restore(it) },
             BackupRest(avoidedRoads, history, voiceStore) { voicePacks.load() },
+            BackupUnlock(folderCopyVault(application)::key),
         )
 
     /** The same backup on a server of the driver. */
     internal val cloudBackup = cloudBackupFor(application, backups, scope, dispatchers.io)
+
+    /** The same backup in a folder of the driver, written by itself after a change. */
+    internal val folderCopy = folderCopyFor(application, backups, _state, scope, dispatchers.io)
     private val speaker =
         Speaker(
             application,
@@ -554,7 +564,11 @@ internal class DriveSession(
         wayBack.follow()
         electric.follow()
         routeCheck.follow()
+        ownAlerts.follow { alerts -> clock().let { now -> onCore { setOwnAlerts(alerts, now) } } }
     }
+
+    /** The demo trip on a route that comes with the app. */
+    internal val sample = SampleTrip(state, application.assets, ::open)
 
     val locationEnabled: Boolean get() = location.isEnabled()
 
@@ -758,6 +772,8 @@ internal class DriveSession(
         speaker.onPhoneSpeaker = after.output == VoiceOutput.PhoneSpeaker
         speaker.volume = after.volume.gain
         voiceFollows(before, after)
+        // The charge told was of the vehicle left.
+        if (after.changedVehicle(before)) charge.percent.value = USUAL_PERCENT
         coreChanges(before, after).forEach { change -> clock().let { now -> onCore { change(now) } } }
         missed.follow(before, after)
         if (after.asksOfRoadside() != before.asksOfRoadside()) roadside.refresh()

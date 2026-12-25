@@ -1,7 +1,10 @@
 use dw_geo::Meters;
 use dw_route::{ExitSign, Maneuver, ManeuverKind, Modifier};
 
-use crate::{SpokenDistance, Units};
+use crate::{SpokenDistance, SpokenPrice, Units};
+
+/// The length of a shorter stretch is not said: the driver is through it in seconds.
+const SHORT_STRETCH_M: f64 = 200.0;
 
 /// How much the app talks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -74,6 +77,8 @@ pub enum Status {
     AverageZoneEnd,
     /// A speed bump is coming up.
     SpeedBump,
+    /// A hole the driver marked is coming up.
+    HoleAhead,
     /// A level crossing of a railway or a tram line is coming up.
     LevelCrossing,
     /// A stretch of dirt or gravel is coming up.
@@ -145,6 +150,13 @@ pub enum Prompt {
     AverageZone {
         limit: u16,
     },
+    /// What a status says of a stretch ahead, and how long the stretch is.
+    Stretch {
+        status: Status,
+        length: SpokenDistance,
+    },
+    /// A toll is coming up, and what it costs.
+    TollPrice(SpokenPrice),
 }
 
 impl Prompt {
@@ -175,8 +187,11 @@ impl Prompt {
     pub fn names_units(&self) -> bool {
         match self {
             Self::Maneuver { distance, .. } => distance.is_some(),
-            Self::Place { .. } | Self::Camera { .. } | Self::AverageZone { .. } => true,
-            Self::Status(_) => false,
+            Self::Place { .. }
+            | Self::Camera { .. }
+            | Self::AverageZone { .. }
+            | Self::Stretch { .. } => true,
+            Self::Status(_) | Self::TollPrice(_) => false,
         }
     }
 
@@ -188,13 +203,19 @@ impl Prompt {
                 Status::OffRoute | Status::GuidingBack | Status::WrongWay | Status::MovingAway,
             ) => Priority::High,
             // They wait their turn and never take the place of an instruction that is waiting.
-            Self::Status(
-                Status::SpeedBump | Status::Unpaved | Status::RoughPaving | Status::SunGlare,
+            Self::Stretch { .. }
+            | Self::Status(
+                Status::SpeedBump
+                | Status::HoleAhead
+                | Status::Unpaved
+                | Status::RoughPaving
+                | Status::SunGlare,
             ) => Priority::Low,
             Self::Maneuver { .. }
             | Self::Place { .. }
             | Self::Camera { .. }
             | Self::AverageZone { .. }
+            | Self::TollPrice(_)
             | Self::Status(
                 Status::Arrived
                 | Status::StopReached
@@ -311,6 +332,33 @@ pub fn camera_prompt(
 #[must_use]
 pub fn alert_prompt(status: Status, verbosity: Verbosity) -> Option<Prompt> {
     (verbosity != Verbosity::Mute).then_some(Prompt::Status(status))
+}
+
+/// The prompt for a stretch ahead with something about its road, and its length when it is one
+/// worth telling: it lets the driver choose between going on and turning off.
+#[must_use]
+pub fn stretch_prompt(
+    status: Status,
+    length: Meters,
+    verbosity: Verbosity,
+    units: Units,
+) -> Option<Prompt> {
+    let prompt = if length.get() >= SHORT_STRETCH_M {
+        Prompt::Stretch {
+            status,
+            length: SpokenDistance::round(length, units),
+        }
+    } else {
+        Prompt::Status(status)
+    };
+    (verbosity != Verbosity::Mute).then_some(prompt)
+}
+
+/// The prompt for a toll ahead, with its price when it is to be said and can be.
+#[must_use]
+pub fn toll_prompt(price: Option<SpokenPrice>, verbosity: Verbosity) -> Option<Prompt> {
+    let prompt = price.map_or(Prompt::Status(Status::Toll), Prompt::TollPrice);
+    (verbosity != Verbosity::Mute).then_some(prompt)
 }
 
 /// The prompt at the start of an average speed zone, an alert too. The limit is said in the

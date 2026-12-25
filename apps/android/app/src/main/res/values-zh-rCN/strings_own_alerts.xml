@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="own_alerts_switch">我的提醒</string>
+    <string name="own_alerts_note">驾驶时标记坑洼、减速带或摄像头。下次同方向经过时会提醒您。只保存在本机。</string>
+    <string name="own_alert_mark">在此处标记提醒</string>
+    <string name="own_alert_hole">坑洼</string>
+    <string name="own_alert_bump">减速带</string>
+    <string name="own_alert_camera">摄像头</string>
+    <string name="own_alert_hole_ahead">前方路面有坑</string>
+    <string name="own_alerts_list">已标记地点（%1$d）</string>
+    <string name="own_alerts_export">保存为 GPX 文件</string>
+    <string name="own_alerts_import">从 GPX 文件添加</string>
+    <string name="own_alerts_delete">删除</string>
+    <string name="own_alerts_delete_all">删除所有标记地点</string>
+    <string name="own_alerts_delete_all_ask">要删除您标记的所有地点吗？</string>
+    <string name="own_alerts_keep">保留</string>
+    <string name="own_alerts_done">完成</string>
+    <string name="own_alerts_refused">此文件中没有可读取的标记地点。</string>
+    <string name="own_alerts_not_saved">无法保存文件。</string>
+</resources>

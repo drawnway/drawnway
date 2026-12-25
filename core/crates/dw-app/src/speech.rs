@@ -212,6 +212,13 @@ impl SpeechQueue {
         true
     }
 
+    /// Whether `utterance` is the one to be said next.
+    pub(crate) fn waits(&self, utterance: &Utterance) -> bool {
+        self.waiting
+            .as_ref()
+            .is_some_and(|waiting| waiting.utterance.text == utterance.text)
+    }
+
     /// Takes a new prompt when the platform never answered for the one before. An urgent
     /// one is said at once, and so is a warning, unless something urgent waits: it is soon of
     /// no use, and a turn or a place reached can follow it. Otherwise what was waiting goes

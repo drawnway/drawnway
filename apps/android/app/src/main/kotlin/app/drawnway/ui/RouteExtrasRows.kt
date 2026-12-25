@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.drawnway.LineActions
+import app.drawnway.MOST_FILES
 import app.drawnway.R
 import app.drawnway.Rehearsal
 import app.drawnway.RoutesBrought
@@ -81,11 +82,20 @@ internal fun BroughtDialog(
     val lines =
         listOfNotNull(
             if (brought.added > 0) pluralStringResource(R.plurals.brought_added, brought.added, brought.added) else null,
+            if (brought.known > 0) pluralStringResource(R.plurals.brought_known, brought.known, brought.known) else null,
             if (brought.refused > 0) pluralStringResource(R.plurals.brought_refused, brought.refused, brought.refused) else null,
+            brought.failed.takeIf { it.isNotEmpty() }?.joinToString("\n"),
+            if (brought.left > 0) pluralStringResource(R.plurals.brought_left, brought.left, brought.left, MOST_FILES) else null,
         )
     AlertDialog(
         onDismissRequest = onSeen,
-        text = { Text(lines.joinToString("\n"), style = MaterialTheme.typography.bodyLarge) },
+        text = {
+            Text(
+                lines.joinToString("\n"),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onSeen, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.close)) }
         },

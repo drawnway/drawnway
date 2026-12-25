@@ -82,16 +82,18 @@ with the screen off and in the notification, a demo drive. Commands by voice aft
 microphone. Street names are left to a voice that can say them.
 
 **Planning.** Draw by tapping the map: each leg follows the roads or goes straight by hand. Drag,
-lock, reorder, undo, and open a saved plan again to change it. Climbs along the line. Set a time
+lock, reorder, undo, and open a saved plan again to change it. Cut a saved route in two, join two of them, or compare two on
+one map: distance, crossings without a traffic light, tolls, climb. Climbs along the line. Set a time
 to leave, or start from an appointment in the calendar, if you allow it. Compare other ways for one
 leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
 emission zones, cameras near the route, low sun in your eyes, a preference for lit streets at
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
-there. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,
+there. Mark a hole, a bump or a camera of your own with a tap and
+be told the next time you pass. Each kind of alert has its own sound switch. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,
 ask for the tolls on the route: the sum covers those with a price on the map, and it says how many have none.
-Near each toll the alert shows its price for a car and, in small print, how old that price is on the map.
+Near each toll the alert shows its price for a car, says it if you want, and, in small print, how old that price is on the map.
 The price is wrong? Type what you paid, and yours is used from then on. With no route at all, the limit and
 the name of the road still show, also with no network inside a downloaded region.
 
@@ -100,7 +102,9 @@ It is new and not yet tried in a car.
 
 **Routes.** A library with a drawing of each line, search, sort, rename, reverse, share as the
 file kept or as GPX, open from another app. Several files, or a file with several lines, come in at
-once. A route can sit on the home screen. Trips you repeat are offered at their usual time, learned
+once. A whole folder of files comes in with one choice.
+A route can sit on the home screen, and so can a widget with home, work and your last routes. Two quick settings tiles start
+a drive or a recording. Trips you repeat are offered at their usual time, learned
 on the phone. Other routes to choose from. Places along the way
 (fuel, charging, food, parking) and parking near the destination. Sample routes between
 landmarks of eight cities in [`docs/samples`](docs/samples).
@@ -123,12 +127,16 @@ a typing mistake is still found. Opening hours are shown, with a warning when th
 closed as you arrive. A destination on a street you avoid is asked about, for that trip only. The
 list of places to avoid can be shared as a file.
 
-**Your car.** A vehicle on the map in several shapes and colors. If you run your own
+**Your car.** A vehicle on the map in several shapes and colors. Keep more than one vehicle, each with its own size, fuel and
+consumption, and switch before a trip. What the trip costs can be split between the people in the car. If you run your own
 [Traccar](https://www.traccar.org) server, the app shows where the car is and takes you there.
 
 **Yours to set.** Every feature has its switch, in one menu in groups. English, Brazilian
 Portuguese, Spanish and Simplified Chinese ship together. Choices and routes go into one backup
-file, which you keep where you like or on your own Nextcloud or other WebDAV server. A short tour on the first start, shown again from the menu.
+file, which you keep where you like or on your own Nextcloud or other WebDAV server. Or pick a folder,
+and the app keeps the last five copies there by itself. They can be encrypted: a recovery code, shown once, opens them on
+another phone. A page about privacy lists what leaves the phone, with a switch for each, and erases what is kept. A short tour on the first start, shown again from the menu, and a demo
+trip drives a sample route with the voice on.
 
 ## Status
 

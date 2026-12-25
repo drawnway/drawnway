@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="garage_add">Adicionar outro veículo</string>
+    <string name="garage_rename">Renomear este veículo</string>
+    <string name="garage_remove">Remover este veículo</string>
+    <string name="garage_remove_body">%s e o que foi aprendido sobre ele serão apagados.</string>
+    <string name="garage_number">Veículo %d</string>
+    <string name="garage_switch">Veículo: %s. Trocar</string>
+</resources>

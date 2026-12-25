@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tool_cut">Cortar en dos</string>
+    <string name="tool_join">Unir con otra</string>
+    <string name="tool_compare">Comparar con otra</string>
+    <string name="tool_no_other">No tienes otra ruta</string>
+    <string name="tool_pick_other">¿Qué otra ruta?</string>
+    <string name="bringing_title">Trayendo rutas</string>
+    <string name="bringing_count">%1$d de %2$d</string>
+    <string name="bringing_stop">Detener</string>
+    <string name="bringing_stopping">Deteniendo</string>
+    <string name="bring_folder">Traer una carpeta entera</string>
+    <string name="bring_folder_unread">No se pudo leer esta carpeta</string>
+    <string name="bring_folder_empty">Esta carpeta no tiene archivos</string>
+    <string name="bring_into_folder">Ponerlas en la carpeta %1$s</string>
+    <string name="bring_into_list">Solo añadirlas a la lista</string>
+    <string name="cut_part_name">%1$s, parte %2$d</string>
+    <string name="cut_at">Cortar a %1$s del inicio</string>
+    <string name="cut_help">Mueve el control o toca el mapa</string>
+    <string name="cut_failed">No se pudo cortar ahí. Elige un punto más lejos de los extremos.</string>
+    <string name="cut_here">Cortar aquí</string>
+    <string name="join_name">%1$s + %2$s</string>
+    <string name="join_too_far">Las rutas están a %1$s una de otra. Es demasiado para unirlas.</string>
+    <string name="join_way_instead">Añadir el camino a la segunda ruta</string>
+    <string name="join_gap">Hay un hueco de %1$s. La línea lo cruzará en recto.</string>
+    <string name="join_failed">La ruta unida no se guardó</string>
+    <string name="join_do">Unir</string>
+    <string name="compare_time">Tiempo</string>
+    <string name="compare_length">Distancia</string>
+    <string name="compare_crossings">Cruces sin semáforo</string>
+    <string name="compare_tolls">Peajes</string>
+    <string name="compare_climb">Subida</string>
+    <string name="compare_unknown">No se sabe</string>
+    <string name="compare_better">Mejor</string>
+    <string name="compare_offline">Activa las consultas en línea para ver peajes, subida y cruces</string>
+    <string name="compare_look_up">Consultar peajes, subida y cruces</string>
+    <string name="compare_looking">Consultando</string>
+    <string name="compare_open">Abrir %1$s</string>
+    <string name="compare_with_calculated">Comparar con el camino calculado</string>
+    <plurals name="brought_known">
+        <item quantity="one">%d ya estaba en tu lista.</item>
+        <item quantity="other">%d ya estaban en tu lista.</item>
+    </plurals>
+    <plurals name="brought_left">
+        <item quantity="one">%1$d archivo quedó fuera. Como máximo %2$d a la vez.</item>
+        <item quantity="other">%1$d archivos quedaron fuera. Como máximo %2$d a la vez.</item>
+    </plurals>
+</resources>

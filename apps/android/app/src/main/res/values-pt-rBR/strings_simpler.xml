@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reason_cheapest">A mais barata</string>
+    <string name="cost_and_toll">%1$s mais o pedágio</string>
+    <string name="split_cost">Dividir o custo</string>
+    <string name="split_each">Cada pessoa paga %1$s</string>
+    <string name="split_whole">A viagem custa %1$s, %2$s.</string>
+    <string name="split_fewer">Uma pessoa a menos</string>
+    <string name="split_more">Uma pessoa a mais</string>
+    <string name="split_share">Compartilhar</string>
+    <string name="offline_with_region">Sem internet. A busca e as rotas novas funcionam nas regiões salvas no aparelho. Pedágios e horários estão desligados.</string>
+    <string name="offline_without_region">Sem internet. Suas rotas, a voz e as partes do mapa já vistas funcionam. A busca e as rotas novas estão desligadas.</string>
+    <string name="privacy_leaves">O que sai deste aparelho sozinho</string>
+    <string name="privacy_way_back">Pedir um caminho de volta quando eu sair da rota</string>
+    <string name="privacy_on_tap">Todo o resto só é enviado quando você toca em algo que precisa. O texto completo lista cada caso.</string>
+    <string name="privacy_learns">O que o app aprende, só neste aparelho</string>
+    <string name="privacy_kept">O que fica guardado neste aparelho</string>
+    <string name="privacy_read">Ler o texto completo de privacidade</string>
+    <string name="privacy_clear_recent">Limpar lugares recentes</string>
+    <string name="privacy_clear_recent_title">Limpar os lugares recentes?</string>
+    <string name="privacy_clear_learned">Esquecer o que foi aprendido</string>
+    <string name="privacy_clear_learned_title">Esquecer os trajetos de sempre e as entradas perdidas?</string>
+    <string name="privacy_erase">Apagar tudo neste aparelho</string>
+    <string name="privacy_erase_title">Apagar tudo neste aparelho?</string>
+    <string name="privacy_erase_text">Rotas, lugares, viagens, escolhas, alertas e mapas baixados são apagados e o app fecha. Ele abre como novo. Os backups que você salvou em outro lugar continuam lá. Não dá para desfazer.</string>
+    <plurals name="split_people">
+        <item quantity="one">%1$d pessoa</item>
+        <item quantity="many">%1$d pessoas</item>
+        <item quantity="other">%1$d pessoas</item>
+    </plurals>
+    <plurals name="split_part">
+        <item quantity="one">%1$d pessoa paga %2$s</item>
+        <item quantity="many">%1$d pessoas pagam %2$s</item>
+        <item quantity="other">%1$d pessoas pagam %2$s</item>
+    </plurals>
+    <string name="stretch_length">%1$s, por %2$s</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="garage_add">添加其他车辆</string>
+    <string name="garage_rename">重命名此车辆</string>
+    <string name="garage_remove">移除此车辆</string>
+    <string name="garage_remove_body">将删除“%s”以及关于它的学习数据。</string>
+    <string name="garage_number">车辆 %d</string>
+    <string name="garage_switch">车辆：%s。更换</string>
+</resources>

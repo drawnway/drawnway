@@ -54,6 +54,9 @@ internal class RouteLoader(
             val route = parse(read.bytes, (source as? RouteSource.Saved)?.reversed == true, read.corrected)
             if (route == null) {
                 RouteLoad.Unavailable
+            } else if (source is RouteSource.Sample) {
+                // Nothing is said of it not being kept: it was never meant to be.
+                RouteLoad.Loaded(route.copy(sample = true), kept = true)
             } else {
                 // The name the user gave it in the library wins over the one inside the file.
                 val entry = saved ?: shelf.keep(read.bytes, route)
@@ -92,6 +95,10 @@ internal class RouteLoader(
                 RouteBytes(source.bytes)
             }
 
+            is RouteSource.Sample -> {
+                RouteBytes(source.bytes)
+            }
+
             is RouteSource.Picked -> {
                 // A route the app wrote and calculated is a line like any other once it is brought in.
                 val brought = readFromProvider(source.uri)
@@ -111,6 +118,20 @@ internal class RouteLoader(
             Log.w(TAG, "A file of several was denied")
             null
         }
+
+    /** The name the other app gives a file, or null when it does not say. */
+    suspend fun nameOfPicked(uri: Uri): String? = askProvider { resolver.displayName(uri) }
+
+    /** A folder another app serves and the files in it, or null when it does not give them. */
+    suspend fun folderPicked(uri: Uri): PickedFolder? = askProvider { resolver.folderAt(uri) }
+
+    /** As with a read, an app that never answers is left waiting on its own. */
+    private suspend fun <T> askProvider(question: () -> T): T? {
+        val asking = scope.async(providers) { question() }
+        val answer = withTimeoutOrNull(PROVIDER_LIMIT_MS) { asking.await() }
+        asking.cancel()
+        return answer
+    }
 
     /**
      * Reads a file another app serves. That app is not trusted: it may fail in any way, or
@@ -254,6 +275,11 @@ internal sealed interface RouteSource {
 
     /** A route a service calculated, as the route file it was written into. */
     class Fetched(
+        val bytes: ByteArray,
+    ) : RouteSource
+
+    /** The route that comes with the app, to see a trip without driving. It is not kept with the driver's. */
+    class Sample(
         val bytes: ByteArray,
     ) : RouteSource
 }

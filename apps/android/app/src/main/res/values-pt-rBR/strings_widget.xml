@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Casa, trabalho e rotas</string>
+    <string name="widget_empty">Abra o Drawnway para salvar rotas e lugares</string>
+    <string name="quick_record_body">O seu caminho é guardado como rota.</string>
+    <string name="quick_drive_body">Dirija com o mapa e os alertas, sem rota.</string>
+</resources>

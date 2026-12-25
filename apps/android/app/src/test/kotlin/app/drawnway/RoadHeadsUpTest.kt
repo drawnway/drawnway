@@ -16,7 +16,7 @@ import org.junit.Test
 
 class RoadHeadsUpTest {
     private val driving = UiState(phase = Phase.Driving)
-    private val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0)
+    private val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0, lengthM = null)
 
     private val fix =
         DriveState(

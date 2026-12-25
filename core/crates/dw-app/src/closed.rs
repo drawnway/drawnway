@@ -168,6 +168,7 @@ mod tests {
             hazard: bump_m.map(|meters| HazardAhead {
                 kind: HazardKind::SpeedBump,
                 distance: Meters::new(meters),
+                length: None,
             }),
             zone: None,
             road_limit: None,

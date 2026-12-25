@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_alerts">Alerts and speed</string>
+    <string name="settings_routes">Routes and roads</string>
+    <string name="settings_more">More options</string>
+    <string name="settings_search">Find a setting</string>
+    <string name="alerts_title">Road alerts</string>
+    <string name="alerts_all">Warn me of what is ahead</string>
+    <string name="alert_sound">Sound: %1$s</string>
+    <string name="toll_price_said">Say the price of the toll</string>
+    <string name="speed_margin_title">When to warn</string>
+    <string name="alerts_off">Alerts off</string>
+    <string name="sample_trip">See a demo trip</string>
+</resources>

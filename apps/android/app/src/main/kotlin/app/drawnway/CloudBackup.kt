@@ -208,11 +208,19 @@ internal fun cloudBackupFor(
     backups: Backups,
     scope: CoroutineScope,
     io: CoroutineDispatcher,
-): CloudBackup =
-    CloudBackup(
+): CloudBackup {
+    val sealing = folderCopyVault(context)
+    return CloudBackup(
         vault = CloudVault(PreferencesDisk(context, STORE), KeystoreBox(KEY_ALIAS)),
         service = DavService(agent = "Drawnway/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})", io = io),
-        files = BackupFiles(context.cacheDir, backups::saveTo, backups::restoreFrom),
+        // Encrypted like the copies in a folder, when the driver chose that for those.
+        files =
+            BackupFiles(
+                context.cacheDir,
+                save = { file -> backups.saveTo(file).also { withContext(io) { sealing.sealInPlace(file) } } },
+                restore = backups::restoreFrom,
+            ),
         scope = scope,
         lane = io.limitedParallelism(1),
     )
+}

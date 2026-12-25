@@ -7,7 +7,10 @@ use dw_nav::Fix;
 use dw_route::{Camera, RoadPoints, SpeedLimitSource, WatchedWay};
 use dw_voice::{Locale, Units, Verbosity};
 
-use crate::{CameraKind, Event, HazardKind, Input, Model, RoadLimitShown, Settings, step};
+use crate::{
+    CameraKind, Event, HazardKind, Input, Model, OwnAlert, OwnAlertKind, RoadLimitShown, Settings,
+    step,
+};
 
 const SPEED_MPS: f64 = 10.0;
 const EAST: f64 = 90.0;
@@ -54,6 +57,7 @@ fn model() -> Model {
         road_limit: RoadLimitShown::default(),
         way_back: crate::WayBackMode::default(),
         assists: crate::Assists::default(),
+        quiet: crate::QuietAlerts::default(),
     })
     .unwrap()
 }
@@ -442,4 +446,18 @@ fn the_points_are_asked_for_again_as_the_vehicle_moves_on() {
     assert_eq!(drive.model.points_due(), Some(at(1_100.0, 0.0)));
     drive.send(Input::StopTrip);
     assert_eq!(drive.model.points_due(), None);
+}
+
+#[test]
+fn a_hole_the_driver_marked_is_told_with_no_route() {
+    let mut drive = Drive::new(cameras(&[]));
+    drive.send(Input::SetOwnAlerts(vec![OwnAlert {
+        id: 1,
+        kind: OwnAlertKind::Hole,
+        position: at(600.0, 0.0),
+        course: Bearing::new(EAST),
+    }]));
+    drive.east(0.0, 700.0);
+
+    assert_eq!(drive.told(Event::OwnAlertAhead), 1);
 }

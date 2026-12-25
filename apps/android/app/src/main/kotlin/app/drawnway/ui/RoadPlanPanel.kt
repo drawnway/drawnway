@@ -42,6 +42,7 @@ import app.drawnway.RoadActions
 import app.drawnway.RoadPlan
 import app.drawnway.STOPS_TO_ORDER
 import app.drawnway.UiState
+import app.drawnway.aKilometer
 import app.drawnway.core.Point
 import app.drawnway.core.RoadChoice
 import app.drawnway.hoursOf
@@ -62,7 +63,7 @@ internal fun RoadPreview(
 ) {
     KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
     if (state.plan.improving) Working(stringResource(R.string.light_looking))
-    ChoiceList(state.plan, state.preferences.unlitCounts, actions.select)
+    ChoiceList(state.plan, state.preferences.unlitCounts, state.preferences.aKilometer, actions.select)
     ClosedOnArrival(state.hoursOf(state.plan.destination), state.plan.chosen?.timeS ?: 0.0)
     StillEntered(
         state.plan.entered

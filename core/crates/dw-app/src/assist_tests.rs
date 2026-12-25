@@ -5,7 +5,10 @@ use dw_nav::{Fix, RouteKind};
 use dw_route::{Camera, RoadPoints, RoadRules, Route, SignStyle, read_road_rules};
 use dw_voice::{Locale, Units, Verbosity};
 
-use crate::{Assist, Effect, EffectResult, Event, Input, Model, Output, Settings, step};
+use crate::{
+    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Output, OwnAlert, OwnAlertKind,
+    Settings, step,
+};
 
 const DEGREE_M: f64 = 111_195.0;
 /// Thursday, 2026-12-24 12:00 UTC.
@@ -225,20 +228,42 @@ fn a_low_emission_zone_is_warned_of_once_before_it_and_shown_until_left() {
     assert_eq!(drive.count(Event::LowEmissionAhead), 1);
 }
 
-#[test]
-fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
+/// A toll two kilometers along the road, with its price.
+fn a_toll() -> Input {
     let booth = format!(
         r#"{{"elements":[{{"type":"node","id":1,"lat":0.0,"lon":{},"timestamp":"2026-03-14T10:00:00Z",
         "tags":{{"barrier":"toll_booth","charge":"14.50 BRL"}}}}]}}"#,
         at(2_000.0, 0.0).lng()
     );
-    let tolls = || {
-        Input::SetRoadRules(Arc::new(
-            read_road_rules(booth.as_bytes(), &road()).unwrap(),
-        ))
-    };
+    let rules = read_road_rules(booth.as_bytes(), &road()).unwrap();
+    Input::SetRoadRules(Arc::new(rules))
+}
+
+#[test]
+fn an_alert_kept_quiet_is_shown_and_not_said() {
     let mut drive = Drive::new();
-    drive.send(tolls());
+    drive.send(Input::SetAlertSound(AlertSound::Tolls, false));
+    drive.send(Input::SetAlertSound(AlertSound::Cameras, true));
+    drive.send(a_toll());
+    drive.to(0.0, 1_800.0);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    assert_eq!(drive.count(Event::TollAhead), 1);
+    assert!(drive.model.drive_view().unwrap().toll.is_some());
+}
+
+#[test]
+fn the_price_of_a_toll_is_said_once_to_who_asked_for_it() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetAssist(Assist::TollPrices, true));
+    drive.send(a_toll());
+    drive.to(0.0, 2_100.0);
+    assert_eq!(drive.spoken, ["Toll ahead, 14.50 reais"]);
+}
+
+#[test]
+fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
+    let mut drive = Drive::new();
+    drive.send(a_toll());
     drive.to(0.0, 1_500.0);
     assert_eq!(drive.count(Event::TollAhead), 0);
     assert!(drive.model.drive_view().unwrap().toll.is_none());
@@ -250,14 +275,14 @@ fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
     assert_eq!(toll.price.unwrap().currency, "BRL");
     assert_eq!(toll.as_of.as_deref(), Some("2026-03"));
     // The same answer again tells nothing twice.
-    drive.send(tolls());
+    drive.send(a_toll());
     drive.to(1_710.0, 2_100.0);
     assert!(drive.model.drive_view().unwrap().toll.is_none());
     assert_eq!(drive.count(Event::TollAhead), 1);
 
     let mut quiet = Drive::new();
     quiet.send(Input::SetAssist(Assist::Tolls, false));
-    quiet.send(tolls());
+    quiet.send(a_toll());
     quiet.to(0.0, 1_800.0);
     assert_eq!(quiet.count(Event::TollAhead), 0);
     assert!(quiet.model.drive_view().unwrap().toll.is_none());
@@ -331,4 +356,73 @@ fn the_signs_are_those_of_the_country_of_the_route() {
     drive.to(0.0, 50.0);
     let style = drive.model.drive_view().unwrap().sign_style;
     assert_eq!(style, Some(SignStyle::Mutcd));
+}
+
+fn own(id: u64, kind: OwnAlertKind, east_m: f64) -> OwnAlert {
+    OwnAlert {
+        id,
+        kind,
+        position: at(east_m, 0.0),
+        course: dw_geo::Bearing::new(90.0),
+    }
+}
+
+#[test]
+fn a_hole_the_driver_marked_is_told_on_a_route() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetOwnAlerts(vec![own(
+        1,
+        OwnAlertKind::Hole,
+        1_000.0,
+    )]));
+    drive.to(0.0, 1_100.0);
+
+    assert_eq!(drive.count(Event::OwnAlertAhead), 1);
+    assert_eq!(drive.spoken, ["Hole ahead"]);
+}
+
+#[test]
+fn a_hole_the_voice_had_no_room_for_is_said_once_when_it_has() {
+    let mut drive = Drive::new();
+    let hole = own(1, OwnAlertKind::Hole, 1_000.0);
+    drive.send(Input::SetOwnAlerts(vec![hole]));
+    let mut east = 0.0;
+    while drive.count(Event::OwnAlertAhead) == 0 {
+        assert!(east < 1_000.0);
+        drive.model.free_voice();
+        drive.model.keep_voice_busy(drive.now_ms);
+        drive.to(east, east);
+        east += 10.0;
+    }
+    assert_eq!(drive.spoken, [""; 0]);
+
+    drive.model.free_voice();
+    drive.to(east, 1_100.0);
+
+    assert_eq!(drive.count(Event::OwnAlertAhead), 1);
+    assert_eq!(drive.spoken, ["Hole ahead"]);
+}
+
+#[test]
+fn a_camera_the_driver_marked_waits_for_the_country_and_its_law() {
+    let told = |countries: Option<&[&str]>| {
+        let mut drive = Drive::new();
+        drive.send(Input::SetOwnAlerts(vec![own(
+            1,
+            OwnAlertKind::Camera,
+            1_000.0,
+        )]));
+        if let Some(countries) = countries {
+            drive.send(Input::SetRoadPoints(Arc::new(RoadPoints {
+                countries: countries.iter().map(|&code| code.to_owned()).collect(),
+                ..RoadPoints::default()
+            })));
+        }
+        drive.to(0.0, 1_100.0);
+        drive.count(Event::OwnAlertAhead)
+    };
+
+    assert_eq!(told(Some(&["BR"])), 1);
+    assert_eq!(told(Some(&["DE"])), 0);
+    assert_eq!(told(None), 0);
 }

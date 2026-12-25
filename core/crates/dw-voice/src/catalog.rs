@@ -63,13 +63,28 @@ impl Catalog {
         }
     }
 
-    fn render_in(&self, prompt: &Prompt, locale: Locale) -> Result<String, VoiceError> {
+    pub(crate) fn render_in(&self, prompt: &Prompt, locale: Locale) -> Result<String, VoiceError> {
         match prompt {
             Prompt::Status(status) => self.message(locale, status_key(*status), None),
             Prompt::AverageZone { limit } => {
                 let mut args = FluentArgs::new();
                 args.set("limit", limit.to_string());
                 self.message(locale, "average-zone-limit", Some(&args))
+            }
+            Prompt::Stretch { status, length } => {
+                let mut args = FluentArgs::new();
+                args.set("said", self.message(locale, status_key(*status), None)?);
+                args.set("distance", self.distance(locale, *length)?);
+                self.message(locale, "stretch-length", Some(&args))
+            }
+            Prompt::TollPrice(price) => {
+                let mut args = FluentArgs::new();
+                args.set("n", price.number(locale.decimal_separator()));
+                args.set("count", FluentValue::from(price.count()));
+                let money = self.message(locale, price.key, Some(&args))?;
+                let mut args = FluentArgs::new();
+                args.set("price", money);
+                self.message(locale, "toll-price", Some(&args))
             }
             Prompt::Camera { distance } => {
                 let mut args = FluentArgs::new();
@@ -294,6 +309,7 @@ pub(crate) fn status_key(status: Status) -> &'static str {
         Status::AverageZone => "status-average-zone",
         Status::AverageZoneEnd => "status-average-zone-end",
         Status::SpeedBump => "status-speed-bump",
+        Status::HoleAhead => "status-hole",
         Status::LevelCrossing => "status-level-crossing",
         Status::Unpaved => "status-unpaved",
         Status::RoughPaving => "status-rough-paving",
@@ -478,6 +494,7 @@ mod tests {
             Status::AverageZone,
             Status::AverageZoneEnd,
             Status::SpeedBump,
+            Status::HoleAhead,
             Status::LevelCrossing,
             Status::Unpaved,
             Status::RoughPaving,
@@ -499,6 +516,11 @@ mod tests {
         .map(Prompt::Status)
         .collect();
         prompts.push(Prompt::AverageZone { limit: 80 });
+        prompts.extend(crate::SpokenPrice::new(2.5, "EUR").map(Prompt::TollPrice));
+        prompts.push(Prompt::Stretch {
+            status: Status::Unpaved,
+            length: SpokenDistance::KilometerTenths(20),
+        });
         for distance in distances.into_iter().flatten() {
             prompts.push(Prompt::Camera { distance });
             for whereabouts in [

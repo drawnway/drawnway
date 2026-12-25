@@ -102,7 +102,7 @@ class MapContrastTest {
         }
         for (fill in night.fills()) {
             // The lightest street is where it is least, and the dark casing lies between the two.
-            assertTrue("violet by night", contrast(RouteVioletNight, fill) >= 2.9)
+            assertTrue("violet by night", contrast(RouteVioletNight, fill) >= 3.1)
             assertTrue("blue by night", contrast(RouteBlueNight, fill) >= 3.0)
         }
     }

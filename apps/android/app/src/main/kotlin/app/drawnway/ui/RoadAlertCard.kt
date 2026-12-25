@@ -64,6 +64,7 @@ internal fun PointAlertCard(drive: StateFlow<DriveState?>) {
         HazardCard(hazard) { close(DriveNotice.HAZARD) }
     } else {
         state.camera?.let { camera -> CameraCard(camera, state.signStyle) { close(DriveNotice.CAMERA) } }
+            ?: state.own?.let { OwnAlertCard(it) }
     }
 }
 
@@ -114,7 +115,8 @@ private fun HazardCard(
     onClose: () -> Unit,
 ) {
     val distance = rememberDistanceText(hazard.distanceM)
-    val title = stringResource(hazard.kind.aheadName)
+    val name = stringResource(hazard.kind.aheadName)
+    val title = hazard.lengthM?.let { stringResource(R.string.stretch_length, name, rememberDistanceText(it)) } ?: name
     NoticeCard(hazard.kind.mapIcon, "$title, $distance", onClose) { DistanceAndName(distance, title) }
 }
 

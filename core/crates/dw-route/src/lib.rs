@@ -107,8 +107,9 @@ pub use keep_off::{
 pub use lanes::{Lane, LaneArrow, LanePlace, route_lanes};
 pub use limits::{RoadContext, default_limit};
 pub use line_notes::{
-    LineNote, MAX_LINE_NOTE_CHARS, MAX_LINE_NOTES, line_notes, marked_gpx, notes_along,
-    with_line_note, without_line_note, without_notes,
+    LineNote, MAX_LINE_NOTE_CHARS, MAX_LINE_NOTES, MAX_NOTE_VOICE_BYTES, NoteVoice, WrittenNote,
+    line_notes, marked_gpx, notes_along, notes_moved_to, with_line_note, without_line_note,
+    without_notes,
 };
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use lit::{LitShare, MAX_LIT_ROUTE_M, better_lit, lit_query, read_lit};

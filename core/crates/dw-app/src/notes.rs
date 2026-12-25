@@ -26,10 +26,10 @@ impl NotesAhead {
         self.notes.get(self.next..).unwrap_or_default()
     }
 
-    /// The text to read out at this place, if any. Each note is given once. One passed unheard,
+    /// The note to read out at this place, if any. Each note is given once. One passed unheard,
     /// as when the trip starts after it, is skipped. While `busy` saying something else the note
     /// is kept for as long as its place is ahead.
-    pub(crate) fn advance(&mut self, along: Meters, speed: Kph, busy: bool) -> Option<String> {
+    pub(crate) fn advance(&mut self, along: Meters, speed: Kph, busy: bool) -> Option<LineNote> {
         let (least, most) = LEAD_M;
         let lead = (speed.meters_per_second() * LEAD_S).clamp(least, most);
         while let Some(note) = self.notes.get(self.next) {
@@ -42,7 +42,7 @@ impl NotesAhead {
             }
             self.next += 1;
             if ahead >= 0.0 {
-                return Some(note.text.clone());
+                return Some(note.clone());
             }
         }
         None
@@ -59,6 +59,7 @@ mod tests {
             at: Meters::new(at),
             text: text.to_owned(),
             position: LatLng::new(0.0, 0.0).unwrap(),
+            clip: None,
         }
     }
 
@@ -70,8 +71,10 @@ mod tests {
         // 10 m/s: a hundred meters before it.
         assert_eq!(notes.advance(Meters::new(399.0), speed, false), None);
         assert_eq!(
-            notes.advance(Meters::new(401.0), speed, false).as_deref(),
-            Some("gate")
+            notes
+                .advance(Meters::new(401.0), speed, false)
+                .map(|note| note.text),
+            Some("gate".to_owned())
         );
         assert_eq!(notes.advance(Meters::new(402.0), speed, false), None);
     }

@@ -1,8 +1,13 @@
 package app.drawnway.voice
 
+import android.content.Context
 import android.util.Log
 import app.drawnway.core.CoreException
+import app.drawnway.core.Language
+import app.drawnway.core.Units
 import app.drawnway.core.VoiceClip
+import app.drawnway.core.voiceClips
+import app.drawnway.spokenTag
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -137,4 +142,16 @@ class VoiceStudio internal constructor(
         } catch (_: IOException) {
             false
         }
+}
+
+/** The studio of the app, for the clips of the [spoken] language in its units. */
+internal fun voiceStudioOf(
+    context: Context,
+    packs: VoicePacks,
+    scope: CoroutineScope,
+    io: CoroutineDispatcher,
+    spoken: () -> Pair<Language, Units>,
+) = VoiceStudio(Recorder(context), File(context.filesDir, "voice-drafts"), packs, scope, io) {
+    val (language, units) = spoken()
+    StudioPlan(language.spokenTag(), voiceClips(language, units))
 }

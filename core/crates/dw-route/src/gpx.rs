@@ -44,8 +44,8 @@ impl DrawnFile {
             let (lat, lng) = (place.position.lat(), place.position.lng());
             let _ = write!(out, r#"<wpt lat="{lat:.7}" lon="{lng:.7}">"#);
             write_name(&mut out, place.name.as_deref());
-            if let Some(kind) = marks.get(index).and_then(|mark| mark.written()) {
-                let _ = write!(out, "<type>{kind}</type>");
+            if let Some(mark) = marks.get(index) {
+                mark.write(&mut out);
             }
             out.push_str("</wpt>\n");
         }

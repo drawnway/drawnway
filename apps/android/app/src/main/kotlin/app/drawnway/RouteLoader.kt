@@ -11,11 +11,13 @@ import app.drawnway.core.isRoadRouteFile
 import app.drawnway.core.readPlannedRoute
 import app.drawnway.core.routeInfo
 import app.drawnway.core.routeTracks
+import app.drawnway.voice.NoteSounds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
@@ -40,6 +42,8 @@ internal class RouteLoader(
     private val scope: CoroutineScope,
     private val dispatchers: DriveDispatchers,
     private val shelf: RouteShelf,
+    /** Takes what a route file has to be heard, before the route is shown. */
+    private val keepSounds: (ByteArray) -> Unit,
     private val core: () -> Core?,
 ) {
     /** Files served by other apps are read here: one that never answers holds a place of these, not of the app's own file work. */
@@ -240,6 +244,7 @@ internal class RouteLoader(
         reversed: Boolean,
         corrected: Boolean,
     ): LoadedRoute? {
+        withContext(dispatchers.io) { keepSounds(bytes) }
         val buffer = bytes.direct()
         return withContext(dispatchers.core) {
             // A corrected version is written in the order driven.
@@ -249,6 +254,12 @@ internal class RouteLoader(
         }
     }
 }
+
+/** Keeps the sounds of the notes in a route file being opened. */
+internal fun keptBy(
+    sounds: NoteSounds,
+    state: StateFlow<UiState>,
+): (ByteArray) -> Unit = { route -> sounds.take(route, state.value.phase == Phase.Driving) }
 
 /** The bindings pass the file to Rust without copying it, which needs a direct buffer. */
 internal fun ByteArray.direct(): ByteBuffer =

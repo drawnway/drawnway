@@ -1754,13 +1754,13 @@ fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
         return;
     };
     let busy = model.speech.is_busy(now.mono_ms);
-    let Some(text) = model.notes.advance(cursor.along, cursor.speed, busy) else {
+    let Some(note) = model.notes.advance(cursor.along, cursor.speed, busy) else {
         return;
     };
     let utterance = Utterance {
-        text,
+        text: note.text,
         locale: model.settings.spoken_locale(),
-        clips: Vec::new(),
+        clips: note.clip.into_iter().collect(),
         topic: Topic::Other,
         names_units: false,
     };

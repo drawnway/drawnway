@@ -12,6 +12,7 @@ import app.drawnway.core.Track
 import app.drawnway.core.routeOfTracks
 import app.drawnway.core.withRouteNote
 import app.drawnway.core.withoutRouteNote
+import app.drawnway.voice.NoteVoices
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +66,10 @@ class LineActions(
     val broughtSeen: () -> Unit = {},
     /** Writes a note at a place of the open route. */
     val addNote: (Point, String) -> Unit = { _, _ -> },
+    /** The same with what was just recorded, which is heard in place of the text. */
+    val addVoiceNote: (Point, String) -> Unit = { _, _ -> },
+    /** Records a note and plays it. Null where there is nothing to record with. */
+    val noteVoices: NoteVoices? = null,
     val removeNote: (RouteNote) -> Unit = {},
     val rehearse: () -> Unit = {},
     /** Moves the rehearsal by so many junctions. Past its end it is over. */
@@ -92,6 +97,7 @@ internal class RouteExtras(
     private val tolls: suspend (List<Point>) -> Tolls?,
     private val openEachTrack: (List<String>) -> Unit,
     private val weather: suspend (List<Point>, Double?) -> Forecast?,
+    private val noteVoices: NoteVoices,
     /** The junctions of the route of a loading, read where the core lives. */
     private val junctions: suspend (ULong) -> List<RehearsalStop>,
 ) {
@@ -103,7 +109,9 @@ internal class RouteExtras(
             openEachTrack = openEachTrack,
             dropTracks = { state.update { it.copy(tracks = null) } },
             broughtSeen = { state.update { it.copy(brought = null) } },
-            addNote = { at, text -> rewrite { withRouteNote(it.direct(), at, text) } },
+            addNote = { at, text -> rewrite { withRouteNote(it.direct(), at, text, null) } },
+            addVoiceNote = ::addVoiceNote,
+            noteVoices = noteVoices,
             removeNote = { note -> rewrite { withoutRouteNote(it.direct(), note.point, note.text) } },
             rehearse = ::rehearse,
             heights = heights,
@@ -113,6 +121,19 @@ internal class RouteExtras(
             rehearseNext = { by -> state.update { it.copy(rehearsal = it.rehearsal?.moved(by)) } },
             endRehearsal = { state.update { it.copy(rehearsal = null) } },
         )
+
+    private fun addVoiceNote(
+        at: Point,
+        text: String,
+    ) {
+        val asked = state.value
+        scope.launch {
+            // With no sound the text is still worth keeping.
+            val sound = noteVoices.recording()
+            noteVoices.forget()
+            if (state.value.isWhere(asked)) rewrite { withRouteNote(it.direct(), at, text, sound) }
+        }
+    }
 
     private fun openTrack(index: Int?) {
         val question = state.value.tracks ?: return

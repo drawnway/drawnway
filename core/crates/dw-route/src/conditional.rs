@@ -15,6 +15,8 @@ const MAX_PARTS: usize = 8;
 const MINUTES_PER_DAY: u16 = 1_440;
 const EVERY_DAY: u8 = 0b111_1111;
 const DAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+/// Not how the map writes them, and found in it all the same.
+const LONG_DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /// Days of the week and hours of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +66,8 @@ impl TimedAccess {
         if value.contains(char::is_control) {
             return None;
         }
-        let rules: Vec<(bool, Vec<Hours>)> = parts_of(value)?
+        let value = tidy(value)?;
+        let rules: Vec<(bool, Vec<Hours>)> = parts_of(&value)?
             .into_iter()
             // What the holder of a permit may do does not hold for others.
             .filter(|rule| !rule.contains("permit"))
@@ -120,14 +123,20 @@ impl Hours {
 
 /// The rules of a value, or none when any part of it cannot be read.
 pub(crate) fn timed_rules(value: &str) -> Option<Vec<TimedRule>> {
-    parts_of(value)?.into_iter().map(rule_of).collect()
+    parts_of(&tidy(value)?)?.into_iter().map(rule_of).collect()
+}
+
+/// The value with one space at most between words and none after a comma, or none when it is too long.
+fn tidy(value: &str) -> Option<String> {
+    if value.len() > MAX_CHARS {
+        return None;
+    }
+    let words: Vec<&str> = value.split_whitespace().collect();
+    Some(words.join(" ").replace(", ", ",").replace(" - ", "-"))
 }
 
 /// The rules a value is made of, each with its condition.
 fn parts_of(value: &str) -> Option<Vec<&str>> {
-    if value.len() > MAX_CHARS {
-        return None;
-    }
     // A `;` inside brackets parts the conditions of one rule, which is more than is read.
     let mut depth = 0_i32;
     let rules: Vec<&str> = value
@@ -176,7 +185,10 @@ fn hours_of(when: &str) -> Option<Hours> {
 }
 
 fn day_of(name: &str) -> Option<usize> {
-    DAYS.iter().position(|day| *day == name)
+    let is = |day: &&str| day.eq_ignore_ascii_case(name);
+    DAYS.iter()
+        .position(is)
+        .or_else(|| LONG_DAYS.iter().position(is))
 }
 
 /// `Mo-Fr`, `Sa,Su` or one day.
@@ -274,6 +286,24 @@ mod tests {
         let tunnel = TimedAccess::read("no @ (Mo-Fr); yes @ (Mo-Fr 06:15-10:00)").unwrap();
         assert!(!tunnel.is_closed(MONDAY, 7 * 60));
         assert!(tunnel.is_closed(MONDAY, 11 * 60));
+    }
+
+    #[test]
+    fn the_ways_people_write_days_are_read() {
+        for value in [
+            "no @ (su 08:00-18:00)",
+            "no @ (Sun 08:00-18:00)",
+            "no@ (Sa, Su, PH 08:00-18:00)",
+            "no @ (  Su  08:00 - 18:00 )",
+        ] {
+            let access = TimedAccess::read(value).unwrap_or_else(|| panic!("{value}"));
+            assert!(access.is_closed(SUNDAY, 12 * 60), "{value}");
+            assert!(!access.is_closed(SUNDAY, 19 * 60), "{value}");
+            assert!(!access.is_closed(MONDAY, 12 * 60), "{value}");
+        }
+        for value in ["no @ (Sund)", "no @ (S)", "no @ (Su Mo 08:00-18:00)"] {
+            assert_eq!(TimedAccess::read(value), None, "{value}");
+        }
     }
 
     #[test]

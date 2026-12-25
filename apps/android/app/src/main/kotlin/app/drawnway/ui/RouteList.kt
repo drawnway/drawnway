@@ -276,7 +276,7 @@ private fun routeFacts(route: SavedRoute): String =
         rememberDistanceText(route.lengthMeters),
         route.seconds?.let { rememberDurationText(it) },
         if (route.stops > 0) pluralStringResource(R.plurals.stops_on_way, route.stops, route.stops) else null,
-        pluralStringResource(R.plurals.turns, route.turns, route.turns),
+        turnsText(route.turns),
     ).joinToString(" · ")
 
 @Composable

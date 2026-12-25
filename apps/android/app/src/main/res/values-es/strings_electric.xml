@@ -8,7 +8,7 @@
     <string name="electric_power">Carga más rápida que admite (kW)</string>
     <string name="electric_range">De %1$s a %2$s</string>
     <string name="electric_note">Cada ruta muestra si la batería alcanza y dónde cargar. Es una estimación: el frío, el viento, las subidas y la velocidad la cambian.</string>
-    <string name="electric_missing">Completa la capacidad de la batería, el consumo y la potencia de carga de tu vehículo en Ajustes, Vehículo, para ver su autonomía</string>
+    <string name="electric_missing">Para ver la autonomía, abre el menú, toca Vehículo y completa la batería, el consumo y la potencia de carga</string>
     <string name="electric_now">Batería ahora: %1$d%%</string>
     <string name="electric_asking">Buscando cargadores en la ruta</string>
     <string name="electric_arrives">Llegas con cerca del %1$d%%</string>

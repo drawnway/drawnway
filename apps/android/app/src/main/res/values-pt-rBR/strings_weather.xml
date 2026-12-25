@@ -15,4 +15,11 @@
     <string name="weather_fog">Neblina</string>
     <string name="weather_wind">Vento forte</string>
     <string name="weather_credit">Dados do tempo por Open-Meteo.com</string>
+    <string name="warning_from">Aviso oficial: %1$s (%2$s) a partir de %3$s, até %4$s</string>
+    <string name="warning_from_start">Aviso oficial: %1$s (%2$s) desde o início, até %3$s</string>
+    <string name="warning_moderate">atenção</string>
+    <string name="warning_severe">perigo</string>
+    <string name="warning_extreme">grande perigo</string>
+    <string name="warnings_none">Nenhum aviso oficial de tempo no caminho</string>
+    <string name="warnings_incomplete">Não foi possível conferir os avisos oficiais no caminho todo</string>
 </resources>

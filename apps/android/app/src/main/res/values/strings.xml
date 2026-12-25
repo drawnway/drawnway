@@ -665,10 +665,19 @@
         <item quantity="one">%d could not be opened as a route.</item>
         <item quantity="other">%d could not be opened as routes.</item>
     </plurals>
-    <string name="note_write">Write a note here</string>
+    <string name="note_write">Leave a note here</string>
+    <string name="no_turns">no turns</string>
     <string name="note_not_corrected">Notes go on the line as you drew it, not on the corrected one. Go back to your line to write here.</string>
     <string name="note_title">Note on the route</string>
     <string name="note_help">The voice reads it when you get near</string>
+    <string name="note_record">Say it in my voice</string>
+    <string name="note_stop">Stop recording</string>
+    <string name="note_again">Record again</string>
+    <string name="note_not_recorded">Nothing was recorded. Check that Drawnway may use the microphone.</string>
+    <string name="note_hear">Hear it</string>
+    <string name="note_hear_of">Hear the note: %1$s</string>
+    <string name="note_voice_text">Voice note</string>
+    <string name="note_voice_goes">Your voice goes inside the route file. Whoever gets the file can hear it. Up to 10 seconds.</string>
     <string name="note_remove">Remove the note: %1$s</string>
     <string name="notes_on_route">Your notes</string>
     <string name="along_route">%1$s from the start</string>

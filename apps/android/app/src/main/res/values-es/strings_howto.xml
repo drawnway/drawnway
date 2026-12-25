@@ -38,7 +38,7 @@
     <string name="howto_rehearse">Ver los cruces difíciles antes de salir</string>
     <string name="howto_rehearse_text">1. Abre una ruta y toca \"%1$s\".\n2. Toca \"%2$s\". La app muestra, uno por uno, los lugares donde es fácil tomar la calle equivocada.</string>
     <string name="howto_note">Dejar un recordatorio hablado en el camino</string>
-    <string name="howto_note_text">1. Abre una ruta. Mantén el dedo sobre un punto de la línea en el mapa.\n2. Toca \"%1$s\" y escribe, por ejemplo, \"Tía Rosa, portón azul\".\n3. La voz lo lee cuando te acercas.</string>
+    <string name="howto_note_text">1. Abre una ruta. Mantén el dedo sobre un punto de la línea en el mapa.\n2. Toca \"%1$s\" y escribe, por ejemplo, \"Tía Rosa, portón azul\". O toca \"%2$s\" y dilo, en 10 segundos como máximo.\n3. Cuando te acercas, la voz lee el texto o suena tu grabación.\n4. La grabación es parte del archivo de la ruta: quien reciba el archivo y lo abra en Drawnway también la oye. Un enlace no lleva las notas.</string>
     <string name="howto_ways">Elegir entre el camino cómodo y el corto</string>
     <string name="howto_ways_text">1. Toca \"%1$s\" y elige un lugar, luego \"%2$s\".\n2. Cada camino dice por qué está ahí: más rápido, más corto, menos giros, menos cruces sin semáforo. Toca el que quieras.\n3. En \"%3$s\" defines el estilo que se usa primero y si quieres evitar peajes, autopistas, ferris y caminos de tierra.</string>
     <string name="howto_lights">Cruzar avenidas solo con semáforo</string>
@@ -63,4 +63,10 @@
     <string name="howto_tracker_text">Traccar es un programa gratuito que recibe la posición de un rastreador GPS instalado en el vehículo. También sirve un teléfono viejo dejado en el vehículo, con la app Traccar Client.\n1. Necesitas un servidor Traccar: el tuyo, o una cuenta en el que usa tu empresa de rastreo.\n2. En la página de ese servidor, abre las preferencias de tu cuenta y crea un token de acceso.\n3. Aquí, en \"%1$s\", escribe la dirección del servidor y el token, y toca \"%2$s\".\n4. Toca \"%3$s\", ahí mismo o en la pantalla inicial. El mapa muestra dónde está el vehículo y la app te lleva hasta él.\nSin rastreador, la app igual recuerda dónde aparcaste al final de un viaje.</string>
     <string name="howto_plate">Saber cuándo no puede circular tu matrícula</string>
     <string name="howto_plate_text">Algunas ciudades sacan parte de los vehículos de la calle en ciertos días y horas, según un dígito de la matrícula.\n1. En \"%1$s\", escribe tu matrícula. Se queda en este teléfono.\n2. Cuando una ruta entra en esa zona a una hora prohibida para tu matrícula, la app te avisa antes de iniciar.\n3. Toca \"%2$s\" para rodear la zona. Tu ruta solo cambia si lo pides.\nLa app no conoce todas las ciudades ni quién está exento: que no avise no significa que esté permitido.</string>
+    <string name="howto_signs">Qué significan los íconos del mapa</string>
+    <string name="howto_signs_text">Toca un ícono en el mapa y aparece su nombre.</string>
+    <string name="sign_light">Semáforo</string>
+    <string name="sign_own">Lugar que marcaste</string>
+    <string name="sign_avoided">Calle o zona a evitar</string>
+    <string name="sign_problem">Tramo con un problema</string>
 </resources>

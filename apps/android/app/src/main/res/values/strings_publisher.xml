@@ -4,5 +4,5 @@
     <string name="publisher_name" translatable="false">Drawnway</string>
     <string name="publisher_contact" translatable="false">https://github.com/drawnway/drawnway/issues</string>
     <!-- The day the current version of the terms and of the privacy notice took effect. -->
-    <string name="legal_effective_date" translatable="false">2026-12-24</string>
+    <string name="legal_effective_date" translatable="false">2026-12-25</string>
 </resources>

@@ -8,15 +8,20 @@ import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "FolderCopyWorker"
@@ -53,6 +58,12 @@ internal fun WorkManager.cancelFolderCopy() {
     cancelUniqueWork(UNIQUE)
     cancelUniqueWork(UNIQUE_NOW)
 }
+
+/** Says each time a copy began, ended or is to be tried again. */
+internal fun WorkManager.folderCopyStates(): Flow<Set<Pair<UUID, WorkInfo.State>>> =
+    getWorkInfosByTagFlow(FolderCopyWorker::class.java.name)
+        .map { copies -> copies.map { it.id to it.state }.toSet() }
+        .distinctUntilChanged()
 
 /** Writes the waiting copy into the folder. It needs nothing of the app but that file. */
 class FolderCopyWorker(

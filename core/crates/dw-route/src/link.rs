@@ -207,7 +207,8 @@ fn checksum(data: &[u8]) -> u32 {
     crc.sum()
 }
 
-fn encode_base64(data: &[u8], out: &mut String) {
+/// Base64 in the letters a link may hold, with no padding.
+pub(crate) fn encode_base64(data: &[u8], out: &mut String) {
     for chunk in data.chunks(3) {
         let mut group = [0; 4];
         for (slot, &byte) in group.iter_mut().skip(1).zip(chunk) {
@@ -223,7 +224,8 @@ fn encode_base64(data: &[u8], out: &mut String) {
     }
 }
 
-fn decode_base64(text: &str) -> Option<Vec<u8>> {
+/// What [`encode_base64`] wrote. `None` for anything else.
+pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
     let mut data = Vec::with_capacity(text.len() / 4 * 3 + 3);
     for chunk in text.as_bytes().chunks(4) {
         if chunk.len() == 1 {

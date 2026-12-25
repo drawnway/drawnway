@@ -114,13 +114,7 @@ private fun AvoidQuestion(
 ) {
     var writing by remember(pressed) { mutableStateOf(false) }
     if (writing && pressed.noteAt != null) {
-        NoteDialog(
-            onSave = { text ->
-                onDone()
-                line.addNote(pressed.noteAt, text)
-            },
-            onDismiss = onDone,
-        )
+        NoteDialog(pressed.noteAt, line, onDone)
         return
     }
     val names = LocalAlwaysAvoided.current.names

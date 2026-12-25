@@ -17,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,7 +105,7 @@ private fun RouteSummary(
     route: LoadedRoute,
     length: String,
 ) {
-    val turns = pluralStringResource(R.plurals.turns, route.turns, route.turns)
+    val turns = turnsText(route.turns)
     val reversed = if (route.reversed) " · ${stringResource(R.string.reversed)}" else ""
     // A place has no length and no turns to count: what is known of the way is that no road is.
     val about = if (route.toPlace != null) stringResource(R.string.no_road_known) else "$length · $turns$reversed"

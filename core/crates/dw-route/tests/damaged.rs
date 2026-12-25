@@ -20,11 +20,12 @@ use std::{env, fs, process, thread};
 
 use dw_geo::{LatLng, Polyline};
 use dw_route::{
-    DrawnFile, RouteOptions, WeekTime, cut_file, file_extension, found_places, heights, line_notes,
-    marked_gpx, open_state, opening_at, planned_route, read_driven_roads, read_lit, read_map_rules,
-    read_regions, read_road_limits, read_road_rules, read_route_check, read_route_link,
-    read_weather, read_zones_entered, road_leg_ways, road_points, route_lanes, route_link,
-    route_stops, stop_order, tracked_devices, tracked_position,
+    DrawnFile, RouteOptions, WarningAnswer, WarningQuestion, WarningSource, WeekTime, cut_file,
+    file_extension, found_places, heights, line_notes, marked_gpx, open_state, opening_at,
+    planned_route, read_driven_roads, read_lit, read_map_rules, read_regions, read_road_limits,
+    read_road_rules, read_route_check, read_route_link, read_weather, read_zones_entered,
+    road_leg_ways, road_points, route_lanes, route_link, route_stops, stop_order, tracked_devices,
+    tracked_position, warnings_along,
 };
 
 const ROUNDS: u64 = 300;
@@ -111,6 +112,11 @@ fn read_with_everything(bytes: &[u8], line: &Polyline) {
         read_road_limits(bytes, line),
         read_weather(bytes, line, 0, None),
     );
+    for source in [WarningSource::Nws, WarningSource::Inmet] {
+        let place = (source == WarningSource::Nws).then(|| "-23.6,-46.7".to_owned());
+        let question = &WarningQuestion { source, place };
+        let _ = warnings_along(&[WarningAnswer { question, bytes }], line, 0, None);
+    }
     let _ = read_zones_entered(bytes, std::slice::from_ref(line));
     let at = WeekTime {
         weekday: 6,
@@ -198,6 +204,13 @@ fn the_seeds_are_good_files() {
     assert_eq!(rules.closures.len(), 1);
     let weather = read_weather(&of("weather.json"), &line(), 0, None);
     assert!(weather.is_ok(), "{weather:?}");
+    let question = &WarningQuestion {
+        source: WarningSource::Inmet,
+        place: None,
+    };
+    let bytes = &of("warnings.json");
+    let warnings = warnings_along(&[WarningAnswer { question, bytes }], &line(), 0, None);
+    assert_eq!(warnings.ahead.len(), 1, "{warnings:?}");
     assert_eq!(found_places(&of("places.json")).unwrap().len(), 1);
     assert_eq!(tracked_devices(&of("tracker.json")).unwrap().len(), 1);
     assert!(read_road_limits(&of("match.json"), &line()).is_ok());

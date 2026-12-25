@@ -16,7 +16,6 @@ import app.drawnway.core.Point
 import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
-import app.drawnway.core.voiceClips
 import app.drawnway.nav.DemoDrive
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.PhoneRouter
@@ -31,14 +30,13 @@ import app.drawnway.region.PhoneMap
 import app.drawnway.region.PlaceFinder
 import app.drawnway.region.RegionFiles
 import app.drawnway.region.Regions
+import app.drawnway.voice.NoteVoices
 import app.drawnway.voice.Recorded
-import app.drawnway.voice.Recorder
-import app.drawnway.voice.StudioPlan
 import app.drawnway.voice.VoiceOut
 import app.drawnway.voice.VoicePackStore
 import app.drawnway.voice.VoicePacks
-import app.drawnway.voice.VoiceStudio
 import app.drawnway.voice.knownClipIds
+import app.drawnway.voice.voiceStudioOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -241,8 +239,10 @@ internal class DriveSession(
             counted = shelf::counted,
         )
 
+    private val noteVoices = NoteVoices(application, scope, dispatchers.io) { text, file -> voicePacks.play(text, listOf(file)) }
+
     /** Reads route files. Also used to bring routes back from a backup. */
-    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf) { core }
+    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf, keptBy(noteVoices.sounds, _state)) { core }
     val manyRoutes = manyRoutesOf(_state, scope, loader, dispatchers.compute)
 
     /** Asks again for what lies along the route shown. With no route both stop what they were asking. */
@@ -423,6 +423,7 @@ internal class DriveSession(
             tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
             manyRoutes::openEachTrack,
             weatherOf(roadService, dispatchers.compute),
+            noteVoices,
         ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 
     /** The maps kept along whole routes. */
@@ -522,10 +523,7 @@ internal class DriveSession(
 
     /** Records the driver's own voice, in the language spoken now. */
     val voiceStudio =
-        VoiceStudio(Recorder(application), File(application.filesDir, "voice-drafts"), voicePacks, scope, dispatchers.io) {
-            val language = coreLanguage(voice.spoken)
-            StudioPlan(language.spokenTag(), voiceClips(language, state.value.preferences.coreUnits()))
-        }
+        voiceStudioOf(application, voicePacks, scope, dispatchers.io) { coreLanguage(voice.spoken) to state.value.preferences.coreUnits() }
 
     private val voiceFetch = VoiceFetch(application, scope, dispatchers.main) { on -> _state.update { it.copy(voiceDownloading = on) } }
 
@@ -837,7 +835,7 @@ internal class DriveSession(
         update: Update,
         trip: Int,
     ) {
-        update.effects.forEach { speaker.perform(it, speech, voicePacks) }
+        update.effects.forEach { speaker.perform(it, speech, voicePacks, noteVoices.sounds) }
         // An update that was queued before the driver stopped belongs to a trip that is over,
         // also when the next trip has started since: its arrival must not end that one.
         // What the trip is, read once: by the time the main thread answers below, the next one may have started.

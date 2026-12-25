@@ -2,6 +2,7 @@ package app.drawnway
 
 import app.drawnway.core.CoreEffect
 import app.drawnway.nav.Speaker
+import app.drawnway.voice.NoteSounds
 import app.drawnway.voice.VoicePacks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -33,10 +34,11 @@ internal fun Speaker.perform(
     effect: CoreEffect,
     speech: TripSpeech,
     voices: VoicePacks,
+    notes: NoteSounds,
 ) = when (effect) {
     is CoreEffect.Speak -> {
         speech.started(effect.id)
-        speak(effect.id, effect.text, effect.languageTag, voices.recordedFor(effect.clips))
+        speak(effect.id, effect.text, effect.languageTag, notes.recordedFor(effect.clips) ?: voices.recordedFor(effect.clips))
     }
 
     is CoreEffect.StopSpeaking -> {

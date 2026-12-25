@@ -10,6 +10,8 @@ mod app;
 mod assist;
 #[cfg(test)]
 mod assist_tests;
+#[cfg(test)]
+mod budget_tests;
 mod clock;
 mod closed;
 mod effect;

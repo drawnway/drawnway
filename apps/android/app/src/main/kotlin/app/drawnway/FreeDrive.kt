@@ -22,7 +22,7 @@ internal fun UiState.started(
         driven = DrivenWay.None,
         totals = null,
         parkHere = null,
-        markUnanswered = null,
+        freshMark = null,
         resumable = resumable.takeIf { demo || free },
     )
 

@@ -15,4 +15,11 @@
     <string name="weather_fog">雾</string>
     <string name="weather_wind">大风</string>
     <string name="weather_credit">天气数据来自 Open-Meteo.com</string>
+    <string name="warning_from">官方预警：%1$s（%2$s），从%3$s处开始，至%4$s</string>
+    <string name="warning_from_start">官方预警：%1$s（%2$s），从起点开始，至%3$s</string>
+    <string name="warning_moderate">注意</string>
+    <string name="warning_severe">危险</string>
+    <string name="warning_extreme">极度危险</string>
+    <string name="warnings_none">途中没有官方天气预警</string>
+    <string name="warnings_incomplete">无法查询全程的官方预警</string>
 </resources>

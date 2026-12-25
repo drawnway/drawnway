@@ -133,6 +133,7 @@ internal class RoadService(
     private val points = pointsUrls.map { Lane(it) }
     private val files = Lane()
     private val forecasts = Lane()
+    private val warnings = Lane()
 
     suspend fun places(
         text: String,
@@ -320,7 +321,11 @@ internal class RoadService(
      * the data may have no points there, or not cover that part of the world at all, and
      * only a map service can tell the two apart.
      */
-    suspend fun file(url: String): RoadAnswer = ask(files, Request.Builder().url(url), between = 0)
+    suspend fun file(
+        url: String,
+        /** From a weather agency: when it refuses or is slow, the files of the road do not wait for it. */
+        ofWarnings: Boolean = false,
+    ): RoadAnswer = ask(if (ofWarnings) warnings else files, Request.Builder().url(url), between = 0)
 
     /** The forecast for the places of a [form] the core wrote. */
     suspend fun forecast(form: String): RoadAnswer =

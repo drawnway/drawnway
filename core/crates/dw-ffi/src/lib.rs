@@ -59,6 +59,7 @@ mod road;
 mod tolls;
 mod tracker;
 mod voice;
+mod warnings;
 mod way_back;
 mod weather;
 
@@ -1115,6 +1116,7 @@ fn read_route(
                 text: note.text.clone(),
                 point: note.position.into(),
                 at_m: note.at.get(),
+                clip: note.clip.clone(),
             })
             .collect(),
     };

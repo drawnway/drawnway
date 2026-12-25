@@ -3,6 +3,7 @@ package app.drawnway
 import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,6 +27,7 @@ internal class RouteShelf(
     private val state: MutableStateFlow<UiState>,
     /** Where the copies handed to other apps are kept. The file provider serves this folder. */
     private val shared: File,
+    internal val fits: CorrectionFits = CorrectionFits({ state.value.refusedNow() }),
 ) {
     private val files = io.limitedParallelism(1)
 
@@ -268,11 +270,24 @@ private const val SHARED_KEPT_MS = 24 * 60 * 60 * 1000L
 private val SPACES = Regex(" +")
 
 /**
- * A saved route as the driver drives it: with the corrected line when that is the one chosen.
+ * A saved route as the driver drives it: with the corrected line when that is the one chosen
+ * and it was made for the streets avoided now, as when the route is opened.
  * What is sent, cut, joined or compared is this one. Null when the route is gone.
  */
 internal suspend fun RouteShelf.inUse(id: String): Pair<SavedRoute, ByteArray>? =
-    open(id)?.let { (entry, drawn) -> entry to (fixed(id, reversed = false, ifChosen = true) ?: drawn) }
+    open(id)?.let { (entry, drawn) ->
+        entry to (chosenLine(id, reversed = false) ?: drawn)
+    }
+
+/** The corrected line, when it is the one chosen and was made for the streets avoided now. */
+internal suspend fun RouteShelf.chosenLine(
+    id: String,
+    reversed: Boolean,
+): ByteArray? =
+    fixed(id, reversed, ifChosen = true)?.takeIf { line ->
+        val mark = fixedMark(id, reversed)
+        withContext(Dispatchers.Default) { fits(mark, line) }
+    }
 
 /** Accents and vowel signs written as their own character, as Thai, Hindi and decomposed Latin do. */
 private fun Char.isCombining() =

@@ -7,15 +7,13 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Seconds};
 use roxmltree::Node;
 
+use crate::RouteError;
 use crate::gpx::write_name;
-use crate::line_notes::{line_notes, openable};
-use crate::road::STOP_TYPE;
+use crate::line_notes::{Mark, line_notes, openable};
 use crate::xml::{self, LocalName, elements, name_of, own_text, text_of};
-use crate::{NamedPoint, RouteError};
 
 /// Marks the route element of a file as the points of the plan its track was made from.
 const PLAN_TYPE: &str = "dw-plan";
-const NOTE_TYPE: &str = "dw-note";
 const PLAN_NAMESPACE: &str = "https://github.com/drawnway/drawnway/plan/1";
 
 /// Thirty days: no leg takes longer.
@@ -127,15 +125,20 @@ fn write_waypoints(out: &mut String, plan: &PlannedRoute, before: Option<&[u8]>)
         .iter()
         .enumerate()
         .filter(|(index, point)| point.stop && *index > 0 && *index < last)
-        .map(|(_, point)| (point.position, point.name.as_deref(), STOP_TYPE));
-    let notes: Vec<NamedPoint> = before.map(line_notes).unwrap_or_default();
-    let notes = notes
-        .iter()
-        .map(|note| (note.position, note.name.as_deref(), NOTE_TYPE));
-    for (position, name, kind) in stops.chain(notes) {
+        .map(|(_, point)| (point.position, point.name.as_deref(), Mark::Stop));
+    let notes = before.map(line_notes).unwrap_or_default();
+    let notes = notes.iter().map(|note| {
+        (
+            note.position,
+            Some(note.text.as_str()),
+            Mark::Note(note.voice.clone()),
+        )
+    });
+    for (position, name, mark) in stops.chain(notes) {
         write_position(out, "wpt", position);
         write_name(out, name);
-        let _ = writeln!(out, "<type>{kind}</type></wpt>");
+        mark.write(out);
+        out.push_str("</wpt>\n");
     }
 }
 
@@ -347,14 +350,14 @@ mod tests {
     #[test]
     fn a_note_on_the_route_stays_when_the_plan_is_saved_again() {
         let file = planned_gpx(&plan(), None).unwrap();
-        let noted = with_line_note(file.as_bytes(), at(0.0, 0.01), "Slow down")
+        let noted = with_line_note(file.as_bytes(), at(0.0, 0.01), "Slow down", None)
             .unwrap()
             .unwrap();
         let opened = planned_route(noted.as_bytes()).unwrap();
         let saved = planned_gpx(&opened, Some(noted.as_bytes())).unwrap();
         let kept = line_notes(saved.as_bytes());
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].name.as_deref(), Some("Slow down"));
+        assert_eq!(kept[0].text, "Slow down");
     }
 
     #[test]

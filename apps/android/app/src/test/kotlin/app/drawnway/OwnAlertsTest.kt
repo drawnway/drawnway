@@ -1,7 +1,13 @@
 package app.drawnway
 
+import app.drawnway.core.DriveState
 import app.drawnway.core.OwnAlert
 import app.drawnway.core.OwnAlertKind
+import app.drawnway.core.Point
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,12 +28,32 @@ private val MARKS =
         OwnAlert(3uL, OwnAlertKind.CAMERA, -23.5630, -46.6540, 0.0),
     )
 
+private val STANDING =
+    DriveState(
+        position = Point(-23.5614, -46.6559),
+        bearingDeg = 90.0,
+        speedKph = 0.0,
+        remainingM = 1_000.0,
+        timeLeftS = null,
+        next = null,
+        turnTowardDeg = null,
+        speeding = false,
+        camera = null,
+        zone = null,
+        ahead = null,
+        offRoute = false,
+        offRouteByM = null,
+        confident = true,
+        reroutes = false,
+    )
+
 private fun read(text: String) = readOwnAlerts(ByteArrayInputStream(text.encodeToByteArray()))
 
 private fun gpx(waypoint: String) =
     """<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:dw="https://github.com/drawnway/drawnway/gpx">""" +
         "$waypoint</gpx>"
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OwnAlertsTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -79,6 +105,38 @@ class OwnAlertsTest {
 
         assertEquals(listOf(1uL, 2uL, 3uL, 4uL), all.map { it.id })
     }
+
+    @Test
+    fun `a chosen mark is told and one tap takes it back`() =
+        runTest {
+            val state = MutableStateFlow(UiState())
+            val store = OwnAlertStore(File(folder.root, "own-alerts.tsv"))
+            val marks = OwnAlerts(store, this, StandardTestDispatcher(testScheduler), state) { STANDING }
+
+            marks.actions.begin()
+            marks.actions.choose(OwnAlertKind.BUMP)
+
+            assertEquals(OwnAlertKind.BUMP, state.value.freshMark?.kind)
+            marks.actions.undo()
+            assertEquals(emptyList<OwnAlert>(), state.value.ownAlerts)
+            assertNull(state.value.freshMark)
+        }
+
+    @Test
+    fun `a mark nobody took back stays and is no longer told`() =
+        runTest {
+            val state = MutableStateFlow(UiState())
+            val store = OwnAlertStore(File(folder.root, "own-alerts.tsv"))
+            val marks = OwnAlerts(store, this, StandardTestDispatcher(testScheduler), state) { STANDING }
+
+            marks.actions.begin()
+            advanceTimeBy(OWN_ALERT_CHOICE_MS + 1)
+            assertEquals(OwnAlertKind.HOLE, state.value.freshMark?.kind)
+            advanceTimeBy(OWN_ALERT_UNDO_MS + 1)
+
+            assertEquals(1, state.value.ownAlerts.size)
+            assertNull(state.value.freshMark)
+        }
 
     @Test
     fun `a write that fails is tried again and given up in the end`() =

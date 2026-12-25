@@ -672,10 +672,19 @@
         <item quantity="many">%d no se pudieron abrir como ruta.</item>
         <item quantity="other">%d no se pudieron abrir como ruta.</item>
     </plurals>
-    <string name="note_write">Escribir una nota aquí</string>
+    <string name="note_write">Dejar una nota aquí</string>
+    <string name="no_turns">sin giros</string>
     <string name="note_not_corrected">Las notas van en la línea como la dibujaste, no en la corregida. Vuelve a tu línea para escribir aquí.</string>
     <string name="note_title">Nota en la ruta</string>
     <string name="note_help">La voz la leerá cuando te acerques</string>
+    <string name="note_record">Decirla con mi voz</string>
+    <string name="note_stop">Dejar de grabar</string>
+    <string name="note_again">Grabar de nuevo</string>
+    <string name="note_not_recorded">No se grabó nada. Comprueba que Drawnway puede usar el micrófono.</string>
+    <string name="note_hear">Escucharla</string>
+    <string name="note_hear_of">Escuchar la nota: %1$s</string>
+    <string name="note_voice_text">Nota de voz</string>
+    <string name="note_voice_goes">Tu voz va dentro del archivo de la ruta. Quien reciba el archivo puede oírla. Hasta 10 segundos.</string>
     <string name="note_remove">Quitar la nota: %1$s</string>
     <string name="notes_on_route">Tus notas</string>
     <string name="along_route">a %1$s del inicio</string>

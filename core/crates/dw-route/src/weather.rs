@@ -10,7 +10,7 @@ use crate::RouteError;
 use crate::xml::check_size;
 
 /// Places this close have the same weather.
-const LEAST_STEP_M: f64 = 15_000.0;
+pub(crate) const LEAST_STEP_M: f64 = 15_000.0;
 /// The most places asked about. The service counts each as a request.
 const MOST_SPOTS: u32 = 12;
 /// One day, so that a time of day says which hour is meant.
@@ -55,7 +55,7 @@ pub struct Forecast {
 }
 
 /// The places asked about, evenly along `line`, its ends with them.
-fn spots(line: &Polyline) -> Vec<f64> {
+pub(crate) fn spots(line: &Polyline) -> Vec<f64> {
     let length = line.length().get();
     let steps = (1..MOST_SPOTS)
         .find(|&steps| length <= LEAST_STEP_M * f64::from(steps))
@@ -63,6 +63,26 @@ fn spots(line: &Polyline) -> Vec<f64> {
     (0..=steps)
         .map(|step| length * f64::from(step) / f64::from(steps))
         .collect()
+}
+
+/// When a driver who leaves at `leaves_unix` and takes `seconds`, when that is known, gets how far.
+pub(crate) fn reached(
+    line: &Polyline,
+    leaves_unix: i64,
+    seconds: Option<f64>,
+) -> impl Fn(f64) -> i64 + use<> {
+    let length = line.length().get();
+    let whole = seconds
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+        .unwrap_or(length / USUAL_M_PER_S);
+    move |along| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a trip lasts far fewer seconds than fit, and a cast stops at the limits"
+        )]
+        let after = (whole * along / length) as i64;
+        leaves_unix.saturating_add(after)
+    }
 }
 
 /// The form to post to the forecast service. [`read_weather`] reads the answer.
@@ -110,20 +130,13 @@ pub fn read_weather(
     if places.len() != spots.len() || places.iter().any(|place| place.get("hourly").is_none()) {
         return Err(RouteError::UnknownFormat);
     }
-    let length = line.length().get();
-    let whole = seconds
-        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
-        .unwrap_or(length / USUAL_M_PER_S);
+    let when = reached(line, leaves_unix, seconds);
     let mut found: Vec<WeatherAhead> = Vec::new();
     let mut before: Vec<WeatherKind> = Vec::new();
     let mut known_to = None;
     let mut last = (0.0, leaves_unix);
     for (&along, place) in spots.iter().zip(places) {
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a trip lasts far fewer seconds than fit, and a cast stops at the limits"
-        )]
-        let at_unix = leaves_unix.saturating_add((whole * along / length) as i64);
+        let at_unix = when(along);
         let here = weather_at(place, at_unix).unwrap_or_else(|| {
             known_to.get_or_insert_with(|| Meters::new(last.0));
             Vec::new()

@@ -66,4 +66,9 @@
     <string name="curves_many">Up to half longer</string>
     <string name="curves_most">Up to twice as long</string>
     <string name="reason_curviest">Most curves</string>
+    <string name="route_comfortable_about">Balanced, and crosses wide roads at traffic lights when it can. It can take longer and be longer.</string>
+    <string name="route_fastest_about">Least time, with highways first. It can be longer and have tolls.</string>
+    <string name="route_shortest_about">Fewest kilometers. It goes through small streets and can take much longer.</string>
+    <string name="route_fewer_turns_about">Stays on the same road for longer, easy to follow. It can be longer.</string>
+    <string name="route_curvy_about">Winding roads, for the pleasure of driving. It takes longer.</string>
 </resources>

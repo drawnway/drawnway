@@ -5,6 +5,8 @@
     <string name="own_alert_mark">Mark an alert here</string>
     <string name="own_alert_no_place">Your position is not sure right now. Try to mark it again in a moment.</string>
     <string name="own_alert_undo">Hole marked. Undo</string>
+    <string name="own_alert_undo_bump">Bump marked. Undo</string>
+    <string name="own_alert_undo_camera">Camera marked. Undo</string>
     <string name="own_alert_hole">Hole</string>
     <string name="own_alert_bump">Speed bump</string>
     <string name="own_alert_camera">Camera</string>

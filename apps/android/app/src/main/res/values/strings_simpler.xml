@@ -8,7 +8,7 @@
     <string name="split_fewer">One person fewer</string>
     <string name="split_more">One person more</string>
     <string name="split_share">Share</string>
-    <string name="offline_with_region">No internet. Search and new routes work inside the regions on this phone. Tolls and opening hours are off.</string>
+    <string name="offline_with_region">No internet. Search and new routes work in the regions on this phone, with no tolls or opening hours.</string>
     <string name="offline_without_region">No internet. Your routes, the voice and the parts of the map already seen work. Search and new routes are off.</string>
     <string name="privacy_leaves">What leaves this phone by itself</string>
     <string name="privacy_way_back">Ask for a way back when I leave the route</string>

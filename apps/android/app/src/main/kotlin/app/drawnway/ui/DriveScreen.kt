@@ -406,7 +406,13 @@ private fun Panel(
     modifier: Modifier = Modifier,
 ) {
     PanelSurface(home, modifier, Modifier.panelScroll(state.phase, state.atHome())) {
-        state.hint()?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
+        // At home with no internet that is told instead: the two would push the ways to start out of the panel.
+        val quiet = state.phase == Phase.Idle && !rememberOnline().value
+        state
+            .hint()
+            ?.takeUnless {
+                quiet
+            }?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
         when (state.phase) {
             Phase.Idle -> {
                 if (picking.on) Picking(picking, actions.places.pin) else IdlePanel(state, actions)

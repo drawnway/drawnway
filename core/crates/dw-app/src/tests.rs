@@ -12,7 +12,7 @@ use crate::{
 
 const SPEED_MPS: f64 = 10.0;
 
-fn line(steps: &[(f64, f64)]) -> Polyline {
+pub(crate) fn line(steps: &[(f64, f64)]) -> Polyline {
     let degree = 111_195.0;
     let (mut east, mut north) = (0.0, 0.0);
     let mut points = vec![LatLng::new(0.0, 0.0).unwrap()];
@@ -50,7 +50,7 @@ fn route() -> Arc<Route> {
     Arc::new(Route::new(line(&[(2_000.0, 0.0), (0.0, 500.0)]), maneuvers).unwrap())
 }
 
-fn model(locale: Locale) -> Model {
+pub(crate) fn model(locale: Locale) -> Model {
     Model::new(Settings {
         locale: Some(locale),
         verbosity: Verbosity::Full,
@@ -78,6 +78,7 @@ fn model(locale: Locale) -> Model {
 struct Drive {
     model: Model,
     spoken: Vec<String>,
+    clips: Vec<Vec<String>>,
     events: Vec<Event>,
     cancelled: Vec<EffectId>,
     /// The utterance playing and when it ends.
@@ -90,6 +91,7 @@ impl Drive {
         Self {
             model,
             spoken: Vec::new(),
+            clips: Vec::new(),
             events: Vec::new(),
             cancelled: Vec::new(),
             playing: None,
@@ -102,8 +104,11 @@ impl Drive {
         self.events.extend(output.events);
         for effect in output.effects {
             match effect {
-                Effect::Speak { id, text, .. } => {
+                Effect::Speak {
+                    id, text, clips, ..
+                } => {
                     self.spoken.push(text);
+                    self.clips.push(clips);
                     self.playing = Some((id, now_ms + self.speech_ms));
                 }
                 Effect::Cancel(id) => {
@@ -3385,6 +3390,7 @@ fn a_note_on_the_route_is_read_out_before_its_place_and_goes_with_the_route() {
         at: Meters::new(at),
         text: text.to_owned(),
         position: route.line().point_at(Meters::new(at)),
+        clip: None,
     };
     let mut drive = started(Verbosity::AlertsOnly);
     let notes = vec![note(400.0, "Ask at the gate"), note(900.0, "Low branch")];
@@ -3415,6 +3421,7 @@ fn a_note_is_not_read_out_while_muted_nor_left_over_once_the_trip_ends() {
         at: Meters::new(at),
         text: "Ask at the gate".to_owned(),
         position: route.line().point_at(Meters::new(at)),
+        clip: None,
     });
     drive.send(Input::SetLineNotes(notes.to_vec()), 0);
 
@@ -3424,6 +3431,22 @@ fn a_note_is_not_read_out_while_muted_nor_left_over_once_the_trip_ends() {
 
     drive.send(Input::StopTrip, at);
     assert_eq!(drive.model.notes_left(), []);
+}
+
+#[test]
+fn a_note_left_with_a_voice_is_asked_for_by_its_sound_and_its_text() {
+    let route = route();
+    let mut drive = started(Verbosity::AlertsOnly);
+    let note = LineNote {
+        at: Meters::new(400.0),
+        text: "Ask at the gate".to_owned(),
+        position: route.line().point_at(Meters::new(400.0)),
+        clip: Some("note-1".to_owned()),
+    };
+    drive.send(Input::SetLineNotes(vec![note]), 0);
+    drive.along(route.line(), 0.0, 500.0, 1_000);
+    assert_eq!(drive.spoken, ["Ask at the gate"]);
+    assert_eq!(drive.clips, [["note-1"]]);
 }
 
 #[test]

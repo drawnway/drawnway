@@ -74,7 +74,9 @@ internal fun RoadRouteChoices(
     GroupTitle(stringResource(R.string.route_style))
     Column(Modifier.selectableGroup()) {
         for (choice in RouteChoice.entries) {
-            Choice(stringResource(choice.label), preferences.routeChoice == choice) { change { it.copy(routeChoice = choice) } }
+            Choice(stringResource(choice.label), preferences.routeChoice == choice, stringResource(choice.about)) {
+                change { it.copy(routeChoice = choice) }
+            }
         }
     }
     if (preferences.routeChoice == RouteChoice.Curvy) {

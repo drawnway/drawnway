@@ -1,6 +1,7 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -80,11 +81,13 @@ internal fun ColumnScope.CompareScreen(
             MeasureRow(row, looked?.first, looked?.second)
         }
         if (looked == null) LookUpButton(first to second, preferences, tools) { looked = it }
-        for ((route, name) in listOf(first to names.first, second to names.second)) {
-            PrimaryButton(stringResource(R.string.compare_open, name), {
-                tools.show(null)
-                library.open(route.entry.id)
-            })
+        Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+            for ((route, name) in listOf(first to names.first, second to names.second)) {
+                PrimaryButton(stringResource(R.string.compare_open, name), {
+                    tools.show(null)
+                    library.open(route.entry.id)
+                })
+            }
         }
     }
 }

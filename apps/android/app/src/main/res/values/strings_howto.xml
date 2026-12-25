@@ -38,7 +38,7 @@
     <string name="howto_rehearse">See the hard junctions before leaving</string>
     <string name="howto_rehearse_text">1. Open a route and tap \"%1$s\".\n2. Tap \"%2$s\". The app shows, one by one, the places where it is easy to take the wrong street.</string>
     <string name="howto_note">Leave a spoken reminder on the way</string>
-    <string name="howto_note_text">1. Open a route. Press and hold a place of the line on the map.\n2. Tap \"%1$s\" and write, for example, \"Aunt Rose, blue gate\".\n3. The voice reads it when you get near.</string>
+    <string name="howto_note_text">1. Open a route. Press and hold a place of the line on the map.\n2. Tap \"%1$s\" and write, for example, \"Aunt Rose, blue gate\". Or tap \"%2$s\" and say it, in up to 10 seconds.\n3. When you get near, the voice reads the text or you hear your recording.\n4. A recording is part of the route file: whoever gets the file and opens it in Drawnway hears it too. A link does not carry notes.</string>
     <string name="howto_ways">Choose between a comfortable and a short way</string>
     <string name="howto_ways_text">1. Tap \"%1$s\" and choose a place, then \"%2$s\".\n2. Each way says why it is there: faster, shorter, fewer turns, fewer crossings with no light. Tap the one you want.\n3. In \"%3$s\" you set the style used first, and whether to avoid tolls, highways, ferries and dirt roads.</string>
     <string name="howto_lights">Cross big avenues only at traffic lights</string>
@@ -63,4 +63,10 @@
     <string name="howto_tracker_text">Traccar is a free program that receives the position of a GPS tracker fitted in a vehicle. An old phone left in the vehicle works too, with the Traccar Client app.\n1. You need a Traccar server: your own, or an account on the one your tracking company uses.\n2. On the page of that server, open the preferences of your account and create an access token.\n3. Here, in \"%1$s\", type the address of the server and the token, and tap \"%2$s\".\n4. Tap \"%3$s\", there or on the first screen. The map shows where the vehicle is, and the app takes you to it.\nWith no tracker, the app still remembers where you parked at the end of a trip.</string>
     <string name="howto_plate">Know when your plate may not drive</string>
     <string name="howto_plate_text">Some cities keep part of the vehicles off the streets on certain days and hours, by a digit of the plate.\n1. In \"%1$s\", type your plate. It stays on this phone.\n2. When a route enters such an area at a time your plate may not drive there, the app says so before you start.\n3. Tap \"%2$s\" to go round the area. Your route is only changed if you ask.\nThe app does not know every city, nor who is exempt: no warning does not mean it is allowed.</string>
+    <string name="howto_signs">What the signs on the map mean</string>
+    <string name="howto_signs_text">Tap a sign on the map and its name shows.</string>
+    <string name="sign_light">Traffic light</string>
+    <string name="sign_own">Place you marked</string>
+    <string name="sign_avoided">Street or area to avoid</string>
+    <string name="sign_problem">Stretch with a problem</string>
 </resources>

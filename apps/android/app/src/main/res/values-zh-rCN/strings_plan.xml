@@ -66,4 +66,9 @@
     <string name="curves_many">最多多一半</string>
     <string name="curves_most">最多两倍</string>
     <string name="reason_curviest">弯道最多</string>
+    <string name="route_comfortable_about">均衡，尽量在红绿灯处穿过大路。可能用时更长、路程更远。</string>
+    <string name="route_fastest_about">用时最少，优先走高速。路程可能更远，也可能收费。</string>
+    <string name="route_shortest_about">里程最少。会走小路，用时可能长很多。</string>
+    <string name="route_fewer_turns_about">更多沿同一条路行驶，容易跟随。路程可能更远。</string>
+    <string name="route_curvy_about">走弯道多的路，享受驾驶。用时更长。</string>
 </resources>

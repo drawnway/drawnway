@@ -31,24 +31,24 @@ const BEFORE_M: f64 = 15.0;
 const END_MARGIN_M: f64 = 30.0;
 /// With a larger part of an alternative off the roads, or of its junctions not told, its
 /// count would claim more than is known.
-const MAX_UNKNOWN_SHARE: f64 = 0.05;
+pub(crate) const MAX_UNKNOWN_SHARE: f64 = 0.05;
 /// More roads than this do not meet at one place.
 const MAX_ROADS: usize = 16;
 
 /// Where one alternative lies along the joined line.
 #[derive(Clone, Copy)]
-struct Span {
-    from: f64,
-    to: f64,
+pub(crate) struct Span {
+    pub(crate) from: f64,
+    pub(crate) to: f64,
     backwards: bool,
 }
 
-struct Joined {
-    line: Polyline,
-    spans: Vec<Span>,
+pub(crate) struct Joined {
+    pub(crate) line: Polyline,
+    pub(crate) spans: Vec<Span>,
 }
 
-fn join(lines: &[Polyline]) -> Option<Joined> {
+pub(crate) fn join(lines: &[Polyline]) -> Option<Joined> {
     if lines.is_empty() || lines.len() > MAX_ALTERNATIVES {
         return None;
     }
@@ -185,7 +185,7 @@ fn found(answer: &[u8], joined: &Joined) -> Option<Vec<Option<Vec<LatLng>>>> {
     )
 }
 
-fn is_on_road(point: &Value) -> bool {
+pub(crate) fn is_on_road(point: &Value) -> bool {
     point.get("type").and_then(Value::as_str) != Some("unmatched")
         && point
             .get("distance_from_trace_point")
@@ -209,7 +209,7 @@ fn lights(edges: &[Value], ends: &[Option<f64>]) -> Vec<f64> {
         .collect()
 }
 
-fn share_off_road(span: Span, along: &[f64], matched: &[Value]) -> f64 {
+pub(crate) fn share_off_road(span: Span, along: &[f64], matched: &[Value]) -> f64 {
     let (mut all, mut off) = (0_u32, 0_u32);
     for (&at, point) in along.iter().zip(matched) {
         // The ends of the neighbours are a sample apart at most.

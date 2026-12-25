@@ -1,96 +1,41 @@
 //! Files and answers come from strangers. Good ones are damaged in many ways here, and every
 //! reader must give an answer or an error: never a panic, and never an endless wait.
 //!
-//! A few rounds run with the other tests. `DW_DAMAGE_ROUNDS` sets how many, for a long run, and
-//! `DW_DAMAGE_SEED` where it starts. An input that breaks a reader is written to the temporary
-//! folder: put it in `tests/seeds` with the fix, and it is tried from then on.
+//! A few rounds run with the other tests. The `damage` module of dw-geo says how to run longer,
+//! and what to do with an input that breaks a reader: put it in `tests/seeds` with the fix.
 
-#![expect(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::disallowed_methods,
-    reason = "a test stops at the first surprise, and this one is told how long to run and times itself"
-)]
+#![expect(clippy::unwrap_used, reason = "a test stops at the first surprise")]
 
-use std::panic::catch_unwind;
+#[path = "../../dw-geo/tests/damage/mod.rs"]
+mod damage;
+
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
-use std::{env, fs, process, thread};
+use std::slice::from_ref;
 
-use dw_geo::{LatLng, Polyline};
+use dw_geo::{LatLng, Meters, Polyline};
 use dw_route::{
-    DrawnFile, RouteOptions, WarningAnswer, WarningQuestion, WarningSource, WeekTime, cut_file,
-    file_extension, found_places, heights, line_notes, marked_gpx, open_state, opening_at,
-    planned_route, read_driven_roads, read_lit, read_map_rules, read_regions, read_road_limits,
-    read_road_rules, read_route_check, read_route_link, read_weather, read_zones_entered,
-    road_leg_ways, road_points, route_lanes, route_link, route_stops, stop_order, tracked_devices,
-    tracked_position, warnings_along,
+    DrawnFile, MapRules, NearbyKind, NoteVoice, Refused, RestrictionRules, RoadLimits,
+    RouteOptions, WarningAnswer, WarningQuestion, WarningSource, WeekTime, best_order,
+    chargers_along, cut_file, distance_in_file, file_extension, found_places, found_streets,
+    heights, is_road_route, join_files, joined_answers, line_notes, marked_gpx, matrix_request,
+    meant_word, open_state, opening_at, other_spelling, parking_near, place_entrances, place_hours,
+    places_along, places_open, planned_gpx, planned_route, plate_last_digit, ranked_places,
+    read_driven_roads, read_lit, read_map_rules, read_note_answer, read_regions, read_road_here,
+    read_road_limits, read_road_rules, read_route_check, read_route_link, read_weather,
+    read_zones_entered, rest_stops, rewritten_gpx, road_choices, road_leg_ways, road_part,
+    road_points, road_points_around, road_points_in_tiles, road_route_time, route_lanes,
+    route_link, route_stops, same_ends, stop_order, street_map, street_points, tolls_along,
+    tracked_devices, tracked_position, unlit_crossings, warnings_along, with_line_note,
+    without_line_note, without_notes, without_road_mark,
 };
 
-const ROUNDS: u64 = 300;
-/// Far above what a file of this size takes, so a busy machine does not fail the test.
-const TOO_LONG: Duration = Duration::from_secs(5);
-/// The input being read and since when, for the one who watches for an endless wait.
-static READING: Mutex<Option<(Instant, String, Vec<u8>)>> = Mutex::new(None);
-/// Pieces that readers give a meaning to, put where they do not belong.
-const PIECES: [&[u8]; 18] = [
-    b"<",
-    b">",
-    b"&#0;",
-    b"]]>",
-    b"<!DOCTYPE a [<!ENTITY b \"c\">]>",
-    b"\"",
-    b"{",
-    b"[[[[[[[[",
-    b"}",
-    b"null",
-    b"-1",
-    b"1e999",
-    b"NaN",
-    b"99999999999999999999",
-    b"\xff\xfe",
-    b"\0",
-    b"24:60-",
-    b";",
-];
-
-/// The xorshift generator: small, and the same everywhere for one seed.
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, limit: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % u64::try_from(limit.max(1)).unwrap()).unwrap()
-    }
-}
-
-fn damaged(good: &[u8], dice: &mut Dice) -> Vec<u8> {
-    let mut bytes = good.to_vec();
-    for _ in 0..=dice.below(4) {
-        let at = dice.below(bytes.len());
-        let end = (at + 1 + dice.below(40)).min(bytes.len());
-        match dice.below(6) {
-            0 if at < bytes.len() => bytes[at] ^= 1 << dice.below(8),
-            1 => bytes.truncate(at),
-            2 => drop(bytes.drain(at..end)),
-            3 => {
-                let again = bytes[at..end].repeat(1 + dice.below(50));
-                bytes.splice(at..at, again);
-            }
-            4 => drop(bytes.splice(at..end, PIECES[dice.below(PIECES.len())].iter().copied())),
-            _ => drop(bytes.splice(at..at, PIECES[dice.below(PIECES.len())].iter().copied())),
-        }
-    }
-    bytes
-}
+/// A request with enough stops to be put in order.
+const STOPS_REQUEST: &str = r#"{"locations":[{"lat":-23.561,"lon":-46.655},{"lat":-23.563,"lon":-46.653},{"lat":-23.565,"lon":-46.651},{"lat":-23.567,"lon":-46.649},{"lat":-23.570,"lon":-46.646}],"costing":"auto"}"#;
 
 fn read_with_everything(bytes: &[u8], line: &Polyline) {
-    if let Ok(file) = DrawnFile::from_bytes(bytes) {
-        let _ = marked_gpx(&file, bytes);
-    }
+    read_as_route_file(bytes, line);
+    read_as_answer(bytes, line);
     let _ = file_extension(bytes);
     let _ = line_notes(bytes);
     let _ = cut_file(bytes, line.length());
@@ -117,7 +62,7 @@ fn read_with_everything(bytes: &[u8], line: &Polyline) {
         let question = &WarningQuestion { source, place };
         let _ = warnings_along(&[WarningAnswer { question, bytes }], line, 0, None);
     }
-    let _ = read_zones_entered(bytes, std::slice::from_ref(line));
+    let _ = read_zones_entered(bytes, from_ref(line));
     let at = WeekTime {
         weekday: 6,
         minute: 660,
@@ -126,12 +71,102 @@ fn read_with_everything(bytes: &[u8], line: &Polyline) {
         let _ = rules.closing_later(at.weekday, at.minute);
     }
     if let Ok(text) = std::str::from_utf8(bytes) {
-        let _ = (
-            read_route_link(text),
-            open_state(text, at),
-            opening_at(text, at),
-        );
+        read_as_text(text, line, at);
     }
+}
+
+/// The readers of a route file that the list above does not have.
+fn read_as_route_file(bytes: &[u8], line: &Polyline) {
+    let place = *line.points().first().unwrap();
+    if let Ok(mut file) = DrawnFile::from_bytes(bytes) {
+        let _ = (marked_gpx(&file, bytes), rewritten_gpx(&file, bytes, true));
+        without_notes(&mut file, bytes);
+    }
+    if let Some(plan) = planned_route(bytes) {
+        let _ = planned_gpx(&plan, Some(bytes));
+    }
+    let _ = (
+        with_line_note(bytes, place, "Gate", None),
+        without_line_note(bytes, place, "Gate"),
+        NoteVoice::new(bytes.to_vec()),
+    );
+    let _ = (same_ends(bytes, bytes), join_files(bytes, bytes));
+    let _ = (distance_in_file(bytes, place), is_road_route(bytes));
+    let _ = (
+        without_road_mark(bytes),
+        DrawnFile::from_road_route(bytes, None),
+    );
+}
+
+/// The readers of the answer of a service, or of a file the app was given.
+fn read_as_answer(bytes: &[u8], line: &Polyline) {
+    let from = *line.points().first().unwrap();
+    let to = *line.points().last().unwrap();
+    let start = Meters::new(0.0);
+    let at = WeekTime {
+        weekday: 6,
+        minute: 660,
+    };
+    let _ = (
+        road_choices(bytes, None, &[], RouteOptions::default()),
+        road_route_time(bytes),
+        best_order(STOPS_REQUEST, bytes),
+    );
+    let _ = (read_road_here(bytes), RoadLimits::from_bytes(bytes, line));
+    let _ = joined_answers(vec![bytes.to_vec(), bytes.to_vec()]);
+    let _ = (
+        chargers_along(bytes, line),
+        places_along(bytes, line, NearbyKind::Fuel, start),
+        parking_near(bytes, to),
+        place_entrances(bytes, to),
+    );
+    let _ = (
+        place_hours(bytes, to, "Cafe"),
+        places_open(bytes, at),
+        rest_stops(bytes, line, start, at),
+    );
+    let _ = (
+        tolls_along(bytes, line, &[]),
+        unlit_crossings(bytes, from_ref(line)),
+        road_part(Some(bytes), Some(bytes), from, to, false),
+    );
+    let _ = (
+        found_streets(bytes, "Avenue", Some(from)),
+        street_points(bytes, "Avenue", from),
+        street_map(bytes, "Avenue", from),
+        ranked_places(&[bytes], "avenue", Some(from)),
+    );
+    let _ = (
+        road_points_in_tiles(&[bytes], line),
+        road_points_around(&[bytes], from),
+    );
+    let _ = (
+        Refused::from_bytes(bytes),
+        RestrictionRules::from_bytes(bytes),
+        read_note_answer(200, bytes),
+    );
+    for region in read_regions(bytes).into_iter().flatten() {
+        let _ = region.answers(STOPS_REQUEST);
+    }
+}
+
+/// The readers of text: typed by a person, or kept by the app.
+fn read_as_text(text: &str, line: &Polyline, at: WeekTime) {
+    let _ = (
+        read_route_link(text),
+        open_state(text, at),
+        opening_at(text, at),
+    );
+    let _ = (
+        MapRules::from_kept(text, line, RouteOptions::default()),
+        Refused::from_old(text, text),
+        matrix_request(text),
+    );
+    let _ = (
+        other_spelling(text),
+        meant_word(text, 1, &[("avenue".to_owned(), 100)]),
+        plate_last_digit(text),
+    );
 }
 
 fn seeds() -> Vec<(PathBuf, Vec<u8>)> {
@@ -142,8 +177,32 @@ fn seeds() -> Vec<(PathBuf, Vec<u8>)> {
         .map(|path| (path.clone(), fs::read(path).unwrap()))
         .collect();
     found.sort();
-    // These two depend on the line and on the version of the link, so they are written here.
+    // These depend on the line or on the version of what is kept, so they are written here.
     found.push((PathBuf::from("match.json"), roads_under(&line())));
+    found.push((PathBuf::from("long-match.json"), matched(200)));
+    let kept = read_map_rules(
+        &of_found(&found, "ways.json"),
+        &line(),
+        RouteOptions::default(),
+    )
+    .unwrap()
+    .to_kept(&line(), RouteOptions::default());
+    found.push((PathBuf::from("rules.kept"), kept.into_bytes()));
+    let limits = read_road_limits(&of_found(&found, "match.json"), &line()).unwrap();
+    found.push((PathBuf::from("limits.kept"), limits.to_bytes()));
+    let refused = Refused::from_old("-23.5655\t-46.6512\tGate", "").unwrap();
+    found.push((PathBuf::from("refused.kept"), refused.to_bytes()));
+    for (name, text) in [
+        (
+            "matrix.json",
+            r#"{"sources_to_targets":[[{"time":1},{"time":2},{"time":3},{"time":4},{"time":5}]]}"#,
+        ),
+        ("note.json", r#"{"type":"Feature","properties":{"id":7}}"#),
+        ("regions.json", r#"{"format":1,"regions":[]}"#),
+        ("restrictions.json", r#"{"version":1,"zones":[]}"#),
+    ] {
+        found.push((PathBuf::from(name), text.as_bytes().to_vec()));
+    }
     let route = &found
         .iter()
         .find(|(path, _)| path.ends_with("route.gpx"))
@@ -156,19 +215,26 @@ fn seeds() -> Vec<(PathBuf, Vec<u8>)> {
 
 /// The answer of a service that matched `line` to one road, with a point for each one asked.
 fn roads_under(line: &Polyline) -> Vec<u8> {
-    let edge = r#"{"names":["Avenue"],"traversability":"forward","speed_limit":50,"density":9,"use":"road","road_class":"primary","length":1.4,"end_node":{"admin_index":0}}"#;
-    let point = r#"{"type":"matched","edge_index":0,"distance_from_trace_point":2.5}"#;
-    let answer = |points: usize| {
-        let points = vec![point; points].join(",");
-        format!(
-            r#"{{"admins":[{{"country_code":"BR"}}],"edges":[{edge}],"matched_points":[{points}]}}"#
-        )
-        .into_bytes()
-    };
     (2..2_000)
-        .map(answer)
+        .map(matched)
         .find(|answer| read_route_check(answer, line).is_ok())
         .unwrap()
+}
+
+/// An answer that puts `points` points on one road.
+fn matched(points: usize) -> Vec<u8> {
+    let edge = r#"{"names":["Avenue"],"traversability":"forward","speed_limit":50,"density":9,"use":"road","road_class":"primary","length":1.4,"end_node":{"admin_index":0}}"#;
+    let point = r#"{"type":"matched","edge_index":0,"distance_from_trace_point":2.5}"#;
+    let points = vec![point; points].join(",");
+    format!(
+        r#"{{"admins":[{{"country_code":"BR"}}],"edges":[{edge}],"matched_points":[{points}]}}"#
+    )
+    .into_bytes()
+}
+
+fn of_found(found: &[(PathBuf, Vec<u8>)], name: &str) -> Vec<u8> {
+    let seed = found.iter().find(|(path, _)| path.ends_with(name));
+    seed.unwrap().1.clone()
 }
 
 fn line() -> Polyline {
@@ -179,10 +245,6 @@ fn line() -> Polyline {
     ];
     let points = points.map(|(lat, lng)| LatLng::new(lat, lng).unwrap());
     Polyline::new(points.to_vec()).unwrap()
-}
-
-fn number(name: &str) -> Option<u64> {
-    env::var(name).ok().map(|text| text.parse().unwrap())
 }
 
 #[test]
@@ -218,53 +280,8 @@ fn the_seeds_are_good_files() {
     assert!(read_route_link(std::str::from_utf8(&of("link.txt")).unwrap().trim()).is_ok());
 }
 
-fn keep(bytes: &[u8]) -> PathBuf {
-    let kept = env::temp_dir().join(format!("damaged-{}", process::id()));
-    fs::write(&kept, bytes).unwrap();
-    kept
-}
-
-/// A reader that never returns is told of too, with what it was reading.
-fn watch_for_endless_waits() {
-    thread::spawn(|| {
-        loop {
-            thread::sleep(Duration::from_secs(1));
-            let reading = READING.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some((_, what, bytes)) = reading
-                .as_ref()
-                .filter(|(since, ..)| since.elapsed() > TOO_LONG * 2)
-            {
-                eprintln!("{what} is read without end: {}", keep(bytes).display());
-                process::exit(1);
-            }
-        }
-    });
-}
-
 #[test]
 fn no_damage_breaks_a_reader() {
-    watch_for_endless_waits();
     let line = line();
-    let rounds = number("DW_DAMAGE_ROUNDS").unwrap_or(ROUNDS);
-    let start = number("DW_DAMAGE_SEED").unwrap_or(1);
-    for (path, good) in seeds() {
-        read_with_everything(&good, &line);
-        for round in start..start + rounds {
-            // Never zero, where the generator would stay.
-            let bytes = damaged(
-                &good,
-                &mut Dice(round.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
-            );
-            let what = format!("{} damaged in round {round}", path.display());
-            let began = Instant::now();
-            *READING.lock().unwrap() = Some((began, what.clone(), bytes.clone()));
-            let whole = catch_unwind(|| read_with_everything(&bytes, &line)).is_ok();
-            *READING.lock().unwrap() = None;
-            assert!(
-                whole && began.elapsed() <= TOO_LONG,
-                "{what}: {}",
-                keep(&bytes).display()
-            );
-        }
-    }
+    damage::break_nothing(&seeds(), &[], |bytes| read_with_everything(bytes, &line));
 }

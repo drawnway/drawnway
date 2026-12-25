@@ -22,10 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +86,7 @@ private fun CameraCard(
     val limit = limitShown(camera)?.let { shownSpeed(it.toDouble(), units) }
     val spoken = listOfNotNull(title, distance, limit?.let { "$it ${speedUnit(units)}" }).joinToString(", ")
     val icon = if (redLight) R.drawable.ic_map_red_light else R.drawable.ic_map_camera
-    NoticeCard(icon, spoken, onClose) {
+    NoticeCard(icon, spoken, onClose, announced = title) {
         DistanceAndName(distance, title)
         if (limit != null) LimitSign(limit.toString(), road = road)
     }
@@ -116,7 +114,7 @@ private fun HazardCard(
     val distance = rememberDistanceText(hazard.distanceM)
     val name = stringResource(hazard.kind.aheadName)
     val title = hazard.lengthM?.let { stringResource(R.string.stretch_length, name, rememberDistanceText(it)) } ?: name
-    NoticeCard(hazard.kind.mapIcon, "$title, $distance", onClose) { DistanceAndName(distance, title) }
+    NoticeCard(hazard.kind.mapIcon, "$title, $distance", onClose, announced = name) { DistanceAndName(distance, title) }
 }
 
 /** The distance large, the name under it. With no distance to give, the name takes its place. */
@@ -152,10 +150,10 @@ private fun ZoneCard(
     val average = zone.averageKph?.let { stringResource(R.string.zone_average, shownSpeed(it, units).toString()) }
     val over = if (zone.over) stringResource(R.string.zone_over) else null
     val spoken = listOfNotNull(title, limit?.let { "$it ${speedUnit(units)}" }, average, over).joinToString(", ")
-    NoticeCard(R.drawable.ic_map_zone, spoken, onClose) {
+    NoticeCard(R.drawable.ic_map_zone, spoken, onClose, announced = listOfNotNull(title, over).joinToString(", ")) {
         Column {
             if (average != null) AverageSpeed(average, zone.over)
-            Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 1)
+            Text(title, fontSize = 16.sp, color = LocalHudColors.current.secondary, maxLines = 2)
         }
         if (limit != null) LimitSign(limit.toString(), road = road)
     }
@@ -191,6 +189,8 @@ internal fun NoticeCard(
     spoken: String,
     /** Closes the card until what it tells of is behind. */
     onClose: (() -> Unit)? = null,
+    /** What a screen reader says by itself: without the distance, or it would speak at every step. */
+    announced: String = spoken,
     content: @Composable RowScope.() -> Unit,
 ) {
     val hud = LocalHudColors.current
@@ -201,6 +201,7 @@ internal fun NoticeCard(
         shadowElevation = 6.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Announced(announced)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -208,10 +209,8 @@ internal fun NoticeCard(
                     Modifier
                         .weight(1f, fill = false)
                         // On what is read only, so that the button beside it is still found.
-                        .clearAndSetSemantics {
-                            contentDescription = spoken
-                            liveRegion = LiveRegionMode.Polite
-                        }.padding(start = 14.dp, end = if (onClose == null) 14.dp else 0.dp, top = 10.dp, bottom = 10.dp),
+                        .clearAndSetSemantics { contentDescription = spoken }
+                        .padding(start = 14.dp, end = if (onClose == null) 14.dp else 0.dp, top = 10.dp, bottom = 10.dp),
             ) {
                 icon?.let { Icon(painterResource(it), null, Modifier.size(ALERT_ICON), Color.Unspecified) }
                 content()

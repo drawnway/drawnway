@@ -68,6 +68,7 @@ mod trip_charge;
 mod warnings;
 mod way_match;
 mod weather;
+mod weaves;
 mod xml;
 mod zones_entered;
 
@@ -79,7 +80,7 @@ pub use check::{
     DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
     route_check_requests,
 };
-pub use comfort::{Detour, around_crossings, most_comfortable};
+pub use comfort::{Detour, Offered, around_crossings, most_comfortable};
 pub use conditional::TimedRule;
 pub use cost::{TripCost, trip_cost};
 pub use crossings::{crossing_count_request, unlit_crossings};
@@ -183,4 +184,5 @@ pub use warnings::{
     warning_questions, warnings_along,
 };
 pub use weather::{Forecast, WeatherAhead, WeatherKind, read_weather, weather_request};
+pub use weaves::short_weaves;
 pub use zones_entered::{ZoneEntered, read_zones_entered, zones_entered_query};

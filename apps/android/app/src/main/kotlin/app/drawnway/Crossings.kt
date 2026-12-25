@@ -23,11 +23,12 @@ private const val MAX_TRIES = 3
 /** The most routes shown to choose among. */
 private const val MAX_SHOWN = 3
 
-/** A route with the spots of its crossings without a light, null where they are not known. */
+/** A route with the spots of its crossings without a light and its short weaves, null where not known. */
 internal class Counted(
     val choice: RoadChoice,
     val entered: List<Entered>,
     val spots: List<Point>?,
+    val weaves: UInt? = null,
 )
 
 /**
@@ -90,7 +91,10 @@ internal class CrossingCounts(
         val request = withContext(work) { roadCrossingsRequest(files) }
         val answer = request?.let { service.match(it).bytes }
         val spots = answer?.let { withContext(work) { roadUnlitCrossings(it.direct(), files) } }
-        return choices.mapIndexed { at, choice -> Counted(choice, entered.getOrNull(at).orEmpty(), spots?.getOrNull(at)?.spots) }
+        return choices.mapIndexed { at, choice ->
+            val found = spots?.getOrNull(at)
+            Counted(choice, entered.getOrNull(at).orEmpty(), found?.spots, found?.weaves)
+        }
     }
 
     private fun show(
@@ -112,7 +116,10 @@ internal class CrossingCounts(
 private fun mostComfortable(
     routes: List<Counted>,
     detour: Detour,
-): Int? = mostComfortableRoute(routes.map { ComfortFacts(it.choice.timeS, it.spots?.size?.toUInt()) }, detour)?.toInt()
+): Int? {
+    val facts = routes.map { ComfortFacts(it.choice.timeS, it.spots?.size?.toUInt(), it.weaves) }
+    return mostComfortableRoute(facts, detour)?.toInt()
+}
 
 /**
  * The routes with the one that has the fewest crossings without a light first. While the best has

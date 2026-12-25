@@ -10,8 +10,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -135,6 +137,8 @@ internal fun rememberRoadName(
 ): State<String?> {
     val name = remember { mutableStateOf<String?>(null) }
     val screen = LocalLifecycleOwner.current
+    // A new mark keeps the name shown here: no other place in the app knows it.
+    val seen by rememberUpdatedState(LocalOwnAlerts.current.actions.onRoad)
     LaunchedEffect(style, drive, wanted, screen, computeDispatcher) {
         name.value = null
         val loaded = style?.takeIf { wanted } ?: return@LaunchedEffect
@@ -145,6 +149,7 @@ internal fun rememberRoadName(
                 // A position the core is not sure of may be on the next street.
                 if (state == null || !state.confident) {
                     name.value = null
+                    state?.let { seen(null, it.position) }
                     return@collect
                 }
                 val nowMs = SystemClock.elapsedRealtime()
@@ -157,6 +162,7 @@ internal fun rememberRoadName(
                 }
                 val shown = name.value
                 name.value = withContext(computeDispatcher) { roadUnder(state.position, state.bearingDeg, roads, shown) }
+                seen(name.value, state.position)
             }
         }
     }

@@ -29,12 +29,21 @@ internal fun writeOwnAlerts(
     for (alert in alerts) {
         writer.appendLine(
             """<wpt lat="${alert.lat}" lon="${alert.lng}"><name>${alert.kind.fileName}</name>""" +
-                """<extensions><dw:course>${alert.courseDeg}</dw:course></extensions></wpt>""",
+                """<extensions><dw:course>${alert.courseDeg}</dw:course>${alert.moreElements()}</extensions></wpt>""",
         )
     }
     writer.appendLine("</gpx>")
     writer.flush()
 }
+
+/** The street and the day, in elements an older reader passes over. */
+private fun OwnAlert.moreElements(): String {
+    val day = madeDay?.let { "<dw:day>$it</dw:day>" }.orEmpty()
+    val named = street?.let { "<dw:street>${it.escaped()}</dw:street>" }.orEmpty()
+    return day + named
+}
+
+private fun String.escaped(): String = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 /**
  * The marks of a file [writeOwnAlerts] wrote, with no ids yet. Null for any other file: one too large,
@@ -75,6 +84,8 @@ private class Waypoints : DefaultHandler() {
     private var lng: Double? = null
     private var name = ""
     private var course: Double? = null
+    private var street: String? = null
+    private var day: Long? = null
 
     override fun startElement(
         uri: String,
@@ -88,6 +99,8 @@ private class Waypoints : DefaultHandler() {
         lng = attributes.getValue("lon")?.toDoubleOrNull()
         name = ""
         course = null
+        street = null
+        day = null
     }
 
     override fun characters(
@@ -106,6 +119,8 @@ private class Waypoints : DefaultHandler() {
         when {
             localName == "name" -> name = text.toString().trim()
             localName == "course" && uri == NAMESPACE -> course = text.toString().trim().toDoubleOrNull()
+            localName == "street" && uri == NAMESPACE -> street = text.toString()
+            localName == "day" && uri == NAMESPACE -> day = text.toString().trim().toLongOrNull()
             localName == "wpt" -> add()
         }
         text.clear()
@@ -114,6 +129,6 @@ private class Waypoints : DefaultHandler() {
     private fun add() {
         val alert = ownAlertKind(name)?.let { ownAlertOf(0uL, it, lat, lng, course) }
         if (alert == null || found.size >= MAX_OWN_ALERTS) throw SAXException("not a file of marks")
-        found += alert
+        found += alert.labelled(street, day)
     }
 }

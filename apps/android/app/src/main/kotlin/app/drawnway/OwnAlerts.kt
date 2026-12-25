@@ -1,9 +1,13 @@
 package app.drawnway
 
+import android.content.Context
+import android.os.Build
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import app.drawnway.core.DriveState
 import app.drawnway.core.OwnAlert
 import app.drawnway.core.OwnAlertKind
+import app.drawnway.core.Point
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -19,6 +23,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.LocalDate
 
 private const val TAG = "OwnAlerts"
 
@@ -30,6 +35,9 @@ internal const val OWN_ALERT_UNDO_MS = 10_000L
 
 private const val SAVE_TRIES = 5
 private const val SAVE_WAIT_MS = 2_000L
+
+/** A street name read farther than this from the place marked may be of another street. */
+private const val SAME_STREET_M = 50.0
 
 /** Runs [save] until it works, a few times at most, each wait twice the one before. */
 internal suspend fun triedAgain(save: suspend () -> Boolean): Boolean {
@@ -56,6 +64,8 @@ class OwnAlertActions(
     val read: (InputStream) -> Boolean = { false },
     /** Writes the marks as a GPX file. Call off the main thread. */
     val write: (OutputStream) -> Unit = {},
+    /** The road name the map shows and where it was read. Null where it shows none. */
+    val onRoad: (String?, Point) -> Unit = { _, _ -> },
 )
 
 /** The holes, bumps and cameras the driver marked: kept on this phone and handed to the core. */
@@ -64,6 +74,10 @@ internal class OwnAlerts(
     private val scope: CoroutineScope,
     io: CoroutineDispatcher,
     private val state: MutableStateFlow<UiState>,
+    /** How long to wait for a tap: longer for who needs longer, as set on the device. */
+    private val patience: (Long) -> Long = { it },
+    /** The day it is where the phone is, in days since 1970-01-01. */
+    private val today: () -> Long = { LocalDate.now().toEpochDay() },
     private val here: () -> DriveState?,
 ) {
     /** One writer at a time, so the last change is the one that stays. */
@@ -71,10 +85,14 @@ internal class OwnAlerts(
 
     /** The place of the first tap, while the kind is being chosen. */
     private var tapped: DriveState? = null
+    private var tappedStreet: String? = null
+
+    /** The last road name the map showed, and where. */
+    private var road: Pair<String, Point>? = null
     private var closing: Job? = null
     private var undoable: Job? = null
 
-    val actions = OwnAlertActions(::begin, ::choose, ::close, ::undo, ::delete, ::deleteAll, ::read, ::write)
+    val actions = OwnAlertActions(::begin, ::choose, ::close, ::undo, ::delete, ::deleteAll, ::read, ::write, ::sawRoad)
 
     /** Reads what is kept, then keeps every change and tells [send] the marks to warn of. */
     fun follow(send: (List<OwnAlert>) -> Unit) {
@@ -110,6 +128,13 @@ internal class OwnAlerts(
         }
     }
 
+    private fun sawRoad(
+        name: String?,
+        at: Point,
+    ) {
+        road = name?.let { it to at }
+    }
+
     private fun begin() {
         // A demo drives where nobody is: nothing of it may stay.
         if (tapped != null || state.value.demo) return
@@ -119,11 +144,13 @@ internal class OwnAlerts(
             state.update { it.copy(note = Note.NoPlaceToMark) }
             return
         }
+        // The name as it is at the tap: the vehicle goes on while the kind is chosen.
+        tappedStreet = tapped?.let { spot -> road?.takeIf { metersBetween(it.second, spot.position) <= SAME_STREET_M }?.first }
         undoable?.cancel()
         state.update { it.copy(markingAlert = true, freshMark = null) }
         closing =
             scope.launch {
-                delay(OWN_ALERT_CHOICE_MS)
+                delay(patience(OWN_ALERT_CHOICE_MS))
                 // Nobody chose a kind, or the tap was no mark at all: it is kept, and can be taken back.
                 choose(OwnAlertKind.HOLE)
             }
@@ -134,7 +161,7 @@ internal class OwnAlerts(
         state.update { it.copy(freshMark = mark) }
         undoable =
             scope.launch {
-                delay(OWN_ALERT_UNDO_MS)
+                delay(patience(OWN_ALERT_UNDO_MS))
                 state.update { it.copy(freshMark = null) }
             }
     }
@@ -147,12 +174,14 @@ internal class OwnAlerts(
 
     private fun choose(kind: OwnAlertKind) {
         val spot = tapped ?: return
+        val street = tappedStreet
         close()
-        val mark = ownAlertOf(0uL, kind, spot.position.lat, spot.position.lng, spot.bearingDeg) ?: return
+        val placed = ownAlertOf(0uL, kind, spot.position.lat, spot.position.lng, spot.bearingDeg) ?: return
+        val mark = placed.labelled(street, today())
         // A file of marks may be read at the same time: the new one is told by the change that added it.
         val before = state.getAndUpdate { it.copy(ownAlerts = added(it.ownAlerts, listOf(mark))) }.ownAlerts
         // None is new when the same one was there already.
-        added(before, listOf(mark)).lastOrNull()?.takeIf { it !in before }?.let(::tellOf)
+        added(before, listOf(mark)).lastOrNull()?.takeIf { new -> before.none { it.id == new.id } }?.let(::tellOf)
     }
 
     private fun close() {
@@ -184,13 +213,35 @@ internal class OwnAlerts(
 /** The marks are road alerts like the others, so the switch of them all stops them too. */
 internal fun Preferences.ownAlertsInForce(): Boolean = roadAlerts && myAlerts
 
-/** [more] after [alerts], each new one with an id of its own and none twice. The oldest go when full. */
+/**
+ * [more] after [alerts], each new one with an id of its own and none twice. One there already takes the
+ * street and the day it lacks. The oldest go when full.
+ */
 internal fun added(
     alerts: List<OwnAlert>,
     more: List<OwnAlert>,
 ): List<OwnAlert> {
-    val known = alerts.mapTo(HashSet()) { it.copy(id = 0uL) }
+    val said = more.associateBy { it.compared() }
+    val kept =
+        alerts.map { mark ->
+            said[mark.compared()]?.let { mark.copy(street = mark.street ?: it.street, madeDay = mark.madeDay ?: it.madeDay) } ?: mark
+        }
+    val known = alerts.mapTo(HashSet()) { it.compared() }
     var id = alerts.maxOfOrNull { it.id } ?: 0uL
-    val new = more.filter { known.add(it.copy(id = 0uL)) }.map { it.copy(id = ++id) }
-    return (alerts + new).takeLast(MAX_OWN_ALERTS)
+    val new = more.filter { known.add(it.compared()) }.map { it.copy(id = ++id) }
+    return (kept + new).takeLast(MAX_OWN_ALERTS)
 }
+
+/** What tells one mark from another: not its id, and not what the list says of it. */
+private fun OwnAlert.compared(): OwnAlert = copy(id = 0uL, street = null, madeDay = null)
+
+/** The time for a tap that the accessibility settings of the device ask for, never less than given. */
+internal fun patienceOf(context: Context): (Long) -> Long =
+    { ms ->
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && manager != null) {
+            manager.getRecommendedTimeoutMillis(ms.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
+        } else {
+            ms
+        }
+    }

@@ -7,6 +7,8 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
 import app.drawnway.core.NextTurn
+import app.drawnway.core.OwnAlertAhead
+import app.drawnway.core.OwnAlertKind
 import app.drawnway.core.Point
 import app.drawnway.core.ShownDistance
 import app.drawnway.core.Sign
@@ -97,6 +99,17 @@ class GuidanceNoticeTest {
         assertNull(hazardShown(camera, bump))
         assertEquals(HazardNotice(HazardKind.SPEED_BUMP, shown(120.0)), notice(driving, fix(40.0).copy(hazard = bump))?.hazard)
         assertNull(notice(driving, fix(40.0).copy(camera = camera, hazard = bump))?.hazard)
+    }
+
+    @Test
+    fun aMarkOfTheDriverIsHiddenOnlyByANearerCamera() {
+        val hole = OwnAlertAhead(id = 1uL, kind = OwnAlertKind.HOLE, distanceM = 60.0)
+        val far = CameraAhead(CameraKind.SPEED, distanceM = 600.0, limitKph = null)
+        assertEquals(hole, ownAlertShown(far, hole))
+        assertNull(ownAlertShown(far.copy(distanceM = 40.0), hole))
+        assertEquals(hole, ownAlertShown(far.copy(distanceM = null), hole))
+        assertEquals(hole, ownAlertShown(null, hole))
+        assertNull(ownAlertShown(far, null))
     }
 
     @Test

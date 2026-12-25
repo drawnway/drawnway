@@ -2,7 +2,7 @@
 //! fewer of them.
 
 use dw_geo::{LatLng, Polyline, Seconds};
-use dw_route::DrawnFile;
+use dw_route::{DrawnFile, Offered};
 
 use crate::Point;
 
@@ -30,12 +30,17 @@ pub struct ComfortFacts {
     pub time_s: f64,
     /// The crossings and turns without a light. Absent where they are not known.
     pub unlit: Option<u32>,
+    /// The fast roads joined and left again at once. Absent where they are not known.
+    #[uniffi(default = None)]
+    pub weaves: Option<u32>,
 }
 
 /// The crossings without a light of one route, each as a spot on the road that leads into it.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct UnlitCrossings {
     pub spots: Vec<Point>,
+    /// The short weaves of the same route. Absent where they cannot be told.
+    pub weaves: Option<u32>,
 }
 
 /// The line of each route file, or none of them: the counts are only asked about together.
@@ -74,15 +79,16 @@ pub fn road_unlit_crossings(answer: &[u8], gpx: Vec<Vec<u8>>) -> Vec<Option<Unli
     };
     dw_route::unlit_crossings(answer, &lines)
         .into_iter()
-        .map(|spots| {
+        .zip(dw_route::short_weaves(answer, &lines))
+        .map(|(spots, weaves)| {
             let spots = spots?.into_iter().map(Point::from).collect();
-            Some(UnlitCrossings { spots })
+            Some(UnlitCrossings { spots, weaves })
         })
         .collect()
 }
 
-/// The place in the list of the route with the fewest crossings without a light, among those
-/// no longer than the `detour` accepted. Absent when none of them is known.
+/// The place in the list of the route with the fewest crossings without a light, then the
+/// fewest short weaves, among those no longer than the `detour` accepted. Absent when none of them is known.
 #[uniffi::export]
 #[must_use]
 #[expect(
@@ -90,9 +96,13 @@ pub fn road_unlit_crossings(answer: &[u8], gpx: Vec<Vec<u8>>) -> Vec<Option<Unli
     reason = "the foreign side hands over an owned list"
 )]
 pub fn most_comfortable_route(routes: Vec<ComfortFacts>, detour: Detour) -> Option<u32> {
-    let routes: Vec<(Seconds, Option<u32>)> = routes
+    let routes: Vec<Offered> = routes
         .iter()
-        .map(|route| (Seconds::new(route.time_s), route.unlit))
+        .map(|route| Offered {
+            time: Seconds::new(route.time_s),
+            unlit: route.unlit,
+            weaves: route.weaves,
+        })
         .collect();
     let best = dw_route::most_comfortable(&routes, detour.into())?;
     u32::try_from(best).ok()

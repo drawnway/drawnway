@@ -1,4 +1,5 @@
-//! The comfortable way: fewer crossings and turns across a larger road with no light.
+//! The comfortable way: fewer crossings and turns across a larger road with no light, and
+//! then fewer short weaves on fast roads.
 //!
 //! The route service cannot be asked for it. The crossings of its answer are found with the
 //! map instead, the roads that lead into them are left out, and it is asked again. This holds
@@ -38,23 +39,44 @@ impl Detour {
     }
 }
 
+/// What is known of one of the routes chosen among. A count is `None` where it is not known.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Offered {
+    pub time: Seconds,
+    /// The crossings and turns without a light.
+    pub unlit: Option<u32>,
+    /// The fast roads joined and left again at once, see [`short_weaves`](crate::short_weaves).
+    pub weaves: Option<u32>,
+}
+
 /// The route with the fewest unlit crossings among those that take no longer than accepted.
-/// Each route is its time and the count of its crossings, `None` where that is not known.
-/// `None` when no count is known, as nothing can then be said for any of them.
+/// Of those alike in that, the one with the fewest short weaves, when the weaves of all of
+/// them are known, and then the quickest. `None` when no crossing count is known, as nothing
+/// can then be said for any of them.
 #[must_use]
-pub fn most_comfortable(routes: &[(Seconds, Option<u32>)], detour: Detour) -> Option<usize> {
+pub fn most_comfortable(routes: &[Offered], detour: Detour) -> Option<usize> {
     let quickest = routes
         .iter()
-        .map(|(time, _)| time.get())
+        .map(|route| route.time.get())
         .fold(f64::INFINITY, f64::min);
     let longest = detour.longest_s(quickest);
-    routes
-        .iter()
-        .enumerate()
-        .filter(|(_, (time, _))| time.get() <= longest)
-        .filter_map(|(at, &(time, count))| Some((at, count?, time.get())))
-        .min_by(|(_, a, a_s), (_, b, b_s)| a.cmp(b).then(a_s.total_cmp(b_s)))
-        .map(|(at, ..)| at)
+    let within = || {
+        routes
+            .iter()
+            .enumerate()
+            .filter(|(_, route)| route.time.get() <= longest)
+    };
+    let fewest = within().filter_map(|(_, route)| route.unlit).min()?;
+    let alike = || within().filter(|(_, route)| route.unlit == Some(fewest));
+    let weaves_told = alike().all(|(_, route)| route.weaves.is_some());
+    let weaves = |route: &Offered| route.weaves.filter(|_| weaves_told);
+    alike()
+        .min_by(|(_, a), (_, b)| {
+            weaves(a)
+                .cmp(&weaves(b))
+                .then_with(|| a.time.get().total_cmp(&b.time.get()))
+        })
+        .map(|(at, _)| at)
 }
 
 /// The `body` of a route request with the roads at the `spots` left out too. `None` when that
@@ -111,8 +133,38 @@ fn position(place: &Value) -> Option<LatLng> {
 mod tests {
     use super::*;
 
-    fn route(minutes: f64, unlit: Option<u32>) -> (Seconds, Option<u32>) {
-        (Seconds::new(minutes * 60.0), unlit)
+    fn route(minutes: f64, unlit: Option<u32>) -> Offered {
+        Offered {
+            time: Seconds::new(minutes * 60.0),
+            unlit,
+            weaves: None,
+        }
+    }
+
+    fn weaving(minutes: f64, unlit: u32, weaves: Option<u32>) -> Offered {
+        Offered {
+            weaves,
+            ..route(minutes, Some(unlit))
+        }
+    }
+
+    #[test]
+    fn of_equal_crossings_the_fewer_weaves_go_first() {
+        let routes = [weaving(20.0, 1, Some(2)), weaving(22.0, 1, Some(0))];
+        assert_eq!(most_comfortable(&routes, Detour::Medium), Some(1));
+        // Crossings count before weaves, and the time accepted before both.
+        let crossed = [weaving(20.0, 1, Some(2)), weaving(22.0, 2, Some(0))];
+        assert_eq!(most_comfortable(&crossed, Detour::Medium), Some(0));
+        let slow = [weaving(20.0, 1, Some(2)), weaving(40.0, 1, Some(0))];
+        assert_eq!(most_comfortable(&slow, Detour::Medium), Some(0));
+    }
+
+    #[test]
+    fn weaves_not_known_of_all_alike_change_nothing() {
+        for (first, second) in [(None, None), (Some(2), None), (None, Some(0))] {
+            let routes = [weaving(20.0, 1, first), weaving(22.0, 1, second)];
+            assert_eq!(most_comfortable(&routes, Detour::Medium), Some(0));
+        }
     }
 
     #[test]

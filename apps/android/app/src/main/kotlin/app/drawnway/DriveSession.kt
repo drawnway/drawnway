@@ -450,7 +450,9 @@ internal class DriveSession(
 
     /** The holes, bumps and cameras the driver marked. */
     internal val ownAlerts =
-        OwnAlerts(OwnAlertStore(File(application.filesDir, "own-alerts.tsv")), scope, dispatchers.io, _state) { _drive.value }
+        OwnAlerts(OwnAlertStore(File(application.filesDir, "own-alerts.tsv")), scope, dispatchers.io, _state, patienceOf(application)) {
+            _drive.value
+        }
 
     private val voiceStore = VoicePackStore(File(application.filesDir, "voices"), ::knownClipIds)
 

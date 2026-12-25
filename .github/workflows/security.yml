@@ -43,7 +43,7 @@ jobs:
   damaged-inputs:
     name: Damaged inputs
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: core
@@ -57,7 +57,7 @@ jobs:
           DW_DAMAGE_ROUNDS: "200000"
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: DW_DAMAGE_SEED="${GITHUB_RUN_ID}" cargo test --release --package dw-route --locked --test damaged
+        run: DW_DAMAGE_SEED="${GITHUB_RUN_ID}" cargo test --release --package dw-geo --package dw-route --locked --test damaged
 
   scorecard:
     name: OpenSSF Scorecard

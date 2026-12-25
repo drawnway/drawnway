@@ -3,6 +3,7 @@ package app.drawnway.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
@@ -48,7 +52,10 @@ internal fun MarkAlertButton(modifier: Modifier = Modifier) {
     val own = LocalOwnAlerts.current
     if (!own.on) return
     if (own.fresh != null) {
-        Button(onClick = own.actions.undo, modifier = modifier.heightIn(min = 56.dp)) { Text(stringResource(own.fresh.undo)) }
+        Button(
+            onClick = own.actions.undo,
+            modifier = modifier.heightIn(min = 56.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        ) { Text(stringResource(own.fresh.undo)) }
         return
     }
     if (!own.marking) {
@@ -60,11 +67,14 @@ internal fun MarkAlertButton(modifier: Modifier = Modifier) {
         return
     }
     BackHandler(onBack = own.actions.cancel)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth()) {
-        for (kind in OwnAlertKind.entries) {
-            Button(onClick = { own.actions.choose(kind) }, modifier = Modifier.weight(1f).heightIn(min = 80.dp)) {
-                Text(stringResource(kind.label), textAlign = TextAlign.Center)
+    Box(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            for (kind in OwnAlertKind.entries) {
+                Button(onClick = { own.actions.choose(kind) }, modifier = Modifier.weight(1f).heightIn(min = 80.dp)) {
+                    Text(stringResource(kind.label), textAlign = TextAlign.Center)
+                }
             }
         }
+        Announced(OwnAlertKind.entries.map { stringResource(it.label) }.joinToString(", "))
     }
 }

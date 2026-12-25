@@ -4,6 +4,7 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.OwnAlert
 import app.drawnway.core.OwnAlertKind
 import app.drawnway.core.Point
+import app.drawnway.ui.ownAlertDetail
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -19,6 +20,10 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 /** Marks near the MASP, on Avenida Paulista. */
 private val MARKS =
@@ -137,6 +142,104 @@ class OwnAlertsTest {
             assertEquals(1, state.value.ownAlerts.size)
             assertNull(state.value.freshMark)
         }
+
+    @Test
+    fun `the street and the day are kept in the file, after the lines an older version reads`() {
+        val file = File(folder.root, "own-alerts.tsv")
+        val marks = listOf(MARKS[0].labelled("Example Street", 20_000), MARKS[1].labelled(null, 20_001), MARKS[2])
+
+        OwnAlertStore(file).save(marks)
+
+        assertEquals(marks, OwnAlertStore(file).load())
+        // An older version takes the lines of five fields and no other.
+        assertEquals(listOf(5, 5, 5, 4, 4), file.readLines().map { it.split('\t').size })
+    }
+
+    @Test
+    fun `the street and the day go to GPX and back`() {
+        val marks = listOf(MARKS[0].labelled("Park & <Ride>", 20_000), MARKS[1])
+        val out = ByteArrayOutputStream()
+
+        writeOwnAlerts(marks, out)
+
+        assertEquals(marks.map { it.copy(id = 0uL) }, readOwnAlerts(ByteArrayInputStream(out.toByteArray())))
+    }
+
+    @Test
+    fun `a street from outside is one bounded line`() {
+        assertEquals("Example Street", cleanStreet(" Example\t\n\u202E Street "))
+        assertEquals(60, cleanStreet("a".repeat(200))?.length)
+        assertNull(cleanStreet(" \n "))
+        assertNull(MARKS[0].labelled(null, Long.MAX_VALUE).madeDay)
+    }
+
+    @Test
+    fun `a street or a day does not make another mark`() {
+        val named = MARKS[0].copy(id = 0uL).labelled("Example Street", 20_000)
+
+        assertEquals(MARKS.map { it.id }, added(MARKS, listOf(named)).map { it.id })
+    }
+
+    @Test
+    fun `the most marks with the longest names are still read back from GPX`() {
+        val street = "&".repeat(200)
+        val first = MARKS.first().copy(courseDeg = 123.45678901234567)
+        val most = List(2_000) { first.copy(id = it.toULong(), lat = -23.123456789012345 - it / 1e4).labelled(street, 99_999L) }
+        val out = ByteArrayOutputStream()
+        writeOwnAlerts(most, out)
+        assertEquals(most.size, readOwnAlerts(ByteArrayInputStream(out.toByteArray()))?.size)
+    }
+
+    @Test
+    fun `a mark there already takes the street and the day it lacks and keeps its own`() {
+        val plain = MARKS.first().copy(id = 7uL)
+        val told = plain.copy(id = 1uL, street = "Main Street", madeDay = 20_000L)
+        assertEquals(listOf(told.copy(id = 7uL)), added(listOf(plain), listOf(told)))
+        val other = told.copy(street = "Side Road", madeDay = 1L)
+        assertEquals(listOf(told), added(listOf(told), listOf(other)))
+    }
+
+    @Test
+    fun `a new mark keeps the day and a street read where it was made`() =
+        runTest {
+            val state = MutableStateFlow(UiState())
+            val store = OwnAlertStore(File(folder.root, "own-alerts.tsv"))
+            val marks = OwnAlerts(store, this, StandardTestDispatcher(testScheduler), state, today = { 20_000 }) { STANDING }
+
+            marks.actions.onRoad("Example Street", STANDING.position)
+            marks.actions.begin()
+            marks.actions.onRoad("Next Street", STANDING.position)
+            marks.actions.choose(OwnAlertKind.BUMP)
+
+            assertEquals("Example Street", state.value.freshMark?.street)
+            assertEquals(20_000L, state.value.freshMark?.madeDay)
+            marks.actions.undo()
+        }
+
+    @Test
+    fun `a street read far from the mark is not its street`() =
+        runTest {
+            val state = MutableStateFlow(UiState())
+            val store = OwnAlertStore(File(folder.root, "own-alerts.tsv"))
+            val marks = OwnAlerts(store, this, StandardTestDispatcher(testScheduler), state) { STANDING }
+
+            marks.actions.onRoad("Example Street", Point(STANDING.position.lat + 0.01, STANDING.position.lng))
+            marks.actions.begin()
+            marks.actions.choose(OwnAlertKind.HOLE)
+
+            assertNull(state.value.freshMark?.street)
+            marks.actions.undo()
+        }
+
+    @Test
+    fun `the row says the street and the day, or the coordinates`() {
+        val written = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.US)
+        val day = written.format(LocalDate.ofEpochDay(20_000))
+
+        assertEquals("Example Street · $day", ownAlertDetail(MARKS[0].labelled("Example Street", 20_000), Locale.US))
+        assertEquals("-23.56140, -46.65590 · $day", ownAlertDetail(MARKS[0].labelled(null, 20_000), Locale.US))
+        assertEquals("-23.56140, -46.65590", ownAlertDetail(MARKS[0], Locale.US))
+    }
 
     @Test
     fun `a write that fails is tried again and given up in the end`() =

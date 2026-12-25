@@ -100,49 +100,51 @@ internal fun TurnBanner(
     val where = text.where
     val repeat = stringResource(R.string.repeat_instruction)
     val follows = stringResource(R.string.what_follows)
-    Surface(
-        color = background,
-        contentColor = foreground,
-        shape = MaterialTheme.shapes.large,
-        shadowElevation = 6.dp,
-        modifier =
-            modifier.fillMaxWidth().clearAndSetSemantics {
-                contentDescription = spoken
-                role = Role.Button
-                onClick(label = repeat) {
-                    onSay(false)
-                    true
-                }
-                // Off the route nothing is known to follow, so nothing is offered.
-                if (!offRoute) {
-                    onLongClick(label = follows) {
-                        onSay(true)
+    AnnouncedOffRoute(offRoute, modifier) {
+        Surface(
+            color = background,
+            contentColor = foreground,
+            shape = MaterialTheme.shapes.large,
+            shadowElevation = 6.dp,
+            modifier =
+                Modifier.fillMaxWidth().clearAndSetSemantics {
+                    contentDescription = spoken
+                    role = Role.Button
+                    onClick(label = repeat) {
+                        onSay(false)
                         true
                     }
-                }
-            },
-    ) {
-        Column(Modifier.combinedClickable(onLongClick = { onSay(true) }.takeUnless { offRoute }, onClick = { onSay(false) })) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            ) {
-                val icon = Modifier.size(SIGN_SIZE)
-                if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
-                Column(Modifier.weight(1f)) {
-                    Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    if (where != null) {
-                        Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // Off the route nothing is known to follow, so nothing is offered.
+                    if (!offRoute) {
+                        onLongClick(label = follows) {
+                            onSay(true)
+                            true
+                        }
                     }
-                    if (thenBelow) ThenSigns(follow, secondary, foreground, inRow = true)
+                },
+        ) {
+            Column(Modifier.combinedClickable(onLongClick = { onSay(true) }.takeUnless { offRoute }, onClick = { onSay(false) })) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    val icon = Modifier.size(SIGN_SIZE)
+                    if (back != null) TowardArrow(back.arrowDeg, foreground, icon) else SignIcon(sign, foreground, icon)
+                    Column(Modifier.weight(1f)) {
+                        Text(text.large, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (where != null) {
+                            Text(where, fontSize = 20.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (thenBelow) ThenSigns(follow, secondary, foreground, inRow = true)
+                    }
+                    if (!thenBelow) ThenSigns(follow, secondary, foreground, inRow = false)
                 }
-                if (!thenBelow) ThenSigns(follow, secondary, foreground, inRow = false)
-            }
-            LaneRow(lanes, foreground)
-            // Off the route the junction is not the news either.
-            if (junction != null && !offRoute) {
-                JunctionBand(junction, clearColors)
+                LaneRow(lanes, foreground)
+                // Off the route the junction is not the news either.
+                if (junction != null && !offRoute) {
+                    JunctionBand(junction, clearColors)
+                }
             }
         }
     }

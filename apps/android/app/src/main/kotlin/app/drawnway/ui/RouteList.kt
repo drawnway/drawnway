@@ -256,7 +256,8 @@ private fun SavedRouteRow(
             Text(
                 route.folder?.stage?.let { "$it. $name" } ?: name,
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
+                // The end of a name is often what tells two routes apart.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(

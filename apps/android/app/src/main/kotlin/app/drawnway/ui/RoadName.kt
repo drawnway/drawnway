@@ -10,8 +10,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +51,9 @@ private const val READ_AGAIN_MS = 5_000L
 private const val ON_ROAD_M = 15.0
 private const val SAME_WAY_DEG = 35.0
 
+/** Of a road with two carriageways the map may name one only, and the vehicle is on the other. */
+private const val OTHER_CARRIAGEWAY_M = 30.0
+
 /** How much nearer another road has to be to take over from the one shown. */
 private const val KEEP_M = 6.0
 private const val HALF_TURN = 180.0
@@ -61,7 +66,8 @@ internal class NamedRoad(
 /**
  * The name of the road under [at] for a vehicle heading [headingDeg], either way along it. The
  * name [shown] now is kept while its road is about as near as the best one, so that two roads
- * side by side do not take turns. Null on a road with no name, and between roads.
+ * side by side do not take turns. A name a little farther is taken when it is the only one there,
+ * as of the other carriageway. Null on a road with no name, and between roads.
  */
 internal fun roadUnder(
     at: Point,
@@ -69,8 +75,13 @@ internal fun roadUnder(
     roads: List<NamedRoad>,
     shown: String?,
 ): String? {
-    val near = roads.map { it to it.metersFrom(at, headingDeg) }.filter { it.second <= ON_ROAD_M }
-    return near.minByOrNull { (road, meters) -> if (road.name == shown) meters - KEEP_M else meters }?.first?.name
+    val around = roads.map { it to it.metersFrom(at, headingDeg) }.filter { it.second <= OTHER_CARRIAGEWAY_M }
+    val under = around.filter { it.second <= ON_ROAD_M }
+    return if (under.isEmpty()) {
+        around.map { it.first.name }.distinct().singleOrNull()
+    } else {
+        under.minByOrNull { (road, meters) -> if (road.name == shown) meters - KEEP_M else meters }?.first?.name
+    }
 }
 
 /** How far the road is, counting only where it runs the way the vehicle does. */
@@ -135,9 +146,16 @@ internal fun rememberRoadName(
 ): State<String?> {
     val name = remember { mutableStateOf<String?>(null) }
     val screen = LocalLifecycleOwner.current
+    // A new mark keeps the name shown here: no other place in the app knows it.
+    val seen by rememberUpdatedState(LocalOwnAlerts.current.actions.onRoad)
     LaunchedEffect(style, drive, wanted, screen, computeDispatcher) {
         name.value = null
-        val loaded = style?.takeIf { wanted } ?: return@LaunchedEffect
+        val loaded = style?.takeIf { wanted }
+        if (loaded == null) {
+            // With no names a mark must not take one read before.
+            seen(null, drive.value?.position ?: Point(lat = 0.0, lng = 0.0))
+            return@LaunchedEffect
+        }
         val reads = NameReads()
         var roads = emptyList<NamedRoad>()
         screen.whileShown {
@@ -145,6 +163,7 @@ internal fun rememberRoadName(
                 // A position the core is not sure of may be on the next street.
                 if (state == null || !state.confident) {
                     name.value = null
+                    state?.let { seen(null, it.position) }
                     return@collect
                 }
                 val nowMs = SystemClock.elapsedRealtime()
@@ -157,6 +176,7 @@ internal fun rememberRoadName(
                 }
                 val shown = name.value
                 name.value = withContext(computeDispatcher) { roadUnder(state.position, state.bearingDeg, roads, shown) }
+                seen(name.value, state.position)
             }
         }
     }

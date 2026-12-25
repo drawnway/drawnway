@@ -1,6 +1,7 @@
 package app.drawnway.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.res.stringResource
 import app.drawnway.R
 import app.drawnway.core.HazardKind
@@ -19,5 +20,8 @@ internal fun OwnAlertCard(ahead: OwnAlertAhead) {
             OwnAlertKind.CAMERA -> R.string.camera_ahead to R.drawable.ic_map_camera
         }
     val name = stringResource(title)
-    NoticeCard(icon, "$name, $distance") { DistanceAndName(distance, name) }
+    // Another mark of the same kind may take the place of this one, and is announced again.
+    key(ahead.id) {
+        NoticeCard(icon, "$name, $distance", announced = name) { DistanceAndName(distance, name) }
+    }
 }

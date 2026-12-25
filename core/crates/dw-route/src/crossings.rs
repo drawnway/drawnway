@@ -11,7 +11,7 @@ use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::check::{ACCURACY_M, MAX_EDGES, NOT_FOR_CARS, OFF_M, request_shape, samples};
-use crate::decisions::{Kind, Road, road, road_ends, tells_junctions, turn_between};
+use crate::decisions::{Kind, Road, road, road_ends, tells_junctions, turn_between, way_of};
 use crate::xml::check_size;
 
 /// All alternatives together. The service takes 200 km, and its answer must stay small.
@@ -31,24 +31,24 @@ const BEFORE_M: f64 = 15.0;
 const END_MARGIN_M: f64 = 30.0;
 /// With a larger part of an alternative off the roads, or of its junctions not told, its
 /// count would claim more than is known.
-const MAX_UNKNOWN_SHARE: f64 = 0.05;
+pub(crate) const MAX_UNKNOWN_SHARE: f64 = 0.05;
 /// More roads than this do not meet at one place.
 const MAX_ROADS: usize = 16;
 
 /// Where one alternative lies along the joined line.
 #[derive(Clone, Copy)]
-struct Span {
-    from: f64,
-    to: f64,
+pub(crate) struct Span {
+    pub(crate) from: f64,
+    pub(crate) to: f64,
     backwards: bool,
 }
 
-struct Joined {
-    line: Polyline,
-    spans: Vec<Span>,
+pub(crate) struct Joined {
+    pub(crate) line: Polyline,
+    pub(crate) spans: Vec<Span>,
 }
 
-fn join(lines: &[Polyline]) -> Option<Joined> {
+pub(crate) fn join(lines: &[Polyline]) -> Option<Joined> {
     if lines.is_empty() || lines.len() > MAX_ALTERNATIVES {
         return None;
     }
@@ -185,7 +185,7 @@ fn found(answer: &[u8], joined: &Joined) -> Option<Vec<Option<Vec<LatLng>>>> {
     )
 }
 
-fn is_on_road(point: &Value) -> bool {
+pub(crate) fn is_on_road(point: &Value) -> bool {
     point.get("type").and_then(Value::as_str) != Some("unmatched")
         && point
             .get("distance_from_trace_point")
@@ -209,7 +209,7 @@ fn lights(edges: &[Value], ends: &[Option<f64>]) -> Vec<f64> {
         .collect()
 }
 
-fn share_off_road(span: Span, along: &[f64], matched: &[Value]) -> f64 {
+pub(crate) fn share_off_road(span: Span, along: &[f64], matched: &[Value]) -> f64 {
     let (mut all, mut off) = (0_u32, 0_u32);
     for (&at, point) in along.iter().zip(matched) {
         // The ends of the neighbours are a sample apart at most.
@@ -297,7 +297,7 @@ fn is_lit(lights: &[f64], at: f64) -> bool {
 fn car_roads(others: &[Value], from: Kind<'_>) -> Option<Vec<(f64, bool)>> {
     let mut roads = Vec::new();
     for other in others.iter().take(MAX_ROADS) {
-        let driveability = other.get("driveability")?.as_str()?;
+        let driveability = way_of(other)?;
         let kind = Kind::of(other);
         let for_cars = driveability != "none"
             && kind.class != Some("service_other")
@@ -496,6 +496,21 @@ mod tests {
         ];
         let answer = answer(&lines, &edges, 200.0, NOWHERE);
         assert_eq!(crossing_counts(&answer, &lines), [Some(0)]);
+    }
+
+    #[test]
+    fn a_crossing_on_foot_told_with_no_way_to_drive_is_no_road() {
+        let lines = [straight()];
+        let mut edges = five_edges(true);
+        let before = crossing_counts(&answer(&lines, &edges, 200.0, NOWHERE), &lines);
+        assert!(before[0].is_some());
+        for edge in &mut edges {
+            if let Some(others) = edge["end_node"]["intersecting_edges"].as_array_mut() {
+                others.push(json!({"begin_heading": 90.0, "road_class": "service_other", "use": "pedestrian_crossing"}));
+            }
+        }
+        let with = crossing_counts(&answer(&lines, &edges, 200.0, NOWHERE), &lines);
+        assert_eq!(with, before);
     }
 
     #[test]

@@ -82,7 +82,10 @@ internal val VEHICLE_SIZE = 64.dp
 private val FIT_PADDING = 64.dp
 
 /** What the buttons over the map take from its top, so that no end of a route is under them. */
-private val FIT_PADDING_TOP = 136.dp
+private val FIT_PADDING_TOP = 168.dp
+
+/** The most of a low map the buttons over it may ask for. */
+private const val TOP_SHARE = 0.45f
 
 /**
  * The map with the route line and the vehicle. It draws what it is given and decides nothing.
@@ -350,7 +353,7 @@ private fun FitRoute(
         }
         ready.moveCamera(CameraUpdateFactory.newCameraPosition(flat.build()))
         // On a low map the margins give way before the route does.
-        val top = fitTop.coerceAtMost(size.height / 3)
+        val top = fitTop.coerceAtMost((size.height * TOP_SHARE).toInt())
         val bottom = fitPadding.coerceAtMost(size.height / 6)
         val edges = intArrayOf(fitPadding + covered.first, top, fitPadding + covered.second, bottom)
         ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { position ->

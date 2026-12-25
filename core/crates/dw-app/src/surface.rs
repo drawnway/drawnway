@@ -13,13 +13,13 @@ pub(crate) struct RoughWarning {
 }
 
 impl RoughWarning {
-    /// The kind of the stretch to tell the driver of now, once for each.
+    /// The kind and the length of the stretch to tell the driver of now, once for each.
     pub(crate) fn advance(
         &mut self,
         limits: &RoadLimits,
         along: Meters,
         speed: Kph,
-    ) -> Option<HazardKind> {
+    ) -> Option<(HazardKind, Meters)> {
         let next = limits.next_rough(along)?;
         let kind = HazardKind::of(next.kind);
         let near = next.from.get() - along.get() <= kind.warn_distance(speed);
@@ -28,7 +28,7 @@ impl RoughWarning {
             return None;
         }
         self.told_to = Some(next.to.get());
-        Some(kind)
+        Some((kind, Meters::new(next.to.get() - next.from.get())))
     }
 
     /// The stretch the driver was told of and has not reached yet.
@@ -39,6 +39,7 @@ impl RoughWarning {
             .map(|_| HazardAhead {
                 kind: HazardKind::of(next.kind),
                 distance: Meters::new(next.from.get() - along.get()),
+                length: Some(Meters::new(next.to.get() - next.from.get())),
             })
     }
 }

@@ -458,6 +458,7 @@ impl FreeDrive {
         Some(HazardAhead {
             kind,
             distance: self.distance_to(&point),
+            length: None,
         })
     }
 

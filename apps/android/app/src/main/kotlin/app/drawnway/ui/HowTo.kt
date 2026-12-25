@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +47,8 @@ import app.drawnway.R
 
 /** Where the guide leads: to the pictures of the opening, and to a page of the menu. */
 internal class HowToWays(
+    /** The demo trip on a route that comes with the app. */
+    val demo: () -> Unit,
     val tour: () -> Unit,
     val open: (SettingsPage) -> Unit,
 )
@@ -109,6 +112,9 @@ private fun Subjects(
     if (page == null && query.isBlank()) {
         OutlinedButton(onClick = ways.tour, modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.howto_tour))
+        }
+        Button(onClick = ways.demo, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.sample_trip))
         }
     }
 }

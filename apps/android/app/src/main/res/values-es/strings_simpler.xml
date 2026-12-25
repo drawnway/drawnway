@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reason_cheapest">La más barata</string>
+    <string name="cost_and_toll">%1$s más el peaje</string>
+    <string name="split_cost">Dividir el costo</string>
+    <string name="split_each">Cada persona paga %1$s</string>
+    <string name="split_whole">El viaje cuesta %1$s, %2$s.</string>
+    <string name="split_fewer">Una persona menos</string>
+    <string name="split_more">Una persona más</string>
+    <string name="split_share">Compartir</string>
+    <string name="offline_with_region">Sin internet. La búsqueda y las rutas nuevas funcionan en las regiones guardadas en el teléfono. Peajes, horarios y revisión de la ruta están desactivados.</string>
+    <string name="offline_without_region">Sin internet. Tus rutas, la voz y las partes del mapa ya vistas funcionan. La búsqueda y las rutas nuevas están desactivadas.</string>
+    <string name="privacy_leaves">Lo que sale de este teléfono por sí solo</string>
+    <string name="privacy_way_back">Pedir un camino de vuelta cuando salgo de la ruta</string>
+    <string name="privacy_on_tap">Todo lo demás se envía solo cuando tocas algo que lo necesita. El texto completo detalla cada caso.</string>
+    <string name="privacy_learns">Lo que la app aprende, solo en este teléfono</string>
+    <string name="privacy_kept">Lo que se guarda en este teléfono</string>
+    <string name="privacy_read">Leer el texto completo de privacidad</string>
+    <string name="privacy_clear_recent">Borrar lugares recientes</string>
+    <string name="privacy_clear_recent_title">¿Borrar los lugares recientes?</string>
+    <string name="privacy_clear_learned">Olvidar lo aprendido</string>
+    <string name="privacy_clear_learned_title">¿Olvidar los trayectos habituales y los giros perdidos?</string>
+    <string name="privacy_erase">Borrar todo en este teléfono</string>
+    <string name="privacy_erase_title">¿Borrar todo en este teléfono?</string>
+    <string name="privacy_erase_text">Se borran rutas, lugares, viajes, ajustes, alertas y mapas descargados, y la app se cierra. Se abre como nueva. Las copias que guardaste en otro lugar siguen allí. No se puede deshacer.</string>
+    <plurals name="split_people">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="many">%1$d personas</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
+    <plurals name="split_part">
+        <item quantity="one">%1$d persona paga %2$s</item>
+        <item quantity="many">%1$d personas pagan %2$s</item>
+        <item quantity="other">%1$d personas pagan %2$s</item>
+    </plurals>
+    <string name="stretch_length">%1$s, durante %2$s</string>
+</resources>

@@ -1,5 +1,6 @@
 package app.drawnway
 
+import app.drawnway.core.AlertSound
 import app.drawnway.core.Core
 import app.drawnway.core.Update
 
@@ -20,9 +21,12 @@ internal fun Core.follow(
 
 /** Tells the core which kinds of road alert the driver wants, what of the road's limit, and how to be led back. */
 internal fun Core.setRoadAlerts(
-    chosen: Preferences,
+    preferences: Preferences,
     nowMs: ULong,
 ): Update {
+    val chosen = preferences.alertsInForce()
+    for (kind in AlertSound.entries) setAlertSound(kind, kind !in chosen.quietAlerts, nowMs)
+    setTollPricesSaid(chosen.tollPricesSaid, nowMs)
     setCameraAlerts(chosen.cameraAlerts, nowMs)
     setRedLightAlerts(chosen.redLightAlerts, nowMs)
     setBumpAlerts(chosen.bumpAlerts, nowMs)
@@ -43,7 +47,8 @@ internal fun Core.setRoadAlerts(
 /** All that [setRoadAlerts] tells the core. */
 internal fun Preferences.roadAlertSwitches(): List<Any> =
     listOf(cameraAlerts, redLightAlerts, zoneAlerts, bumpAlerts, crossingAlerts, roughAlerts, roadLimits, roadLimitEstimates, wayBack) +
-        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, tollAlerts, sunGlareAlerts, localNames)
+        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, tollAlerts, sunGlareAlerts, localNames) +
+        listOf(roadAlerts, quietAlerts, tollPricesSaid)
 
 /**
  * Whether the roads of a route are of use: for their limits, surface and junctions. What is on the device is

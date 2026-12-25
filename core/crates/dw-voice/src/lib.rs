@@ -10,6 +10,7 @@ mod distance;
 mod error;
 mod local_names;
 mod locale;
+mod money;
 mod prompt;
 
 pub use catalog::Catalog;
@@ -17,7 +18,8 @@ pub use clips::Clip;
 pub use distance::{SpokenDistance, Units};
 pub use error::VoiceError;
 pub use locale::Locale;
+pub use money::SpokenPrice;
 pub use prompt::{
     Action, Cue, Priority, Prompt, Status, Verbosity, Whereabouts, alert_prompt, camera_prompt,
-    maneuver_prompt, place_prompt, status_prompt, zone_prompt,
+    maneuver_prompt, place_prompt, status_prompt, stretch_prompt, toll_prompt, zone_prompt,
 };

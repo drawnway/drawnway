@@ -156,7 +156,7 @@ internal val PREFERENCE_KEYS =
         KEY_PLATE_WARNINGS,
         KEY_RIDDEN,
         KEY_ALERT_POPUPS,
-    ) + KEY_ABOARD + LargeVehicle.KEYS + ElectricCar.KEYS + Developer.KEYS + TRIP_KEYS + ASSIST_KEYS
+    ) + KEY_ABOARD + LargeVehicle.KEYS + ElectricCar.KEYS + Developer.KEYS + TRIP_KEYS + ASSIST_KEYS + GARAGE_KEYS
 
 /** The speeds a warning can be set to, in km/h. Anything else in a file is not a choice. */
 internal val SPEED_ALERT_RANGE = 20..200
@@ -224,7 +224,7 @@ internal fun Preferences.toValues(): Map<String, String> =
         putAll(developer.toValues())
         putRouting(this@toValues)
         putTrips(this@toValues)
-    } + assistValues() + regionValues()
+    } + assistValues() + regionValues() + garageValues()
 
 /**
  * Reads a profile from text that may come from a file: a value that is not one of the choices
@@ -294,7 +294,7 @@ internal fun preferencesOf(
         developer = Developer.of(values, kept.developer),
         roadAlertPopups = values.switch(KEY_ALERT_POPUPS, kept.roadAlertPopups),
         phoneVoice = values.switch(KEY_PHONE_VOICE, kept.phoneVoice),
-    ).withRouting(values, kept).withTrips(values, kept).withAssist(values, kept).withRegions(values, kept)
+    ).withRouting(values, kept).withTrips(values, kept).withAssist(values, kept).withRegions(values, kept).withGarage(values, kept)
 }
 
 /** The version a set of stored values was written by. Values with no version are the first. */

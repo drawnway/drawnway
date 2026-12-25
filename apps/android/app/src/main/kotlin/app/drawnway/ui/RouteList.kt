@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -56,50 +55,24 @@ import app.drawnway.R
 import app.drawnway.RouteMap
 import app.drawnway.RouteOrder
 import app.drawnway.SavedRoute
+import app.drawnway.ToolScreen
 import app.drawnway.inOrder
 import app.drawnway.listRows
 import app.drawnway.named
 import java.text.Collator
 
-private val LIST_MAX_HEIGHT = 264.dp
+private val LIST_MAX_HEIGHT = 336.dp
 
 /** The share of the window the list may take, so the map stays on screen when it is short. */
-private const val LIST_WINDOW_SHARE = 0.3f
-private val ROW_MIN_HEIGHT = 64.dp
+private const val LIST_WINDOW_SHARE = 0.42f
+private val ROW_MIN_HEIGHT = 56.dp
 private val TARGET = 48.dp
-private val SKETCH_SIZE = 44.dp
+private val SKETCH_SIZE = 40.dp
 private val FOLDER_INSET = 16.dp
 private val SKETCH_STROKE = 2.5.dp
 
 /** What the user asked to do with one saved route, waiting for a dialog to confirm it. */
 private enum class Pending { Rename, Delete, Link, Folder }
-
-/** With fewer routes than this the list needs no search. */
-private const val SEARCH_FROM = 6
-private const val QUERY_MAX = 60
-
-@Composable
-private fun RouteSearch(
-    query: String,
-    found: Boolean,
-    onQuery: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = { onQuery(it.take(QUERY_MAX)) },
-        label = { Text(stringResource(R.string.search_routes)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-    )
-    if (!found) {
-        Text(
-            stringResource(R.string.search_none),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-    }
-}
 
 /** The routes kept in the app. A tap opens one; its menu renames or deletes it. */
 @Composable
@@ -115,7 +88,8 @@ internal fun SavedRoutes(
     val context = LocalContext.current
     val store = remember(context) { PreferenceStore(context) }
     var query by rememberSaveable { mutableStateOf("") }
-    // A short list is read at a glance: the search shows up when there is something to search.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    // A short list is read at a glance: the search is there when there is something to search.
     val searchable = routes.size >= SEARCH_FROM
     val shown =
         remember(routes, order, locale, query, searchable) {
@@ -136,8 +110,15 @@ internal fun SavedRoutes(
     val dismiss = { pending = null }
 
     Column(modifier) {
-        ListHeader(order, onOrder)
-        if (searchable) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
+        ListHeader(order, onOrder) {
+            if (searchable) {
+                SearchToggle(searching) {
+                    searching = !searching
+                    query = ""
+                }
+            }
+        }
+        if (searchable && searching) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
         val windowPixels = LocalWindowInfo.current.containerSize.height
         val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
         // Beside the map the panel has the whole height: the list takes what the buttons leave.
@@ -230,6 +211,9 @@ private fun rowMenu(
     moveStage = route.folder?.stage?.let { { by: Int -> actions.folders.moveStage(route.id, by) } },
     rename = { ask(route.id, Pending.Rename) },
     delete = { ask(route.id, Pending.Delete) },
+    cut = { actions.tools.show(ToolScreen.Cut(route.id)) },
+    join = { actions.tools.show(ToolScreen.PickJoin(route.id)) },
+    compare = { actions.tools.show(ToolScreen.PickCompare(route.id)) },
 )
 
 /** What the menu of one row can do. */
@@ -248,6 +232,9 @@ private class RowMenu(
     val moveStage: ((Int) -> Unit)?,
     val rename: () -> Unit,
     val delete: () -> Unit,
+    val cut: () -> Unit,
+    val join: () -> Unit,
+    val compare: () -> Unit,
 )
 
 @Composable
@@ -267,7 +254,7 @@ private fun SavedRouteRow(
                 .padding(start = if (route.folder == null) 0.dp else FOLDER_INSET),
     ) {
         RouteSketch(route.shape, Modifier.padding(end = 12.dp).size(SKETCH_SIZE))
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             val name = route.name ?: stringResource(R.string.unnamed_route)
             Text(
                 route.folder?.stage?.let { "$it. $name" } ?: name,
@@ -324,6 +311,9 @@ private fun RouteMenu(
                     R.string.share_qr to menu.shareCode,
                     R.string.plan_change to menu.change,
                     R.string.join_route to menu.wayTo,
+                    R.string.tool_cut to menu.cut,
+                    R.string.tool_join to menu.join,
+                    R.string.tool_compare to menu.compare,
                     menu.pin?.let { R.string.shortcut_add to it },
                     R.string.folder_put to menu.folder,
                     menu.moveStage?.let { move -> R.string.stage_earlier to { move(-1) } },
@@ -349,6 +339,7 @@ private fun RouteMenu(
 private fun ListHeader(
     order: RouteOrder,
     onOrder: (RouteOrder) -> Unit,
+    search: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,6 +349,7 @@ private fun ListHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
+        search()
         Box {
             TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = TARGET)) {
                 Text(stringResource(order.label))

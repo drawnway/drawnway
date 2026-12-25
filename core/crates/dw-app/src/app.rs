@@ -10,12 +10,14 @@ use dw_route::{
     SpeedLimitSource, road_here_request,
 };
 use dw_voice::{
-    Catalog, Cue, Locale, Priority, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
-    alert_prompt, camera_prompt, maneuver_prompt, place_prompt, status_prompt, zone_prompt,
+    Catalog, Cue, Locale, Priority, Prompt, SpokenPrice, Status, Units, Verbosity, VoiceError,
+    Whereabouts, alert_prompt, camera_prompt, maneuver_prompt, place_prompt, status_prompt,
+    stretch_prompt, toll_prompt, zone_prompt,
 };
 
-use crate::alerts::RoadAlerts;
+use crate::alert_sound::{AlertSound, QuietAlerts};
 use crate::alerts::{CameraAhead, CameraKind, HazardAhead, HazardKind};
+use crate::alerts::{CameraRule, RoadAlerts};
 use crate::assist::{Assist, Assists, LowEmissionAhead, RulesAhead, TollAhead, dazzles};
 use crate::clock::Clock;
 use crate::closed::{Closed, Notice};
@@ -23,6 +25,7 @@ use crate::effect::{Effect, EffectId, EffectIds, EffectResult};
 use crate::free::{FreeDrive, Thing};
 use crate::kept::{KeptAhead, KeptStretch};
 use crate::notes::NotesAhead;
+use crate::own_alerts::{OwnAlert, OwnAlertAhead, OwnAlerts, own_prompt};
 use crate::speech::{SpeechQueue, Topic, Turn, Utterance};
 use crate::surface::RoughWarning;
 use crate::track::DrivenTrack;
@@ -190,8 +193,12 @@ pub enum Input {
     SetKeptStretches(Arc<[KeptStretch]>),
     /// Whether one of the helps of [`Assists`] is wanted.
     SetAssist(Assist, bool),
+    /// Whether a kind of road alert is said, and not only shown.
+    SetAlertSound(AlertSound, bool),
     /// The driver closed a notice: it is not shown again while it lasts.
     CloseNotice(Notice),
+    /// The marks the driver made, all of them: they replace those known before.
+    SetOwnAlerts(Vec<OwnAlert>),
     /// Time passed and nothing else happened. Sent when the moment in [`Output::wake_at_ms`] comes.
     Tick,
     /// The platform's answer to an effect.
@@ -239,6 +246,8 @@ pub enum Event {
     TollAhead,
     /// The low sun is ahead.
     SunGlare,
+    /// A hole, bump or camera the driver marked is coming up.
+    OwnAlertAhead,
     /// The speed is back under where the warning starts: the limit plus the margin the driver
     /// chose, less a little so the warning does not flicker.
     SpeedOk,
@@ -294,6 +303,8 @@ pub struct Settings {
     pub way_back: WayBackMode,
     /// Helps with a switch each, all on unless turned off.
     pub assists: Assists,
+    /// The kinds of road alert shown and not said.
+    pub quiet: QuietAlerts,
 }
 
 /// What of the limit of the road the driver wants to see.
@@ -326,6 +337,7 @@ impl Default for Settings {
             road_limit: RoadLimitShown::default(),
             way_back: WayBackMode::default(),
             assists: Assists::default(),
+            quiet: QuietAlerts::default(),
         }
     }
 }
@@ -397,6 +409,7 @@ pub struct Model {
     rough: RoughWarning,
     /// What the driver wrote on the same route.
     notes: NotesAhead,
+    own: OwnAlerts,
     /// The turns missed on earlier trips.
     missed: Arc<[LatLng]>,
     /// The turn the driver missed when they last left the route, until it is asked for.
@@ -476,6 +489,7 @@ impl Model {
             road_limits: None,
             rough: RoughWarning::default(),
             notes: NotesAhead::default(),
+            own: OwnAlerts::default(),
             missed: Arc::from([]),
             missed_now: None,
             heading_to: None,
@@ -531,6 +545,12 @@ impl Model {
         let mut view = self.whole_view()?;
         self.closed.hide(&mut view);
         Some(view)
+    }
+
+    /// The mark of the driver's own coming up.
+    #[must_use]
+    pub fn own_alert_ahead(&self) -> Option<OwnAlertAhead> {
+        self.own.ahead()
     }
 
     /// The view with the closed notices still in it.
@@ -895,6 +915,7 @@ impl Model {
         self.clip_locale = broken.clip_locale;
         self.clock = broken.clock;
         self.missed = broken.missed;
+        self.own = broken.own;
         if let Some(before) = broken.trip {
             let mut trip = Trip::new(Arc::clone(before.route()), before.kind()).taken_up();
             trip.carry_from(&before);
@@ -1007,11 +1028,13 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
             model.settings.speed_limit_kph = limit;
             judge_speed(model, now, &mut output);
         }
+        Input::SetOwnAlerts(points) => model.own.set(points),
         Input::Tick => tick(model, now, &mut output),
         help @ (Input::SetClock { .. }
         | Input::SetRoadRules(_)
         | Input::SetKeptStretches(_)
         | Input::SetAssist(..)
+        | Input::SetAlertSound(..)
         | Input::CloseNotice(_)) => {
             take_help(model, help, now);
         }
@@ -1224,6 +1247,7 @@ fn take_help(model: &mut Model, input: Input, now: Timestamp) {
         Input::SetRoadRules(rules) => take_road_rules(model, rules),
         Input::SetKeptStretches(stretches) => model.kept.take(stretches),
         Input::SetAssist(assist, on) => model.settings.assists.set(assist, on),
+        Input::SetAlertSound(kind, said) => model.settings.quiet.set(kind, said),
         Input::CloseNotice(notice) => {
             if let Some(view) = model.whole_view() {
                 model.closed.close(notice, &view, now.mono_ms);
@@ -1352,6 +1376,7 @@ fn begin(
     model.when_quiet = None;
     model.notes = NotesAhead::default();
     model.heading_to = heading_to;
+    model.own.restart();
     model.free = None;
     model.summary = None;
     model.driven.clear();
@@ -1507,6 +1532,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     model.nav_events = nav_events;
     judge_speed(model, now, output);
     watch_road(model, now, output);
+    watch_own(model, now, output);
     watch_surface(model, now, output);
     watch_notes(model, now, output);
     watch_low_emission(model, now, output);
@@ -1619,14 +1645,8 @@ fn tell_hazard(
         return false;
     }
     output.events.push(Event::HazardAhead);
-    let status = match kind {
-        HazardKind::SpeedBump => Status::SpeedBump,
-        HazardKind::LevelCrossing => Status::LevelCrossing,
-        HazardKind::Unpaved => Status::Unpaved,
-        HazardKind::RoughPaving => Status::RoughPaving,
-    };
     spoken
-        && alert_prompt(status, settings.verbosity)
+        && alert_prompt(kind.status(), settings.verbosity)
             .is_some_and(|prompt| say(model, &prompt, now, output))
 }
 
@@ -1641,8 +1661,14 @@ fn watch_surface(model: &mut Model, now: Timestamp, output: &mut Output) {
         .as_deref()
         .filter(|_| model.settings.rough_alerts)
         .and_then(|limits| model.rough.advance(limits, cursor.along, cursor.speed));
-    if let Some(kind) = kind {
-        tell_hazard(model, kind, true, now, output);
+    let Some((kind, length)) = kind else {
+        return;
+    };
+    output.events.push(Event::HazardAhead);
+    let settings = model.settings;
+    if let Some(prompt) = stretch_prompt(kind.status(), length, settings.verbosity, settings.units)
+    {
+        say(model, &prompt, now, output);
     }
 }
 
@@ -1709,7 +1735,7 @@ fn watch_low_emission(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
 }
 
-/// Tells the driver of the toll coming up, once. The price is shown and not said.
+/// Tells the driver of the toll coming up, once. The price is shown, and said to who asked for it.
 fn watch_tolls(model: &mut Model, now: Timestamp, output: &mut Output) {
     // With the switch off nothing is marked as told, so a toll is told when it goes on.
     let Some(cursor) = cursor_on_route(model).filter(|_| model.settings.assists.tolls) else {
@@ -1717,7 +1743,13 @@ fn watch_tolls(model: &mut Model, now: Timestamp, output: &mut Output) {
     };
     if model.rules.advance_tolls(cursor.along, cursor.speed) {
         output.events.push(Event::TollAhead);
-        if let Some(prompt) = alert_prompt(Status::Toll, model.settings.verbosity) {
+        let price = model
+            .rules
+            .toll(cursor.along)
+            .and_then(|toll| toll.price)
+            .filter(|_| model.settings.assists.toll_prices)
+            .and_then(|price| SpokenPrice::new(price.amount, &price.currency));
+        if let Some(prompt) = toll_prompt(price, model.settings.verbosity) {
             say(model, &prompt, now, output);
         }
     }
@@ -1731,7 +1763,20 @@ fn watch_sun(model: &mut Model, now: Timestamp, output: &mut Output) {
     if told_lately {
         return;
     }
-    let heading = match model.free.as_ref() {
+    let ahead = heading_now(model)
+        .is_some_and(|(position, course, speed)| model.sun_ahead(position, course, speed));
+    if ahead {
+        model.glare_told_ms = Some(now.mono_ms);
+        output.events.push(Event::SunGlare);
+        if let Some(prompt) = alert_prompt(Status::SunGlare, model.settings.verbosity) {
+            say(model, &prompt, now, output);
+        }
+    }
+}
+
+/// Where the vehicle is, which way it goes and how fast, when that is known well enough.
+fn heading_now(model: &Model) -> Option<(LatLng, Bearing, Kph)> {
+    match model.free.as_ref() {
         Some(free) => (free.position())
             .zip(free.course())
             .zip(free.speed())
@@ -1739,15 +1784,21 @@ fn watch_sun(model: &mut Model, now: Timestamp, output: &mut Output) {
         None => cursor_on_route(model)
             .filter(|cursor| cursor.confidence == Confidence::High)
             .map(|cursor| (cursor.snapped, cursor.bearing, cursor.speed)),
+    }
+}
+
+/// Tells the driver of a mark of their own coming up.
+fn watch_own(model: &mut Model, now: Timestamp, output: &mut Output) {
+    let Some((position, course, speed)) = heading_now(model) else {
+        return;
     };
-    let ahead =
-        heading.is_some_and(|(position, course, speed)| model.sun_ahead(position, course, speed));
-    if ahead {
-        model.glare_told_ms = Some(now.mono_ms);
-        output.events.push(Event::SunGlare);
-        if let Some(prompt) = alert_prompt(Status::SunGlare, model.settings.verbosity) {
-            say(model, &prompt, now, output);
-        }
+    let rule = CameraRule::of(&model.countries);
+    let Some(ahead) = model.own.advance(position, course, speed, rule) else {
+        return;
+    };
+    output.events.push(Event::OwnAlertAhead);
+    if let Some(prompt) = own_prompt(ahead, model.settings.verbosity, model.settings.units) {
+        say(model, &prompt, now, output);
     }
 }
 
@@ -1820,6 +1871,7 @@ fn on_free_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut O
     }
     judge_speed(model, now, output);
     watch_around(model, now, output);
+    watch_own(model, now, output);
     watch_sun(model, now, output);
     suggest_break(model, now, output);
 }
@@ -2177,6 +2229,9 @@ fn change_spoken_units(model: &mut Model, now: Timestamp, output: &mut Output) {
 ///
 /// True when the sentence is said now. One left waiting may never be heard.
 fn say(model: &mut Model, prompt: &Prompt, now: Timestamp, output: &mut Output) -> bool {
+    if model.settings.quiet.keep_back(prompt) {
+        return false;
+    }
     say_about(model, prompt, Topic::Other, now, output)
 }
 

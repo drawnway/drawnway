@@ -48,6 +48,7 @@ internal fun ColumnScope.ReadyPanel(
             if (route.calculated) HoursAtTheEnd(state.hoursAtTheEnd(), route.seconds ?: state.plan.chosen?.timeS)
             // What asks for a decision comes before what is only told.
             JoinRow(route, actions.library.wayTo)
+            CompareWithCalculated(route, state.saved, actions.library.tools)
             CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             RouteDetails(route) { DetailRows(route, state, actions) }
         }
@@ -77,6 +78,7 @@ private fun DetailRows(
         val money = MoneyActions(state.preferences, actions.menu.change)
         KilometerCost(money)
         TollRows(route.line, state.tollsNow, line.tolls, money)
+        wholeCost(route, state)?.let { SplitCost(it, route.name) }
     }
     ChargeRows(route, state.preferences.electricCar, line) { edit ->
         actions.menu.change { it.copy(electricCar = edit(it.electricCar)) }

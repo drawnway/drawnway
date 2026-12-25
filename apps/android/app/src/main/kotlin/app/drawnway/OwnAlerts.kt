@@ -1,0 +1,137 @@
+package app.drawnway
+
+import android.util.Log
+import app.drawnway.core.DriveState
+import app.drawnway.core.OwnAlert
+import app.drawnway.core.OwnAlertKind
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+
+private const val TAG = "OwnAlerts"
+
+/** The choice of a kind stays this long, then the mark is taken for a hole. */
+internal const val OWN_ALERT_CHOICE_MS = 5_000L
+
+/** What the screen can ask about the marks. */
+class OwnAlertActions(
+    /** The first tap: the place of the mark is where the vehicle is now. */
+    val begin: () -> Unit = {},
+    val choose: (OwnAlertKind) -> Unit = {},
+    val cancel: () -> Unit = {},
+    val delete: (ULong) -> Unit = {},
+    val deleteAll: () -> Unit = {},
+    /** Adds the marks of a GPX file. False for a file that is refused. Call off the main thread. */
+    val read: (InputStream) -> Boolean = { false },
+    /** Writes the marks as a GPX file. Call off the main thread. */
+    val write: (OutputStream) -> Unit = {},
+)
+
+/** The holes, bumps and cameras the driver marked: kept on this phone and handed to the core. */
+internal class OwnAlerts(
+    private val store: OwnAlertStore,
+    private val scope: CoroutineScope,
+    io: CoroutineDispatcher,
+    private val state: MutableStateFlow<UiState>,
+    private val here: () -> DriveState?,
+) {
+    /** One writer at a time, so the last change is the one that stays. */
+    private val disk = io.limitedParallelism(1)
+
+    /** The place of the first tap, while the kind is being chosen. */
+    private var tapped: DriveState? = null
+    private var closing: Job? = null
+
+    val actions = OwnAlertActions(::begin, ::choose, ::close, ::delete, ::deleteAll, ::read, ::write)
+
+    /** Reads what is kept, then keeps every change and tells [send] the marks to warn of. */
+    fun follow(send: (List<OwnAlert>) -> Unit) {
+        scope.launch {
+            val kept = withContext(disk) { store.load() }
+            // One marked before the file was read stays, after those of the file.
+            state.update { it.copy(ownAlerts = added(kept.orEmpty(), it.ownAlerts)) }
+            if (kept != null) launch { keep(kept) }
+            state
+                .map { if (it.preferences.myAlerts) it.ownAlerts else emptyList() }
+                .distinctUntilChanged()
+                .collect { send(it) }
+        }
+    }
+
+    private suspend fun keep(kept: List<OwnAlert>) {
+        var saved = kept
+        state.map { it.ownAlerts }.distinctUntilChanged().collect { alerts ->
+            if (alerts == saved) return@collect
+            try {
+                withContext(disk) { store.save(alerts) }
+                saved = alerts
+            } catch (e: IOException) {
+                Log.w(TAG, "The marked alerts could not be written (${e.javaClass.simpleName})")
+            }
+        }
+    }
+
+    private fun begin() {
+        if (tapped != null) return
+        tapped = here() ?: return
+        state.update { it.copy(markingAlert = true) }
+        closing =
+            scope.launch {
+                delay(OWN_ALERT_CHOICE_MS)
+                choose(OwnAlertKind.HOLE)
+            }
+    }
+
+    private fun choose(kind: OwnAlertKind) {
+        val spot = tapped ?: return
+        close()
+        val mark = ownAlertOf(0uL, kind, spot.position.lat, spot.position.lng, spot.bearingDeg) ?: return
+        state.update { it.copy(ownAlerts = added(it.ownAlerts, listOf(mark))) }
+    }
+
+    private fun close() {
+        closing?.cancel()
+        closing = null
+        tapped = null
+        state.update { it.copy(markingAlert = false) }
+    }
+
+    private fun delete(id: ULong) = state.update { it.copy(ownAlerts = it.ownAlerts.filterNot { alert -> alert.id == id }) }
+
+    private fun deleteAll() = state.update { it.copy(ownAlerts = emptyList()) }
+
+    private fun read(input: InputStream): Boolean {
+        val found =
+            try {
+                readOwnAlerts(input)
+            } catch (e: IOException) {
+                Log.w(TAG, "A file of marks could not be read (${e.javaClass.simpleName})")
+                null
+            } ?: return false
+        state.update { it.copy(ownAlerts = added(it.ownAlerts, found)) }
+        return true
+    }
+
+    private fun write(out: OutputStream) = writeOwnAlerts(state.value.ownAlerts, out)
+}
+
+/** [more] after [alerts], each new one with an id of its own and none twice. The oldest go when full. */
+internal fun added(
+    alerts: List<OwnAlert>,
+    more: List<OwnAlert>,
+): List<OwnAlert> {
+    val known = alerts.mapTo(HashSet()) { it.copy(id = 0uL) }
+    var id = alerts.maxOfOrNull { it.id } ?: 0uL
+    val new = more.filter { known.add(it.copy(id = 0uL)) }.map { it.copy(id = ++id) }
+    return (alerts + new).takeLast(MAX_OWN_ALERTS)
+}

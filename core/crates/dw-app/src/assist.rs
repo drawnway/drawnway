@@ -37,9 +37,11 @@ pub enum Assist {
     SunGlare,
     /// Street names only by a voice of the language of the country.
     LocalNames,
+    /// The price of a toll said, and not only shown.
+    TollPrices,
 }
 
-/// Which helps are wanted. All are, unless turned off.
+/// Which helps are wanted. All are, unless turned off, but the price of a toll said aloud.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -53,6 +55,7 @@ pub struct Assists {
     pub tolls: bool,
     pub sun_glare: bool,
     pub local_names: bool,
+    pub toll_prices: bool,
 }
 
 impl Default for Assists {
@@ -64,6 +67,7 @@ impl Default for Assists {
             tolls: true,
             sun_glare: true,
             local_names: true,
+            toll_prices: false,
         }
     }
 }
@@ -77,6 +81,7 @@ impl Assists {
             Assist::Tolls => self.tolls = on,
             Assist::SunGlare => self.sun_glare = on,
             Assist::LocalNames => self.local_names = on,
+            Assist::TollPrices => self.toll_prices = on,
         }
     }
 }

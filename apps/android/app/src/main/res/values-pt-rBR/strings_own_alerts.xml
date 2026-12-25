@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="own_alerts_switch">Meus alertas</string>
+    <string name="own_alerts_note">Marque um buraco, uma lombada ou um radar enquanto dirige. Você é avisado quando passar de novo no mesmo sentido. Fica só neste celular.</string>
+    <string name="own_alert_mark">Marcar um alerta aqui</string>
+    <string name="own_alert_hole">Buraco</string>
+    <string name="own_alert_bump">Lombada</string>
+    <string name="own_alert_camera">Radar</string>
+    <string name="own_alert_hole_ahead">Buraco à frente</string>
+    <string name="own_alerts_list">Locais marcados (%1$d)</string>
+    <string name="own_alerts_export">Salvar em um arquivo GPX</string>
+    <string name="own_alerts_import">Adicionar de um arquivo GPX</string>
+    <string name="own_alerts_delete">Apagar</string>
+    <string name="own_alerts_delete_all">Apagar todos os locais marcados</string>
+    <string name="own_alerts_delete_all_ask">Apagar todos os locais que você marcou?</string>
+    <string name="own_alerts_keep">Manter</string>
+    <string name="own_alerts_done">Pronto</string>
+    <string name="own_alerts_refused">Este arquivo não tem locais marcados que possam ser lidos.</string>
+    <string name="own_alerts_not_saved">Não foi possível salvar o arquivo.</string>
+</resources>

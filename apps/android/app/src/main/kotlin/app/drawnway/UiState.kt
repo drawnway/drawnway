@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.CoreEvent
+import app.drawnway.core.OwnAlert
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadMarks
@@ -146,6 +147,8 @@ data class LoadedRoute(
     val notes: List<RouteNote> = emptyList(),
     /** How long it takes to drive, for a route planned here with every leg along the roads. */
     val seconds: Double? = null,
+    /** The one that comes with the app, open only for its demo trip. */
+    val sample: Boolean = false,
 ) {
     /** Whether [other] is this same loading, though what is known of the route may have grown since. */
     internal fun isStill(other: LoadedRoute?): Boolean = this === other || (load != 0uL && load == other?.load)
@@ -214,6 +217,10 @@ data class UiState(
     /** The routes kept in the app, newest first. */
     val saved: List<SavedRoute> = emptyList(),
     val preferences: Preferences = Preferences(),
+    /** The holes, bumps and cameras the driver marked. */
+    val ownAlerts: List<OwnAlert> = emptyList(),
+    /** The kind of a new mark is being chosen. */
+    val markingAlert: Boolean = false,
     /** No position has arrived for a while during the trip. */
     val signalLost: Boolean = false,
     /** With the signal lost: positions still arrive, all too vague to use. */

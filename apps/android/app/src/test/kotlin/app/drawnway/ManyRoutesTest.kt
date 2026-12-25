@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.core.Track
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -19,12 +20,12 @@ class ManyRoutesTest {
     private fun many(
         state: MutableStateFlow<UiState>,
         full: Boolean = false,
-    ) = ManyRoutes(
+    ) = ManyRoutes<String>(
         state,
         scope,
         read = { null },
         linesOf = { listOf("Coast", null, "Hills").map { LineFile(it, byteArrayOf(1)) } },
-        keep = { _, name ->
+        keep = { _, name, _ ->
             kept += name
             !full
         },
@@ -66,5 +67,79 @@ class ManyRoutesTest {
 
             assertEquals(driving, state.value)
             assertEquals(emptyList<String?>(), kept)
+        }
+
+    /** A library that keeps a route once, by its content, and a file per first byte of its uri. */
+    private fun library(
+        state: MutableStateFlow<UiState>,
+        folders: MutableList<String?> = mutableListOf(),
+        onKept: (ManyRoutes<String>) -> Unit = {},
+        files: Map<String, ByteArray?>,
+    ): ManyRoutes<String> {
+        lateinit var many: ManyRoutes<String>
+        many =
+            ManyRoutes(
+                state,
+                scope,
+                read = { files[it] },
+                linesOf = { listOf(LineFile(null, it)) },
+                keep = { bytes, name, folder ->
+                    val id = bytes.joinToString()
+                    state.update { s -> if (s.saved.any { it.id == id }) s else s.copy(saved = s.saved + saved(id, name)) }
+                    folders += folder
+                    onKept(many)
+                    true
+                },
+                nameOf = { uri -> "file${files.keys.indexOf(uri)}.gpx" },
+            )
+        return many
+    }
+
+    private fun saved(
+        id: String,
+        name: String?,
+        folder: InFolder? = null,
+    ) = SavedRoute(id, name, 100.0, 0, 0L, folder = folder)
+
+    @Test
+    fun theSummaryNamesWhatFailedAndWhatWasThereAlready() =
+        scope.runTest {
+            val (first, again, broken) = listOf("a", "b", "c")
+            val state = MutableStateFlow(UiState())
+            val many = library(state, files = linkedMapOf(first to byteArrayOf(1), again to byteArrayOf(1), broken to null))
+
+            many.openFiles(listOf(first, again, broken))
+            advanceUntilIdle()
+
+            assertEquals(RoutesBrought(added = 2, refused = 1, known = 1, failed = listOf("file2")), state.value.brought)
+            assertEquals(listOf("file0"), state.value.saved.map { it.name })
+            assertNull(many.progress.value)
+        }
+
+    @Test
+    fun stoppingKeepsWhatCameInAndBeginsNoOtherFile() =
+        scope.runTest {
+            val (first, second) = listOf("a", "b")
+            val state = MutableStateFlow(UiState())
+            val many = library(state, onKept = { it.stop() }, files = linkedMapOf(first to byteArrayOf(1), second to byteArrayOf(2)))
+
+            many.openFiles(listOf(first, second))
+            advanceUntilIdle()
+
+            assertEquals(1, state.value.brought?.added)
+            assertEquals(1, state.value.saved.size)
+        }
+
+    @Test
+    fun aFolderTakesTheOneOfTheListThatHasItsName() =
+        scope.runTest {
+            val file = "a"
+            val folders = mutableListOf<String?>()
+            val state = MutableStateFlow(UiState(saved = listOf(saved("old", "Old", InFolder("Trips")))))
+
+            library(state, folders, files = mapOf(file to byteArrayOf(1))).openFiles(listOf(file), "trips")
+            advanceUntilIdle()
+
+            assertEquals(listOf<String?>("Trips"), folders)
         }
 }

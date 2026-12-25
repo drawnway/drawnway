@@ -76,7 +76,99 @@ status-charge-short = puede que la batería no llegue al final de la ruta. Carga
 status-average-zone = tramo de velocidad media
 status-average-zone-end = fin del tramo de velocidad media
 status-speed-bump = reductor de velocidad más adelante
+status-hole = bache más adelante
 status-level-crossing = paso a nivel más adelante
 status-unpaved = camino sin asfaltar más adelante
 status-rough-paving = empedrado más adelante
 average-zone-limit = tramo de velocidad media, límite { $limit }
+stretch-length = { $said }, durante { $distance }
+toll-price = peaje adelante, { $price }
+# $n is the price already written, and $count its amount.
+money-ars = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-aud = { $n } { $count ->
+    [one] dólar
+   *[other] dólares
+}
+money-brl = { $n } { $count ->
+    [one] real
+   *[other] reales
+}
+money-cad = { $n } { $count ->
+    [one] dólar
+   *[other] dólares
+}
+money-clp = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-cny = { $n } { $count ->
+    [one] yuan
+   *[other] yuanes
+}
+money-cop = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-czk = { $n } { $count ->
+    [one] corona
+   *[other] coronas
+}
+money-dkk = { $n } { $count ->
+    [one] corona
+   *[other] coronas
+}
+money-eur = { $n } { $count ->
+    [one] euro
+   *[other] euros
+}
+money-gbp = { $n } { $count ->
+    [one] libra
+   *[other] libras
+}
+money-huf = { $n } { $count ->
+    [one] florín
+   *[other] florines
+}
+money-inr = { $n } { $count ->
+    [one] rupia
+   *[other] rupias
+}
+money-jpy = { $n } { $count ->
+    [one] yen
+   *[other] yenes
+}
+money-krw = { $n } { $count ->
+    [one] won
+   *[other] wones
+}
+money-mxn = { $n } { $count ->
+    [one] peso
+   *[other] pesos
+}
+money-nok = { $n } { $count ->
+    [one] corona
+   *[other] coronas
+}
+money-pen = { $n } { $count ->
+    [one] sol
+   *[other] soles
+}
+money-pln = { $n } { $count ->
+    [one] esloti
+   *[other] eslotis
+}
+money-sek = { $n } { $count ->
+    [one] corona
+   *[other] coronas
+}
+money-usd = { $n } { $count ->
+    [one] dólar
+   *[other] dólares
+}
+money-zar = { $n } { $count ->
+    [one] rand
+   *[other] rands
+}

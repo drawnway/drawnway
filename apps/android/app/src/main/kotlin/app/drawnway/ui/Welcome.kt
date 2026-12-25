@@ -119,6 +119,7 @@ internal fun Welcome(
     language: AppLanguage?,
     onLanguage: (AppLanguage?) -> Unit,
     onOpenRoute: () -> Unit = {},
+    onDemo: () -> Unit = {},
     onLookups: (Boolean) -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize()) {
@@ -142,6 +143,10 @@ internal fun Welcome(
                     onOpenRoute = {
                         welcome.endTour()
                         onOpenRoute()
+                    },
+                    onDemo = {
+                        welcome.endTour()
+                        onDemo()
                     },
                 )
             }

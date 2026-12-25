@@ -59,8 +59,9 @@ private val ART_MAX_WIDTH = 420.dp
 internal fun Guide(
     onDone: () -> Unit,
     onOpenRoute: () -> Unit,
+    onDemo: () -> Unit,
 ) {
-    val pages = GuidePage.entries
+    val pages = TOUR
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val go: (Int) -> Unit = { page -> scope.launch { pager.animateScrollToPage(page) } }
@@ -69,7 +70,7 @@ internal fun Guide(
     BackHandler { if (pager.targetPage == 0) onDone() else back() }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 12.dp)) {
         TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End).heightIn(min = TARGET)) {
-            Text(stringResource(R.string.tour_skip))
+            Text(stringResource(if (pager.currentPage == pages.lastIndex) R.string.tour_done else R.string.tour_skip))
         }
         HorizontalPager(state = pager, pageSpacing = 24.dp, modifier = Modifier.weight(1f)) {
             PageView(pages[it], active = it == pager.settledPage)
@@ -80,8 +81,8 @@ internal fun Guide(
             last = pager.currentPage == pages.lastIndex,
             onBack = back,
             onNext = { go(nextStep(pager.targetPage, pages.size)) },
-            onDone = onDone,
             onOpenRoute = onOpenRoute,
+            onDemo = onDemo,
         )
     }
 }
@@ -148,7 +149,6 @@ private fun Words(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (page == GuidePage.Route) WhereToDrawButton()
     }
 }
 
@@ -189,8 +189,8 @@ private fun GuideButtons(
     last: Boolean,
     onBack: () -> Unit,
     onNext: () -> Unit,
-    onDone: () -> Unit,
     onOpenRoute: () -> Unit,
+    onDemo: () -> Unit,
 ) {
     val size = Modifier.heightIn(min = TARGET).widthIn(min = 112.dp)
     FlowRow(
@@ -200,8 +200,8 @@ private fun GuideButtons(
     ) {
         OutlinedButton(onClick = onBack, enabled = !first, modifier = size) { Text(stringResource(R.string.back)) }
         if (last) {
-            OutlinedButton(onClick = onDone, modifier = size) { Text(stringResource(R.string.tour_done)) }
-            Button(onClick = onOpenRoute, modifier = size) { Text(stringResource(R.string.open_route)) }
+            OutlinedButton(onClick = onOpenRoute, modifier = size) { Text(stringResource(R.string.open_route)) }
+            Button(onClick = onDemo, modifier = size) { Text(stringResource(R.string.sample_trip)) }
         } else {
             Button(onClick = onNext, modifier = size) { Text(stringResource(R.string.tour_next)) }
         }

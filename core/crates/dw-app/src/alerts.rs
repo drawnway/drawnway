@@ -4,6 +4,7 @@
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Nearby};
 use dw_route::{Camera, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, Route, SurfaceKind};
+use dw_voice::Status;
 
 /// A camera farther than this from the route line is on another road.
 pub(crate) const BESIDE_ROUTE_M: f64 = 30.0;
@@ -132,6 +133,16 @@ impl HazardKind {
         }
     }
 
+    /// What is said of it.
+    pub(crate) const fn status(self) -> Status {
+        match self {
+            Self::SpeedBump => Status::SpeedBump,
+            Self::LevelCrossing => Status::LevelCrossing,
+            Self::Unpaved => Status::Unpaved,
+            Self::RoughPaving => Status::RoughPaving,
+        }
+    }
+
     pub(crate) fn warn_distance(self, speed: Kph) -> f64 {
         let (seconds, (least, most)) = match self {
             Self::SpeedBump => BUMP_WARN,
@@ -148,6 +159,8 @@ pub struct HazardAhead {
     pub kind: HazardKind,
     /// How far it is along the route.
     pub distance: Meters,
+    /// How long a rough stretch goes on. None for what is one place.
+    pub length: Option<Meters>,
 }
 
 /// A bump or crossing to tell the driver of now.
@@ -454,6 +467,7 @@ impl RoadAlerts {
         .map(|(kind, spot)| HazardAhead {
             kind,
             distance: Meters::new((spot.along - along.get()).max(0.0)),
+            length: None,
         })
     }
 

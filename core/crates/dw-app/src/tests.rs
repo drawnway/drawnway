@@ -68,6 +68,7 @@ fn model(locale: Locale) -> Model {
         road_limit: RoadLimitShown::default(),
         way_back: crate::WayBackMode::default(),
         assists: crate::Assists::default(),
+        quiet: crate::QuietAlerts::default(),
     })
     .unwrap()
 }
@@ -2492,7 +2493,12 @@ fn a_rough_stretch_is_told_once_before_it_starts() {
     drive.along(route.line(), 700.0, 1_500.0, at);
 
     assert_eq!(hazards_told(&drive), 2);
-    assert_eq!(drive.spoken, ["Rough paving ahead", "Unpaved road ahead"]);
+    assert_eq!(ahead.length, Some(Meters::new(300.0)));
+    let said = [
+        "Rough paving ahead, for 300 meters",
+        "Unpaved road ahead, for 400 meters",
+    ];
+    assert_eq!(drive.spoken, said);
 }
 
 #[test]

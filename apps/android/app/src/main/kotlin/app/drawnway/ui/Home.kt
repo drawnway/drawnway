@@ -1,19 +1,25 @@
 package app.drawnway.ui
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +57,7 @@ internal val HOME_BUTTONS_ROOM = BAR_HEIGHT + MAP_CREDIT_ROOM + 8.dp
 internal val HOME_BAR_ROOM = BAR_HEIGHT + 8.dp
 
 /** What the first screen leaves to the map: the search, one notice and the buttons, one under the other. */
-internal val HOME_MAP_ROOM = 272.dp
+internal val HOME_MAP_ROOM = 232.dp
 
 /** Whether the first screen is up, with nothing chosen, looked at or being put together. */
 internal fun UiState.atHome(): Boolean = phase == Phase.Idle && place == null && !plan.choosing && !plan.adding
@@ -132,33 +138,38 @@ internal fun BoxScope.HomeButtons(
     }
 }
 
-/** The ways to a line of one's own: a file, drawing it, or driving it. */
+/** The ways to a line of one's own: a file, drawing it, or driving it. One row, to leave the room to the routes. */
 @Composable
 internal fun OwnLineButtons(
     onOpen: () -> Unit,
     onDraw: () -> Unit,
     onRecord: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Button(onClick = onOpen, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
-            ButtonText(R.drawable.ic_folder, R.string.open_route)
-        }
-        FilledTonalButton(onClick = onDraw, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
-            ButtonText(R.drawable.ic_draw, R.string.draw_route)
-        }
-    }
-    FilledTonalButton(onClick = onRecord, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        ButtonText(R.drawable.ic_record, R.string.record_route)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen)
+        OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw)
+        OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord)
     }
 }
 
 @Composable
-private fun ButtonText(
+private fun RowScope.OwnLineButton(
     @DrawableRes icon: Int,
-    label: Int,
+    @StringRes label: Int,
+    onClick: () -> Unit,
 ) {
-    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-    Text(stringResource(label), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    FilledTonalButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+        // As tall as the one with the longest name.
+        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+    }
 }
 
 /** The mark the driver puts on a place by moving the map under it. */

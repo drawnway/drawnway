@@ -125,6 +125,8 @@ internal fun BoxScope.MapControls(
             MenuButton(onOpenMenu)
             FloatingCommandMic(state, panel, onOpenMenu)
         }
+        val end = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(low).padding(12.dp)
+        if (!state.paused) MarkAlertButton(end.padding(bottom = MAP_CREDIT_ROOM))
     } else {
         MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
     }

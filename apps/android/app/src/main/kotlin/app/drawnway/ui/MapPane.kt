@@ -464,6 +464,7 @@ private fun Places(
     WayBackLayer(style, drive, LocalWayBack.current)
     ToPlaceLine(style, drive, target.toward)
     RoadMarksLayer(style, marked.beside, marked.clear)
+    OwnAlertLayer(style)
     OtherRoutes(style, target.others)
     NearbyLayer(style, LocalNearbyPlaces.current)
     StopNumbersLayer(style, LocalStops.current)

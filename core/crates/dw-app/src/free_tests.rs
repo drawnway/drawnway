@@ -54,6 +54,7 @@ fn model() -> Model {
         road_limit: RoadLimitShown::default(),
         way_back: crate::WayBackMode::default(),
         assists: crate::Assists::default(),
+        quiet: crate::QuietAlerts::default(),
     })
     .unwrap()
 }

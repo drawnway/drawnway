@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.drawnway.Developer
+import app.drawnway.Preferences
 import app.drawnway.R
 
 /** The guide over the menu: of the [page] that is open, or of the whole app. */
@@ -19,6 +20,7 @@ import app.drawnway.R
 internal fun MenuGuide(
     page: SettingsPage?,
     tour: () -> Unit,
+    demo: () -> Unit,
     /** Gets the menu out of the way, so that what the tour opens is seen. */
     onLearn: () -> Unit,
     onOpen: (SettingsPage) -> Unit,
@@ -34,6 +36,13 @@ internal fun MenuGuide(
                     tour()
                 }
             },
+            demo = {
+                onDismiss()
+                wholeScreen {
+                    onLearn()
+                    demo()
+                }
+            },
             open = { chosen ->
                 onDismiss()
                 onOpen(chosen)
@@ -46,9 +55,9 @@ internal fun MenuGuide(
 @Composable
 internal fun MenuFooter(
     actions: MenuActions,
-    developer: Developer,
-    hasTrips: Boolean,
+    preferences: Preferences,
 ) {
+    val developer = preferences.developer
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var showReport by rememberSaveable { mutableStateOf(false) }
@@ -60,6 +69,7 @@ internal fun MenuFooter(
     WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
     WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
     CloudBackupRow(actions.cloud)
+    FolderCopyRows(actions.folderCopy)
     MenuRow(stringResource(R.string.where_to_draw), onClick = { showSites = true })
     // The menu has no place to report, and the position of the driver must not stand in for one.
     MenuRow(stringResource(R.string.report_problem), onClick = { showReport = true })
@@ -68,7 +78,7 @@ internal fun MenuFooter(
     MenuRow(stringResource(R.string.privacy), onClick = { showPrivacy = true })
     MenuRow(stringResource(R.string.about), onClick = { showAbout = true })
     if (showAbout) AboutDialog(developer, actions.change, onDismiss = { showAbout = false })
-    if (showPrivacy) PrivacyDialog(hasTrips, actions.clearTrips, onDismiss = { showPrivacy = false })
+    if (showPrivacy) PrivacyDialog(preferences, actions, onDismiss = { showPrivacy = false })
     if (showReport) ReportHowDialog(onDismiss = { showReport = false })
     if (showTerms) LegalDialog(LegalText.Terms, onDismiss = { showTerms = false })
     if (showSites) WhereToDrawDialog(onDismiss = { showSites = false })

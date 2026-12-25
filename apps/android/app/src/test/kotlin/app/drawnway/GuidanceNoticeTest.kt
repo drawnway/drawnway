@@ -91,7 +91,7 @@ class GuidanceNoticeTest {
 
     @Test
     fun aBumpOrCrossingIsShownOnlyWhileNoCameraIsAhead() {
-        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0)
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0, lengthM = null)
         val camera = CameraAhead(CameraKind.SPEED, distanceM = 301.0, limitKph = null)
         assertEquals(bump, hazardShown(null, bump))
         assertNull(hazardShown(camera, bump))
@@ -101,7 +101,7 @@ class GuidanceNoticeTest {
 
     @Test
     fun aStretchWhereSpeedIsCheckedHidesNothingOnTheRoad() {
-        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0)
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0, lengthM = null)
         val zone = CameraAhead(CameraKind.SPEED, distanceM = null, limitKph = null)
         assertEquals(bump, hazardShown(zone, bump))
         val both =

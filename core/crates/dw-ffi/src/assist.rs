@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use dw_app::{Assist, Input, Notice, step};
+use dw_app::{AlertSound as AppAlertSound, Assist, Input, Notice, step};
 use dw_geo::{LatLng, Meters, Timestamp, is_night};
 use dw_route::{
     DrawnFile, LitShare as RouteLitShare, RoadRules, read_road_rules, road_rules_query,
@@ -65,6 +65,36 @@ pub(crate) fn lanes(lanes: Option<&[dw_route::Lane]>) -> Vec<Lane> {
             preferred: lane.preferred,
         })
         .collect()
+}
+
+/// A kind of road alert with a sound of its own to turn off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AlertSound {
+    Cameras,
+    RedLights,
+    AverageZones,
+    SpeedBumps,
+    LevelCrossings,
+    RoughRoads,
+    LowEmissionZones,
+    Tolls,
+    SunGlare,
+}
+
+impl From<AlertSound> for AppAlertSound {
+    fn from(kind: AlertSound) -> Self {
+        match kind {
+            AlertSound::Cameras => Self::Cameras,
+            AlertSound::RedLights => Self::RedLights,
+            AlertSound::AverageZones => Self::AverageZones,
+            AlertSound::SpeedBumps => Self::SpeedBumps,
+            AlertSound::LevelCrossings => Self::LevelCrossings,
+            AlertSound::RoughRoads => Self::RoughRoads,
+            AlertSound::LowEmissionZones => Self::LowEmissionZones,
+            AlertSound::Tolls => Self::Tolls,
+            AlertSound::SunGlare => Self::SunGlare,
+        }
+    }
 }
 
 /// The family of road signs of a country.
@@ -281,6 +311,17 @@ impl Core {
     /// Whether the driver is told of a toll ahead.
     pub fn set_toll_alerts(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::Tolls, on, now_ms)
+    }
+
+    /// Whether the price of a toll is said too, where it is known.
+    pub fn set_toll_prices_said(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::TollPrices, on, now_ms)
+    }
+
+    /// Whether a kind of road alert is said, and not only shown.
+    pub fn set_alert_sound(&self, kind: AlertSound, said: bool, now_ms: u64) -> Update {
+        let input = Input::SetAlertSound(kind.into(), said);
+        advance(&mut self.lock(), input, now_ms)
     }
 
     /// Whether the driver is told of the low sun ahead.

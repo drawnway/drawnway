@@ -5,7 +5,9 @@ use dw_nav::{Fix, RouteKind};
 use dw_route::{Camera, RoadPoints, RoadRules, Route, SignStyle, read_road_rules};
 use dw_voice::{Locale, Units, Verbosity};
 
-use crate::{Assist, Effect, EffectResult, Event, Input, Model, Output, Settings, step};
+use crate::{
+    AlertSound, Assist, Effect, EffectResult, Event, Input, Model, Output, Settings, step,
+};
 
 const DEGREE_M: f64 = 111_195.0;
 /// Thursday, 2026-12-24 12:00 UTC.
@@ -225,20 +227,42 @@ fn a_low_emission_zone_is_warned_of_once_before_it_and_shown_until_left() {
     assert_eq!(drive.count(Event::LowEmissionAhead), 1);
 }
 
-#[test]
-fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
+/// A toll two kilometers along the road, with its price.
+fn a_toll() -> Input {
     let booth = format!(
         r#"{{"elements":[{{"type":"node","id":1,"lat":0.0,"lon":{},"timestamp":"2026-03-14T10:00:00Z",
         "tags":{{"barrier":"toll_booth","charge":"14.50 BRL"}}}}]}}"#,
         at(2_000.0, 0.0).lng()
     );
-    let tolls = || {
-        Input::SetRoadRules(Arc::new(
-            read_road_rules(booth.as_bytes(), &road()).unwrap(),
-        ))
-    };
+    let rules = read_road_rules(booth.as_bytes(), &road()).unwrap();
+    Input::SetRoadRules(Arc::new(rules))
+}
+
+#[test]
+fn an_alert_kept_quiet_is_shown_and_not_said() {
     let mut drive = Drive::new();
-    drive.send(tolls());
+    drive.send(Input::SetAlertSound(AlertSound::Tolls, false));
+    drive.send(Input::SetAlertSound(AlertSound::Cameras, true));
+    drive.send(a_toll());
+    drive.to(0.0, 1_800.0);
+    assert_eq!(drive.spoken, Vec::<String>::new());
+    assert_eq!(drive.count(Event::TollAhead), 1);
+    assert!(drive.model.drive_view().unwrap().toll.is_some());
+}
+
+#[test]
+fn the_price_of_a_toll_is_said_once_to_who_asked_for_it() {
+    let mut drive = Drive::new();
+    drive.send(Input::SetAssist(Assist::TollPrices, true));
+    drive.send(a_toll());
+    drive.to(0.0, 2_100.0);
+    assert_eq!(drive.spoken, ["Toll ahead, 14.50 reais"]);
+}
+
+#[test]
+fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
+    let mut drive = Drive::new();
+    drive.send(a_toll());
     drive.to(0.0, 1_500.0);
     assert_eq!(drive.count(Event::TollAhead), 0);
     assert!(drive.model.drive_view().unwrap().toll.is_none());
@@ -250,14 +274,14 @@ fn a_toll_is_told_of_once_and_shown_with_its_price_and_date_until_passed() {
     assert_eq!(toll.price.unwrap().currency, "BRL");
     assert_eq!(toll.as_of.as_deref(), Some("2026-03"));
     // The same answer again tells nothing twice.
-    drive.send(tolls());
+    drive.send(a_toll());
     drive.to(1_710.0, 2_100.0);
     assert!(drive.model.drive_view().unwrap().toll.is_none());
     assert_eq!(drive.count(Event::TollAhead), 1);
 
     let mut quiet = Drive::new();
     quiet.send(Input::SetAssist(Assist::Tolls, false));
-    quiet.send(tolls());
+    quiet.send(a_toll());
     quiet.to(0.0, 1_800.0);
     assert_eq!(quiet.count(Event::TollAhead), 0);
     assert!(quiet.model.drive_view().unwrap().toll.is_none());

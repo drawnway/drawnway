@@ -53,11 +53,13 @@ import app.drawnway.ui.LinkTooLongDialog
 import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.Opening
+import app.drawnway.ui.QuickStarts
 import app.drawnway.ui.RefusedOr
 import app.drawnway.ui.RegionActions
 import app.drawnway.ui.ReplaceRouteDialog
 import app.drawnway.ui.RouteQrDialog
 import app.drawnway.ui.TripWindowOr
+import app.drawnway.ui.UnlockDialog
 import app.drawnway.ui.Welcome
 import app.drawnway.ui.blocksTheApp
 import app.drawnway.ui.during
@@ -65,6 +67,7 @@ import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
 import app.drawnway.ui.rememberVoicePackActions
 import app.drawnway.ui.rememberWelcome
+import app.drawnway.ui.sampleAction
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -100,6 +103,9 @@ class MainActivity : ComponentActivity() {
     /** A place another app handed over, as text, waiting to be shown. */
     private var handedPlace by mutableStateOf<String?>(null)
 
+    /** What a quick settings tile asked for, until the driver answers. */
+    private var quickStart by mutableStateOf<QuickStart?>(null)
+
     /** A saved route whose line did not fit a link, to be offered as a file instead. */
     private var tooLongForLink by mutableStateOf<String?>(null)
 
@@ -109,6 +115,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         placeTextOf(intent)?.let { handedPlace = it }
+        quickStartOf(intent)?.let { quickStart = it }
         plannedRouteOf(intent)?.let { plannedRoute = it }
         // Coming back from the launcher brings no file, and must not drop one that waits.
         routeFileOf(intent)?.let { handedOver = it }
@@ -215,6 +222,7 @@ class MainActivity : ComponentActivity() {
                 Unit
             }.takeIf { shortcuts.supported },
         folders = folderActions(session.shelf),
+        tools = session.routeTools.actions,
         keepOffline = { session.routeMaps.keep(it) },
         dropOffline = session.routeMaps::drop,
         close = session::closeRoute,
@@ -284,8 +292,9 @@ class MainActivity : ComponentActivity() {
         handedOver = if (savedInstanceState == null) routeFileOf(intent) else savedInstanceState.getString(KEY_HANDED_OVER)?.let(Uri::parse)
         handedPlace = if (savedInstanceState == null) placeTextOf(intent) else savedInstanceState.getString(KEY_HANDED_PLACE)
         plannedRoute = if (savedInstanceState == null) plannedRouteOf(intent) else savedInstanceState.getString(KEY_PLANNED_ROUTE)
+        if (savedInstanceState == null) quickStart = quickStartOf(intent)
         // Once for each start of the app, and only when the driver opened it with nothing in hand.
-        opening = savedInstanceState == null && !openedBefore && !isHanded
+        opening = savedInstanceState == null && !openedBefore && !isHanded && quickStart == null
         openedBefore = true
         enableEdgeToEdge(topBar, bars)
         setContent {
@@ -334,6 +343,7 @@ class MainActivity : ComponentActivity() {
         DrawnwayTheme(dark = dark, clearColors = state.preferences.clearColors) {
             // Outside the window below: in it the screen stays on and over the lock all the same.
             DrivingWindow(state)
+            UnlockDialog(session.backups.unlock)
             TripWindowOr(this, state, session.drive) {
                 val places =
                     remember(session) {
@@ -410,10 +420,17 @@ class MainActivity : ComponentActivity() {
             session.recordNext = getString(R.string.record_name, momentText())
             startAs(false, true)
         }
+        val drive = {
+            session.recordNext = null
+            startAs(false, true)
+        }
         val resume = resumeAction(session, state, startTrip)
-        val menu = menuActions(session, welcome::learn)
+        val sample = sampleAction(session, lifecycleScope) { startAs(true, false) }
+        val menu = menuActions(session, welcome::learn, sample)
         val library = remember(session, resume) { libraryActions(session, resume) }
         LaunchedEffect(state.saved) { shortcuts.follow(state.saved) }
+        FollowWidgets(state)
+        QuickStarts(session, state.phase, quickStart, record, drive) { quickStart = null }
         val openRoute = openRouteAction(session)
         val tour = welcome.step.during(state.phase)
         val trip = remember(service, session) { tripActions(service, ::shareText) }
@@ -425,10 +442,7 @@ class MainActivity : ComponentActivity() {
             menu = menu,
             places = remember(session) { placeActions(this@MainActivity, session, ::shareText, ::areaName) },
             onStart = startTrip,
-            onFreeDrive = {
-                session.recordNext = null
-                startAs(false, true)
-            },
+            onFreeDrive = drive,
             onRecord = record,
             onDemo = { startAs(true, false) },
             trip = trip,
@@ -438,7 +452,7 @@ class MainActivity : ComponentActivity() {
             // screen reader too.
             modifier = if (tour == null) Modifier else Modifier.clearAndSetSemantics { },
         )
-        tour?.let { Welcome(it, welcome, state.preferences.language, session::chooseLanguage, openRoute) }
+        tour?.let { Welcome(it, welcome, state.preferences.language, session::chooseLanguage, openRoute, sample) }
     }
 
     /** A name for the part of the map on screen that tells it from one kept another day. */
@@ -516,6 +530,7 @@ class MainActivity : ComponentActivity() {
     private fun menuActions(
         session: DriveSession,
         learn: () -> Unit,
+        demo: () -> Unit,
     ): MenuActions {
         val save =
             rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -526,7 +541,7 @@ class MainActivity : ComponentActivity() {
                 if (uri != null) session.backups.restore(uri)
             }
         val voicePacks = rememberVoicePackActions(session.voicePacks, session.voiceStudio)
-        return remember(session, save, restore, voicePacks, learn) {
+        return remember(session, save, restore, voicePacks, learn, demo) {
             MenuActions(
                 // The screen is rebuilt in the new language once the choice is stored.
                 chooseLanguage = session::chooseLanguage,
@@ -540,10 +555,12 @@ class MainActivity : ComponentActivity() {
                 forgetMissed = session.missed::forget,
                 forgetLearned = session.learned::forget,
                 clearTrips = { session.history.clear(cacheDir) },
+                clearRecent = session.places::clearRecent,
                 exportTrips = { shareTrips(session) },
                 saveTrips = { saveTrips(this, session, it) },
                 planned = plannedActions(this, session),
                 learn = learn,
+                demo = demo,
                 offline =
                     OfflineActions(
                         downloadArea = { session.maps.downloadVisible(areaName()) },
@@ -565,7 +582,9 @@ class MainActivity : ComponentActivity() {
                 tracker = session.tracker.actions,
                 recording = session.recorder.actions,
                 cloud = session.cloudBackup.actions,
+                folderCopy = session.folderCopy.actions,
                 voicePacks = voicePacks,
+                ownAlerts = session.ownAlerts.actions,
             )
         }
     }

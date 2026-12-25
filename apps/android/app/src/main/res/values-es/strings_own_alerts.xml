@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="own_alerts_switch">Mis alertas</string>
+    <string name="own_alerts_note">Marca un bache, un reductor de velocidad o un radar mientras conduces. Se te avisa cuando vuelvas a pasar en el mismo sentido. Se guarda solo en este teléfono.</string>
+    <string name="own_alert_mark">Marcar una alerta aquí</string>
+    <string name="own_alert_hole">Bache</string>
+    <string name="own_alert_bump">Reductor</string>
+    <string name="own_alert_camera">Radar</string>
+    <string name="own_alert_hole_ahead">Bache más adelante</string>
+    <string name="own_alerts_list">Lugares marcados (%1$d)</string>
+    <string name="own_alerts_export">Guardar en un archivo GPX</string>
+    <string name="own_alerts_import">Añadir desde un archivo GPX</string>
+    <string name="own_alerts_delete">Borrar</string>
+    <string name="own_alerts_delete_all">Borrar todos los lugares marcados</string>
+    <string name="own_alerts_delete_all_ask">¿Borrar todos los lugares que marcaste?</string>
+    <string name="own_alerts_keep">Conservar</string>
+    <string name="own_alerts_done">Listo</string>
+    <string name="own_alerts_refused">Este archivo no tiene lugares marcados que se puedan leer.</string>
+    <string name="own_alerts_not_saved">No se pudo guardar el archivo.</string>
+</resources>

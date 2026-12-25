@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reason_cheapest">Cheapest</string>
+    <string name="cost_and_toll">%1$s and the toll</string>
+    <string name="split_cost">Split the cost</string>
+    <string name="split_each">Each pays %1$s</string>
+    <string name="split_whole">The trip costs %1$s, %2$s.</string>
+    <string name="split_fewer">One person less</string>
+    <string name="split_more">One person more</string>
+    <string name="split_share">Share</string>
+    <string name="offline_with_region">No internet. Search and new routes work inside the regions on this phone. Tolls, opening hours and route checks are off.</string>
+    <string name="offline_without_region">No internet. Your routes, the voice and the parts of the map already seen work. Search and new routes are off.</string>
+    <string name="privacy_leaves">What leaves this phone by itself</string>
+    <string name="privacy_way_back">Ask for a way back when I leave the route</string>
+    <string name="privacy_on_tap">Everything else is sent only when you tap something that needs it. The full text lists each case.</string>
+    <string name="privacy_learns">What the app learns, only on this phone</string>
+    <string name="privacy_kept">What is kept on this phone</string>
+    <string name="privacy_read">Read the full privacy text</string>
+    <string name="privacy_clear_recent">Clear recent places</string>
+    <string name="privacy_clear_recent_title">Clear the recent places?</string>
+    <string name="privacy_clear_learned">Forget what was learned</string>
+    <string name="privacy_clear_learned_title">Forget the usual trips and the missed turns?</string>
+    <string name="privacy_erase">Erase everything on this phone</string>
+    <string name="privacy_erase_title">Erase everything on this phone?</string>
+    <string name="privacy_erase_text">Routes, places, trips, choices, alerts and downloaded maps are erased and the app closes. It opens as new. Backups you saved elsewhere stay where they are. This cannot be undone.</string>
+    <plurals name="split_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <plurals name="split_part">
+        <item quantity="one">%1$d person pays %2$s</item>
+        <item quantity="other">%1$d people pay %2$s</item>
+    </plurals>
+    <string name="stretch_length">%1$s, for %2$s</string>
+</resources>

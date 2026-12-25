@@ -38,7 +38,7 @@ const ACTION_MARK: char = '\u{2}';
 const SAID_MARK: char = '\u{3}';
 const MARKS: [char; 3] = [DISTANCE_MARK, ACTION_MARK, SAID_MARK];
 
-const STATUSES: [Status; 30] = [
+const STATUSES: [Status; 31] = [
     Status::Arrived,
     Status::StopReached,
     Status::OffRoute,
@@ -53,6 +53,7 @@ const STATUSES: [Status; 30] = [
     Status::AverageZone,
     Status::AverageZoneEnd,
     Status::SpeedBump,
+    Status::HoleAhead,
     Status::LevelCrossing,
     Status::Unpaved,
     Status::RoughPaving,
@@ -149,7 +150,11 @@ impl Catalog {
     #[must_use]
     pub fn clip_sequence(&self, prompt: &Prompt, locale: Locale) -> Option<Vec<String>> {
         let (key, distance, action, then) = match prompt {
-            Prompt::Status(status) => (status_key(*status), None, None, None),
+            // A recorded voice leaves out the length and the price, which the screen shows.
+            Prompt::Status(status) | Prompt::Stretch { status, .. } => {
+                (status_key(*status), None, None, None)
+            }
+            Prompt::TollPrice(_) => (status_key(Status::Toll), None, None, None),
             Prompt::Camera { distance } => ("camera-ahead", Some(*distance), None, None),
             Prompt::Place {
                 distance,
@@ -459,11 +464,11 @@ mod tests {
     fn the_size_of_a_pack_is_known_for_each_language() {
         let catalog = catalog();
         let size = |locale, units| catalog.clips(locale, units).len();
-        assert_eq!(size(Locale::En, Units::Metric), 108);
-        assert_eq!(size(Locale::PtBr, Units::Metric), 108);
-        assert_eq!(size(Locale::Es, Units::Metric), 108);
-        assert_eq!(size(Locale::ZhCn, Units::Metric), 105);
-        assert_eq!(size(Locale::En, Units::Imperial), 113);
+        assert_eq!(size(Locale::En, Units::Metric), 109);
+        assert_eq!(size(Locale::PtBr, Units::Metric), 109);
+        assert_eq!(size(Locale::Es, Units::Metric), 109);
+        assert_eq!(size(Locale::ZhCn, Units::Metric), 106);
+        assert_eq!(size(Locale::En, Units::Imperial), 114);
     }
 
     #[test]

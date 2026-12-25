@@ -65,7 +65,7 @@ class AssistTest {
     @Test
     fun aCameraNearTheRouteIsSaidToBeNearWithNoSpeedAndHidesNoHazard() {
         val camera = CameraAhead(CameraKind.SPEED, distanceM = 200.0, limitKph = 60u, near = true)
-        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 100.0)
+        val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 100.0, lengthM = null)
         assertSame(bump, hazardShown(camera, bump))
         assertNull(hazardShown(camera.copy(near = false), bump))
     }

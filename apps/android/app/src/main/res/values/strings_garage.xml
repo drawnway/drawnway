@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="garage_add">Add another vehicle</string>
+    <string name="garage_rename">Rename this vehicle</string>
+    <string name="garage_remove">Remove this vehicle</string>
+    <string name="garage_remove_body">%s and what was learned about it are deleted.</string>
+    <string name="garage_number">Vehicle %d</string>
+    <string name="garage_switch">Vehicle: %s. Change</string>
+</resources>

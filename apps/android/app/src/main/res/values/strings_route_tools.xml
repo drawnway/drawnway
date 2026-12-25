@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tool_cut">Cut in two</string>
+    <string name="tool_join">Join with another</string>
+    <string name="tool_compare">Compare with another</string>
+    <string name="tool_no_other">You have no other route</string>
+    <string name="tool_pick_other">Which other route?</string>
+    <string name="bringing_title">Bringing in routes</string>
+    <string name="bringing_count">%1$d of %2$d</string>
+    <string name="bringing_stop">Stop</string>
+    <string name="bringing_stopping">Stopping</string>
+    <string name="bring_folder">Bring a whole folder</string>
+    <string name="bring_folder_unread">This folder could not be read</string>
+    <string name="bring_folder_empty">This folder has no files</string>
+    <string name="bring_into_folder">Put them in the folder %1$s</string>
+    <string name="bring_into_list">Only add them to the list</string>
+    <string name="cut_part_name">%1$s, part %2$d</string>
+    <string name="cut_at">Cut at %1$s from the start</string>
+    <string name="cut_help">Move the slider or tap the map</string>
+    <string name="cut_failed">Could not cut there. Choose a place farther from the ends.</string>
+    <string name="cut_here">Cut here</string>
+    <string name="join_name">%1$s + %2$s</string>
+    <string name="join_too_far">The routes are %1$s apart. That is too far to join.</string>
+    <string name="join_way_instead">Add the way to the second route</string>
+    <string name="join_gap">There is a gap of %1$s. The line will cross it straight.</string>
+    <string name="join_failed">The joined route was not saved</string>
+    <string name="join_do">Join</string>
+    <string name="compare_time">Time</string>
+    <string name="compare_length">Length</string>
+    <string name="compare_crossings">Crossings with no light</string>
+    <string name="compare_tolls">Tolls</string>
+    <string name="compare_climb">Climb</string>
+    <string name="compare_unknown">Not known</string>
+    <string name="compare_better">Better</string>
+    <string name="compare_offline">Turn on online lookups to see tolls, climb and crossings</string>
+    <string name="compare_look_up">Look up tolls, climb and crossings</string>
+    <string name="compare_looking">Looking up</string>
+    <string name="compare_open">Open %1$s</string>
+    <string name="compare_with_calculated">Compare with the calculated way</string>
+    <plurals name="brought_known">
+        <item quantity="one">%d was in your list already.</item>
+        <item quantity="other">%d were in your list already.</item>
+    </plurals>
+    <plurals name="brought_left">
+        <item quantity="one">%1$d file was not looked at. At most %2$d at once.</item>
+        <item quantity="other">%1$d files were not looked at. At most %2$d at once.</item>
+    </plurals>
+</resources>

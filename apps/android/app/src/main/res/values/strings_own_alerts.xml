@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="own_alerts_switch">My alerts</string>
+    <string name="own_alerts_note">Mark a hole, a speed bump or a camera while you drive. You are told of it when you come to it again going the same way. Kept on this phone only.</string>
+    <string name="own_alert_mark">Mark an alert here</string>
+    <string name="own_alert_hole">Hole</string>
+    <string name="own_alert_bump">Speed bump</string>
+    <string name="own_alert_camera">Camera</string>
+    <string name="own_alert_hole_ahead">Hole ahead</string>
+    <string name="own_alerts_list">Marked places (%1$d)</string>
+    <string name="own_alerts_export">Save to a GPX file</string>
+    <string name="own_alerts_import">Add from a GPX file</string>
+    <string name="own_alerts_delete">Delete</string>
+    <string name="own_alerts_delete_all">Delete all marked places</string>
+    <string name="own_alerts_delete_all_ask">Delete all the places you marked?</string>
+    <string name="own_alerts_keep">Keep</string>
+    <string name="own_alerts_done">Done</string>
+    <string name="own_alerts_refused">This file has no marked places that can be read.</string>
+    <string name="own_alerts_not_saved">The file could not be saved.</string>
+</resources>

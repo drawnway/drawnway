@@ -40,6 +40,7 @@ mod avoid_street;
 mod check;
 mod coverage;
 mod crossings;
+mod cut;
 mod electric;
 mod file_parts;
 mod junction;
@@ -48,6 +49,7 @@ mod link;
 mod nearby;
 mod note;
 mod opening_hours;
+mod own_alerts;
 mod planned;
 mod qr;
 mod refused;
@@ -742,6 +744,9 @@ pub struct DriveState {
     /// The speed limit of the road here. None off the route and where nothing is known.
     #[uniffi(default = None)]
     pub road_limit: Option<RoadLimit>,
+    /// The mark of the driver's own they were told of, until it is behind them.
+    #[uniffi(default = None)]
+    pub own: Option<own_alerts::OwnAlertAhead>,
     /// The speed bump or level crossing the driver was told of, until it is behind them, or
     /// the rough stretch, until it starts.
     #[uniffi(default = None)]
@@ -833,6 +838,8 @@ pub struct HazardAhead {
     pub kind: HazardKind,
     /// How far it is, in meters.
     pub distance_m: f64,
+    /// How long a rough stretch goes on, in meters. None for what is one place.
+    pub length_m: Option<f64>,
 }
 
 /// One file of the roadside data, by its column and row among the map tiles.
@@ -887,6 +894,8 @@ pub enum CoreEvent {
     CameraAhead,
     /// A speed bump, a level crossing or a rough surface is coming up.
     HazardAhead,
+    /// A hole, bump or camera the driver marked is coming up.
+    OwnAlertAhead,
     /// An average speed zone starts here.
     ZoneEntered,
     /// The average speed zone the driver was in is behind them.
@@ -1277,6 +1286,7 @@ impl Core {
             road_limit: RoadLimitShown::default(),
             way_back: WayBackMode::default(),
             assists: dw_app::Assists::default(),
+            quiet: dw_app::QuietAlerts::default(),
         };
         let model = Model::new(settings).map_err(|error| CoreError::Startup {
             reason: chain(&error),
@@ -1738,6 +1748,9 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             limit_kph: camera.limit_kph,
             near: camera.near,
         }),
+        own: (model.own_alert_ahead())
+            .filter(|_| !view.off_route)
+            .map(own_alerts::OwnAlertAhead::from),
         hazard: view.hazard.map(|hazard| HazardAhead {
             kind: match hazard.kind {
                 AppHazardKind::SpeedBump => HazardKind::SpeedBump,
@@ -1746,6 +1759,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
                 AppHazardKind::RoughPaving => HazardKind::RoughPaving,
             },
             distance_m: hazard.distance.get(),
+            length_m: hazard.length.map(Meters::get),
         }),
         way_back: model.trip().is_some_and(Trip::has_way_back),
         way_back_due: model.way_back_due(),
@@ -1837,6 +1851,7 @@ impl From<Event> for CoreEvent {
             Event::LowEmissionAhead => Self::LowEmissionAhead,
             Event::TollAhead => Self::TollAhead,
             Event::SunGlare => Self::SunGlare,
+            Event::OwnAlertAhead => Self::OwnAlertAhead,
         }
     }
 }

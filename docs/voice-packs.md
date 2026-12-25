@@ -103,7 +103,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-108 clips in metric, 113 in imperial, 156 with both.
+109 clips in metric, 114 in imperial, 157 with both.
 
 #### Sentences
 
@@ -123,6 +123,7 @@ may hold different words in different languages, as word order differs.
 | `status-average-zone` | Average speed zone |
 | `status-average-zone-end` | End of the average speed zone |
 | `status-speed-bump` | Speed bump ahead |
+| `status-hole` | Hole ahead |
 | `status-level-crossing` | Level crossing ahead |
 | `status-unpaved` | Unpaved road ahead |
 | `status-rough-paving` | Rough paving ahead |
@@ -278,7 +279,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-108 clips in metric, 113 in imperial, 156 with both.
+109 clips in metric, 114 in imperial, 157 with both.
 
 #### Sentences
 
@@ -298,6 +299,7 @@ may hold different words in different languages, as word order differs.
 | `status-average-zone` | Trecho de velocidade média |
 | `status-average-zone-end` | Fim do trecho de velocidade média |
 | `status-speed-bump` | Lombada à frente |
+| `status-hole` | Buraco à frente |
 | `status-level-crossing` | Passagem de nível à frente |
 | `status-unpaved` | Estrada de terra à frente |
 | `status-rough-paving` | Paralelepípedo à frente |
@@ -453,7 +455,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-108 clips in metric, 113 in imperial, 156 with both.
+109 clips in metric, 114 in imperial, 157 with both.
 
 #### Sentences
 
@@ -473,6 +475,7 @@ may hold different words in different languages, as word order differs.
 | `status-average-zone` | Tramo de velocidad media |
 | `status-average-zone-end` | Fin del tramo de velocidad media |
 | `status-speed-bump` | Reductor de velocidad más adelante |
+| `status-hole` | Bache más adelante |
 | `status-level-crossing` | Paso a nivel más adelante |
 | `status-unpaved` | Camino sin asfaltar más adelante |
 | `status-rough-paving` | Empedrado más adelante |
@@ -628,7 +631,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-105 clips in metric, 110 in imperial, 153 with both.
+106 clips in metric, 111 in imperial, 154 with both.
 
 #### Sentences
 
@@ -648,6 +651,7 @@ may hold different words in different languages, as word order differs.
 | `status-average-zone` | 进入区间测速路段 |
 | `status-average-zone-end` | 区间测速路段结束 |
 | `status-speed-bump` | 前方有减速带 |
+| `status-hole` | 前方路面有坑 |
 | `status-level-crossing` | 前方有铁路道口 |
 | `status-unpaved` | 前方为未铺装路面 |
 | `status-rough-paving` | 前方为石块路面 |

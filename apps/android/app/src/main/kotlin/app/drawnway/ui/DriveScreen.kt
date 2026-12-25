@@ -49,6 +49,7 @@ import app.drawnway.FolderActions
 import app.drawnway.LineActions
 import app.drawnway.Phase
 import app.drawnway.R
+import app.drawnway.RouteToolActions
 import app.drawnway.UiState
 import app.drawnway.WayBackActions
 import app.drawnway.arrivalSide
@@ -114,11 +115,13 @@ fun DriveScreen(
     ClosedByWhatOpens(state.route?.id to state.place, drawer)
     val signs = providedSignStyle(state)
     val shown = arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs)
+    val own = LocalOwnAlerts provides OwnAlertsUi(state.preferences.myAlerts, state.ownAlerts, state.markingAlert, menu.ownAlerts)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
     val back = LocalWayBack provides trip.wayBack.shown
     val closing = LocalCloseNotice provides trip.closeNotice
     CompositionLocalProvider(
         *shown,
+        own,
         always,
         back,
         closing,
@@ -201,6 +204,7 @@ private fun Content(
     if (state.phase != Phase.Driving) EndsDialog(state.endsOn, panel.places.roads)
     state.tracks?.let { TrackDialog(it, panel.library.line) }
     state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
+    if (state.phase != Phase.Driving) RouteToolsHost(state, panel.library)
     if (searchShown) SearchScreen(state, panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
 }
 
@@ -385,6 +389,8 @@ class LibraryActions(
     val draw: () -> Unit = {},
     /** The other lines of a file, the notes on a route and the look at its junctions. */
     val line: LineActions = LineActions(),
+    /** Cuts, joins and compares saved routes, and brings in a folder of them. */
+    val tools: RouteToolActions = RouteToolActions(),
 )
 
 /** The text of [meters], written again only when the rounded distance changes. */
@@ -473,6 +479,9 @@ private fun ColumnScope.IdlePanel(
         RoadPlanning(state, actions.places, actions.goNow, actions.search)
         return
     }
+    val regions by actions.menu.offline.regions.state
+        .collectAsStateWithLifecycle()
+    OfflineNotice(regions.rows.any { it.keptBytes > 0 })
     TripToResume(state, actions.library)
     UsualTrip(state, actions)
     state.parked?.let { ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked) }
@@ -480,6 +489,7 @@ private fun ColumnScope.IdlePanel(
     val scrolls = homeScrolls()
     // Where the screen scrolls, bringing a route comes before the list, which may be long.
     if (scrolls) OwnLine(state, actions)
+    VehicleSwitch(state.preferences, actions.menu.change)
     if (state.saved.isNotEmpty()) {
         // The buttons below are measured first: on a short window the list
         // gets what is left, never the room of the buttons.
@@ -515,7 +525,9 @@ private fun OwnLine(
 ) {
     KeepDriven(state.driven, actions.library.keepDriven)
     OwnLineButtons(actions.openRoute, actions.library.draw, askingLocationFirst(actions.record))
-    WhereToDrawButton()
+    BringFolderButton(actions.library.tools)
+    // Who has routes knows where they come from. The menu keeps the way there.
+    if (state.saved.isEmpty()) WhereToDrawButton()
 }
 
 @Composable

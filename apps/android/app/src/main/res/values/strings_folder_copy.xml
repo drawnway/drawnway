@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_copy_switch">Copy to a folder</string>
+    <string name="folder_copy_folder">Folder: %1$s</string>
+    <string name="folder_copy_encrypted">Copies are encrypted, and so is the one on your server</string>
+    <string name="folder_copy_encrypt">Encrypt the copies</string>
+    <string name="folder_copy_encrypt_help">After a change, the app saves a copy in this folder and keeps the last five. The app that offers the folder may send it to its cloud.</string>
+    <string name="folder_copy_continue">Continue</string>
+    <string name="folder_copy_refused">The folder is gone or refused the copy. Choose it again.</string>
+    <string name="folder_copy_failed">The copy could not be made. Check the free space on the phone.</string>
+    <string name="folder_copy_no_key">This phone could not keep the key, so no copy was made</string>
+    <string name="recovery_code_title">Recovery code</string>
+    <string name="recovery_code_warning">Write this code down now. It is shown only once. If you lose it, the encrypted copies cannot be opened, and nobody can recover them.</string>
+    <string name="recovery_code_written">I wrote it down</string>
+    <string name="recovery_code_ask">Type the recovery code of this backup</string>
+    <string name="recovery_code_open">Open</string>
+    <string name="recovery_code_mistyped">The code has a wrong or missing character</string>
+    <string name="recovery_code_other">This code is from other copies</string>
+    <string name="recovery_code_damaged">This backup is damaged and cannot be opened</string>
+</resources>

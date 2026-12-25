@@ -39,6 +39,8 @@ internal class Backups(
     private val addPlaces: (BackupItem.Places) -> Kept,
     /** The places refused, the trips and the recorded voices. */
     private val rest: BackupRest,
+    /** Opens an encrypted backup before it is restored. */
+    val unlock: BackupUnlock = BackupUnlock { null },
 ) {
     fun save(uri: Uri) = run { write { resolver.openOutputStream(uri, "wt") } }
 
@@ -48,7 +50,8 @@ internal class Backups(
     suspend fun saveTo(file: File): Note = withContext(dispatchers.io) { write { file.outputStream() } }
 
     /** Restores a backup that was brought to a file of the app. Once begun it is not stopped half way. */
-    suspend fun restoreFrom(file: File): Note = withContext(dispatchers.io + NonCancellable) { take(file) }
+    suspend fun restoreFrom(file: File): Note =
+        withContext(dispatchers.io) { unlock.opened(file) { plain -> withContext(NonCancellable) { take(plain) } } }
 
     // The file belongs to another app's provider, which can fail with any exception, and a
     // damaged zip is reported by the reader as an IllegalArgumentException.
@@ -119,7 +122,7 @@ internal class Backups(
         val copy = File.createTempFile("restore", ".zip", scratch)
         try {
             (resolver.openInputStream(uri) ?: throw IOException("no stream")).use { it.copyCapped(copy) }
-            return take(copy)
+            return unlock.opened(copy) { take(it) }
         } finally {
             if (!copy.delete()) Log.w(TAG, "The copy of a backup was left in the cache")
         }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_alerts">提醒与速度</string>
+    <string name="settings_routes">路线与道路</string>
+    <string name="settings_more">更多选项</string>
+    <string name="settings_search">查找设置</string>
+    <string name="alerts_title">道路提醒</string>
+    <string name="alerts_all">提醒我前方的情况</string>
+    <string name="alert_sound">声音：%1$s</string>
+    <string name="toll_price_said">播报收费站价格</string>
+    <string name="speed_margin_title">何时提醒</string>
+    <string name="alerts_off">提醒已关闭</string>
+    <string name="sample_trip">观看演示行程</string>
+</resources>

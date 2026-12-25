@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,10 +38,15 @@ import app.drawnway.RiddenVehicle
 import app.drawnway.RoadActions
 import app.drawnway.RoadPlan
 import app.drawnway.RouteChoice
+import app.drawnway.WayCost
+import app.drawnway.cheapest
 import app.drawnway.core.ChoiceFacts
 import app.drawnway.core.ChoiceReason
 import app.drawnway.core.RoadChoice
+import app.drawnway.core.TollSum
 import app.drawnway.core.choiceReasons
+import app.drawnway.costs
+import app.drawnway.moneyText
 
 /** What a route keeps off, each a tap that asks for the way again, and the stops. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -96,14 +102,18 @@ private fun KeepOffChip(
 internal fun ChoiceList(
     plan: RoadPlan,
     countUnlit: Boolean,
+    aKilometer: TollSum?,
     onSelect: (Int) -> Unit,
 ) {
     val reasons = remember(plan.choices, plan.unlit) { choiceReasons(plan.facts()) }
+    val costs = remember(plan.choices, aKilometer) { plan.choices.costs(aKilometer) }
+    val cheapest = costs.cheapest()
     Column(Modifier.selectableGroup().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         plan.choices.forEachIndexed { index, choice ->
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
-            val why = whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, alone = plan.choices.size == 1)
-            ChoiceRow(choice, why, unlit, selected = index == plan.selected) { onSelect(index) }
+            val why =
+                whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, alone = plan.choices.size == 1, cheapest = index == cheapest)
+            ChoiceRow(choice, why, unlit, costs.getOrNull(index), selected = index == plan.selected) { onSelect(index) }
         }
     }
 }
@@ -133,10 +143,12 @@ private fun whyOf(
     reason: ChoiceReason?,
     lit: Boolean,
     alone: Boolean,
+    cheapest: Boolean,
 ): String =
     listOfNotNull(
         reason?.let { stringResource(it.text()) },
         if (lit) stringResource(R.string.reason_better_lit) else null,
+        if (cheapest) stringResource(R.string.reason_cheapest) else null,
     ).ifEmpty { if (alone) emptyList() else listOf(stringResource(R.string.reason_other)) }
         .joinToString(" · ")
 
@@ -145,6 +157,7 @@ private fun ChoiceRow(
     choice: RoadChoice,
     why: String,
     unlit: Int?,
+    cost: WayCost?,
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
@@ -153,7 +166,7 @@ private fun ChoiceRow(
     val duration = rememberDurationText(choice.timeS)
     // A time the service did not give is left out, not shown as none.
     val main = if (choice.timeS > 0.0) duration else distance
-    val rest = listOfNotNull(distance.takeIf { choice.timeS > 0.0 }, choice.via).joinToString(" · ")
+    val rest = listOfNotNull(distance.takeIf { choice.timeS > 0.0 }, cost?.text(), choice.via).joinToString(" · ")
     val uses = usesOf(choice, unlit)
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -179,6 +192,13 @@ private fun ChoiceRow(
             }
         }
     }
+}
+
+/** The cost of a way, saying when a toll comes on top of it. */
+@Composable
+private fun WayCost.text(): String {
+    val sum = moneyText(running.toDouble(), currency, LocalResources.current.configuration.locales[0])
+    return if (hasToll) stringResource(R.string.cost_and_toll, sum) else sum
 }
 
 /** What the driver would want to know of a route before taking it. Unknown is said by saying nothing. */

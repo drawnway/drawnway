@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_copy_switch">复制到文件夹</string>
+    <string name="folder_copy_folder">文件夹：%1$s</string>
+    <string name="folder_copy_encrypted">备份副本已加密，服务器上的备份也一样</string>
+    <string name="folder_copy_encrypt">加密备份副本</string>
+    <string name="folder_copy_encrypt_help">内容有更改后，应用会在此文件夹中保存一份副本，并保留最近五份。提供该文件夹的应用可能会将其上传到它的云端。</string>
+    <string name="folder_copy_continue">继续</string>
+    <string name="folder_copy_refused">文件夹已不存在或拒绝接收副本。请重新选择。</string>
+    <string name="folder_copy_failed">无法生成副本。请检查手机的可用空间。</string>
+    <string name="folder_copy_no_key">此手机无法保存密钥，因此未生成副本</string>
+    <string name="recovery_code_title">恢复代码</string>
+    <string name="recovery_code_warning">请立即记下此代码。它只显示一次。如果丢失，加密的副本将无法打开，任何人都无法恢复。</string>
+    <string name="recovery_code_written">我已记下</string>
+    <string name="recovery_code_ask">输入此备份的恢复代码</string>
+    <string name="recovery_code_open">打开</string>
+    <string name="recovery_code_mistyped">代码中有错误或缺少字符</string>
+    <string name="recovery_code_other">此代码属于其他副本</string>
+    <string name="recovery_code_damaged">此备份已损坏，无法打开</string>
+</resources>

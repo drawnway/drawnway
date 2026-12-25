@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Home, work and routes</string>
+    <string name="widget_empty">Open Drawnway to save routes and places</string>
+    <string name="quick_record_body">Your drive is kept as a route.</string>
+    <string name="quick_drive_body">Drive with the map and alerts, with no route.</string>
+</resources>

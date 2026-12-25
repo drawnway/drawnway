@@ -5,7 +5,7 @@ import app.drawnway.Phase
 import app.drawnway.R
 import java.io.File
 
-/** The steps of the tour, in the order they are shown. */
+/** What the pictures of the tour and of the guide show. */
 internal enum class GuidePage(
     @param:StringRes val title: Int,
     @param:StringRes val text: Int,
@@ -21,6 +21,9 @@ internal enum class GuidePage(
     Route(R.string.tour_route_title, R.string.tour_route_text),
     Place(R.string.tour_place_title, R.string.tour_place_text, R.string.search_where),
 }
+
+/** The tour itself: what this app does and others do not. The rest is taught where it is used, and in the guide of the menu. */
+internal val TOUR: List<GuidePage> = listOf(GuidePage.Own, GuidePage.Avoid)
 
 /** The step after [page], staying on the last one. */
 internal fun nextStep(

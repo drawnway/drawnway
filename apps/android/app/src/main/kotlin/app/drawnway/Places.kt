@@ -70,20 +70,6 @@ private fun decodePlace(line: String): PlacePin? {
     return point?.takeIf { id.isNotBlank() && id.length <= MAX_ID }?.let { PlacePin(it, name.take(MAX_PLACE_NAME).ifBlank { null }, id) }
 }
 
-/** A point as people read it. Five decimals are about a meter. */
-internal fun placeText(point: Point): String = String.format(Locale.ROOT, "%.5f, %.5f", point.lat, point.lng)
-
-/** A point as the address other apps on the device open. */
-internal fun geoAddress(point: Point): String = String.format(Locale.ROOT, "geo:%.6f,%.6f", point.lat, point.lng)
-
-/** A point as a link anyone can open, and that this app reads back into the same point. */
-internal fun placeLink(point: Point): String =
-    String.format(Locale.ROOT, "https://www.openstreetmap.org/?mlat=%1$.5f&mlon=%2$.5f#map=16/%1$.5f/%2$.5f", point.lat, point.lng)
-
-/** What goes to another app when a place is shared: its name, where it is, and a link. */
-internal fun placeShareText(place: PlacePin): String =
-    listOfNotNull(place.name, placeText(place.point), placeLink(place.point)).joinToString(LINE.toString())
-
 /** The saved places with those of a backup added, the ones already there left as they are. */
 internal fun mergePlaces(
     saved: List<PlacePin>,
@@ -127,6 +113,13 @@ internal fun withSaved(
 ): List<PlacePin>? {
     val others = saved.filter { it.id != kept.id }
     return if (others.size >= MAX_PLACES) null else listOf(kept) + others
+}
+
+/** Home and work as stored, for what is drawn with the app closed. Reads a file: call it off the main thread. */
+internal fun storedMarkedPlaces(context: Context): List<Pair<PlaceMark, PlacePin>> {
+    val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+    val marks = PlaceMark.entries.mapNotNull { mark -> store.getString(mark.key, null)?.let { mark to it } }.toMap()
+    return markedPlaces(decodePlaces(store.getString(KEY, null).orEmpty()), marks)
 }
 
 /**

@@ -36,7 +36,7 @@
     <string name="region_knows_shares">En las vías principales, el mapa sabe:</string>
     <string name="region_knows_limits">Límite de velocidad: %1$d%%</string>
     <string name="region_knows_lanes">Carriles: %1$d%%</string>
-    <string name="region_knows_surface">Pavimento: %1$d%%</string>
+    <string name="region_knows_surface">Firme: %1$d%%</string>
     <string name="region_knows_lit">Iluminación: %1$d%%</string>
     <string name="region_knows_width">Ancho: %1$d%%</string>
     <string name="region_knows_note">Donde el mapa no sabe, la app no avisa.</string>

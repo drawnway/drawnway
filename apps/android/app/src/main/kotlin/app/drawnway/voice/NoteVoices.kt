@@ -14,6 +14,7 @@ import app.drawnway.direct
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,25 +100,42 @@ class NoteVoices internal constructor(
     private val _take = MutableStateFlow(NoteTake.Nothing)
     val take: StateFlow<NoteTake> = _take.asStateFlow()
     private var stopped = CompletableDeferred<Unit>()
+    private var unwanted = false
+    private var cleaning: Job? = null
 
     /** Records until [stop], or for as long as a note may be. Used from the main thread, as [stop] is. */
     fun record() {
         if (_take.value == NoteTake.Recording) return
         val end = CompletableDeferred<Unit>()
         stopped = end
+        unwanted = false
         _take.value = NoteTake.Recording
-        scope.launch { _take.value = if (withContext(io) { recorded(end) }) NoteTake.Taken else NoteTake.Failed }
+        scope.launch {
+            cleaning?.join()
+            val heard = withContext(io) { recorded(end) }
+            if (unwanted) withContext(io) { draft.delete() }
+            _take.value =
+                when {
+                    unwanted -> NoteTake.Nothing
+                    heard -> NoteTake.Taken
+                    else -> NoteTake.Failed
+                }
+        }
     }
 
     fun stop() {
         stopped.complete(Unit)
     }
 
-    /** Lets go of what was recorded. */
+    /** Lets go of what was recorded. What is still being recorded goes once the recorder has let go of it. */
     fun forget() {
         stop()
-        if (_take.value != NoteTake.Recording) _take.value = NoteTake.Nothing
-        scope.launch(io) { draft.delete() }
+        if (_take.value == NoteTake.Recording) {
+            unwanted = true
+        } else {
+            _take.value = NoteTake.Nothing
+            cleaning = scope.launch(io) { draft.delete() }
+        }
     }
 
     fun hearDraft(text: String) = play(text, draft)

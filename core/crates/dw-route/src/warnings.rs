@@ -9,14 +9,17 @@ use dw_geo::{LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::RouteError;
-use crate::weather::{reached, spots};
+use crate::weather::{LEAST_STEP_M, reached, spots};
 use crate::xml::check_size;
 
 /// The most warnings read from one answer.
 const MOST_WARNINGS: usize = 1_000;
+/// The most corners read from one answer, in all its areas: each is looked at along the whole way.
+const MOST_CORNERS: usize = 100_000;
 /// A longer title is cut: it comes from outside.
 const LONGEST_TITLE: usize = 80;
-/// How often the way is looked at for the area of a warning. Such areas are as large as states.
+/// How often the way is looked at for the area of a warning. Such areas are as large as states,
+/// and one touched for less than this may be missed.
 const LOOK_EVERY_M: f64 = 1_000.0;
 /// On a very long way the looks are further apart.
 const MOST_LOOKS: f64 = 1_000.0;
@@ -35,6 +38,83 @@ const UNITED_STATES: [[f64; 4]; 5] = [
     [13.0, 144.0, 15.5, 146.0],
 ];
 const BRAZIL: [[f64; 4]; 1] = [[-33.8, -74.0, 5.3, -34.7]];
+
+/// Brazil, drawn a little inside its land borders and out over the sea. A place outside it may be
+/// in another country, about which no warning tells nothing.
+const INSIDE_BRAZIL: [(f64, f64); 72] = [
+    (5.3, -50.0),
+    (4.0, -51.3),
+    (3.5, -51.7),
+    (2.2, -52.4),
+    (2.0, -54.0),
+    (1.7, -55.9),
+    (1.6, -57.0),
+    (1.2, -58.5),
+    (1.2, -59.5),
+    (3.3, -60.1),
+    (4.4, -60.4),
+    (4.3, -61.0),
+    (3.9, -61.6),
+    (3.3, -62.6),
+    (2.2, -63.0),
+    (1.7, -63.9),
+    (0.5, -65.2),
+    (0.4, -66.2),
+    (0.9, -67.2),
+    (0.9, -69.0),
+    (0.0, -69.4),
+    (-1.0, -69.2),
+    (-4.0, -69.5),
+    (-4.7, -70.3),
+    (-5.4, -72.4),
+    (-6.6, -73.0),
+    (-7.6, -73.5),
+    (-9.2, -72.7),
+    (-9.2, -70.8),
+    (-10.6, -70.3),
+    (-10.7, -69.5),
+    (-10.7, -68.7),
+    (-10.5, -68.0),
+    (-10.0, -67.2),
+    (-9.6, -66.5),
+    (-9.4, -65.4),
+    (-9.6, -65.1),
+    (-10.8, -65.1),
+    (-11.8, -64.8),
+    (-12.2, -64.0),
+    (-12.4, -63.0),
+    (-13.2, -61.5),
+    (-13.4, -60.2),
+    (-16.0, -59.9),
+    (-16.1, -58.3),
+    (-17.3, -58.2),
+    (-17.9, -57.4),
+    (-19.0, -57.5),
+    (-20.1, -57.9),
+    (-22.0, -57.7),
+    (-21.9, -56.6),
+    (-22.4, -55.6),
+    (-23.8, -55.2),
+    (-23.7, -54.4),
+    (-24.2, -54.1),
+    (-25.5, -54.4),
+    (-25.4, -53.8),
+    (-26.2, -53.5),
+    (-27.0, -53.6),
+    (-27.9, -54.7),
+    (-28.6, -55.7),
+    (-29.7, -56.8),
+    (-30.0, -57.2),
+    (-30.2, -56.4),
+    (-30.6, -55.6),
+    (-31.2, -54.3),
+    (-32.3, -53.3),
+    (-33.3, -53.2),
+    (-33.8, -52.5),
+    (-30.0, -47.0),
+    (-23.0, -34.0),
+    (0.0, -32.0),
+];
 
 /// Warnings for the beach, for crops and for health, which change nothing on the road.
 const NOT_FOR_DRIVERS: [&str; 14] = [
@@ -117,11 +197,15 @@ pub struct OfficialWarning {
 pub struct Warnings {
     /// By where they begin, the worst first.
     pub ahead: Vec<OfficialWarning>,
-    /// Every place of the route was asked about and answered.
+    /// The whole way is known: near every part of it a service was asked, and all it said was read.
     pub complete: bool,
 }
 
+/// A warning written in a way not known here: that it is missing has to be said.
+struct Unreadable;
+
 /// A warning before it is laid on the route.
+#[derive(Clone)]
 struct Told {
     level: WarningLevel,
     title: String,
@@ -168,12 +252,13 @@ pub fn warnings_along(
         .into_iter()
         .map(|along| (along, line.point_at(Meters::new(along))))
         .collect();
+    let looks = looks(line);
     let mut found = Vec::new();
     let mut answered: Vec<&WarningQuestion> = Vec::new();
     for answer in answers {
         let read = match answer.question.source {
             WarningSource::Nws => read_nws(answer, &spots),
-            WarningSource::Inmet => read_inmet(answer.bytes, line),
+            WarningSource::Inmet => read_inmet(answer.bytes, &looks),
         };
         let Ok((warnings, whole)) = read else {
             continue;
@@ -193,18 +278,23 @@ pub fn warnings_along(
             until_unix: told.ends,
         }));
     }
-    let complete = spots.iter().all(|&(_, at)| {
-        answered.iter().any(|question| {
-            question.source.covers(at)
-                && question
-                    .place
-                    .as_ref()
-                    .is_none_or(|place| *place == rounded(at))
-        })
-    });
+    let by_country = answered.iter().any(|one| one.place.is_none())
+        && looks.iter().all(|&(_, at)| inside(&INSIDE_BRAZIL, at));
+    // Between places far apart there is room for a county and its warning.
+    let near = spots
+        .iter()
+        .zip(spots.iter().skip(1))
+        .all(|(a, b)| b.0 - a.0 < LEAST_STEP_M + 1.0);
+    let by_place = near
+        && spots.iter().all(|&(_, at)| {
+            let place = rounded(at);
+            answered
+                .iter()
+                .any(|one| one.place.as_ref() == Some(&place))
+        });
     Warnings {
         ahead: joined(found),
-        complete,
+        complete: by_country || by_place,
     }
 }
 
@@ -222,25 +312,26 @@ fn joined(mut found: Vec<OfficialWarning>) -> Vec<OfficialWarning> {
             before.source == warning.source
                 && before.level == warning.level
                 && before.title == warning.title
+                && before.until_unix == warning.until_unix
                 && warning.from.get() <= before.to.get()
         });
         if let Some(before) = same {
             before.to = Meters::new(before.to.get().max(warning.to.get()));
-            before.until_unix = before.until_unix.max(warning.until_unix);
         } else {
             joined.push(warning);
         }
     }
-    // Inside a worse one of its kind, for as long as it lasts, a milder one tells nothing more.
-    let worse = joined.clone();
-    joined.retain(|mild| {
-        !worse.iter().any(|worse| {
-            worse.level > mild.level
-                && worse.source == mild.source
-                && worse.title == mild.title
-                && worse.from.get() <= mild.from.get()
-                && worse.to.get() >= mild.to.get()
-                && worse.until_unix >= mild.until_unix
+    // Inside one of its kind that is as bad and lasts as long, a warning tells nothing more.
+    let all = joined.clone();
+    joined.retain(|warning| {
+        !all.iter().any(|wider| {
+            wider != warning
+                && wider.level >= warning.level
+                && wider.source == warning.source
+                && wider.title == warning.title
+                && wider.from.get() <= warning.from.get()
+                && wider.to.get() >= warning.to.get()
+                && wider.until_unix >= warning.until_unix
         })
     });
     joined
@@ -261,12 +352,18 @@ fn read_nws(answer: &WarningAnswer<'_>, spots: &[(f64, LatLng)]) -> Read {
         .get("features")
         .and_then(Value::as_array)
         .ok_or(RouteError::UnknownFormat)?;
-    let told = || {
-        features
-            .iter()
-            .take(MOST_WARNINGS)
-            .filter_map(|feature| nws_warning(feature.get("properties")?))
-    };
+    let mut whole = features.len() <= MOST_WARNINGS;
+    let mut told = Vec::new();
+    for feature in features.iter().take(MOST_WARNINGS) {
+        match feature
+            .get("properties")
+            .ok_or(Unreadable)
+            .and_then(nws_warning)
+        {
+            Ok(warning) => told.extend(warning),
+            Err(Unreadable) => whole = false,
+        }
+    }
     let mut found = Vec::new();
     for (index, &(along, at)) in spots.iter().enumerate() {
         if answer.question.place.as_ref() != Some(&rounded(at)) {
@@ -277,41 +374,48 @@ fn read_nws(answer: &WarningAnswer<'_>, spots: &[(f64, LatLng)]) -> Read {
             Meters::new(spot.map_or(along, |spot| spot.0))
         };
         let (from, to) = (near(index.checked_sub(1)), near(index.checked_add(1)));
-        found.extend(told().map(|told| (told, from, to)));
+        found.extend(told.iter().cloned().map(|told| (told, from, to)));
     }
-    Ok((found, true))
+    Ok((found, whole))
 }
 
-fn nws_warning(warning: &Value) -> Option<Told> {
+/// None for a warning that changes nothing on the road.
+fn nws_warning(warning: &Value) -> Result<Option<Told>, Unreadable> {
     let text = |name: &str| warning.get(name).and_then(Value::as_str);
     let time = |name: &str| text(name).and_then(|text| unix_of(text, 0));
     // Tests and drills are sent the same way.
-    if text("status") != Some("Actual") || text("messageType") == Some("Cancel") {
-        return None;
+    if text("status").ok_or(Unreadable)? != "Actual" || text("messageType") == Some("Cancel") {
+        return Ok(None);
     }
-    Some(Told {
-        level: match text("severity")? {
+    let Some(title) = title_of(text("event").ok_or(Unreadable)?) else {
+        return Ok(None);
+    };
+    Ok(Some(Told {
+        level: match text("severity").ok_or(Unreadable)? {
             "Moderate" => WarningLevel::Moderate,
             "Severe" => WarningLevel::Severe,
             "Extreme" => WarningLevel::Extreme,
-            _ => return None,
+            "Minor" | "Unknown" => return Ok(None),
+            _ => return Err(Unreadable),
         },
-        title: title_of(text("event")?)?,
-        starts: time("onset").or_else(|| time("effective"))?,
-        ends: time("ends").or_else(|| time("expires"))?,
-    })
+        title,
+        starts: time("onset")
+            .or_else(|| time("effective"))
+            .ok_or(Unreadable)?,
+        ends: time("ends").or_else(|| time("expires")).ok_or(Unreadable)?,
+    }))
 }
 
 /// All the warnings of the country, each with its area.
-fn read_inmet(bytes: &[u8], line: &Polyline) -> Read {
+fn read_inmet(bytes: &[u8], looks: &[(f64, LatLng)]) -> Read {
     let json = json(bytes)?;
     let lists = ["hoje", "futuro"].map(|name| json.get(name).and_then(Value::as_array));
     if lists.iter().all(Option::is_none) {
         return Err(RouteError::UnknownFormat);
     }
-    let looks = looks(line);
     let mut found = Vec::new();
-    let mut whole = true;
+    let mut corners = 0;
+    let mut whole = lists.iter().flatten().map(|list| list.len()).sum::<usize>() <= MOST_WARNINGS;
     let warnings = lists.into_iter().flatten().flatten().take(MOST_WARNINGS);
     for warning in warnings {
         if warning.get("encerrado").and_then(Value::as_bool) == Some(true) {
@@ -321,28 +425,53 @@ fn read_inmet(bytes: &[u8], line: &Polyline) -> Read {
             whole = false;
             continue;
         };
-        for area in areas {
-            for (from, to) in area.stretches(&looks) {
-                found.extend(inmet_warning(warning).map(|told| (told, from, to)));
+        corners += areas.iter().map(|area| area.corners.len()).sum::<usize>();
+        if corners > MOST_CORNERS {
+            return Ok((found, false));
+        }
+        let stretches: Vec<_> = areas
+            .iter()
+            .flat_map(|area| area.stretches(looks))
+            .collect();
+        if stretches.is_empty() {
+            continue;
+        }
+        if found.len() + stretches.len() > MOST_WARNINGS {
+            return Ok((found, false));
+        }
+        match inmet_warning(warning) {
+            Ok(None) => {}
+            Ok(Some(told)) => {
+                found.extend(
+                    stretches
+                        .into_iter()
+                        .map(|(from, to)| (told.clone(), from, to)),
+                );
             }
+            Err(Unreadable) => whole = false,
         }
     }
     Ok((found, whole))
 }
 
-fn inmet_warning(warning: &Value) -> Option<Told> {
-    let text = |name: &str| warning.get(name).and_then(Value::as_str);
-    Some(Told {
+/// None for a warning that changes nothing on the road.
+fn inmet_warning(warning: &Value) -> Result<Option<Told>, Unreadable> {
+    let text = |name: &str| warning.get(name).and_then(Value::as_str).ok_or(Unreadable);
+    let time = |name: &str| unix_of(text(name)?, BRASILIA_S).ok_or(Unreadable);
+    let Some(title) = title_of(text("descricao")?) else {
+        return Ok(None);
+    };
+    Ok(Some(Told {
         level: match text("severidade")? {
             "Perigo Potencial" => WarningLevel::Moderate,
             "Perigo" => WarningLevel::Severe,
             "Grande Perigo" => WarningLevel::Extreme,
-            _ => return None,
+            _ => return Err(Unreadable),
         },
-        title: title_of(text("descricao")?)?,
-        starts: unix_of(text("inicio")?, BRASILIA_S)?,
-        ends: unix_of(text("fim")?, BRASILIA_S)?,
-    })
+        title,
+        starts: time("inicio")?,
+        ends: time("fim")?,
+    }))
 }
 
 /// The areas of a warning, written as `GeoJSON` inside a text. None when one cannot be read.
@@ -362,8 +491,12 @@ fn areas_of(warning: &Value) -> Option<Vec<Area>> {
     outsides.into_iter().map(area_of).collect()
 }
 
-/// The corners of an area, as large and as tangled as its service draws it.
-struct Area(Vec<(f64, f64)>);
+/// An area as large and as tangled as its service draws it.
+struct Area {
+    corners: Vec<(f64, f64)>,
+    /// Its south, west, north and east, to pass by most of the way without a look at the corners.
+    bounds: [f64; 4],
+}
 
 fn area_of(ring: &Value) -> Option<Area> {
     let corner = |pair: &Value| {
@@ -371,19 +504,32 @@ fn area_of(ring: &Value) -> Option<Area> {
         LatLng::new(lat, lng).ok().map(|at| (at.lat(), at.lng()))
     };
     let corners: Vec<_> = ring.as_array()?.iter().map(corner).collect::<Option<_>>()?;
-    (corners.len() > 2).then_some(Area(corners))
+    let bounds = corners.iter().fold(
+        [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
+        |[south, west, north, east], &(lat, lng)| {
+            [south.min(lat), west.min(lng), north.max(lat), east.max(lng)]
+        },
+    );
+    (corners.len() > 2).then_some(Area { corners, bounds })
+}
+
+/// Whether a way from `at` to the east goes over an odd number of sides. No area read here goes
+/// over the 180th meridian.
+fn inside(corners: &[(f64, f64)], at: LatLng) -> bool {
+    let next = corners.iter().skip(1).chain(corners.first());
+    let crossed = corners.iter().zip(next).filter(|&(a, b)| {
+        (a.0 > at.lat()) != (b.0 > at.lat())
+            && at.lng() < a.1 + (at.lat() - a.0) / (b.0 - a.0) * (b.1 - a.1)
+    });
+    crossed.count() % 2 == 1
 }
 
 impl Area {
-    /// Whether a way from `at` to the east goes over an odd number of sides. No area read here
-    /// goes over the 180th meridian.
     fn contains(&self, at: LatLng) -> bool {
-        let next = self.0.iter().skip(1).chain(self.0.first());
-        let crossed = self.0.iter().zip(next).filter(|&(a, b)| {
-            (a.0 > at.lat()) != (b.0 > at.lat())
-                && at.lng() < a.1 + (at.lat() - a.0) / (b.0 - a.0) * (b.1 - a.1)
-        });
-        crossed.count() % 2 == 1
+        let [south, west, north, east] = self.bounds;
+        (south..=north).contains(&at.lat())
+            && (west..=east).contains(&at.lng())
+            && inside(&self.corners, at)
     }
 
     /// Where the way is inside, from the look before to the look after: early and never late.
@@ -437,6 +583,7 @@ fn unix_of(text: &str, usual_s: i64) -> Option<i64> {
     };
     let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
     let (hour, minute) = (number(11, 13)?, number(14, 16)?);
+    let second = number(17, 19).unwrap_or(0);
     let fits = (1..=12).contains(&month) && (1..=31).contains(&day) && hour < 24 && minute < 60;
     if !fits {
         return None;
@@ -453,7 +600,7 @@ fn unix_of(text: &str, usual_s: i64) -> Option<i64> {
     let year = if month <= 2 { year - 1 } else { year };
     let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
     let days = year * 365 + year / 4 - year / 100 + year / 400 + day_of_year - 719_468;
-    Some(days * DAY_S + hour * HOUR_S + minute * MINUTE_S - offset)
+    Some(days * DAY_S + hour * HOUR_S + minute * MINUTE_S + second - offset)
 }
 
 #[cfg(test)]
@@ -575,6 +722,100 @@ mod tests {
     }
 
     #[test]
+    fn what_the_service_does_not_cover_is_never_said_to_be_clear() {
+        let clear = [r#"{"hoje":[],"futuro":[]}"#];
+        let around = |(lat, lng): (f64, f64)| line((lat, lng), (lat + 0.01, lng));
+        // Brasília, Foz do Iguaçu's east, Corumbá's east, Manaus, Oiapoque's south, Porto Alegre.
+        for home in [
+            (-15.8, -47.9),
+            (-25.45, -54.2),
+            (-19.1, -57.3),
+            (-3.1, -60.0),
+            (2.5, -51.0),
+            (-30.0, -51.2),
+        ] {
+            assert!(told(&around(home), &clear).complete, "{home:?}");
+        }
+        // Asunción, Santa Cruz de la Sierra, La Paz, Ciudad del Este, Posadas, Iquitos, Letícia.
+        for abroad in [
+            (-25.3, -57.6),
+            (-17.8, -63.2),
+            (-16.5, -68.1),
+            (-25.5, -54.65),
+            (-27.4, -55.9),
+            (-3.7, -73.2),
+            (-4.2, -69.95),
+        ] {
+            assert!(!told(&around(abroad), &clear).complete, "{abroad:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_way_asked_at_far_places_is_not_said_to_be_whole() {
+        let calm = r#"{"features":[]}"#;
+        let whole = |east: f64| {
+            let line = line((40.0, -105.0), (40.0, east));
+            told(&line, &[calm; 12]).complete
+        };
+        assert!(whole(-103.5));
+        assert!(!whole(-98.0));
+    }
+
+    #[test]
+    fn a_warning_that_cannot_be_read_is_said_to_be_missing() {
+        let storm = inmet("Tempestade", "Perigo", -47.0, TODAY);
+        for broken in [
+            storm.replace("2026-12-25 23:59", "amanhã"),
+            storm.replace("Perigo", "Vermelho"),
+            storm.replace("descricao", "nome"),
+        ] {
+            let found = told(&brazil(), &[&format!(r#"{{"hoje":[{broken}]}}"#)]);
+            assert_eq!((found.ahead.len(), found.complete), (0, false), "{broken}");
+        }
+        let line = line((40.0, -105.0), (40.0, -105.05));
+        let wind = nws("High Wind Warning", "Severe", "Actual");
+        for broken in [
+            wind.replace("expires", "over"),
+            wind.replace("Severe", "Purple"),
+        ] {
+            let found = told(&line, &[&broken, &broken]);
+            assert_eq!((found.ahead.len(), found.complete), (0, false), "{broken}");
+        }
+    }
+
+    #[test]
+    fn an_answer_too_large_to_read_whole_is_said_to_be_incomplete() {
+        let far = inmet("Tempestade", "Perigo", -40.0, TODAY);
+        let many = vec![far.as_str(); MOST_WARNINGS + 1].join(",");
+        assert!(!told(&brazil(), &[&format!(r#"{{"hoje":[{many}]}}"#)]).complete);
+
+        let ring = vec!["[-40,-10]"; MOST_CORNERS + 1].join(",");
+        let huge = format!(
+            r#"{{"descricao":"Tempestade","severidade":"Perigo","inicio":"{}","fim":"{}",
+            "poligono":"{{\"type\":\"Polygon\",\"coordinates\":[[{ring}]]}}"}}"#,
+            TODAY.0, TODAY.1
+        );
+        assert!(!told(&brazil(), &[&format!(r#"{{"hoje":[{huge}]}}"#)]).complete);
+    }
+
+    #[test]
+    fn the_same_warning_with_another_end_keeps_its_own() {
+        let near = inmet(
+            "Tempestade",
+            "Perigo",
+            -46.8,
+            ("2026-12-25 00:00", "2026-12-25 13:00"),
+        );
+        let far = inmet("Tempestade", "Perigo", -46.95, TODAY);
+        let found = told(&brazil(), &[&format!(r#"{{"hoje":[{far},{near}]}}"#)]);
+        let ends: Vec<_> = found.ahead.iter().map(|one| one.until_unix).collect();
+        assert_eq!(
+            ends,
+            [NOON + 4 * HOUR_S, NOON + 14 * HOUR_S + 59 * MINUTE_S]
+        );
+    }
+
+    #[test]
     fn an_area_that_cannot_be_read_or_no_answer_is_said_to_be_incomplete() {
         let broken = r#"{"hoje":[{"descricao":"Tempestade","poligono":"{}"}]}"#;
         for answers in [&[broken][..], &["<html>"], &[]] {
@@ -638,6 +879,7 @@ mod tests {
         assert_eq!(unix_of("1970-01-01T00:00:00Z", 0), Some(0));
         assert_eq!(unix_of("2024-02-29T23:59:00+01:00", 0), Some(1_709_247_540));
         assert_eq!(unix_of("2026-12-25 09:00", BRASILIA_S), Some(NOON));
+        assert_eq!(unix_of("2026-12-25T12:00:59Z", 0), Some(NOON + 59));
         for wrong in [
             "",
             "2026-13-01 00:00",

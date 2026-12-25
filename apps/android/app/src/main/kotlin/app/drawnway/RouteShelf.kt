@@ -3,6 +3,7 @@ package app.drawnway
 import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -275,8 +276,17 @@ private val SPACES = Regex(" +")
  */
 internal suspend fun RouteShelf.inUse(id: String): Pair<SavedRoute, ByteArray>? =
     open(id)?.let { (entry, drawn) ->
-        val corrected = fixed(id, reversed = false, ifChosen = true)?.takeIf { fits(fixedMark(id, reversed = false), it) }
-        entry to (corrected ?: drawn)
+        entry to (chosenLine(id, reversed = false) ?: drawn)
+    }
+
+/** The corrected line, when it is the one chosen and was made for the streets avoided now. */
+internal suspend fun RouteShelf.chosenLine(
+    id: String,
+    reversed: Boolean,
+): ByteArray? =
+    fixed(id, reversed, ifChosen = true)?.takeIf { line ->
+        val mark = fixedMark(id, reversed)
+        withContext(Dispatchers.Default) { fits(mark, line) }
     }
 
 /** Accents and vowel signs written as their own character, as Thai, Hindi and decomposed Latin do. */

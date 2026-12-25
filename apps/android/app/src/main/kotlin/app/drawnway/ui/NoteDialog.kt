@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.LineActions
 import app.drawnway.R
@@ -100,6 +103,9 @@ private fun NoteRecorder(
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { voices.record() }
     // The microphone never stays open behind another screen.
     DisposableEffect(voices) { onDispose(voices::stop) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voices.stop() }
+    // A dialog that went away with its route may have left a recording for another place.
+    LaunchedEffect(voices) { voices.forget() }
     val recording = take == NoteTake.Recording
     FilledTonalButton(
         onClick = {

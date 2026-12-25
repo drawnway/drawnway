@@ -43,7 +43,8 @@ internal fun weatherOf(
     warnings = { line, seconds ->
         orNull {
             val questions = withContext(compute) { warningQuestions(line) }
-            val replies = questions.mapNotNull { asked -> service.file(asked.url()).bytes?.let { WarningReply(asked, it) } }
+            val replies =
+                questions.mapNotNull { asked -> service.file(asked.url(), ofWarnings = true).bytes?.let { WarningReply(asked, it) } }
             if (questions.isEmpty()) {
                 null
             } else {

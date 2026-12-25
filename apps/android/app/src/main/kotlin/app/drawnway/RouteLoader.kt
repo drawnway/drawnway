@@ -223,7 +223,7 @@ internal class RouteLoader(
         reversed: Boolean,
     ): Reopened? {
         val (entry, drawn) = shelf.open(id) ?: return null
-        val corrected = shelf.fixed(id, reversed, ifChosen = true)
+        val corrected = shelf.chosenLine(id, reversed)
         val bytes = corrected ?: drawn
         return try {
             withContext(dispatchers.compute) {
@@ -244,14 +244,17 @@ internal class RouteLoader(
         reversed: Boolean,
         corrected: Boolean,
     ): LoadedRoute? {
-        withContext(dispatchers.io) { keepSounds(bytes) }
         val buffer = bytes.direct()
-        return withContext(dispatchers.core) {
-            // A corrected version is written in the order driven.
-            val loaded = core()?.loadRoute(buffer, reversed && !corrected)?.toLoaded(reversed)?.copy(corrected = corrected)
-            // Turned round, a road route ends where it started, which is no destination.
-            loaded?.copy(calculated = !reversed && isRoadRouteFile(bytes.direct()))
-        }
+        val route =
+            withContext(dispatchers.core) {
+                // A corrected version is written in the order driven.
+                val loaded = core()?.loadRoute(buffer, reversed && !corrected)?.toLoaded(reversed)?.copy(corrected = corrected)
+                // Turned round, a road route ends where it started, which is no destination.
+                loaded?.copy(calculated = !reversed && isRoadRouteFile(bytes.direct()))
+            }
+        // A file that does not open leaves the route on the screen with its sounds.
+        if (route != null) withContext(dispatchers.io) { keepSounds(bytes) }
+        return route
     }
 }
 

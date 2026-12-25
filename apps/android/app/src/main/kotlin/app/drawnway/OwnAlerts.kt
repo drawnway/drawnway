@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -148,16 +149,10 @@ internal class OwnAlerts(
         val spot = tapped ?: return
         close()
         val mark = ownAlertOf(0uL, kind, spot.position.lat, spot.position.lng, spot.bearingDeg) ?: return
-        val before =
-            state.value.ownAlerts
-                .map { it.id }
-                .toSet()
-        state.update { it.copy(ownAlerts = added(it.ownAlerts, listOf(mark))) }
+        // A file of marks may be read at the same time: the new one is told by the change that added it.
+        val before = state.getAndUpdate { it.copy(ownAlerts = added(it.ownAlerts, listOf(mark))) }.ownAlerts
         // None is new when the same one was there already.
-        state.value.ownAlerts
-            .lastOrNull()
-            ?.takeIf { it.id !in before }
-            ?.let(::tellOf)
+        added(before, listOf(mark)).lastOrNull()?.takeIf { it !in before }?.let(::tellOf)
     }
 
     private fun close() {

@@ -112,7 +112,8 @@ fn note_of(node: Node<'_, '_>) -> Option<WrittenNote> {
 /// The sound kept with a note. One that cannot be played is left out, and the text is read instead.
 fn voice_of(node: Node<'_, '_>) -> Option<NoteVoice> {
     let extensions = elements(node).find(|child| child.tag_name().name() == "extensions")?;
-    let voice = elements(extensions).find(|child| child.tag_name().name() == VOICE_ELEMENT)?;
+    let voice =
+        elements(extensions).find(|child| child.has_tag_name((VOICE_NAMESPACE, VOICE_ELEMENT)))?;
     let written = voice.text()?.trim();
     // Four letters hold three bytes: a longer text is refused before it is read.
     if written.len() / 4 * 3 > MAX_NOTE_VOICE_BYTES {
@@ -421,6 +422,19 @@ mod tests {
             assert_eq!(notes[0].text, "Gate");
             assert_eq!(notes[0].voice, None);
         }
+    }
+
+    #[test]
+    fn the_voice_element_of_another_app_does_not_hide_the_sound() {
+        let voice = NoteVoice::new(sound(300)).unwrap();
+        let file = with_line_note(DRAWN, at(0.0, 0.002), "Gate", Some(voice.clone()))
+            .unwrap()
+            .unwrap()
+            .replace(
+                "<extensions>",
+                r#"<extensions><o:voice xmlns:o="urn:other">loud</o:voice>"#,
+            );
+        assert_eq!(line_notes(file.as_bytes())[0].voice, Some(voice));
     }
 
     #[test]

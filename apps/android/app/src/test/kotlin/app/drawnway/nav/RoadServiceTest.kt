@@ -124,6 +124,15 @@ class RoadServiceTest {
         }
 
     @Test
+    fun aWeatherAgencyThatRefusesDoesNotHoldTheFilesOfTheRoadBack() =
+        runTest {
+            code = 429
+            assertEquals(RoadProblem.Refused, service.file("https://agency.example/alerts", ofWarnings = true).problem)
+            code = 200
+            assertNull(service.file("https://data.example/cameras.json").problem)
+        }
+
+    @Test
     fun noPathIsToldApartFromOtherErrorsOfTheRouter() =
         runTest {
             code = 400

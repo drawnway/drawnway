@@ -10,7 +10,7 @@ use crate::RouteError;
 use crate::xml::check_size;
 
 /// Places this close have the same weather.
-const LEAST_STEP_M: f64 = 15_000.0;
+pub(crate) const LEAST_STEP_M: f64 = 15_000.0;
 /// The most places asked about. The service counts each as a request.
 const MOST_SPOTS: u32 = 12;
 /// One day, so that a time of day says which hour is meant.

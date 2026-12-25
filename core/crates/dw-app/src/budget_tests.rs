@@ -76,6 +76,10 @@ fn a_position_on_a_long_route_takes_less_than_a_millisecond() {
             before.elapsed()
         })
         .collect();
+    // Each of them has to be found on the route, or the time is that of something else.
+    let left = model.trip().unwrap().remaining().get();
+    let along = route.line().length().get() - left;
+    assert!((along - 204_500.0).abs() < 200.0, "the trip is at {along}");
     // The one in the middle: a busy machine makes some slow, a bad search makes them all slow.
     took.sort_unstable();
     let middle = took[took.len() / 2];

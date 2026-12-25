@@ -101,6 +101,8 @@ internal class FolderCopy(
 
     init {
         refresh()
+        // The worker leaves in the vault when it wrote, or why it did not.
+        scope.launch { work.folderCopyStates().collect { refresh() } }
         scope.launch {
             changes.distinctUntilChanged().collectLatest { print ->
                 lastPrint = print.toString()

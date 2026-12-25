@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.work.WorkManager
+import app.drawnway.voice.VoicePacksState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -253,13 +255,24 @@ internal fun copyPrint(state: UiState): Int =
             .sorted(),
         state.refused.toString(),
         encodeTrips(state.trips),
+        state.ownAlerts,
     ).toString().hashCode()
 
-/** The folder copy of the app, watching the changes of [states]. */
+/** The same number over time, with what is kept outside the state of the app: the recorded voices and the drives planned. */
+internal fun copyPrints(
+    states: Flow<UiState>,
+    voices: Flow<VoicePacksState>,
+    plans: Flow<List<PlannedDrive>>,
+): Flow<Int> =
+    combine(states.map(::copyPrint), voices.map { now -> now.packs.map { it.id } }.distinctUntilChanged(), plans) { print, packs, planned ->
+        listOf(print, packs, planned).hashCode()
+    }
+
+/** The folder copy of the app, made after [changes]. */
 internal fun folderCopyFor(
     context: Context,
     backups: Backups,
-    states: Flow<UiState>,
+    changes: Flow<Int>,
     scope: CoroutineScope,
     io: CoroutineDispatcher,
 ): FolderCopy =
@@ -269,7 +282,7 @@ internal fun folderCopyFor(
         work = WorkManager.getInstance(context),
         waiting = waitingFolder(context),
         write = backups::saveTo,
-        changes = states.map(::copyPrint),
+        changes = changes,
         scope = scope,
         io = io,
     )

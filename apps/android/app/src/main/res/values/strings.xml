@@ -275,6 +275,7 @@
     <string name="map_kept_partly">Only part of this route’s map is on this device.</string>
     <string name="offline_delete_ask">Delete %1$s from this device?</string>
     <string name="offline_outdated">Made for an older map. Download it again.</string>
+    <string name="offline_again">Download again</string>
     <string name="error_map_wait">One map download at a time. Wait a moment and try again.</string>
     <string name="theme_daylight">By daylight</string>
     <string name="tour_own_title">Make your own route</string>
@@ -662,6 +663,7 @@
         <item quantity="other">%d could not be opened as routes.</item>
     </plurals>
     <string name="note_write">Write a note here</string>
+    <string name="note_not_corrected">Notes go on the line as you drew it, not on the corrected one. Go back to your line to write here.</string>
     <string name="note_title">Note on the route</string>
     <string name="note_help">The voice reads it when you get near</string>
     <string name="note_remove">Remove the note: %1$s</string>
@@ -687,4 +689,11 @@
     <string name="signal_weak_title">Weak GPS signal</string>
     <string name="signal_weak_note">Guidance resumes when it improves. Open sky helps.</string>
     <string name="backup_group">Backup</string>
+    <string name="draw_loop_failed">No round trip could be made here. Try another length.</string>
+    <string name="draw_wait_two">Needs two points</string>
+    <string name="draw_wait_three">Needs three points</string>
+    <string name="draw_wait_full">The route has all the points it can take</string>
+    <string name="draw_wait_closed">It already ends where it starts</string>
+    <string name="draw_wait_locked">Unlock the legs first</string>
+    <string name="draw_wait_roads">Wait for the roads to be found</string>
 </resources>

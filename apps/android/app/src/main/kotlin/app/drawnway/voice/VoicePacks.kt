@@ -53,6 +53,8 @@ data class VoicePacksState(
 internal class VoiceOut(
     val clipLanguage: (languageTag: String?) -> Unit,
     val play: PlayClips,
+    /** A voice was just made or brought in: it is the one the driver wants to hear. */
+    val chosen: (id: String) -> Unit = {},
 )
 
 internal fun interface PlayClips {
@@ -199,10 +201,19 @@ class VoicePacks internal constructor(
     }
 
     private fun change(import: suspend () -> ImportResult) {
-        work { (import() as? ImportResult.Refused)?.problem }
+        var taken: VoicePack? = null
+        work(then = { taken?.let { out.chosen(it.id) } }) {
+            when (val result = import()) {
+                is ImportResult.Imported -> null.also { taken = result.pack }
+                is ImportResult.Refused -> result.problem
+            }
+        }
     }
 
-    private fun work(task: suspend () -> PackProblem?) {
+    private fun work(
+        then: () -> Unit = {},
+        task: suspend () -> PackProblem?,
+    ) {
         _state.update { it.started() }
         scope.launch(files) {
             val problem =
@@ -218,6 +229,7 @@ class VoicePacks internal constructor(
             val packs = store.list()
             _state.update { it.ended(packs, problem) }
             apply()
+            then()
         }
     }
 

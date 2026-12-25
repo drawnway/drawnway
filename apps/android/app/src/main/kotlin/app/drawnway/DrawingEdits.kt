@@ -84,13 +84,19 @@ internal fun Drawing.returned(oneStep: Boolean = false): Drawing {
     return if (oneStep) back.copy(past = past) else back
 }
 
-/** Draws the round trip, or leaves the drawing as it is when it cannot be made. */
-internal fun Drawing.goRound(loop: Loop): Drawing =
-    try {
-        round(loop, roundTripPoints(loop.start, loop.meters, loop.toward))
-    } catch (_: CoreException) {
-        this
-    }
+/** Draws the round trip, or says on the drawing that it cannot be made. */
+internal fun Drawing.goRound(
+    loop: Loop,
+    points: (Loop) -> List<Point> = { roundTripPoints(it.start, it.meters, it.toward) },
+): Drawing {
+    val made =
+        try {
+            round(loop, points(loop))
+        } catch (_: CoreException) {
+            this
+        }
+    return if (made === this) copy(loopFailed = true) else made
+}
 
 /** The round trip [loop] in the place of what was drawn, through [points] and back to its start. */
 internal fun Drawing.round(

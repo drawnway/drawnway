@@ -172,4 +172,13 @@ class CarViewTest {
         assertEquals(R.string.car_problem_no_road, carProblemText(Problem.NoRoadAround))
         assertEquals(R.string.car_problem_other, carProblemText(Problem.BadFile))
     }
+
+    @Test
+    fun theWayBackIsOnTheCarScreenWhileItIsOffered() {
+        val off = view(driving, fix().copy(next = null, wayBackOffered = true))
+
+        assertEquals(listOf(CarCommand.Stop, CarCommand.WayBack, CarCommand.Pause, CarCommand.Mute), carCommands(off))
+        assertEquals(false, CarCommand.WayBack in carCommands(view(driving, fix())))
+        assertEquals(4, carCommands(view(driving, fix().copy(wayBackOffered = true))).size)
+    }
 }

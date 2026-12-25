@@ -15,7 +15,7 @@
     <string name="howto_record">Turn a drive into a route</string>
     <string name="howto_record_text">1. Tap \"%1$s\" and drive as you like.\n2. When you end the drive, the way you took becomes a route in your list.</string>
     <string name="howto_stages">Drive a trip in stages</string>
-    <string name="howto_stages_text">1. In the options of a route, tap \"%1$s\". Do the same with the others.\n2. In the options of the folder, tap \"%2$s\" and put them in order.</string>
+    <string name="howto_stages_text">1. In the options of a route, tap \"%1$s\" and choose a folder. Do the same with the others.\n2. In the options of the folder, tap \"%2$s\".\n3. To change the order, in the options of a route tap \"%3$s\" or \"%4$s\".</string>
     <string name="howto_voice">Command by voice</string>
     <string name="howto_voice_text">Tap the microphone, \"%1$s\". %2$s\nThe app asks before it changes your trip.</string>
     <string name="howto_offline">Drive with no internet</string>
@@ -48,7 +48,7 @@
     <string name="howto_nearby">Find fuel, food or parking on the way</string>
     <string name="howto_nearby_text">1. With a route open, tap \"%1$s\" over the map.\n2. Choose what you need. The list says how far ahead each one is, and how far off the route.\n3. Tap one to see it or to go there.</string>
     <string name="howto_speed">Know the limit and be warned</string>
-    <string name="howto_speed_text">1. On the trip, the limit of the road shows beside your speed. An estimate is marked as one.\n2. In \"%1$s\", choose how far above the limit the warning starts, and turn on \"%2$s\" for a speed of your own.\n3. With no route, tap \"%3$s\": the limit shows too.\nThe sign on the road decides.</string>
+    <string name="howto_speed_text">1. On the trip, the limit of the road shows beside your speed. An estimate is marked as one.\n2. In \"%1$s\", \"%4$s\" warns you when you pass the sign. Choose there how far above it the warning starts, and turn on \"%2$s\" for a speed of your own.\n3. With no route, tap \"%3$s\": the limit shows too.\nThe sign on the road decides.</string>
     <string name="howto_large">Drive a truck or a motorhome</string>
     <string name="howto_large_text">1. In \"%1$s\", choose \"%2$s\" and fill in the height, width, length and weight.\n2. Calculated routes keep clear of what the map says it does not fit.\n3. A route you bring is checked too, and the app asks when it finds a low bridge or a weight limit.\nThe map does not have every bridge: watch the signs.</string>
     <string name="howto_myvoice">Hear directions in your own voice</string>

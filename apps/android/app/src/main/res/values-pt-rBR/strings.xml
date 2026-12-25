@@ -274,6 +274,7 @@
     <string name="map_kept_partly">Só parte do mapa desta rota está neste aparelho.</string>
     <string name="offline_delete_ask">Excluir %1$s deste aparelho?</string>
     <string name="offline_outdated">Feito para um mapa antigo. Baixe de novo.</string>
+    <string name="offline_again">Baixar de novo</string>
     <string name="error_map_wait">Um download de mapa por vez. Aguarde um momento e tente de novo.</string>
     <string name="theme_daylight">Pela luz do dia</string>
     <string name="tour_own_title">Crie a sua própria rota</string>
@@ -669,6 +670,7 @@
         <item quantity="other">%d não puderam ser abertos como rota.</item>
     </plurals>
     <string name="note_write">Escrever uma nota aqui</string>
+    <string name="note_not_corrected">As notas ficam na linha como você desenhou, não na corrigida. Volte para a sua linha para escrever aqui.</string>
     <string name="note_title">Nota na rota</string>
     <string name="note_help">A voz lê quando você chegar perto</string>
     <string name="note_remove">Remover a nota: %1$s</string>
@@ -694,4 +696,11 @@
     <string name="signal_weak_title">Sinal de GPS fraco</string>
     <string name="signal_weak_note">A orientação continua quando ele melhorar. Um lugar aberto ajuda.</string>
     <string name="backup_group">Backup</string>
+    <string name="draw_loop_failed">Não deu para fazer uma volta aqui. Tente outro tamanho.</string>
+    <string name="draw_wait_two">Precisa de dois pontos</string>
+    <string name="draw_wait_three">Precisa de três pontos</string>
+    <string name="draw_wait_full">A rota já tem todos os pontos que aceita</string>
+    <string name="draw_wait_closed">Ela já termina onde começa</string>
+    <string name="draw_wait_locked">Destrave os trechos antes</string>
+    <string name="draw_wait_roads">Espere o app achar as ruas</string>
 </resources>

@@ -52,7 +52,12 @@ internal enum class HowTo(
         labels(R.string.draw_route, R.string.plan_more, R.string.plan_loop),
     ),
     Record(HowToGroup.Route, R.string.howto_record, R.string.howto_record_text, labels(R.string.record_route)),
-    Stages(HowToGroup.Route, R.string.howto_stages, R.string.howto_stages_text, labels(R.string.folder_put, R.string.stages_on)),
+    Stages(
+        HowToGroup.Route,
+        R.string.howto_stages,
+        R.string.howto_stages_text,
+        labels(R.string.folder_put, R.string.stages_on, R.string.stage_earlier, R.string.stage_later),
+    ),
     Rehearse(HowToGroup.Route, R.string.howto_rehearse, R.string.howto_rehearse_text, labels(R.string.route_details, R.string.rehearse)),
     Avoid(
         HowToGroup.Way,
@@ -81,7 +86,7 @@ internal enum class HowTo(
         HowToGroup.Trip,
         R.string.howto_speed,
         R.string.howto_speed_text,
-        labels(R.string.settings_alerts, R.string.speed_warning, R.string.just_drive),
+        labels(R.string.settings_alerts, R.string.speed_warning, R.string.just_drive, R.string.sign_warning),
         SettingsPage.Speed,
     ),
     Closed(HowToGroup.Trip, R.string.howto_closed, R.string.howto_closed_text, labels(R.string.closed_ahead)),

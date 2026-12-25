@@ -35,6 +35,11 @@ internal fun UiState.spotsOff(
     way: List<Point>,
 ): List<Point> = spotsToAvoid(closed.asReversed() + avoided, refusedNow().spots().map { it.point }, way)
 
+/** The closed roads of a trip as the text they are kept in, and back. A part that is no place is left out. */
+internal fun encodeClosed(closed: List<Point>): String = closed.joinToString(";", transform = ::encodeTripPlace)
+
+internal fun decodeClosed(text: String?): List<Point> = text.orEmpty().split(';').mapNotNull { decodeTripPlace(it, null)?.point }
+
 /** Whether this is one of [closedEntries]. */
 internal fun Entered.isClosure(): Boolean = refused != null && refused > UInt.MAX_VALUE - MOST_CLOSED.toUInt()
 
@@ -54,6 +59,8 @@ internal class Closures(
     private val mark: suspend (Double) -> Point?,
     /** The stops still ahead. */
     private val stopsLeft: () -> Int,
+    /** Writes the closed roads on the trip, for one taken up again after the app was closed under it. */
+    private val keep: (List<Point>) -> Unit = {},
     /** Puts a new route under the trip, through that many stops. One that still enters the closed road is no way. */
     private val reroute: suspend (Int) -> WayBackShown,
 ) {
@@ -62,6 +69,7 @@ internal class Closures(
         scope.launch {
             try {
                 around()
+                if (state.value.phase == Phase.Driving) keep(state.value.closed)
             } finally {
                 state.update { it.copy(closing = false) }
             }

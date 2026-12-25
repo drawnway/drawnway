@@ -72,7 +72,7 @@ internal class RouteKeeper(
 
     /** Removes the map of a route that is gone from the library. */
     fun forget(routeId: String) {
-        maps.drop(routeId)
+        maps.cancel(routeId)
         maps.kept.delete { _, mark -> mark?.route?.routeId == routeId }
     }
 

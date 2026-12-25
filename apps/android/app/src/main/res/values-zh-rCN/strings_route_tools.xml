@@ -18,6 +18,8 @@
     <string name="cut_at">在距起点 %1$s 处分开</string>
     <string name="cut_help">拖动滑块或点按地图</string>
     <string name="cut_failed">无法在此处分开。请选择离两端更远的位置。</string>
+    <string name="cut_not_saved">无法保存分开的部分。原路线保持不变。</string>
+    <string name="tool_unreadable">无法读取此路线</string>
     <string name="cut_here">在此分开</string>
     <string name="join_name">%1$s + %2$s</string>
     <string name="join_too_far">两条路线相距 %1$s，太远，无法合并。</string>

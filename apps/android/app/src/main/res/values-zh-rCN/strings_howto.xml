@@ -15,7 +15,7 @@
     <string name="howto_record">把一次行驶变成路线</string>
     <string name="howto_record_text">1. 点按“%1$s”，随意行驶。\n2. 结束后，走过的路会成为列表中的一条路线。</string>
     <string name="howto_stages">分段完成旅程</string>
-    <string name="howto_stages_text">1. 在路线的选项中点按“%1$s”。其他路线也这样做。\n2. 在文件夹的选项中点按“%2$s”，并排好顺序。</string>
+    <string name="howto_stages_text">1. 在路线的选项中点按“%1$s”并选择文件夹。其他路线也这样做。\n2. 在文件夹的选项中点按“%2$s”。\n3. 要更改顺序，请在路线的选项中点按“%3$s”或“%4$s”。</string>
     <string name="howto_voice">语音指令</string>
     <string name="howto_voice_text">点按麦克风“%1$s”。%2$s\n更改行程前，应用会先询问您。</string>
     <string name="howto_offline">没有网络时行驶</string>
@@ -48,7 +48,7 @@
     <string name="howto_nearby">查找沿途加油、用餐或停车</string>
     <string name="howto_nearby_text">1. 打开路线后，点按地图上的“%1$s”。\n2. 选择所需类型。列表会显示距离以及偏离路线多远。\n3. 点按其中一个即可查看或前往。</string>
     <string name="howto_speed">了解限速并获得提醒</string>
-    <string name="howto_speed_text">1. 行驶中，限速显示在车速旁边。估算值会有标记。\n2. 在“%1$s”中选择超过限速多少时提醒，并可打开“%2$s”设定自己的速度。\n3. 没有路线时，点按“%3$s”，也会显示限速。\n以道路标志为准。</string>
+    <string name="howto_speed_text">1. 行驶中，限速显示在车速旁边。估算值会有标记。\n2. 在“%1$s”中，“%4$s”会在您超过标志限速时提醒。可在此选择超过多少时提醒，并可打开“%2$s”设定自己的速度。\n3. 没有路线时，点按“%3$s”，也会显示限速。\n以道路标志为准。</string>
     <string name="howto_large">驾驶卡车或房车</string>
     <string name="howto_large_text">1. 在“%1$s”中选择“%2$s”，填写高度、宽度、长度和重量。\n2. 计算出的路线会避开地图标明无法通过的地方。\n3. 您带来的路线也会检查，发现低桥或限重时会询问您。\n地图并不包含所有桥梁：请留意标志。</string>
     <string name="howto_myvoice">用自己的声音播报</string>

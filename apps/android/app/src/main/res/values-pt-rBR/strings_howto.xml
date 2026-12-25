@@ -15,7 +15,7 @@
     <string name="howto_record">Transformar um passeio em rota</string>
     <string name="howto_record_text">1. Toque em \"%1$s\" e dirija como quiser.\n2. Quando você encerrar, o caminho feito vira uma rota na sua lista.</string>
     <string name="howto_stages">Fazer uma viagem em etapas</string>
-    <string name="howto_stages_text">1. Nas opções de uma rota, toque em \"%1$s\". Faça o mesmo com as outras.\n2. Nas opções da pasta, toque em \"%2$s\" e coloque na ordem.</string>
+    <string name="howto_stages_text">1. Nas opções de uma rota, toque em \"%1$s\" e escolha uma pasta. Faça o mesmo com as outras.\n2. Nas opções da pasta, toque em \"%2$s\".\n3. Para mudar a ordem, nas opções de uma rota toque em \"%3$s\" ou \"%4$s\".</string>
     <string name="howto_voice">Comandar por voz</string>
     <string name="howto_voice_text">Toque no microfone, \"%1$s\". %2$s\nO app pergunta antes de mudar a sua viagem.</string>
     <string name="howto_offline">Dirigir sem internet</string>
@@ -48,7 +48,7 @@
     <string name="howto_nearby">Achar posto, comida ou estacionamento no caminho</string>
     <string name="howto_nearby_text">1. Com uma rota aberta, toque em \"%1$s\" sobre o mapa.\n2. Escolha o que precisa. A lista diz a que distância cada um está e quanto sai da rota.\n3. Toque em um para ver ou ir até lá.</string>
     <string name="howto_speed">Saber o limite e ser avisado</string>
-    <string name="howto_speed_text">1. Na viagem, o limite da via aparece ao lado da sua velocidade. Quando é estimativa, ele vem marcado.\n2. Em \"%1$s\", escolha a partir de quanto acima do limite avisar, e ligue \"%2$s\" para uma velocidade sua.\n3. Sem rota, toque em \"%3$s\": o limite aparece também.\nVale a placa da via.</string>
+    <string name="howto_speed_text">1. Na viagem, o limite da via aparece ao lado da sua velocidade. Quando é estimativa, ele vem marcado.\n2. Em \"%1$s\", \"%4$s\" avisa quando você passa do limite da placa. Escolha ali a partir de quanto acima avisar, e ligue \"%2$s\" para uma velocidade sua.\n3. Sem rota, toque em \"%3$s\": o limite aparece também.\nVale a placa da via.</string>
     <string name="howto_large">Dirigir caminhão ou motorhome</string>
     <string name="howto_large_text">1. Em \"%1$s\", escolha \"%2$s\" e preencha altura, largura, comprimento e peso.\n2. As rotas calculadas desviam de onde o mapa diz que ele não cabe.\n3. A rota que você traz também é conferida, e o app pergunta se achar ponte baixa ou limite de peso.\nO mapa não tem todas as pontes: olhe as placas.</string>
     <string name="howto_myvoice">Ouvir as instruções na sua própria voz</string>

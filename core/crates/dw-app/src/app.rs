@@ -992,12 +992,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::SetClipLocale(locale) => model.clip_locale = locale,
         Input::SetUnits(units) => change_units(model, units, now, &mut output),
-        Input::SetSpeedTolerance(kph) => {
-            model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
-            judge_speed(model, now, &mut output);
-        }
-        Input::SetSpeedTolerancePercent(percent) => {
-            model.settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
+        speed @ (Input::SetSpeedTolerance(_)
+        | Input::SetSpeedTolerancePercent(_)
+        | Input::SetSignWarning(_)
+        | Input::SetSpeedLimit(_)) => {
+            change_speed_warning(model, &speed);
             judge_speed(model, now, &mut output);
         }
         Input::SetMissedTurns(mut places) => {
@@ -1034,14 +1033,6 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetRoadLimits { route, limits } => take_road_limits(model, route, limits),
         Input::SetLimitHere(limit) => take_limit_here(model, limit),
         Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
-        Input::SetSignWarning(on) => {
-            model.settings.sign_warning = on;
-            judge_speed(model, now, &mut output);
-        }
-        Input::SetSpeedLimit(limit) => {
-            model.settings.speed_limit_kph = limit;
-            judge_speed(model, now, &mut output);
-        }
         Input::SetOwnAlerts(points) => model.own.set(points),
         Input::Tick => tick(model, now, &mut output),
         help @ (Input::SetClock { .. }
@@ -1058,6 +1049,22 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     follow_closed(model, now);
     output.wake_at_ms = model.wake_at_ms();
     output
+}
+
+/// What the driver chose to be warned of about the speed. The speed now is judged again after it.
+fn change_speed_warning(model: &mut Model, input: &Input) {
+    let settings = &mut model.settings;
+    match *input {
+        Input::SetSpeedTolerance(kph) => {
+            settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
+        }
+        Input::SetSpeedTolerancePercent(percent) => {
+            settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
+        }
+        Input::SetSignWarning(on) => settings.sign_warning = on,
+        Input::SetSpeedLimit(limit) => settings.speed_limit_kph = limit,
+        _ => {}
+    }
 }
 
 /// What an electric car's battery asks of the trip.

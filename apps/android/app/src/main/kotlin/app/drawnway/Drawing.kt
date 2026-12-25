@@ -106,6 +106,8 @@ internal data class Drawing(
     /** The name the route has in the library, when it is one of those being changed. */
     val name: String = "",
     val saveFailed: Boolean = false,
+    /** The round trip last asked for could not be made. */
+    val loopFailed: Boolean = false,
     /** Part of a recorded drive was not seen, and roads were put in its place. */
     val incomplete: Boolean = false,
     /** Whether the driver is being asked where they come into the route. */
@@ -236,5 +238,6 @@ internal data class Drawing(
             roadMissed = false,
             loop = null,
             saveFailed = false,
+            loopFailed = false,
         )
 }

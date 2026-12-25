@@ -44,6 +44,10 @@ class OfflineActions(
     val downloadRoute: () -> Unit,
     /** Deletes the parts with these ids: an area, or all of one route. */
     val delete: (List<Long>) -> Unit,
+    /** Downloads the parts with these ids again, for the map as it is now. */
+    val again: (List<Long>) -> Unit,
+    /** Stops the download under way. */
+    val cancel: () -> Unit,
     /** The regions kept whole, for routes and searches with no network. */
     val regions: RegionActions,
 )
@@ -85,7 +89,7 @@ internal fun OfflineMapsSection(
     GroupTitle(stringResource(R.string.map_parts))
     WholeScreenRow(stringResource(R.string.offline_download_area), actions.downloadArea)
     if (hasRoute) WholeScreenRow(stringResource(R.string.offline_keep_route), actions.downloadRoute)
-    PartNewsRows(news)
+    PartNewsRows(news, actions.cancel)
     val regions by actions.regions.state.collectAsStateWithLifecycle()
     if (nothingKept(maps, regions.rows)) TripLine(stringResource(R.string.offline_none), null)
     if (maps.isEmpty()) return
@@ -122,6 +126,11 @@ internal fun OfflineMapsSection(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    TextButton(
+                        onClick = { actions.again(map.ids) },
+                        enabled = news.share == null,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.offline_again)) }
                 }
             }
             TextButton(
@@ -134,11 +143,15 @@ internal fun OfflineMapsSection(
 
 /** Under the button that asked, for the map and its own notices are behind the menu. */
 @Composable
-private fun PartNewsRows(news: PartNews) {
+private fun PartNewsRows(
+    news: PartNews,
+    onCancel: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         if (news.share != null) {
             Text(stringResource(R.string.map_downloading), style = MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(progress = { news.share }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
         }
         if (news.words != null) {
             val color = if (news.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant

@@ -9,6 +9,9 @@ internal class Told(
 ) {
     fun tell(note: Note) = state.update { it.copy(note = note, problem = null) }
 
+    /** The roads found closed on a trip count again before its route is asked for anew. */
+    fun takeUp(trip: TripMarker) = state.update { it.copy(closed = trip.closed) }
+
     /** Takes the offer of the last trip off the screen. It is made again the next time the app opens, while it is fresh. */
     fun putOffTrip() = state.update { it.copy(resumable = null) }
 }

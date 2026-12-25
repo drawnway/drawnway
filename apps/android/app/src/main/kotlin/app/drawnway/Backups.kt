@@ -86,6 +86,9 @@ internal class Backups(
                 } catch (e: CancellationException) {
                     // The session is closing. That is not a backup that failed.
                     throw e
+                } catch (_: RestorePutAway) {
+                    _progress.value = BackupProgress.None
+                    return@launch
                 } catch (e: IOException) {
                     failed(e)
                 } catch (e: RuntimeException) {

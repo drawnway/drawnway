@@ -257,7 +257,7 @@ internal class DriveSession(
     }
 
     private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
-        preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
+        preferenceStore.tripMarker = tripMarkerOf(route, wallClock(), _state.value.closed)
         val now = clock()
         onCore { followLoadedRoute(now, rerouted) }
         refreshRoads()
@@ -367,6 +367,7 @@ internal class DriveSession(
             scope,
             mark = { further -> withContext(dispatchers.core) { core?.markRoadClosed(further) } },
             stopsLeft = { _drive.value?.stopsLeft?.toInt() ?: 0 },
+            keep = { closed -> preferenceStore.tripMarker = preferenceStore.tripMarker?.copy(closed = closed) },
             reroute = { left -> roadTrips.reroute(left, offClosures = true) },
         )
 
@@ -473,8 +474,6 @@ internal class DriveSession(
     /** The same backup on a server of the driver. */
     internal val cloudBackup = cloudBackupFor(application, backups, scope, dispatchers.io)
 
-    /** The same backup in a folder of the driver, written by itself after a change. */
-    internal val folderCopy = folderCopyFor(application, backups, _state, scope, dispatchers.io)
     private val speaker =
         Speaker(
             application,
@@ -516,8 +515,13 @@ internal class DriveSession(
             VoiceOut(
                 clipLanguage = { tag -> clock().let { now -> onCore { setVoicePackLanguage(tag?.let(::coreLanguage), now) } } },
                 play = { text, files -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag(), Recorded(files)) },
+                chosen = { id -> scope.launch { choose { it.copy(voicePackId = id) } } },
             ),
         )
+
+    /** The same backup in a folder of the driver, written by itself after a change. */
+    internal val folderCopy =
+        folderCopyFor(application, backups, copyPrints(_state, voicePacks.state, planned.plans), scope, dispatchers.io)
 
     /** Records the driver's own voice, in the language spoken now. */
     val voiceStudio =
@@ -653,7 +657,7 @@ internal class DriveSession(
             _state.update { it.started(demo = demoLine != null, free, recording) }
             _drive.value = null
             // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
-            if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
+            if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock(), _state.value.closed) }
         }
         route?.let(places::wentTo)
         if (ownTrip) route?.let(learned::started)
@@ -738,7 +742,7 @@ internal class DriveSession(
         synchronized(tripLock) {
             if (tripNumber.get() != number) return
             preferenceStore.tripMarker = null
-            _state.update { if (it.resumable == null) it else it.copy(resumable = null) }
+            _state.update { if (it.resumable == null) it else it.copy(resumable = null, closed = emptyList()) }
         }
     }
 

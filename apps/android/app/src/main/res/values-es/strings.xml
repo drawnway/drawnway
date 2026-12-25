@@ -274,6 +274,7 @@
     <string name="map_kept_partly">Solo una parte del mapa de esta ruta está en este dispositivo.</string>
     <string name="offline_delete_ask">¿Eliminar %1$s de este dispositivo?</string>
     <string name="offline_outdated">Hecho para un mapa antiguo. Descárgalo de nuevo.</string>
+    <string name="offline_again">Descargar de nuevo</string>
     <string name="error_map_wait">Una descarga de mapa a la vez. Espera un momento e inténtalo de nuevo.</string>
     <string name="theme_daylight">Según la luz del día</string>
     <string name="tour_own_title">Crea tu propia ruta</string>
@@ -669,6 +670,7 @@
         <item quantity="other">%d no se pudieron abrir como ruta.</item>
     </plurals>
     <string name="note_write">Escribir una nota aquí</string>
+    <string name="note_not_corrected">Las notas van en la línea como la dibujaste, no en la corregida. Vuelve a tu línea para escribir aquí.</string>
     <string name="note_title">Nota en la ruta</string>
     <string name="note_help">La voz la leerá cuando te acerques</string>
     <string name="note_remove">Quitar la nota: %1$s</string>
@@ -694,4 +696,11 @@
     <string name="signal_weak_title">Señal de GPS débil</string>
     <string name="signal_weak_note">La guía se reanudará cuando mejore. Ayuda estar al aire libre.</string>
     <string name="backup_group">Copia de seguridad</string>
+    <string name="draw_loop_failed">No se pudo hacer un recorrido circular aquí. Prueba otra longitud.</string>
+    <string name="draw_wait_two">Necesita dos puntos</string>
+    <string name="draw_wait_three">Necesita tres puntos</string>
+    <string name="draw_wait_full">La ruta ya tiene todos los puntos que admite</string>
+    <string name="draw_wait_closed">Ya termina donde empieza</string>
+    <string name="draw_wait_locked">Desbloquea los tramos primero</string>
+    <string name="draw_wait_roads">Espera a que se encuentren las calles</string>
 </resources>

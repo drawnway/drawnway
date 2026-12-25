@@ -15,7 +15,7 @@
     <string name="howto_record">Convertir un paseo en ruta</string>
     <string name="howto_record_text">1. Toca \"%1$s\" y conduce como quieras.\n2. Al terminar, el camino hecho pasa a ser una ruta de tu lista.</string>
     <string name="howto_stages">Hacer un viaje por etapas</string>
-    <string name="howto_stages_text">1. En las opciones de una ruta, toca \"%1$s\". Haz lo mismo con las demás.\n2. En las opciones de la carpeta, toca \"%2$s\" y ponlas en orden.</string>
+    <string name="howto_stages_text">1. En las opciones de una ruta, toca \"%1$s\" y elige una carpeta. Haz lo mismo con las demás.\n2. En las opciones de la carpeta, toca \"%2$s\".\n3. Para cambiar el orden, en las opciones de una ruta toca \"%3$s\" o \"%4$s\".</string>
     <string name="howto_voice">Dar órdenes por voz</string>
     <string name="howto_voice_text">Toca el micrófono, \"%1$s\". %2$s\nLa app pregunta antes de cambiar tu viaje.</string>
     <string name="howto_offline">Conducir sin internet</string>
@@ -48,7 +48,7 @@
     <string name="howto_nearby">Encontrar combustible, comida o aparcamiento en el camino</string>
     <string name="howto_nearby_text">1. Con una ruta abierta, toca \"%1$s\" sobre el mapa.\n2. Elige lo que necesitas. La lista dice a qué distancia está cada uno y cuánto se aparta de la ruta.\n3. Toca uno para verlo o ir hasta allí.</string>
     <string name="howto_speed">Saber el límite y recibir avisos</string>
-    <string name="howto_speed_text">1. En el viaje, el límite de la vía aparece junto a tu velocidad. Si es una estimación, está marcado.\n2. En \"%1$s\", elige desde cuánto por encima del límite avisar, y activa \"%2$s\" para una velocidad tuya.\n3. Sin ruta, toca \"%3$s\": el límite también aparece.\nManda la señal de la vía.</string>
+    <string name="howto_speed_text">1. En el viaje, el límite de la vía aparece junto a tu velocidad. Si es una estimación, está marcado.\n2. En \"%1$s\", \"%4$s\" te avisa cuando superas el límite de la señal. Elige ahí desde cuánto por encima avisar, y activa \"%2$s\" para una velocidad tuya.\n3. Sin ruta, toca \"%3$s\": el límite también aparece.\nManda la señal de la vía.</string>
     <string name="howto_large">Conducir un camión o una autocaravana</string>
     <string name="howto_large_text">1. En \"%1$s\", elige \"%2$s\" y completa altura, anchura, longitud y peso.\n2. Las rutas calculadas evitan donde el mapa dice que no cabe.\n3. La ruta que traes también se revisa, y la app pregunta si encuentra un puente bajo o un límite de peso.\nEl mapa no tiene todos los puentes: mira las señales.</string>
     <string name="howto_myvoice">Oír las indicaciones con tu propia voz</string>

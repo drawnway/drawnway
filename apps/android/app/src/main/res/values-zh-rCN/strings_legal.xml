@@ -75,7 +75,7 @@
     <string name="privacy_row_way_back">您的位置和朝向、路线上要返回到的点及其方向、车辆、避开的点、街道和区域，以及当地时间（用于避开分时段禁行的道路）。对于应用计算的路线，发送的是剩余的途经点和目的地，而不是要返回到的点。\n时间：您偏离线路时自动发送，以寻找返回路线。接收方：FOSSGIS。默认：开启。阻止方法：在“菜单”的“路线与道路”中，为“返回路线”选择“从不，仅指示路线方向”。</string>
     <string name="privacy_row_drawing">每个新路段的两端。\n时间：开启“沿道路走”绘制时（绘制时默认开启）。接收方：FOSSGIS。阻止方法：绘制时关闭它。</string>
     <string name="privacy_row_heights">沿线的部分点。\n时间：点击“上坡和下坡”，或为电池点击“计入坡度”时。接收方：FOSSGIS。阻止方法：不点击。</string>
-    <string name="privacy_row_weather">沿线最多 12 个地点，精度约为 11 公里。\n时间：点击“沿途天气”时。接收方：Open-Meteo。阻止方法：不点击。</string>
+    <string name="privacy_row_weather">沿线最多 12 个地点，精度约为 11 公里。\n时间：点击“沿途天气”时。接收方：Open-Meteo；在美国还包括美国国家气象局（National Weather Service）。在巴西，应用向 INMET 获取全部预警，不发送任何地点。阻止方法：不点击。</string>
     <string name="privacy_row_line">整条路线。\n时间：打开路线时，用一个请求读取限速、路面和路口信息并检查路线。接收方：FOSSGIS。默认：点按“允许”前关闭。阻止方法：在“菜单”的“提醒与速度”中关闭“联网查询限速、测速摄像头和道路详情”。</string>
     <string name="privacy_row_unlit">备选路线。\n时间：显示计算出的备选路线时，用于统计无信号灯的路口。接收方：FOSSGIS。默认：点按“允许”前关闭。阻止方法：关闭“统计无信号灯的路口”，或关闭联网查询。</string>
     <string name="privacy_row_squares">路线周围地图方格的名称。\n时间：打开路线时。接收方：GitHub Pages。默认：点按“允许”前关闭。阻止方法：关闭“在地图上显示测速摄像头、红绿灯、减速带和铁路道口”，或关闭联网查询。</string>

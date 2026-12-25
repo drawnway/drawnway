@@ -170,7 +170,9 @@ welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
 - **Free public services, used politely.** Map tiles from [OpenFreeMap](https://openfreemap.org),
   routes from the [FOSSGIS](https://www.fossgis.de) Valhalla server, search from
   [Photon](https://photon.komoot.io), places from Overpass, the forecast from
-  [Open-Meteo](https://open-meteo.com). Requests are made only when you ask,
+  [Open-Meteo](https://open-meteo.com), official weather warnings from the
+  [National Weather Service](https://www.weather.gov) and
+  [INMET](https://portal.inmet.gov.br). Requests are made only when you ask,
   at the pace each server allows, with a spare server when one is down.
 - **Text is data.** Every sentence lives in a translation file, so a new language needs no
   code change. Camera positions come from

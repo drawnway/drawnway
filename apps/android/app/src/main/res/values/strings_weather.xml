@@ -15,4 +15,11 @@
     <string name="weather_fog">Fog</string>
     <string name="weather_wind">Strong wind</string>
     <string name="weather_credit">Weather data by Open-Meteo.com</string>
+    <string name="warning_from">Official warning: %1$s (%2$s) from %3$s, until %4$s</string>
+    <string name="warning_from_start">Official warning: %1$s (%2$s) from the start, until %3$s</string>
+    <string name="warning_moderate">caution</string>
+    <string name="warning_severe">danger</string>
+    <string name="warning_extreme">great danger</string>
+    <string name="warnings_none">No official weather warning on the way</string>
+    <string name="warnings_incomplete">Official warnings could not be checked for the whole way</string>
 </resources>

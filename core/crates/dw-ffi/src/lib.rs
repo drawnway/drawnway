@@ -59,6 +59,7 @@ mod road;
 mod tolls;
 mod tracker;
 mod voice;
+mod warnings;
 mod way_back;
 mod weather;
 

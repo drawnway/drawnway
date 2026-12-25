@@ -65,6 +65,7 @@ mod tour;
 mod tracker;
 mod tracks;
 mod trip_charge;
+mod warnings;
 mod way_match;
 mod weather;
 mod xml;
@@ -177,5 +178,9 @@ pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};
 pub use tracks::{MAX_TRACKS, Track, joined_tracks, one_track, tracks};
 pub use trip_charge::{ChargerAhead, LiveCharge, TripCharge};
+pub use warnings::{
+    OfficialWarning, WarningAnswer, WarningLevel, WarningQuestion, WarningSource, Warnings,
+    warning_questions, warnings_along,
+};
 pub use weather::{Forecast, WeatherAhead, WeatherKind, read_weather, weather_request};
 pub use zones_entered::{ZoneEntered, read_zones_entered, zones_entered_query};

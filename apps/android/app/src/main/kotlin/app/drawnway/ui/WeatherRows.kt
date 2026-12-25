@@ -30,8 +30,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import app.drawnway.LoadedRoute
 import app.drawnway.R
+import app.drawnway.RouteWeather
 import app.drawnway.core.Forecast
-import app.drawnway.core.Point
 import app.drawnway.core.WeatherAhead
 import app.drawnway.core.WeatherKind
 import java.time.ZoneId
@@ -50,15 +50,15 @@ private sealed interface Question {
     ) : Question
 }
 
-/** The weather on the way, asked for only at a tap: rough places of the route go to the forecast service for it. */
+/** The weather on the way, asked for only at a tap: rough places of the route go to the services for it. */
 @Composable
 internal fun WeatherRows(
     route: LoadedRoute,
-    ask: suspend (List<Point>, Double?) -> Forecast?,
+    ask: RouteWeather,
 ) {
     var forecast by remember(route.line) { mutableStateOf<Question>(Question.NotYet) }
     LaunchedEffect(route.line, forecast == Question.Asking) {
-        if (forecast == Question.Asking) forecast = Question.Known(ask(route.line, route.seconds))
+        if (forecast == Question.Asking) forecast = Question.Known(ask.forecast(route.line, route.seconds))
     }
     when (val now = forecast) {
         Question.NotYet -> {
@@ -72,6 +72,7 @@ internal fun WeatherRows(
         is Question.Known -> {
             // One that does not reach past the start tells nothing.
             now.forecast?.takeIf { it.knownToM != 0.0 }?.let { Ahead(it) } ?: Text(stringResource(R.string.weather_none))
+            WarningRows(route, ask.warnings)
         }
     }
 }
@@ -85,15 +86,23 @@ private fun Ahead(forecast: Forecast) {
             forecast.ahead.forEach { Text(weatherText(it)) }
         }
         // The licence of the forecast asks for its name and a link beside it.
-        val color = MaterialTheme.colorScheme.primary
-        val credit = stringResource(R.string.weather_credit)
-        val link =
-            remember(credit, color) {
-                val style = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
-                buildAnnotatedString { withLink(LinkAnnotation.Url(FORECAST_SITE, style)) { append(credit) } }
-            }
-        Text(link, style = MaterialTheme.typography.bodySmall)
+        SourceLink(stringResource(R.string.weather_credit), FORECAST_SITE)
     }
+}
+
+/** The name of who gave the data, which opens their page. */
+@Composable
+internal fun SourceLink(
+    name: String,
+    site: String,
+) {
+    val color = MaterialTheme.colorScheme.primary
+    val link =
+        remember(name, site, color) {
+            val style = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+            buildAnnotatedString { withLink(LinkAnnotation.Url(site, style)) { append(name) } }
+        }
+    Text(link, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

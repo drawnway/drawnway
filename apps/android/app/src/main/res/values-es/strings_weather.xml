@@ -15,4 +15,11 @@
     <string name="weather_fog">Niebla</string>
     <string name="weather_wind">Viento fuerte</string>
     <string name="weather_credit">Datos del tiempo de Open-Meteo.com</string>
+    <string name="warning_from">Aviso oficial: %1$s (%2$s) desde %3$s, hasta %4$s</string>
+    <string name="warning_from_start">Aviso oficial: %1$s (%2$s) desde el inicio, hasta %3$s</string>
+    <string name="warning_moderate">precaución</string>
+    <string name="warning_severe">peligro</string>
+    <string name="warning_extreme">gran peligro</string>
+    <string name="warnings_none">Ningún aviso oficial del tiempo en el camino</string>
+    <string name="warnings_incomplete">No se pudieron comprobar los avisos oficiales en todo el camino</string>
 </resources>

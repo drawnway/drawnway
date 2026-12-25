@@ -12,7 +12,7 @@ use crate::{
 
 const SPEED_MPS: f64 = 10.0;
 
-fn line(steps: &[(f64, f64)]) -> Polyline {
+pub(crate) fn line(steps: &[(f64, f64)]) -> Polyline {
     let degree = 111_195.0;
     let (mut east, mut north) = (0.0, 0.0);
     let mut points = vec![LatLng::new(0.0, 0.0).unwrap()];
@@ -50,7 +50,7 @@ fn route() -> Arc<Route> {
     Arc::new(Route::new(line(&[(2_000.0, 0.0), (0.0, 500.0)]), maneuvers).unwrap())
 }
 
-fn model(locale: Locale) -> Model {
+pub(crate) fn model(locale: Locale) -> Model {
     Model::new(Settings {
         locale: Some(locale),
         verbosity: Verbosity::Full,

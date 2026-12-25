@@ -446,7 +446,7 @@ private fun Panel(
 
                 Phase.Arrived -> {
                     ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
-                    remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { WalkText(R.string.walk_to_place, it) }
+                    remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
                     if (state.route?.line?.isNotEmpty() == true) {
                         Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
                     }

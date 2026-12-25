@@ -16,6 +16,7 @@ mod drawn;
 mod electric;
 mod energy;
 mod enforcement;
+mod entrance;
 mod error;
 mod format;
 mod geojson;
@@ -86,6 +87,7 @@ pub use electric::{
 };
 pub use energy::{Ground, MILD_C, learned_factor, use_ratio};
 pub use enforcement::ZoneGate;
+pub use entrance::place_entrances;
 pub use error::RouteError;
 pub use format::file_extension;
 pub use heights::{HeightAt, Heights, heights, heights_request};

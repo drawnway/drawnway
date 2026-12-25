@@ -121,11 +121,16 @@ impl Week {
 /// found by its door or by its middle.
 const SAME_PLACE_M: f64 = 150.0;
 
-/// The query for the hours of the places around `at`.
+/// The query for the hours of the places around `at`, and for the buildings there that have a
+/// door on the map, which [`crate::place_entrances`] reads.
 #[must_use]
 pub fn place_hours_query(at: LatLng) -> String {
     format!(
-        "[out:json][timeout:10];nwr(around:{SAME_PLACE_M:.0},{:.5},{:.5})[opening_hours][name];out tags center 50;",
+        "[out:json][timeout:10];nwr(around:{SAME_PLACE_M:.0},{:.5},{:.5})[opening_hours][name];out tags center 50;\
+         node(around:{SAME_PLACE_M:.0},{:.5},{:.5})[entrance]->.doors;\
+         way(bn.doors)[building];out tags geom 100;.doors out 200;",
+        at.lat(),
+        at.lng(),
         at.lat(),
         at.lng()
     )
@@ -375,7 +380,7 @@ fn rest_kind(element: &Value) -> Option<RestKind> {
 }
 
 /// The elements of a whole answer of the map service.
-fn elements(answer: &[u8]) -> Result<Vec<Value>, RouteError> {
+pub(crate) fn elements(answer: &[u8]) -> Result<Vec<Value>, RouteError> {
     check_size(answer)?;
     let mut answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -392,12 +397,12 @@ fn elements(answer: &[u8]) -> Result<Vec<Value>, RouteError> {
     }
 }
 
-fn tag<'a>(element: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn tag<'a>(element: &'a Value, key: &str) -> Option<&'a str> {
     element.get("tags")?.get(key)?.as_str()
 }
 
 /// A node has its position, a way or a relation has the middle of its outline.
-fn position(element: &Value) -> Option<LatLng> {
+pub(crate) fn position(element: &Value) -> Option<LatLng> {
     let at = element.get("center").unwrap_or(element);
     LatLng::new(at.get("lat")?.as_f64()?, at.get("lon")?.as_f64()?).ok()
 }

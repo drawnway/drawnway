@@ -14,16 +14,30 @@ import app.drawnway.UiState
 import app.drawnway.core.Point
 import app.drawnway.core.Walk
 import app.drawnway.core.walkTo
+import app.drawnway.doorsAtTheEnd
 import app.drawnway.nav.herePoint
 import app.drawnway.nav.lastKnownPoint
 import app.drawnway.planNow
 
 /** What is left on foot after the arrival, when the place asked for is off the road. */
-internal fun UiState.lastWalk(): Walk? {
+internal class LastWalk(
+    /** To a door of the place, and not only to where the place is. */
+    val toTheDoor: Boolean,
+    val walk: Walk,
+)
+
+internal fun UiState.lastWalk(): LastWalk? {
     val stopped = totals?.arrivedAt ?: return null
-    val place = plan.hunt?.place?.point ?: route?.toPlace ?: planNow()?.destination?.point ?: return null
-    return walkTo(stopped, place)
+    // The nearest door, unless the destination was swapped for somewhere to park.
+    val doors = if (plan.hunt == null) doorsAtTheEnd() else emptyList()
+    val toADoor = doors.mapNotNull { walkTo(stopped, it) }.minByOrNull { it.distanceM }
+    val place = plan.hunt?.place?.point ?: route?.toPlace ?: planNow()?.destination?.point
+    val walk = toADoor ?: place?.let { walkTo(stopped, it) }
+    return walk?.let { LastWalk(toTheDoor = toADoor != null, it) }
 }
+
+@Composable
+internal fun LastWalkText(last: LastWalk) = WalkText(if (last.toTheDoor) R.string.walk_to_door else R.string.walk_to_place, last.walk)
 
 /** How far, how long and which way on foot from where the phone is to [to]. */
 @Composable

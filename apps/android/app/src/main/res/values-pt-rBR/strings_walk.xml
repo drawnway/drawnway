@@ -2,6 +2,7 @@
 <resources>
     <string name="walk_to_car">Cerca de %1$s para o %2$s, %3$s a pé</string>
     <string name="walk_to_place">O lugar fica a cerca de %1$s para o %2$s, %3$s a pé</string>
+    <string name="walk_to_door">A entrada fica a cerca de %1$s para o %2$s, %3$s a pé</string>
     <string-array name="walk_ways">
         <item>norte</item>
         <item>nordeste</item>

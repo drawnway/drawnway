@@ -20,6 +20,7 @@ import java.time.ZoneOffset
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaceHoursTest {
     private val museum = PlacePin(Point(-23.5614, -46.6559), "Museum")
+    private val door = Point(-23.5612, -46.6557)
 
     /** Open until six in the evening. */
     private val read: ReadHours = { _, at ->
@@ -46,7 +47,7 @@ class PlaceHoursTest {
             backgroundScope.launch {
                 followPlaceHours(state) {
                     asked += it
-                    "24/7"
+                    PlaceHours(it, "24/7", listOf(door))
                 }
             }
 
@@ -58,6 +59,9 @@ class PlaceHoursTest {
             state.update { it.copy(place = null, plan = RoadPlan(destination = museum)) }
             runCurrent()
             assertEquals(listOf(museum), asked)
+            assertEquals(listOf(door), state.value.doorsAtTheEnd())
+            state.update { it.copy(plan = RoadPlan(destination = museum.copy(point = door))) }
+            assertEquals(emptyList<Point>(), state.value.doorsAtTheEnd())
             assertNull(state.value.hoursOf(museum.copy(name = "Theatre")))
         }
 
@@ -67,7 +71,7 @@ class PlaceHoursTest {
             val line = listOf(Point(0.0, 0.0), museum.point)
             val route = LoadedRoute(name = museum.name, lengthMeters = 1_000.0, turns = 0, line = line, calculated = true)
             val state = MutableStateFlow(UiState(route = route, preferences = Preferences(onlineLookups = true)))
-            backgroundScope.launch { followPlaceHours(state) { "24/7" } }
+            backgroundScope.launch { followPlaceHours(state) { PlaceHours(it, "24/7") } }
             runCurrent()
 
             assertEquals("24/7", state.value.hoursAtTheEnd())

@@ -65,6 +65,19 @@ pub fn place_hours(answer: &[u8], at: Point, name: &str) -> Result<Option<String
     Ok(dw_route::place_hours(answer, latlng(at)?, name)?)
 }
 
+/// The doors a visitor may use of the building `at` is in, from the answer to
+/// [`place_hours_query`]. Empty when the map has none.
+///
+/// # Errors
+/// As [`place_hours`].
+#[uniffi::export]
+pub fn place_entrances(answer: &[u8], at: Point) -> Result<Vec<Point>, CoreError> {
+    Ok(dw_route::place_entrances(answer, latlng(at)?)?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
 /// A place whose hours were understood.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct PlaceOpening {

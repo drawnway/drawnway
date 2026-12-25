@@ -68,6 +68,7 @@ import app.drawnway.ui.during
 import app.drawnway.ui.isDark
 import app.drawnway.ui.leaveTrip
 import app.drawnway.ui.rememberNight
+import app.drawnway.ui.rememberPowerSaving
 import app.drawnway.ui.rememberTunnel
 import app.drawnway.ui.rememberVoicePackActions
 import app.drawnway.ui.rememberWelcome
@@ -343,7 +344,9 @@ class MainActivity : ComponentActivity() {
             if (state.preferences.language != shownLanguage) show(state.preferences.language)
         }
         val night = rememberNight(session.drive, state.route?.line?.firstOrNull(), state.preferences.theme == ThemeChoice.Daylight)
-        val dark = state.preferences.isDark(isSystemInDarkTheme(), night, state.phase == Phase.Driving, rememberTunnel(session.drive))
+        val dark =
+            state.preferences
+                .isDark(isSystemInDarkTheme(), night, state.phase == Phase.Driving, rememberTunnel(session.drive), rememberPowerSaving())
         val list = refusedList.editorOf(session)
         val listScreen by list.screen.collectAsStateWithLifecycle()
         val titled = menuOpen || (listScreen != null && state.phase != Phase.Driving)

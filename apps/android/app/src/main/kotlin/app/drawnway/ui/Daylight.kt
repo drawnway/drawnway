@@ -53,14 +53,18 @@ internal fun Preferences.isDark(
     night: Boolean?,
     driving: Boolean,
     tunnel: Boolean = false,
-): Boolean =
-    when (theme) {
+    /** The device saves its battery, whatever the switch of the app says. */
+    deviceSaving: Boolean = false,
+): Boolean {
+    val saves = driving && (saveBattery || deviceSaving)
+    return when (theme) {
         // Until a place is known, the device decides.
-        ThemeChoice.Daylight -> tunnel || (saveBattery && driving) || night ?: deviceDark
+        ThemeChoice.Daylight -> tunnel || saves || night ?: deviceDark
 
-        ThemeChoice.System -> (saveBattery && driving) || deviceDark
+        ThemeChoice.System -> saves || deviceDark
 
         ThemeChoice.Light -> false
 
         ThemeChoice.Dark -> true
     }
+}

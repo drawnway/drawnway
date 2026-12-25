@@ -28,6 +28,16 @@ class DaylightTest {
     }
 
     @Test
+    fun theBatterySaverOfTheDeviceCountsAsTheOneOfTheApp() {
+        val dark = { theme: ThemeChoice, driving: Boolean ->
+            Preferences(theme = theme).isDark(deviceDark = false, night = false, driving = driving, deviceSaving = true)
+        }
+        assertTrue(dark(ThemeChoice.Daylight, true))
+        assertFalse(dark(ThemeChoice.Light, true))
+        assertFalse(dark(ThemeChoice.Daylight, false))
+    }
+
+    @Test
     fun aTunnelIsDarkOnlyWhereTheAppFollowsTheLightOutside() {
         val inTunnel = { theme: ThemeChoice ->
             Preferences(theme = theme).isDark(deviceDark = false, night = false, driving = true, tunnel = true)

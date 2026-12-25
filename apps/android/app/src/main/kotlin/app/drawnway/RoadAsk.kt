@@ -193,7 +193,7 @@ internal class RoadAsk(
         }
     }
 
-    /** A driver already inside a zone is led on all the same: the way out of it is a way through it. */
+    /** A driver already inside a zone is led on all the same: the way out of it is a way through it. The other zones are still kept off. */
     private suspend fun asked(
         way: Way,
         request: String,
@@ -202,7 +202,9 @@ internal class RoadAsk(
         if (zones.isEmpty()) return service.route(request, bestOrder = way.best)
         val answer = service.wayOff(request, zones, compute, way.best)
         val leaving = answer.problem == RoadProblem.InsideZone && state.value.phase == Phase.Driving
-        return if (leaving) service.route(request, bestOrder = way.best) else answer
+        if (!leaving) return answer
+        val others = zonesOutside(request, zones, compute)
+        return if (others.isEmpty()) service.route(request, bestOrder = way.best) else service.wayOff(request, others, compute, way.best)
     }
 
     private suspend fun noWay(

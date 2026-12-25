@@ -39,6 +39,13 @@ internal fun UiState.canGoAroundZones(): Boolean =
 /** After a restart it is not known what was corrected, and starting over from the line as drawn would lose it. */
 private fun UiState.correctedBefore(): Boolean = route?.corrected == true && versionsShown()?.recalled != false
 
+/** Those of [zones] that no point of the request is in, which it can be kept out of. */
+internal suspend fun zonesOutside(
+    request: String,
+    zones: List<List<Point>>,
+    compute: CoroutineDispatcher,
+): List<List<Point>> = withContext(compute) { zones.filter { keepOffZones(request, listOf(it)) != null } }
+
 /** A way out of whole [zones]. The public service takes none this large, so the engine on the phone is asked. */
 internal suspend fun RoadService.wayOff(
     request: String,

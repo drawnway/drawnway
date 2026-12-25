@@ -39,8 +39,14 @@ private const val CHUNK_BYTES = 64 * 1024
 /** All a backup may unpack to, whatever its entries are called. A zip of a few bytes can claim far more. */
 internal const val BACKUP_MAX_BYTES = 512L * 1024 * 1024
 
+/** The settings, names, folders, places, marks, trips and plans. */
+private const val SMALL_ENTRIES = 7
+
+/** What is refused, the driver's own alerts and the answers about routes, each as long as a route may be. */
+private const val LARGE_ENTRIES = 3
+
 /** What the routes of one backup may add up to, so that the reader's own limit lets all of them back in. */
-internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - 4 * TABLE_MAX_BYTES - 2 * MAX_ROUTE_BYTES
+internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - SMALL_ENTRIES * TABLE_MAX_BYTES - LARGE_ENTRIES * MAX_ROUTE_BYTES
 
 /** What the driver answered about one route, in one direction. [number] is the route's in the backup. */
 internal class RouteAnswers(

@@ -59,6 +59,7 @@ class RouteCheckerTest {
     /** The outlines of the zones each way was asked to stay out of. */
     private val keptOff = mutableListOf<List<Point>>()
     private var aroundZone = RoadAnswer(byteArrayOf(1))
+    private var zoneOnLine = true
     private val zone = PlateZone("z", "Centre", endMin = 600, approximate = true, outline = line + Point(0.1, 0.1))
     private val roads = MutableStateFlow<KnownRoads?>(null)
     private var answer = CompletableDeferred(RoadAnswer(byteArrayOf(1)))
@@ -96,7 +97,8 @@ class RouteCheckerTest {
                 refused: List<RefusedEntry>,
             ): RouteCheck {
                 val known = roads != null
-                val found = refused.map { problem.copy(kind = ProblemKind.REFUSED_SPOT, refused = it.id) }
+                val found =
+                    refused.filter { zoneOnLine || !it.id.isZone() }.map { problem.copy(kind = ProblemKind.REFUSED_SPOT, refused = it.id) }
                 return RouteCheck(
                     problems = found + roadProblems.takeIf { known }.orEmpty(),
                     checkedM = if (known) 900.0 else 0.0,
@@ -309,6 +311,22 @@ class RouteCheckerTest {
             state.update { it.copy(phase = Phase.Idle, route = null) }
             runCurrent()
             assertTrue(state.value.zonesOff.isEmpty())
+            following.cancel()
+        }
+
+    @Test
+    fun aZoneThatOnlyTheCorrectedLineEntersIsGoneAroundToo() =
+        checking {
+            zoneOnLine = false
+            val following = accepting()
+            state.update { it.copy(route = it.route?.copy(corrected = true)) }
+            runCurrent()
+
+            checker.aroundZone(zone)
+            runCurrent()
+
+            assertEquals(listOf(zone.outline), keptOff)
+            assertEquals(listOf(problem), state.value.versions?.asked)
             following.cancel()
         }
 

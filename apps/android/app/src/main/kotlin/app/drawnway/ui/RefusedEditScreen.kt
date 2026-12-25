@@ -22,6 +22,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 
+/** The height the foot and one row of the panel take, with text at its usual size. */
+private val FOOT_NEEDS = 240.dp
+
 /** A bar, a map and a panel: under the map, or beside it in a low or wide window. */
 @Composable
 internal fun RefusedEditScreen(
@@ -46,6 +49,8 @@ internal fun RefusedEditScreen(
                 map = map,
                 panel = { room ->
                     val beside = LocalPanelBeside.current
+                    // With large text in a low window the foot would leave the panel no room: it then scrolls with it.
+                    val pinned = (if (beside) half * 2 else half) >= FOOT_NEEDS * LocalDensity.current.fontScale
                     Surface(shadowElevation = 8.dp, modifier = if (beside) room else room.heightIn(max = half)) {
                         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(beside)))) {
                             Column(
@@ -55,14 +60,18 @@ internal fun RefusedEditScreen(
                                         .weight(1f, fill = false)
                                         .verticalScroll(rememberScrollState())
                                         .padding(vertical = 12.dp),
-                                content = panel,
-                            )
-                            HorizontalDivider()
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                content = footer,
-                            )
+                            ) {
+                                panel()
+                                if (!pinned) footer()
+                            }
+                            if (pinned) {
+                                HorizontalDivider()
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    content = footer,
+                                )
+                            }
                         }
                     }
                 },

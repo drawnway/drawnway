@@ -417,10 +417,13 @@ internal class RouteChecker(
                     emptyList()
                 }
             // The list and the question change at once: between the two, the corrected line would be put back.
-            if (inside.isEmpty() || !route.isStill(state.value.route) || !state.value.canGoAroundZones()) return@launch
+            if (!route.isStill(state.value.route) || !state.value.canGoAroundZones()) return@launch
             val before = state.value.versionsShown()?.takeIf { route.corrected }
+            // It may be the way around something else that enters the zone, and not the line as drawn.
+            val again = before?.asked.orEmpty().filterNot { it.refused.isZone() } + inside
+            if (again.isEmpty()) return@launch
             state.update { it.withZoneOff(zone) }
-            startCorrection(route, before?.asked.orEmpty().filterNot { it.refused.isZone() } + inside)
+            startCorrection(route, again)
         }
     }
 

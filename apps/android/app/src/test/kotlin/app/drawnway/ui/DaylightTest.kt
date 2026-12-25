@@ -28,6 +28,16 @@ class DaylightTest {
     }
 
     @Test
+    fun aTunnelIsDarkOnlyWhereTheAppFollowsTheLightOutside() {
+        val inTunnel = { theme: ThemeChoice ->
+            Preferences(theme = theme).isDark(deviceDark = false, night = false, driving = true, tunnel = true)
+        }
+        assertTrue(inTunnel(ThemeChoice.Daylight))
+        assertFalse(inTunnel(ThemeChoice.System))
+        assertFalse(inTunnel(ThemeChoice.Light))
+    }
+
+    @Test
     fun untilAPlaceIsKnownTheDeviceDecides() {
         for (dark in listOf(true, false)) {
             assertEquals(dark, Preferences(theme = ThemeChoice.Daylight).isDark(dark, night = null, driving = true))

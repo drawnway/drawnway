@@ -40,6 +40,12 @@ const MERGE_GAP_M: f64 = 50.0;
 const MAX_STRETCHES: usize = 5_000;
 /// A number outside this is not a limit of a road.
 const MAX_LIMIT_KPH: f64 = 300.0;
+/// A shorter tunnel is an underpass, driven through before the eyes change.
+const MIN_TUNNEL_M: f64 = 300.0;
+/// Tunnels closer than this are one: the light between them is too short to matter.
+const TUNNELS_APART_M: f64 = 100.0;
+/// Begins each kept line of the tunnels. Alone, it says that they were asked about.
+const KEPT_TUNNEL: &str = "v";
 /// The first field of the kept form. It changes when the form does.
 const KEPT_FORM: &str = "dwlimits5";
 /// The same with the surfaces not told by the service, so that these are asked about again.
@@ -92,6 +98,8 @@ pub struct RoadLimits {
     signs: Option<RoadSigns>,
     /// None for what was kept before the route was checked with the same question.
     roads: Option<DrivenRoads>,
+    /// The long tunnels, in route order. None for what was kept before they were asked about.
+    tunnels: Option<Vec<(Meters, Meters)>>,
     /// The length of the line they are of.
     length: Meters,
 }
@@ -148,7 +156,7 @@ fn ask_of_limits(body: &mut String) {
             r#""edge.length","edge.source_percent_along","edge.target_percent_along","edge.begin_heading","edge.end_heading","edge.roundabout","#,
             r#""node.intersecting_edge.begin_heading","node.intersecting_edge.driveability","#,
             r#""node.intersecting_edge.use","node.intersecting_edge.road_class","#,
-            r#""edge.traversability","edge.forward"]}}}}"#,
+            r#""edge.traversability","edge.forward","edge.tunnel"]}}}}"#,
         ),
         radius = OFF_M,
         accuracy = ACCURACY_M,
@@ -216,6 +224,7 @@ struct Edge {
     surface: Option<SurfaceKind>,
     /// A surface was told, rough or not.
     surface_told: bool,
+    tunnel: bool,
 }
 
 /// The place, in the list of roads, of the one a point lies on.
@@ -434,6 +443,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
             limit: limit_of(edge, admins),
             surface: surface_of(edge),
             surface_told: told_surface(edge),
+            tunnel: edge.get("tunnel").and_then(Value::as_bool) == Some(true),
         })
         .collect();
     let matched = list("matched_points").ok_or(RouteError::UnknownFormat)?;
@@ -459,6 +469,14 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
     let limits = points
         .iter()
         .map(|&(along, edge)| (along, edge.and_then(|edge| edge.limit)));
+    let tunnels = points
+        .iter()
+        .map(|&(along, edge)| (along, edge.filter(|edge| edge.tunnel).map(|_| ())));
+    let tunnels = spans_of(tunnels, end, MIN_TUNNEL_M, TUNNELS_APART_M)
+        .into_iter()
+        .take(MAX_STRETCHES)
+        .map(|tunnel| (tunnel.from, tunnel.to))
+        .collect();
     let surfaces = points
         .iter()
         .map(|&(along, edge)| (along, edge.and_then(|edge| edge.surface)));
@@ -496,6 +514,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         junctions_known,
         signs,
         roads: Some(driven),
+        tunnels: Some(tunnels),
         length: line.length(),
     })
 }
@@ -529,6 +548,30 @@ fn kept_gap(row: &str) -> Option<(Meters, Meters)> {
     Some((meters(from)?, meters(to)?))
 }
 
+/// One line of the kept form for a tunnel: `v,from,to`, in whole meters, or `v` alone.
+fn keep_tunnel(
+    tunnels: &mut Option<Vec<(Meters, Meters)>>,
+    row: &str,
+    length: f64,
+) -> Option<Result<(), RouteError>> {
+    if row == KEPT_TUNNEL {
+        tunnels.get_or_insert_default();
+        return Some(Ok(()));
+    }
+    let (from, to) = row
+        .strip_prefix(KEPT_TUNNEL)?
+        .strip_prefix(',')?
+        .split_once(',')?;
+    let meters = |text: &str| Some(Meters::new(f64::from(text.parse::<u32>().ok()?)));
+    let taken = meters(from).zip(meters(to)).and_then(|(from, to)| {
+        let kept = tunnels.as_mut()?;
+        let previous = kept.last().map(|&(_, to)| to);
+        let fits = kept.len() < MAX_STRETCHES && in_order(from, to, previous, length);
+        fits.then(|| kept.push((from, to)))
+    });
+    Some(taken.ok_or(RouteError::UnknownFormat))
+}
+
 /// Whether a kept stretch comes after the one before and ends on the line.
 fn in_order(from: Meters, to: Meters, previous_end: Option<Meters>, length: f64) -> bool {
     from.get() >= previous_end.map_or(0.0, Meters::get)
@@ -556,6 +599,16 @@ impl RoadLimits {
             .rough
             .partition_point(|stretch| stretch.from.get() <= along.get());
         self.rough.get(after).copied()
+    }
+
+    /// Whether a distance along the line is inside a long tunnel.
+    #[must_use]
+    pub fn in_tunnel(&self, along: Meters) -> bool {
+        let tunnels = self.tunnels.as_deref().unwrap_or_default();
+        let next = tunnels.partition_point(|(_, to)| to.get() < along.get());
+        tunnels
+            .get(next)
+            .is_some_and(|(from, _)| from.get() <= along.get())
     }
 
     /// False for limits kept by a version that did not ask about surfaces.
@@ -628,6 +681,9 @@ impl RoadLimits {
         if self.roads.is_none() {
             self.roads.clone_from(&before.roads);
         }
+        if self.tunnels.is_none() {
+            self.tunnels.clone_from(&before.tunnels);
+        }
         self
     }
 
@@ -635,7 +691,11 @@ impl RoadLimits {
     /// before kept, which is still to be used until the service answers.
     #[must_use]
     pub const fn is_whole(&self) -> bool {
-        self.surfaces_known && self.junctions_known && self.signs.is_some() && self.roads.is_some()
+        self.surfaces_known
+            && self.junctions_known
+            && self.signs.is_some()
+            && self.roads.is_some()
+            && self.tunnels.is_some()
     }
 
     /// What is known of the roads under the line, to check the route with
@@ -726,6 +786,12 @@ impl RoadLimits {
         if let Some(roads) = &self.roads {
             roads.keep(&mut text);
         }
+        if let Some(tunnels) = &self.tunnels {
+            let _ = writeln!(text, "{KEPT_TUNNEL}");
+            for (from, to) in tunnels {
+                let _ = writeln!(text, "{KEPT_TUNNEL},{:.0},{:.0}", from.get(), to.get());
+            }
+        }
         text.into_bytes()
     }
 
@@ -756,6 +822,7 @@ impl RoadLimits {
             .map_or((length, false), |length| (length, true));
         let mut signs = signs_known.then(RoadSigns::default);
         let mut roads: Option<DrivenRoads> = None;
+        let mut tunnels = None;
         let length = length
             .parse::<f64>()
             .ok()
@@ -771,6 +838,10 @@ impl RoadLimits {
                 continue;
             }
             if let Some(kept) = DrivenRoads::read(&mut roads, row, line) {
+                kept?;
+                continue;
+            }
+            if let Some(kept) = keep_tunnel(&mut tunnels, row, length) {
                 kept?;
                 continue;
             }
@@ -810,6 +881,7 @@ impl RoadLimits {
             gaps.push((Meters::new(ONCE_ASKED_M), line.length()));
             signs = None;
             roads = None;
+            tunnels = None;
         }
         Ok(Self {
             stretches,
@@ -822,6 +894,7 @@ impl RoadLimits {
             junctions_known,
             signs,
             roads,
+            tunnels,
             length: line.length(),
         })
     }
@@ -1311,7 +1384,8 @@ mod tests {
                 "node.intersecting_edge.use",
                 "node.intersecting_edge.road_class",
                 "edge.traversability",
-                "edge.forward"
+                "edge.forward",
+                "edge.tunnel"
             ])
         );
     }
@@ -1478,6 +1552,48 @@ mod tests {
         assert_eq!(limits.decisions().len(), 1);
         assert_eq!(kept.decisions(), limits.decisions());
         assert_eq!(kept.is_decision(Meters::new(50.0)), Some(false));
+    }
+
+    const TUNNEL: &str = r#"{"tunnel":true,"use":"road"}"#;
+
+    #[test]
+    fn a_long_tunnel_is_a_stretch_of_the_line_and_an_underpass_is_not() {
+        let line = east(0.01);
+        // Points come every 20 m: a tunnel from 200 to 600 m, an underpass from 800 to 900 m.
+        let at = |index: usize| match index {
+            10..=30 | 40..=45 => Some(1),
+            _ => Some(0),
+        };
+        let limits = read(&line, &[SIGNED, TUNNEL], at);
+        let inside = |along| limits.in_tunnel(Meters::new(along));
+        assert!(!inside(150.0) && inside(400.0) && !inside(650.0) && !inside(850.0));
+
+        let kept = RoadLimits::from_bytes(&limits.to_bytes(), &line).unwrap();
+        assert!(kept.in_tunnel(Meters::new(400.0)) && !kept.in_tunnel(Meters::new(650.0)));
+        assert!(kept.tunnels.is_some());
+    }
+
+    #[test]
+    fn what_was_kept_before_tunnels_is_asked_about_again_and_a_damaged_one_is_refused() {
+        let line = east(0.01);
+        let limits = read(&line, &[TUNNEL], |_| Some(0));
+        let kept = String::from_utf8(limits.to_bytes()).unwrap();
+        let old: Vec<&str> = kept
+            .lines()
+            .filter(|row| !row.starts_with(KEPT_TUNNEL))
+            .collect();
+        let old = old.join("\n");
+        let old = RoadLimits::from_bytes(old.as_bytes(), &line).unwrap();
+        assert!(!old.is_whole() && !old.in_tunnel(Meters::new(400.0)));
+        assert!(old.or_known_from(&limits).in_tunnel(Meters::new(400.0)));
+
+        for row in ["v,600,200", "v,0,9000", "v,a,b"] {
+            let damaged = format!("{kept}{row}\n");
+            assert!(
+                RoadLimits::from_bytes(damaged.as_bytes(), &line).is_err(),
+                "{row}"
+            );
+        }
     }
 
     #[test]

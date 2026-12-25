@@ -772,6 +772,9 @@ pub struct DriveState {
     /// The low sun is ahead, whatever the weather.
     #[uniffi(default = false)]
     pub sun_glare: bool,
+    /// The route is in a long tunnel here, also while the place is only estimated.
+    #[uniffi(default = false)]
+    pub in_tunnel: bool,
     /// The road signs of the country of the route. None where the map points do not tell it.
     #[uniffi(default = None)]
     pub sign_style: Option<SignStyle>,
@@ -1772,6 +1775,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
         }),
         toll: view.toll.map(TollAhead::from),
         sun_glare: view.sun_glare,
+        in_tunnel: view.in_tunnel,
         sign_style: view.sign_style.map(SignStyle::from),
         ahead: view.ahead.map(|ahead| AheadPoint {
             position: ahead.position.into(),

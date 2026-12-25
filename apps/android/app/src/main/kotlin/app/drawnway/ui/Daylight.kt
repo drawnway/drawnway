@@ -2,6 +2,8 @@ package app.drawnway.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.Preferences
 import app.drawnway.ThemeChoice
 import app.drawnway.core.DriveState
@@ -9,6 +11,8 @@ import app.drawnway.core.Point
 import app.drawnway.core.isNight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** The sun moves a quarter of a degree a minute: asking more often changes nothing on screen. */
 private const val SUN_CHECK_MS = 60_000L
@@ -33,6 +37,13 @@ internal fun rememberNight(
         }
     }.value
 
+/** Whether the trip is in a long tunnel now, where a light screen dazzles eyes used to the dark. */
+@Composable
+internal fun rememberTunnel(drive: StateFlow<DriveState?>): Boolean {
+    val inside = remember(drive) { drive.map { it?.inTunnel == true }.distinctUntilChanged() }
+    return inside.collectAsStateWithLifecycle(initialValue = false).value
+}
+
 /**
  * Whether the app is drawn dark. A dark screen takes less from the battery on many phones, so a trip that saves
  * it is dark, except for the driver who asked for light: they may need it to read the map in the sun.
@@ -41,10 +52,11 @@ internal fun Preferences.isDark(
     deviceDark: Boolean,
     night: Boolean?,
     driving: Boolean,
+    tunnel: Boolean = false,
 ): Boolean =
     when (theme) {
         // Until a place is known, the device decides.
-        ThemeChoice.Daylight -> (saveBattery && driving) || night ?: deviceDark
+        ThemeChoice.Daylight -> tunnel || (saveBattery && driving) || night ?: deviceDark
 
         ThemeChoice.System -> (saveBattery && driving) || deviceDark
 

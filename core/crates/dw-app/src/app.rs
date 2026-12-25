@@ -581,7 +581,9 @@ impl Model {
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.low_emission = self.low_emission_ahead().filter(|_| !view.off_route);
         view.toll = self.toll_ahead().filter(|_| !view.off_route);
+        view.in_tunnel = !view.off_route && self.in_tunnel(view.remaining);
         view.sun_glare = !view.off_route
+            && !view.in_tunnel
             && view.confident
             && self.sun_ahead(view.position, view.bearing, view.speed);
         view.sign_style = self.sign_style;
@@ -639,6 +641,15 @@ impl Model {
             |kind| settings.wants(kind),
             settings.wants_near_cameras(),
         )
+    }
+
+    /// By what is left of the route, which the estimate made without a position counts down too.
+    fn in_tunnel(&self, remaining: Meters) -> bool {
+        let (Some(limits), Some(trip)) = (self.road_limits.as_deref(), self.trip.as_ref()) else {
+            return false;
+        };
+        let along = trip.route().line().length().get() - remaining.get();
+        limits.in_tunnel(Meters::new(along))
     }
 
     fn low_emission_ahead(&self) -> Option<LowEmissionAhead> {

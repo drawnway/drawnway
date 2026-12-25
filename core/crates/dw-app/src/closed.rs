@@ -175,6 +175,7 @@ mod tests {
             low_emission: None,
             toll: None,
             sun_glare,
+            in_tunnel: false,
             sign_style: None,
             ahead: None,
         }

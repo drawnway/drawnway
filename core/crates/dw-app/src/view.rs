@@ -195,6 +195,8 @@ pub struct DriveView {
     pub toll: Option<TollAhead>,
     /// The low sun is ahead of the vehicle, whatever the weather.
     pub sun_glare: bool,
+    /// The route is in a long tunnel here, also while the place is only estimated.
+    pub in_tunnel: bool,
     /// The family of road signs of the country of the route. None where it is not known.
     pub sign_style: Option<SignStyle>,
     /// Where the vehicle will be when the next position is due, for the map to glide to. None
@@ -246,6 +248,7 @@ impl DriveView {
             low_emission: None,
             toll: None,
             sun_glare: false,
+            in_tunnel: false,
             sign_style: None,
             ahead: None,
         })

@@ -2719,6 +2719,44 @@ fn past_junction(turn_at: Option<f64>, choice: &str) -> (Drive, Arc<Route>) {
 }
 
 #[test]
+fn a_tunnel_is_known_to_be_one_also_with_no_position_and_ends_where_it_ends() {
+    let route = route();
+    let length = route.line().length().get();
+    let kept = format!("dwlimits5,{length:.0}\nv\nv,500,900\n");
+    let limits = Arc::new(dw_route::RoadLimits::from_bytes(kept.as_bytes(), route.line()).unwrap());
+    let mut drive = Drive::new(model(Locale::En));
+    let kind = RouteKind::Drawn;
+    drive.send(
+        Input::StartTrip {
+            route: Arc::clone(&route),
+            kind,
+        },
+        0,
+    );
+    let told = Arc::clone(&route);
+    drive.send(
+        Input::SetRoadLimits {
+            route: told,
+            limits,
+        },
+        500,
+    );
+    let inside = |drive: &Drive| drive.model.drive_view().unwrap().in_tunnel;
+
+    let at = drive.along(route.line(), 0.0, 490.0, 1_000);
+    assert!(!inside(&drive));
+    // The signal is lost at the mouth of it, at 10 m/s.
+    for second in 1..=10 {
+        drive.send(Input::Tick, at + second * 1_000);
+    }
+    assert!(!drive.model.drive_view().unwrap().confident);
+    assert!(inside(&drive));
+
+    drive.along(route.line(), 910.0, 950.0, at + 45_000);
+    assert!(!inside(&drive));
+}
+
+#[test]
 fn a_junction_learned_before_a_turn_that_waits_does_not_silence_the_turn() {
     let line = line(&[(1_000.0, 0.0)]);
     let turn = Maneuver {

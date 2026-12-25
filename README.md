@@ -49,7 +49,7 @@ the comfortable way and the short way, says what each one costs you, and you pic
 | Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
 | Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it. Not at its start? The app calculates the way there and leaves their line as it is |
-| Drive electric farther than one charge | Give your battery in the settings. Each route says whether it lasts, and finds where to charge on the way and for how long |
+| Drive electric farther than one charge | Give your battery in the settings. Each route says whether it should last, and looks for chargers on the way and for how long to stop. It knows the chargers that are on the open map |
 | Keep the way you just drove | Tap "Record a route" and drive. At the end it is saved as a route you can follow again |
 | Plan a tour for the weekend | Tap the map, drag the line, add stops, or ask for a round trip of the length you want. See the climbs, and pass it on as a QR code |
 | Drive a motorhome or a truck under a low bridge | Give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
@@ -92,6 +92,8 @@ night, and a break suggested with rest places ahead. Each depends on what the op
 there. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,
 ask for the tolls on the route: the sum covers those with a price on the map, and it says how many have none.
 Near each toll the alert shows its price for a car and, in small print, how old that price is on the map.
+The price is wrong? Type what you paid, and yours is used from then on. With no route at all, the limit and
+the name of the road still show, also with no network inside a downloaded region.
 
 **On the car screen.** An Android Auto screen with the map, the next turn and your saved routes.
 It is new and not yet tried in a car.
@@ -105,9 +107,11 @@ landmarks of eight cities in [`docs/samples`](docs/samples).
 
 **No network.** Download a whole region and the phone calculates routes, checks the ones you
 bring, puts stops in the best order, finds streets and places as you type, and draws the map.
-Inside that region the route server is asked only when the phone finds no way. São Paulo, in Brazil, is the first
-region (553 MB to download, 940 MB on the phone, less without its map). It downloads on Wi-Fi
-unless you say otherwise, goes on from where it stopped, and is updated by itself on Wi-Fi. In other places, keep the map along
+Inside that region the route server is asked only when the phone finds no way. Brazil comes first, one
+region for each state: tap yours on the map, or take the whole country. São Paulo is the largest, with
+about 550 MB to download and 940 MB on the phone, less without its map. A route is calculated offline only when one
+region holds all of it, so a trip across a state border still needs the network. Regions download on Wi-Fi
+unless you say otherwise, go on from where they stopped, and are updated by themselves on Wi-Fi. In other places, keep the map along
 a route or of the area on screen.
 
 **Places.** Search by name or address. Coordinates typed as decimal degrees, as degrees, minutes
@@ -167,7 +171,7 @@ welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
 
 Drawnway is built in the open and wants help: a translation, a voice pack
 ([how](docs/voice-packs.md)), camera data for your country, a default speed limit that is wrong
-([table](docs/default-speed-limits.md)), a bug, a feature. AI-assisted contributions are
+([table](docs/default-speed-limits.md)), a [road test](docs/road-test.md), a bug, a feature. AI-assisted contributions are
 welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build

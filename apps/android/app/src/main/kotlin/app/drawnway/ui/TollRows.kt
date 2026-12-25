@@ -65,22 +65,25 @@ internal fun TollRows(
     val told = (now as? Toll.Known)?.tolls ?: known
     if (told != null) TollSummary(told, money)
     when (now) {
-        Toll.NotAsked -> TollButton { toll = Toll.Asking }
+        Toll.NotAsked -> TollButton(if (known == null) R.string.tolls_ask else R.string.tolls_ask_passes) { toll = Toll.Asking }
         Toll.Asking -> Text(stringResource(R.string.tolls_asking))
         is Toll.Known -> if (now.tolls == null) TollFailed { toll = Toll.Asking }
     }
 }
 
 @Composable
-private fun TollButton(onClick: () -> Unit) {
-    OutlinedButton(onClick, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tolls_ask)) }
+private fun TollButton(
+    label: Int,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(onClick, Modifier.heightIn(min = 48.dp)) { Text(stringResource(label)) }
 }
 
 @Composable
 private fun TollFailed(onAgain: () -> Unit) {
     Column {
         Text(stringResource(R.string.nearby_failed), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        TollButton(onAgain)
+        TollButton(R.string.tolls_ask, onAgain)
     }
 }
 

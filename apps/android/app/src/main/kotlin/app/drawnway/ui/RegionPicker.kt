@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import app.drawnway.core.Point
 import app.drawnway.region.RegionRow
 
 private const val HALF_LIGHT = 0.5f
+private val REGION_ROOM = 148.dp
 
 /** Opens the map where a region is chosen by a tap on it. */
 @Composable
@@ -78,8 +80,11 @@ private fun RegionPicker(
             Column {
                 RegionsMap(shapesOf(outlines, rows, chosen), focus, Modifier.weight(1f)) { point -> chosen = actions.at(point) }
                 Column(Modifier.navigationBarsPadding().padding(vertical = 8.dp)) {
-                    val row = rows.firstOrNull { it.entry.id == chosen }
-                    if (row == null) TripLine(stringResource(R.string.regions_tap), null) else line(row)
+                    // As tall with a region as with none: the map must not move under the finger.
+                    Box(Modifier.heightIn(min = REGION_ROOM)) {
+                        val row = rows.firstOrNull { it.entry.id == chosen }
+                        if (row == null) TripLine(stringResource(R.string.regions_tap), null) else line(row)
+                    }
                     TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                         Text(stringResource(R.string.close))
                     }

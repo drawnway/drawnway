@@ -62,8 +62,9 @@ the comfortable way and the short way, says what each one costs you, and you pic
 
 - **Your line stays as you drew it.** It reads GPX, TCX, GeoJSON and TomTom ITN files, and KML
   or KMZ from Google My Maps.
-- **It is checked against the map first.** Places with no road, and one-way streets taken the
-  wrong way, are listed one by one. You choose what is recalculated and what stays. The one
+- **It is checked against the map first.** Places with no road, one-way streets taken the wrong
+  way, and streets closed to cars at this hour, such as an avenue given to walkers on Sundays,
+  are listed one by one. You choose what is recalculated and what stays. The one
   exception is a part where cars may not go: that has to change before the start, when there is
   a way around.
 - **Off the line, you are led back.** The app shows how far you are, gives you the way back with

@@ -168,6 +168,7 @@ private fun MapNotes(known: RouteCheckState) {
     val bridges = check.unmeasuredBridges.toInt()
     if (bridges > 0) Said(pluralStringResource(R.plurals.route_check_bridges, bridges, bridges))
     val timed = check.timedTurns.toInt()
+    if (check.closingLater.isNotEmpty()) Said(stringResource(R.string.route_check_closing_later, check.closingLater.joinToString()))
     if (timed > 0) Said(pluralStringResource(R.plurals.route_check_timed_turns, timed, timed))
 }
 
@@ -241,6 +242,7 @@ private fun ProblemKind.text(): Int =
         ProblemKind.WRONG_WAY -> R.string.route_check_wrong_way
         ProblemKind.NOT_FOR_CARS -> R.string.route_check_not_cars
         ProblemKind.BANNED_TURN -> R.string.route_check_banned_turn
+        ProblemKind.CLOSED_NOW -> R.string.route_check_closed_now
         ProblemKind.LOW_BRIDGE -> R.string.route_check_low_bridge
         ProblemKind.NARROW_ROAD -> R.string.route_check_narrow
         ProblemKind.WEAK_ROAD -> R.string.route_check_weak

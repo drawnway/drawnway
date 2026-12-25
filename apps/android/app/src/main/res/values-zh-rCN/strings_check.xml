@@ -21,4 +21,8 @@
     <plurals name="route_check_timed_turns">
         <item quantity="other">此处有 %1$d 个转弯在部分时段禁止。请留意标志。</item>
     </plurals>
+    <string name="ask_closed_now">%1$s在此时段禁止汽车通行。</string>
+    <string name="ask_closed_now_unnamed">此路线的部分路段在此时段禁止汽车通行。</string>
+    <string name="route_check_closed_now">此时段禁止通行</string>
+    <string name="route_check_closing_later">现在开放，但其他时段禁止汽车通行：%1$s</string>
 </resources>

@@ -23,4 +23,8 @@
         <item quantity="one">%1$d turn here is banned at some hours. Watch the signs.</item>
         <item quantity="other">%1$d turns here are banned at some hours. Watch the signs.</item>
     </plurals>
+    <string name="ask_closed_now">%1$s is closed to cars at this hour.</string>
+    <string name="ask_closed_now_unnamed">Part of this route is closed to cars at this hour.</string>
+    <string name="route_check_closed_now">Closed at this hour</string>
+    <string name="route_check_closing_later">Closed to cars at other hours, open now: %1$s</string>
 </resources>

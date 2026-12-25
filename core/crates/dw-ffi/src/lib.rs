@@ -485,6 +485,15 @@ impl From<RouteOptions> for dw_route::RouteOptions {
     }
 }
 
+/// A route request for a car that leaves at `local_time`, such as `2027-01-10T11:00`, by the
+/// clock where it is, so that roads closed at that hour are gone around. As it is for what is not
+/// a time.
+#[uniffi::export]
+#[must_use]
+pub fn request_leaving_at(request: &str, local_time: &str) -> String {
+    dw_route::leaving_at(request, local_time)
+}
+
 /// The body to send the route service for a road route between two points, through `stops`
 /// in order, staying off the road nearest each of the `avoided` points and off the `streets`.
 /// With no stops the

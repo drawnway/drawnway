@@ -205,12 +205,7 @@ internal class DriveSession(
 
     /** Places by name, from free public services. */
     val roads =
-        Roads(
-            _state,
-            roadService,
-            near = { maps.visible?.middleWhenClose() },
-            finder = PlaceFinder(regionFiles.ready, dispatchers.io),
-        )
+        Roads(_state, roadService, near = { maps.visible?.middleWhenClose() }, finder = PlaceFinder(regionFiles.ready, dispatchers.io))
 
     /** The limits of some hours and the low emission zones along the open route. */
     private val roadRules = roadRulesKeeper(_state, dispatchers, roadService, { core }, clock, application.filesDir)
@@ -284,6 +279,7 @@ internal class DriveSession(
             offRefused = offRefused,
             compute = dispatchers.compute,
             heading = { withContext(dispatchers.core) { core?.offRouteHeading() } },
+            leaving = ::leavingNow,
         )
 
     private val drafts = DrawingDrafts(File(application.filesDir, "drawing.draft"), dispatchers)
@@ -357,7 +353,7 @@ internal class DriveSession(
             ) { state.value.wayBackChoices() },
             drive,
             { left -> roadTrips.reroute(left) },
-            roadService::route,
+            { roadService.route(leavingNow(it)) },
         )
 
     /** The roads the driver finds closed on the way. */

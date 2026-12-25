@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::avoid_street::END_CLEAR_M;
 use crate::check::{FIX_MARGIN_M, OFF_M, fix_anchors, fix_span};
-use crate::refused::{Refused, RefusedPlace, RefusedStreet};
+use crate::refused::{Refused, RefusedEntry, RefusedPlace, RefusedStreet};
 use crate::request::{MAX_EXCLUDED, RouteOptions, way_back_request};
 use crate::{ProblemKind, RouteError, RouteProblem};
 
@@ -334,6 +334,7 @@ fn span_of(problem: &RouteProblem, length: f64) -> (f64, f64) {
         | ProblemKind::WrongWay
         | ProblemKind::NotForCars
         | ProblemKind::BannedTurn
+        | ProblemKind::ClosedNow
         | ProblemKind::LowBridge
         | ProblemKind::NarrowRoad
         | ProblemKind::WeakRoad => 0.0,
@@ -364,6 +365,29 @@ fn joined_spans(problems: &[RouteProblem], length: f64) -> Vec<(f64, f64)> {
     joined
 }
 
+/// `refused` with the streets that are closed now, which the service may not know of.
+fn with_closed(line: &Polyline, problems: &[RouteProblem], refused: &Refused) -> Refused {
+    let mut entries = refused.entries().to_vec();
+    let closed = problems
+        .iter()
+        .filter(|problem| problem.kind == ProblemKind::ClosedNow)
+        .filter_map(|problem| line.slice(problem.from, problem.to).ok())
+        .map(|stretch| RefusedEntry {
+            id: 0,
+            name: None,
+            enabled: true,
+            place: RefusedPlace::Street(RefusedStreet {
+                points: stretch.points().first().copied().into_iter().collect(),
+                stretch: Some(stretch),
+                one_way: false,
+            }),
+            hours: None,
+        });
+    entries.extend(closed);
+    // A list that is full already keeps what the driver put there.
+    Refused::new(entries).unwrap_or_else(|_| refused.clone())
+}
+
 /// What to ask the route service to correct the `problems` of a line: one request for each
 /// stretch, with everything refused left out. Problems close together are one stretch.
 #[must_use]
@@ -373,6 +397,7 @@ pub fn corrections(
     options: RouteOptions,
     refused: &Refused,
 ) -> Corrections {
+    let refused = &with_closed(line, problems, refused);
     let joined = joined_spans(problems, line.length().get());
     let too_many = joined.len() > MAX_CORRECTIONS;
     let half = Meters::new(HEADING_HALF_M);
@@ -495,7 +520,12 @@ fn is_as_drawn(
     let only_streets = problems
         .iter()
         .filter(|problem| problem.from.get() < end && problem.to.get() > start)
-        .all(|problem| problem.kind == ProblemKind::RefusedStreet);
+        .all(|problem| {
+            matches!(
+                problem.kind,
+                ProblemKind::RefusedStreet | ProblemKind::ClosedNow
+            )
+        });
     only_streets
         && line
             .slice(Meters::new(start), Meters::new(end))
@@ -605,6 +635,41 @@ mod tests {
             None,
         );
         serde_json::from_str(&off_refused(&body, refused)).unwrap()
+    }
+
+    #[test]
+    fn a_street_closed_now_is_left_out_of_the_way_around_it() {
+        let line = Polyline::new(vec![p(0.0, 0.0), p(0.0, 0.03)]).unwrap();
+        let closed = RouteProblem {
+            kind: ProblemKind::ClosedNow,
+            from: Meters::new(1_000.0),
+            to: Meters::new(1_400.0),
+            at: p(0.0, 0.0108),
+            road: Some("Avenida Paulista".to_owned()),
+            refused: None,
+        };
+        let options = RouteOptions::default();
+        let asked = corrections(
+            &line,
+            std::slice::from_ref(&closed),
+            options,
+            &Refused::default(),
+        );
+        let request: Value = serde_json::from_str(&asked.asked[0].request).unwrap();
+        assert!(request["exclude_locations"].as_array().unwrap().len() >= 4);
+
+        let (from, to) = fix_span(&line, asked.asked[0].from, asked.asked[0].to);
+        // An answer that drives the closed street all the same is no way around it.
+        let answer = CorrectionAnswer {
+            from: asked.asked[0].from,
+            to: asked.asked[0].to,
+            way: Some(vec![
+                line.point_at(Meters::new(from)),
+                line.point_at(Meters::new(to)),
+            ]),
+        };
+        let kept = corrected_line(&line, &[closed], vec![answer], &Refused::default()).unwrap();
+        assert_eq!((kept.replaced, kept.no_way_around.len()), (0, 1));
     }
 
     #[test]

@@ -398,11 +398,47 @@ fn request(
     )
 }
 
+/// The body of a route request for a car that leaves at `local_time`, such as `2027-01-10T11:00`,
+/// by the clock where it is: roads closed at that hour are then gone around. The whole way is
+/// calculated for that one moment, or the service would give no second way beside the best.
+/// Works on the body of any route request of this crate, and gives one back as it is for what is
+/// not a time.
+#[must_use]
+pub fn leaving_at(body: &str, local_time: &str) -> String {
+    /// The service's word for a moment that does not move on along the way.
+    const ONE_MOMENT: u8 = 3;
+    let is_time = local_time.len() == "2027-01-10T11:00".len()
+        && local_time.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            10 => byte == b'T',
+            13 => byte == b':',
+            _ => byte.is_ascii_digit(),
+        });
+    match body.trim_end().strip_suffix('}') {
+        Some(open) if is_time => {
+            format!(r#"{open},"date_time":{{"type":{ONE_MOMENT},"value":"{local_time}"}}}}"#)
+        }
+        _ => body.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const PLAIN: &str = r#"{"locations":[{"lat":-23.561414,"lon":-46.655881,"search_filter":{"exclude_tunnel":true}},{"lat":48.858370,"lon":2.294481,"search_filter":{"exclude_tunnel":true}}],"costing":"auto","directions_type":"maneuvers","turn_lanes":true,"units":"kilometers","alternates":2}"#;
+
+    #[test]
+    fn a_request_can_say_when_the_car_leaves() {
+        let timed = leaving_at(PLAIN, "2027-01-10T11:00");
+        let read: serde_json::Value = serde_json::from_str(&timed).unwrap();
+        assert_eq!(read["date_time"]["value"], "2027-01-10T11:00");
+        assert_eq!(read["date_time"]["type"], 3);
+        assert_eq!(read["alternates"], 2);
+        for wrong in ["", "now", "2027-01-10 11:00", r#"2027-01-10T1","a"#] {
+            assert_eq!(leaving_at(PLAIN, wrong), PLAIN);
+        }
+    }
 
     #[test]
     fn a_route_asked_for_on_the_move_leaves_the_way_the_vehicle_faces() {

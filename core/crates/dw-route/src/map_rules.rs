@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::RouteError;
 use crate::check::{MAX_PROBLEMS, MERGE_GAP_M, ProblemKind, RouteProblem};
+use crate::conditional::TimedAccess;
 use crate::provider::query_points;
 use crate::request::{RouteOptions, VehicleKind, VehicleSize};
 use crate::way_match::{ON_WAY_M, along_way, geometry_of};
@@ -50,9 +51,26 @@ const METRES_PER_FOOT: f64 = 0.304_8;
 const METRES_PER_INCH: f64 = 0.025_4;
 const TONNES_PER_POUND: f64 = 0.000_453_592;
 /// The first field of the kept form. It changes when the form does.
-const KEPT_FORM: &str = "dwrules2";
+const KEPT_FORM: &str = "dwrules3";
+/// The first field of the row of a [`Closure`].
+const CLOSURE: &str = "c";
+/// Stretches closed at some hours that are kept of one line.
+const MAX_CLOSURES: usize = 200;
+/// A shorter run along a road is where the line only crosses it.
+const SHORTEST_CLOSURE_M: f64 = 30.0;
 /// How far the kept distances may go past the end of the line, rounded as they are.
 const KEPT_SLACK_M: f64 = 1.0;
+
+/// A stretch of the line on a road that is closed at some hours.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Closure {
+    from: f64,
+    to: f64,
+    road: Option<String>,
+    hours: TimedAccess,
+    /// The hours as the map writes them, to be kept.
+    text: String,
+}
 
 /// What the map says of a line for one vehicle.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -61,6 +79,8 @@ pub struct MapRules {
     pub problems: Vec<RouteProblem>,
     /// Turns on the line that are banned at some hours only. They are not listed as problems.
     pub timed_turns: u32,
+    /// In route order.
+    pub closures: Vec<Closure>,
     /// Bridges over the line with no height in the map.
     pub unmeasured_bridges: u32,
     /// False when the limits were read for a vehicle of another size, or for none.
@@ -102,7 +122,9 @@ pub fn map_rules_query(line: &Polyline, options: RouteOptions) -> String {
     }
     let mut query = format!(
         "[out:json][timeout:25];way(around:{reach:.0}{around})[highway]->.road;\
-         rel(bw.road)[type=restriction];out geom {MAX_ELEMENTS};"
+         rel(bw.road)[type=restriction];out geom {MAX_ELEMENTS};\
+         way.road[~\"^(access|vehicle|motor_vehicle|motorcar|motorcycle|moped|hgv)\
+         (:forward|:backward)?:conditional$\"~\"no\"];out tags geom {MAX_ELEMENTS};"
     );
     if size_of(options).is_some() {
         let _ = write!(
@@ -149,6 +171,7 @@ pub fn read_map_rules(
         nearby: Nearby::default(),
         problems: Vec::new(),
         timed_turns: 0,
+        closures: Vec::new(),
         measured: Vec::new(),
         bridges: Vec::new(),
     };
@@ -185,6 +208,7 @@ struct Reading<'a> {
     nearby: Nearby,
     problems: Vec<RouteProblem>,
     timed_turns: u32,
+    closures: Vec<Closure>,
     /// The stretches of the line with a height in the map.
     measured: Vec<(f64, f64)>,
     /// Where bridges cross over the line.
@@ -291,7 +315,10 @@ impl Reading<'_> {
         let tag = |key: &str| element.get("tags")?.get(key)?.as_str();
         match kind {
             Some("relation") if tag("type") == Some("restriction") => self.turn(element),
-            Some("way") => self.road(element),
+            Some("way") => {
+                self.closure(element);
+                self.road(element);
+            }
             _ => {}
         }
     }
@@ -405,6 +432,52 @@ impl Reading<'_> {
             .iter()
             .any(|(id, _)| members.to.iter().any(|(other, _)| other == id));
         took && (!same || before.distance_to(after).get() <= ON_WAY_M)
+    }
+
+    /// The stretches along a road that is closed to this vehicle at some hours.
+    fn closure(&mut self, way: &Value) {
+        let tag = |key: &str| way.get("tags")?.get(key)?.as_str();
+        // What is written for this kind of vehicle counts before what is written for all.
+        let hours = |side: &str| {
+            for mode in self.modes.iter().copied().chain(["access"]) {
+                let value = tag(&format!("{mode}:{side}:conditional"))
+                    .or_else(|| tag(&format!("{mode}:conditional")));
+                if let Some(text) = value {
+                    return Some((TimedAccess::read(text)?, text));
+                }
+                if tag(mode).is_some() {
+                    return None;
+                }
+            }
+            None
+        };
+        let (ahead, back) = (hours("forward"), hours("backward"));
+        if ahead.is_none() && back.is_none() {
+            return;
+        }
+        let Some(points) = geometry_of(way) else {
+            return;
+        };
+        let one_way = tag("oneway") == Some("yes");
+        for stretch in along_way(self.line, &self.index, &points, SHORTEST_CLOSURE_M) {
+            let hours = match stretch.forward {
+                true => &ahead,
+                // Against a one way road is beside it, on another one.
+                false if one_way => continue,
+                false => &back,
+            };
+            if let Some((hours, text)) = hours
+                && self.closures.len() < MAX_ELEMENTS
+            {
+                self.closures.push(Closure {
+                    from: stretch.from,
+                    to: stretch.to,
+                    road: tag("name").and_then(clean_name),
+                    hours: hours.clone(),
+                    text: (*text).to_owned(),
+                });
+            }
+        }
     }
 
     fn road(&mut self, way: &Value) {
@@ -573,24 +646,23 @@ impl Reading<'_> {
     }
 
     fn finish(mut self) -> MapRules {
-        self.problems
-            .sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
-        let mut problems: Vec<RouteProblem> = Vec::new();
-        for next in self.problems {
-            let same = problems
-                .iter_mut()
-                .rev()
-                .find(|held| held.kind == next.kind);
-            match same {
-                Some(held) if next.from.get() - held.to.get() <= MERGE_GAP_M => {
-                    let to = held.to.get().max(next.to.get());
-                    let road = held.road.take().or(next.road);
-                    *held = problem(self.line, held.kind, held.from.get(), to, road);
+        let problems = merged(self.line, self.problems);
+        self.closures.sort_by(|a, b| a.from.total_cmp(&b.from));
+        let mut closures: Vec<Closure> = Vec::new();
+        for next in self.closures {
+            match closures.last_mut() {
+                // A street is many roads of the map, one after the other.
+                Some(held)
+                    if held.text == next.text
+                        && held.road == next.road
+                        && next.from - held.to <= MERGE_GAP_M =>
+                {
+                    held.to = held.to.max(next.to);
                 }
-                _ => problems.push(next),
+                _ => closures.push(next),
             }
         }
-        problems.truncate(MAX_PROBLEMS);
+        closures.truncate(MAX_CLOSURES);
         self.bridges.sort_by(f64::total_cmp);
         self.bridges.dedup_by(|a, b| *a - *b <= SAME_BRIDGE_M);
         let unmeasured = self.bridges.iter().filter(|&&at| {
@@ -602,10 +674,33 @@ impl Reading<'_> {
         MapRules {
             problems,
             timed_turns: self.timed_turns,
+            closures,
             unmeasured_bridges: u32::try_from(unmeasured.count()).unwrap_or(u32::MAX),
             size_checked: self.size.is_some(),
         }
     }
+}
+
+/// In route order, with those of one kind that touch as one.
+fn merged(line: &Polyline, mut found: Vec<RouteProblem>) -> Vec<RouteProblem> {
+    found.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
+    let mut problems: Vec<RouteProblem> = Vec::new();
+    for next in found {
+        let same = problems
+            .iter_mut()
+            .rev()
+            .find(|held| held.kind == next.kind);
+        match same {
+            Some(held) if next.from.get() - held.to.get() <= MERGE_GAP_M => {
+                let to = held.to.get().max(next.to.get());
+                let road = held.road.take().or(next.road);
+                *held = problem(line, held.kind, held.from.get(), to, road);
+            }
+            _ => problems.push(next),
+        }
+    }
+    problems.truncate(MAX_PROBLEMS);
+    problems
 }
 
 fn problem(
@@ -689,6 +784,35 @@ fn kind_of(letter: &str) -> Option<ProblemKind> {
 }
 
 impl MapRules {
+    /// The stretches closed on `weekday`, Monday being 0, at `minute` of the local day.
+    #[must_use]
+    pub fn closed_at(&self, line: &Polyline, weekday: u8, minute: u16) -> Vec<RouteProblem> {
+        let closed = self
+            .closures
+            .iter()
+            .filter(|closure| closure.hours.is_closed(weekday, minute))
+            .map(|closure| {
+                let road = closure.road.clone();
+                problem(line, ProblemKind::ClosedNow, closure.from, closure.to, road)
+            });
+        merged(line, closed.collect())
+    }
+
+    /// The names of the streets that close at other hours, each once and in route order.
+    #[must_use]
+    pub fn closing_later(&self, weekday: u8, minute: u16) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for closure in &self.closures {
+            if let Some(road) = &closure.road
+                && !closure.hours.is_closed(weekday, minute)
+                && !names.contains(road)
+            {
+                names.push(road.clone());
+            }
+        }
+        names
+    }
+
     /// The text to keep beside the route, so that what was found is there with no network.
     #[must_use]
     pub fn to_kept(&self, line: &Polyline, options: RouteOptions) -> String {
@@ -713,6 +837,16 @@ impl MapRules {
                 );
             }
         }
+        for closure in &self.closures {
+            let _ = writeln!(
+                text,
+                "{CLOSURE}\t{:.0}\t{:.0}\t{}\t{}",
+                closure.from,
+                closure.to,
+                closure.road.as_deref().unwrap_or_default(),
+                closure.text
+            );
+        }
         text
     }
 
@@ -729,7 +863,12 @@ impl MapRules {
         check_size(text.as_bytes())?;
         let mut rows = text.lines();
         let mut rules = read_head(rows.next(), line, options).ok_or(RouteError::UnknownFormat)?;
-        for row in rows.take(MAX_PROBLEMS) {
+        for row in rows.take(MAX_PROBLEMS + MAX_CLOSURES) {
+            if let Some(closure) = row.strip_prefix(CLOSURE) {
+                let closure = read_closure(closure, line).ok_or(RouteError::UnknownFormat)?;
+                rules.closures.push(closure);
+                continue;
+            }
             let problem = read_row(row, line).ok_or(RouteError::UnknownFormat)?;
             if problem.kind == ProblemKind::BannedTurn || rules.size_checked {
                 rules.problems.push(problem);
@@ -779,8 +918,25 @@ fn read_head(row: Option<&str>, line: &Polyline, options: RouteOptions) -> Optio
     Some(MapRules {
         problems: Vec::new(),
         timed_turns,
+        closures: Vec::new(),
         unmeasured_bridges: if size_checked { bridges } else { 0 },
         size_checked,
+    })
+}
+
+fn read_closure(row: &str, line: &Polyline) -> Option<Closure> {
+    let mut fields = row.split('\t').skip(1);
+    let from = f64::from(fields.next()?.parse::<u32>().ok()?);
+    let to = f64::from(fields.next()?.parse::<u32>().ok()?);
+    let road = clean_name(fields.next()?);
+    let text = fields.next()?.to_owned();
+    let hours = TimedAccess::read(&text)?;
+    (from <= to && to <= line.length().get() + KEPT_SLACK_M).then_some(Closure {
+        from,
+        to,
+        road,
+        hours,
+        text,
     })
 }
 
@@ -848,6 +1004,77 @@ mod tests {
             vehicle: VehicleSize::new(3.5, 2.2, 6.0, 3.5),
             ..RouteOptions::default()
         }
+    }
+
+    /// A road under the whole first side of [`left_turn`].
+    fn road_with(tags: &str) -> String {
+        format!(
+            r#"{{"type":"way","id":20,"tags":{{"highway":"primary","name":"Avenida Paulista",{tags}}},"geometry":{}}}"#,
+            geometry(&[at(0.0, 0.0), at(100.0, 0.0)])
+        )
+    }
+
+    const SUNDAY_NOON: (u8, u16) = (6, 720);
+    const MONDAY_NOON: (u8, u16) = (0, 720);
+
+    #[test]
+    fn a_street_closed_on_sundays_is_a_problem_on_sundays_only() {
+        let line = left_turn();
+        let road = road_with(r#""motor_vehicle:conditional":"no @ (Su 09:00-17:00)""#);
+        let rules = read(&line, &road, RouteOptions::default());
+        assert_eq!(rules.problems, []);
+
+        let (day, minute) = SUNDAY_NOON;
+        let closed = rules.closed_at(&line, day, minute);
+        assert_eq!(closed.len(), 1);
+        assert_eq!(closed[0].kind, ProblemKind::ClosedNow);
+        assert_eq!(closed[0].road.as_deref(), Some("Avenida Paulista"));
+        assert!((closed[0].to.get() - 100.0).abs() < 5.0);
+        assert_eq!(rules.closing_later(day, minute), Vec::<String>::new());
+
+        let (day, minute) = MONDAY_NOON;
+        assert_eq!(rules.closed_at(&line, day, minute), []);
+        assert_eq!(rules.closing_later(day, minute), ["Avenida Paulista"]);
+    }
+
+    #[test]
+    fn what_is_written_for_this_vehicle_and_direction_counts() {
+        let line = left_turn();
+        let (day, minute) = SUNDAY_NOON;
+        let closed = |tags: &str, options| {
+            let rules = read(&line, &road_with(tags), options);
+            rules.closed_at(&line, day, minute).len()
+        };
+        let car = RouteOptions::default();
+        let motorcycle = RouteOptions {
+            vehicle_kind: VehicleKind::Motorcycle,
+            ..car
+        };
+        let cars_only = r#""motorcar:conditional":"no @ (Su)""#;
+        assert_eq!(closed(cars_only, car), 1);
+        assert_eq!(closed(cars_only, motorcycle), 0);
+        let cars_may = r#""motorcar":"yes","access:conditional":"no @ (Su)""#;
+        assert_eq!(closed(cars_may, car), 0);
+        assert_eq!(closed(cars_may, motorcycle), 1);
+        assert_eq!(
+            closed(r#""vehicle:forward:conditional":"no @ (Su)""#, car),
+            1
+        );
+        assert_eq!(
+            closed(r#""vehicle:backward:conditional":"no @ (Su)""#, car),
+            0
+        );
+    }
+
+    #[test]
+    fn streets_that_close_are_kept_beside_the_route() {
+        let line = left_turn();
+        let options = RouteOptions::default();
+        let road = road_with(r#""motor_vehicle:conditional":"no @ (Su 09:00-17:00)""#);
+        let rules = read(&line, &road, options);
+        let kept = MapRules::from_kept(&rules.to_kept(&line, options), &line, options).unwrap();
+        let (day, minute) = SUNDAY_NOON;
+        assert_eq!(kept.closed_at(&line, day, minute).len(), 1);
     }
 
     #[test]

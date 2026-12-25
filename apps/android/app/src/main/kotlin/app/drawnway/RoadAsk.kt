@@ -86,6 +86,8 @@ internal class RoadAsk(
     private val offRefused: OffRefused,
     /** The way the vehicle moves while it is off the route under way, in degrees. */
     private val heading: suspend () -> Double? = { null },
+    /** Puts the hour in a request, for the streets that close at some. */
+    private val leaving: (String) -> String = { it },
     private val lowEmission: LowEmissionOff = LowEmissionOff(state, service, compute),
 ) {
     /** [street] is one just picked, to avoid with those of the plan. */
@@ -246,8 +248,9 @@ internal class RoadAsk(
     /** A driver already inside a zone is led on all the same: the way out of it is a way through it. The other zones are still kept off. */
     private suspend fun asked(
         way: Way,
-        request: String,
+        timeless: String,
     ): RoadAnswer {
+        val request = leaving(timeless)
         val zones = way.zones
         if (zones.isEmpty()) return service.route(request, bestOrder = way.best)
         val answer = service.wayOff(request, zones, compute, way.best)

@@ -26,6 +26,8 @@ pub enum ProblemKind {
     NotForCars,
     /// The route makes a turn the map bans.
     BannedTurn,
+    /// The road is closed to cars at this hour, and open at others.
+    ClosedNow,
     /// The vehicle is taller than what the map says fits.
     LowBridge,
     /// The vehicle is wider than what the map says fits.
@@ -83,6 +85,9 @@ pub struct RouteCheck {
     /// Turns on the route that are banned at some hours only, and are not listed.
     #[uniffi(default = 0)]
     pub timed_turns: u32,
+    /// The streets on the route that close at other hours than this one.
+    #[uniffi(default = [])]
+    pub closing_later: Vec<String>,
     /// Bridges over the route with no height in the map.
     #[uniffi(default = 0)]
     pub unmeasured_bridges: u32,
@@ -101,7 +106,7 @@ impl From<WarnedStretch> for KeptStretch {
         let problem = match stretch.kind {
             ProblemKind::NoRoad => KeptProblem::NoRoad,
             ProblemKind::WrongWay => KeptProblem::WrongWay,
-            ProblemKind::NotForCars => KeptProblem::NotForCars,
+            ProblemKind::NotForCars | ProblemKind::ClosedNow => KeptProblem::NotForCars,
             ProblemKind::BannedTurn => KeptProblem::BannedTurn,
             ProblemKind::LowBridge => KeptProblem::LowBridge,
             ProblemKind::NarrowRoad => KeptProblem::NarrowRoad,
@@ -234,6 +239,7 @@ fn checked(line: &Polyline, check: dw_route::RouteCheck) -> Result<RouteCheck, C
         turns_checked: false,
         size_checked: false,
         timed_turns: 0,
+        closing_later: Vec::new(),
         unmeasured_bridges: 0,
     })
 }
@@ -267,7 +273,8 @@ pub fn route_rules_kept(
     Ok(read_map_rules(answer, &line, options)?.to_kept(&line, options))
 }
 
-/// `check` with what [`route_rules_kept`] wrote added to it. What was kept of another line, or
+/// `check` with what [`route_rules_kept`] wrote added to it, for a car that is there on `weekday`,
+/// Monday being 0, at `minute` of the local day. What was kept of another line, or
 /// damaged, leaves the check as it was: turns and limits are then not checked.
 ///
 /// # Errors
@@ -279,12 +286,17 @@ pub fn route_check_with_rules(
     check: RouteCheck,
     kept: &str,
     options: RouteOptions,
+    weekday: u8,
+    minute: u16,
 ) -> Result<RouteCheck, CoreError> {
     let line = driven(bytes, reversed)?.1;
     let Ok(rules) = MapRules::from_kept(kept, &line, options.into()) else {
         return Ok(check);
     };
     let mut check = check;
+    let closed = rules.closed_at(&line, weekday, minute);
+    check.problems.extend(problems_on(&line, closed)?);
+    check.closing_later = rules.closing_later(weekday, minute);
     check.problems.extend(problems_on(&line, rules.problems)?);
     check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
     check.turns_checked = true;
@@ -329,6 +341,7 @@ impl From<dw_route::ProblemKind> for ProblemKind {
             dw_route::ProblemKind::WrongWay => Self::WrongWay,
             dw_route::ProblemKind::NotForCars => Self::NotForCars,
             dw_route::ProblemKind::BannedTurn => Self::BannedTurn,
+            dw_route::ProblemKind::ClosedNow => Self::ClosedNow,
             dw_route::ProblemKind::LowBridge => Self::LowBridge,
             dw_route::ProblemKind::NarrowRoad => Self::NarrowRoad,
             dw_route::ProblemKind::WeakRoad => Self::WeakRoad,
@@ -346,6 +359,7 @@ impl From<ProblemKind> for dw_route::ProblemKind {
             ProblemKind::WrongWay => Self::WrongWay,
             ProblemKind::NotForCars => Self::NotForCars,
             ProblemKind::BannedTurn => Self::BannedTurn,
+            ProblemKind::ClosedNow => Self::ClosedNow,
             ProblemKind::LowBridge => Self::LowBridge,
             ProblemKind::NarrowRoad => Self::NarrowRoad,
             ProblemKind::WeakRoad => Self::WeakRoad,

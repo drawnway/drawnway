@@ -82,10 +82,11 @@ internal class RoadTrips(
     compute: CoroutineDispatcher = Dispatchers.Default,
     /** The way the vehicle moves while it is off the route under way, so a new route leaves that way. */
     heading: suspend () -> Double? = { null },
+    leaving: (String) -> String = { it },
 ) {
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
-    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading)
+    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving)
     private val counts = CrossingCounts(state, scope, service, asker::around)
     private val costs = AvoidCosts(state, scope, asker::through)
 

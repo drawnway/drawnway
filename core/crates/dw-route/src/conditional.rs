@@ -1,5 +1,6 @@
-//! Speed limits that hold at some hours or days, as the map writes them in
-//! `maxspeed:conditional`, such as `30 @ (Mo-Fr 07:00-17:00); 60 @ (Sa,Su)`.
+//! What holds at some hours or days, as the map writes it: speed limits in
+//! `maxspeed:conditional`, such as `30 @ (Mo-Fr 07:00-17:00); 60 @ (Sa,Su)`, and roads closed in
+//! `motor_vehicle:conditional`, such as `no @ (Su 09:00-17:00)`.
 //!
 //! Only days of the week and hours are read. A value with anything else, such as a month, a
 //! public or school holiday, or the weather, is left out whole: half of it could say a limit
@@ -15,10 +16,9 @@ const MINUTES_PER_DAY: u16 = 1_440;
 const EVERY_DAY: u8 = 0b111_1111;
 const DAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
-/// One limit and when it holds.
+/// Days of the week and hours of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TimedRule {
-    pub kph: u16,
+struct Hours {
     /// A bit a day, Monday the lowest.
     days: u8,
     /// Minutes of the day, from and up to. One whose end is not after its start runs past
@@ -26,10 +26,87 @@ pub struct TimedRule {
     hours: Vec<(u16, u16)>,
 }
 
+/// One limit and when it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimedRule {
+    pub kph: u16,
+    hours: Hours,
+}
+
 impl TimedRule {
     /// Whether it holds on `weekday`, Monday being 0, at `minute` of the local day.
     #[must_use]
     pub fn holds(&self, weekday: u8, minute: u16) -> bool {
+        self.hours.holds(weekday, minute)
+    }
+}
+
+/// When a road is closed, and when it is open in spite of that.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TimedAccess {
+    /// Whether it is closed at those hours. Of two that hold together the last written counts.
+    rules: Vec<(bool, Vec<Hours>)>,
+}
+
+impl TimedAccess {
+    /// Whether it is closed on `weekday`, Monday being 0, at `minute` of the local day.
+    pub(crate) fn is_closed(&self, weekday: u8, minute: u16) -> bool {
+        self.rules
+            .iter()
+            .rev()
+            .find(|(_, hours)| hours.iter().any(|hours| hours.holds(weekday, minute)))
+            .is_some_and(|(closed, _)| *closed)
+    }
+
+    /// The hours of a value, or none when any part of it cannot be read or it closes nothing.
+    pub(crate) fn read(value: &str) -> Option<Self> {
+        // It is kept as one field of a line of text.
+        if value.contains(char::is_control) {
+            return None;
+        }
+        let rules: Vec<(bool, Vec<Hours>)> = parts_of(value)?
+            .into_iter()
+            // What the holder of a permit may do does not hold for others.
+            .filter(|rule| !rule.contains("permit"))
+            .map(|rule| {
+                let (access, when) = rule.split_once('@')?;
+                let closed = match access.trim() {
+                    "no" => true,
+                    "yes" | "designated" | "permissive" => false,
+                    _ => return None,
+                };
+                let hours = without_brackets(when)?.split(';').map(str::trim);
+                Some((
+                    closed,
+                    hours.map(week_hours_of).collect::<Option<Vec<_>>>()?,
+                ))
+            })
+            .collect::<Option<_>>()?;
+        rules
+            .iter()
+            .any(|(closed, _)| *closed)
+            .then_some(Self { rules })
+    }
+}
+
+/// Hours as [`hours_of`] reads them, of days that may name public holidays beside those of the
+/// week. No holiday is known here, so on one the road is taken for what its day of the week is.
+fn week_hours_of(when: &str) -> Option<Hours> {
+    let Some((days, hours)) = when.split_once(' ') else {
+        return hours_of(when);
+    };
+    if !days.split(',').any(|day| day == "PH") {
+        return hours_of(when);
+    }
+    let week: Vec<&str> = days.split(',').filter(|day| *day != "PH").collect();
+    if week.is_empty() {
+        return None;
+    }
+    hours_of(&format!("{} {hours}", week.join(",")))
+}
+
+impl Hours {
+    fn holds(&self, weekday: u8, minute: u16) -> bool {
         let on = |day: u8| self.days & (1 << (day % 7)) != 0;
         let yesterday = weekday % 7 + 6;
         self.hours.iter().any(|&(from, to)| {
@@ -44,6 +121,11 @@ impl TimedRule {
 
 /// The rules of a value, or none when any part of it cannot be read.
 pub(crate) fn timed_rules(value: &str) -> Option<Vec<TimedRule>> {
+    parts_of(value)?.into_iter().map(rule_of).collect()
+}
+
+/// The rules a value is made of, each with its condition.
+fn parts_of(value: &str) -> Option<Vec<&str>> {
     if value.len() > MAX_CHARS {
         return None;
     }
@@ -60,17 +142,27 @@ pub(crate) fn timed_rules(value: &str) -> Option<Vec<TimedRule>> {
     if rules.is_empty() || rules.len() > MAX_PARTS {
         return None;
     }
-    rules.into_iter().map(rule_of).collect()
+    Some(rules)
 }
 
 fn rule_of(rule: &str) -> Option<TimedRule> {
     let (limit, when) = rule.split_once('@')?;
-    let kph = limit_kph(limit)?;
+    Some(TimedRule {
+        kph: limit_kph(limit)?,
+        hours: hours_of(without_brackets(when)?)?,
+    })
+}
+
+fn without_brackets(when: &str) -> Option<&str> {
     let when = when.trim();
-    let when = match when.strip_prefix('(') {
-        Some(inside) => inside.strip_suffix(')')?.trim(),
-        None => when,
-    };
+    match when.strip_prefix('(') {
+        Some(inside) => Some(inside.strip_suffix(')')?.trim()),
+        None => Some(when),
+    }
+}
+
+/// Days and hours, or only one of the two.
+fn hours_of(when: &str) -> Option<Hours> {
     let (days, hours) = match when.split_once(' ') {
         Some((days, hours)) if days.starts_with(char::is_alphabetic) => (days_of(days)?, hours),
         _ if when.starts_with(char::is_alphabetic) => (days_of(when)?, "00:00-24:00"),
@@ -81,7 +173,7 @@ fn rule_of(rule: &str) -> Option<TimedRule> {
         return None;
     }
     let hours = spans.into_iter().map(span_of).collect::<Option<_>>()?;
-    Some(TimedRule { kph, days, hours })
+    Some(Hours { days, hours })
 }
 
 fn day_of(name: &str) -> Option<usize> {
@@ -159,6 +251,43 @@ mod tests {
         assert_eq!(kph_at(value, SUNDAY, 9 * 60), Some(100));
         // A range of days that wraps the week.
         assert_eq!(kph_at("40 @ (Sa-Mo)", MONDAY, 1), Some(40));
+    }
+
+    #[test]
+    fn a_road_is_closed_at_its_hours_and_open_at_others() {
+        let sunday = TimedAccess::read("no@(Su 09:00-17:00)").unwrap();
+        assert!(sunday.is_closed(SUNDAY, 9 * 60));
+        assert!(!sunday.is_closed(SUNDAY, 17 * 60));
+        assert!(!sunday.is_closed(SATURDAY, 12 * 60));
+
+        let nights =
+            "no @ (Mo-Fr 00:00-07:00, 20:00-24:00; Sa,Su,PH 00:00-24:00); yes @ permit_holder";
+        let nights = TimedAccess::read(nights).unwrap();
+        assert!(nights.is_closed(MONDAY, 21 * 60));
+        assert!(!nights.is_closed(MONDAY, 12 * 60));
+        assert!(nights.is_closed(SATURDAY, 12 * 60));
+
+        let tunnel = TimedAccess::read("no @ (Mo-Fr); yes @ (Mo-Fr 06:15-10:00)").unwrap();
+        assert!(!tunnel.is_closed(MONDAY, 7 * 60));
+        assert!(tunnel.is_closed(MONDAY, 11 * 60));
+    }
+
+    #[test]
+    fn a_closure_with_a_part_that_cannot_be_read_is_no_closure() {
+        for value in [
+            "no @ (sunset-sunrise)",
+            "no @ (Nov-May)",
+            "no @ (Mo-Fr 07:30-08:30; Sa,Su,PH off)",
+            "no @ (PH 08:00-12:00)",
+            "no @ (learner)",
+            "delivery @ (05:00-10:00)",
+            "yes @ (05:00-10:00)",
+            "yes @ permit",
+            "no @\t(Su)",
+            "",
+        ] {
+            assert_eq!(TimedAccess::read(value), None, "{value}");
+        }
     }
 
     #[test]

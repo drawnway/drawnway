@@ -111,7 +111,7 @@ pub use line_notes::{
 };
 pub use link::{LINK_BASE, LinkError, MAX_LINK_CHARS, SharedRoute, read_route_link, route_link};
 pub use lit::{LitShare, MAX_LIT_ROUTE_M, better_lit, lit_query, read_lit};
-pub use map_rules::{MapRules, map_rules_query, read_map_rules};
+pub use map_rules::{Closure, MapRules, map_rules_query, read_map_rules};
 pub use model::{
     ExitSign, Maneuver, ManeuverKind, Modifier, Route, SpeedLimit, SpeedLimitSource, StreetName,
 };
@@ -148,7 +148,7 @@ pub use regions::{
 };
 pub use rehearsal::{MAX_REHEARSED, rehearsal};
 pub use request::{
-    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, road_leg_request,
+    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, leaving_at, road_leg_request,
     road_leg_ways_request, road_route_request, way_back_request,
 };
 pub use restrictions::{

@@ -39,6 +39,7 @@ import app.drawnway.core.SignStyle
 import app.drawnway.core.ZoneAhead
 import app.drawnway.hazardShown
 import app.drawnway.mapIcon
+import app.drawnway.ownAlertShown
 import kotlinx.coroutines.flow.StateFlow
 
 private val ALERT_ICON = 44.dp
@@ -57,11 +58,11 @@ internal fun PointAlertCard(drive: StateFlow<DriveState?>) {
     val hazard = hazardShown(state.camera, state.hazard)
     val close = LocalCloseNotice.current
     // One card at a time. A hazard is only here beside a long stretch with cameras, whose card comes back after it.
-    if (hazard != null) {
-        HazardCard(hazard) { close(DriveNotice.HAZARD) }
-    } else {
-        state.camera?.let { camera -> CameraCard(camera, state.signStyle) { close(DriveNotice.CAMERA) } }
-            ?: state.own?.let { OwnAlertCard(it) }
+    val own = ownAlertShown(state.camera, state.own)
+    when {
+        hazard != null -> HazardCard(hazard) { close(DriveNotice.HAZARD) }
+        own != null -> OwnAlertCard(own)
+        else -> state.camera?.let { camera -> CameraCard(camera, state.signStyle) { close(DriveNotice.CAMERA) } }
     }
 }
 

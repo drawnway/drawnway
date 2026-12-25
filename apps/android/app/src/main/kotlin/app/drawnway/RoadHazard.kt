@@ -5,6 +5,13 @@ import androidx.annotation.StringRes
 import app.drawnway.core.CameraAhead
 import app.drawnway.core.HazardAhead
 import app.drawnway.core.HazardKind
+import app.drawnway.core.OwnAlertAhead
+
+/** The mark of the driver's own to show: a camera hides it only while the camera is the nearer one. */
+internal fun ownAlertShown(
+    camera: CameraAhead?,
+    own: OwnAlertAhead?,
+): OwnAlertAhead? = own?.takeIf { it.distanceM < (camera?.distanceM ?: Double.POSITIVE_INFINITY) }
 
 /**
  * A camera with a distance on the route wins over anything on the road itself, since it carries a legal speed.

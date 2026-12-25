@@ -5,12 +5,14 @@ import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -97,12 +99,20 @@ internal fun arrivalText(
 
 /** The time of day the trip ends, written again only when its minute changes. */
 @Composable
-internal fun rememberArrivalText(timeLeftSeconds: Double): String {
+internal fun rememberArrivalText(
+    timeLeftSeconds: Double,
+    /** Without the half of the day, where there is no room for it. */
+    short: Boolean = false,
+): String {
     val context = LocalContext.current
     val locale = LocalResources.current.configuration.locales[0]
     val twentyFourHours = DateFormat.is24HourFormat(context)
     val minute = arrivalMinute(System.currentTimeMillis(), timeLeftSeconds)
-    val pattern = remember(locale, twentyFourHours) { DateFormat.getBestDateTimePattern(locale, if (twentyFourHours) "Hm" else "hm") }
+    val pattern =
+        remember(locale, twentyFourHours, short) {
+            val whole = DateFormat.getBestDateTimePattern(locale, if (twentyFourHours) "Hm" else "hm")
+            if (short) whole.withoutDayHalf() else whole
+        }
     // Over a zone border the minute of the arrival stays, and the clock it is read on does not.
     val zone = ZoneId.systemDefault()
     return remember(minute, zone, locale, pattern) { formatClock(minute, zone, locale, pattern) }
@@ -194,6 +204,9 @@ internal data class TripView(
     val signalLost: Boolean get() = signalTitle != null
 }
 
+/** What an hour with its half of the day takes at a size read at a glance. */
+private val WHOLE_CLOCK_WIDTH = 88.dp
+
 /** The arrival time over the time and distance left. Without a time yet, the distance alone. */
 @Composable
 private fun TripProgress(current: DriveState) {
@@ -205,14 +218,17 @@ private fun TripProgress(current: DriveState) {
     }
     val arrival = rememberArrivalText(timeLeft)
     val spoken = stringResource(R.string.arrival_at, arrival)
-    Text(
-        text = arrival,
-        fontSize = 26.sp,
-        fontWeight = FontWeight.SemiBold,
-        style = MaterialTheme.typography.headlineSmall,
-        maxLines = 1,
-        modifier = Modifier.semantics { contentDescription = spoken },
-    )
+    BoxWithConstraints {
+        Text(
+            text = rememberArrivalText(timeLeft, short = maxWidth < WHOLE_CLOCK_WIDTH * LocalDensity.current.fontScale),
+            // Smaller where the row is narrow: an hour with its end cut off is a wrong one.
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 26.sp, stepSize = 1.sp),
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
+            modifier = Modifier.semantics { contentDescription = spoken },
+        )
+    }
     Text(
         // It breaks between the two, never between a number and its unit.
         text = "${rememberDurationText(timeLeft).unbroken()} · ${distance.unbroken()}",

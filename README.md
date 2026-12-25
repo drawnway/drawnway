@@ -22,10 +22,11 @@ You know a better way than the app does. Draw it, and Drawnway drives you along 
 turn, by voice. It never swaps your line for a "faster" one.
 
 <p align="center">
-  <img src="docs/assets/screens/route.png" alt="Ways to a place, each with the reason to choose it" width="24%">
-  <img src="docs/assets/screens/drive.png" alt="Driving into a roundabout: the map comes closer and the banner shows the roads of the junction" width="24%">
-  <img src="docs/assets/screens/check.png" alt="A drawn route checked against the map: the wrong ways are ticked, to be recalculated before the start" width="24%">
-  <img src="docs/assets/screens/menu.png" alt="The menu, with the choices in groups" width="24%">
+  <img src="docs/assets/screens/home.png" alt="The first screen: the map, the search and four ways to begin" width="19%">
+  <img src="docs/assets/screens/route.png" alt="Ways to a place. The one through a street you avoid is locked, with a button to let it through on this trip" width="19%">
+  <img src="docs/assets/screens/drive.png" alt="Driving into a roundabout: the map comes closer and the banner shows the roads of the junction" width="19%">
+  <img src="docs/assets/screens/check.png" alt="A drawn route checked against the map: the wrong ways are ticked, to be recalculated before the start" width="19%">
+  <img src="docs/assets/screens/menu.png" alt="The menu, with the choices in groups" width="19%">
 </p>
 
 Free and open source, with no ads and no account. Your data is not sold.

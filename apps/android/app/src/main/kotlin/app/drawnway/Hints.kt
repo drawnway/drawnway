@@ -35,11 +35,13 @@ enum class Hint(
 
 /**
  * The tip to show now, if any: the first one not seen yet that fits the screen. None while
- * something went wrong or a place is being looked at, which have the panel to themselves.
+ * something went wrong, a place is being looked at or the route asks for a decision, which have
+ * the panel to themselves.
  */
 internal fun UiState.hint(): Hint? {
     val quiet = !preferences.hints || problem != null || place != null
-    return if (quiet) null else Hint.entries.firstOrNull { it !in preferences.hintsSeen && it.fits(this) }
+    val asked = question().isNotEmpty() || forbidden() != Forbidden.None
+    return if (quiet || asked) null else Hint.entries.firstOrNull { it !in preferences.hintsSeen && it.fits(this) }
 }
 
 /** The tips already seen, as stored. Names this version does not know are left out. */

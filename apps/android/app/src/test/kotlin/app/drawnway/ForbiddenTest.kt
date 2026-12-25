@@ -5,6 +5,7 @@ import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteProblem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,6 +46,13 @@ class ForbiddenTest {
         assertEquals(listOf(noRoad, wrongWay), asked.question())
         val kept = KeptAsDrawn.adding(null, answerMark(route, emptyList()), listOf(noRoad, wrongWay))
         assertEquals(listOf(wrongWay), asked.copy(routeCheck = asked.routeCheck.copy(asDrawn = kept)).question())
+    }
+
+    @Test
+    fun noTipTakesTheRoomOfAQuestion() {
+        assertNull(found(noRoad).hint())
+        assertNull(found(wrongWay).with(VersionStatus.Asking).hint())
+        assertEquals(Hint.Details, found().hint())
     }
 
     @Test

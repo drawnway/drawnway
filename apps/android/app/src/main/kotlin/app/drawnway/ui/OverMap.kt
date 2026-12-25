@@ -3,6 +3,7 @@ package app.drawnway.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -128,17 +129,39 @@ internal fun MapControls(
         } else if (state.phase == Phase.Driving) {
             val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
             val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = corner.padding(bottom = MAP_CREDIT_ROOM)) {
-                // The kinds of a mark take the whole width while they are asked.
-                if (!state.markingAlert) {
-                    MenuButton(onOpenMenu)
-                    FloatingCommandMic(state, panel, onOpenMenu)
-                }
+            // The kinds of a mark take the whole width while they are asked.
+            if (!state.markingAlert) {
+                LowButtons(
+                    corner.padding(bottom = MAP_CREDIT_ROOM),
+                    menu = { MenuButton(onOpenMenu) },
+                    mic = { FloatingCommandMic(state, panel, onOpenMenu) },
+                )
             }
             val end = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(low).padding(12.dp)
             if (!state.paused && !state.demo) MarkAlertButton(end.padding(bottom = MAP_CREDIT_ROOM))
         } else {
             MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
+        }
+    }
+}
+
+/** The two buttons in the low corner of a trip. Under a banner one is over the other: the middle is for the name of the road. */
+@Composable
+private fun LowButtons(
+    modifier: Modifier,
+    menu: @Composable () -> Unit,
+    mic: @Composable () -> Unit,
+) {
+    val gap = Arrangement.spacedBy(12.dp)
+    if (LocalPanelBeside.current) {
+        Row(modifier, horizontalArrangement = gap) {
+            menu()
+            mic()
+        }
+    } else {
+        Column(modifier, verticalArrangement = gap) {
+            mic()
+            menu()
         }
     }
 }

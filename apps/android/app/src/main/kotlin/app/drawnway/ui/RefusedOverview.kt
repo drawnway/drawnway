@@ -189,13 +189,15 @@ private fun EntryName(
     onRename: () -> Unit,
 ) {
     val street = entry.place as? RefusedPlace.Street
+    val renames = Modifier.clickable(onClickLabel = stringResource(R.string.rename), role = Role.Button, onClick = onRename)
     val colors = MaterialTheme.colorScheme
     Column(
         verticalArrangement = Arrangement.Center,
         modifier =
             modifier
                 .heightIn(min = 56.dp)
-                .clickable(onClickLabel = stringResource(R.string.rename), role = Role.Button, onClick = onRename),
+                // A street is known on a route by its name: under another it would be let through.
+                .then(if (street == null) renames else Modifier),
     ) {
         Text(name, style = MaterialTheme.typography.bodyLarge, color = if (entry.enabled) colors.onSurface else colors.onSurfaceVariant)
         if (street?.stretch != null) {

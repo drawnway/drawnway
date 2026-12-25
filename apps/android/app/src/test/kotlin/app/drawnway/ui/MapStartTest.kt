@@ -25,7 +25,12 @@ class MapStartTest {
 
     @Test
     fun aDamagedViewIsNotShown() {
-        for (text in listOf(null, "", "1,2", "91,0,3", "1,181,3", "1,2,99", "a,b,c")) assertNull(text, decodeView(text))
+        for (text in listOf(null, "", "1,2", "91,0,3", "1,181,3", "1,2,99", "a,b,c", "0.0000,0.0000,0.00")) {
+            assertNull(
+                text,
+                decodeView(text),
+            )
+        }
     }
 
     @Test

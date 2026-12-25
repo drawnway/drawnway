@@ -20,7 +20,7 @@ private const val MAX_CORRIDOR_M = 50_000.0
 private const val CORRIDOR_SHARE = 4
 
 /** How near a saved place, or a road on the map, has to be to lend a spot its name. */
-private const val NAME_REACH_M = 30.0
+internal const val NAME_REACH_M = 30.0
 
 private const val METERS_PER_DEGREE = 111_195.0
 private const val TURN_DEG = 360.0
@@ -114,9 +114,10 @@ internal fun placeNameAt(
 internal fun nearestRoadName(
     roads: List<Pair<String, List<Point>>>,
     spot: Point,
+    reachM: Double = NAME_REACH_M,
 ): String? =
     roads
-        .mapNotNull { (name, line) -> nearestOnLine(line, spot, NAME_REACH_M)?.let { name to metersBetween(spot, it) } }
+        .mapNotNull { (name, line) -> nearestOnLine(line, spot, reachM)?.let { name to metersBetween(spot, it) } }
         .minByOrNull { it.second }
         ?.first
 

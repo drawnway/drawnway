@@ -130,6 +130,9 @@ internal class StreetPicker(
         measure()
     }
 
+    /** The name of the road the marked stretch follows, or none. */
+    fun follows(name: String?) = _pick.update { if (it?.found == null) it?.copy(name = name) else it }
+
     /** Asks for the part once more, after nobody answered. */
     fun again() {
         _pick.update { it?.copy(problem = null) }

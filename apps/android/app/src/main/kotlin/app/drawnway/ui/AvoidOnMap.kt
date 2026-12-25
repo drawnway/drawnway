@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.AVOID_REACH_M
 import app.drawnway.LineActions
+import app.drawnway.NAME_REACH_M
 import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
@@ -214,10 +215,11 @@ internal fun AvoidedMarksLayer(
 internal fun roadNameAt(
     style: Style,
     spot: Point,
+    reachM: Double = NAME_REACH_M,
 ): String? {
     if (!style.isFullyLoaded) return null
     val features = style.featuresOf(NAMES_LAYER, Expression.has(NAME))
-    return nearestRoadName(features.flatMap(::namedLines), spot)
+    return nearestRoadName(features.flatMap(::namedLines), spot, reachM)
 }
 
 private fun namedLines(feature: Feature): List<Pair<String, List<Point>>> {

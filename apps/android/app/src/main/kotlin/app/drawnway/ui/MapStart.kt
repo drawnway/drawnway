@@ -60,7 +60,8 @@ internal fun decodeView(text: String?): SeenFrom? {
     val numbers = text?.split(',')?.mapNotNull(String::toDoubleOrNull).orEmpty()
     if (numbers.size != FIELDS) return null
     val (lat, lng, zoom) = numbers
-    val known = lat in -MAX_LAT..MAX_LAT && lng in -MAX_LNG..MAX_LNG && zoom in 0.0..MAX_ZOOM
+    // A map not yet put anywhere is looked at from no height at all.
+    val known = lat in -MAX_LAT..MAX_LAT && lng in -MAX_LNG..MAX_LNG && zoom > 0.0 && zoom <= MAX_ZOOM
     return if (known) SeenFrom(lat, lng, zoom) else null
 }
 
@@ -151,7 +152,7 @@ internal fun MapStart(
     DisposableEffect(map, target.atRest) {
         val keep =
             MapLibreMap.OnCameraIdleListener {
-                map?.view()?.let { store.edit().putString(KEY_LAST, encodeView(it)).apply() }
+                map?.view()?.takeIf { it.zoom > 0.0 }?.let { store.edit().putString(KEY_LAST, encodeView(it)).apply() }
             }
         val resting = map?.takeIf { target.atRest }
         resting?.addOnCameraIdleListener(keep)

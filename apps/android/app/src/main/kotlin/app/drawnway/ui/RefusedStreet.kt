@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,8 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
 import app.drawnway.RefusedListEditor
+import app.drawnway.SAME_ROAD_M
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
+import app.drawnway.nameAlong
 import org.maplibre.android.maps.MapLibreMap
 
 @Composable
@@ -74,6 +77,12 @@ internal fun RefusedStreetScreen(
         )
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     val tap = { at: Point -> picker.tap(at, map?.style?.let { roadNameAt(it, at) }) }
+    val stretch = pick.part?.stretch
+    LaunchedEffect(stretch) {
+        // Of a street searched for, the name is known.
+        val style = map?.style?.takeIf { pick.found == null && stretch != null } ?: return@LaunchedEffect
+        picker.follows(nameAlong(stretch.orEmpty()) { roadNameAt(style, it, SAME_ROAD_M) })
+    }
     RefusedEditScreen(
         title = pick.name ?: stringResource(R.string.refused_list_add_stretch),
         onBack = editor::back,

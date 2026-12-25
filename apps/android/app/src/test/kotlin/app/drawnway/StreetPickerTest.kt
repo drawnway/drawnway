@@ -78,6 +78,17 @@ class StreetPickerTest {
     }
 
     @Test
+    fun `a stretch of a road with no name is saved with none`() {
+        picker.openRoad(START, "Rue de Rivoli")
+        picker.tap(END)
+        picker.follows(null)
+
+        picker.save()
+
+        assertNull(saved.single().second)
+    }
+
+    @Test
     fun `a third tap starts another stretch with the name of its own road`() {
         picker.openRoad(null, null)
         picker.tap(START, "Rue de Rivoli")

@@ -93,7 +93,7 @@ pub use infer::infer_maneuvers;
 pub use join::{LineJoin, join_line};
 pub use keep_off::{
     CorrectedLine, Correction, CorrectionAnswer, Corrections, MAX_CORRECTIONS, can_go_around,
-    corrected_line, corrections, off_refused,
+    corrected_line, corrections, off_refused, off_zones,
 };
 pub use lanes::{Lane, LaneArrow, LanePlace, route_lanes};
 pub use limits::{RoadContext, default_limit};

@@ -7,10 +7,12 @@ import app.drawnway.core.Place
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
+import app.drawnway.core.keepOffZones
 import app.drawnway.core.roadChoices
 import app.drawnway.core.roadRequestAround
 import app.drawnway.core.roadRouteRequest
 import app.drawnway.core.roadStopOrder
+import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
@@ -179,14 +181,31 @@ internal class RoadAsk(
         request: String?,
         away: List<AvoidedStreet>,
     ): PlanAnswer {
-        val answer = request?.let { service.route(it, bestOrder = way.best) }
+        val answer = request?.let { asked(way, it) }
         val bytes = answer?.bytes
         // With roads closed by the driver, it may be those that leave no way.
         return when {
             bytes != null -> withContext(compute) { read(bytes, answer.order, way, away) }
             answer == null || answer.problem == RoadProblem.NoRoad -> PlanAnswer.Failed(Problem.NoRoad)
             answer.problem == RoadProblem.NoWay -> noWay(way, away)
+            answer.problem == RoadProblem.InsideZone -> PlanAnswer.Failed(Problem.InsideZone)
+            answer.problem == RoadProblem.NoRegion -> PlanAnswer.Failed(Problem.ZoneNeedsRegion)
             else -> PlanAnswer.Failed(Problem.RoadService)
+        }
+    }
+
+    /** A driver already inside a zone is led on all the same: the way out of it is a way through it. */
+    private suspend fun asked(
+        way: Way,
+        request: String,
+    ): RoadAnswer {
+        val zones = way.plan.zones
+        if (zones.isEmpty()) return service.route(request, bestOrder = way.best)
+        val off = withContext(compute) { keepOffZones(request, zones) }
+        return when {
+            off != null -> service.routeOnDevice(off, bestOrder = way.best)
+            state.value.phase == Phase.Driving -> service.route(request, bestOrder = way.best)
+            else -> RoadAnswer(problem = RoadProblem.InsideZone)
         }
     }
 

@@ -45,6 +45,8 @@ data class PlateZone(
     val endMin: Int,
     /** The boundary of the zone is a rough drawing of the real one. */
     val approximate: Boolean,
+    /** The boundary, to ask for a way around it. */
+    val outline: List<Point> = emptyList(),
 )
 
 /** What the route panel says about the plate. */
@@ -61,7 +63,7 @@ internal fun plateNotice(
     line: List<Point>,
     found: Restrictions,
 ): PlateNotice? {
-    val zones = found.zones.map { PlateZone(it.zoneId, it.name, it.endMin.toInt(), it.approximate) }
+    val zones = found.zones.map { PlateZone(it.zoneId, it.name, it.endMin.toInt(), it.approximate, it.outline) }
     val outOfDate = found.outOfDate.isNotEmpty()
     return if (zones.isEmpty() && !outOfDate) null else PlateNotice(line, zones, outOfDate)
 }

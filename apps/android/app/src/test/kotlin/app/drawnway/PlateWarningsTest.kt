@@ -39,7 +39,7 @@ class PlateWarningsTest {
             check = { _, plate, vehicle, at ->
                 checked += plate to at
                 vehicles += vehicle
-                Restrictions(listOf(RestrictedZone("xx", "Test zone", 0.0, 420u, 600u, 0L, false)), emptyList(), null)
+                Restrictions(listOf(RestrictedZone("xx", "Test zone", 0.0, 420u, 600u, 0L, false, emptyList())), emptyList(), null)
             },
             wallClock = { now },
         )

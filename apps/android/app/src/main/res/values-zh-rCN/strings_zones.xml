@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plate_go_around">查找绕行路线</string>
+    <string name="error_inside_zone">起点、途经点或目的地在该区域内，无法绕行。</string>
+    <string name="error_zone_needs_region">要绕开该区域，请先下载所在地区的离线地图：菜单，离线地图。</string>
+</resources>

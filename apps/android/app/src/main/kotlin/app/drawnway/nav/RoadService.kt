@@ -79,6 +79,12 @@ enum class RoadProblem {
     /** The router knows no road at one of the places. */
     NoRoad,
 
+    /** The way starts, stops or ends inside the zone to go around. */
+    InsideZone,
+
+    /** Only the engine on the phone can answer, and no region kept there holds the way. */
+    NoRegion,
+
     /** It answered with another error, or with nothing that can be used. */
     Nothing,
 }
@@ -202,6 +208,12 @@ internal class RoadService(
         bestOrder: Boolean = false,
     ): RoadAnswer = phoneFirst(phone?.route(request, bestOrder)) { routeOnline(request, bestOrder) }
 
+    /** The same, from the regions kept on the device or not at all. */
+    suspend fun routeOnDevice(
+        request: String,
+        bestOrder: Boolean = false,
+    ): RoadAnswer = phone?.route(request, bestOrder) ?: RoadAnswer(problem = RoadProblem.NoRegion)
+
     /**
      * What the device answers is final when it is a route. With no way inside the region there
      * may be one outside it, which only the server knows; when that cannot be reached either,
@@ -235,12 +247,10 @@ internal class RoadService(
      * Matches a line to the roads, as the core wrote the request. It is the router's server,
      * so it waits in the same lane, and longer: a long line takes a while.
      */
-    suspend fun match(request: String): RoadAnswer = phoneFirst(phone?.match(request)) { matchOnline(request) }
+    suspend fun match(request: String): RoadAnswer = phoneFirst(phone?.match(request)) { askRouter("/trace_attributes", request) }
 
     /** The same, from the regions kept on the device or not at all. */
     suspend fun matchOnDevice(request: String): RoadAnswer? = phone?.match(request)
-
-    private suspend fun matchOnline(request: String): RoadAnswer = askRouter("/trace_attributes", request)
 
     /** How high the ground is along a line, as the core wrote the request. Only the server knows. */
     suspend fun heights(request: String): RoadAnswer = askRouter("/height", request)

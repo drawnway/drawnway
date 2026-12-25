@@ -247,7 +247,7 @@ private fun failureOf(
         RoadProblem.Unreachable -> CheckFailure.Unreachable
         RoadProblem.Refused -> CheckFailure.Refused
         RoadProblem.Nothing -> CheckFailure.ServerError
-        RoadProblem.NoWay, RoadProblem.NoRoad, null -> otherwise
+        RoadProblem.NoWay, RoadProblem.NoRoad, RoadProblem.InsideZone, RoadProblem.NoRegion, null -> otherwise
     }
 
 private fun failed(why: CheckFailure): Change = { it.copy(failure = why) }

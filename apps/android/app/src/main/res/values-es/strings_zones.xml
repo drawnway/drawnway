@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plate_go_around">Buscar un camino por fuera</string>
+    <string name="error_inside_zone">La salida, una parada o el destino está dentro de esta zona, así que no hay camino por fuera.</string>
+    <string name="error_zone_needs_region">Para rodear esta zona, descarga antes su región: menú, mapas sin conexión.</string>
+</resources>

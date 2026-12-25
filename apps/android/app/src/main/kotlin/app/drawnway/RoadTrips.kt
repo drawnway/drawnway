@@ -31,6 +31,8 @@ class RoadActions(
     val bestOrder: () -> Unit = {},
     /** Asks for the way again, off the road at this spot. */
     val avoid: (Point) -> Unit = {},
+    /** Asks for the way again, out of a whole zone, given by its boundary. */
+    val aroundZone: (List<Point>) -> Unit = {},
     /** Lets the route through the avoided spot at an index again. */
     val allow: (Int) -> Unit = {},
     /** Keeps an avoided spot for every route, with the street under it when the map told it. */
@@ -116,6 +118,9 @@ internal class RoadTrips(
             removeStop = { index -> withoutStop(stopsNow(), index)?.let(::replan) },
             bestOrder = { stopsNow().takeIf { it.size >= STOPS_TO_ORDER }?.let { replan(it, best = true) } },
             avoid = { spot -> reroute { withAvoided(it, spot) } },
+            aroundZone = { outline ->
+                state.value.planNow()?.let { plan -> ask(plan.copy(zones = (plan.zones + listOf(outline)).distinct()), found = ::take) }
+            },
             allow = { index ->
                 // Let through here is let through for good: kept, the next answer would avoid it still.
                 state.value

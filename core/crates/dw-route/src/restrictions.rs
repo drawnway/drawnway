@@ -151,6 +151,8 @@ pub struct RestrictionHit {
     pub ends_unix_ms: i64,
     /// The boundary is a rough drawing, so the warning should not sound exact.
     pub coarse: bool,
+    /// The boundary, to ask for a way around it.
+    pub outline: Vec<LatLng>,
 }
 
 /// A zone the route enters whose rule ran out: whether the plate may drive there is not known.
@@ -306,6 +308,7 @@ impl RestrictionRules {
                         end_min: window.end_min % MINUTES_PER_DAY,
                         ends_unix_ms: ends,
                         coarse: zone.coarse,
+                        outline: zone.polygon.clone(),
                     },
                 ));
             }

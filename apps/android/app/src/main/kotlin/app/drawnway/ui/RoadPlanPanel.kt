@@ -114,8 +114,8 @@ internal fun RouteRows(
     state: UiState,
     actions: RoadActions,
 ) {
-    PlateRows(route, state.plateNotice)
     val plan = state.planNow()
+    PlateRows(route, state.plateNotice, actions.aroundZone.takeIf { plan != null && !state.findingRoad })
     if (state.findingRoad) Working(stringResource(R.string.road_finding))
     if (route.toPlace == null && plan != null) StopList(plan, state.findingRoad, actions)
 }

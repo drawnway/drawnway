@@ -64,7 +64,7 @@ class PlateTest {
 
     @Test
     fun theZonesOfTheCoreBecomeTheRowsOfThePanel() {
-        val zone = RestrictedZone("xx", "Test zone", 100.0, 1020u, 1200u, 0L, true)
+        val zone = RestrictedZone("xx", "Test zone", 100.0, 1020u, 1200u, 0L, true, emptyList())
 
         val notice = plateNotice(line, Restrictions(listOf(zone), emptyList(), null))
 

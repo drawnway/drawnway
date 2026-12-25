@@ -63,6 +63,10 @@ enum class Problem {
     /** No road leads there without the ones the driver chose to avoid. */
     NoRoadAround,
 
+    /** A zone cannot be gone around: the way begins or ends in it, or its region is not on the phone. */
+    InsideZone,
+    ZoneNeedsRegion,
+
     /** The place search or the route service did not answer, or asked to be left alone. */
     RoadService,
 

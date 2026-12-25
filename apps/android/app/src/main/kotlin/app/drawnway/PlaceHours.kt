@@ -20,6 +20,9 @@ import java.time.ZoneId
 private const val TAG = "Drawnway"
 private const val MILLIS = 1_000.0
 
+/** One place is a small question, and the driver is about to leave. */
+private const val ONE_PLACE_TIMEOUT_S = 12L
+
 /** The hours of [place], as the map writes them. */
 data class PlaceHours(
     val place: PlacePin,
@@ -54,7 +57,7 @@ internal fun hoursAsker(
 ): suspend (PlacePin) -> String? =
     { place ->
         try {
-            val answer = service.beside(placeHoursQuery(place.point)).bytes
+            val answer = service.beside(placeHoursQuery(place.point), ONE_PLACE_TIMEOUT_S).bytes
             withContext(compute) { answer?.let { placeHours(it.direct(), place.point, place.name.orEmpty()) } }
         } catch (e: CoreException) {
             // The place is there all the same, only its hours are not told.

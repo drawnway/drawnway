@@ -118,7 +118,7 @@ internal class RoadService(
 ) {
     private val search = Lane()
     private val routing = Lane()
-    private val points = pointsUrls.map { Lane(BESIDE_TIMEOUT_S, it) }
+    private val points = pointsUrls.map { Lane(it) }
     private val files = Lane()
 
     suspend fun places(
@@ -267,21 +267,33 @@ internal class RoadService(
      * service that fails is rested and the next one is asked, so one that is down neither
      * takes the marks away nor is knocked on at every route opened.
      */
-    suspend fun beside(query: String): RoadAnswer {
+    suspend fun beside(
+        query: String,
+        timeoutS: Long = BESIDE_TIMEOUT_S,
+    ): RoadAnswer {
         val body = FormBody.Builder().add("data", query).build()
-        for (lane in points) {
-            if (clock() < lane.restedUntil) continue
-            val answer = ask(lane, Request.Builder().url(lane.url).post(body))
+        return points.firstNotNullOfOrNull { lane -> askUnlessRested(lane, Request.Builder().url(lane.url).post(body), timeoutS) }
+            ?: RoadAnswer(problem = RoadProblem.Unreachable)
+    }
+
+    /** Null when the service is rested. Those who waited their turn while it failed do not wait for it again. */
+    private suspend fun askUnlessRested(
+        lane: Lane,
+        request: Request.Builder,
+        timeoutS: Long,
+    ): RoadAnswer? =
+        lane.gate.withLock {
+            if (clock() < lane.restedUntil) return@withLock null
+            val answer = send(lane, request, BETWEEN_REQUESTS_MS, timeoutS)
             // A service that is down may say so in a page sent as a good answer.
             if (answer.bytes?.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {
                 lane.failures = 0
-                return answer
+                return@withLock answer
             }
             lane.restedUntil = clock() + (REST_MS shl lane.failures.coerceAtMost(LONGEST_REST_DOUBLINGS))
             lane.failures++
+            null
         }
-        return RoadAnswer(problem = RoadProblem.Unreachable)
-    }
 
     /**
      * Fetches a file of data published for the app. One that does not exist gives nothing:
@@ -294,21 +306,28 @@ internal class RoadService(
         lane: Lane,
         request: Request.Builder,
         between: Long = BETWEEN_REQUESTS_MS,
-        timeoutS: Long = lane.timeoutS,
-    ): RoadAnswer =
-        lane.gate.withLock {
-            if (clock() < lane.refusedUntil) return@withLock RoadAnswer(problem = RoadProblem.Refused)
-            val wait = lane.lastAt + between - clock()
-            if (wait > 0) delay(wait)
-            lane.lastAt = clock()
-            val call = client.newCall(request.header("User-Agent", agent).build())
-            call.timeout().timeout(timeoutS, TimeUnit.SECONDS)
-            try {
-                call.answered(io) { read(lane, it) }
-            } catch (_: IOException) {
-                RoadAnswer(problem = RoadProblem.Unreachable)
-            }
+        timeoutS: Long = TIMEOUT_S,
+    ): RoadAnswer = lane.gate.withLock { send(lane, request, between, timeoutS) }
+
+    /** Only with the gate of [lane] held. */
+    private suspend fun send(
+        lane: Lane,
+        request: Request.Builder,
+        between: Long,
+        timeoutS: Long,
+    ): RoadAnswer {
+        if (clock() < lane.refusedUntil) return RoadAnswer(problem = RoadProblem.Refused)
+        val wait = lane.lastAt + between - clock()
+        if (wait > 0) delay(wait)
+        lane.lastAt = clock()
+        val call = client.newCall(request.header("User-Agent", agent).build())
+        call.timeout().timeout(timeoutS, TimeUnit.SECONDS)
+        return try {
+            call.answered(io) { read(lane, it) }
+        } catch (_: IOException) {
+            RoadAnswer(problem = RoadProblem.Unreachable)
         }
+    }
 
     private fun read(
         lane: Lane,
@@ -348,7 +367,6 @@ internal fun problemOfCode(code: String?): RoadProblem =
  * does not hold the others back, and one that refuses the app is the only one left alone.
  */
 private class Lane(
-    val timeoutS: Long = TIMEOUT_S,
     val url: String = "",
 ) {
     val gate = Mutex()

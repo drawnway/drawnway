@@ -45,7 +45,7 @@ internal fun ColumnScope.ReadyPanel(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = room.fillMaxWidth()) {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
             RouteAnswer(route, state, actions.library.line.charge)
-            if (route.calculated) ClosedOnArrival(state.hoursAtTheEnd(), route.seconds ?: 0.0)
+            if (route.calculated) HoursAtTheEnd(state.hoursAtTheEnd(), route.seconds ?: state.plan.chosen?.timeS)
             // What asks for a decision comes before what is only told.
             JoinRow(route, actions.library.wayTo)
             CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)

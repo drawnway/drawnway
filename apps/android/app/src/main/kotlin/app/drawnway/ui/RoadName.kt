@@ -51,6 +51,9 @@ private const val READ_AGAIN_MS = 5_000L
 private const val ON_ROAD_M = 15.0
 private const val SAME_WAY_DEG = 35.0
 
+/** Of a road with two carriageways the map may name one only, and the vehicle is on the other. */
+private const val OTHER_CARRIAGEWAY_M = 30.0
+
 /** How much nearer another road has to be to take over from the one shown. */
 private const val KEEP_M = 6.0
 private const val HALF_TURN = 180.0
@@ -63,7 +66,8 @@ internal class NamedRoad(
 /**
  * The name of the road under [at] for a vehicle heading [headingDeg], either way along it. The
  * name [shown] now is kept while its road is about as near as the best one, so that two roads
- * side by side do not take turns. Null on a road with no name, and between roads.
+ * side by side do not take turns. A name a little farther is taken when it is the only one there,
+ * as of the other carriageway. Null on a road with no name, and between roads.
  */
 internal fun roadUnder(
     at: Point,
@@ -71,8 +75,13 @@ internal fun roadUnder(
     roads: List<NamedRoad>,
     shown: String?,
 ): String? {
-    val near = roads.map { it to it.metersFrom(at, headingDeg) }.filter { it.second <= ON_ROAD_M }
-    return near.minByOrNull { (road, meters) -> if (road.name == shown) meters - KEEP_M else meters }?.first?.name
+    val around = roads.map { it to it.metersFrom(at, headingDeg) }.filter { it.second <= OTHER_CARRIAGEWAY_M }
+    val under = around.filter { it.second <= ON_ROAD_M }
+    return if (under.isEmpty()) {
+        around.map { it.first.name }.distinct().singleOrNull()
+    } else {
+        under.minByOrNull { (road, meters) -> if (road.name == shown) meters - KEEP_M else meters }?.first?.name
+    }
 }
 
 /** How far the road is, counting only where it runs the way the vehicle does. */

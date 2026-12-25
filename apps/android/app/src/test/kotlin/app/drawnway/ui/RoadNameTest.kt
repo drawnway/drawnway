@@ -40,6 +40,15 @@ class RoadNameTest {
     }
 
     @Test
+    fun aWideRoadNamedOnItsOtherCarriagewayIsStillNamed() {
+        assertEquals("Main Street", roadUnder(at(24.0, 100.0), 0.0, listOf(main, crossing), null))
+        // With two names in reach neither is known to be the one.
+        assertNull(roadUnder(at(24.0, 100.0), 0.0, listOf(main, northward("Side Road", 45.0)), null))
+        // One across is of another road.
+        assertNull(roadUnder(at(24.0, 100.0), 90.0, listOf(main), null))
+    }
+
+    @Test
     fun ofTwoRoadsSideBySideTheOneShownStaysUntilTheOtherIsClearlyNearer() {
         val roads = listOf(main, northward("Side Road", 12.0))
         assertEquals("Main Street", roadUnder(at(7.0, 0.0), 0.0, roads, "Main Street"))

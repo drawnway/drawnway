@@ -199,6 +199,11 @@ private fun Explained(
         for (step in stringResource(subject.text, *subject.names(resources::getString)).lines()) {
             Text(step, style = MaterialTheme.typography.bodyLarge)
         }
+        when (subject) {
+            HowTo.Signs -> SignLegend()
+            HowTo.Ways -> RouteKinds()
+            else -> Unit
+        }
         val page = subject.page
         if (page != null && onOpen != null) {
             OutlinedButton(onClick = { onOpen(page) }, modifier = Modifier.heightIn(min = 48.dp)) {

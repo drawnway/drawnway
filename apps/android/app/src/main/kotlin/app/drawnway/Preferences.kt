@@ -177,13 +177,15 @@ enum class RouteOrder(
 /** The kind of road route the driver wants. */
 enum class RouteChoice(
     @StringRes val label: Int,
+    /** What is gained with it, and what it costs. */
+    @StringRes val about: Int,
     val style: RouteStyle,
 ) {
-    Comfortable(R.string.route_comfortable, RouteStyle.COMFORTABLE),
-    Fastest(R.string.route_fastest, RouteStyle.FASTEST),
-    Shortest(R.string.route_shortest, RouteStyle.SHORTEST),
-    FewerTurns(R.string.route_fewer_turns, RouteStyle.FEWER_TURNS),
-    Curvy(R.string.route_curvy, RouteStyle.CURVY),
+    Comfortable(R.string.route_comfortable, R.string.route_comfortable_about, RouteStyle.COMFORTABLE),
+    Fastest(R.string.route_fastest, R.string.route_fastest_about, RouteStyle.FASTEST),
+    Shortest(R.string.route_shortest, R.string.route_shortest_about, RouteStyle.SHORTEST),
+    FewerTurns(R.string.route_fewer_turns, R.string.route_fewer_turns_about, RouteStyle.FEWER_TURNS),
+    Curvy(R.string.route_curvy, R.string.route_curvy_about, RouteStyle.CURVY),
 }
 
 /** How much longer the driver accepts to drive for the curves of the road. */

@@ -43,7 +43,7 @@ internal fun VoicePackRow(
     val language = Locale.forLanguageTag(pack.manifest.language).getDisplayName(shown)
     val another = coreLanguage(pack.manifest.language) != coreLanguage(shown.toLanguageTag())
     val label = if (another) R.string.voice_pack_named_other else R.string.voice_pack_named
-    Choice(stringResource(label, pack.manifest.name, language, pack.manifest.author), selected, onPick)
+    Choice(stringResource(label, pack.manifest.name, language, pack.manifest.author), selected, onClick = onPick)
     val sample = stringResource(R.string.voice_sample)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 48.dp)) {
         PackButton(stringResource(R.string.voice_pack_play)) { actions.packs.sample(pack, sample) }

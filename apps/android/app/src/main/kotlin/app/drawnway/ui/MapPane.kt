@@ -476,6 +476,7 @@ private fun Places(
     NearbyLayer(style, LocalNearbyPlaces.current)
     StopNumbersLayer(style, LocalStops.current)
     AvoidedMarksLayer(style, LocalAvoided.current)
+    SignNames(map, style)
     val places = marked.places
     LaunchedEffect(style, places) {
         val loaded = style ?: return@LaunchedEffect

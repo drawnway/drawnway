@@ -66,4 +66,9 @@
     <string name="curves_many">Hasta la mitad más</string>
     <string name="curves_most">Hasta el doble</string>
     <string name="reason_curviest">Más curvas</string>
+    <string name="route_comfortable_about">Equilibrada, y cruza las vías mayores en semáforos. Puede tardar más y ser más larga.</string>
+    <string name="route_fastest_about">Menos tiempo, con preferencia por autopistas. Puede ser más larga y tener peajes.</string>
+    <string name="route_shortest_about">Menos kilómetros. Pasa por calles pequeñas y puede tardar mucho más.</string>
+    <string name="route_fewer_turns_about">Sigue más tiempo por la misma vía, fácil de seguir. Puede ser más larga.</string>
+    <string name="route_curvy_about">Carreteras sinuosas, por el placer de conducir. Tarda más.</string>
 </resources>

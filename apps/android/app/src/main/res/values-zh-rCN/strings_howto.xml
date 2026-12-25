@@ -63,4 +63,10 @@
     <string name="howto_tracker_text">Traccar 是一款免费程序，用于接收车上 GPS 定位器的位置。把旧手机留在车里并安装 Traccar Client 应用也可以。\n1. 您需要一个 Traccar 服务器：自己的，或定位服务公司所用服务器上的账号。\n2. 在该服务器的网页上，打开账号的偏好设置，创建访问令牌。\n3. 在这里的“%1$s”中，输入服务器地址和令牌，然后点按“%2$s”。\n4. 在该页面或首屏点按“%3$s”。地图会显示车辆的位置，应用会带您过去。\n没有定位器时，应用仍会记住您行程结束时停车的地方。</string>
     <string name="howto_plate">了解您的车牌何时限行</string>
     <string name="howto_plate_text">一些城市会按车牌号码，在特定日期和时段限制部分车辆上路。\n1. 在“%1$s”中输入您的车牌号。它只保存在这部手机上。\n2. 如果路线在您的车牌限行的时段进入该区域，应用会在出发前提醒您。\n3. 点按“%2$s”可绕开该区域。只有您要求时才会更改路线。\n应用并不了解所有城市，也不知道谁可以豁免：没有提醒不代表允许通行。</string>
+    <string name="howto_signs">地图图标的含义</string>
+    <string name="howto_signs_text">点按地图上的图标，会显示它的名称。</string>
+    <string name="sign_light">红绿灯</string>
+    <string name="sign_own">您标记的地点</string>
+    <string name="sign_avoided">要避开的街道或区域</string>
+    <string name="sign_problem">有问题的路段</string>
 </resources>

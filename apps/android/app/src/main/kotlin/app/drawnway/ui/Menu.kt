@@ -348,6 +348,8 @@ internal fun GroupTitle(
 internal fun Choice(
     label: String,
     selected: Boolean,
+    /** What it means, for a choice whose name does not say it all. */
+    about: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -358,10 +360,13 @@ internal fun Choice(
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp, vertical = if (about == null) 0.dp else 8.dp),
     ) {
         RadioButton(selected = selected, onClick = null)
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            about?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }
 

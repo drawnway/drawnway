@@ -63,4 +63,10 @@
     <string name="howto_tracker_text">O Traccar é um programa gratuito que recebe a posição de um rastreador GPS instalado no veículo. Um celular antigo deixado no veículo também serve, com o app Traccar Client.\n1. Você precisa de um servidor Traccar: o seu, ou uma conta no que a sua empresa de rastreamento usa.\n2. Na página desse servidor, abra as preferências da sua conta e crie um token de acesso.\n3. Aqui, em \"%1$s\", digite o endereço do servidor e o token e toque em \"%2$s\".\n4. Toque em \"%3$s\", ali mesmo ou na tela inicial. O mapa mostra onde o veículo está, e o app leva você até ele.\nSem rastreador, o app ainda lembra onde você estacionou no fim de uma viagem.</string>
     <string name="howto_plate">Saber quando a sua placa não pode circular</string>
     <string name="howto_plate_text">Algumas cidades tiram parte dos veículos da rua em certos dias e horários, pelo número da placa. É o rodízio.\n1. Em \"%1$s\", digite a sua placa. Ela fica só neste celular.\n2. Quando uma rota entra nessa área em um horário proibido para a sua placa, o app avisa antes de você iniciar.\n3. Toque em \"%2$s\" para contornar a área. A sua rota só muda se você pedir.\nO app não conhece todas as cidades nem quem é isento: a falta de aviso não quer dizer que pode.</string>
+    <string name="howto_signs">O que significam os ícones do mapa</string>
+    <string name="howto_signs_text">Toque em um ícone no mapa e o nome dele aparece.</string>
+    <string name="sign_light">Semáforo</string>
+    <string name="sign_own">Lugar que você marcou</string>
+    <string name="sign_avoided">Rua ou área a evitar</string>
+    <string name="sign_problem">Trecho com problema</string>
 </resources>

@@ -107,26 +107,36 @@ internal class RoadRulesKeeper(
 ) {
     private val before = File(folder.parentFile, ROAD_RULES_OLD)
 
-    /** Cancelled by the caller when another route takes the place of this one. */
-    suspend fun fetch(route: LoadedRoute) {
-        if (!state.value.preferences.wantsRoadRules()) return
+    /**
+     * Cancelled by the caller when another route takes the place of this one. False when the map service
+     * gave no answer, and asking later may bring one.
+     */
+    suspend fun fetch(route: LoadedRoute): Boolean {
+        if (!state.value.preferences.wantsRoadRules()) return true
         val kept = route.id?.let { File(folder, "$it.json") }
         val old = kept?.let { withContext(io) { read(it) ?: read(File(before, it.name)) } }
         val young = kept != null && wallClock() - kept.lastModified() < RULES_FRESH_MS
         val current = old?.takeIf { young }
-        if (current != null && core.take(route.load, current) != RulesTaken.Refused) return
-        val fresh = askService(route.load)
-        if (fresh != null && core.take(route.load, fresh) == RulesTaken.Taken) {
-            if (kept != null) withContext(io) { write(kept, fresh) }
-        } else if (old != null && !young) {
-            core.take(route.load, old)
-        }
+        if (current != null && core.take(route.load, current) != RulesTaken.Refused) return true
+        val answered = askService(route, kept, old?.takeIf { !young })
         forget(route.id)
+        return answered
     }
 
-    private suspend fun askService(load: ULong): ByteArray? {
-        if (!state.value.preferences.onlineLookups) return null
-        return core.query(load)?.let { ask(it) }
+    /** Hands the core what the map service says now, or [old] when that is of no use. */
+    private suspend fun askService(
+        route: LoadedRoute,
+        kept: File?,
+        old: ByteArray?,
+    ): Boolean {
+        val query = if (state.value.preferences.onlineLookups) core.query(route.load) else null
+        val fresh = query?.let { ask(it) }
+        if (fresh != null && core.take(route.load, fresh) == RulesTaken.Taken) {
+            if (kept != null) withContext(io) { write(kept, fresh) }
+        } else if (old != null) {
+            core.take(route.load, old)
+        }
+        return fresh != null || query == null
     }
 
     private fun read(file: File): ByteArray? =

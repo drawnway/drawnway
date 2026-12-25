@@ -11,6 +11,7 @@ import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,6 +31,10 @@ private const val ANSWER_FRESH_MS = 30 * DAY_MS
 /** A file of the roadside data no route asked for in this long is dropped. */
 private const val FILE_KEPT_MS = 90 * DAY_MS
 private const val FILES = "tiles"
+
+/** What the map service gave no answer about is asked again this often, for the better part of an hour. */
+private const val ASKED_AGAIN_MS = 60_000L
+private const val ASKED_AGAIN_TIMES = 45
 
 /** A file that could not be had is not asked for again this soon while driving. */
 private const val MISSED_WAIT_MS = 10L * 60 * 1000
@@ -134,7 +139,7 @@ internal fun roadsideOf(
     service: RoadService,
     core: RoadsideCore,
     files: File,
-    after: suspend (LoadedRoute) -> Unit,
+    after: suspend (LoadedRoute) -> Boolean,
 ): Roadside {
     val sources =
         RoadsideSources(
@@ -159,11 +164,17 @@ internal class Roadside(
     private val core: RoadsideCore,
     private val folder: File,
     private val wallClock: () -> Long,
-    /** What else is asked about a route once its road points are in, cancelled with them when another takes its place. */
-    private val afterPoints: suspend (LoadedRoute) -> Unit = {},
+    /**
+     * What else is asked about a route once its road points are in, cancelled with them when another takes its
+     * place. False when it had no answer and is to be asked again.
+     */
+    private val afterPoints: suspend (LoadedRoute) -> Boolean = { true },
 ) {
     private var loading: Job? = null
     private var matching: Job? = null
+
+    /** Whether the map service was asked about the open route and gave no answer. */
+    private var unanswered = false
 
     /** Whether the driver lets the app ask for what is not on the device. */
     private val mayAsk: Boolean get() = state.value.preferences.onlineLookups
@@ -182,18 +193,28 @@ internal class Roadside(
         if (route == null || route.toPlace != null) return
         loading =
             scope.launch {
-                if (state.value.preferences.wantsRoadMarks()) mark(route)
-                afterPoints(route)
+                var marked = !state.value.preferences.wantsRoadMarks()
+                var settled = false
+                repeat(ASKED_AGAIN_TIMES) {
+                    if (!marked) marked = mark(route)
+                    if (!settled) settled = afterPoints(route)
+                    if (marked && settled) return@launch
+                    // A service that failed is left alone for minutes, so few of these reach one.
+                    delay(ASKED_AGAIN_MS)
+                }
             }
     }
 
-    private suspend fun mark(route: LoadedRoute) {
+    /** False when the marks are missing for want of an answer, which may come later. */
+    private suspend fun mark(route: LoadedRoute): Boolean {
+        unanswered = false
         val marks = fromFiles(route.load) ?: fromService(route.load, route.id)
         // A route opened meanwhile, this one again or backwards too, has marks of its own on the way.
         state.update {
             if (it.route?.id == route.id && it.route?.load == route.load) it.copy(roadMarks = marks) else it
         }
         forget(route.id)
+        return marks != null || !unanswered
     }
 
     /**
@@ -286,8 +307,10 @@ internal class Roadside(
         kept: File?,
     ): RoadMarks? {
         if (!mayAsk) return null
-        val asked = core.query(load)?.let { sources.ask(it) } ?: return null
-        val marks = core.take(load, asked).marks
+        val query = core.query(load) ?: return null
+        val asked = sources.ask(query)
+        unanswered = asked == null
+        val marks = asked?.let { core.take(load, it).marks }
         if (marks != null && kept != null) withContext(io) { write(kept, asked) }
         return marks
     }

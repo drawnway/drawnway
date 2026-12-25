@@ -27,10 +27,13 @@ data class PlaceHours(
 )
 
 /** The place whose hours matter now: the one looked at, else where the routes on offer go. Not while driving. */
-private fun UiState.placeWithHours(): PlacePin? = (place ?: plan.destination)?.takeIf { phase != Phase.Driving && it.name != null }
+private fun UiState.placeWithHours(): PlacePin? = (place ?: planNow()?.destination)?.takeIf { phase != Phase.Driving && it.name != null }
 
 /** The hours known of [of]. Never those of the place before. */
 internal fun UiState.hoursOf(of: PlacePin?): String? = placeHours?.takeIf { it.place.point == of?.point && it.place.name == of.name }?.text
+
+/** The hours of the place the road route ends at, also for one opened again from the library. */
+internal fun UiState.hoursAtTheEnd(): String? = planNow()?.destination?.let(::hoursOf)
 
 /** Asks for the hours of each place looked at, where the driver allows lookups. */
 internal suspend fun followPlaceHours(

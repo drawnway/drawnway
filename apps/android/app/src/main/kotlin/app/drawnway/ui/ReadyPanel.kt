@@ -26,6 +26,7 @@ import app.drawnway.LoadedRoute
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.forbidden
+import app.drawnway.hoursAtTheEnd
 import app.drawnway.question
 import app.drawnway.tollsNow
 
@@ -44,6 +45,7 @@ internal fun ColumnScope.ReadyPanel(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = room.fillMaxWidth()) {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
             RouteAnswer(route, state, actions.library.line.charge)
+            if (route.calculated) ClosedOnArrival(state.hoursAtTheEnd(), route.seconds ?: 0.0)
             // What asks for a decision comes before what is only told.
             JoinRow(route, actions.library.wayTo)
             CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)

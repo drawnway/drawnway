@@ -2,6 +2,8 @@ package app.drawnway.ui
 
 import android.content.Context
 import android.text.format.Formatter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.region.RegionRow
@@ -57,17 +60,25 @@ private fun WholeCountryRow(
     val total = Formatter.formatShortFileSize(context, wanted.sumOf { it.downloadBytes() })
     MenuRow(stringResource(R.string.regions_all, name, total)) { asking = true }
     if (!asking) return
-    val unpacked = Formatter.formatShortFileSize(context, wanted.sumOf { entry -> entry.files.sumOf { it.unpacked.toLong() } })
+    val needed = wanted.sumOf { entry -> entry.files.sumOf { it.unpacked.toLong() } }
+    val fits = needed <= context.filesDir.usableSpace
+    val unpacked = Formatter.formatShortFileSize(context, needed)
     AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text(stringResource(R.string.regions_all, name, total)) },
-        text = { Text(stringResource(R.string.regions_all_ask, missing.size, unpacked, freeSpace(context))) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.regions_all_ask, missing.size, unpacked, freeSpace(context)))
+                if (!fits) Said(stringResource(R.string.region_space, unpacked), failed = true)
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = {
                     asking = false
                     onDownload()
                 },
+                enabled = fits,
             ) { Text(stringResource(R.string.region_download)) }
         },
         dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) } },

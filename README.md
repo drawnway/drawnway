@@ -86,7 +86,8 @@ microphone. Set to follow the daylight, the map also goes dark in a long tunnel.
 
 **Planning.** Draw by tapping the map: each leg follows the roads or goes straight by hand. Drag,
 lock, reorder, undo, and open a saved plan again to change it. Cut a saved route in two, join two of them, or compare two on
-one map: distance, crossings without a traffic light, tolls, climb. Climbs along the line. Set a time
+one map: distance, crossings without a traffic light, tolls, climb. Climbs along the line, and the rain, fog, storm or strong wind you
+meet on it if you leave now. Set a time
 to leave, or start from an appointment in the calendar, if you allow it. Compare other ways for one
 leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
@@ -168,7 +169,8 @@ welcome in [discussions](https://github.com/drawnway/drawnway/discussions).
   Map data is [OpenStreetMap](https://www.openstreetmap.org).
 - **Free public services, used politely.** Map tiles from [OpenFreeMap](https://openfreemap.org),
   routes from the [FOSSGIS](https://www.fossgis.de) Valhalla server, search from
-  [Photon](https://photon.komoot.io), places from Overpass. Requests are made only when you ask,
+  [Photon](https://photon.komoot.io), places from Overpass, the forecast from
+  [Open-Meteo](https://open-meteo.com). Requests are made only when you ask,
   at the pace each server allows, with a spare server when one is down.
 - **Text is data.** Every sentence lives in a translation file, so a new language needs no
   code change. Camera positions come from

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_ask">沿途天气</string>
+    <string name="weather_asking">正在查询天气预报…</string>
+    <string name="weather_none">暂时无法获取天气预报</string>
+    <string name="weather_clear">现在出发，沿途无雨、无雾、无大风</string>
+    <string name="weather_from">%2$s 后有%1$s，约 %3$s 到达</string>
+    <string name="weather_from_start">出发时即有%1$s</string>
+    <string name="weather_rain">雨</string>
+    <string name="weather_heavy_rain">大雨</string>
+    <string name="weather_ice">冻雨，路面结冰</string>
+    <string name="weather_snow">降雪</string>
+    <string name="weather_storm">雷暴</string>
+    <string name="weather_fog">雾</string>
+    <string name="weather_wind">大风</string>
+    <string name="weather_credit">天气数据来自 Open-Meteo.com</string>
+</resources>

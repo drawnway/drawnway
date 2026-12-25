@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_ask">Tiempo en el camino</string>
+    <string name="weather_asking">Buscando el pronóstico…</string>
+    <string name="weather_none">El pronóstico no está disponible ahora</string>
+    <string name="weather_clear">Sin lluvia, niebla ni viento fuerte en el camino si sales ahora</string>
+    <string name="weather_from">%1$s a partir de %2$s, hacia las %3$s</string>
+    <string name="weather_from_start">%1$s desde la salida</string>
+    <string name="weather_rain">Lluvia</string>
+    <string name="weather_heavy_rain">Lluvia fuerte</string>
+    <string name="weather_ice">Lluvia helada, calzada con hielo</string>
+    <string name="weather_snow">Nieve</string>
+    <string name="weather_storm">Tormenta</string>
+    <string name="weather_fog">Niebla</string>
+    <string name="weather_wind">Viento fuerte</string>
+    <string name="weather_credit">Datos del tiempo de Open-Meteo.com</string>
+</resources>

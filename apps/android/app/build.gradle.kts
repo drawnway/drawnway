@@ -64,6 +64,7 @@ android {
         // a second, only when the driver asks. A fork with many users should run its own.
         buildConfigField("String", "PLACE_SEARCH_URL", "\"https://photon.komoot.io/api/\"")
         buildConfigField("String", "ROAD_ROUTE_URL", "\"https://valhalla1.openstreetmap.de/route\"")
+        buildConfigField("String", "FORECAST_URL", "\"https://api.open-meteo.com/v1/forecast\"")
         // Cameras and traffic lights of the world, written every week by drawnway/roadside-data.
         buildConfigField("String", "ROADSIDE_DATA_URL", "\"https://drawnway.github.io/roadside-data/v1/7/\"")
         // Plate driving restrictions of the world, published by drawnway/roadside-data. Asked

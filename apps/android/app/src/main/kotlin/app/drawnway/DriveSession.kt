@@ -422,6 +422,7 @@ internal class DriveSession(
             charge,
             tollsOf({ query -> roadService.beside(query).bytes }, dispatchers.compute) { state.value.preferences.ownTolls },
             manyRoutes::openEachTrack,
+            weatherOf(roadService, dispatchers.compute),
         ) { load -> withContext(dispatchers.core) { core?.rehearsal(load).orEmpty() } }
 
     /** The maps kept along whole routes. */

@@ -8,6 +8,7 @@ import app.drawnway.core.RouteHeights
 import app.drawnway.core.RouteNote
 import app.drawnway.core.Tolls
 import app.drawnway.core.Track
+import app.drawnway.core.WeatherAhead
 import app.drawnway.core.routeOfTracks
 import app.drawnway.core.withRouteNote
 import app.drawnway.core.withoutRouteNote
@@ -75,6 +76,8 @@ class LineActions(
     val charge: ChargeActions = ChargeActions(),
     /** The tolls of the line, asked for at a tap. Null when the service gives no answer. */
     val tolls: suspend (List<Point>) -> Tolls? = { null },
+    /** The weather met along the line by who leaves now and takes so many seconds, when that is known. */
+    val weather: suspend (List<Point>, Double?) -> List<WeatherAhead>? = { _, _ -> null },
 )
 
 /** The parts of a route file beside its line, and a look at its junctions. Used from the main thread. */
@@ -88,6 +91,7 @@ internal class RouteExtras(
     private val charge: ChargeActions,
     private val tolls: suspend (List<Point>) -> Tolls?,
     private val openEachTrack: (List<String>) -> Unit,
+    private val weather: suspend (List<Point>, Double?) -> List<WeatherAhead>?,
     /** The junctions of the route of a loading, read where the core lives. */
     private val junctions: suspend (ULong) -> List<RehearsalStop>,
 ) {
@@ -105,6 +109,7 @@ internal class RouteExtras(
             heights = heights,
             charge = charge,
             tolls = tolls,
+            weather = weather,
             rehearseNext = { by -> state.update { it.copy(rehearsal = it.rehearsal?.moved(by)) } },
             endRehearsal = { state.update { it.copy(rehearsal = null) } },
         )

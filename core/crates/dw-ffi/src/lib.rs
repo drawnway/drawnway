@@ -60,6 +60,7 @@ mod tolls;
 mod tracker;
 mod voice;
 mod way_back;
+mod weather;
 
 /// Why a call failed. The message is for logs; the kind is for the screen to choose its text.
 #[derive(Debug, thiserror::Error, uniffi::Error)]

@@ -87,6 +87,7 @@ private fun DetailRows(
     }
     LineRows(route.notes, route.turns, line)
     Climbs(route.line, line.heights)
+    WeatherRows(route, line.weather)
     RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)
 }
 

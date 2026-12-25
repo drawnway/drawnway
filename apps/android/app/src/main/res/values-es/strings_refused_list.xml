@@ -43,6 +43,7 @@
     <string name="refused_list_tap_start">Toca donde empieza el tramo.</string>
     <string name="refused_list_tap_end">Toca donde termina el tramo.</string>
     <string name="refused_list_part_drawn">Se evitará el tramo discontinuo.</string>
+    <string name="refused_list_part_both">El tramo discontinuo se evitará en ambos sentidos.</string>
     <string name="refused_list_not_on_street">Esos puntos no están en esta calle. Toca de nuevo.</string>
     <string name="refused_list_not_one_road">Ninguna vía une esos puntos directamente. Toca de nuevo.</string>
     <string name="refused_list_stretch_unreachable">No se pudo buscar el tramo. Revisa la conexión e inténtalo de nuevo.</string>

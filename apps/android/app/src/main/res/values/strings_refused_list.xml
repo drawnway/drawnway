@@ -43,6 +43,7 @@
     <string name="refused_list_tap_start">Tap where the part starts.</string>
     <string name="refused_list_tap_end">Tap where the part ends.</string>
     <string name="refused_list_part_drawn">The dashed part will be avoided.</string>
+    <string name="refused_list_part_both">The dashed stretch will be avoided in both directions.</string>
     <string name="refused_list_not_on_street">Those points are not on this street. Tap again.</string>
     <string name="refused_list_not_one_road">No single road joins those points. Tap again.</string>
     <string name="refused_list_stretch_unreachable">The stretch could not be looked up. Check the connection and try again.</string>

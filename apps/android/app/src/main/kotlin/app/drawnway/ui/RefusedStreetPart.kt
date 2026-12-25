@@ -91,7 +91,8 @@ private fun MarkSteps(pick: StreetPick) {
             problem != null -> stringResource(R.string.refused_list_not_on_street)
             pick.marks.from == null -> stringResource(R.string.refused_list_tap_start)
             pick.marks.to == null -> stringResource(R.string.refused_list_tap_end)
-            else -> stringResource(R.string.refused_list_part_drawn)
+            pick.oneWay -> stringResource(R.string.refused_list_part_drawn)
+            else -> stringResource(R.string.refused_list_part_both)
         }
     Status(text, isError = problem != null)
 }

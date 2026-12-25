@@ -43,6 +43,7 @@
     <string name="refused_list_tap_start">Toque onde o trecho começa.</string>
     <string name="refused_list_tap_end">Toque onde o trecho termina.</string>
     <string name="refused_list_part_drawn">O trecho tracejado será evitado.</string>
+    <string name="refused_list_part_both">O trecho tracejado será evitado nos dois sentidos.</string>
     <string name="refused_list_not_on_street">Esses pontos não estão nesta rua. Toque de novo.</string>
     <string name="refused_list_not_one_road">Nenhuma via liga esses pontos direto. Toque de novo.</string>
     <string name="refused_list_stretch_unreachable">Não foi possível buscar o trecho. Verifique a conexão e tente de novo.</string>

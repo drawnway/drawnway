@@ -43,6 +43,7 @@
     <string name="refused_list_tap_start">点按路段的起点。</string>
     <string name="refused_list_tap_end">点按路段的终点。</string>
     <string name="refused_list_part_drawn">将避开虚线标出的路段。</string>
+    <string name="refused_list_part_both">虚线路段的两个方向都将避开。</string>
     <string name="refused_list_not_on_street">这些点不在这条街道上，请重新点按。</string>
     <string name="refused_list_not_one_road">没有一条道路直接连接这两点。请重新点按。</string>
     <string name="refused_list_stretch_unreachable">无法查询该路段。请检查网络连接后重试。</string>

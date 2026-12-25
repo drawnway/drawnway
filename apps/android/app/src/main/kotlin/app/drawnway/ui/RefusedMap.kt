@@ -34,7 +34,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.drawnway.BuildConfig
 import app.drawnway.R
 import app.drawnway.core.Point
-import app.drawnway.nav.herePoint
 import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -58,7 +57,7 @@ internal data class RefusedDrawing(
 @Composable
 internal fun RefusedMap(
     drawing: RefusedDrawing,
-    /** What to show, all of it in view. With nothing, where the driver is. */
+    /** What to show, all of it in view. With nothing, what the map of the app showed last. */
     focus: List<Point>,
     onTap: (Point) -> Unit,
     onMap: (MapLibreMap) -> Unit,
@@ -82,7 +81,7 @@ internal fun RefusedMap(
 /** A map seen from above, north up, with what [draw] puts on it, drawn again when [drawn] changes. */
 @Composable
 internal fun PlainMap(
-    /** What to show, all of it in view. With nothing, where the driver is. */
+    /** What to show, all of it in view. With nothing, what the map of the app showed last. */
     focus: List<Point>,
     drawn: Any,
     draw: (Style) -> Unit,
@@ -103,10 +102,10 @@ internal fun PlainMap(
     var placed by remember(map, focus) { mutableStateOf(false) }
     LaunchedEffect(map, style != null, focus) {
         val ready = map?.takeIf { style != null && !placed } ?: return@LaunchedEffect
-        val shown = focus.ifEmpty { listOfNotNull(herePoint(context)) }
-        if (shown.isEmpty()) return@LaunchedEffect
         placed = true
-        ready.moveCamera(viewOf(shown))
+        // Waiting for the GPS would show the whole world first, for as long as the driver is indoors.
+        val view = if (focus.isEmpty()) context.viewLeft()?.let(::viewFrom) else viewOf(focus)
+        view?.let(ready::moveCamera)
     }
     val drawing by rememberUpdatedState(draw)
     LaunchedEffect(style, drawn) { style?.let(drawing) }
@@ -118,6 +117,8 @@ internal fun PlainMap(
         if (style?.sources?.isNotEmpty() == true) MapCredit(map, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+private fun viewFrom(seen: SeenFrom): CameraUpdate = CameraUpdateFactory.newLatLngZoom(LatLng(seen.lat, seen.lng), seen.zoom)
 
 /** One point from close by, or several with some room around them. */
 private fun viewOf(points: List<Point>): CameraUpdate {

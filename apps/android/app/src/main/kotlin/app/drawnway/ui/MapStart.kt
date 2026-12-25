@@ -74,6 +74,11 @@ internal fun startView(
     country: SeenFrom?,
 ): SeenFrom? = lastKnown?.let { SeenFrom(it.lat, it.lng, HERE_ZOOM) } ?: lastSeen ?: country
 
+/** What the map of the app showed last, known at once, or else what [startView] finds. For a map opened over it. */
+internal fun Context.viewLeft(): SeenFrom? =
+    decodeView(getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(KEY_LAST, null))
+        ?: startView(lastKnownPoint(), null, countryView(deviceCountry(this)))
+
 /** Why the driver was not found on the map. */
 @StringRes
 private fun Context.whyNotLocated(): Int {

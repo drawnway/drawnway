@@ -32,6 +32,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +63,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
 import app.drawnway.BackupProgress
@@ -171,7 +173,7 @@ internal fun Menu(
     // The dark top of each page reaches the edge of the window, under the clock, and stays there.
     ModalDrawerSheet(modifier, windowInsets = WindowInsets(0)) {
         // Each page starts at its top: where the list was scrolled to says nothing about it.
-        PageSlide(page, depth = { if (it == null) 0 else 1 }, Modifier.fillMaxSize()) { shown ->
+        PageSlide(page, { if (it == null) 0 else 1 }, Modifier.fillMaxSize(), color = DrawerDefaults.modalContainerColor) { shown ->
             CompositionLocalProvider(LocalSought provides sought) {
                 if (shown != null) {
                     Column {
@@ -325,12 +327,14 @@ internal fun VoiceExtras(
 internal fun GroupTitle(
     text: String,
     modifier: Modifier = Modifier,
+    /** None on a page that has its own margin. */
+    margin: Dp = 24.dp,
 ) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.sought(text).padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
+        modifier = modifier.sought(text).padding(horizontal = margin, vertical = 12.dp).semantics { heading() },
     )
 }
 

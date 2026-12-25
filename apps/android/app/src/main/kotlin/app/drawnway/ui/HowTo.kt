@@ -130,7 +130,7 @@ private fun Subjects(
     }
     if (found.isEmpty()) Text(stringResource(R.string.howto_none), Modifier.padding(vertical = 24.dp))
     for ((group, subjects) in found.groupBy { it.group }) {
-        if (page == null) GroupTitle(stringResource(group.title))
+        if (page == null) GroupTitle(stringResource(group.title), margin = 0.dp)
         for (subject in subjects) {
             Subject(subject, open == subject, onTap = { open = subject.takeIf { it != open } }, onOpen = ways.open.takeIf { page == null })
         }

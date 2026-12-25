@@ -5,6 +5,7 @@
     <string name="avoided_unnamed_spot">um ponto que você evita</string>
     <string name="avoided_unnamed_area">uma área que você evita</string>
     <string name="avoided_here">Sempre evitado</string>
+    <string name="avoided_more">Mostrar mais %1$d</string>
     <string name="avoided_cost">Evitar isso acrescenta %1$s</string>
     <string name="avoided_lift">Liberar nesta viagem</string>
     <string name="avoided_again">Evitar de novo</string>

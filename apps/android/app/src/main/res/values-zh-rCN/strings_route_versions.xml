@@ -5,6 +5,7 @@
     <string name="avoided_unnamed_spot">您避开的地点</string>
     <string name="avoided_unnamed_area">您避开的区域</string>
     <string name="avoided_here">始终避开</string>
+    <string name="avoided_more">再显示 %1$d 项</string>
     <string name="avoided_cost">避开这些会增加 %1$s</string>
     <string name="avoided_lift">本次行程放行</string>
     <string name="avoided_again">重新避开</string>

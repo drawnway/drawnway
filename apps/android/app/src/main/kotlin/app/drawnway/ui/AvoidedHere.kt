@@ -9,7 +9,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -29,6 +33,9 @@ import app.drawnway.core.ProblemKind
 import app.drawnway.kind
 
 private val TARGET = 56.dp
+
+/** The nearest ones. A longer list would leave no room for the map of the way itself. */
+private const val FEW = 2
 
 /** The refused places a way still goes through, said by name before it is driven. */
 @Composable
@@ -69,9 +76,11 @@ internal fun AvoidedHereRows(
 ) {
     val entries = remember(state.refused, state.lifted, way, entered) { state.avoidedHere(way, entered) }
     if (entries.isEmpty()) return
+    var all by rememberSaveable { mutableStateOf(false) }
+    val shown = if (all || entries.size == FEW + 1) entries else entries.take(FEW)
     Column(Modifier.fillMaxWidth().listInPanel()) {
         Text(stringResource(R.string.avoided_here), style = MaterialTheme.typography.titleSmall)
-        for (entry in entries) {
+        for (entry in shown) {
             val lifted = entry.id in state.lifted
             val name = shownName(entry, state.refused.filter { it.place.kind() == entry.place.kind() })
             val label = stringResource(if (lifted) R.string.avoided_again else R.string.avoided_lift)
@@ -82,6 +91,11 @@ internal fun AvoidedHereRows(
                     onClick = { lift(entry.id, !lifted) },
                     modifier = Modifier.heightIn(min = TARGET).semantics { contentDescription = spoken },
                 ) { Text(label) }
+            }
+        }
+        if (shown.size < entries.size) {
+            TextButton(onClick = { all = true }, modifier = Modifier.heightIn(min = TARGET)) {
+                Text(stringResource(R.string.avoided_more, entries.size - shown.size))
             }
         }
     }

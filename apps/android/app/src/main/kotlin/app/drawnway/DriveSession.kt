@@ -122,7 +122,8 @@ internal class DriveSession(
     /** The trip whose arrival was written to the history and the parked place. Core thread only. */
     private var arrivalKept = 0
 
-    private val location = LocationSource(application)
+    val parked = ParkedCar(application, _state)
+    private val location = LocationSource(application, onListening = parked::watch)
     private val demo = DemoDrive(scope, dispatchers.main, clock)
 
     /** Set before a start to have the route drive itself that once, with no GPS. */
@@ -180,7 +181,6 @@ internal class DriveSession(
         Regions(application, regionFiles, scope, dispatchers.io, _state.map { it.preferences.regionsUpdated }) {
             herePoint(application, approximate = true) ?: maps.visible?.middleWhenClose()
         }
-    val parked = ParkedCar(application, _state)
     val learned = LearnedTrips(application, _state, wallClock)
     val missed = MissedTurns(application, _state, clock) { call -> onCore(call = call) }
     val tracker = trackerFor(application, _state, scope, dispatchers.io)
@@ -638,6 +638,7 @@ internal class DriveSession(
                     val now = clock()
                     onCore { location(coreFix, now) }
                     recorder.saw(coreFix, tripNumber.get())
+                    parked.left.saw(coreFix)
                     if (free) roadside.follow()
                 }
             }
@@ -671,7 +672,7 @@ internal class DriveSession(
         val trip = tripNumber.get()
         val cut =
             synchronized(tripLock) {
-                _state.value.cutShort(_drive.value?.position).also {
+                _state.value.cutShort(_drive.value?.position, parked.left.at).also {
                     if (it != null) {
                         _state.update { state -> state.stopped() }
                         _drive.value = null
@@ -693,7 +694,7 @@ internal class DriveSession(
                 val totals = tripTotals()?.takeIf { cut?.demo == false }
                 if (totals != null && CoreEvent.TRIP_STOPPED in update.events) {
                     history.record(totals, cut?.name)
-                    parked.stopped(demo = false, cut?.goingTo, totals.distanceM)
+                    parked.stopped(demo = false, cut?.goingTo, totals.distanceM, cut?.leftAt)
                     _state.update { it.offeringDriven(free && totals.wayDriven) }
                     cut?.recording?.let(drivenWay::recorded)
                 } else if (totals?.arrived == true && arrivalKept != trip) {
@@ -702,7 +703,7 @@ internal class DriveSession(
                     // arrival was dropped as news of a trip that was over: it is kept now.
                     arrivalKept = trip
                     history.record(totals, cut?.name)
-                    parked.arrived(demo = false, totals.arrivedAt, cut?.lastSeen)
+                    parked.arrived(demo = false, totals.arrivedAt, cut?.lastSeen, cut?.leftAt)
                 }
             }
         }
@@ -853,7 +854,7 @@ internal class DriveSession(
         totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
             arrivalKept = trip
-            parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position)
+            parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position, parked.left.at)
             if (!driven.demo) preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
                 // A trip started meanwhile has its own positions coming: they are not stopped.

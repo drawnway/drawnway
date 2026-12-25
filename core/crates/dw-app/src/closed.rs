@@ -97,6 +97,11 @@ impl Closed {
         });
     }
 
+    /// Shows `notice` again: what it is of now is another thing.
+    pub(crate) fn forget(&mut self, notice: Notice) {
+        self.0.retain(|record| record.notice != notice);
+    }
+
     /// Forgets what is over, by what the drive shows now with nothing left out.
     pub(crate) fn follow(&mut self, view: &DriveView, now_ms: u64) {
         self.0.retain_mut(|record| {

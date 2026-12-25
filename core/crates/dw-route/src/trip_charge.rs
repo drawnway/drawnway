@@ -1,7 +1,7 @@
 //! The charge of the battery while a route is driven: estimated from what was given at the
 //! start and the distance and climbs done, and corrected by the driver.
 
-use dw_geo::{LatLng, Polyline};
+use dw_geo::{LatLng, Meters, Polyline};
 
 use crate::electric::{Battery, best_charger, within};
 use crate::energy::{Ground, Profile, meters, use_ratio};
@@ -13,6 +13,8 @@ const WARN_AHEAD_M: f64 = 10_000.0;
 const LAST_RESORT: f64 = 2.0;
 /// A step longer than this between two positions is a jump, not driving.
 const MOST_STEP_M: f64 = 2_000.0;
+/// Going back along the line less than this is the error of the positions.
+const JITTER_M: f64 = 100.0;
 /// A charger this near to one the driver gave up on is that one.
 const SAME_CHARGER_M: f64 = 150.0;
 
@@ -100,13 +102,20 @@ impl TripCharge {
         } else {
             // Back on the route, what was passed by is not driven: the way around was counted.
             let from = self.along.filter(|_| !self.off_route).unwrap_or(along);
-            let on = if self.off_route {
-                along
+            let back = from - along;
+            if back > JITTER_M {
+                // Turned around, or on another pass of the line: only the first was driven.
+                self.along = Some(along);
+                if back <= MOST_STEP_M {
+                    back * self.profile.flat_per_m
+                } else {
+                    0.0
+                }
             } else {
-                along.max(from)
-            };
-            self.along = Some(on);
-            self.profile.used_at(on) - self.profile.used_at(from)
+                let on = along.max(from);
+                self.along = Some(on);
+                self.profile.used_at(on) - self.profile.used_at(from)
+            }
         };
         self.off_route = off_route;
         self.last = Some(at);
@@ -150,13 +159,22 @@ impl TripCharge {
 
     pub fn look(&mut self) -> LiveCharge {
         let along = self.along.unwrap_or(0.0);
-        let length = meters(self.line.length());
         let reserve = self.battery.reserve_percent;
-        let arrive = self.charge - (self.profile.used_at(length) - self.profile.used_at(along));
-        let short = arrive < reserve;
-        let reach = self.profile.reach(along, self.charge - reserve);
-        let furthest = self.profile.reach(along, self.charge - LAST_RESORT);
         let profile = &self.profile;
+        // Off the route there is the way back to it as well, no shorter than the straight line.
+        let away = self.last.filter(|_| self.off_route).map_or(0.0, |last| {
+            last.distance_to(self.line.point_at(Meters::new(along)))
+                .get()
+        });
+        let charge = self.charge - away * profile.flat_per_m;
+        let ahead = profile.ahead(along, 100.0 - charge);
+        let arrive = charge - ahead.used();
+        // A descent at the end gives some back, but the charge must be there at the top.
+        let need = ahead.need();
+        let budget = charge - reserve;
+        let short = arrive < reserve || need > budget;
+        let reach = ahead.reach(budget);
+        let off_per_m = profile.flat_per_m;
         let given_up = &self.given_up;
         let open = self.chargers.iter().filter(|place| {
             !given_up
@@ -166,26 +184,33 @@ impl TripCharge {
         // The last one that can be got to with the reserve kept.
         let last = open
             .clone()
-            .filter(|place| within(place, along, reach, profile))
+            .filter(|place| within(place, along, budget, &ahead, off_per_m))
             .map(|place| place.distance.get())
             .reduce(f64::max);
-        let next = best_charger(open.clone(), along, along.midpoint(reach), reach, profile)
-            .or_else(|| best_charger(open, along, along, furthest, profile))
-            .map(|place| ChargerAhead {
-                on_route: self.line.point_at(place.distance),
-                arrive_percent: (self.charge
-                    - (profile.used_at(place.distance.get()) - profile.used_at(along))
-                    - place.off.get() * profile.flat_per_m)
-                    .clamp(0.0, 100.0),
-                place: place.clone(),
-            });
+        let next = best_charger(
+            open.clone(),
+            along,
+            along.midpoint(reach),
+            budget,
+            &ahead,
+            off_per_m,
+        )
+        .or_else(|| best_charger(open, along, along, charge - LAST_RESORT, &ahead, off_per_m))
+        .map(|place| ChargerAhead {
+            on_route: self.line.point_at(place.distance),
+            arrive_percent: (charge
+                - ahead.used_to(place.distance.get())
+                - place.off.get() * profile.flat_per_m)
+                .clamp(0.0, 100.0),
+            place: place.clone(),
+        });
         // Off the route every meter takes from the reserve, so the warning does not wait.
         let near = self.off_route || last.unwrap_or(reach) - along <= WARN_AHEAD_M;
         let warn = short && near && !self.warned;
         self.warned = short && (self.warned || warn);
         LiveCharge {
             now_percent: self.charge,
-            arrive_percent: (arrive >= 0.0).then_some(arrive.min(100.0)),
+            arrive_percent: (arrive >= 0.0 && need <= charge).then_some(arrive.min(100.0)),
             short,
             warn,
             along_m: along,
@@ -197,9 +222,9 @@ impl TripCharge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::HeightAt;
     use crate::electric::{Charger, RESERVE};
     use crate::nearby::NearbyKind;
-    use dw_geo::Meters;
 
     const DEGREE: f64 = 111_195.0;
 
@@ -267,6 +292,77 @@ mod tests {
         }
         assert_eq!(warned.iter().filter(|warn| **warn).count(), 1);
         assert!(trip.look().next.is_some());
+    }
+
+    #[test]
+    fn driving_back_along_the_line_uses_the_battery_too() {
+        let mut trip = trip(90.0, Vec::new());
+        let mut live = trip.moved(at(20.0), 20_000.0, false);
+        for km in (100..=199).rev().map(|tenth| f64::from(tenth) / 10.0) {
+            live = trip.moved(at(km), km * 1_000.0, false);
+        }
+        assert!(
+            (live.now_percent - 85.0).abs() < 0.2,
+            "{}",
+            live.now_percent
+        );
+        assert!((live.along_m - 10_000.0).abs() < 150.0);
+    }
+
+    #[test]
+    fn away_from_the_route_the_way_back_to_it_counts() {
+        let mut trip = trip(90.0, Vec::new());
+        trip.moved(at(20.0), 20_000.0, false);
+        let mut live = trip.look();
+        for km in 1..=10 {
+            let place = LatLng::new(f64::from(km) * 1_000.0 / DEGREE, at(20.0).lng()).unwrap();
+            live = trip.moved(place, 20_000.0, true);
+        }
+        // 80 km to go, 10 km out and 10 km back: a percent for each two.
+        assert!((live.now_percent - 85.0).abs() < 0.1);
+        assert!((live.arrive_percent.unwrap() - 40.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_mountain_in_the_middle_is_told_though_the_end_is_reached_with_enough() {
+        let height = |at: f64, height: f64| HeightAt {
+            at: Meters::new(at),
+            height: Meters::new(height),
+        };
+        // 1,500 m up in 20 km, and down again in 10.
+        let heights = [
+            height(0.0, 0.0),
+            height(20_000.0, 1_500.0),
+            height(30_000.0, 0.0),
+        ];
+        let ground = Ground {
+            heights: &heights,
+            limits: &[],
+        };
+        let live = |now_percent: f64| {
+            let battery = Battery {
+                now_percent,
+                ..trip(0.0, Vec::new()).battery
+            };
+            let line = Polyline::new(vec![at(0.0), at(30.0)]).unwrap();
+            TripCharge::new(line, battery, Vec::new(), &ground).moved(at(0.0), 0.0, false)
+        };
+        let tight = live(36.0);
+        assert!(tight.arrive_percent.unwrap() > RESERVE);
+        assert!(tight.short);
+        // This one is empty before the top.
+        assert_eq!(live(28.0).arrive_percent, None);
+        assert!(!live(60.0).short);
+    }
+
+    #[test]
+    fn a_charger_beside_the_end_is_offered_with_a_full_battery() {
+        let beside = NearbyPlace {
+            off: Meters::new(900.0),
+            ..charger(99.5)
+        };
+        let next = trip(100.0, vec![beside]).moved(at(0.0), 0.0, false).next;
+        assert!(next.is_some());
     }
 
     #[test]

@@ -1983,6 +1983,66 @@ fn zone(start: f64, end: Option<f64>) -> Arc<dw_route::RoadPoints> {
 }
 
 #[test]
+fn a_low_bridge_is_told_after_the_sentence_being_said_however_long_that_is() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    // Longer than a waiting sentence is of use.
+    drive.speech_ms = 8_000;
+    let stretch = |from: f64, problem| crate::KeptStretch {
+        from: Meters::new(from),
+        to: Meters::new(from + 50.0),
+        problem,
+    };
+    let stretches = Arc::new([
+        stretch(1_000.0, crate::KeptProblem::NoRoad),
+        stretch(1_020.0, crate::KeptProblem::LowBridge),
+    ]);
+    drive.send(Input::SetKeptStretches(stretches), 0);
+    drive.along(&line(&[(2_000.0, 0.0)]), 0.0, 1_100.0, 1_000);
+    assert_eq!(drive.spoken.len(), 2, "{:?}", drive.spoken);
+}
+
+#[test]
+fn the_charge_warning_waits_for_the_sentence_being_said() {
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.speech_ms = 8_000;
+    let path = line(&[(2_000.0, 0.0)]);
+    let bridge = crate::KeptStretch {
+        from: Meters::new(300.0),
+        to: Meters::new(350.0),
+        problem: crate::KeptProblem::LowBridge,
+    };
+    drive.send(Input::SetKeptStretches(Arc::new([bridge])), 0);
+    let at = drive.along(&path, 0.0, 100.0, 1_000);
+    assert_eq!(drive.spoken.len(), 1);
+    drive.send(Input::SayChargeShort, at);
+    drive.along(&path, 110.0, 400.0, at);
+    assert_eq!(drive.spoken.len(), 2, "{:?}", drive.spoken);
+}
+
+#[test]
+fn a_zone_that_starts_where_a_closed_one_ends_is_shown() {
+    let gate = |at, id: &str| dw_route::ZoneGate {
+        position: east(at),
+        limit_kph: Some(30),
+        id: id.to_owned(),
+    };
+    let points = dw_route::RoadPoints {
+        zone_starts: vec![gate(300.0, "a"), gate(700.0, "b")],
+        zone_ends: vec![gate(700.0, "a"), gate(1_500.0, "b")],
+        ..dw_route::RoadPoints::default()
+    };
+    let mut drive = started(Verbosity::AlertsOnly);
+    drive.send(Input::SetRoadPoints(Arc::new(points)), 0);
+    let path = line(&[(2_000.0, 0.0)]);
+    let at = drive.along(&path, 0.0, 500.0, 1_000);
+    drive.send(Input::CloseNotice(crate::Notice::AverageZone), at);
+    let at = drive.along(&path, 510.0, 600.0, at);
+    assert!(drive.model.drive_view().unwrap().zone.is_none());
+    drive.along(&path, 610.0, 900.0, at);
+    assert!(drive.model.drive_view().unwrap().zone.is_some());
+}
+
+#[test]
 fn a_red_light_camera_has_its_own_words_no_limit_and_its_own_switch() {
     let mut drive = started(Verbosity::AlertsOnly);
     drive.send(Input::SetRoadPoints(red_light_at(1_000.0, &["BR"])), 0);

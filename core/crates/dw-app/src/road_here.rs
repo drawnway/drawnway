@@ -16,7 +16,8 @@ const FEWEST: usize = 3;
 const ASK_AGAIN_M: f64 = 100.0;
 /// And once the vehicle has turned this much since: it may be on another road.
 const TURNED_DEGREES: f64 = 40.0;
-/// A limit found this far back is not shown any more. Several questions had no answer since.
+/// A limit found this far back is not shown any more: the questions since were not answered
+/// yet. An answer that knows no limit takes the last one off at once.
 const HOLDS_M: f64 = 400.0;
 
 #[derive(Debug, Default)]

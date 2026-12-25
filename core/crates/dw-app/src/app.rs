@@ -377,6 +377,8 @@ pub struct Model {
     zones: Zones,
     /// The notices the driver closed and is not shown again while they last.
     closed: Closed,
+    /// To be said once nothing else is: what waits behind another sentence may never be heard.
+    when_quiet: Option<Status>,
     /// The limits of some hours, the low emission zones and the tolls along the same route.
     rules: RulesAhead,
     kept: KeptAhead,
@@ -464,6 +466,7 @@ impl Model {
             alerts: None,
             zones: Zones::default(),
             closed: Closed::default(),
+            when_quiet: None,
             rules: RulesAhead::default(),
             kept: KeptAhead::default(),
             clock: None,
@@ -1024,12 +1027,28 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
 fn take_charge(model: &mut Model, input: &Input, now: Timestamp, output: &mut Output) {
     match *input {
         Input::SetChargerStop(on) => model.rejoining.set_to_charger(on),
-        Input::SayChargeShort if model.active() => {
-            if let Some(prompt) = alert_prompt(Status::ChargeShort, model.settings.verbosity) {
-                say(model, &prompt, now, output);
-            }
+        Input::SayChargeShort => {
+            model.when_quiet = Some(Status::ChargeShort);
+            say_when_quiet(model, now, output);
         }
         _ => {}
+    }
+}
+
+/// Says what was left for a quiet moment, once.
+fn say_when_quiet(model: &mut Model, now: Timestamp, output: &mut Output) {
+    if !model.active() {
+        model.when_quiet = None;
+    }
+    if model.speech.is_busy(now.mono_ms) {
+        return;
+    }
+    if let Some(prompt) = model
+        .when_quiet
+        .take()
+        .and_then(|status| alert_prompt(status, model.settings.verbosity))
+    {
+        say(model, &prompt, now, output);
     }
 }
 
@@ -1491,6 +1510,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_notes(model, now, output);
     watch_low_emission(model, now, output);
     watch_kept(model, now, output);
+    say_when_quiet(model, now, output);
     watch_tolls(model, now, output);
     watch_sun(model, now, output);
     suggest_break(model, now, output);
@@ -1656,8 +1676,9 @@ fn watch_notes(model: &mut Model, now: Timestamp, output: &mut Output) {
 
 /// Tells the driver of the next stretch with a problem, once.
 fn watch_kept(model: &mut Model, now: Timestamp, output: &mut Output) {
-    // Muted, nothing is marked as said, so a stretch ahead is said when the voice is back.
-    if model.settings.verbosity == Verbosity::Mute {
+    // Muted, nothing is marked as said, so a stretch ahead is said when the voice is back. Nor
+    // is it while something else is said: what waits behind it may never be heard.
+    if model.settings.verbosity == Verbosity::Mute || model.speech.is_busy(now.mono_ms) {
         return;
     }
     let Some(cursor) = cursor_on_route(model) else {
@@ -1772,6 +1793,8 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
     }
     if let Some(entered) = step.entered {
         output.events.push(Event::ZoneEntered);
+        // It may start where the one before ends, and be closed with that.
+        model.closed.forget(Notice::AverageZone);
         if let Some(prompt) = zone_prompt(entered.limit_kph, settings.verbosity, settings.units) {
             say(model, &prompt, now, output);
         }

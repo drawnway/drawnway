@@ -149,37 +149,79 @@ impl Profile {
         between(&self.at, &self.used, along)
     }
 
-    /// How far along the line one gets from `from` with `budget` percent: the first place where
-    /// more than that is used, or the end.
-    pub fn reach(&self, from: f64, budget: f64) -> f64 {
-        let length = self.at.last().copied().unwrap_or(0.0);
-        if budget < 0.0 {
-            return from.min(length);
+    /// The way ahead of `from`, walked once for all that is asked of it. The battery has `room`
+    /// percent to fill: on a way down it takes no more than that.
+    pub fn ahead(&self, from: f64, room: f64) -> Ahead {
+        let first = self.at.partition_point(|&at| at <= from);
+        let start = self.used_at(from);
+        let mut ahead = Ahead {
+            at: vec![from],
+            used: vec![0.0],
+            peaks: vec![0.0],
+        };
+        let (mut lost, mut most) = (0.0_f64, 0.0_f64);
+        for (&at, &used) in self.at.iter().zip(&self.used).skip(first) {
+            // What a full battery could not take is not there further on.
+            lost = lost.max(start - used - room.max(0.0));
+            let used = used - start + lost;
+            most = most.max(used);
+            ahead.at.push(at);
+            ahead.used.push(used);
+            ahead.peaks.push(most);
         }
-        let limit = self.used_at(from) + budget;
-        let (mut at, mut used) = (from, self.used_at(from));
-        for (&next, &next_used) in self.at.iter().zip(&self.used) {
-            if next <= from {
-                continue;
+        ahead
+    }
+}
+
+/// What the way from one place of a [`Profile`] to its end takes.
+#[derive(Debug)]
+pub(crate) struct Ahead {
+    /// Meters along the line, rising: the place it is told from, then those of the profile.
+    at: Vec<f64>,
+    /// The percent used from the first to each of them.
+    used: Vec<f64>,
+    /// The most used on the way from the first to each of them. It never falls.
+    peaks: Vec<f64>,
+}
+
+impl Ahead {
+    /// How far along the line one gets with `budget` percent: the first place where more than
+    /// that is used, or the end.
+    pub fn reach(&self, budget: f64) -> f64 {
+        let over = self.peaks.partition_point(|&most| most <= budget);
+        let place = |index: usize| Some((*self.at.get(index)?, *self.used.get(index)?));
+        match (over.checked_sub(1).and_then(place), place(over)) {
+            (Some((at, used)), Some((next, next_used))) => {
+                at + (next - at) * (budget - used) / (next_used - used)
             }
-            if next_used > limit {
-                return at + (next - at) * (limit - used) / (next_used - used);
-            }
-            (at, used) = (next, next_used);
+            (None, Some((at, _))) | (Some((at, _)), None) => at,
+            (None, None) => 0.0,
         }
-        length
     }
 
-    /// The most used on the way from `from` to the end, which a descent at the end does not
-    /// take off: the charge must be there at the top.
-    pub fn need(&self, from: f64) -> f64 {
-        let start = self.used_at(from);
-        self.at
-            .iter()
-            .zip(&self.used)
-            .filter(|&(&at, _)| at > from)
-            .map(|(_, &used)| used - start)
-            .fold(0.0, f64::max)
+    /// The percent used on the way to `along`.
+    pub fn used_to(&self, along: f64) -> f64 {
+        between(&self.at, &self.used, along)
+    }
+
+    /// The percent used on the way to the end.
+    pub fn used(&self) -> f64 {
+        self.used.last().copied().unwrap_or(0.0)
+    }
+
+    /// The most used on the way to the end, which a descent at the end does not take off: the
+    /// charge must be there at the top.
+    pub fn need(&self) -> f64 {
+        self.peaks.last().copied().unwrap_or(0.0)
+    }
+
+    /// The most used on the way to `along`.
+    pub fn need_to(&self, along: f64) -> f64 {
+        let passed = self.at.partition_point(|&at| at <= along);
+        let most = passed
+            .checked_sub(1)
+            .and_then(|index| self.peaks.get(index));
+        most.copied().unwrap_or(0.0).max(self.used_to(along))
     }
 }
 
@@ -306,7 +348,26 @@ mod tests {
         assert!(up.used_at(20_000.0) > flat);
         assert!(up.used_at(20_000.0) < up.used_at(10_000.0));
         // What is needed is what the top takes, not what is left at the end.
-        assert!((up.need(0.0) - up.used_at(10_000.0)).abs() < 1e-9);
+        assert!((up.ahead(0.0, 100.0).need() - up.used_at(10_000.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_full_battery_takes_nothing_on_the_way_down() {
+        let heights = [
+            height(0.0, 800.0),
+            height(10_000.0, 0.0),
+            height(20_000.0, 0.0),
+        ];
+        let ground = Ground {
+            heights: &heights,
+            limits: &[],
+        };
+        let down = Profile::new(20_000.0, CAR, &ground);
+        // The descent gives more than it takes, and the flat road after it takes 5 percent.
+        assert!(down.used_at(10_000.0) < 0.0);
+        assert!((down.ahead(0.0, 0.0).used() - 5.0).abs() < 1e-9);
+        assert!(down.ahead(0.0, 50.0).used() < 5.0);
+        assert!((down.ahead(0.0, 0.0).need() - 5.0).abs() < 1e-9);
     }
 
     #[test]
@@ -351,9 +412,9 @@ mod tests {
     #[test]
     fn the_reach_is_where_the_budget_ends() {
         let flat = Profile::new(400_000.0, CAR, &Ground::default());
-        assert!((flat.reach(0.0, 50.0) - 100_000.0).abs() < 1.0);
-        assert!((flat.reach(0.0, 500.0) - 400_000.0).abs() < 1.0);
-        assert!((flat.reach(7_000.0, -1.0) - 7_000.0).abs() < 1e-9);
+        assert!((flat.ahead(0.0, 100.0).reach(50.0) - 100_000.0).abs() < 1.0);
+        assert!((flat.ahead(0.0, 100.0).reach(500.0) - 400_000.0).abs() < 1.0);
+        assert!((flat.ahead(7_000.0, 100.0).reach(-1.0) - 7_000.0).abs() < 1e-9);
     }
 
     #[test]

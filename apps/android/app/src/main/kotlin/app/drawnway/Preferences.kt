@@ -582,6 +582,11 @@ class PreferenceStore(
         }
     }
 
+    /** The charge an electric car was last known to have, for a trip taken up after the app was closed. */
+    internal var chargePercent: Int?
+        get() = store.getInt(KEY_CHARGE_PERCENT, -1).takeIf { it >= 0 }
+        set(value) = store.edit { if (value == null) remove(KEY_CHARGE_PERCENT) else putInt(KEY_CHARGE_PERCENT, value) }
+
     /** The trip under way, if any. Written when a trip starts and removed when it ends. */
     internal var tripMarker: TripMarker?
         get() {
@@ -623,6 +628,7 @@ class PreferenceStore(
         const val KEY_TOUR_SEEN = "tour_seen"
         const val KEY_LINK_NOTE_SEEN = "link_note_seen"
         const val KEY_TRIP_ROUTE = "trip_route"
+        private const val KEY_CHARGE_PERCENT = "charge_percent"
         const val KEY_TRIP_REVERSED = "trip_reversed"
         const val KEY_TRIP_STARTED = "trip_started"
         const val KEY_TRIP_PLACE = "trip_place"

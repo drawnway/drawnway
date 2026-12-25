@@ -57,7 +57,12 @@ internal fun TollRows(
     money: MoneyActions,
 ) {
     // A price set right makes an answer from before it wrong.
-    var toll by remember(line, money.preferences.ownTolls) { mutableStateOf<Toll>(Toll.NotAsked) }
+    var toll by remember(line) { mutableStateOf<Toll>(Toll.NotAsked) }
+    var askedWith by remember(line) { mutableStateOf(money.preferences.ownTolls) }
+    LaunchedEffect(line, money.preferences.ownTolls) {
+        if (askedWith != money.preferences.ownTolls && toll != Toll.NotAsked) toll = Toll.Asking
+        askedWith = money.preferences.ownTolls
+    }
     LaunchedEffect(line, toll == Toll.Asking) {
         if (toll == Toll.Asking) toll = Toll.Known(ask(line))
     }

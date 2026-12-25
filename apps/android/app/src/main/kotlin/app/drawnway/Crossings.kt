@@ -145,12 +145,15 @@ internal suspend fun fewerCrossings(
 /** The plan with these routes in place of its own. The one the driver selected stays selected. */
 internal fun RoadPlan.withRoutes(routes: List<Counted>): RoadPlan {
     val picked = chosen.takeIf { selected != 0 }
-    val choices = routes.map { it.choice }
+    val left = picked != null && routes.none { it.choice === picked }
+    // It keeps its place in the list, and the last of the others gives way.
+    val others = if (left) routes.take(MAX_SHOWN - 1) else routes
+    val choices = others.map { it.choice } + listOfNotNull(picked.takeIf { left })
     return copy(
         choices = choices,
         selected = choices.indexOfFirst { it === picked }.coerceAtLeast(0),
-        unlit = routes.map { it.spots?.size },
-        entered = routes.map { it.entered },
+        unlit = others.map { it.spots?.size } + if (left) listOf(unlit.getOrNull(selected)) else emptyList(),
+        entered = others.map { it.entered } + if (left) listOf(entered.getOrNull(selected).orEmpty()) else emptyList(),
         improving = false,
     )
 }

@@ -29,6 +29,10 @@ const SAMPLE_M: f64 = 20.0;
 const MIN_SAMPLE_M: f64 = 8.0;
 /// A turn is marked this far to either side of its junction.
 const TURN_MARGIN_M: f64 = 20.0;
+/// A point of a road is a barrier's own when it is this near. The map gives both the same place.
+const SAME_POINT_M: f64 = 0.5;
+/// A line that goes through a barrier is on its road this far to either side of it.
+const THROUGH_M: f64 = 30.0;
 /// A barrier across the road is marked this far to either side of it.
 const BARRIER_MARGIN_M: f64 = 5.0;
 /// A road as wide as the vehicle leaves no room for it.
@@ -41,7 +45,7 @@ const METRES_PER_FOOT: f64 = 0.304_8;
 const METRES_PER_INCH: f64 = 0.025_4;
 const TONNES_PER_POUND: f64 = 0.000_453_592;
 /// The first field of the kept form. It changes when the form does.
-const KEPT_FORM: &str = "dwrules1";
+const KEPT_FORM: &str = "dwrules2";
 /// How far the kept distances may go past the end of the line, rounded as they are.
 const KEPT_SLACK_M: f64 = 1.0;
 
@@ -102,7 +106,8 @@ pub fn map_rules_query(line: &Polyline, options: RouteOptions) -> String {
              way.road[\"maxwidth:physical\"];way.road[maxweight];way.road[maxweightrating];\
              way.road[\"maxweight:hgv\"];way.road[width~\"^[0-3]([.,][0-9]+)?( ?m)?$\"];);\
              out tags geom {MAX_ELEMENTS};\
-             node(around:{reach:.0}{around})[maxheight];out body {MAX_ELEMENTS};\
+             node(around:{reach:.0}{around})[maxheight]->.low;.low out body {MAX_ELEMENTS};\
+             way(bn.low)[highway];out tags geom {MAX_ELEMENTS};\
              way(around:{reach:.0}{around})[bridge][bridge!=no];out tags geom {MAX_ELEMENTS};"
         );
     }
@@ -151,6 +156,7 @@ pub fn read_map_rules(
             reading.take(kind, element);
         }
     }
+    reading.barriers(elements);
     Ok(reading.finish())
 }
 
@@ -281,7 +287,6 @@ impl Reading<'_> {
         match kind {
             Some("relation") if tag("type") == Some("restriction") => self.turn(element),
             Some("way") => self.road(element),
-            Some("node") => self.barrier(element),
             _ => {}
         }
     }
@@ -470,8 +475,52 @@ impl Reading<'_> {
         }
     }
 
+    /// The barriers come before the roads they are on, so they are read after all the rest.
+    fn barriers(&mut self, elements: &[Value]) {
+        let of = |wanted: &'static str| {
+            elements
+                .iter()
+                .take(4 * MAX_ELEMENTS)
+                .filter(move |element| element.get("type").and_then(Value::as_str) == Some(wanted))
+        };
+        let nodes: Vec<&Value> = of("node").take(MAX_ELEMENTS).collect();
+        if nodes.is_empty() || self.size.is_none() {
+            return;
+        }
+        let roads: Vec<Polyline> = of("way")
+            .filter_map(|way| Polyline::new(geometry_of(way)?).ok())
+            .collect();
+        for node in nodes {
+            self.barrier(node, &roads);
+        }
+    }
+
+    /// Whether the line is driven through a barrier at `place`, by the roads it stands on: the
+    /// one of a car park beside the street is not. With its road not known it counts.
+    fn goes_through(&mut self, place: LatLng, roads: &[Polyline]) -> bool {
+        let mut known = false;
+        for road in roads {
+            let on = road.project(place);
+            if on.lateral.get() > SAME_POINT_M {
+                continue;
+            }
+            known = true;
+            let sides = [
+                (on.along.get() - THROUGH_M).max(0.0),
+                (on.along.get() + THROUGH_M).min(road.length().get()),
+            ];
+            if sides
+                .into_iter()
+                .all(|side| !self.passes(road.point_at(Meters::new(side))).is_empty())
+            {
+                return true;
+            }
+        }
+        !known
+    }
+
     /// A height barrier is a point on the road itself.
-    fn barrier(&mut self, node: &Value) {
+    fn barrier(&mut self, node: &Value, roads: &[Polyline]) {
         let Some(size) = self.size else {
             return;
         };
@@ -487,6 +536,9 @@ impl Reading<'_> {
         let Ok(place) = LatLng::new(lat, lng) else {
             return;
         };
+        if !self.goes_through(place, roads) {
+            return;
+        }
         for along in self.passes(place) {
             let (from, to) = (along - BARRIER_MARGIN_M, along + BARRIER_MARGIN_M);
             self.measured.push((from, to));
@@ -627,8 +679,10 @@ impl MapRules {
     #[must_use]
     pub fn to_kept(&self, line: &Polyline, options: RouteOptions) -> String {
         let mut text = format!(
-            "{KEPT_FORM}\t{:.0}\t{}\t{}\t{}\n",
+            "{KEPT_FORM}\t{:.0}\t{:016x}\t{}\t{}\t{}\t{}\n",
             line.length().get(),
+            mark_of(line),
+            mode_of(options),
             size_key(size_of(options)),
             self.timed_turns,
             self.unmeasured_bridges
@@ -660,8 +714,7 @@ impl MapRules {
     ) -> Result<Self, RouteError> {
         check_size(text.as_bytes())?;
         let mut rows = text.lines();
-        let size = size_of(options);
-        let mut rules = read_head(rows.next(), line, size).ok_or(RouteError::UnknownFormat)?;
+        let mut rules = read_head(rows.next(), line, options).ok_or(RouteError::UnknownFormat)?;
         for row in rows.take(MAX_PROBLEMS) {
             let problem = read_row(row, line).ok_or(RouteError::UnknownFormat)?;
             if problem.kind == ProblemKind::BannedTurn || rules.size_checked {
@@ -672,14 +725,40 @@ impl MapRules {
     }
 }
 
-fn read_head(row: Option<&str>, line: &Polyline, size: Option<VehicleSize>) -> Option<MapRules> {
+/// Tells one line from another of the same length. It is the same on every device and version.
+fn mark_of(line: &Polyline) -> u64 {
+    /// The FNV-1a hash.
+    const START: u64 = 0xcbf2_9ce4_8422_2325;
+    const STEP: u64 = 0x0000_0100_0000_01b3;
+    line.points()
+        .iter()
+        .flat_map(|point| [point.lat(), point.lng()])
+        .flat_map(|degrees| degrees.to_bits().to_le_bytes())
+        .fold(START, |mark, byte| {
+            (mark ^ u64::from(byte)).wrapping_mul(STEP)
+        })
+}
+
+/// A turn can be banned for a truck and not for a car.
+fn mode_of(options: RouteOptions) -> &'static str {
+    modes(options.vehicle_kind, size_of(options))
+        .first()
+        .copied()
+        .unwrap_or_default()
+}
+
+fn read_head(row: Option<&str>, line: &Polyline, options: RouteOptions) -> Option<MapRules> {
+    let size = size_of(options);
     let mut fields = row?.split('\t');
     let form = fields.next()?;
     let length: f64 = fields.next()?.parse().ok()?;
+    let same_line = u64::from_str_radix(fields.next()?, 16).ok()? == mark_of(line);
+    let same_mode = fields.next()? == mode_of(options);
     let kept_size = fields.next()?;
     let timed_turns = fields.next()?.parse().ok()?;
     let bridges = fields.next()?.parse().ok()?;
-    if form != KEPT_FORM || (length - line.length().get()).abs() > KEPT_SLACK_M {
+    let same_length = (length - line.length().get()).abs() <= KEPT_SLACK_M;
+    if form != KEPT_FORM || !same_length || !same_line || !same_mode {
         return None;
     }
     let size_checked = size.is_some() && kept_size == size_key(size);
@@ -823,6 +902,27 @@ mod tests {
     }
 
     #[test]
+    fn the_barrier_of_a_car_park_beside_the_street_is_not_on_the_way() {
+        let place = at(50.0, 8.0);
+        let barrier = format!(
+            r#"{{"type":"node","id":7,"lat":{},"lon":{},"tags":{{"maxheight":"2"}}}}"#,
+            place.lat(),
+            place.lng()
+        );
+        let with = |points: &[LatLng]| {
+            let way = road(r#""highway":"service""#, points);
+            read(&left_turn(), &format!("{barrier},{way}"), van())
+                .problems
+                .len()
+        };
+
+        // Into the car park, along the street, and with its road not known.
+        assert_eq!(with(&[at(50.0, 0.0), place, at(50.0, 60.0)]), 0);
+        assert_eq!(with(&[at(10.0, 8.0), place, at(90.0, 8.0)]), 1);
+        assert_eq!(read(&left_turn(), &barrier, van()).problems.len(), 1);
+    }
+
+    #[test]
     fn a_bridge_over_the_line_with_no_height_is_counted_as_unknown() {
         let bridge = road(r#""bridge":"yes""#, &[at(50.0, -20.0), at(50.0, 20.0)]);
 
@@ -844,6 +944,21 @@ mod tests {
         assert!(same.size_checked && same.problems.len() == 1);
         assert!(!other.size_checked && other.problems.is_empty());
         assert!(MapRules::from_kept("damaged", &line, van()).is_err());
+    }
+
+    #[test]
+    fn what_was_kept_is_of_one_line_and_one_kind_of_vehicle() {
+        let line = left_turn();
+        let right = Polyline::new(vec![at(0.0, 0.0), at(100.0, 0.0), at(100.0, -100.0)]).unwrap();
+        let truck = RouteOptions {
+            vehicle: VehicleSize::new(4.0, 2.5, 12.0, 16.0),
+            ..RouteOptions::default()
+        };
+        let kept = MapRules::default().to_kept(&line, van());
+
+        assert!(MapRules::from_kept(&kept, &line, van()).is_ok());
+        assert!(MapRules::from_kept(&kept, &right, van()).is_err());
+        assert!(MapRules::from_kept(&kept, &line, truck).is_err());
     }
 
     #[test]

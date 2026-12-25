@@ -93,4 +93,14 @@ class CrossingsTest {
         // One nobody picked gives its place to the better one.
         assertEquals(0, plan.copy(selected = 0).withRoutes(listOf(better) + routes).selected)
     }
+
+    @Test
+    fun theRouteTheDriverPickedIsNotPushedOutOfTheList() {
+        val routes = listOf(counted(1.0, 2), counted(2.0, 4), counted(3.0, 6))
+        val plan = RoadPlan(choices = routes.map { it.choice }, selected = 2, unlit = listOf(2, 4, 6))
+
+        val next = plan.withRoutes(listOf(counted(4.0, 0)) + routes.take(2))
+        assertEquals(routes[2].choice, next.chosen)
+        assertEquals(6, next.unlit.last())
+    }
 }

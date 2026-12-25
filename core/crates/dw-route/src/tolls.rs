@@ -266,8 +266,14 @@ impl TollSum {
     /// None for what cannot be a price: a currency has three capital letters.
     #[must_use]
     pub fn new(amount: f64, currency: &str) -> Option<Self> {
+        Self::total(amount, currency).filter(|price| price.amount <= MAX_PRICE)
+    }
+
+    /// Many prices together, which come to more than one price can.
+    #[must_use]
+    pub fn total(amount: f64, currency: &str) -> Option<Self> {
         let named = currency.len() == 3 && currency.bytes().all(|byte| byte.is_ascii_uppercase());
-        (named && (0.0..=MAX_PRICE).contains(&amount)).then(|| Self {
+        (named && amount.is_finite() && amount >= 0.0).then(|| Self {
             amount,
             currency: currency.to_owned(),
         })

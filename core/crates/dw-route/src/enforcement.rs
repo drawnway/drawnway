@@ -64,21 +64,20 @@ pub(crate) fn watched_from(elements: &[Value]) -> HashMap<u64, Vec<Bearing>> {
                 .filter(move |member| member.get("role").and_then(Value::as_str) == Some(role))
                 .filter_map(|member| member.get("ref")?.as_u64())
         };
-        let place = |role| with_role(role).find_map(|id| places.get(&id).copied());
-        let Some(from) = place("from") else {
-            continue;
-        };
-        let end = place("to");
+        let end = with_role("to").find_map(|id| places.get(&id).copied());
         for device in with_role("device") {
             let Some(&at) = places.get(&device) else {
                 continue;
             };
-            let toward = [Some(at), end]
-                .into_iter()
-                .flatten()
-                .find(|&to| from.distance_to(to).get() >= MIN_APPROACH_M);
-            if let Some(to) = toward {
-                ways.entry(device).or_default().push(from.bearing_to(to));
+            // One relation may tell of both ways of the road, each with its own start.
+            for from in with_role("from").filter_map(|id| places.get(&id).copied()) {
+                let toward = [Some(at), end]
+                    .into_iter()
+                    .flatten()
+                    .find(|&to| from.distance_to(to).get() >= MIN_APPROACH_M);
+                if let Some(to) = toward {
+                    ways.entry(device).or_default().push(from.bearing_to(to));
+                }
             }
         }
     }
@@ -176,6 +175,20 @@ mod tests {
         assert!(north.difference(Bearing::new(0.0)) < 1.0);
         assert_eq!(found.watched_way(found.cameras[1].position), None);
         assert_eq!(found.red_lights, []);
+    }
+
+    #[test]
+    fn a_camera_with_a_start_on_each_side_of_it_has_no_one_way() {
+        let answer = br#"{"elements":[
+            {"type":"node","id":3,"lat":-23.57,"lon":-46.65,"tags":{"highway":"speed_camera"}},
+            {"type":"relation","id":9,"tags":{"enforcement":"maxspeed"},"members":[
+                {"type":"node","ref":11,"role":"from"},{"type":"node","ref":13,"role":"from"},
+                {"type":"node","ref":3,"role":"device"}]},
+            {"type":"node","id":11,"lat":-23.571,"lon":-46.65},
+            {"type":"node","id":13,"lat":-23.569,"lon":-46.65}
+        ]}"#;
+        let found = road_points(answer).unwrap();
+        assert_eq!(found.watched_way(found.cameras[0].position), None);
     }
 
     #[test]

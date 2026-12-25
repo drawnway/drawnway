@@ -320,7 +320,7 @@ internal class DriveSession(
 
     /** What the range of an electric car is told with, on the route before and during a drive. */
     private val charge =
-        chargesOf(roadService, dispatchers.compute) { roadLimits.roads.value?.kept }
+        chargesOf(roadService, dispatchers.compute, roadLimits.roads, preferenceStore.chargePercent)
 
     /** The battery of an electric car while driving, and the way to a charger. */
     val electric: ElectricDrive =
@@ -334,6 +334,7 @@ internal class DriveSession(
                 askWay = { wayBack.ask() },
                 show = _state::showCharger,
                 keep = { change -> choose { it.copy(electricCar = change(it.electricCar)) } },
+                keepPercent = { preferenceStore.chargePercent = it },
             ),
             scope,
             dispatchers,

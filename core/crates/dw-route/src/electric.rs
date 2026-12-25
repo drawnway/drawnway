@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use dw_geo::{LatLng, Meters, Polyline, SegmentIndex};
 use serde_json::Value;
 
-use crate::energy::{Ground, Profile, Use, meters};
+use crate::energy::{Ahead, Ground, Profile, Use, meters};
 use crate::nearby::{NearbyKind, NearbyPlace, SAME_PASS_M, read_elements};
 use crate::plugs::{PlugPower, plug_known, plugs_of};
 use crate::provider::query_points;
@@ -195,15 +195,17 @@ pub fn charge_plan(
     let length = meters(line.length());
     let profile = battery.profile(line, ground);
     let reserve = battery.reserve_percent;
-    let spent = |from: f64, to: f64| profile.used_at(to) - profile.used_at(from);
+    let off_per_m = profile.flat_per_m;
     let (mut at, mut charge) = (0.0, battery.now_percent);
     let mut stops: Vec<ChargeStop> = Vec::new();
     loop {
-        let reach = profile.reach(at, charge - reserve);
+        let budget = charge - reserve;
+        let ahead = profile.ahead(at, 100.0 - charge);
+        let reach = ahead.reach(budget);
         if reach >= length {
             return ChargePlan {
                 stops,
-                arrive_percent: Some((charge - spent(at, length)).min(100.0)),
+                arrive_percent: Some((charge - ahead.used()).min(100.0)),
                 reach: line.length(),
             };
         }
@@ -213,8 +215,15 @@ pub fn charge_plan(
         } else {
             at + LEAST_HOP_M
         };
-        let next = best_charger(chargers.iter(), from, at.midpoint(reach), reach, &profile)
-            .filter(|_| stops.len() < MAX_CHARGES);
+        let next = best_charger(
+            chargers.iter(),
+            from,
+            at.midpoint(reach),
+            budget,
+            &ahead,
+            off_per_m,
+        )
+        .filter(|_| stops.len() < MAX_CHARGES);
         let Some(place) = next else {
             // Nothing within reach: the last battery is filled up, slow as that is.
             match stops.last_mut().filter(|stop| stop.leave_percent < 100.0) {
@@ -235,8 +244,9 @@ pub fn charge_plan(
         };
         let (along, off) = (place.distance.get(), place.off.get());
         let off_cost = off * profile.flat_per_m;
-        let arrive = charge - spent(at, along) - off_cost;
-        let need = profile.need(along) + off_cost + reserve + MARGIN;
+        let arrive = charge - ahead.used_to(along) - off_cost;
+        // How full it leaves is not known yet, so here it takes all a way down gives.
+        let need = profile.ahead(along, 100.0).need() + off_cost + reserve + MARGIN;
         let mut stop = ChargeStop {
             on_route: line.point_at(place.distance),
             place: place.clone(),
@@ -251,18 +261,19 @@ pub fn charge_plan(
     }
 }
 
-/// The charger to halt at between `from` and `reach`: one that is past `late` if there is, one
-/// whose plugs are known first, then the quickest kind, and of these the farthest on. The way
-/// off the line to it must be within the reach too.
+/// The charger to halt at past `from` that `budget` percent get to: one that is past `late` if
+/// there is, one whose plugs are known first, then the quickest kind, and of these the farthest
+/// on. The way off the line to it takes `off_per_m` and must be within the budget too.
 pub(crate) fn best_charger<'a>(
     chargers: impl Iterator<Item = &'a NearbyPlace>,
     from: f64,
     late: f64,
-    reach: f64,
-    profile: &Profile,
+    budget: f64,
+    ahead: &Ahead,
+    off_per_m: f64,
 ) -> Option<&'a NearbyPlace> {
     chargers
-        .filter(|place| within(place, from, reach, profile))
+        .filter(|place| within(place, from, budget, ahead, off_per_m))
         .max_by(|a, b| {
             let rank = |place: &NearbyPlace| {
                 (
@@ -277,12 +288,16 @@ pub(crate) fn best_charger<'a>(
         })
 }
 
-/// Whether a charger is ahead of `from` and can be got to before `reach`.
-pub(crate) fn within(place: &NearbyPlace, from: f64, reach: f64, profile: &Profile) -> bool {
+/// Whether a charger is past `from` and `budget` percent get to it, off the line too.
+pub(crate) fn within(
+    place: &NearbyPlace,
+    from: f64,
+    budget: f64,
+    ahead: &Ahead,
+    off_per_m: f64,
+) -> bool {
     let along = place.distance.get();
-    let detour = place.off.get() * profile.flat_per_m;
-    let left = profile.used_at(reach) - profile.used_at(from) - detour;
-    along >= from && along <= reach && left >= 0.0 && profile.reach(from, left) >= along
+    along >= from && ahead.need_to(along) + place.off.get() * off_per_m <= budget
 }
 
 fn kw_of(place: &NearbyPlace) -> f64 {

@@ -589,19 +589,21 @@ internal class RouteChecker(
         val answer = services.match(core.requests(file))
         val bytes = answer.bytes ?: return failed(failureOf(answer.problem, CheckFailure.NotChecked))
         answered = Answered(route, bytes)
-        // The list can change while the answer is read: what was read for the old one is not shown.
-        var refused: List<RefusedEntry>
-        var found: RouteCheck
-        do {
-            refused = state.value.refusedNow()
-            found = core.read(file, bytes, refused)
-        } while (refused != state.value.refusedNow())
         val options = state.value.preferences.routeOptions
         val fresh = core.askRules(file, services.mapRules, options)
-        val before = state.value.routeCheck.of(route)
-        val rules = fresh ?: before.rules
-        val checked = core.adding(file, found, rules, options)
-        if (fresh != null && !route.corrected) services.keepRules(route, state.value, fresh)
+        val rules =
+            fresh ?: state.value.routeCheck
+                .of(route)
+                .rules
+        var refused: List<RefusedEntry>
+        var checked: RouteCheck
+        do {
+            refused = state.value.refusedNow()
+            checked = core.adding(file, core.read(file, bytes, refused), rules, options)
+        } while (refused != state.value.refusedNow())
+        // With another route open, what the driver answered of this one is not known here any more.
+        val open = route.isStill(state.value.routeCheck.route)
+        if (fresh != null && !route.corrected && open) services.keepRules(route, state.value, fresh)
         return { it.copy(check = checked, rules = rules, sized = options.isSized) }
     }
 

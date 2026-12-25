@@ -94,9 +94,10 @@ internal fun rememberChargePlan(
     val answers by charge.answers.collectAsStateWithLifecycle()
     val heights by charge.heights.last
         .collectAsStateWithLifecycle()
+    val roads by charge.roads.collectAsStateWithLifecycle()
     val battery = if (car.on && route.toPlace == null) car.battery(percent) else null
     val needs = car.needs()
-    val plan by produceState<ChargePlan?>(null, route.line, battery, needs, answers, heights) {
+    val plan by produceState<ChargePlan?>(null, route.line, battery, needs, answers, heights, roads) {
         value = battery?.let { charge.plan(route.line, it, needs, charge.ground(route.line)) }
     }
     return plan

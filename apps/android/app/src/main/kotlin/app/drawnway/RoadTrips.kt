@@ -303,7 +303,8 @@ internal class RoadTrips(
     /** One route with nothing to choose opens by itself. The street lights are asked about last, of the routes that stay. */
     private fun afterCounts(shown: RoadPlan) {
         val now = state.value.plan
-        if (!now.choosing) return
+        // The driver may be looking for a place to add meanwhile.
+        if (!now.choosing || now.adding) return
         if (shown.choices.size > 1) lights.ask(now) else openChosen(now)
     }
 

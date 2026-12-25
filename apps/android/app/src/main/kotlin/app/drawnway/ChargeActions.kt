@@ -55,26 +55,28 @@ class ChargeActions(
     val plan: suspend (List<Point>, Battery, ChargerNeeds, ChargeGround) -> ChargePlan? = { _, _, _, _ -> null },
     val heights: KeptHeights = KeptHeights(),
     /** The road data of the open route, when any is kept. */
-    val roads: () -> ByteArray? = { null },
+    val roads: StateFlow<KnownRoads?> = MutableStateFlow(null),
+    startPercent: Int = USUAL_PERCENT,
 ) {
     private val found = MutableStateFlow<OfLine<ByteArray>?>(null)
 
     /** The chargers last answered. */
     val answers: StateFlow<OfLine<ByteArray>?> = found.asStateFlow()
 
-    /** The charge the driver said the car has before leaving. */
-    val percent = MutableStateFlow(USUAL_PERCENT)
+    /** The charge the car has: as the driver said before leaving, then as it is used on the way. */
+    val percent = MutableStateFlow(startPercent)
 
     suspend fun chargers(line: List<Point>): ByteArray? = service(line)?.also { found.value = OfLine(line, it) }
 
-    fun ground(line: List<Point>): ChargeGround = ChargeGround(found.value?.of(line), heights.last.value?.of(line), roads())
+    fun ground(line: List<Point>): ChargeGround = ChargeGround(found.value?.of(line), heights.last.value?.of(line), roads.value?.kept)
 }
 
 internal fun chargeActions(
     ask: suspend (String) -> ByteArray?,
     compute: CoroutineDispatcher,
     heights: KeptHeights,
-    roads: () -> ByteArray?,
+    roads: StateFlow<KnownRoads?>,
+    startPercent: Int,
 ): ChargeActions {
     val orNull: suspend (() -> Any?) -> Any? = { read ->
         withContext(compute) {
@@ -93,6 +95,7 @@ internal fun chargeActions(
         },
         heights = heights,
         roads = roads,
+        startPercent = startPercent,
     )
 }
 
@@ -100,5 +103,9 @@ internal fun chargeActions(
 internal fun chargesOf(
     service: RoadService,
     compute: CoroutineDispatcher,
-    roads: () -> ByteArray?,
-): ChargeActions = chargeActions({ query -> service.beside(query).bytes }, compute, KeptHeights(lineHeights(service, compute)), roads)
+    roads: StateFlow<KnownRoads?>,
+    startPercent: Int?,
+): ChargeActions {
+    val heights = KeptHeights(lineHeights(service, compute))
+    return chargeActions({ query -> service.beside(query).bytes }, compute, heights, roads, startPercent ?: USUAL_PERCENT)
+}

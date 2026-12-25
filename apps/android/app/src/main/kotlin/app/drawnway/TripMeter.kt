@@ -63,6 +63,9 @@ private class NativeMeter(
 private fun <T> orNull(call: () -> T): T? =
     try {
         call()
+    } catch (e: IllegalStateException) {
+        Log.i(TAG, "The drive ended while its charge was asked for", e)
+        null
     } catch (e: CoreException) {
         // The class only: the message can hold the points asked about.
         Log.w(TAG, "The charge cannot be told (${e.javaClass.simpleName})")

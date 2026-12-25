@@ -141,7 +141,7 @@ pub fn trip_cost(length_m: f64, a_kilometer: Option<TollSum>, tolls: Option<Toll
         sums: tolls
             .sums
             .iter()
-            .filter_map(|sum| dw_route::TollSum::new(sum.amount, &sum.currency))
+            .filter_map(|sum| dw_route::TollSum::total(sum.amount, &sum.currency))
             .collect(),
         ..dw_route::Tolls::default()
     });
@@ -170,4 +170,26 @@ pub fn tolls_query(line: Vec<Point>) -> Result<String, CoreError> {
 pub fn tolls_along(line: Vec<Point>, answer: &[u8], own: Vec<OwnToll>) -> Result<Tolls, CoreError> {
     let tolls = dw_route::tolls_along(answer, &whole(line)?, &own_prices(own))?;
     Ok(tolls.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tolls_that_add_up_to_more_than_one_price_can_be_are_in_the_cost() {
+        let tolls = Tolls {
+            points: 3,
+            priced: 3,
+            sums: vec![TollSum {
+                amount: 1_200_000.0,
+                currency: "VND".to_owned(),
+            }],
+            as_of: None,
+            passes: Vec::new(),
+            plazas: Vec::new(),
+        };
+        let cost = trip_cost(1_000.0, None, Some(tolls));
+        assert_eq!(cost.sums.len(), 1);
+    }
 }

@@ -157,7 +157,14 @@ internal class RouteLoader(
         bytes: ByteArray,
         name: String?,
         folder: InFolder? = null,
-    ): Boolean =
+    ): Boolean = restored(bytes, name, folder) != null
+
+    /** As [restore], with the id the route has here. Null when it was not kept. */
+    suspend fun restored(
+        bytes: ByteArray,
+        name: String?,
+        folder: InFolder?,
+    ): String? =
         try {
             // Looked at, not loaded: the route the driver has open stays the one a trip starts on.
             // The name is the backup's also when it has none, which is a name the user removed.
@@ -169,10 +176,10 @@ internal class RouteLoader(
             if (kept != null && folder != null) {
                 shelf.arrange { map { if (it.id == kept.id) it.copy(folder = folder) else it } }
             }
-            kept != null
+            kept?.id
         } catch (e: CoreException) {
             Log.w(TAG, "A route of the backup was rejected (${e.javaClass.simpleName})")
-            false
+            null
         }
 
     /** Puts the file of a route the driver changed in the place of the one before. */

@@ -78,7 +78,7 @@ internal fun DrawingOr(
             DrawScreen(routeDrawing, drawing, state, places)
         }
         if (refuseHanded != null) {
-            if (!drawing.canUndo) {
+            if (!drawing.losesWork) {
                 LaunchedEffect(routeDrawing) { routeDrawing.close() }
             } else {
                 DiscardDialog(onDiscard = routeDrawing::close, onDismiss = refuseHanded)
@@ -124,7 +124,7 @@ private fun DrawScreen(
     var asked by rememberSaveable { mutableStateOf<DrawQuestion?>(null) }
     var byHand by rememberSaveable { mutableStateOf(false) }
     val close: () -> Unit = {
-        if (!drawing.canUndo) {
+        if (!drawing.losesWork) {
             routeDrawing.close()
         } else {
             asked = DrawQuestion.Leave
@@ -177,9 +177,10 @@ private fun DrawQuestions(
     }
     when (asked) {
         DrawQuestion.Name -> {
+            val unnamed = stringResource(R.string.draw_unnamed)
             NameDialog(stringResource(R.string.draw_name), drawing.name, onDismiss = done) { name ->
                 done()
-                routeDrawing.save(name)
+                routeDrawing.save(name, unnamed)
             }
         }
 

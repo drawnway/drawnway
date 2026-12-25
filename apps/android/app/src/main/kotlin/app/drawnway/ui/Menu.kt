@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
+import app.drawnway.BackupProgress
 import app.drawnway.CloudActions
 import app.drawnway.FolderCopyActions
 import app.drawnway.OfflineArea
@@ -82,6 +83,7 @@ import app.drawnway.VoiceOutput
 import app.drawnway.VoiceVolume
 import app.drawnway.core.MapArea
 import app.drawnway.nav.VoiceOption
+import kotlinx.coroutines.flow.StateFlow
 
 private val AVATAR = 64.dp
 
@@ -99,6 +101,7 @@ class MenuActions(
     val saveBackup: () -> Unit,
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
+    val backupProgress: StateFlow<BackupProgress>,
     val clearTrips: () -> Unit,
     /** Wipes the places gone to lately. */
     val clearRecent: () -> Unit,

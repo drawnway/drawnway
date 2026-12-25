@@ -24,6 +24,13 @@ class RoadPlanTest {
     }
 
     @Test
+    fun aStopFoundOnTheWayComesBeforeThoseStillAheadAndNotThoseMade() {
+        assertEquals(listOf(pin("fuel"), stops[2]), stopsAfterNew(stops, pin("fuel"), left = 1))
+        assertEquals(listOf(pin("fuel")), stopsAfterNew(stops, pin("fuel"), left = 0))
+        assertNull(stopsAfterNew(List(MAX_STOPS) { pin("stop $it") }, pin("fuel"), left = MAX_STOPS))
+    }
+
+    @Test
     fun aStopMovesOnePlaceAndNeverOffTheList() {
         assertEquals(listOf(stops[1], stops[0], stops[2]), movedStop(stops, 1, -1))
         assertEquals(listOf(stops[0], stops[2], stops[1]), movedStop(stops, 1, 1))

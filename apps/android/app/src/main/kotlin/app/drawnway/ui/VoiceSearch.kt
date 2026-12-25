@@ -4,10 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -216,10 +214,7 @@ internal fun VoiceSearchStatus(voice: VoiceInput) {
     if (voice.state == VoiceSearchState.Denied) {
         val context = LocalContext.current
         TextButton(
-            onClick = {
-                val page = Uri.fromParts("package", context.packageName, null)
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page))
-            },
+            onClick = context::openAppSettings,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text(stringResource(R.string.voice_record_settings)) }
     }

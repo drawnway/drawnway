@@ -52,9 +52,8 @@ internal fun ElectricCarSection(
     for (measure in BatteryMeasure.entries) {
         NumberField(stringResource(measure.label), car.measures[measure], measure.range) { value -> edit { it.with(measure, value) } }
     }
-    if (!car.measures.keys.containsAll(BatteryMeasure.entries)) {
-        Note(stringResource(R.string.electric_incomplete), MaterialTheme.colorScheme.error)
-    }
+    val missing = (BatteryMeasure.entries - car.measures.keys).map { stringResource(it.label) }
+    if (missing.isNotEmpty()) Note(stringResource(R.string.electric_incomplete, missing.joinToString()), MaterialTheme.colorScheme.error)
     Note(stringResource(R.string.electric_note))
     ReserveChoice(car.reservePercent) { percent -> edit { it.copy(reservePercent = percent) } }
     PlugChoice(car, edit)

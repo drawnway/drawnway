@@ -27,6 +27,7 @@
     <string name="planned_leave_at">Leave: %1$s</string>
     <string name="calendar_switch">Drives from the calendar</string>
     <string name="calendar_explain">Drawnway reads the events of the next two weeks on this phone and shows those with a place. A place is searched only when you tap Plan.</string>
+    <string name="calendar_refused">Android did not give access to the calendar. Allow it in the app settings, under Permissions.</string>
     <string name="calendar_continue">Continue</string>
     <string name="calendar_none">No event with a place in the next two weeks.</string>
     <string name="calendar_plan">Plan</string>

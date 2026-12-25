@@ -322,6 +322,22 @@ fn ask_and_never_send_nothing_on_their_own() {
 }
 
 #[test]
+fn the_way_to_a_charger_is_asked_for_whatever_was_chosen_for_leaving_the_line() {
+    for mode in [WayBackMode::Ask, WayBackMode::Never] {
+        let mut drive = Drive::new(&corner(), RouteKind::Drawn, mode, Some(elsewhere));
+        drive.go((500.0, 0.0), 10.0);
+        drive.send(Input::SetChargerStop(true));
+        drive.go((500.0, -400.0), 10.0);
+        assert!(!drive.asked.is_empty(), "{mode:?}");
+
+        let asked = drive.asked.len();
+        drive.send(Input::SetChargerStop(false));
+        drive.go((500.0, -900.0), 10.0);
+        assert_eq!(drive.asked.len(), asked, "{mode:?}");
+    }
+}
+
+#[test]
 fn a_calculated_route_is_calculated_again_once_within_ten_seconds() {
     let another = |from: (f64, f64)| Input::ChangeRoute {
         route: route(&[from, (1_200.0, 0.0), (1_200.0, 1_000.0), (1_000.0, 1_000.0)]),

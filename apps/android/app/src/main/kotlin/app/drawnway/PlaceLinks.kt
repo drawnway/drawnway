@@ -157,7 +157,17 @@ internal fun nearbyActions(
     rest: RestStops,
     roads: RoadTrips,
 ): NearbyActions =
-    NearbyActions(nearby::show, nearby::pick, nearby::focus, nearby::close, rest::show, rest::close, roads::parkAt, roads::nextLot)
+    NearbyActions(
+        show = nearby::show,
+        pick = nearby::pick,
+        focus = nearby::focus,
+        close = nearby::close,
+        showRest = rest::show,
+        closeRest = rest::close,
+        park = roads::parkAt,
+        nextLot = roads::nextLot,
+        stopAt = roads::stopAt,
+    )
 
 /** The search of a screen that only wants a place from it: whatever is picked goes to [pick]. */
 internal fun PlaceActions.picking(

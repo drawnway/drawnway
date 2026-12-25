@@ -110,9 +110,14 @@ internal data class Drawing(
     val asksStart: Boolean = false,
     /** The ways asked for to drive one of the legs. */
     val ways: LegWays? = null,
+    /** Brought back after the app was closed under it. What was done before then cannot be undone any more. */
+    val restored: Boolean = false,
     internal val nextLeg: Int = 0,
 ) {
     val canUndo: Boolean get() = past.isNotEmpty()
+
+    /** Whether closing it loses something the driver did. */
+    val losesWork: Boolean get() = canUndo || restored
     val canRedo: Boolean get() = future.isNotEmpty()
     val canAdd: Boolean get() = trace.points.size < MAX_DRAWN_POINTS
     val waiting: Boolean get() = trace.legs.any { it is DrawnLeg.Waiting }

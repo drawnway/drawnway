@@ -173,6 +173,17 @@ internal class RoadTrips(
         askUnderWay(plan.copy(stops = stopsAfterSkip(plan.stops, left), choosing = false, adding = false))
     }
 
+    /** Goes by [stop] first on the trip being driven. [left] counts the stops still ahead. */
+    fun stopAt(
+        stop: PlacePin,
+        left: Int,
+    ) {
+        val current = state.value
+        val plan = current.route?.takeIf { current.canSkipStop() }?.let { planUnderWay(current.plan, it) } ?: return
+        val stops = stopsAfterNew(plan.stops, stop, left) ?: return
+        askUnderWay(plan.copy(stops = stops, choosing = false, adding = false))
+    }
+
     /** Moves the end of the trip to the car park [lot], with [others] to try when it is full. */
     fun parkAt(
         lot: PlacePin,

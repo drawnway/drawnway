@@ -67,6 +67,13 @@ internal fun stopsWith(
     stop: PlacePin,
 ): List<PlacePin>? = if (stops.size < MAX_STOPS) stops + stop else null
 
+/** The stops still ahead, [left] of them, after a new one the driver goes to first. Null with no room for it. */
+internal fun stopsAfterNew(
+    stops: List<PlacePin>,
+    stop: PlacePin,
+    left: Int,
+): List<PlacePin>? = stops.takeLast(left.coerceIn(0, stops.size)).takeIf { it.size < MAX_STOPS }?.let { listOf(stop) + it }
+
 /** The stops with the one at [index] moved [by] places, or null when that leads nowhere. */
 internal fun movedStop(
     stops: List<PlacePin>,

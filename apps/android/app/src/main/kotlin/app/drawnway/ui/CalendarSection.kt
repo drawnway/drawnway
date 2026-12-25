@@ -39,10 +39,12 @@ internal fun CalendarSection(
 ) {
     val context = LocalContext.current
     var explaining by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf(false) }
     var searching by remember { mutableStateOf<CalendarEvent?>(null) }
     val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
     val ask =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            refused = !granted
             change { it.copy(calendarDrives = granted) }
         }
     // Without the permission, taken back in the system settings, the switch shows off.
@@ -50,6 +52,7 @@ internal fun CalendarSection(
     SwitchRow(stringResource(R.string.calendar_switch), on) { wanted ->
         if (wanted && !allowed) explaining = true else change { it.copy(calendarDrives = wanted) }
     }
+    if (refused && !allowed) RefusedPermission(stringResource(R.string.calendar_refused))
     if (on) EventList(actions) { searching = it }
     if (explaining) {
         AlertDialog(

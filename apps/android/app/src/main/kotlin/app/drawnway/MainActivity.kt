@@ -562,6 +562,7 @@ class MainActivity : ComponentActivity() {
                 saveBackup = { save.launch(BACKUP_NAME) },
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
+                backupProgress = session.backups.progress,
                 forgetMissed = session.missed::forget,
                 forgetLearned = session.learned::forget,
                 clearTrips = { session.history.clear(cacheDir) },

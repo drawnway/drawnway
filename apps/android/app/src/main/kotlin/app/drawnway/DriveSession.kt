@@ -371,7 +371,7 @@ internal class DriveSession(
         )
 
     private val besideRoute =
-        NearbyOutside(ask = { query -> roadService.beside(query).bytes }, remaining = { drive.value?.remainingM })
+        NearbyOutside(ask = { query -> roadService.beside(query, byTap = true).bytes }, remaining = { drive.value?.remainingM })
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
     val nearby =
@@ -467,7 +467,7 @@ internal class DriveSession(
             loader,
             ::restore,
             addPlaces = { places.restore(it) },
-            BackupRest(avoidedRoads, history, voiceStore) { voicePacks.load() },
+            BackupRest(avoidedRoads, history, voiceStore, planned) { voicePacks.load() },
             BackupUnlock(folderCopyVault(application)::key),
         )
 

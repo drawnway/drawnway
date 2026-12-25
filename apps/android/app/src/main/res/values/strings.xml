@@ -564,6 +564,7 @@
     <string name="draw_finding">Finding the road…</string>
     <string name="draw_no_road">No road found. This leg is straight.</string>
     <string name="draw_name">Route name</string>
+    <string name="draw_unnamed">Drawn route</string>
     <string name="draw_discard">Discard this drawing?</string>
     <string name="draw_discard_confirm">Discard</string>
     <string name="draw_zoom_in">Zoom in</string>
@@ -574,6 +575,7 @@
     </plurals>
     <string name="road_alert_channel">Road alerts</string>
     <string name="road_alert_popups">Show road alerts over other apps during a trip</string>
+    <string name="road_alert_popups_refused">Notifications are off for Drawnway, so these alerts do not appear. Turn them on in the app settings.</string>
     <string name="report_problem">Report a map problem</string>
     <string name="report_kind_road_missing">Road missing</string>
     <string name="report_kind_direction">Wrong direction</string>

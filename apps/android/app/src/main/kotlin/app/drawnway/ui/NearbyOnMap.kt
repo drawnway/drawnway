@@ -29,6 +29,7 @@ import app.drawnway.PlacePin
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.canPark
+import app.drawnway.canSkipStop
 import app.drawnway.core.DriveState
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.NearbyPlace
@@ -65,6 +66,8 @@ internal fun NearbyOnMap(
         RestChip(state, route, actions)
         if (state.preferences.offerParking && route.destination() != null) ParkingOffer(state, drive, actions)
         nearby.focus?.let { place ->
+            val wholeScreen = LocalWholeScreen.current
+            val driving = state.phase == Phase.Driving
             val found = FoundPlace(name = nearbyName(place), detail = "", point = place.position)
             val replace =
                 {
@@ -80,7 +83,20 @@ internal fun NearbyOnMap(
                     actions.close()
                 }
             val parks = nearby.target == NearbyTarget.Destination && state.canPark()
-            PickedCard(place, nearby, actions.close, replace.takeIf { state.phase == Phase.Ready }, park.takeIf { parks })
+            val stop =
+                {
+                    actions.stopAt(PlacePin(place.position, found.name), stopsLeft(drive))
+                    actions.close()
+                }
+            PickedCard(
+                place = place,
+                nearby = nearby,
+                onClose = actions.close,
+                // A line that was drawn or brought in is never changed: the way there is a trip of its own.
+                onOpen = { wholeScreen(replace) }.takeUnless { driving && state.canSkipStop() },
+                onPark = park.takeIf { parks },
+                onStop = stop.takeIf { state.canSkipStop() && !parks },
+            )
         }
     }
     if (nearby.open) NearbySheet(nearby, actions)
@@ -143,6 +159,8 @@ private fun PickedCard(
     onOpen: (() -> Unit)?,
     /** Ends the trip here. Absent when the place is no car park or the route is not to be changed. */
     onPark: (() -> Unit)?,
+    /** Goes by it first and then on. Absent when the route is not to be changed. */
+    onStop: (() -> Unit)?,
 ) {
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
         Column(Modifier.padding(12.dp)) {
@@ -152,6 +170,11 @@ private fun PickedCard(
             if (onPark != null) {
                 FilledTonalButton(onClick = onPark, modifier = Modifier.fillMaxWidth().heightIn(min = CHIP_HEIGHT)) {
                     Text(stringResource(R.string.parking_here))
+                }
+            }
+            if (onStop != null) {
+                FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = CHIP_HEIGHT)) {
+                    Text(stringResource(R.string.stop_add_here))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

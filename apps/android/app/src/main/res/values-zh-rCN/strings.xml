@@ -547,6 +547,7 @@
     <string name="draw_finding">正在查找道路…</string>
     <string name="draw_no_road">未找到道路，此段为直线。</string>
     <string name="draw_name">路线名称</string>
+    <string name="draw_unnamed">绘制的路线</string>
     <string name="draw_discard">放弃这次绘制？</string>
     <string name="draw_discard_confirm">放弃</string>
     <string name="draw_zoom_in">放大</string>
@@ -556,6 +557,7 @@
     </plurals>
     <string name="road_alert_channel">道路提醒</string>
     <string name="road_alert_popups">行程中在其他应用上方显示道路提醒</string>
+    <string name="road_alert_popups_refused">Drawnway 的通知已关闭，因此不会显示这些提醒。请在应用设置中打开。</string>
     <string name="report_problem">报告地图问题</string>
     <string name="report_kind_road_missing">缺少道路</string>
     <string name="report_kind_direction">行驶方向错误</string>

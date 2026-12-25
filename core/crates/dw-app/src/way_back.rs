@@ -147,9 +147,18 @@ impl Rejoining {
         answers
     }
 
+    /// The choice of the driver is about leaving the line by mistake. For a charger they asked to be led.
+    const fn mode(&self, chosen: WayBackMode) -> WayBackMode {
+        if self.to_charger {
+            WayBackMode::Automatic
+        } else {
+            chosen
+        }
+    }
+
     /// Works out whether a request is due. `needed` is a driver off the line with no way back.
     pub(crate) fn judge(&mut self, now_ms: u64, needed: bool, mode: WayBackMode) {
-        self.due = needed && mode == WayBackMode::Automatic && self.may_ask(now_ms);
+        self.due = needed && self.mode(mode) == WayBackMode::Automatic && self.may_ask(now_ms);
     }
 
     pub(crate) const fn is_due(&self) -> bool {
@@ -171,7 +180,7 @@ impl Rejoining {
 
     /// Whether the driver is offered a button to ask with, when they need a way back.
     pub(crate) fn offers(&self, mode: WayBackMode) -> bool {
-        match mode {
+        match self.mode(mode) {
             WayBackMode::Automatic => self.ignored >= MOST_IGNORED || self.errors > 0,
             WayBackMode::Ask => true,
             WayBackMode::Never => false,

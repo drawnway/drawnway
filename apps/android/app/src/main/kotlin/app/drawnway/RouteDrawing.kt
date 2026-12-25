@@ -106,7 +106,7 @@ internal class RouteDrawing(
                     } else {
                         draft.from?.let { files.reopen(it) }?.takeIf { it.id == draft.from }
                     }
-                if (_drawing.value == null) show(draft.drawing, source)
+                if (_drawing.value == null) show(draft.drawing.copy(restored = true), source)
             }
     }
 
@@ -142,10 +142,16 @@ internal class RouteDrawing(
             }
     }
 
-    /** Keeps the route under [name] in the library and opens it. Until it is kept the drawing stays. */
-    fun save(name: String) {
+    /**
+     * Keeps the route under [name] in the library and opens it, or under [unnamed] with no name typed.
+     * Until it is kept the drawing stays.
+     */
+    fun save(
+        name: String,
+        unnamed: String,
+    ) {
         val drawn = _drawing.value ?: return
-        val clean = cleanName(name) ?: return
+        val clean = cleanName(name) ?: unnamed
         if (drawn.waiting || drawn.trace.points.size < 2 || saving?.isActive == true) return
         val saved = from
         if (saved?.id != null && drawn.trace == saved.drawing.trace && clean == saved.drawing.name) {

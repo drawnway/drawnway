@@ -2,10 +2,7 @@ package app.drawnway.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -96,10 +93,7 @@ private fun Context.mayRecord() = checkSelfPermission(Manifest.permission.RECORD
 @Composable
 private fun Refused(context: Context) {
     Text(stringResource(R.string.voice_record_refused), style = MaterialTheme.typography.titleLarge)
-    Wide(stringResource(R.string.voice_record_settings)) {
-        val page = Uri.fromParts("package", context.packageName, null)
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page))
-    }
+    Wide(stringResource(R.string.voice_record_settings), context::openAppSettings)
 }
 
 @Composable

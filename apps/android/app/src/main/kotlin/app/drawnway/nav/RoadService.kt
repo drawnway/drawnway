@@ -280,9 +280,13 @@ internal class RoadService(
     suspend fun beside(
         query: String,
         timeoutS: Long = BESIDE_TIMEOUT_S,
+        /** Asked by a tap: also of a service that failed a moment ago, as the network may be back. */
+        byTap: Boolean = false,
     ): RoadAnswer {
         val body = FormBody.Builder().add("data", query).build()
-        return points.firstNotNullOfOrNull { lane -> askUnlessRested(lane, Request.Builder().url(lane.url).post(body), timeoutS) }
+        return points.firstNotNullOfOrNull { lane ->
+            askUnlessRested(lane, Request.Builder().url(lane.url).post(body), timeoutS, byTap)
+        }
             ?: RoadAnswer(problem = RoadProblem.Unreachable)
     }
 
@@ -291,9 +295,10 @@ internal class RoadService(
         lane: Lane,
         request: Request.Builder,
         timeoutS: Long,
+        byTap: Boolean,
     ): RoadAnswer? =
         lane.gate.withLock {
-            if (clock() < lane.restedUntil) return@withLock null
+            if (!byTap && clock() < lane.restedUntil) return@withLock null
             val answer = send(lane, request, BETWEEN_REQUESTS_MS, timeoutS)
             // A service that is down may say so in a page sent as a good answer.
             if (answer.bytes?.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {

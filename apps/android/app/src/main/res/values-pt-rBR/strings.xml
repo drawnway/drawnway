@@ -567,6 +567,7 @@
     <string name="draw_finding">Procurando a rua…</string>
     <string name="draw_no_road">Nenhuma rua encontrada. Este trecho é reto.</string>
     <string name="draw_name">Nome da rota</string>
+    <string name="draw_unnamed">Rota desenhada</string>
     <string name="draw_discard">Descartar este desenho?</string>
     <string name="draw_discard_confirm">Descartar</string>
     <string name="draw_zoom_in">Aproximar</string>
@@ -578,6 +579,7 @@
     </plurals>
     <string name="road_alert_channel">Alertas da via</string>
     <string name="road_alert_popups">Mostrar alertas da via sobre outros apps durante a viagem</string>
+    <string name="road_alert_popups_refused">As notificações do Drawnway estão desligadas, então esses avisos não aparecem. Ligue nas configurações do app.</string>
     <string name="report_problem">Relatar problema no mapa</string>
     <string name="report_kind_road_missing">Rua faltando</string>
     <string name="report_kind_direction">Sentido errado</string>

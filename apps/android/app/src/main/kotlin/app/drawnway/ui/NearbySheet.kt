@@ -50,6 +50,8 @@ class NearbyActions(
     /** Ends the trip at a car park, with the others to try and how many stops are still ahead. */
     val park: (PlacePin, List<PlacePin>, Int) -> Unit = { _, _, _ -> },
     val nextLot: (Int) -> Unit = {},
+    /** Goes by a place first, on a calculated trip under way, given how many stops are still ahead. */
+    val stopAt: (PlacePin, Int) -> Unit = { _, _ -> },
 )
 
 /** The categories, or the list of one of them. */

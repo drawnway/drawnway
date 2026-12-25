@@ -10,6 +10,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -19,6 +21,19 @@ import java.io.InputStream
 import java.io.OutputStream
 
 private const val TAG = "Backups"
+
+/** How a backup asked for is going. */
+sealed interface BackupProgress {
+    data object None : BackupProgress
+
+    data object Busy : BackupProgress
+
+    data class Done(
+        val note: Note,
+    ) : BackupProgress
+
+    data object Failed : BackupProgress
+}
 
 /**
  * Saves the choices and the routes to a file the user picks, and brings them back from one.
@@ -42,6 +57,11 @@ internal class Backups(
     /** Opens an encrypted backup before it is restored. */
     val unlock: BackupUnlock = BackupUnlock { null },
 ) {
+    private val _progress = MutableStateFlow<BackupProgress>(BackupProgress.None)
+
+    /** How the last save or restore of a file went, for where it was asked for. */
+    val progress: StateFlow<BackupProgress> = _progress.asStateFlow()
+
     fun save(uri: Uri) = run { write { resolver.openOutputStream(uri, "wt") } }
 
     fun restore(uri: Uri) = run { read(uri) }
@@ -57,6 +77,8 @@ internal class Backups(
     // damaged zip is reported by the reader as an IllegalArgumentException.
     @Suppress("TooGenericExceptionCaught")
     private fun run(work: suspend () -> Note) {
+        if (_progress.value == BackupProgress.Busy) return
+        _progress.value = BackupProgress.Busy
         scope.launch(dispatchers.io) {
             val done =
                 try {
@@ -69,6 +91,7 @@ internal class Backups(
                 } catch (e: RuntimeException) {
                     failed(e)
                 }
+            _progress.value = done?.let(BackupProgress::Done) ?: BackupProgress.Failed
             state.update { if (done != null) it.copy(note = done, problem = null) else it.copy(note = null, problem = Problem.Backup) }
         }
     }
@@ -84,14 +107,13 @@ internal class Backups(
         // Oldest first: restoring them in this order leaves the newest on top again.
         val routes = current.saved.sortedBy { it.addedAtMillis }.takeLast(BACKUP_MAX_ROUTES)
         val stream = open() ?: throw IOException("no stream")
+        val numbers = HashMap<String, Int>()
         var used = 0L
         var written = 0
         var leftOut = 0
         BackupWriter(stream).use { backup ->
             backup.settings(current.preferences.toValues())
-            if (current.places.isNotEmpty()) backup.places(current.places, current.marks)
-            withContext(dispatchers.main) { rest.refused.backup() }?.let(backup::refused)
-            if (current.trips.isNotEmpty()) backup.trips(current.trips)
+            writeLists(backup, current)
             backup.names(routes.withIndex().mapNotNull { (number, route) -> route.name?.let { number to it } }.toMap())
             backup.folders(routes.withIndex().mapNotNull { (number, route) -> route.folder?.let { number to it } }.toMap())
             for ((number, route) in routes.withIndex()) {
@@ -100,8 +122,10 @@ internal class Backups(
                 val bytes = shelf.bytes(route.id)?.takeIf { used + it.size <= BACKUP_ROUTE_BYTES } ?: continue
                 backup.route(number, bytes)
                 used += bytes.size
+                numbers[route.id] = number
                 written += 1
             }
+            writeOfRoutes(backup, numbers)
             // Last, in the room the routes left.
             val packs = rest.voices.list()
             leftOut = current.saved.size - written + packs.size
@@ -115,6 +139,34 @@ internal class Backups(
             }
         }
         return if (leftOut > 0) Note.BackupSavedPartly else Note.BackupSaved
+    }
+
+    private suspend fun writeLists(
+        backup: BackupWriter,
+        current: UiState,
+    ) {
+        if (current.places.isNotEmpty()) backup.places(current.places, current.marks)
+        withContext(dispatchers.main) { rest.refused.backup() }?.let(backup::refused)
+        if (current.trips.isNotEmpty()) backup.trips(current.trips)
+        if (current.ownAlerts.isNotEmpty()) backup.ownAlerts(current.ownAlerts)
+    }
+
+    /** What is said of the routes written, by the [numbers] they were written under. */
+    private suspend fun writeOfRoutes(
+        backup: BackupWriter,
+        numbers: Map<String, Int>,
+    ) {
+        val plans =
+            rest.planned.plans.value
+                .mapNotNull { it.withRoute { id -> numbers[id]?.toString() } }
+        if (plans.isNotEmpty()) backup.plans(plans)
+        val answers =
+            numbers.flatMap { (id, number) ->
+                listOf(false, true).mapNotNull { back ->
+                    shelf.answers(id, back)?.let(KeptAsDrawn::decode)?.let { RouteAnswers(number, back, it) }
+                }
+            }
+        if (answers.isNotEmpty()) backup.answers(answers)
     }
 
     private suspend fun read(uri: Uri): Note {
@@ -133,7 +185,8 @@ internal class Backups(
         // from a newer version restores nothing, instead of half of what it holds.
         val found = each(copy) {}
         val kept = ArrayList<Kept>(found)
-        each(copy) { kept += restore(it) }
+        val ids = HashMap<Int, String>()
+        each(copy) { kept += restore(it, ids) }
         rest.voicesChanged()
         return restoreNote(kept) ?: throw IOException("nothing was restored")
     }
@@ -153,7 +206,11 @@ internal class Backups(
             count
         }
 
-    private suspend fun restore(item: BackupItem): Kept {
+    private suspend fun restore(
+        item: BackupItem,
+        /** The id each route of the backup has here, by its number there. */
+        ids: MutableMap<Int, String>,
+    ): Kept {
         currentCoroutineContext().ensureActive()
         return when (item) {
             is BackupItem.Settings -> withContext(dispatchers.main) { apply(item.values) }.let { Kept.All }
@@ -161,10 +218,43 @@ internal class Backups(
             is BackupItem.Refused -> withContext(dispatchers.main) { rest.refused.restore(item.text) }
             is BackupItem.Trips -> if (rest.trips.restore(item.trips)) Kept.All else Kept.None
             is BackupItem.Voice -> if (rest.voices.restore(item.id, item.archive)) Kept.All else Kept.None
-            is BackupItem.Route -> if (loader.restore(item.bytes, item.name, item.folder)) Kept.All else Kept.None
+            is BackupItem.OwnAlerts -> state.update { it.copy(ownAlerts = added(it.ownAlerts, item.alerts)) }.let { Kept.All }
+            is BackupItem.Plans -> withContext(dispatchers.main) { restorePlans(item.plans, ids) }
+            is BackupItem.Answers -> restoreAnswers(item.answers, ids)
+            is BackupItem.Route -> restoreRoute(item, ids)
         }
     }
+
+    private suspend fun restoreRoute(
+        item: BackupItem.Route,
+        ids: MutableMap<Int, String>,
+    ): Kept {
+        ids[item.number] = loader.restored(item.bytes, item.name, item.folder) ?: return Kept.None
+        return Kept.All
+    }
+
+    private fun restorePlans(
+        plans: List<PlannedDrive>,
+        ids: Map<Int, String>,
+    ): Kept {
+        // One whose time is past is left out, and is not a part that failed.
+        val due = currentPlans(plans, System.currentTimeMillis()).mapNotNull { plan -> plan.withRoute { ids[it.toIntOrNull()] } }
+        val added = due.count(rest.planned::add)
+        return if (added == due.size) Kept.All else Kept.Some
+    }
+
+    private suspend fun restoreAnswers(
+        answers: List<RouteAnswers>,
+        ids: Map<Int, String>,
+    ): Kept {
+        for (one in answers) ids[one.number]?.let { shelf.keepAnswers(it, one.reversed, one.kept.encode()) }
+        return Kept.All
+    }
 }
+
+/** The plan with what [idOf] gives for its route. Null for a plan of a route that is not there. */
+internal fun PlannedDrive.withRoute(idOf: (String) -> String?): PlannedDrive? =
+    routeId?.let { old -> idOf(old)?.let { copy(routeId = it) } } ?: takeIf { routeId == null }
 
 /**
  * The choices of a backup over those of this device. What the driver agreed to be sent out was
@@ -188,6 +278,7 @@ internal class BackupRest(
     val refused: KeptAvoided,
     val trips: TripHistory,
     val voices: VoicePackStore,
+    val planned: PlannedDrives,
     /** Lists the voices again, once some came back. */
     val voicesChanged: () -> Unit,
 )

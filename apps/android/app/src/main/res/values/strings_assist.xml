@@ -4,6 +4,10 @@
     <string name="low_emission_ahead">Low emission zone</string>
     <string name="low_emission_inside">In a low emission zone</string>
     <string name="low_sun_ahead">Low sun ahead</string>
+    <string name="carpool_lane">Carpool lane here</string>
+    <string name="carpool_lane_people">Lane for cars with %1$d or more people</string>
+    <string name="carpool_road">Carpool road</string>
+    <string name="carpool_road_people">Road for cars with %1$d or more people</string>
     <string name="camera_near">Camera near the route</string>
     <string name="notice_camera_near">Camera near the route in %1$s</string>
     <string name="reason_better_lit">Better lit</string>

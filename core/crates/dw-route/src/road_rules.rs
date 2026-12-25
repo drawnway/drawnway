@@ -10,6 +10,7 @@ use dw_geo::{LatLng, Meters, Polyline, SegmentIndex};
 use serde_json::Value;
 
 use crate::RouteError;
+use crate::carpool::{CarpoolStretch, carpool_stretches, joined};
 use crate::conditional::{TimedRule, timed_rules};
 use crate::provider::query_points;
 use crate::tolls::{OwnToll, TollPlaza, plazas_along, toll_points_query, with_own_prices};
@@ -71,6 +72,8 @@ pub struct RoadRules {
     pub low_emission: Vec<ZoneStretch>,
     /// In route order.
     pub tolls: Vec<TollPlaza>,
+    /// In route order.
+    pub carpool: Vec<CarpoolStretch>,
 }
 
 /// The query for the roads beside `line` with limits of some hours, the toll points on it, and
@@ -86,7 +89,8 @@ pub fn road_rules_query(line: &Polyline) -> String {
     }
     format!(
         "[out:json][timeout:25];{}\
-         way(around:{reach:.0}{around})[highway][~\"^maxspeed(:forward|:backward)?:conditional$\"~\"@\"];\
+         way(around:{reach:.0}{around})[highway][~\"^(maxspeed(:forward|:backward)?:conditional|hov(:lanes)?(:forward|:backward)?)$\"\
+         ~\"@|designated|lane\"];\
          out geom {MAX_ELEMENTS};{}",
         zones_part(line.points()),
         toll_points_query(&around, tolerance)
@@ -158,6 +162,7 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
     let index = SegmentIndex::build(line);
     let mut timed = Vec::new();
     let mut zones = Vec::new();
+    let mut carpool = Vec::new();
     let mut seen = HashSet::new();
     let samples = samples_of(line);
     let mut zones_left = MAX_ZONES;
@@ -178,8 +183,9 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
                     zones_left -= 1;
                 }
             }
-        } else if kind == Some("way") && timed.len() < MAX_STRETCHES {
+        } else if kind == Some("way") && timed.len().max(carpool.len()) < MAX_STRETCHES {
             timed_stretches(element, line, &index, &mut timed);
+            carpool_stretches(element, line, &index, &mut carpool);
         }
     }
     zones.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
@@ -190,6 +196,7 @@ pub fn read_road_rules(answer: &[u8], line: &Polyline) -> Result<RoadRules, Rout
         timed: apart(timed),
         low_emission: zones,
         tolls,
+        carpool: joined(carpool),
     })
 }
 

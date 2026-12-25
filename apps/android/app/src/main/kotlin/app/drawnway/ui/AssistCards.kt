@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
+import app.drawnway.core.Carpool
 import app.drawnway.core.DriveNotice
 import app.drawnway.core.DriveState
 import app.drawnway.core.LowEmission
@@ -21,6 +22,10 @@ internal sealed interface Advice {
     ) : Advice
 
     data object LowSun : Advice
+
+    data class Lane(
+        val lane: Carpool,
+    ) : Advice
 }
 
 /**
@@ -31,11 +36,13 @@ internal fun adviceShown(
     zone: LowEmission?,
     sunGlare: Boolean,
     toll: TollAhead?,
+    carpool: Carpool? = null,
 ): Advice? =
     when {
         toll != null -> Advice.Toll(toll)
         zone != null && zone.distanceM > 0.0 -> Advice.Zone(zone)
         sunGlare -> Advice.LowSun
+        carpool != null -> Advice.Lane(carpool)
         else -> zone?.let(Advice::Zone)
     }
 
@@ -43,9 +50,10 @@ internal fun adviceShown(
 internal fun AdviceCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
     val close = LocalCloseNotice.current
-    when (val advice = adviceShown(state.lowEmission, state.sunGlare, state.toll)) {
+    when (val advice = adviceShown(state.lowEmission, state.sunGlare, state.toll, state.carpool)) {
         is Advice.Toll -> TollCard(advice.toll) { close(DriveNotice.TOLL) }
         is Advice.Zone -> LowEmissionCard(advice.zone) { close(DriveNotice.LOW_EMISSION) }
+        is Advice.Lane -> CarpoolCard(advice.lane)
         Advice.LowSun -> LowSunCard { close(DriveNotice.LOW_SUN) }
         null -> Unit
     }
@@ -61,6 +69,19 @@ private fun LowEmissionCard(
     val title = stringResource(if (inside) R.string.low_emission_inside else R.string.low_emission_ahead)
     val spoken = listOfNotNull(title, distance, zone.name).joinToString(", ")
     NoticeCard(R.drawable.ic_map_low_emission, spoken, onClose) { DistanceAndName(distance, title) }
+}
+
+/** Told for the first stretch of the lane only, so it goes by itself. The signs on the road decide. */
+@Composable
+private fun CarpoolCard(lane: Carpool) {
+    val people = lane.people?.toInt()
+    val title =
+        when {
+            people == null -> stringResource(if (lane.wholeRoad) R.string.carpool_road else R.string.carpool_lane)
+            lane.wholeRoad -> stringResource(R.string.carpool_road_people, people)
+            else -> stringResource(R.string.carpool_lane_people, people)
+        }
+    NoticeCard(null, title) { DistanceAndName(null, title) }
 }
 
 @Composable

@@ -45,7 +45,7 @@ the comfortable way and the short way, says what each one costs you, and you pic
 |---|---|
 | Take the scenic road on Sunday, when the highway saves 20 minutes | Draw the scenic road, in the app or on Google My Maps. The highway is not suggested again on the way. With no line of your own, ask for a road with more curves |
 | Never drive through an area where you do not feel safe | Mark the area on the map once. Every route the app calculates goes around it, and if the only way back to your line goes in, it tells you. A route you import warns you that it goes in, and asks |
-| Avoid the street that floods, or only the bad half of it | Add the street to your list, or mark only a stretch of it with two taps on the map. It counts for every trip after that, or only at the hours you set |
+| Avoid the street that floods, or only the bad half of it | Add the street to your list, or mark only a stretch of it with two taps on the map. It counts for every trip after that, or only at the hours you set. A faster way through it is still shown, locked and with its time, and one tap lets it through on this trip |
 | Learn to drive, or just hate crossing an avenue with no traffic light | Pick the route with wide roads and crossings at lights, even if it is longer |
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
 | Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it. Not at its start? The app calculates the way there and leaves their line as it is |
@@ -77,10 +77,10 @@ the comfortable way and the short way, says what each one costs you, and you pic
 
 **Driving.** Voice guidance in stages, a turn banner, a 3D or 2D map, a close view of a hard
 junction in the banner and on the map, speed and the limit of the road (signed, or estimated for the country and marked so),
-a warning speed you choose, speed camera alerts, arrival time, an earlier warning at a turn you
+a warning speed you choose, speed cameras told when you are over the limit, or always if you prefer, arrival time, an earlier warning at a turn you
 missed on an earlier trip, pause and continue, guidance
 with the screen off and in the notification, a demo drive. Commands by voice after a tap on the
-microphone. Street names are left to a voice that can say them.
+microphone. Set to follow the daylight, the map also goes dark in a long tunnel. A trip that saves the battery is drawn dark. Street names are left to a voice that can say them.
 
 **Planning.** Draw by tapping the map: each leg follows the roads or goes straight by hand. Drag,
 lock, reorder, undo, and open a saved plan again to change it. Cut a saved route in two, join two of them, or compare two on
@@ -89,7 +89,7 @@ to leave, or start from an appointment in the calendar, if you allow it. Compare
 leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
-emission zones, cameras near the route, low sun in your eyes, a preference for lit streets at
+emission zones, with a switch to keep off them, the start of a lane for cars with several people, cameras near the route, low sun in your eyes, a preference for lit streets at
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
 there. Mark a hole, a bump or a camera of your own with a tap and
 be told the next time you pass. Each kind of alert has its own sound switch. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,
@@ -101,9 +101,10 @@ the name of the road still show, also with no network inside a downloaded region
 **On the car screen.** An Android Auto screen with the map, the next turn and your saved routes.
 It is new and not yet tried in a car.
 
-**Routes.** A library with a drawing of each line, search, sort, rename, reverse, share as the
+**Routes.** A library with a drawing of each line, search, sort, rename, share as the
 file kept or as GPX, open from another app. Several files, or a file with several lines, come in at
 once. A whole folder of files comes in with one choice.
+Drive a route in reverse, and join it part way when its start is far.
 A route can sit on the home screen, and so can a widget with home, work and your last routes. Two quick settings tiles start
 a drive or a recording. Trips you repeat are offered at their usual time, learned
 on the phone. Other routes to choose from. Places along the way
@@ -138,7 +139,7 @@ consumption, and switch before a trip. The last months of driving in numbers. Wh
 Portuguese, Spanish and Simplified Chinese ship together. Choices and routes go into one backup
 file, which you keep where you like or on your own Nextcloud or other WebDAV server. Or pick a folder,
 and the app keeps the last five copies there by itself. They can be encrypted: a recovery code, shown once, opens them on
-another phone. A page about privacy lists what leaves the phone, with a switch for each, and erases what is kept. A short tour on the first start, shown again from the menu, and a demo
+another phone. A page about privacy lists what leaves the phone, with a switch for each, and erases what is kept: one place, one trip, all your routes or everything. A short tour on the first start, shown again from the menu, and a demo
 trip drives a sample route with the voice on.
 
 ## Status

@@ -769,6 +769,9 @@ pub struct DriveState {
     /// The toll the driver was told of, until it is behind them.
     #[uniffi(default = None)]
     pub toll: Option<TollAhead>,
+    /// The carpool lane or road that starts here.
+    #[uniffi(default = None)]
+    pub carpool: Option<Carpool>,
     /// The low sun is ahead, whatever the weather.
     #[uniffi(default = false)]
     pub sun_glare: bool,
@@ -778,6 +781,14 @@ pub struct DriveState {
     /// The road signs of the country of the route. None where the map points do not tell it.
     #[uniffi(default = None)]
     pub sign_style: Option<SignStyle>,
+}
+
+/// A lane, or a whole road, for cars with several people.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct Carpool {
+    pub whole_road: bool,
+    /// The fewest people in the car. None where the map does not say.
+    pub people: Option<u8>,
 }
 
 /// The speed limit of the road the vehicle is on.
@@ -1774,6 +1785,10 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             name: zone.name.as_deref().map(str::to_owned),
         }),
         toll: view.toll.map(TollAhead::from),
+        carpool: view.carpool.map(|lane| Carpool {
+            whole_road: lane.whole,
+            people: lane.people,
+        }),
         sun_glare: view.sun_glare,
         in_tunnel: view.in_tunnel,
         sign_style: view.sign_style.map(SignStyle::from),

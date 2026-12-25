@@ -4,9 +4,11 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, sun_position};
-use dw_route::{RoadRules, TollPlaza, TollSum, ZoneStretch};
+use dw_route::{CarpoolStretch, RoadRules, TollPlaza, TollSum, ZoneStretch};
 
 /// The driver is told of a low emission zone this far before it, while there is still a road
+/// How far along a carpool lane the driver is told of it.
+const CARPOOL_TOLD_M: f64 = 800.0;
 /// to turn off onto.
 const ZONE_NOTICE_M: f64 = 500.0;
 /// Farther than this from where a zone starts, and out of it, it may be told of again.
@@ -255,6 +257,16 @@ impl RulesAhead {
         })
     }
 
+    /// The carpool lane that starts here. It is told at its start and not all along it.
+    pub(crate) fn carpool(&self, along: Meters) -> Option<CarpoolStretch> {
+        let stretches = &self.rules.as_ref()?.carpool;
+        let at = stretches.partition_point(|stretch| stretch.to.get() <= along.get());
+        let here = stretches.get(at)?;
+        (0.0..=CARPOOL_TOLD_M)
+            .contains(&(along.get() - here.from.get()))
+            .then_some(*here)
+    }
+
     /// The limit of some hours in force at `along`, on `weekday` at `minute`.
     pub(crate) fn timed_kph(&self, along: Meters, weekday: u8, minute: u16) -> Option<u16> {
         let stretches = &self.rules.as_ref()?.timed;
@@ -294,6 +306,7 @@ mod tests {
         let mut rules = RulesAhead::default();
         rules.take(Arc::new(RoadRules {
             timed: Vec::new(),
+            carpool: Vec::new(),
             low_emission: zones,
             tolls: Vec::new(),
         }));
@@ -318,6 +331,7 @@ mod tests {
         let mut next = rules.for_next_route(Some(Meters::new(900.0)));
         next.take(Arc::new(RoadRules {
             timed: Vec::new(),
+            carpool: Vec::new(),
             low_emission: vec![zone(1, 50.0, 700.0), zone(2, 900.0, 1_200.0)],
             tolls: Vec::new(),
         }));

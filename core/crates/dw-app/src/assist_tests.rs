@@ -426,3 +426,36 @@ fn a_camera_the_driver_marked_waits_for_the_country_and_its_law() {
     assert_eq!(told(Some(&["DE"])), 0);
     assert_eq!(told(None), 0);
 }
+
+#[test]
+fn a_carpool_lane_is_told_where_it_starts_and_not_all_along_it() {
+    let lane = |id: u32, from: f64, to: f64, tags: &str| {
+        let (a, b) = (at(from, 0.0), at(to, 0.0));
+        format!(
+            r#"{{"type":"way","id":{id},"tags":{{{tags}}},"geometry":[{{"lat":{},"lon":{}}},{{"lat":{},"lon":{}}}]}}"#,
+            a.lat(),
+            a.lng(),
+            b.lat(),
+            b.lng()
+        )
+    };
+    let two = r#""oneway":"yes","hov:lanes":"designated|no|no","hov:minimum":"2""#;
+    let answer = format!(
+        r#"{{"elements":[{},{},{}]}}"#,
+        lane(1, 1_000.0, 1_600.0, two),
+        lane(2, 1_600.0, 2_600.0, two),
+        lane(3, 0.0, 800.0, r#""hov":"no""#),
+    );
+    let rules = read_road_rules(answer.as_bytes(), &road()).unwrap();
+    assert_eq!(rules.carpool.len(), 1, "two pieces of one lane are one");
+    let mut drive = Drive::new();
+    drive.send(Input::SetRoadRules(Arc::new(rules)));
+    let mut told = |from: f64, to: f64| {
+        drive.to(from, to);
+        let lane = drive.model.drive_view().unwrap().carpool;
+        lane.map(|lane| (lane.whole, lane.people))
+    };
+    assert_eq!(told(0.0, 900.0), None);
+    assert_eq!(told(910.0, 1_700.0), Some((false, Some(2))));
+    assert_eq!(told(1_710.0, 2_000.0), None);
+}

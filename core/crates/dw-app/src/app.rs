@@ -6,8 +6,8 @@ use dw_nav::{
     RouteKind, Side, Stage, Trip, WayBackAsk, WayBackNext,
 };
 use dw_route::{
-    LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, RoadRules, Route, SignStyle,
-    SpeedLimitSource, road_here_request,
+    CarpoolStretch, LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, RoadRules, Route,
+    SignStyle, SpeedLimitSource, road_here_request,
 };
 use dw_voice::{
     Catalog, Cue, Locale, Priority, Prompt, SpokenPrice, Status, Units, Verbosity, VoiceError,
@@ -585,6 +585,7 @@ impl Model {
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.low_emission = self.low_emission_ahead().filter(|_| !view.off_route);
         view.toll = self.toll_ahead().filter(|_| !view.off_route);
+        view.carpool = self.carpool_here().filter(|_| !view.off_route);
         view.in_tunnel = !view.off_route && self.in_tunnel(view.remaining);
         view.sun_glare = !view.off_route
             && !view.in_tunnel
@@ -654,6 +655,11 @@ impl Model {
         };
         let along = trip.route().line().length().get() - remaining.get();
         limits.in_tunnel(Meters::new(along))
+    }
+
+    fn carpool_here(&self) -> Option<CarpoolStretch> {
+        let trip = self.trip.as_ref()?;
+        self.rules.carpool(trip.cursor()?.along)
     }
 
     fn low_emission_ahead(&self) -> Option<LowEmissionAhead> {

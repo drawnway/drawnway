@@ -4,6 +4,7 @@
 //! Maneuvers are data, never sentences: text and speech are built elsewhere.
 
 mod avoid_street;
+mod carpool;
 mod check;
 mod comfort;
 mod conditional;
@@ -69,6 +70,7 @@ mod zones_entered;
 pub use avoid_street::{
     AvoidedStreet, MAX_AVOIDED_STREETS, NamedStretch, found_streets, still_along, street_points,
 };
+pub use carpool::CarpoolStretch;
 pub use check::{
     DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
     route_check_requests,

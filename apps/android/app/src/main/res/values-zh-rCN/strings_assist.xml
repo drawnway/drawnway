@@ -4,6 +4,10 @@
     <string name="low_emission_ahead">低排放区</string>
     <string name="low_emission_inside">正在低排放区内</string>
     <string name="low_sun_ahead">前方低角度阳光</string>
+    <string name="carpool_lane">此处有多人乘车车道</string>
+    <string name="carpool_lane_people">%1$d人及以上乘车车道</string>
+    <string name="carpool_road">多人乘车专用道路</string>
+    <string name="carpool_road_people">%1$d人及以上乘车专用道路</string>
     <string name="camera_near">路线附近有摄像头</string>
     <string name="notice_camera_near">%1$s后路线附近有摄像头</string>
     <string name="reason_better_lit">照明更好</string>

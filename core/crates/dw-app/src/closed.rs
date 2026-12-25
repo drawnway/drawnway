@@ -174,6 +174,7 @@ mod tests {
             road_limit: None,
             low_emission: None,
             toll: None,
+            carpool: None,
             sun_glare,
             in_tunnel: false,
             sign_style: None,

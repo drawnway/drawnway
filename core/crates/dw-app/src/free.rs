@@ -478,6 +478,7 @@ impl FreeDrive {
             road_limit: None,
             low_emission: None,
             toll: None,
+            carpool: None,
             sun_glare: false,
             in_tunnel: false,
             sign_style: None,

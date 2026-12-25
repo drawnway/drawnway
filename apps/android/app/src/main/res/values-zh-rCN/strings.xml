@@ -154,7 +154,7 @@
         <item quantity="other">%d 个转弯</item>
     </plurals>
     <plurals name="stops_on_way">
-        <item quantity="other">%d 个停靠点</item>
+        <item quantity="other">%d 个途经点</item>
     </plurals>
     <string name="signal_lost">没有 GPS 信号。信号恢复后继续导航。</string>
     <string name="duration_seconds">%1$d 秒</string>
@@ -372,6 +372,10 @@
     <string name="zone_average">平均 %1$s</string>
     <string name="zone_over">超过限速</string>
     <string name="tracker_title">定位我的车辆</string>
+    <string name="tracker_what">车上装有 GPS 定位器？在这里查看车辆位置。</string>
+    <string name="tracker_which">哪一个是你的车辆？</string>
+    <string name="tracker_where">首屏上也有这个按钮。</string>
+    <string name="tracker_list">选择车辆</string>
     <string name="tracker_address">Traccar 服务器地址</string>
     <string name="tracker_token">访问令牌</string>
     <string name="tracker_check">检查</string>
@@ -404,8 +408,8 @@
     <string name="plate_forget">清除车牌</string>
     <string name="ridden_vehicle">路线适用于</string>
     <string name="ridden_car">汽车</string>
-    <string name="large_vehicle">大型车辆</string>
-    <string name="large_vehicle_on">按大型车辆规划路线</string>
+    <string name="ridden_truck">卡车或房车</string>
+    <string name="large_vehicle">车辆尺寸</string>
     <string name="large_vehicle_height">高度（%1$s）</string>
     <string name="large_vehicle_width">宽度（%1$s）</string>
     <string name="large_vehicle_length">长度（%1$s）</string>
@@ -653,4 +657,5 @@
     <string name="gps_weak">GPS 信号弱，到开阔处会改善。</string>
     <string name="signal_weak_title">GPS 信号弱</string>
     <string name="signal_weak_note">信号改善后继续导航。开阔处信号更好。</string>
+    <string name="backup_group">备份</string>
 </resources>

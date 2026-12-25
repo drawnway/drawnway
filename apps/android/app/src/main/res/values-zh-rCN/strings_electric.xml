@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="electric_title">电动车</string>
+    <string name="electric_incomplete">填写全部三个数值后才会生效。</string>
     <string name="electric_on">我的车是电动车</string>
     <string name="electric_capacity">电池容量（kWh）</string>
     <string name="electric_consumption">能耗（kWh/100 km）</string>

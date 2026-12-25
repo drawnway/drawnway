@@ -115,10 +115,10 @@ internal fun VehiclePage(
     // What is being typed in a field belongs to the vehicle it was typed for.
     key(preferences.garage.at, preferences.garage.size) {
         RiddenVehicleChoices(preferences, change)
+        // Only a car can be a large one. Its size is asked for right under the choice.
+        if (preferences.ridden == RiddenVehicle.Car) LargeVehicleSection(preferences, units, change)
         VehicleChoices(preferences, change)
         if (preferences.ridden != RiddenVehicle.Scooter) ElectricCarSection(preferences, change)
-        // Only a car can be a large one.
-        if (preferences.ridden == RiddenVehicle.Car) LargeVehicleSection(preferences, units, change)
         PlateSection(preferences, change)
         TrackerSection(lists.tracker, actions.tracker)
     }

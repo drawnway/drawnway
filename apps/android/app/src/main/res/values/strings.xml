@@ -382,6 +382,10 @@
     <string name="zone_average">Average %1$s</string>
     <string name="zone_over">over the limit</string>
     <string name="tracker_title">Locate my vehicle</string>
+    <string name="tracker_what">Have a GPS tracker in the vehicle? See here where it is.</string>
+    <string name="tracker_which">Which one is your vehicle?</string>
+    <string name="tracker_where">This button is on the first screen too.</string>
+    <string name="tracker_list">Choose the vehicle</string>
     <string name="tracker_address_hint" translatable="false">https://</string>
     <string name="tracker_address">Traccar server address</string>
     <string name="tracker_token">Access token</string>
@@ -418,8 +422,8 @@
     <string name="plate_forget">Forget plate</string>
     <string name="ridden_vehicle">Routes for</string>
     <string name="ridden_car">Car</string>
-    <string name="large_vehicle">Large vehicle</string>
-    <string name="large_vehicle_on">Route for a large vehicle</string>
+    <string name="ridden_truck">Truck or motorhome</string>
+    <string name="large_vehicle">Size of the vehicle</string>
     <string name="large_vehicle_height">Height (%1$s)</string>
     <string name="large_vehicle_width">Width (%1$s)</string>
     <string name="large_vehicle_length">Length (%1$s)</string>
@@ -674,4 +678,5 @@
     <string name="gps_weak">Weak GPS signal. It improves in the open.</string>
     <string name="signal_weak_title">Weak GPS signal</string>
     <string name="signal_weak_note">Guidance resumes when it improves. Open sky helps.</string>
+    <string name="backup_group">Backup</string>
 </resources>

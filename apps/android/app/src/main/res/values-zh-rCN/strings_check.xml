@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ask_banned_turn">此路线包含禁止的转弯。</string>
-    <string name="ask_low_bridge">您的车辆对于%1$s可能过高。</string>
-    <string name="ask_low_bridge_unnamed">您的车辆对于此路线的部分路段可能过高。</string>
-    <string name="ask_narrow">您的车辆对于%1$s可能过宽。</string>
-    <string name="ask_narrow_unnamed">您的车辆对于此路线的部分路段可能过宽。</string>
-    <string name="ask_weak">您的车辆对于%1$s可能过重。</string>
-    <string name="ask_weak_unnamed">您的车辆对于此路线的部分路段可能过重。</string>
+    <string name="ask_low_bridge">通过%1$s时，您的车辆可能过高。</string>
+    <string name="ask_low_bridge_unnamed">通过此路线的部分路段时，您的车辆可能过高。</string>
+    <string name="ask_narrow">通过%1$s时，您的车辆可能过宽。</string>
+    <string name="ask_narrow_unnamed">通过此路线的部分路段时，您的车辆可能过宽。</string>
+    <string name="ask_weak">通过%1$s时，您的车辆可能过重。</string>
+    <string name="ask_weak_unnamed">通过此路线的部分路段时，您的车辆可能过重。</string>
     <string name="route_check_banned_turn">禁止转弯</string>
     <string name="route_check_low_bridge">低桥或限高</string>
     <string name="route_check_narrow">道路对您的车辆过窄</string>

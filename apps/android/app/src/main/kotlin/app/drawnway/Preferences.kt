@@ -407,6 +407,12 @@ data class Preferences(
                 aboard = aboard.people.toUByte(),
             )
 
+    /** With another kind of vehicle for the routes. The sizes typed for a large one are kept for the next time. */
+    fun riding(
+        vehicle: RiddenVehicle,
+        large: Boolean = false,
+    ): Preferences = copy(ridden = vehicle, largeVehicle = largeVehicle.copy(on = large))
+
     /** Whether calculated routes look for lights to cross at. They have to be counted for that. */
     val crossesAtLights: Boolean get() = onlineLookups && unlitCounts && lightCrossings && routeChoice == RouteChoice.Comfortable
 

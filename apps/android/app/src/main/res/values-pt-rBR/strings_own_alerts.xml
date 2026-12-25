@@ -10,9 +10,9 @@
     <string name="own_alerts_list">Locais marcados (%1$d)</string>
     <string name="own_alerts_export">Salvar em um arquivo GPX</string>
     <string name="own_alerts_import">Adicionar de um arquivo GPX</string>
-    <string name="own_alerts_delete">Apagar</string>
-    <string name="own_alerts_delete_all">Apagar todos os locais marcados</string>
-    <string name="own_alerts_delete_all_ask">Apagar todos os locais que você marcou?</string>
+    <string name="own_alerts_delete">Excluir</string>
+    <string name="own_alerts_delete_all">Excluir todos os locais marcados</string>
+    <string name="own_alerts_delete_all_ask">Excluir todos os locais que você marcou?</string>
     <string name="own_alerts_keep">Manter</string>
     <string name="own_alerts_done">Pronto</string>
     <string name="own_alerts_refused">Este arquivo não tem locais marcados que possam ser lidos.</string>

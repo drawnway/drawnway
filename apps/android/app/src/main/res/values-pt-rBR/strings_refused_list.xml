@@ -59,7 +59,7 @@
     <string name="refused_hours_title">Quando evitar</string>
     <string name="refused_hours_times">%1$s às %2$s</string>
     <string name="refused_hours_days">%1$s, %2$s</string>
-    <string name="refused_hours_from">Das %1$s</string>
+    <string name="refused_hours_from">A partir das %1$s</string>
     <string name="refused_hours_until">Até as %1$s</string>
     <string name="refused_hours_of">Quando evitar %1$s</string>
     <string name="refused_share_open">Abrir uma lista</string>

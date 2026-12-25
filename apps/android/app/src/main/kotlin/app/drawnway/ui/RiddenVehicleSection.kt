@@ -18,7 +18,14 @@ internal fun RiddenVehicleChoices(
     GroupTitle(stringResource(R.string.ridden_vehicle))
     Column(Modifier.selectableGroup()) {
         for (ridden in RiddenVehicle.entries) {
-            Choice(stringResource(ridden.label), preferences.ridden == ridden) { change { it.copy(ridden = ridden) } }
+            val large = ridden == RiddenVehicle.Car && preferences.largeVehicle.on
+            Choice(stringResource(ridden.label), preferences.ridden == ridden && !large) { change { it.riding(ridden) } }
+            // For the roads a truck is a car with a size.
+            if (ridden == RiddenVehicle.Car) {
+                Choice(stringResource(R.string.ridden_truck), preferences.ridden == ridden && large) {
+                    change { it.riding(ridden, large = true) }
+                }
+            }
         }
     }
 }

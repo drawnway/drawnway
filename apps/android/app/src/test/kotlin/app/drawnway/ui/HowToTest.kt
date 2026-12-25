@@ -24,7 +24,7 @@ class HowToTest {
 
     @Test
     fun aPageShowsOnlyWhatIsSetInItAndEveryGroupHasASubject() {
-        assertEquals(listOf(HowTo.Electric, HowTo.Large), howTosOf(SettingsPage.Vehicle))
+        assertEquals(listOf(HowTo.Electric, HowTo.Large, HowTo.Tracker, HowTo.Plate), howTosOf(SettingsPage.Vehicle))
         assertTrue(howTosOf(SettingsPage.General).isEmpty())
         assertEquals(HowTo.entries, howTosOf(null))
         assertEquals(HowToGroup.entries.toSet(), HowTo.entries.map { it.group }.toSet())

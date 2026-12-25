@@ -85,7 +85,7 @@
     <string name="vehicle_theme">Decoração</string>
     <string name="theme_none">Nenhuma</string>
     <string name="theme_holidays">Festas de fim de ano</string>
-    <string name="theme_lunar_new_year">Ano Novo Lunar</string>
+    <string name="theme_lunar_new_year">Ano-Novo Lunar</string>
     <string name="theme_carnival">Carnaval</string>
     <string name="theme_diwali">Diwali</string>
     <string name="theme_halloween">Halloween</string>
@@ -144,7 +144,7 @@
     <string name="share">Compartilhar</string>
     <string name="error_name_taken">Outra rota já tem esse nome. Escolha um nome diferente.</string>
     <string name="about">Sobre</string>
-    <string name="about_tagline">Segue a rota que você desenhou, exatamente.</string>
+    <string name="about_tagline">Segue exatamente a rota que você desenhou.</string>
     <string name="about_version">Versão %1$s</string>
     <string name="about_license">O Drawnway tem código aberto, sob a licença Apache 2.0.</string>
     <string name="about_map_data">Dados do mapa</string>
@@ -283,7 +283,7 @@
     <string name="tour_route_title">Traga a sua rota</string>
     <string name="tour_route_text">Abra um arquivo GPX ou KML, ou compartilhe um com este app. A linha é seguida exatamente.</string>
     <string name="tour_place_title">Ou busque um lugar</string>
-    <string name="tour_place_text">Com conexão, toque em %1$s e vá até lá pelas ruas. Escolha uma rota confortável, rápida, curta ou com menos curvas.</string>
+    <string name="tour_place_text">Com conexão, toque em %1$s e vá até lá pelas ruas. Escolha uma rota confortável, rápida, curta ou com menos conversões.</string>
     <string name="tour_step">Passo %1$d de %2$d: %3$s</string>
     <string name="tour_next">Avançar</string>
     <string name="tour_done">Concluir</string>
@@ -313,9 +313,9 @@
     <string name="parked_name">Carro estacionado</string>
     <string name="parked_go">Voltar ao carro estacionado</string>
     <string name="parked_forget">Esquecer</string>
-    <string name="missed_turns">Curvas perdidas</string>
-    <string name="missed_turns_earlier">Avisar antes onde já perdi uma curva</string>
-    <string name="missed_turns_forget">Esquecer as curvas que perdi</string>
+    <string name="missed_turns">Entradas perdidas</string>
+    <string name="missed_turns_earlier">Avisar antes onde já perdi uma entrada</string>
+    <string name="missed_turns_forget">Esquecer as entradas que perdi</string>
     <string name="breaks">Pausas</string>
     <string name="break_due">Você está dirigindo há bastante tempo. Faça uma pausa quando puder.</string>
     <string name="break_suggest">Sugerir uma pausa em viagens longas</string>
@@ -335,9 +335,9 @@
     <string name="just_drive">Só dirigir</string>
     <string name="keep_driven">Salvar esta rota</string>
     <string name="driven_kept">Salva nas suas rotas</string>
-    <string name="hint_route_options">Toque nos pontos ao lado de uma rota para dirigi-la no sentido inverso, renomeá-la ou compartilhá-la.</string>
+    <string name="hint_route_options">Toque nos pontos ao lado de uma rota para percorrê-la no sentido inverso, renomeá-la ou compartilhá-la.</string>
     <string name="hint_banner_touch">Durante a viagem, toque no aviso da manobra para ouvi-la de novo. Segure para ouvir a seguinte.</string>
-    <string name="hint_small_window">Saia do app durante a viagem e a próxima manobra fica em uma janela pequena.</string>
+    <string name="hint_small_window">Se você sair do app durante a viagem, a próxima manobra fica em uma janela pequena.</string>
     <string name="hints">Mostrar dicas</string>
     <string name="hint_seen">Entendi</string>
     <string name="music_buttons">Botões de música na tela da viagem</string>
@@ -382,6 +382,10 @@
     <string name="zone_average">Média %1$s</string>
     <string name="zone_over">acima do limite</string>
     <string name="tracker_title">Localizar meu veículo</string>
+    <string name="tracker_what">Tem rastreador GPS no veículo? Veja aqui onde ele está.</string>
+    <string name="tracker_which">Qual deles é o seu veículo?</string>
+    <string name="tracker_where">Este botão também fica na tela inicial.</string>
+    <string name="tracker_list">Escolher o veículo</string>
     <string name="tracker_address">Endereço do servidor Traccar</string>
     <string name="tracker_token">Token de acesso</string>
     <string name="tracker_check">Verificar</string>
@@ -420,8 +424,8 @@
     <string name="plate_forget">Esquecer placa</string>
     <string name="ridden_vehicle">Rotas para</string>
     <string name="ridden_car">Carro</string>
-    <string name="large_vehicle">Veículo grande</string>
-    <string name="large_vehicle_on">Rota para veículo grande</string>
+    <string name="ridden_truck">Caminhão ou motorhome</string>
+    <string name="large_vehicle">Tamanho do veículo</string>
     <string name="large_vehicle_height">Altura (%1$s)</string>
     <string name="large_vehicle_width">Largura (%1$s)</string>
     <string name="large_vehicle_length">Comprimento (%1$s)</string>
@@ -429,8 +433,8 @@
     <string name="large_vehicle_range">De %1$s a %2$s %3$s</string>
     <string name="large_vehicle_missing">Sem efeito até os quatro campos serem preenchidos.</string>
     <string name="large_vehicle_note">As rotas calculadas evitam os limites que o OpenStreetMap conhece, e eles podem estar incompletos: siga a sinalização. Estes quatro valores são enviados ao serviço de rotas. A rota não garante vão livre.</string>
-    <string name="plate_blocked">Sua placa não pode circular em %1$s até %2$s</string>
-    <string name="plate_blocked_about">Sua placa não pode circular na área aproximada de %1$s até %2$s</string>
+    <string name="plate_blocked">Sua placa não pode circular em %1$s até as %2$s</string>
+    <string name="plate_blocked_about">Sua placa não pode circular na área aproximada de %1$s até as %2$s</string>
     <string name="plate_rules_old">As regras de restrição podem estar desatualizadas</string>
     <string name="notice_arrival">Chegada %1$s · %2$s</string>
     <string name="notice_camera">Radar de velocidade em %1$s</string>
@@ -444,7 +448,7 @@
     <string name="notice_off_route">Volte para a rota</string>
     <string name="notice_arrived">A orientação terminou</string>
     <string name="notice_mute">Silenciar</string>
-    <string name="notice_unmute">Ativar voz</string>
+    <string name="notice_unmute">Ligar a voz</string>
     <string name="voice_pack_import">Importar uma voz</string>
     <string name="voice_pack_busy">Lendo a voz…</string>
     <string name="voice_record">Gravar minha voz</string>
@@ -681,4 +685,5 @@
     <string name="gps_weak">Sinal de GPS fraco. Melhora em lugar aberto.</string>
     <string name="signal_weak_title">Sinal de GPS fraco</string>
     <string name="signal_weak_note">A orientação continua quando ele melhorar. Um lugar aberto ajuda.</string>
+    <string name="backup_group">Backup</string>
 </resources>

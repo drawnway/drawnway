@@ -15,6 +15,6 @@
     <string name="cloud_refused">O servidor recusou o usuário ou a senha</string>
     <string name="cloud_no_folder">Essa pasta não existe no servidor</string>
     <string name="cloud_no_backup">Ainda não há backup na pasta</string>
-    <string name="cloud_bad_answer">O servidor respondeu outra coisa. Confira o endereço</string>
+    <string name="cloud_bad_answer">O servidor deu uma resposta inesperada. Confira o endereço</string>
     <string name="cloud_storage">Este celular não consegue guardar a senha com segurança, então ela não foi guardada</string>
 </resources>

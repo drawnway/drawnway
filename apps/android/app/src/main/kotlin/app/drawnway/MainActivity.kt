@@ -24,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.LinkTooLongDialog
+import app.drawnway.ui.LocalDarkTop
 import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.Opening
@@ -274,6 +276,9 @@ class MainActivity : ComponentActivity() {
 
     private var opening by mutableStateOf(false)
 
+    /** Whether the menu, dark at its top, is over the map. */
+    private var menuOpen by mutableStateOf(false)
+
     /** Whether the system bars lie over something dark, as the launch screen is. */
     private var darkBars = true
 
@@ -302,7 +307,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
             var covered by remember { mutableStateOf(opening) }
-            connected?.let { if (!covered || !opening) Screen(it) }
+            connected?.let {
+                if (!covered || !opening) CompositionLocalProvider(LocalDarkTop provides { dark -> menuOpen = dark }) { Screen(it) }
+            }
             if (opening) {
                 Opening(ready = connected != null, onDrawn = { covered = false }, onDone = { opening = false })
                 LaunchedEffect(connected) {
@@ -335,7 +342,7 @@ class MainActivity : ComponentActivity() {
         val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
         val list = refusedList.editorOf(session)
         val listScreen by list.screen.collectAsStateWithLifecycle()
-        val titled = listScreen != null && state.phase != Phase.Driving
+        val titled = menuOpen || (listScreen != null && state.phase != Phase.Driving)
         LaunchedEffect(dark, opening, titled) {
             // The opening is dark in both themes, and so is the title of a screen of the list.
             darkBars = dark || opening

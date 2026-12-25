@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="lanes_spoken">Faixas a usar: %1$s de %2$d, da esquerda</string>
+    <string name="lanes_spoken">Faixas a usar: %1$s de %2$d, contando da esquerda</string>
     <string name="low_emission_ahead">Zona de baixa emissão</string>
     <string name="low_emission_inside">Em zona de baixa emissão</string>
     <string name="low_sun_ahead">Sol baixo à frente</string>

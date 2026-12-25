@@ -26,7 +26,7 @@
     <string name="planned_no_notice">A viagem foi salva, mas não haverá lembrete: as notificações do Drawnway estão desativadas.</string>
     <string name="planned_leave_at">Saída: %1$s</string>
     <string name="calendar_switch">Viagens da agenda</string>
-    <string name="calendar_explain">O Drawnway lê neste telefone os eventos das próximas duas semanas e mostra os que têm lugar. Um lugar só é pesquisado quando você toca em Planejar.</string>
+    <string name="calendar_explain">O Drawnway lê neste celular os eventos das próximas duas semanas e mostra os que têm lugar. Um lugar só é pesquisado quando você toca em Planejar.</string>
     <string name="calendar_continue">Continuar</string>
     <string name="calendar_none">Nenhum evento com lugar nas próximas duas semanas.</string>
     <string name="calendar_plan">Planejar</string>

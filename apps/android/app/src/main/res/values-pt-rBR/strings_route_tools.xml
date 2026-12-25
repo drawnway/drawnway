@@ -32,7 +32,7 @@
     <string name="compare_climb">Subida</string>
     <string name="compare_unknown">Não se sabe</string>
     <string name="compare_better">Melhor</string>
-    <string name="compare_offline">Ligue as consultas on-line para ver pedágios, subida e cruzamentos</string>
+    <string name="compare_offline">Ligue as consultas pela internet para ver pedágios, subida e cruzamentos</string>
     <string name="compare_look_up">Consultar pedágios, subida e cruzamentos</string>
     <string name="compare_looking">Consultando</string>
     <string name="compare_open">Abrir %1$s</string>

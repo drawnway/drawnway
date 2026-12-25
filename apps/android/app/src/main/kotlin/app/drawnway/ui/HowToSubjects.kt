@@ -100,7 +100,21 @@ internal enum class HowTo(
         HowToGroup.Vehicle,
         R.string.howto_large,
         R.string.howto_large_text,
-        labels(R.string.settings_vehicle, R.string.large_vehicle_on),
+        labels(R.string.settings_vehicle, R.string.ridden_truck),
+        SettingsPage.Vehicle,
+    ),
+    Tracker(
+        HowToGroup.Vehicle,
+        R.string.howto_tracker,
+        R.string.howto_tracker_text,
+        labels(R.string.settings_vehicle, R.string.tracker_check, R.string.tracker_locate),
+        SettingsPage.Vehicle,
+    ),
+    Plate(
+        HowToGroup.Vehicle,
+        R.string.howto_plate,
+        R.string.howto_plate_text,
+        labels(R.string.settings_vehicle, R.string.plate_go_around),
         SettingsPage.Vehicle,
     ),
     Offline(
@@ -121,7 +135,7 @@ internal enum class HowTo(
         HowToGroup.Keep,
         R.string.howto_backup,
         R.string.howto_backup_text,
-        labels(R.string.backup_save, R.string.backup_restore, R.string.cloud_title),
+        labels(R.string.backup_save, R.string.backup_restore, R.string.cloud_title, R.string.folder_copy_switch),
     ),
 }
 

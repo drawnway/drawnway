@@ -39,6 +39,7 @@ internal fun PlateSection(
         },
         label = { Text(stringResource(R.string.plate_label)) },
         singleLine = true,
+        trailingIcon = { HelpMark(HowTo.Plate) },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
     )

@@ -318,12 +318,12 @@ may hold different words in different languages, as word order differs.
 | `status-sun-glare` | Sol baixo à frente, pode ofuscar a visão |
 | `action-continue` | Siga em frente |
 | `action-u-turn` | Faça o retorno |
-| `action-sharp-left` | Vire acentuadamente à esquerda |
+| `action-sharp-left` | Faça a curva fechada à esquerda |
 | `action-left` | Vire à esquerda |
 | `action-slight-left` | Vire levemente à esquerda |
 | `action-slight-right` | Vire levemente à direita |
 | `action-right` | Vire à direita |
-| `action-sharp-right` | Vire acentuadamente à direita |
+| `action-sharp-right` | Faça a curva fechada à direita |
 | `action-keep-left` | Mantenha-se à esquerda |
 | `action-keep-middle` | Mantenha-se no meio |
 | `action-keep-right` | Mantenha-se à direita |

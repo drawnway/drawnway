@@ -177,4 +177,56 @@ class TrackerTest {
         assertTrue(values.isEmpty())
         assertEquals(0, keys)
     }
+
+    @Test
+    fun theOnlyDeviceOfAnAccountIsTheVehicle() {
+        tracker.actions.check(SERVER, TOKEN)
+        assertTrue(shown.ready)
+        assertEquals(device, shown.device)
+    }
+
+    @Test
+    fun withSeveralDevicesTheDriverPicksAlsoAfterARestart() {
+        devices = listOf(device, TrackerDevice(4, "Van"))
+        tracker.actions.check(SERVER, TOKEN)
+        assertNull(shown.device)
+
+        val later = MutableStateFlow(UiState())
+        val again = newTracker(later).apply { load() }
+        assertEquals("the server can still be forgotten", SERVER, later.value.tracker.server)
+        again.actions.list()
+
+        assertEquals(devices, later.value.tracker.devices)
+    }
+
+    @Test
+    fun whereTheVehicleWasIsThereAfterARestartAndGoneOncePutAway() {
+        setUp()
+        tracker.actions.locate()
+        val later = MutableStateFlow(UiState())
+        newTracker(later).load()
+        assertEquals(seen, later.value.tracker.car)
+
+        tracker.actions.dismiss()
+        newTracker(later).load()
+        assertNull(later.value.tracker.car)
+    }
+
+    @Test
+    fun aVehicleOnScreenIsFollowedAndAFailureLeavesItWhereItWas() {
+        setUp()
+        tracker.actions.refresh()
+        assertTrue("nothing is asked before the driver asks", asked.isEmpty())
+        tracker.actions.locate()
+
+        val moved = Sighting(Point(48.8600, 2.3000), seenAtMs = 2_000)
+        positions = listOf(moved)
+        tracker.actions.refresh()
+        assertEquals(moved, shown.car)
+
+        code = 500
+        tracker.actions.refresh()
+        assertEquals(moved, shown.car)
+        assertNull(shown.problem)
+    }
 }

@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tour_electric_title">Carro elétrico? Veja se a bateria dá</string>
-    <string name="tour_electric_text">Abra qualquer rota, até a sua, e veja quanto sobra de bateria na chegada e onde recarregar no caminho. O seu traçado continua igual.</string>
+    <string name="tour_electric_text">Abra qualquer rota, inclusive a sua, e veja quanto sobra de bateria na chegada e onde recarregar no caminho. O seu traçado continua igual.</string>
     <string name="tour_electric_tap">Toque no desenho para sair com mais ou menos bateria.</string>
     <string name="howto_tour">Ver a abertura</string>
     <string name="howto_own">Seguir a sua rota</string>
     <string name="howto_own_text">1. Toque em \"%1$s\" para abrir um arquivo, ou em \"%2$s\" para criar uma no mapa.\n2. Inicie. O app segue a linha e leva você de volta se sair dela.\n3. Se a rota começa longe de você, toque em \"%3$s\".</string>
     <string name="howto_avoid">Evitar ruas e áreas</string>
-    <string name="howto_avoid_text">1. Em \"%1$s\", abra \"%2$s\" e adicione uma rua ou área.\n2. Toque em \"%4$s\", embaixo do nome, para evitar só em certas horas ou dias.\n3. Se precisar passar por lá uma vez, toque em \"%3$s\" antes de iniciar.</string>
+    <string name="howto_avoid_text">1. Em \"%1$s\", abra \"%2$s\" e adicione uma rua, um trecho ou uma área. Segurar o dedo no mapa também serve, a partir daquele lugar.\n2. Toque em \"%4$s\", embaixo do nome, para evitar só em certas horas ou dias.\n3. Se precisar passar por lá uma vez, toque em \"%3$s\" antes de iniciar.</string>
     <string name="howto_electric">Saber se a bateria dá</string>
-    <string name="howto_electric_text">1. Em \"%1$s\", \"%2$s\", ligue \"%3$s\" e preencha a bateria e o consumo.\n2. Abra uma rota, toque em \"%5$s\" e ajuste a bateria que você tem agora, a temperatura e as subidas. O app mostra quanto sobra na chegada.\n3. Se não der, toque em \"%4$s\". Você vê onde parar, por quanto tempo e com quanto chega.\nÉ uma estimativa: o vento e o seu jeito de dirigir mudam o resultado.</string>
+    <string name="howto_electric_text">1. Em \"%1$s\", \"%2$s\", ligue \"%3$s\" e preencha a capacidade da bateria, o consumo e a recarga mais rápida que ele aceita.\n2. Abra uma rota, toque em \"%5$s\" e ajuste a bateria que você tem agora, a temperatura e as subidas. O app mostra quanto sobra na chegada.\n3. Se não der, toque em \"%4$s\". Você vê onde parar, por quanto tempo e com quanto chega.\nÉ uma estimativa: o vento e o seu jeito de dirigir mudam o resultado.</string>
     <string name="howto_tolls">Saber quanto custam os pedágios</string>
-    <string name="howto_tolls_text">1. Antes de iniciar, a tela da rota diz quanto dão os pedágios. Toque em \"%1$s\" para ver cada um.\n2. Pagou outro preço? Toque em \"%2$s\": o seu passa a ser usado.\n3. No caminho, perto de cada pedágio aparece o preço, com o mês desse preço em letra pequena.\nVale a placa do pedágio.</string>
+    <string name="howto_tolls_text">1. Antes de iniciar, a tela da rota diz quanto somam os pedágios. Toque em \"%1$s\" para ver cada um.\n2. Pagou outro preço? Toque em \"%2$s\": o seu passa a ser usado.\n3. No caminho, perto de cada pedágio aparece o preço, com o mês desse preço em letra pequena.\nVale a placa do pedágio.</string>
     <string name="howto_record">Transformar um passeio em rota</string>
     <string name="howto_record_text">1. Toque em \"%1$s\" e dirija como quiser.\n2. Quando você encerrar, o caminho feito vira uma rota na sua lista.</string>
     <string name="howto_stages">Fazer uma viagem em etapas</string>
@@ -30,7 +30,7 @@
     <string name="howto_none">Nada encontrado. Tente outra palavra.</string>
     <string name="howto_go">Abrir %1$s</string>
     <string name="howto_draw">Desenhar uma rota no mapa</string>
-    <string name="howto_draw_text">1. Toque em \"%1$s\". Mova o mapa até a cruz ficar na rua e toque em \"%2$s\". Repita em cada mudança de rua que você quer.\n2. A linha segue as ruas. Ligue \"%3$s\" para fazer uma linha reta onde o mapa não tem rua.\n3. Toque em um ponto para mover ou remover. \"%4$s\" mantém um trecho como está, e \"%5$s\" mostra opções para ele.\n4. Salve. A rota vai para a sua lista.</string>
+    <string name="howto_draw_text">1. Toque em \"%1$s\". Mova o mapa até a cruz ficar na rua e toque em \"%2$s\". Repita em cada mudança de rua que você quiser.\n2. A linha segue as ruas. Ligue \"%3$s\" para fazer uma linha reta onde o mapa não tem rua.\n3. Toque em um ponto para mover ou remover. \"%4$s\" mantém um trecho como está, e \"%5$s\" mostra opções para ele.\n4. Salve. A rota vai para a sua lista.</string>
     <string name="howto_check">Achar um problema na rota antes de dirigir</string>
     <string name="howto_check_text">1. Abra a rota. O app compara com o mapa: contramão, conversão proibida, trecho sem rua, lugar que você evita.\n2. Se achar algo, ele pergunta. \"%1$s\" muda só aquele trecho. \"%2$s\" deixa a linha como veio.\n3. Onde carro não pode passar, o trecho precisa mudar antes de iniciar, se houver outro caminho.\nO mapa pode estar desatualizado: vale a placa da rua.</string>
     <string name="howto_loop">Criar um passeio de ida e volta</string>
@@ -40,7 +40,7 @@
     <string name="howto_note">Deixar um lembrete falado no caminho</string>
     <string name="howto_note_text">1. Abra uma rota. Segure o dedo em um ponto da linha no mapa.\n2. Toque em \"%1$s\" e escreva, por exemplo, \"Tia Rosa, portão azul\".\n3. A voz lê quando você chega perto.</string>
     <string name="howto_ways">Escolher entre o caminho confortável e o curto</string>
-    <string name="howto_ways_text">1. Toque em \"%1$s\" e escolha um lugar, depois \"%2$s\".\n2. Cada caminho diz por que está ali: mais rápido, mais curto, menos conversões, menos cruzamentos sem semáforo. Toque no que você quer.\n3. Em \"%3$s\" você define o estilo usado primeiro e se quer evitar pedágio, rodovia, balsa e estrada de terra.</string>
+    <string name="howto_ways_text">1. Toque em \"%1$s\" e escolha um lugar, depois \"%2$s\".\n2. Cada caminho diz por que está ali: mais rápido, mais curto, menos conversões, menos cruzamentos sem semáforo. Toque no que você quiser.\n3. Em \"%3$s\" você define o estilo usado primeiro e se quer evitar pedágio, rodovia, balsa e estrada de terra.</string>
     <string name="howto_lights">Cruzar avenidas só no semáforo</string>
     <string name="howto_lights_text">1. Em \"%1$s\", ligue \"%2$s\" e escolha quanto o caminho pode demorar a mais.\n2. Peça uma rota até um lugar. O app procura um caminho com menos cruzamentos sem semáforo.\nDepende dos semáforos que o mapa conhece. Quando não há esse caminho, ele diz quantos cruzamentos sobraram.</string>
     <string name="howto_closed">A rua à frente está fechada</string>
@@ -50,12 +50,17 @@
     <string name="howto_speed">Saber o limite e ser avisado</string>
     <string name="howto_speed_text">1. Na viagem, o limite da via aparece ao lado da sua velocidade. Quando é estimativa, ele vem marcado.\n2. Em \"%1$s\", escolha a partir de quanto acima do limite avisar, e ligue \"%2$s\" para uma velocidade sua.\n3. Sem rota, toque em \"%3$s\": o limite aparece também.\nVale a placa da via.</string>
     <string name="howto_large">Dirigir caminhão ou motorhome</string>
-    <string name="howto_large_text">1. Em \"%1$s\", ligue \"%2$s\" e preencha altura, largura, comprimento e peso.\n2. As rotas calculadas desviam de onde o mapa diz que ele não cabe.\n3. A rota que você traz também é conferida, e o app pergunta se achar ponte baixa ou limite de peso.\nO mapa não tem todas as pontes: olhe as placas.</string>
+    <string name="howto_large_text">1. Em \"%1$s\", escolha \"%2$s\" e preencha altura, largura, comprimento e peso.\n2. As rotas calculadas desviam de onde o mapa diz que ele não cabe.\n3. A rota que você traz também é conferida, e o app pergunta se achar ponte baixa ou limite de peso.\nO mapa não tem todas as pontes: olhe as placas.</string>
     <string name="howto_myvoice">Ouvir as instruções na sua própria voz</string>
     <string name="howto_myvoice_text">1. Em \"%1$s\", toque em \"%2$s\" e leia cada frase em voz alta.\n2. Salve e escolha na lista. O que você não gravou é dito pela voz do celular.\n3. Recebeu um arquivo de voz? Use \"%3$s\".</string>
     <string name="howto_backup">Trocar de celular sem perder nada</string>
-    <string name="howto_backup_text">1. No fim do menu, toque em \"%1$s\" e guarde o arquivo onde quiser.\n2. No celular novo, toque em \"%2$s\" e escolha esse arquivo. Rotas, lugares e escolhas voltam.\n3. Tem Nextcloud ou outro servidor WebDAV? Use \"%3$s\".</string>
+    <string name="howto_backup_text">1. No fim do menu, toque em \"%1$s\" e guarde o arquivo onde quiser.\n2. No celular novo, toque em \"%2$s\" e escolha esse arquivo. Rotas, lugares e escolhas voltam.\n3. Tem Nextcloud ou outro servidor WebDAV? Use \"%3$s\". A cópia fica lá.\n4. \"%4$s\" grava uma cópia sozinho em uma pasta deste celular ou de um app de nuvem.</string>
     <string name="hint_guide">Novo por aqui? \"%1$s\", no topo do menu, mostra como fazer cada coisa.</string>
     <string name="hint_details">Toque em \"%1$s\" para ver pedágios, subidas e os cruzamentos difíceis antes de sair.</string>
     <string name="hint_press_map">Segure o dedo no mapa para evitar um lugar ou deixar um lembrete falado ali.</string>
+    <string name="howto_explain">Explicar: %1$s</string>
+    <string name="howto_tracker">Achar o seu veículo com o Traccar</string>
+    <string name="howto_tracker_text">O Traccar é um programa gratuito que recebe a posição de um rastreador GPS instalado no veículo. Um celular antigo deixado no veículo também serve, com o app Traccar Client.\n1. Você precisa de um servidor Traccar: o seu, ou uma conta no que a sua empresa de rastreamento usa.\n2. Na página desse servidor, abra as preferências da sua conta e crie um token de acesso.\n3. Aqui, em \"%1$s\", digite o endereço do servidor e o token e toque em \"%2$s\".\n4. Toque em \"%3$s\", ali mesmo ou na tela inicial. O mapa mostra onde o veículo está, e o app leva você até ele.\nSem rastreador, o app ainda lembra onde você estacionou no fim de uma viagem.</string>
+    <string name="howto_plate">Saber quando a sua placa não pode circular</string>
+    <string name="howto_plate_text">Algumas cidades tiram parte dos veículos da rua em certos dias e horários, pelo número da placa. É o rodízio.\n1. Em \"%1$s\", digite a sua placa. Ela fica só neste celular.\n2. Quando uma rota entra nessa área em um horário proibido para a sua placa, o app avisa antes de você iniciar.\n3. Toque em \"%2$s\" para contornar a área. A sua rota só muda se você pedir.\nO app não conhece todas as cidades nem quem é isento: a falta de aviso não quer dizer que pode.</string>
 </resources>

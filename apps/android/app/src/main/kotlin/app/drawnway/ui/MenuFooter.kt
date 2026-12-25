@@ -66,6 +66,7 @@ internal fun MenuFooter(
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
+    GroupTitleWithHelp(stringResource(R.string.backup_group), HowTo.Backup)
     WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
     WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
     CloudBackupRow(actions.cloud)

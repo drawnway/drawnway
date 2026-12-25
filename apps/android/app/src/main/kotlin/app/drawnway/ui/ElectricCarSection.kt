@@ -46,11 +46,14 @@ internal fun ElectricCarSection(
 ) {
     val car = preferences.electricCar
     val edit = { next: (ElectricCar) -> ElectricCar -> change { it.copy(electricCar = next(it.electricCar)) } }
-    GroupTitle(stringResource(R.string.electric_title))
+    GroupTitleWithHelp(stringResource(R.string.electric_title), HowTo.Electric)
     SwitchRow(stringResource(R.string.electric_on), car.on) { on -> edit { it.copy(on = on) } }
     if (!car.on) return
     for (measure in BatteryMeasure.entries) {
         NumberField(stringResource(measure.label), car.measures[measure], measure.range) { value -> edit { it.with(measure, value) } }
+    }
+    if (!car.measures.keys.containsAll(BatteryMeasure.entries)) {
+        Note(stringResource(R.string.electric_incomplete), MaterialTheme.colorScheme.error)
     }
     Note(stringResource(R.string.electric_note))
     ReserveChoice(car.reservePercent) { percent -> edit { it.copy(reservePercent = percent) } }

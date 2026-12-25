@@ -16,7 +16,7 @@
     <string name="route_version_part">Contorna só uma parte</string>
     <string name="route_version_no_way">Sem caminho alternativo</string>
     <string name="route_version_not_asked">Não verificados</string>
-    <string name="route_version_too_many">Há trechos ruins demais para corrigir. Confira se este é o arquivo certo.</string>
+    <string name="route_version_too_many">São muitos trechos com problema para corrigir. Confira se este é o arquivo certo.</string>
     <string name="route_check_server_error">O serviço de rotas retornou um erro</string>
     <string name="way_back_service_error">O serviço de rotas retornou um erro</string>
     <string name="error_no_road_around_named">Não há caminho até lá sem passar por %1$s</string>
@@ -34,7 +34,7 @@
     <string name="ask_no_road_unnamed">Parte desta rota não tem via.</string>
     <string name="recalculate_part">Recalcular este trecho?</string>
     <string name="recalculate">Recalcular</string>
-    <string name="recalculate_chosen">Recalcular escolhidos</string>
+    <string name="recalculate_chosen">Recalcular os escolhidos</string>
     <string name="recalculate_all">Recalcular tudo</string>
     <string name="keep_my_route">Manter minha rota</string>
     <string name="ask_recalculate">Oferecer recálculo quando a rota tiver um problema</string>

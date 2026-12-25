@@ -40,6 +40,25 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
+  damaged-inputs:
+    name: Damaged inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Another start each time, so that no two runs try the same damage.
+      - name: Damage good files and read them
+        env:
+          DW_DAMAGE_ROUNDS: "200000"
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: DW_DAMAGE_SEED="${GITHUB_RUN_ID}" cargo test --release --package dw-route --locked --test damaged
+
   scorecard:
     name: OpenSSF Scorecard
     runs-on: ubuntu-latest

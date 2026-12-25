@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Avenue"}, "geometry": {"type": "LineString", "coordinates": [[-46.6559, -23.5614], [-46.654, -23.563], [-46.6512, -23.5655], [-46.646, -23.57]]}}]}

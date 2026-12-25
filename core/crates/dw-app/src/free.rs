@@ -477,6 +477,7 @@ impl FreeDrive {
             zone: None,
             road_limit: None,
             low_emission: None,
+            school: None,
             toll: None,
             carpool: None,
             sun_glare: false,

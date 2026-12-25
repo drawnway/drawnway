@@ -4,6 +4,7 @@
     <string name="low_emission_ahead">Low emission zone</string>
     <string name="low_emission_inside">In a low emission zone</string>
     <string name="low_sun_ahead">Low sun ahead</string>
+    <string name="school_zone">School zone</string>
     <string name="carpool_lane">Carpool lane here</string>
     <string name="carpool_lane_people">Lane for cars with %1$d or more people</string>
     <string name="carpool_road">Carpool road</string>
@@ -15,6 +16,7 @@
     <string name="cameras_only_over">Say speed cameras only when I am over the limit</string>
     <string name="timed_limits">Speed limits by time of day</string>
     <string name="low_emission_alerts">Warn of low emission zones</string>
+    <string name="school_alerts">Warn of school zones</string>
     <string name="sun_glare_alerts">Warn of low sun ahead</string>
     <string name="lit_streets">Point out better lit routes at night</string>
     <string name="local_names">Say street names only in the language of the voice</string>

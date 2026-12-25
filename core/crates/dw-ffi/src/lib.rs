@@ -766,6 +766,9 @@ pub struct DriveState {
     /// The low emission zone the driver was told of, until it is left.
     #[uniffi(default = None)]
     pub low_emission: Option<LowEmission>,
+    /// How far the school zone is that the driver was told of, until it is left. Zero in it.
+    #[uniffi(default = None)]
+    pub school_m: Option<f64>,
     /// The toll the driver was told of, until it is behind them.
     #[uniffi(default = None)]
     pub toll: Option<TollAhead>,
@@ -916,6 +919,8 @@ pub enum CoreEvent {
     ZoneLeft,
     /// A low emission zone is coming up, or the trip is in one.
     LowEmissionAhead,
+    /// A school zone is coming up, or the trip is in one.
+    SchoolZoneAhead,
     /// A toll is coming up.
     TollAhead,
     /// The low sun is ahead.
@@ -1784,6 +1789,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
             distance_m: zone.distance.get(),
             name: zone.name.as_deref().map(str::to_owned),
         }),
+        school_m: view.school.map(Meters::get),
         toll: view.toll.map(TollAhead::from),
         carpool: view.carpool.map(|lane| Carpool {
             whole_road: lane.whole,
@@ -1869,6 +1875,7 @@ impl From<Event> for CoreEvent {
             Event::ZoneEntered => Self::ZoneEntered,
             Event::ZoneLeft => Self::ZoneLeft,
             Event::LowEmissionAhead => Self::LowEmissionAhead,
+            Event::SchoolZoneAhead => Self::SchoolZoneAhead,
             Event::TollAhead => Self::TollAhead,
             Event::SunGlare => Self::SunGlare,
             Event::OwnAlertAhead => Self::OwnAlertAhead,

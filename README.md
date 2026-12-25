@@ -90,7 +90,7 @@ to leave, or start from an appointment in the calendar, if you allow it. Compare
 leg of the drawing and keep the rest. Put routes in folders and drive them as the stages of a trip.
 
 **The road ahead.** Lanes to take on calculated routes, limits that hold only at some hours, low
-emission zones, with a switch to keep off them, the start of a lane for cars with several people, cameras near the route, low sun in your eyes, a preference for lit streets at
+emission zones, with a switch to keep off them, the start of a lane for cars with several people, school zones, cameras near the route, low sun in your eyes, a preference for lit streets at
 night, and a break suggested with rest places ahead. Each depends on what the open map knows
 there. Mark a hole, a bump or a camera of your own with a tap and
 be told the next time you pass. Each kind of alert has its own sound switch. Found a road closed? Mark it, and the way back to your line avoids it. Before you start,

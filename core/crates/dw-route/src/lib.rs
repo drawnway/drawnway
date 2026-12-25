@@ -54,6 +54,7 @@ mod road_limits;
 mod road_part;
 mod road_rules;
 mod road_surface;
+mod school;
 mod sign_style;
 mod signs;
 mod street_part;
@@ -163,6 +164,7 @@ pub use road_limits::{
 pub use road_part::road_part;
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
+pub use school::SchoolStretch;
 pub use sign_style::SignStyle;
 pub use signs::RoadSigns;
 pub use street_part::{HouseNumber, StreetMap, street_map, street_query};

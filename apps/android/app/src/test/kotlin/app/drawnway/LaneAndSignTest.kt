@@ -56,6 +56,7 @@ class LaneAndSignTest {
         assertEquals(Advice.LowSun, adviceShown(inside, sunGlare = true, toll = null))
         assertEquals(Advice.Zone(inside), adviceShown(inside, sunGlare = false, toll = null))
         assertNull(adviceShown(null, sunGlare = false, toll = null))
+        assertEquals(Advice.School(90.0), adviceShown(ahead, sunGlare = true, toll = null, schoolM = 90.0))
         // A carpool lane is the least of them, but a zone the driver is already in gives way to it.
         val lane = Carpool(wholeRoad = false, people = 2u)
         assertEquals(Advice.Lane(lane), adviceShown(inside, sunGlare = false, toll = null, carpool = lane))

@@ -4,9 +4,12 @@
 use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, sun_position};
-use dw_route::{CarpoolStretch, RoadRules, TollPlaza, TollSum, ZoneStretch};
+use dw_route::{CarpoolStretch, RoadRules, SchoolStretch, TollPlaza, TollSum, ZoneStretch};
 
 /// The driver is told of a low emission zone this far before it, while there is still a road
+/// A school zone is told of this long before it, and never nearer than this.
+const SCHOOL_NOTICE_S: f64 = 10.0;
+const SCHOOL_NOTICE_M: f64 = 150.0;
 /// How far along a carpool lane the driver is told of it.
 const CARPOOL_TOLD_M: f64 = 800.0;
 /// to turn off onto.
@@ -36,6 +39,7 @@ pub enum Assist {
     /// Limits that hold at some hours or days, such as at a school.
     TimedLimits,
     LowEmissionZones,
+    SchoolZones,
     /// A toll coming up, with its price where the map has one.
     Tolls,
     SunGlare,
@@ -58,6 +62,7 @@ pub struct Assists {
     pub cameras_only_over: bool,
     pub timed_limits: bool,
     pub low_emission: bool,
+    pub schools: bool,
     pub tolls: bool,
     pub sun_glare: bool,
     pub local_names: bool,
@@ -71,6 +76,7 @@ impl Default for Assists {
             cameras_only_over: false,
             timed_limits: true,
             low_emission: true,
+            schools: true,
             tolls: true,
             sun_glare: true,
             local_names: true,
@@ -86,6 +92,7 @@ impl Assists {
             Assist::CamerasOnlyOver => self.cameras_only_over = on,
             Assist::TimedLimits => self.timed_limits = on,
             Assist::LowEmissionZones => self.low_emission = on,
+            Assist::SchoolZones => self.schools = on,
             Assist::Tolls => self.tolls = on,
             Assist::SunGlare => self.sun_glare = on,
             Assist::LocalNames => self.local_names = on,
@@ -132,6 +139,8 @@ pub(crate) struct RulesAhead {
     told: Vec<Told>,
     /// Where the last toll told of is on this route.
     toll_told: Option<f64>,
+    /// Where the last school zone told of starts on this route.
+    school_told: Option<f64>,
 }
 
 impl RulesAhead {
@@ -156,6 +165,7 @@ impl RulesAhead {
                 .map(|zone| Told { zone, from: None })
                 .collect(),
             toll_told: None,
+            school_told: None,
         }
     }
 
@@ -257,6 +267,37 @@ impl RulesAhead {
         })
     }
 
+    /// The first school zone not yet left.
+    fn next_school(&self, along: Meters) -> Option<SchoolStretch> {
+        let schools = &self.rules.as_ref()?.schools;
+        let at = schools.partition_point(|zone| zone.to.get() <= along.get());
+        schools.get(at).copied()
+    }
+
+    /// Moves on to `along`. True once for each school zone, when it is near or around the vehicle.
+    pub(crate) fn advance_schools(&mut self, along: Meters, speed: Kph) -> bool {
+        let notice = (speed.get() / 3.6 * SCHOOL_NOTICE_S).max(SCHOOL_NOTICE_M);
+        // One the driver went back from by far is told of again.
+        self.school_told = self
+            .school_told
+            .filter(|told| told - along.get() <= ZONE_FORGOTTEN_M);
+        let near = self
+            .next_school(along)
+            .map(|zone| zone.from.get())
+            .filter(|from| from - along.get() <= notice);
+        let new = near.is_some() && near != self.school_told;
+        if new {
+            self.school_told = near;
+        }
+        new
+    }
+
+    /// How far the school zone told of is, until it is left.
+    pub(crate) fn school(&self, along: Meters) -> Option<Meters> {
+        let from = self.next_school(along)?.from.get();
+        (self.school_told == Some(from)).then(|| Meters::new((from - along.get()).max(0.0)))
+    }
+
     /// The carpool lane that starts here. It is told at its start and not all along it.
     pub(crate) fn carpool(&self, along: Meters) -> Option<CarpoolStretch> {
         let stretches = &self.rules.as_ref()?.carpool;
@@ -307,6 +348,7 @@ mod tests {
         rules.take(Arc::new(RoadRules {
             timed: Vec::new(),
             carpool: Vec::new(),
+            schools: Vec::new(),
             low_emission: zones,
             tolls: Vec::new(),
         }));
@@ -332,6 +374,7 @@ mod tests {
         next.take(Arc::new(RoadRules {
             timed: Vec::new(),
             carpool: Vec::new(),
+            schools: Vec::new(),
             low_emission: vec![zone(1, 50.0, 700.0), zone(2, 900.0, 1_200.0)],
             tolls: Vec::new(),
         }));

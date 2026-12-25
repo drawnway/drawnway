@@ -75,6 +75,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.cameras_only_over, SettingsPage.Speed),
         Setting(R.string.red_light_alerts, SettingsPage.Speed),
         Setting(R.string.bump_alerts, SettingsPage.Speed),
+        Setting(R.string.school_alerts, SettingsPage.Speed),
         Setting(R.string.toll_alerts, SettingsPage.Speed),
         Setting(R.string.zone_alerts, SettingsPage.Speed, advanced = true),
         Setting(R.string.crossing_alerts, SettingsPage.Speed, advanced = true),

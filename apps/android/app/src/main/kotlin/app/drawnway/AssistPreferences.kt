@@ -7,6 +7,7 @@ private const val KEY_CAMERAS_ONLY_OVER = "cameras_only_over"
 private const val KEY_TIMED_LIMITS = "timed_limits"
 private const val KEY_SIGN_WARNING = "sign_warning"
 private const val KEY_LOW_EMISSION = "low_emission_alerts"
+private const val KEY_SCHOOLS = "school_alerts"
 private const val KEY_TOLLS = "toll_alerts"
 private const val KEY_SUN_GLARE = "sun_glare_alerts"
 private const val KEY_MY_ALERTS = "my_alerts"
@@ -24,6 +25,7 @@ internal val ASSIST_KEYS =
         KEY_TIMED_LIMITS,
         KEY_SIGN_WARNING,
         KEY_LOW_EMISSION,
+        KEY_SCHOOLS,
         KEY_TOLLS,
         KEY_SUN_GLARE,
         KEY_MY_ALERTS,
@@ -42,6 +44,7 @@ internal fun Preferences.assistValues(): Map<String, String> =
         KEY_TIMED_LIMITS to timedLimits.toString(),
         KEY_SIGN_WARNING to signWarning.toString(),
         KEY_LOW_EMISSION to lowEmissionAlerts.toString(),
+        KEY_SCHOOLS to schoolAlerts.toString(),
         KEY_TOLLS to tollAlerts.toString(),
         KEY_SUN_GLARE to sunGlareAlerts.toString(),
         KEY_MY_ALERTS to myAlerts.toString(),
@@ -63,6 +66,7 @@ internal fun Preferences.withAssist(
         timedLimits = values.switch(KEY_TIMED_LIMITS, kept.timedLimits),
         signWarning = values.switch(KEY_SIGN_WARNING, kept.signWarning),
         lowEmissionAlerts = values.switch(KEY_LOW_EMISSION, kept.lowEmissionAlerts),
+        schoolAlerts = values.switch(KEY_SCHOOLS, kept.schoolAlerts),
         tollAlerts = values.switch(KEY_TOLLS, kept.tollAlerts),
         sunGlareAlerts = values.switch(KEY_SUN_GLARE, kept.sunGlareAlerts),
         myAlerts = values.switch(KEY_MY_ALERTS, kept.myAlerts),

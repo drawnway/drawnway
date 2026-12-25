@@ -80,6 +80,7 @@ pub enum AlertSound {
     LowEmissionZones,
     Tolls,
     SunGlare,
+    SchoolZones,
 }
 
 impl From<AlertSound> for AppAlertSound {
@@ -94,6 +95,7 @@ impl From<AlertSound> for AppAlertSound {
             AlertSound::LowEmissionZones => Self::LowEmissionZones,
             AlertSound::Tolls => Self::Tolls,
             AlertSound::SunGlare => Self::SunGlare,
+            AlertSound::SchoolZones => Self::SchoolZones,
         }
     }
 }
@@ -370,6 +372,11 @@ impl Core {
         self.set_assist(Assist::TimedLimits, on, now_ms)
     }
 
+    /// Whether the driver is warned of school zones.
+    pub fn set_school_alerts(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::SchoolZones, on, now_ms)
+    }
+
     /// Whether the driver is warned of low emission zones.
     pub fn set_low_emission_alerts(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::LowEmissionZones, on, now_ms)
@@ -408,6 +415,7 @@ impl Core {
             DriveNotice::Hazard => Notice::Hazard,
             DriveNotice::AverageZone => Notice::AverageZone,
             DriveNotice::LowEmission => Notice::LowEmission,
+            DriveNotice::School => Notice::School,
             DriveNotice::LowSun => Notice::LowSun,
             DriveNotice::Toll => Notice::Toll,
         };
@@ -424,6 +432,7 @@ pub enum DriveNotice {
     /// The average speed zone the vehicle is in.
     AverageZone,
     LowEmission,
+    School,
     LowSun,
     Toll,
 }

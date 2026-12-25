@@ -14,6 +14,7 @@ pub enum AlertSound {
     LowEmissionZones,
     Tolls,
     SunGlare,
+    SchoolZones,
 }
 
 impl AlertSound {
@@ -34,6 +35,7 @@ impl AlertSound {
             Status::LevelCrossing => Some(Self::LevelCrossings),
             Status::Unpaved | Status::RoughPaving => Some(Self::RoughRoads),
             Status::LowEmissionZone => Some(Self::LowEmissionZones),
+            Status::SchoolZone => Some(Self::SchoolZones),
             Status::Toll => Some(Self::Tolls),
             Status::SunGlare => Some(Self::SunGlare),
             _ => None,

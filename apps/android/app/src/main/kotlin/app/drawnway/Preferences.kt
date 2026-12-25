@@ -313,6 +313,8 @@ data class Preferences(
     val timedLimits: Boolean = true,
     /** The driver is warned of low emission zones. */
     val lowEmissionAlerts: Boolean = true,
+    /** The driver is told of a school zone ahead. */
+    val schoolAlerts: Boolean = true,
     val tollAlerts: Boolean = true,
     /** The driver is told of the low sun ahead. */
     val sunGlareAlerts: Boolean = true,

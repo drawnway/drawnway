@@ -191,6 +191,8 @@ pub struct DriveView {
     pub road_limit: Option<RoadLimit>,
     /// The low emission zone the driver was told of, until it is left.
     pub low_emission: Option<LowEmissionAhead>,
+    /// How far the school zone is that the driver was told of, until it is left. Zero in it.
+    pub school: Option<Meters>,
     /// The toll the driver was told of, until it is behind them.
     pub toll: Option<TollAhead>,
     /// The carpool lane or road that starts here.
@@ -248,6 +250,7 @@ impl DriveView {
             zone: None,
             road_limit: None,
             low_emission: None,
+            school: None,
             toll: None,
             carpool: None,
             sun_glare: false,

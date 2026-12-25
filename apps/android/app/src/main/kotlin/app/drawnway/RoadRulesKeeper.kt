@@ -91,7 +91,7 @@ internal fun roadRulesKeeper(
     )
 
 /** What of the choices makes the limits of some hours, the low emission zones and the tolls of use. */
-internal fun Preferences.wantsRoadRules(): Boolean = timedLimits || lowEmissionAlerts || tollAlerts
+internal fun Preferences.wantsRoadRules(): Boolean = timedLimits || lowEmissionAlerts || schoolAlerts || tollAlerts
 
 /**
  * The limits of some hours, the low emission zones and the tolls along the open route, asked of the map

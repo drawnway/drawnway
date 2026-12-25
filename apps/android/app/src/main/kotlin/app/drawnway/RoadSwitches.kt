@@ -39,6 +39,7 @@ internal fun Core.setRoadAlerts(
     setCamerasOnlyOver(chosen.camerasOnlyOver, nowMs)
     setTimedLimits(chosen.timedLimits, nowMs)
     setLowEmissionAlerts(chosen.lowEmissionAlerts, nowMs)
+    setSchoolAlerts(chosen.schoolAlerts, nowMs)
     setTollAlerts(chosen.tollAlerts, nowMs)
     setSunGlareAlerts(chosen.sunGlareAlerts, nowMs)
     setLocalNames(chosen.localNames, nowMs)
@@ -60,7 +61,7 @@ internal fun Preferences.roadAlertSwitches(): List<Any> =
         signWarning,
         wayBack,
     ) +
-        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, tollAlerts, sunGlareAlerts, localNames) +
+        listOf(nearbyCameraAlerts, timedLimits, lowEmissionAlerts, schoolAlerts, tollAlerts, sunGlareAlerts, localNames) +
         listOf(roadAlerts, quietAlerts, tollPricesSaid, camerasOnlyOver)
 
 /**

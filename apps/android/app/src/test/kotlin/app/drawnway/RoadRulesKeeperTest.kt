@@ -66,7 +66,14 @@ class RoadRulesKeeperTest {
             keeper.fetch(route)
             state.value =
                 state.value.copy(
-                    preferences = Preferences(onlineLookups = true, timedLimits = false, lowEmissionAlerts = false, tollAlerts = false),
+                    preferences =
+                        Preferences(
+                            onlineLookups = true,
+                            timedLimits = false,
+                            lowEmissionAlerts = false,
+                            schoolAlerts = false,
+                            tollAlerts = false,
+                        ),
                 )
             keeper.fetch(route)
 

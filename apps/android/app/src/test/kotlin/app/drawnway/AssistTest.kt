@@ -22,7 +22,8 @@ class AssistTest {
     fun theHelpsOfTheRoadAreOnByDefaultAndKeptInTheBackup() {
         val fresh = preferencesOf(emptyMap())
         assertTrue(
-            fresh.camerasOnlyOver && fresh.nearbyCameraAlerts && fresh.timedLimits && fresh.lowEmissionAlerts && fresh.tollAlerts &&
+            fresh.camerasOnlyOver && fresh.nearbyCameraAlerts && fresh.timedLimits && fresh.lowEmissionAlerts && fresh.schoolAlerts &&
+                fresh.tollAlerts &&
                 fresh.sunGlareAlerts &&
                 fresh.litStreets &&
                 fresh.localNames,
@@ -33,6 +34,7 @@ class AssistTest {
                 camerasOnlyOver = false,
                 timedLimits = false,
                 lowEmissionAlerts = false,
+                schoolAlerts = false,
                 tollAlerts = false,
                 sunGlareAlerts = false,
                 localNames = false,
@@ -48,7 +50,9 @@ class AssistTest {
         assertTrue(Preferences(timedLimits = false).wantsRoadRules())
         assertTrue(Preferences(lowEmissionAlerts = false).wantsRoadRules())
         assertTrue(Preferences(timedLimits = false, lowEmissionAlerts = false).wantsRoadRules())
-        val none = Preferences(timedLimits = false, lowEmissionAlerts = false, tollAlerts = false)
+        val schools = Preferences(timedLimits = false, lowEmissionAlerts = false, tollAlerts = false)
+        assertTrue(schools.wantsRoadRules())
+        val none = schools.copy(schoolAlerts = false)
         assertFalse(none.wantsRoadRules())
         assertFalse(none.asksOfRoadside() == Preferences().asksOfRoadside())
         assertFalse(Preferences(sunGlareAlerts = false).roadAlertSwitches() == Preferences().roadAlertSwitches())

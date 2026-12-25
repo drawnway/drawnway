@@ -103,7 +103,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-109 clips in metric, 114 in imperial, 157 with both.
+110 clips in metric, 115 in imperial, 158 with both.
 
 #### Sentences
 
@@ -129,6 +129,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | Rough paving ahead |
 | `status-camera-near` | Speed camera near the route |
 | `status-low-emission` | Low emission zone ahead |
+| `status-school-zone` | School zone ahead |
 | `status-toll` | Toll ahead |
 | `status-kept-no-road` | No road on the map ahead |
 | `status-kept-wrong-way` | One way street against you ahead |
@@ -279,7 +280,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-109 clips in metric, 114 in imperial, 157 with both.
+110 clips in metric, 115 in imperial, 158 with both.
 
 #### Sentences
 
@@ -305,6 +306,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | Paralelepípedo à frente |
 | `status-camera-near` | Radar perto da rota |
 | `status-low-emission` | Zona de baixa emissão à frente |
+| `status-school-zone` | Zona escolar à frente |
 | `status-toll` | Pedágio à frente |
 | `status-kept-no-road` | Trecho sem estrada no mapa à frente |
 | `status-kept-wrong-way` | Contramão à frente |
@@ -455,7 +457,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-109 clips in metric, 114 in imperial, 157 with both.
+110 clips in metric, 115 in imperial, 158 with both.
 
 #### Sentences
 
@@ -481,6 +483,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | Empedrado más adelante |
 | `status-camera-near` | Radar cerca de la ruta |
 | `status-low-emission` | Zona de bajas emisiones más adelante |
+| `status-school-zone` | Zona escolar más adelante |
 | `status-toll` | Peaje más adelante |
 | `status-kept-no-road` | Tramo sin carretera en el mapa más adelante |
 | `status-kept-wrong-way` | Sentido contrario más adelante |
@@ -631,7 +634,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-106 clips in metric, 111 in imperial, 154 with both.
+107 clips in metric, 112 in imperial, 155 with both.
 
 #### Sentences
 
@@ -657,6 +660,7 @@ may hold different words in different languages, as word order differs.
 | `status-rough-paving` | 前方为石块路面 |
 | `status-camera-near` | 路线附近有测速摄像头 |
 | `status-low-emission` | 前方是低排放区 |
+| `status-school-zone` | 前方是学校区域 |
 | `status-toll` | 前方有收费站 |
 | `status-kept-no-road` | 前方地图上没有道路 |
 | `status-kept-wrong-way` | 前方为逆行路段 |

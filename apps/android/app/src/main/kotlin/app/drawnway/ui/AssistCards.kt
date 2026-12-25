@@ -21,6 +21,11 @@ internal sealed interface Advice {
         val zone: LowEmission,
     ) : Advice
 
+    /** A school zone this far, or none left to go. */
+    data class School(
+        val distanceM: Double,
+    ) : Advice
+
     data object LowSun : Advice
 
     data class Lane(
@@ -37,9 +42,11 @@ internal fun adviceShown(
     sunGlare: Boolean,
     toll: TollAhead?,
     carpool: Carpool? = null,
+    schoolM: Double? = null,
 ): Advice? =
     when {
         toll != null -> Advice.Toll(toll)
+        schoolM != null -> Advice.School(schoolM)
         zone != null && zone.distanceM > 0.0 -> Advice.Zone(zone)
         sunGlare -> Advice.LowSun
         carpool != null -> Advice.Lane(carpool)
@@ -50,9 +57,10 @@ internal fun adviceShown(
 internal fun AdviceCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
     val close = LocalCloseNotice.current
-    when (val advice = adviceShown(state.lowEmission, state.sunGlare, state.toll, state.carpool)) {
+    when (val advice = adviceShown(state.lowEmission, state.sunGlare, state.toll, state.carpool, state.schoolM)) {
         is Advice.Toll -> TollCard(advice.toll) { close(DriveNotice.TOLL) }
         is Advice.Zone -> LowEmissionCard(advice.zone) { close(DriveNotice.LOW_EMISSION) }
+        is Advice.School -> SchoolCard(advice.distanceM) { close(DriveNotice.SCHOOL) }
         is Advice.Lane -> CarpoolCard(advice.lane)
         Advice.LowSun -> LowSunCard { close(DriveNotice.LOW_SUN) }
         null -> Unit
@@ -69,6 +77,17 @@ private fun LowEmissionCard(
     val title = stringResource(if (inside) R.string.low_emission_inside else R.string.low_emission_ahead)
     val spoken = listOfNotNull(title, distance, zone.name).joinToString(", ")
     NoticeCard(R.drawable.ic_map_low_emission, spoken, onClose) { DistanceAndName(distance, title) }
+}
+
+@Composable
+private fun SchoolCard(
+    distanceM: Double,
+    onClose: () -> Unit,
+) {
+    val distance = if (distanceM <= 0.0) null else rememberDistanceText(distanceM)
+    val title = stringResource(R.string.school_zone)
+    val spoken = listOfNotNull(title, distance).joinToString(", ")
+    NoticeCard(R.drawable.ic_map_school, spoken, onClose) { DistanceAndName(distance, title) }
 }
 
 /** Told for the first stretch of the lane only, so it goes by itself. The signs on the road decide. */

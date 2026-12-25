@@ -244,6 +244,8 @@ pub enum Event {
     ZoneLeft,
     /// A low emission zone is coming up, or the trip is in one.
     LowEmissionAhead,
+    /// A school zone is coming up, or the trip is in one.
+    SchoolZoneAhead,
     /// A toll is coming up.
     TollAhead,
     /// The low sun is ahead.
@@ -584,6 +586,7 @@ impl Model {
         view.zone = self.zone_ahead().filter(|_| !view.off_route);
         view.road_limit = self.road_limit().filter(|_| !view.off_route);
         view.low_emission = self.low_emission_ahead().filter(|_| !view.off_route);
+        view.school = self.school_ahead().filter(|_| !view.off_route);
         view.toll = self.toll_ahead().filter(|_| !view.off_route);
         view.carpool = self.carpool_here().filter(|_| !view.off_route);
         view.in_tunnel = !view.off_route && self.in_tunnel(view.remaining);
@@ -667,6 +670,13 @@ impl Model {
         self.rules
             .low_emission(along)
             .filter(|_| self.settings.assists.low_emission)
+    }
+
+    fn school_ahead(&self) -> Option<Meters> {
+        let along = self.trip.as_ref()?.cursor()?.along;
+        self.rules
+            .school(along)
+            .filter(|_| self.settings.assists.schools)
     }
 
     fn toll_ahead(&self) -> Option<TollAhead> {
@@ -1597,6 +1607,7 @@ fn on_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut Output
     watch_own(model, now, output);
     watch_surface(model, now, output);
     watch_notes(model, now, output);
+    watch_schools(model, now, output);
     watch_low_emission(model, now, output);
     watch_kept(model, now, output);
     say_when_quiet(model, now, output);
@@ -1779,6 +1790,20 @@ fn watch_kept(model: &mut Model, now: Timestamp, output: &mut Output) {
         .and_then(|status| alert_prompt(status, model.settings.verbosity))
     {
         say(model, &prompt, now, output);
+    }
+}
+
+/// Tells the driver of the school zone coming up, once.
+fn watch_schools(model: &mut Model, now: Timestamp, output: &mut Output) {
+    // With the switch off nothing is marked as told, so a zone is told when it goes on.
+    let Some(cursor) = cursor_on_route(model).filter(|_| model.settings.assists.schools) else {
+        return;
+    };
+    if model.rules.advance_schools(cursor.along, cursor.speed) {
+        output.events.push(Event::SchoolZoneAhead);
+        if let Some(prompt) = alert_prompt(Status::SchoolZone, model.settings.verbosity) {
+            say(model, &prompt, now, output);
+        }
     }
 }
 

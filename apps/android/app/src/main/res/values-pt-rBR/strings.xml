@@ -494,7 +494,9 @@
     <string name="nearby_charging">Recarga</string>
     <string name="nearby_parking">Estacionamento</string>
     <string name="nearby_food">Comida</string>
-    <string name="nearby_destination">Estacionar por perto</string>
+    <string name="nearby_destination">Estacionar perto do destino</string>
+    <string name="parking_other">Outro estacionamento</string>
+    <string name="parking_end">Até: %1$s. Estacionar para: %2$s</string>
     <string name="nearby_a_fuel">Posto</string>
     <string name="nearby_a_charging">Ponto de recarga</string>
     <string name="nearby_a_parking">Estacionamento</string>

@@ -167,6 +167,10 @@ internal fun nearbyActions(
         focusRest = rest::focus,
         park = roads::parkAt,
         nextLot = roads::nextLot,
+        parkAtEnd = {
+            roads.actions.go()
+            nearby.parkOnceOpen()
+        },
         stopAt = roads::stopAt,
     )
 

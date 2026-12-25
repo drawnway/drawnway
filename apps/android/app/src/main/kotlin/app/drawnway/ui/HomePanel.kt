@@ -29,7 +29,7 @@ internal fun ColumnScope.IdlePanel(
         return
     }
     if (state.plan.choosing || state.plan.adding) {
-        RoadPlanning(state, actions.places, actions.goNow, actions.search)
+        RoadPlanning(state, actions.places, actions.goNow, actions.search, actions.nearby.parkAtEnd)
         return
     }
     HomePanel(state, actions)

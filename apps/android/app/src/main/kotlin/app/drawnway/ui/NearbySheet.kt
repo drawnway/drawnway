@@ -24,6 +24,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.drawnway.LoadedRoute
 import app.drawnway.NearbyDetail
 import app.drawnway.NearbyState
 import app.drawnway.NearbyTarget
@@ -34,6 +35,7 @@ import app.drawnway.core.NearbyPlace
 import app.drawnway.core.ParkingKind
 import app.drawnway.core.RestStop
 import app.drawnway.details
+import app.drawnway.on
 
 private val TARGET_HEIGHT = 56.dp
 private val ROW_HEIGHT = 64.dp
@@ -53,6 +55,8 @@ class NearbyActions(
     /** Ends the trip at a car park, with the others to try and how many stops are still ahead. */
     val park: (PlacePin, List<PlacePin>, Int) -> Unit = { _, _, _ -> },
     val nextLot: (Int) -> Unit = {},
+    /** Opens the calculated route selected and lists the car parks at its end. */
+    val parkAtEnd: () -> Unit = {},
     /** Goes by a place first, on a calculated trip under way, given how many stops are still ahead. */
     val stopAt: (PlacePin, Int) -> Unit = { _, _ -> },
 )
@@ -71,7 +75,7 @@ internal fun NearbySheet(
         ) {
             val target = nearby.target
             if (target == null) {
-                Categories(actions.pick)
+                Categories(nearby.route, actions.pick)
             } else {
                 Text(stringResource(target.title()), style = MaterialTheme.typography.titleLarge)
                 Answer(nearby, target, actions)
@@ -86,10 +90,13 @@ internal fun NearbySheet(
 }
 
 @Composable
-private fun Categories(pick: (NearbyTarget) -> Unit) {
+private fun Categories(
+    route: LoadedRoute?,
+    pick: (NearbyTarget) -> Unit,
+) {
     NearbyTarget.entries.filter { it != NearbyTarget.Destination }.forEach { target ->
         FilledTonalButton(onClick = { pick(target) }, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET_HEIGHT)) {
-            Text(stringResource(target.title()), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(target.on(route).title()), style = MaterialTheme.typography.titleMedium)
         }
     }
 }

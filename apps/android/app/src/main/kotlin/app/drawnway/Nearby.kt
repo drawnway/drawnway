@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,8 +138,14 @@ internal class Nearby(
         state.update { it.copy(nearby = it.nearby.copy(open = false, focus = place)) }
     }
 
-    fun pick(target: NearbyTarget) {
+    /** The car parks at the end of the route that is opening, as soon as it is open. */
+    fun parkOnceOpen() {
+        scope.launch { if (state.first { it.phase != Phase.Loading }.phase == Phase.Ready) pick(NearbyTarget.Destination) }
+    }
+
+    fun pick(wanted: NearbyTarget) {
         val route = state.value.route ?: return
+        val target = wanted.on(route)
         val current = state.value.nearby
         if (asking?.isActive == true && current.route?.isStill(route) == true && current.target == target) return
         asking?.cancel()

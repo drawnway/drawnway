@@ -90,6 +90,26 @@ class NearbyTest {
     }
 
     @Test
+    fun `parking is looked for where the route leads and along a line that leads nowhere in particular`() {
+        assertEquals(NearbyTarget.Destination, nearby(temporary.newFolder()).take(NearbyTarget.Parking).target)
+        state.value = state.value.copy(route = route.copy(calculated = false))
+        assertEquals(NearbyTarget.Parking, nearby(temporary.newFolder()).take(NearbyTarget.Parking).target)
+    }
+
+    @Test
+    fun `the car parks are listed once the chosen route is open and not when it did not open`() {
+        for ((phase, target) in listOf(Phase.Ready to NearbyTarget.Destination, Phase.Idle to null)) {
+            state.value = UiState(phase = Phase.Loading)
+            nearby(temporary.newFolder()).parkOnceOpen()
+            scope.advanceUntilIdle()
+            assertEquals(null, state.value.nearby.target)
+            state.value = UiState(phase = phase, route = route)
+            scope.advanceUntilIdle()
+            assertEquals(target, state.value.nearby.target)
+        }
+    }
+
+    @Test
     fun `no second request goes out while one is on its way`() {
         answer = CompletableDeferred()
         val nearby = nearby(temporary.newFolder())

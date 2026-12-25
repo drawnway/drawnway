@@ -3,7 +3,6 @@ package app.drawnway
 import android.util.Log
 import app.drawnway.core.CoreException
 import app.drawnway.core.LitShare
-import app.drawnway.core.RoadChoice
 import app.drawnway.core.betterLitRoute
 import app.drawnway.core.isNight
 import app.drawnway.core.litQuery
@@ -22,7 +21,8 @@ private const val TAG = "LitChoices"
 
 /**
  * At night, asks how much of each route being chosen among has street lights, and marks the one
- * clearly better lit. It only marks: the driver chooses. Without every answer nothing is said.
+ * clearly better lit. It is chosen too only for a driver who asked for that in the settings and
+ * has not picked another. Without every answer nothing is said.
  *
  * Used from the main thread only.
  */
@@ -50,7 +50,7 @@ internal class LitChoices(
                 if (!isNight(from.lat, from.lng, now)) return@launch
                 val shares = plan.choices.map { shareOf(it.gpx) ?: return@launch }
                 val best = betterLitRoute(shares, from, now) ?: return@launch
-                state.update { it.copy(plan = it.plan.wellLitAt(plan.choices, best.toInt())) }
+                state.update { it.copy(plan = it.plan.wellLitAt(plan, best.toInt(), it.preferences.preferLit)) }
             }
     }
 
@@ -71,8 +71,16 @@ internal class LitChoices(
         }
 }
 
-/** The plan with the better lit of [of] marked, unless it has moved on to other routes. */
+/**
+ * The plan with the better lit route of [asked] marked, unless it has moved on to other routes.
+ * With [take] it is selected as well, unless the driver picked one while the map was asked.
+ */
 internal fun RoadPlan.wellLitAt(
-    of: List<RoadChoice>,
+    asked: RoadPlan,
     index: Int,
-): RoadPlan = if (choices === of) copy(wellLit = of.getOrNull(index)) else this
+    take: Boolean = false,
+): RoadPlan {
+    if (choices !== asked.choices) return this
+    val marked = copy(wellLit = choices.getOrNull(index))
+    return if (take && selected == asked.selected) marked.selecting(index) else marked
+}

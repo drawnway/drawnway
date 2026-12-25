@@ -18,5 +18,6 @@
     <string name="school_alerts">Avisar sobre zonas escolares</string>
     <string name="sun_glare_alerts">Avisar sobre sol baixo à frente</string>
     <string name="lit_streets">Indicar rotas mais iluminadas à noite</string>
+    <string name="prefer_lit">Já deixar escolhida a rota mais iluminada</string>
     <string name="local_names">Falar nomes de rua só no idioma da voz</string>
 </resources>

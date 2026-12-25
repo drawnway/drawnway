@@ -13,6 +13,7 @@ private const val KEY_SUN_GLARE = "sun_glare_alerts"
 private const val KEY_MY_ALERTS = "my_alerts"
 private const val KEY_LOCAL_NAMES = "local_names"
 private const val KEY_LIT_STREETS = "lit_streets"
+private const val KEY_PREFER_LIT = "prefer_lit"
 private const val KEY_KEPT_WARNINGS = "kept_warnings"
 private const val KEY_ROAD_ALERTS = "road_alerts"
 private const val KEY_QUIET_ALERTS = "quiet_alerts"
@@ -31,6 +32,7 @@ internal val ASSIST_KEYS =
         KEY_MY_ALERTS,
         KEY_LOCAL_NAMES,
         KEY_LIT_STREETS,
+        KEY_PREFER_LIT,
         KEY_KEPT_WARNINGS,
         KEY_ROAD_ALERTS,
         KEY_QUIET_ALERTS,
@@ -50,6 +52,7 @@ internal fun Preferences.assistValues(): Map<String, String> =
         KEY_MY_ALERTS to myAlerts.toString(),
         KEY_LOCAL_NAMES to localNames.toString(),
         KEY_LIT_STREETS to litStreets.toString(),
+        KEY_PREFER_LIT to preferLit.toString(),
         KEY_KEPT_WARNINGS to keptWarnings.toString(),
         KEY_ROAD_ALERTS to roadAlerts.toString(),
         KEY_QUIET_ALERTS to quietAlerts.joinToString(",") { it.name },
@@ -72,6 +75,7 @@ internal fun Preferences.withAssist(
         myAlerts = values.switch(KEY_MY_ALERTS, kept.myAlerts),
         localNames = values.switch(KEY_LOCAL_NAMES, kept.localNames),
         litStreets = values.switch(KEY_LIT_STREETS, kept.litStreets),
+        preferLit = values.switch(KEY_PREFER_LIT, kept.preferLit),
         keptWarnings = values.switch(KEY_KEPT_WARNINGS, kept.keptWarnings),
         roadAlerts = values.switch(KEY_ROAD_ALERTS, kept.roadAlerts),
         quietAlerts = values[KEY_QUIET_ALERTS]?.let(::quietAlertsOf) ?: kept.quietAlerts,

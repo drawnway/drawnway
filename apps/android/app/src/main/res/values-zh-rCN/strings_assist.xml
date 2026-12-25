@@ -18,5 +18,6 @@
     <string name="school_alerts">学校区域提醒</string>
     <string name="sun_glare_alerts">低角度阳光提醒</string>
     <string name="lit_streets">夜间标出照明更好的路线</string>
+    <string name="prefer_lit">自动选中照明更好的路线</string>
     <string name="local_names">仅播报与语音语言一致的街道名</string>
 </resources>

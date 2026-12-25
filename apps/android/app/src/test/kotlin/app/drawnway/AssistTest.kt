@@ -39,6 +39,7 @@ class AssistTest {
                 sunGlareAlerts = false,
                 localNames = false,
                 litStreets = false,
+                preferLit = true,
             )
         assertEquals(off, preferencesOf(off.toValues()))
         assertEquals(off, preferencesOf(emptyMap(), kept = off))
@@ -80,9 +81,18 @@ class AssistTest {
     fun theBetterLitRouteIsMarkedUnlessTheRoutesHaveChanged() {
         val offered = listOf(choice(), choice())
         val plan = RoadPlan(choices = offered)
-        val marked = plan.wellLitAt(offered, 1)
+        val marked = plan.wellLitAt(plan, 1)
         assertSame(offered[1], marked.wellLit)
         assertEquals(0, marked.selected)
-        assertNull(plan.wellLitAt(listOf(choice()), 0).wellLit)
+        assertNull(plan.wellLitAt(plan.copy(choices = listOf(choice())), 0).wellLit)
+    }
+
+    @Test
+    fun theBetterLitRouteIsChosenOnlyWhenAskedForAndNotAgainstThePickOfTheDriver() {
+        val asked = RoadPlan(choices = listOf(choice(), choice(), choice()))
+
+        assertEquals(0, asked.wellLitAt(asked, 1).selected)
+        assertEquals(1, asked.wellLitAt(asked, 1, take = true).selected)
+        assertEquals(2, asked.selecting(2).wellLitAt(asked, 1, take = true).selected)
     }
 }

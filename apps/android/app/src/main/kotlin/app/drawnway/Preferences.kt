@@ -324,6 +324,8 @@ data class Preferences(
     val localNames: Boolean = true,
     /** At night the better lit of the routes offered is marked. */
     val litStreets: Boolean = true,
+    /** And it is the one chosen until the driver picks another. */
+    val preferLit: Boolean = false,
     /** The driver is told of a speed bump ahead. */
     val bumpAlerts: Boolean = true,
     /** The same for level crossings of a railway or a tram line. */

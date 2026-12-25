@@ -114,6 +114,9 @@ internal fun RoadRouteExtras(
 ) {
     SwitchRow(stringResource(R.string.road_unlit_counts), preferences.unlitCounts) { on -> change { it.copy(unlitCounts = on) } }
     SwitchRow(stringResource(R.string.lit_streets), preferences.litStreets) { on -> change { it.copy(litStreets = on) } }
+    Reveal(preferences.litStreets) {
+        SwitchRow(stringResource(R.string.prefer_lit), preferences.preferLit) { on -> change { it.copy(preferLit = on) } }
+    }
     SwitchRow(stringResource(R.string.ask_recalculate), preferences.askToRecalculate) { on ->
         change { it.copy(askToRecalculate = on) }
     }

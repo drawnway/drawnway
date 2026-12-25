@@ -55,6 +55,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.way_back, SettingsPage.Driving),
         Setting(R.string.road_unlit_counts, SettingsPage.Driving, advanced = true),
         Setting(R.string.lit_streets, SettingsPage.Driving, advanced = true),
+        Setting(R.string.prefer_lit, SettingsPage.Driving, advanced = true),
         Setting(R.string.ask_recalculate, SettingsPage.Driving, advanced = true),
         Setting(R.string.offer_parking, SettingsPage.Driving, advanced = true),
         Setting(R.string.aboard_title, SettingsPage.Driving, advanced = true),

@@ -1,7 +1,10 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -12,6 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -193,9 +197,21 @@ fun DrawnwayTheme(
         LocalDarkTheme provides dark,
         LocalVehicleBitmaps provides vehicleBitmaps,
     ) {
-        MaterialTheme(colorScheme = colorsFor(dark, clearColors), content = content)
+        MaterialTheme(colorScheme = colorsFor(dark, clearColors), shapes = AppShapes, content = content)
     }
 }
+
+/** Two forms and no more: what is tapped to act is a pill, and what holds something has soft corners. */
+private val AppShapes =
+    Shapes(
+        // Text fields and the menus that drop down.
+        extraSmall = RoundedCornerShape(16.dp),
+        // Chips.
+        small = CircleShape,
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(20.dp),
+        extraLarge = RoundedCornerShape(28.dp),
+    )
 
 private fun routeColor(
     dark: Boolean,

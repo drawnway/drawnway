@@ -31,7 +31,7 @@
     <string name="plan_climbs_sum">Up %1$s · Down %2$s</string>
     <string name="share_qr">Show as a QR code</string>
     <string name="share_qr_help">Read it with the camera of a phone that has Drawnway. The code carries the whole line, its start included.</string>
-    <string name="record_route">Record a route</string>
+    <string name="record_route">Record route</string>
     <string name="recording">Recording your route</string>
     <string name="record_name">Recorded drive, %1$s</string>
     <string name="record_nothing">No route was made: the drive was too short, or the GPS signal was missing.</string>

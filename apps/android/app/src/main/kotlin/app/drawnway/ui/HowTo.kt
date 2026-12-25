@@ -14,8 +14,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.drawnway.R
+import kotlinx.coroutines.delay
 
 /** Where the guide leads: to the pictures of the opening, and to a page of the menu. */
 internal class HowToWays(
@@ -61,19 +64,17 @@ internal fun HowToDialog(
     ways: HowToWays,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.imePadding()) {
-                val title = page?.let { stringResource(it.label) } ?: stringResource(R.string.howto_how)
-                PageTitle(title, onBack = onDismiss)
-                Column(
-                    Modifier
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                ) {
-                    Subjects(page, ways)
-                }
+    PageDialog(onDismiss) { close ->
+        Column(Modifier.imePadding()) {
+            val title = page?.let { stringResource(it.label) } ?: stringResource(R.string.howto_how)
+            PageTitle(title, onBack = close)
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                Subjects(page, ways)
             }
         }
     }
@@ -85,17 +86,15 @@ internal fun HowToSubjectDialog(
     subject: HowTo,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column {
-                PageTitle(stringResource(subject.title), onBack = onDismiss)
-                Column(
-                    Modifier
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                ) { Explained(subject, onOpen = null) }
-            }
+    PageDialog(onDismiss) { close ->
+        Column {
+            PageTitle(stringResource(subject.title), onBack = close)
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) { Explained(subject, onOpen = null) }
         }
     }
 }
@@ -152,19 +151,29 @@ private fun Subject(
     onOpen: ((SettingsPage) -> Unit)?,
 ) {
     val state = stringResource(if (open) R.string.folder_open else R.string.folder_closed)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onTap)
-                .semantics { stateDescription = state }
-                .heightIn(min = 56.dp),
-    ) {
-        Text(stringResource(subject.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(24.dp).rotate(if (open) OPEN_CHEVRON else 0f))
+    val asker = remember { BringIntoViewRequester() }
+    LaunchedEffect(open) {
+        if (!open) return@LaunchedEffect
+        // The subject above it may be closing, which moves this one up as it opens.
+        delay(REVEALED_MS)
+        asker.bringIntoView()
     }
-    if (open) Explained(subject, onOpen)
+    Column(Modifier.bringIntoViewRequester(asker)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(role = Role.Button, onClick = onTap)
+                    .semantics { stateDescription = state }
+                    .heightIn(min = 56.dp),
+        ) {
+            Text(stringResource(subject.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            OpenChevron(open)
+        }
+        Reveal(open) { Explained(subject, onOpen) }
+    }
 }
 
 @Composable
@@ -182,7 +191,7 @@ private fun Explained(
                     .widthIn(max = PICTURE_WIDTH)
                     .fillMaxWidth()
                     .aspectRatio(ART_RATIO)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.background),
             )
         }
@@ -200,4 +209,7 @@ private fun Explained(
 }
 
 private const val QUERY_CHARS = 60
+
+/** After what opens has opened. */
+private const val REVEALED_MS = 280L
 private val PICTURE_WIDTH = 420.dp

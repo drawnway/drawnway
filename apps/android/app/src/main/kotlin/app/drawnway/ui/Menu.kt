@@ -60,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,6 +106,10 @@ class MenuActions(
     val restoreBackup: () -> Unit,
     val backupProgress: StateFlow<BackupProgress>,
     val clearTrips: () -> Unit,
+    /** Forgets the trip that ended at a time. */
+    val removeTrip: (Long) -> Unit,
+    /** Deletes the saved routes, but not the one open. */
+    val clearRoutes: () -> Unit,
     /** Wipes the places gone to lately. */
     val clearRecent: () -> Unit,
     /** Wipes the turns missed on earlier trips. */
@@ -389,17 +394,24 @@ internal fun MenuRow(
     label: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier =
             Modifier
                 .sought(label)
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .semantics { role = Role.Button },
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+        }
     }
 }
 

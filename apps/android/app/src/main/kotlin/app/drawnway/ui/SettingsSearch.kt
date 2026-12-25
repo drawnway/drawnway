@@ -163,6 +163,7 @@ internal fun SettingsSearchField(
         onValueChange = { onQuery(it.take(QUERY_CHARS)) },
         label = { Text(stringResource(R.string.settings_search)) },
         singleLine = true,
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQuery("") }) {

@@ -2,24 +2,19 @@ package app.drawnway.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,11 +24,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -56,8 +51,8 @@ internal val HOME_BUTTONS_ROOM = BAR_HEIGHT + MAP_CREDIT_ROOM + 8.dp
 /** The search over the upper edge, with a gap under it. */
 internal val HOME_BAR_ROOM = BAR_HEIGHT + 8.dp
 
-/** What the first screen leaves to the map: the search, one notice and the buttons, one under the other. */
-internal val HOME_MAP_ROOM = 232.dp
+/** What the first screen leaves to the map when its panel is pulled all the way up: the search. */
+internal val HOME_MAP_ROOM = 132.dp
 
 /** Whether the first screen is up, with nothing chosen, looked at or being put together. */
 internal fun UiState.atHome(): Boolean = phase == Phase.Idle && place == null && !plan.choosing && !plan.adding
@@ -87,100 +82,85 @@ internal fun HomeBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
-                painterResource(R.drawable.ic_search),
-                contentDescription = null,
-                modifier = Modifier.clearAndSetSemantics { }.clickable(role = Role.Button, onClick = onSearch).padding(16.dp),
-            )
             mic()
         }
     }
 }
 
-/** What lies over the lower edge of the map before a trip: drive with no route, and back to where I am. */
+/** Over the lower edge of the map before a trip: back to where I am. */
 @Composable
-internal fun BoxScope.HomeButtons(
-    onDrive: () -> Unit,
-    onLocate: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        // Above the credit of the map, which must stay readable.
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = MAP_CREDIT_ROOM),
-    ) {
-        Surface(onClick = onDrive, shape = CircleShape, shadowElevation = 6.dp, modifier = Modifier.semantics { role = Role.Button }) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.heightIn(min = BAR_HEIGHT).padding(start = 16.dp, end = 20.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_wheel), contentDescription = null)
-                Text(
-                    stringResource(R.string.just_drive),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 10.dp),
-                )
-            }
-        }
-        val where = stringResource(R.string.where_am_i)
-        Surface(
-            onClick = onLocate,
-            shape = CircleShape,
-            shadowElevation = 6.dp,
-            modifier =
-                Modifier.size(BAR_HEIGHT).semantics {
+internal fun BoxScope.LocateButton(onLocate: () -> Unit) {
+    val where = stringResource(R.string.where_am_i)
+    Surface(
+        onClick = onLocate,
+        shape = CircleShape,
+        shadowElevation = 6.dp,
+        modifier =
+            Modifier
+                .align(Alignment.BottomEnd)
+                // Above the credit of the map, which must stay readable.
+                .padding(end = 12.dp, bottom = MAP_CREDIT_ROOM)
+                .size(BAR_HEIGHT)
+                .semantics {
                     role = Role.Button
                     contentDescription = where
                 },
-        ) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_locate), contentDescription = null) }
+    ) {
+        Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_locate), contentDescription = null) }
+    }
+}
+
+/** What can be done with no place in mind: just driving, or a line of one's own from a file, drawn or driven. */
+class HomeWays(
+    val drive: () -> Unit,
+    val open: () -> Unit,
+    val draw: () -> Unit,
+    val record: () -> Unit,
+)
+
+@Composable
+internal fun HomeWaysRow(ways: HomeWays) {
+    val all =
+        listOf(
+            Triple(R.drawable.ic_wheel, R.string.just_drive, ways.drive),
+            Triple(R.drawable.ic_folder, R.string.open_route, ways.open),
+            Triple(R.drawable.ic_draw, R.string.draw_route, ways.draw),
+            Triple(R.drawable.ic_record, R.string.record_route, ways.record),
+        )
+    // Four abreast, large letters would break inside a word.
+    val abreast = if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) 2 else all.size
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        for (row in all.chunked(abreast)) {
+            Row(Modifier.fillMaxWidth()) {
+                for ((icon, label, onClick) in row) HomeWay(icon, label, onClick, Modifier.weight(1f))
+            }
         }
     }
 }
 
-/** The ways to a line of one's own: a file, drawing it, or driving it. One row, to leave the room to the routes. */
 @Composable
-internal fun OwnLineButtons(
-    onOpen: () -> Unit,
-    onDraw: () -> Unit,
-    onRecord: () -> Unit,
-) {
-    // Side by side, large letters would break inside a word.
-    if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            val wide = Modifier.fillMaxWidth()
-            OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen, wide)
-            OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw, wide)
-            OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord, wide)
-        }
-        return
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        // As tall as the one with the longest name.
-        val third = Modifier.weight(1f).fillMaxHeight()
-        OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen, third)
-        OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw, third)
-        OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord, third)
-    }
-}
-
-@Composable
-private fun OwnLineButton(
+private fun HomeWay(
     @DrawableRes icon: Int,
     @StringRes label: Int,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    FilledTonalButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-        modifier = modifier.heightIn(min = 64.dp),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier =
+            modifier
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 6.dp, horizontal = 2.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
-            Text(stringResource(label), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(52.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
     }
 }
 

@@ -61,9 +61,9 @@ internal fun MoreChoices(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(20.dp).rotate(if (open) OPEN_CHEVRON else 0f))
+        OpenChevron(open)
     }
-    if (open) content()
+    Reveal(open, content)
 }
 
 /** Marks the row called [label] when the search led to it, and brings it into view. */

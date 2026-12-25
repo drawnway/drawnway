@@ -62,10 +62,6 @@ import app.drawnway.listRows
 import app.drawnway.named
 import java.text.Collator
 
-private val LIST_MAX_HEIGHT = 336.dp
-
-/** The share of the window the list may take, so the map stays on screen when it is short. */
-private const val LIST_WINDOW_SHARE = 0.42f
 private val ROW_MIN_HEIGHT = 56.dp
 private val TARGET = 48.dp
 private val SKETCH_SIZE = 40.dp
@@ -120,25 +116,25 @@ internal fun SavedRoutes(
             }
         }
         if (searchable && searching) RouteSearch(query, found = shown.isNotEmpty()) { query = it }
-        val windowPixels = LocalWindowInfo.current.containerSize.height
-        val windowHeight = with(LocalDensity.current) { windowPixels.toDp() }
-        // Beside the map the panel has the whole height: the list takes what the buttons leave.
-        val most = if (LocalPanelBeside.current) windowHeight else minOf(LIST_MAX_HEIGHT, windowHeight * LIST_WINDOW_SHARE)
         val list = rememberLazyListState()
         ShowFilledFolder(list, routes, rows)
-        LazyColumn(Modifier.heightIn(max = most), list) {
+        LazyColumn(state = list) {
             items(rows, key = ListRow::key) { row ->
-                when (row) {
-                    is ListRow.Folder -> {
-                        FolderRow(row, actions.folders) { if (row.open) openFolders -= row.name else openFolders += row.name }
-                    }
+                Box(Modifier.animateItem()) {
+                    when (row) {
+                        is ListRow.Folder -> {
+                            FolderRow(row, actions.folders) { if (row.open) openFolders -= row.name else openFolders += row.name }
+                        }
 
-                    is ListRow.Route -> {
-                        val route = row.route
-                        SavedRouteRow(route, offline[route.id], { actions.open(route.id) }, rowMenu(route, actions, store, ask))
+                        is ListRow.Route -> {
+                            val route = row.route
+                            SavedRouteRow(route, offline[route.id], { actions.open(route.id) }, rowMenu(route, actions, store, ask))
+                        }
                     }
                 }
             }
+            // Seldom used, so it never takes the room of a route.
+            item { BringFolderButton(actions.tools) }
         }
     }
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="open_route">Abrir uma rota</string>
+    <string name="open_route">Abrir rota</string>
     <string name="start">Iniciar</string>
     <string name="stop">Parar</string>
     <string name="choose_another">Escolher outra rota</string>
@@ -561,7 +561,7 @@
     <string name="voice_search_no_match">Não entendi. Tente de novo.</string>
     <string name="voice_search_no_language">Este idioma não está disponível para busca por voz</string>
     <string name="voice_search_failed">A busca por voz falhou</string>
-    <string name="draw_route">Desenhar uma rota</string>
+    <string name="draw_route">Desenhar rota</string>
     <string name="draw_add">Adicionar ponto</string>
     <string name="draw_undo">Desfazer</string>
     <string name="draw_follow">Seguir as ruas</string>

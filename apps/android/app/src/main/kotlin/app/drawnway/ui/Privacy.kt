@@ -33,6 +33,7 @@ private enum class Wipe(
 ) {
     Recent(R.string.privacy_clear_recent, R.string.privacy_clear_recent_title),
     Trips(R.string.trips_clear, R.string.trips_clear_title),
+    Routes(R.string.privacy_clear_routes, R.string.privacy_clear_routes_title),
     Learned(R.string.privacy_clear_learned, R.string.privacy_clear_learned_title),
     Everything(R.string.privacy_erase, R.string.privacy_erase_title),
 }
@@ -47,16 +48,14 @@ internal fun PrivacyDialog(
     var reading by rememberSaveable { mutableStateOf(false) }
     var wiping by rememberSaveable { mutableStateOf<Wipe?>(null) }
     val context = LocalContext.current
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column {
-                PageTitle(stringResource(R.string.privacy), onBack = onDismiss)
-                Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                    Flows(preferences, actions.change)
-                    GroupTitle(stringResource(R.string.privacy_kept))
-                    for (wipe in Wipe.entries) MenuRow(stringResource(wipe.label), onClick = { wiping = wipe })
-                    MenuRow(stringResource(R.string.privacy_read), onClick = { reading = true })
-                }
+    PageDialog(onDismiss) { close ->
+        Column {
+            PageTitle(stringResource(R.string.privacy), onBack = close)
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+                Flows(preferences, actions.change)
+                GroupTitle(stringResource(R.string.privacy_kept))
+                for (wipe in Wipe.entries) MenuRow(stringResource(wipe.label), onClick = { wiping = wipe })
+                MenuRow(stringResource(R.string.privacy_read), onClick = { reading = true })
             }
         }
         if (reading) LegalDialog(LegalText.Privacy, onDismiss = { reading = false })
@@ -70,6 +69,10 @@ internal fun PrivacyDialog(
 
                     Wipe.Trips -> {
                         actions.clearTrips()
+                    }
+
+                    Wipe.Routes -> {
+                        actions.clearRoutes()
                     }
 
                     Wipe.Learned -> {
@@ -114,16 +117,21 @@ private fun WipeQuestion(
     onDismiss: () -> Unit,
     onWipe: () -> Unit,
 ) {
-    val everything = wipe == Wipe.Everything
+    val told =
+        when (wipe) {
+            Wipe.Everything -> R.string.privacy_erase_text
+            Wipe.Routes -> R.string.privacy_clear_routes_text
+            Wipe.Recent, Wipe.Trips, Wipe.Learned -> null
+        }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(wipe.question)) },
-        text = if (everything) ({ Text(stringResource(R.string.privacy_erase_text)) }) else null,
+        text = told?.let { { Text(stringResource(it)) } },
         confirmButton = {
             TextButton(onClick = onWipe) {
                 Text(
                     stringResource(wipe.label),
-                    color = if (everything) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    color = if (told != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
         },

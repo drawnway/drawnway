@@ -1,25 +1,18 @@
 package app.drawnway.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -35,11 +28,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,14 +52,11 @@ import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.forSearch
 import app.drawnway.hint
-import app.drawnway.hoursOf
 import app.drawnway.middle
 import app.drawnway.nextStage
-import app.drawnway.placeText
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
 import app.drawnway.rehearsing
-import app.drawnway.resumableRoute
 import app.drawnway.shownLine
 import app.drawnway.stopsOnMap
 import kotlinx.coroutines.flow.StateFlow
@@ -234,14 +222,17 @@ private fun MapWithPanel(
 ) {
     val styleUrl = if (LocalDarkTheme.current) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
     val saving = state.preferences.saveBattery || rememberPowerSaving()
+    val sheet = homeSheet(shown = state.atHome() && !picking.on)
     MapAndPanel(
         map = { room ->
             // Beside the map, the far edge of the window is the panel's to keep clear of.
             val topInsets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
+            val covered = mapUnderPanel()
             BoxWithConstraints(room) {
+                val seenHeight = maxHeight - covered
                 val banner = bannerFrame(maxWidth, shown = state.phase == Phase.Driving && !state.paused)
                 val junction = remember { JunctionState() }
-                val showJunction = state.showsJunction(maxHeight, banner.place.atStart)
+                val showJunction = state.showsJunction(seenHeight, banner.place.atStart)
                 MapPane(
                     styleUrl = styleUrl,
                     line = state.shownLine(),
@@ -263,12 +254,10 @@ private fun MapWithPanel(
                     coveredStart = banner.covered,
                     roadName = state.preferences.roadName,
                     onDevice = panel.menu.offline.drawsMap(),
+                    covered = covered,
                 )
                 val gps = rememberGpsSight(driving = state.phase == Phase.Driving)
-                val top = with(LocalDensity.current) { topInsets.getTop(this).toDp() } + MAP_MARGIN + HOME_BAR_ROOM
-                // On a map too low for both, a GPS that sees nothing is told instead of offering what needs it.
-                val told = if (gpsWords(gps) == null) 0.dp else HOME_BAR_ROOM * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val buttons = maxHeight >= top + told + HOME_BUTTONS_ROOM
+                val buttons = seenHeight >= homeRoom(topInsets, gps)
                 OverMap(
                     state = state,
                     drive = drive,
@@ -279,18 +268,16 @@ private fun MapWithPanel(
                     modifier =
                         Modifier
                             .align(if (banner.place.atStart) Alignment.TopStart else Alignment.TopCenter)
-                            .heightIn(max = state.roomOverMap(maxHeight, banner.place.atStart, buttons))
-                            .windowInsetsPadding(topInsets)
-                            .padding(MAP_MARGIN)
-                            .padding(top = if (state.atHome()) HOME_BAR_ROOM else 0.dp)
-                            .widthIn(max = banner.place.maxWidthDp?.dp ?: Dp.Unspecified),
+                            .heightIn(max = state.roomOverMap(seenHeight, banner.place.atStart, buttons))
+                            .overMap(topInsets, state.atHome(), banner.place),
                 )
                 MapControls(state, panel, picking.on, onOpenMenu, onLocate, buttons)
             }
         },
-        panel = { room -> Panel(state, drive, panel, picking, room) },
+        panel = { room -> Panel(state, drive, panel, picking, sheet, room) },
         keepMap = state.phase == Phase.Ready,
-        leastMap = if (state.atHome()) HOME_MAP_ROOM else 0.dp,
+        leastMap = state.mapRoom(),
+        sheet = sheet,
     )
 }
 
@@ -415,132 +402,52 @@ private fun Panel(
     drive: StateFlow<DriveState?>,
     actions: PanelActions,
     picking: PickOnMap,
+    home: HomeSheet?,
     modifier: Modifier = Modifier,
 ) {
-    Surface(shadowElevation = 8.dp, modifier = modifier) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier =
-                Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(LocalPanelBeside.current)))
-                    .panelScroll(state.phase, state.atHome())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            state.hint()?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
-            when (state.phase) {
-                Phase.Idle -> {
-                    if (picking.on) Picking(picking, actions.places.pin) else IdlePanel(state, actions)
-                }
-
-                Phase.Loading -> {
-                    Text(stringResource(R.string.loading_route), style = MaterialTheme.typography.titleMedium)
-                }
-
-                Phase.Ready -> {
-                    val rehearsal = state.rehearsing()
-                    if (rehearsal == null) ReadyPanel(state.route, state, actions) else RehearsalPanel(rehearsal, actions.library.line)
-                }
-
-                Phase.Driving -> {
-                    DrivingPanel(
-                        drive = drive,
-                        preferences = state.preferences,
-                        trip = state.tripView(),
-                        onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
-                        actions = actions.trip,
-                    )
-                }
-
-                Phase.Arrived -> {
-                    ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
-                    remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
-                    if (state.route?.line?.isNotEmpty() == true) {
-                        Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
-                    }
-                    ChargeArrived(actions.trip.electric)
-                    KeepDriven(state.driven, actions.library.keepDriven)
-                    remember(state.route, state.saved) { state.nextStage() }?.let { next ->
-                        val name = next.name ?: stringResource(R.string.unnamed_route)
-                        PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
-                    }
-                    PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
-                }
+    PanelSurface(home, modifier, Modifier.panelScroll(state.phase, state.atHome())) {
+        state.hint()?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
+        when (state.phase) {
+            Phase.Idle -> {
+                if (picking.on) Picking(picking, actions.places.pin) else IdlePanel(state, actions)
             }
-            PanelNews(state, actions.menu.installVoice, actions.places.parkHere)
+
+            Phase.Loading -> {
+                Text(stringResource(R.string.loading_route), style = MaterialTheme.typography.titleMedium)
+            }
+
+            Phase.Ready -> {
+                val rehearsal = state.rehearsing()
+                if (rehearsal == null) ReadyPanel(state.route, state, actions) else RehearsalPanel(rehearsal, actions.library.line)
+            }
+
+            Phase.Driving -> {
+                DrivingPanel(
+                    drive = drive,
+                    preferences = state.preferences,
+                    trip = state.tripView(),
+                    onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
+                    actions = actions.trip,
+                )
+            }
+
+            Phase.Arrived -> {
+                ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
+                remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
+                if (state.route?.line?.isNotEmpty() == true) {
+                    Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
+                }
+                ChargeArrived(actions.trip.electric)
+                KeepDriven(state.driven, actions.library.keepDriven)
+                remember(state.route, state.saved) { state.nextStage() }?.let { next ->
+                    val name = next.name ?: stringResource(R.string.unnamed_route)
+                    PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
+                }
+                PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
+            }
         }
+        PanelNews(state, actions.menu.installVoice, actions.places.parkHere)
     }
-}
-
-/** The list of routes in a screen that scrolls scrolls too, and is no taller than this. */
-private val LIST_IN_SCROLL = 360.dp
-
-/** Before a route is chosen: a trip to take up again, the saved routes and the way to open a file. */
-@Composable
-private fun ColumnScope.IdlePanel(
-    state: UiState,
-    actions: PanelActions,
-) {
-    state.place?.let { place ->
-        PlacePanel(place, state.marks, actions.places, state.plan.takesStops, state.findingRoad, state.hoursOf(place))
-        return
-    }
-    if (state.plan.choosing || state.plan.adding) {
-        RoadPlanning(state, actions.places, actions.goNow, actions.search)
-        return
-    }
-    val regions by actions.menu.offline.regions.state
-        .collectAsStateWithLifecycle()
-    OfflineNotice(regions.rows.any { it.keptBytes > 0 })
-    TripToResume(state, actions.library)
-    UsualTrip(state, actions)
-    state.parked?.let {
-        ParkedCarRow(it, actions.places.headFor, actions.places.forgetParked)
-        WalkFromHere(it)
-    }
-    TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
-    val scrolls = homeScrolls()
-    // Where the screen scrolls, bringing a route comes before the list, which may be long.
-    if (scrolls) OwnLine(state, actions)
-    VehicleSwitch(state.preferences, actions.menu.change)
-    if (state.saved.isNotEmpty()) {
-        // The buttons below are measured first: on a short window the list
-        // gets what is left, never the room of the buttons.
-        SavedRoutes(
-            routes = state.saved,
-            actions = actions.library,
-            offline = rememberRouteMaps(state),
-            order = state.preferences.order,
-            onOrder = { order -> actions.menu.change { it.copy(order = order) } },
-            modifier = if (scrolls) Modifier.heightIn(max = LIST_IN_SCROLL) else Modifier.weight(1f, fill = false),
-        )
-    }
-    if (!scrolls) OwnLine(state, actions)
-    // Seldom used, so it never takes the room of a route.
-    BringFolderButton(actions.library.tools)
-}
-
-/** The trip that was cut short, to take up again. */
-@Composable
-private fun TripToResume(
-    state: UiState,
-    library: LibraryActions,
-) {
-    val toPlace = state.resumable?.place
-    val trip =
-        toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
-    if (trip != null) ResumeOffer(trip, library.resume, library.putOffTrip)
-}
-
-/** The ways to a route of one's own: the drive just made, a file, a drawing. */
-@Composable
-private fun OwnLine(
-    state: UiState,
-    actions: PanelActions,
-) {
-    KeepDriven(state.driven, actions.library.keepDriven)
-    OwnLineButtons(actions.openRoute, actions.library.draw, askingLocationFirst(actions.record))
-    // Who has routes knows where they come from. The menu keeps the way there.
-    if (state.saved.isEmpty()) WhereToDrawButton()
 }
 
 @Composable

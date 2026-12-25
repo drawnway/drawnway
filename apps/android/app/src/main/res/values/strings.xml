@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Drawnway</string>
-    <string name="open_route">Open a route</string>
+    <string name="open_route">Open route</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="choose_another">Choose another route</string>
@@ -558,7 +558,7 @@
     <string name="voice_search_no_match">Nothing was understood. Try again.</string>
     <string name="voice_search_no_language">This language is not available for voice search</string>
     <string name="voice_search_failed">Voice search failed</string>
-    <string name="draw_route">Draw a route</string>
+    <string name="draw_route">Draw route</string>
     <string name="draw_add">Add point</string>
     <string name="draw_undo">Undo</string>
     <string name="draw_follow">Follow the roads</string>

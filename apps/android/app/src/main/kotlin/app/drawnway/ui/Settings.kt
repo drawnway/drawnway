@@ -219,7 +219,7 @@ internal fun SettingsContent(
 
         SettingsPage.Trips -> {
             PlannedSection(preferences, actions.planned, change)
-            TripsSection(lists.trips, actions.exportTrips, actions.clearTrips)
+            TripsSection(lists.trips, actions.exportTrips, actions.clearTrips, actions.removeTrip)
             TripCostSection(lists.trips, preferences, change, actions.saveTrips)
         }
     }

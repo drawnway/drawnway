@@ -74,6 +74,8 @@ class PlaceActions(
     val mark: (PlaceMark, String?) -> Unit,
     /** Forgets the places trips were started to. */
     val clearRecent: () -> Unit,
+    /** Forgets one of them. */
+    val forgetRecent: (PlacePin) -> Unit,
     /** Forgets where the vehicle was left. */
     val forgetParked: () -> Unit,
     /** Answers whether the vehicle stays where the trip was stopped. */

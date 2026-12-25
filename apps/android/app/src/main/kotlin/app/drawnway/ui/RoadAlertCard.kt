@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -191,7 +190,7 @@ internal fun NoticeCard(
     Surface(
         color = hud.surface,
         contentColor = hud.onSurface,
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         shadowElevation = 6.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

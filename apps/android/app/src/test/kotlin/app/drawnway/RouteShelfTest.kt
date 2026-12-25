@@ -53,4 +53,15 @@ class RouteShelfTest {
             assertEquals("drawn", shelf.inUse(id)?.second?.decodeToString())
             assertEquals(null, shelf.inUse("gone"))
         }
+
+    @Test
+    fun deletingEveryRouteKeepsTheOneThatIsOpen() {
+        val library = RouteLibrary(File(disk.root, "routes"))
+        val drawn = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList(), load = 1uL)
+        library.add("one".toByteArray(), drawn, nowMillis = 1)
+        val saved = library.add("two".toByteArray(), drawn, nowMillis = 2)
+        assertEquals(saved.map { it.id }, UiState(saved = saved).routesToDelete())
+        val open = saved.first().id
+        assertEquals(listOf(saved.last().id), UiState(saved = saved, route = drawn.copy(id = open)).routesToDelete())
+    }
 }

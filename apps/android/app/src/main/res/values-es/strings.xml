@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="open_route">Abrir una ruta</string>
+    <string name="open_route">Abrir ruta</string>
     <string name="start">Iniciar</string>
     <string name="stop">Detener</string>
     <string name="choose_another">Elegir otra ruta</string>
@@ -561,7 +561,7 @@
     <string name="voice_search_no_match">No se entendió nada. Inténtalo de nuevo.</string>
     <string name="voice_search_no_language">Este idioma no está disponible para la búsqueda por voz</string>
     <string name="voice_search_failed">La búsqueda por voz falló</string>
-    <string name="draw_route">Dibujar una ruta</string>
+    <string name="draw_route">Dibujar ruta</string>
     <string name="draw_add">Añadir punto</string>
     <string name="draw_undo">Deshacer</string>
     <string name="draw_follow">Seguir las calles</string>

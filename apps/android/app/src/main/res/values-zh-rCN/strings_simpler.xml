@@ -18,6 +18,10 @@
     <string name="privacy_read">阅读完整隐私文本</string>
     <string name="privacy_clear_recent">清除最近的地点</string>
     <string name="privacy_clear_recent_title">清除最近的地点？</string>
+    <string name="privacy_clear_routes">删除所有已保存的路线</string>
+    <string name="privacy_clear_routes_title">删除所有已保存的路线？</string>
+    <string name="privacy_clear_routes_text">没有备份将无法恢复。当前打开的路线会保留。</string>
+    <string name="trip_delete_title">删除此行程？</string>
     <string name="privacy_clear_learned">忘记已学习的内容</string>
     <string name="privacy_clear_learned_title">忘记常用行程和错过的转弯？</string>
     <string name="privacy_erase">清除本机上的所有内容</string>

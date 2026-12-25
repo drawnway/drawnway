@@ -19,6 +19,24 @@ internal fun recentWith(
     place: PlacePin,
 ): List<PlacePin> = (listOf(place) + recent.filterNot { samePlace(it.point, place.point) }).take(MAX_RECENT)
 
+internal fun recentWithout(
+    recent: List<PlacePin>,
+    place: PlacePin,
+): List<PlacePin> = recent.filterNot { samePlace(it.point, place.point) }
+
+/**
+ * The place a trip on [route] goes to, by road or with no road known. Null for a line the driver
+ * brought, which has no place at its end, and for a demonstration.
+ */
+internal fun UiState.placeGoneTo(route: LoadedRoute): PlacePin? {
+    val byRoad = if (route.calculated && !demo) copy(route = route).planNow()?.destination else null
+    val place = route.toPlace?.let { point -> PlacePin(point, route.name.takeIf { it != placeText(point) }) } ?: byRoad
+    // The way back to the vehicle is no place the driver went to: it has its own row.
+    // Nor is the way to where the tracker saw it: that position is not kept on the device.
+    val vehicle = listOfNotNull(parked, tracker.car?.point)
+    return place?.takeIf { gone -> vehicle.none { samePlace(it, gone.point) } }
+}
+
 /** The recent places to offer: one that is saved is already on the list above them. */
 internal fun recentToOffer(
     recent: List<PlacePin>,

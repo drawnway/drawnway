@@ -219,18 +219,10 @@ internal class Places(
         return state.value.phase == Phase.Idle
     }
 
-    /** Remembers the place of a trip that starts, as the newest of the recent ones. */
+    /** Remembers where the trip that just started goes, as the newest of the recent places. */
     fun wentTo(route: LoadedRoute) {
-        val point = route.toPlace ?: return
-        // The way back to the vehicle is no place the driver went to: it has its own row.
-        // Nor is the way to where the tracker saw it: that position is not kept on the device.
-        if (point == state.value.parked || point ==
-            state.value.tracker.car
-                ?.point
-        ) {
-            return
-        }
-        val place = savedAt(state.value.places, point) ?: PlacePin(point, route.name.takeIf { it != placeText(point) })
+        val gone = state.value.placeGoneTo(route) ?: return
+        val place = savedAt(state.value.places, gone.point) ?: gone
         val recent = recentWith(state.value.recent, place)
         store.edit { putString(KEY_RECENT, encodeRecent(recent)) }
         state.update { it.copy(recent = recent) }
@@ -241,10 +233,11 @@ internal class Places(
         background { reportPlaceShortcutUsed(appContext, mark) }
     }
 
-    /** Forgets the places trips were started to. The saved ones stay. */
-    fun clearRecent() {
-        store.edit { remove(KEY_RECENT) }
-        state.update { it.copy(recent = emptyList()) }
+    /** Forgets [only] one of the places trips were started to, or all of them. The saved ones stay. */
+    fun clearRecent(only: PlacePin? = null) {
+        val left = if (only == null) emptyList() else recentWithout(state.value.recent, only)
+        store.edit { if (left.isEmpty()) remove(KEY_RECENT) else putString(KEY_RECENT, encodeRecent(left)) }
+        state.update { it.copy(recent = left) }
     }
 
     /** Shows one of the saved places. */

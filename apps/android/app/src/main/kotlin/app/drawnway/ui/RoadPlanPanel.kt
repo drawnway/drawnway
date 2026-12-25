@@ -60,7 +60,6 @@ private val LIST_HEIGHT = 240.dp
 internal fun RoadPreview(
     state: UiState,
     actions: RoadActions,
-    onStart: () -> Unit,
 ) {
     KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
     if (state.plan.improving) Working(stringResource(R.string.light_looking))
@@ -79,14 +78,6 @@ internal fun RoadPreview(
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
     // Said by the blocked ways themselves, when there are any.
     if (state.plan.blocked.isEmpty()) AvoidCostRow(state.plan.avoidCost)
-    // With a plate to watch, the route opens first: where it may not drive is told there.
-    val starts = state.preferences.watchedPlate == null
-    if (state.plan.chosen != null) {
-        PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
-    }
-    TextButton(onClick = actions.cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.cancel))
-    }
     AvoidedRows(state.plan.avoided, state.findingRoad, actions)
     AvoidedStreets(state.plan, state.findingRoad, actions)
 }
@@ -107,9 +98,29 @@ internal fun ColumnScope.RoadPlanning(
     if (state.findingRoad) Working(stringResource(R.string.road_finding))
     // The buttons after it are measured first, so a long list scrolls and never pushes them out.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        if (state.plan.choosing) RoadPreview(state, places.roads, onStart) else StopList(state.plan, state.findingRoad, places.roads)
+        if (state.plan.choosing) RoadPreview(state, places.roads) else StopList(state.plan, state.findingRoad, places.roads)
     }
+    if (state.plan.choosing) GoButtons(state, places.roads, onStart)
     if (state.plan.adding) PrimaryButton(stringResource(R.string.place_find), onSearch)
+}
+
+/** Under the routes to choose among, in view however many there are. */
+@Composable
+private fun GoButtons(
+    state: UiState,
+    actions: RoadActions,
+    onStart: () -> Unit,
+) {
+    Column {
+        // With a plate to watch, the route opens first: where it may not drive is told there.
+        val starts = state.preferences.watchedPlate == null
+        if (state.plan.chosen != null) {
+            PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
+        }
+        TextButton(onClick = actions.cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.cancel))
+        }
+    }
 }
 
 /** Under the summary of an open route: the plate warnings, then the stops when it is a road route. */

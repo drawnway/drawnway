@@ -50,7 +50,7 @@ the comfortable way and the short way, says what each one costs you, and you pic
 | Do the round: school, market, pharmacy, home | Add up to eight stops and put them in the best order in one tap. Skip one on the way if plans change |
 | Use the route a friend, a club or a tour guide sent you | Open the file and press Start. A stretch the wrong way down a one-way street is found before you drive it. Not at its start? The app calculates the way there and leaves their line as it is |
 | Drive electric farther than one charge | Give your battery in the settings. Each route says whether it should last, and looks for chargers on the way and for how long to stop. It knows the chargers that are on the open map |
-| Keep the way you just drove | Tap "Record a route" and drive. At the end it is saved as a route you can follow again |
+| Keep the way you just drove | Tap "Record route" and drive. At the end it is saved as a route you can follow again |
 | Plan a tour for the weekend | Tap the map, drag the line, add stops, or ask for a round trip of the length you want. See the climbs, and pass it on as a QR code |
 | Drive a motorhome or a truck under a low bridge | Pick truck and give its height, width, length and weight. Calculated routes keep clear of what it does not fit |
 | Drive where there is no signal | Download the region before you go. Routes, the check of your route, the search and the map then work with no network |

@@ -4,10 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -23,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -47,17 +47,18 @@ internal fun RouteToolsHost(
     val close = { tools.show(null) }
     BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            ToolTitle(shown.title())
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+        ) {
+            PageTitle(shown.title(), onBack = close)
             when (shown) {
                 is ToolScreen.Cut -> CutScreen(shown.id, tools)
                 is ToolScreen.PickJoin -> PickRoute(state.saved, shown.first) { tools.show(ToolScreen.Join(shown.first, it)) }
                 is ToolScreen.Join -> JoinScreen(shown, library)
                 is ToolScreen.PickCompare -> PickRoute(state.saved, shown.first) { tools.show(ToolScreen.Compare(shown.first, it)) }
                 is ToolScreen.Compare -> CompareScreen(shown, state.preferences, library)
-            }
-            TextButton(onClick = close, modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.close))
             }
         }
     }
@@ -72,15 +73,6 @@ private fun ToolScreen.title(): String =
             is ToolScreen.PickCompare, is ToolScreen.Compare -> R.string.tool_compare
         },
     )
-
-@Composable
-private fun ToolTitle(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { heading() },
-    )
-}
 
 /** The other saved routes, to take one of. */
 @Composable

@@ -102,6 +102,11 @@ private fun Subjects(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+    if (page == null && query.isBlank()) {
+        Button(onClick = ways.demo, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.sample_trip))
+        }
+    }
     if (found.isEmpty()) Text(stringResource(R.string.howto_none), Modifier.padding(vertical = 24.dp))
     for ((group, subjects) in found.groupBy { it.group }) {
         if (page == null) GroupTitle(stringResource(group.title))
@@ -112,9 +117,6 @@ private fun Subjects(
     if (page == null && query.isBlank()) {
         OutlinedButton(onClick = ways.tour, modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.howto_tour))
-        }
-        Button(onClick = ways.demo, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.sample_trip))
         }
     }
 }

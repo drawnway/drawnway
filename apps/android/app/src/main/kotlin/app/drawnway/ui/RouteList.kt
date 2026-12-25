@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -288,6 +289,8 @@ private fun RouteMenu(
     menu: RowMenu,
 ) {
     var open by remember { mutableStateOf(false) }
+    // The ways to share take the place of the menu, which would be too long with them.
+    var sharing by remember(open) { mutableStateOf(false) }
     val label = stringResource(R.string.route_options, routeName)
     Box {
         Box(
@@ -301,14 +304,27 @@ private fun RouteMenu(
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (sharing) {
+                val ways =
+                    listOf(
+                        R.string.share_file to menu.share,
+                        R.string.share_gpx to menu.shareGpx,
+                        R.string.share_link to menu.shareLink,
+                        R.string.share_qr to menu.shareCode,
+                    )
+                for ((label, action) in ways) {
+                    MenuChoice(label) {
+                        open = false
+                        action()
+                    }
+                }
+                return@DropdownMenu
+            }
+            MenuChoice(R.string.share) { sharing = true }
             val items =
                 listOfNotNull(
                     R.string.drive_reversed to menu.reverse,
                     R.string.offline_keep_route to menu.keepOffline,
-                    R.string.share to menu.share,
-                    R.string.share_gpx to menu.shareGpx,
-                    R.string.share_link to menu.shareLink,
-                    R.string.share_qr to menu.shareCode,
                     R.string.plan_change to menu.change,
                     R.string.join_route to menu.wayTo,
                     R.string.tool_cut to menu.cut,
@@ -322,17 +338,20 @@ private fun RouteMenu(
                     R.string.delete to menu.delete,
                 )
             for ((label, action) in items) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    onClick = {
-                        open = false
-                        action()
-                    },
-                )
+                MenuChoice(label) {
+                    open = false
+                    action()
+                }
             }
         }
     }
 }
+
+@Composable
+private fun MenuChoice(
+    @StringRes label: Int,
+    onClick: () -> Unit,
+) = DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick)
 
 /** The title of the list and the order it is in. A tap on the order changes it. */
 @Composable

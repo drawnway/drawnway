@@ -74,7 +74,9 @@ internal fun ColumnScope.CompareScreen(
         val names = (first.entry.name ?: unnamed) to (second.entry.name ?: unnamed)
         Legend(names.first, dashed = false)
         Legend(names.second, dashed = true)
-        for (row in compareRows(measures(first, looked?.first), measures(second, looked?.second))) {
+        for (row in compareRows(measures(first, looked?.first), measures(second, looked?.second)).filter {
+            it.first != null || it.second != null
+        }) {
             MeasureRow(row, looked?.first, looked?.second)
         }
         if (looked == null) LookUpButton(first to second, preferences, tools) { looked = it }

@@ -504,6 +504,8 @@ private fun ColumnScope.IdlePanel(
         )
     }
     if (!scrolls) OwnLine(state, actions)
+    // Seldom used, so it never takes the room of a route.
+    BringFolderButton(actions.library.tools)
 }
 
 /** The trip that was cut short, to take up again. */
@@ -526,7 +528,6 @@ private fun OwnLine(
 ) {
     KeepDriven(state.driven, actions.library.keepDriven)
     OwnLineButtons(actions.openRoute, actions.library.draw, askingLocationFirst(actions.record))
-    BringFolderButton(actions.library.tools)
     // Who has routes knows where they come from. The menu keeps the way there.
     if (state.saved.isEmpty()) WhereToDrawButton()
 }

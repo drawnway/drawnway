@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tool_cut">Cortar em dois</string>
+    <string name="tool_cut">Cortar em duas</string>
     <string name="tool_join">Juntar com outra</string>
     <string name="tool_compare">Comparar com outra</string>
     <string name="tool_no_other">Você não tem outra rota</string>

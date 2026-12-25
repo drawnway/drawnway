@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -145,25 +145,37 @@ internal fun OwnLineButtons(
     onDraw: () -> Unit,
     onRecord: () -> Unit,
 ) {
+    // Side by side, large letters would break inside a word.
+    if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            val wide = Modifier.fillMaxWidth()
+            OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen, wide)
+            OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw, wide)
+            OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord, wide)
+        }
+        return
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen)
-        OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw)
-        OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord)
+        // As tall as the one with the longest name.
+        val third = Modifier.weight(1f).fillMaxHeight()
+        OwnLineButton(R.drawable.ic_folder, R.string.open_route, onOpen, third)
+        OwnLineButton(R.drawable.ic_draw, R.string.draw_route, onDraw, third)
+        OwnLineButton(R.drawable.ic_record, R.string.record_route, onRecord, third)
     }
 }
 
 @Composable
-private fun RowScope.OwnLineButton(
+private fun OwnLineButton(
     @DrawableRes icon: Int,
     @StringRes label: Int,
     onClick: () -> Unit,
+    modifier: Modifier,
 ) {
     FilledTonalButton(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-        // As tall as the one with the longest name.
-        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp),
+        modifier = modifier.heightIn(min = 64.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))

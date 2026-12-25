@@ -45,6 +45,8 @@ data class RoadPlan(
     val entered: List<List<Entered>> = emptyList(),
     /** The route there would be with nothing of the list kept off. Null while it is not known. */
     val free: RoadChoice? = null,
+    /** Ways through what is on the list, offered to be let through and not to be driven as they are. */
+    val blocked: List<BlockedWay> = emptyList(),
     /** Set once the trip ends at a car park near the place it is for. */
     val hunt: ParkingHunt? = null,
 ) {

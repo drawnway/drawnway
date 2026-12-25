@@ -186,17 +186,24 @@ internal class RoadAsk(
     ): List<RoadChoice> {
         val streets = streetsNear(refused.wholeStreets(), emptyList(), way.points)
         if (streets.isEmpty()) return emptyList()
-        return freely(way, emptyList(), streets)
+        return freely(Way(way.from, way.heading, way.destination, way.plan, way.best, zones = emptyList()), emptyList(), streets)
     }
 
-    /** The way of [plan] with nothing of the list kept off, or null when none is known. The streets of the plan still are. */
-    suspend fun free(plan: RoadPlan): RoadChoice? {
-        val destination = plan.destination ?: return null
+    /** The ways of [plan] with nothing of the list kept off, and what of it each goes through. The streets of the plan still are. */
+    suspend fun through(plan: RoadPlan): List<BlockedWay> {
         val from =
             plan.chosen
                 ?.line
-                ?.firstOrNull() ?: return null
-        return freely(Way(from, heading(), destination, plan, best = false), plan.streets, plan.streets).firstOrNull()
+                ?.firstOrNull() ?: here()
+        val destination = plan.destination
+        if (from == null || destination == null) return emptyList()
+        val way = Way(from, heading(), destination, plan, best = false, plan.zones + emissionZonesOf(plan))
+        val refused = state.value.refusedNow()
+        val near = streetsNear(refused.wholeStreets(), plan.streets, way.points)
+        val found = freely(way, plan.streets, plan.streets + near)
+        return withContext(compute) {
+            found.map { BlockedWay(it, (offRefused.entered(it.gpx) + refused.along(it, near)).distinctBy(Entered::refused)) }
+        }
     }
 
     private suspend fun freely(
@@ -213,8 +220,8 @@ internal class RoadAsk(
             } catch (_: CoreException) {
                 return emptyList()
             }
-        val bytes = service.route(request, bestOrder = false).bytes ?: return emptyList()
-        val inOrder = Way(way.from, way.heading, way.destination, way.plan, best = false)
+        val inOrder = Way(way.from, way.heading, way.destination, way.plan, best = false, way.zones)
+        val bytes = asked(inOrder, request).bytes ?: return emptyList()
         return withContext(compute) { (read(bytes, null, inOrder, named) as? PlanAnswer.Routes)?.choices.orEmpty() }
     }
 

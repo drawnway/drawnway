@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.drawnway.Phase
 import app.drawnway.UiState
+import app.drawnway.blockedLines
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.core.RouteProblem
@@ -55,6 +56,8 @@ data class PlaceTarget(
     val toward: Point? = null,
     /** The routes offered and not selected. */
     val others: List<List<Point>> = emptyList(),
+    /** Ways through what the driver avoids, not to be driven as they are. */
+    val blocked: List<List<Point>> = emptyList(),
     /** The stretches of the route a check found a car cannot follow. */
     val problems: List<RouteProblem> = emptyList(),
 )
@@ -179,5 +182,6 @@ internal fun placeTarget(
         onLongPress = pin.takeIf { state.phase == Phase.Idle }?.let { place -> { at, _ -> place(at) } },
         toward = toward.takeIf { driving },
         others = state.plan.otherLines(),
+        blocked = state.plan.blockedLines(),
     )
 }

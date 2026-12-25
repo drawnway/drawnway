@@ -48,6 +48,8 @@ class RoadActions(
     val forgetStreet: (AvoidedStreet) -> Unit = {},
     /** Lets an entry of the list through for this trip, or avoids it again. The list is not changed. */
     val lift: (UInt, Boolean) -> Unit = { _, _ -> },
+    /** Lets the blocked way at an index through for this trip, and selects it. */
+    val unblock: (Int) -> Unit = {},
     /** Answers whether the route may end on what the list avoids, for this trip. */
     val answerEnds: (Boolean) -> Unit = {},
     /** Changes what routes keep off, and asks for the way again with it. */
@@ -85,7 +87,11 @@ internal class RoadTrips(
     private val streets = Streets(service)
     private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading)
     private val counts = CrossingCounts(state, scope, service, asker::around)
-    private val costs = AvoidCosts(state, scope, asker::free)
+    private val costs = AvoidCosts(state, scope, asker::through)
+
+    /** What is still being found out about the routes shown. With one route and nothing to offer beside it, it opens after both. */
+    private var counting = false
+    private var costing = false
     private var asking: Job? = null
 
     /** What the last answer was to, asked again when the driver lets it end where they avoid. */
@@ -145,6 +151,20 @@ internal class RoadTrips(
                 // A calculated route was asked for with the list, so it is asked for again.
                 val now = state.value
                 if (now.route?.calculated != false) now.planNow()?.takeIf { it.destination != null }?.let { ask(it, found = ::take) }
+            },
+            unblock = { index ->
+                counts.stop()
+                lights.stop()
+                costs.stop()
+                state.update { now ->
+                    val lifted =
+                        now.lifted +
+                            now.plan.blocked
+                                .getOrNull(index)
+                                ?.entries
+                                .orEmpty()
+                    now.copy(lifted = lifted, plan = now.plan.unblocked(index, lifted), problem = null)
+                }
             },
             answerEnds = { allowed ->
                 state.update { if (allowed) it.endsAllowed() else it.endsKept() }
@@ -315,7 +335,7 @@ internal class RoadTrips(
     private fun backToRoute() {
         val plan = state.value.plan
         val aside = plan.asideId
-        if (plan.choices.size > 1 && plan.stops.isEmpty()) {
+        if ((plan.choices.size > 1 || plan.blocked.isNotEmpty()) && plan.stops.isEmpty()) {
             state.update { it.copy(plan = plan.copy(adding = false, choosing = true), place = null) }
         } else if (plan.chosen == null && aside != null) {
             // A route from the library has no answer of the service to open again: it is its file.
@@ -335,13 +355,30 @@ internal class RoadTrips(
     /** Several routes to a place are shown to choose from. One is opened at once. */
     private fun take(found: RoadPlan) {
         val idle = state.value.phase == Phase.Idle
-        if (idle && (found.choices.size > 1 || state.value.preferences.crossesAtLights)) {
+        val more = found.choices.size > 1 || state.value.preferences.crossesAtLights || costs.hasListedNear(found)
+        if (idle && more) {
             state.update { it.copy(plan = found.copy(choosing = true, adding = false), place = null) }
-            counts.count(found, ::afterCounts)
+            counting = true
+            costing = true
+            counts.count(found) { shown ->
+                counting = false
+                afterCounts(shown)
+            }
+            costs.ask(found) {
+                costing = false
+                openIfAlone()
+            }
         } else {
             openChosen(found)
+            costs.ask(found)
         }
-        costs.ask(found)
+    }
+
+    private fun openIfAlone() {
+        if (counting || costing) return
+        val now = state.value.plan
+        val alone = now.choices.size == 1 && now.blocked.isEmpty()
+        if (alone && now.choosing && !now.adding) openChosen(now)
     }
 
     /** One route with nothing to choose opens by itself. The street lights are asked about last, of the routes that stay. */
@@ -349,7 +386,7 @@ internal class RoadTrips(
         val now = state.value.plan
         // The driver may be looking for a place to add meanwhile.
         if (!now.choosing || now.adding) return
-        if (shown.choices.size > 1) lights.ask(now) else openChosen(now)
+        if (shown.choices.size > 1) lights.ask(now) else openIfAlone()
     }
 
     private fun openChosen(plan: RoadPlan) {
@@ -401,12 +438,22 @@ internal class RoadTrips(
                 when (answer) {
                     is PlanAnswer.Failed -> {
                         state.update { it.copy(problem = answer.problem, blocked = answer.blocked) }
+                        if (answer.problem == Problem.NoRoadAround && before.phase == Phase.Idle) costs.offerOnlyThrough(wanted)
                     }
 
                     is PlanAnswer.Routes -> {
                         // What was counted before was of other routes.
                         val asked = wanted.copy(stops = answer.stops, streets = answer.streets, lowEmission = answer.lowEmission)
-                        found(asked.copy(choices = answer.choices, selected = 0, unlit = emptyList(), entered = answer.entered))
+                        found(
+                            asked
+                                .copy(
+                                    choices = answer.choices,
+                                    selected = 0,
+                                    unlit = emptyList(),
+                                    entered = answer.entered,
+                                    blocked = emptyList(),
+                                ),
+                        )
                         // Opening a route takes away what was told before it.
                         answer.notice?.let { notice -> state.update { it.copy(problem = notice) } }
                     }

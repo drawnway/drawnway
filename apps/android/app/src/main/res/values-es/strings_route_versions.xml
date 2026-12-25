@@ -7,6 +7,9 @@
     <string name="avoided_here">Siempre evitado</string>
     <string name="avoided_more">Mostrar %1$d más</string>
     <string name="avoided_cost">Evitar esto añade %1$s</string>
+    <string name="blocked_ways">Por lo que evitas</string>
+    <string name="blocked_ways_through">Pasa por %1$s</string>
+    <string name="blocked_ways_saves">%1$s menos</string>
     <string name="avoided_lift">Permitir en este viaje</string>
     <string name="avoided_again">Volver a evitar</string>
     <string name="avoided_action_label">%1$s: %2$s</string>

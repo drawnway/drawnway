@@ -65,6 +65,7 @@ internal fun RoadPreview(
     KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
     if (state.plan.improving) Working(stringResource(R.string.light_looking))
     ChoiceList(state.plan, state.preferences.unlitCounts, state.preferences.aKilometer, actions.select)
+    BlockedList(state.plan, state.findingRoad, actions.unblock)
     ClosedOnArrival(state.hoursOf(state.plan.destination), state.plan.chosen?.timeS ?: 0.0)
     StillEntered(
         state.plan.entered
@@ -76,10 +77,13 @@ internal fun RoadPreview(
             ?.line
             ?.let(state.plan::waypoints)
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
-    AvoidCostRow(state.plan.avoidCost)
+    // Said by the blocked ways themselves, when there are any.
+    if (state.plan.blocked.isEmpty()) AvoidCostRow(state.plan.avoidCost)
     // With a plate to watch, the route opens first: where it may not drive is told there.
     val starts = state.preferences.watchedPlate == null
-    PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
+    if (state.plan.chosen != null) {
+        PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
+    }
     TextButton(onClick = actions.cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.cancel))
     }

@@ -4,6 +4,7 @@ import app.drawnway.core.Point
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 
 class HintsTest {
     private val route = LoadedRoute(name = "Loop", lengthMeters = 1_200.0, turns = 3, line = emptyList())
@@ -44,6 +45,19 @@ class HintsTest {
         val ready = UiState(phase = Phase.Ready, route = route)
         assertNull(ready.copy(preferences = Preferences(hints = false)).hint())
         assertNull(ready.copy(problem = Problem.Other).hint())
+    }
+
+    @Test
+    fun noTipIsShownOverWhatTheFirstScreenOffers() {
+        val monday = LocalDate.of(2026, 12, 21).atTime(8, 0)
+        val trips = (1L..5L).map { startedAt(TripTarget.Route("a", reversed = false), monday.minusDays(7 - it % 5)) }
+        val usual = UiState(saved = listOf(saved), tripStarts = trips)
+        assertNull(usual.hint(monday))
+        assertEquals(Hint.Guide, usual.hint(monday.plusHours(6)))
+        assertNull(UiState(parked = Point(48.0, 2.0)).hint())
+        assertEquals(2, usual.copy(parked = Point(48.0, 2.0)).offers(monday))
+        // The offers are of the first screen: a route that is open keeps its tips.
+        assertEquals(Hint.Details, UiState(phase = Phase.Ready, route = route, parked = Point(48.0, 2.0)).hint())
     }
 
     @Test

@@ -1,14 +1,32 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import app.drawnway.R
+import app.drawnway.UiState
+import app.drawnway.offers
+import java.time.LocalDateTime
 
 /** The most of an upright window the panel may take when the map above it matters. */
 private const val PANEL_HEIGHT_SHARE = 0.55f
@@ -49,6 +67,12 @@ internal fun leastMapDp(
 private const val LEAST_MAP_SHARE = 0.4f
 private const val LARGE_TEXT = 1.15f
 
+/** Where along its height the shade over the last line covers it. */
+private const val SOLID_FROM = 0.6f
+
+/** With more offers than this over the ways to start, those would be out of reach. */
+private const val MOST_OFFERS = 1
+
 /** The least height of a window, in dp, that holds the map and every row of the first screen. */
 private const val HOME_WINDOW = 800
 
@@ -60,8 +84,46 @@ internal fun homeScrolls(
     windowDp: Int,
     fontScale: Float,
     beside: Boolean,
-): Boolean = !beside && (windowDp < HOME_WINDOW || fontScale > LARGE_TEXT)
+    offers: Int = 0,
+): Boolean = !beside && (windowDp < HOME_WINDOW || fontScale > LARGE_TEXT || offers > MOST_OFFERS)
 
 @Composable
-internal fun homeScrolls(): Boolean =
-    homeScrolls(LocalConfiguration.current.screenHeightDp, LocalDensity.current.fontScale, LocalPanelBeside.current)
+internal fun UiState.homeScrolls(): Boolean {
+    val config = LocalConfiguration.current
+    return homeScrolls(config.screenHeightDp, LocalDensity.current.fontScale, LocalPanelBeside.current, offers(LocalDateTime.now()))
+}
+
+/** What a panel scrolls above the buttons that stay in view. An arrow over its end tells of what is still below. */
+@Composable
+internal fun ColumnScope.ScrollsAbove(content: @Composable ColumnScope.() -> Unit) {
+    if (!LocalPanelPinned.current) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth(), content = content)
+        return
+    }
+    val scroll = rememberScrollState()
+    Box(Modifier.weight(1f, fill = false)) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.verticalScroll(scroll).fillMaxWidth(),
+            content = content,
+        )
+        if (scroll.canScrollForward) MoreBelow(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** Only drawn: a touch goes to what is under it. */
+@Composable
+private fun MoreBelow(modifier: Modifier) {
+    val panel = MaterialTheme.colorScheme.surface
+    Icon(
+        painterResource(R.drawable.ic_down),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(0f to Color.Transparent, SOLID_FROM to panel))
+                .padding(top = 20.dp)
+                .height(24.dp),
+    )
+}

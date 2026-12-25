@@ -3,12 +3,14 @@ package app.drawnway.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.Preferences
 import app.drawnway.ThemeChoice
 import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.core.isNight
+import app.drawnway.nav.lastKnownPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,7 +21,7 @@ private const val SUN_CHECK_MS = 60_000L
 
 /**
  * Whether it is night where the driver is: at the vehicle on a trip, else at the [start] of the
- * route that is open. Null when [wanted] is off or no place is known, and the device decides.
+ * route that is open, else at the last place the device knew. Null when [wanted] is off or no place is known, and the device decides.
  * The core works it out from the place and the time. The position never leaves the device.
  */
 @Composable
@@ -27,15 +29,17 @@ internal fun rememberNight(
     drive: StateFlow<DriveState?>,
     start: Point?,
     wanted: Boolean,
-): Boolean? =
-    produceState<Boolean?>(null, drive, start, wanted) {
+): Boolean? {
+    val context = LocalContext.current
+    return produceState<Boolean?>(null, drive, start, wanted) {
         value = null
         while (wanted) {
-            val place = drive.value?.position ?: start
+            val place = drive.value?.position ?: start ?: context.lastKnownPoint()
             value = place?.let { isNight(it.lat, it.lng, System.currentTimeMillis()) }
             delay(SUN_CHECK_MS)
         }
     }.value
+}
 
 /** Whether the trip is in a long tunnel now, where a light screen dazzles eyes used to the dark. */
 @Composable

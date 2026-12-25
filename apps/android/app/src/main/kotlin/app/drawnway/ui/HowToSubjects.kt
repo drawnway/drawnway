@@ -96,7 +96,7 @@ internal enum class HowTo(
         HowToGroup.Trip,
         R.string.howto_note,
         R.string.howto_note_text,
-        labels(R.string.note_write, R.string.note_record, R.string.note_add),
+        labels(R.string.note_write, R.string.note_record, R.string.note_add, R.string.route_details),
     ),
     Voice(HowToGroup.Trip, R.string.howto_voice, R.string.howto_voice_text, labels(R.string.command_say, R.string.command_examples)),
     Electric(

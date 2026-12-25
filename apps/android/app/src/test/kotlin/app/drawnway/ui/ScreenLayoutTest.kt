@@ -43,6 +43,9 @@ class ScreenLayoutTest {
         assertTrue(homeScrolls(windowDp = 640, fontScale = 1f, beside = false))
         assertTrue(homeScrolls(windowDp = 914, fontScale = 1.3f, beside = false))
         assertFalse(homeScrolls(windowDp = 400, fontScale = 2f, beside = true))
+        // One offer fits above the ways to start. With two of them those would be squeezed out.
+        assertFalse(homeScrolls(windowDp = 914, fontScale = 1f, beside = false, offers = 1))
+        assertTrue(homeScrolls(windowDp = 914, fontScale = 1f, beside = false, offers = 2))
     }
 
     @Test

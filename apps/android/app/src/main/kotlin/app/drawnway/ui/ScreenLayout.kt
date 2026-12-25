@@ -1,7 +1,6 @@
 package app.drawnway.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.Hint
 import app.drawnway.Phase
 import app.drawnway.R
+import app.drawnway.UiState
 
 /** A window lower than this has no room for a panel under the map: a phone on its side. */
 private const val LOW_WINDOW_DP = 480f
@@ -93,13 +93,10 @@ internal fun mapInsets(beside: Boolean): WindowInsetsSides =
  * a panel that keeps its buttons in view.
  */
 @Composable
-internal fun Modifier.panelScroll(
-    phase: Phase,
-    home: Boolean = false,
-): Modifier =
+internal fun Modifier.panelScroll(state: UiState): Modifier =
     when {
         LocalPanelPinned.current -> this
-        phase == Phase.Idle && !(home && homeScrolls()) -> this
+        state.phase == Phase.Idle && !(state.atHome() && state.homeScrolls()) -> this
         else -> verticalScroll(rememberScrollState())
     }
 

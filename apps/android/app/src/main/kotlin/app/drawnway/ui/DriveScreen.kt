@@ -405,7 +405,7 @@ private fun Panel(
     home: HomeSheet?,
     modifier: Modifier = Modifier,
 ) {
-    PanelSurface(home, modifier, Modifier.panelScroll(state.phase, state.atHome())) {
+    PanelSurface(home, modifier, Modifier.panelScroll(state)) {
         // At home with no internet that is told instead: the two would push the ways to start out of the panel.
         val quiet = state.phase == Phase.Idle && !rememberOnline().value
         state

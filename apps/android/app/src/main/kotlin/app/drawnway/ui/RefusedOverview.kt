@@ -63,6 +63,10 @@ internal fun RefusedOverview(
                 adding = false
                 editor.addStreet()
             },
+            onStretch = {
+                adding = false
+                editor.addStretch()
+            },
             onArea = {
                 adding = false
                 editor.addArea(null)
@@ -123,7 +127,7 @@ internal fun shownName(
     entry.name ?: when (val place = entry.place) {
         is RefusedPlace.Spot -> placeText(place.point)
         is RefusedPlace.Area -> stringResource(R.string.refused_list_area_number, ofKind.indexOf(entry) + 1)
-        is RefusedPlace.Street -> stringResource(R.string.refused_list_streets)
+        is RefusedPlace.Street -> (place.stretch ?: place.points).firstOrNull()?.let { placeText(it) }.orEmpty()
     }
 
 /** A tap on the name renames it. The switch keeps it without applying it. */
@@ -152,7 +156,7 @@ private fun EntryRow(
         val switchLabel = stringResource(R.string.refused_list_switch, name)
         Switch(
             checked = entry.enabled,
-            onCheckedChange = { editor.setEnabled(entry.id, it) },
+            onCheckedChange = { editor.edit(entry.id) { entry -> entry.copy(enabled = it) } },
             modifier = Modifier.semantics { contentDescription = switchLabel },
         )
         IconButton(onClick = { editor.delete(entry.id) }, modifier = Modifier.size(48.dp)) {
@@ -162,7 +166,7 @@ private fun EntryRow(
     if (timing) {
         RefusedHoursDialog(entry.hours, onDismiss = { timing = false }) {
             timing = false
-            editor.setHours(entry.id, it)
+            editor.edit(entry.id) { entry -> entry.copy(hours = it) }
         }
     }
     if (renaming) {
@@ -185,13 +189,15 @@ private fun EntryName(
     onRename: () -> Unit,
 ) {
     val street = entry.place as? RefusedPlace.Street
+    val renames = Modifier.clickable(onClickLabel = stringResource(R.string.rename), role = Role.Button, onClick = onRename)
     val colors = MaterialTheme.colorScheme
     Column(
         verticalArrangement = Arrangement.Center,
         modifier =
             modifier
                 .heightIn(min = 56.dp)
-                .clickable(onClickLabel = stringResource(R.string.rename), role = Role.Button, onClick = onRename),
+                // A street is known on a route by its name: under another it would be let through.
+                .then(if (street == null) renames else Modifier),
     ) {
         Text(name, style = MaterialTheme.typography.bodyLarge, color = if (entry.enabled) colors.onSurface else colors.onSurfaceVariant)
         if (street?.stretch != null) {
@@ -205,6 +211,7 @@ private fun EntryName(
 @Composable
 private fun AddDialog(
     onStreet: () -> Unit,
+    onStretch: () -> Unit,
     onArea: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -214,6 +221,7 @@ private fun AddDialog(
         text = {
             Column {
                 MenuRow(stringResource(R.string.refused_list_add_street), onStreet)
+                MenuRow(stringResource(R.string.refused_list_add_stretch), onStretch)
                 MenuRow(stringResource(R.string.refused_list_add_area), onArea)
                 Note(stringResource(R.string.refused_list_add_spot_hint))
             }

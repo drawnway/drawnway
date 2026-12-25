@@ -1,11 +1,13 @@
 //! Plate driving restrictions across the interface. The rules file is fetched by the shell and
 //! handed in with every question, so the core keeps no copy that could grow old.
 
+use dw_geo::{LatLng, Polygon};
 use dw_route::{
-    RestrictedVehicle, RestrictionRules, RestrictionsError, expected_duration_ms, plate_last_digit,
+    RestrictedVehicle, RestrictionRules, RestrictionsError, expected_duration_ms, off_zones,
+    plate_last_digit,
 };
 
-use crate::{Core, VehicleKind, VehicleSize, chain};
+use crate::{Core, Point, VehicleKind, VehicleSize, chain};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum RestrictionError {
@@ -39,6 +41,25 @@ pub struct RestrictedZone {
     pub ends_unix_ms: i64,
     /// The boundary is a rough drawing, so the warning should not sound exact.
     pub approximate: bool,
+    /// The boundary, for [`keep_off_zones`]. Empty when no way around it can be asked for.
+    pub outline: Vec<Point>,
+}
+
+/// The body of a route request kept out of whole zones, however large. Only for the engine on
+/// the device: the public service does not take areas of this size. Absent when a place of the
+/// request is inside a zone, or a zone is not one the core gave.
+#[uniffi::export]
+#[must_use]
+pub fn keep_off_zones(body: &str, zones: Vec<Vec<Point>>) -> Option<String> {
+    let area = |outline: Vec<Point>| {
+        let corners: Option<Vec<LatLng>> = outline
+            .into_iter()
+            .map(|corner| LatLng::new(corner.lat, corner.lng).ok())
+            .collect();
+        Polygon::zone(corners?).ok()
+    };
+    let zones: Option<Vec<Polygon>> = zones.into_iter().map(area).collect();
+    off_zones(body, &zones?)
 }
 
 /// A zone on the route whose rule ran out: the screen says it does not know, not that it is free.
@@ -66,6 +87,16 @@ pub struct Restrictions {
 #[uniffi::export]
 pub fn restriction_rules_expire_at(rules: &[u8]) -> Result<Option<i64>, RestrictionError> {
     Ok(RestrictionRules::from_bytes(rules)?.expires_unix_ms())
+}
+
+/// What the zones of a rules file are called, for the screen to say what is covered.
+///
+/// # Errors
+/// [`RestrictionError::BadRules`] when the file cannot be used.
+#[uniffi::export]
+pub fn restriction_rules_names(rules: &[u8]) -> Result<Vec<String>, RestrictionError> {
+    let rules = RestrictionRules::from_bytes(rules)?;
+    Ok(rules.names().into_iter().map(str::to_owned).collect())
 }
 
 #[uniffi::export]
@@ -110,6 +141,9 @@ impl Core {
                     end_min: hit.end_min,
                     ends_unix_ms: hit.ends_unix_ms,
                     approximate: hit.coarse,
+                    outline: Polygon::zone(hit.outline)
+                        .map(|zone| zone.corners().iter().copied().map(Into::into).collect())
+                        .unwrap_or_default(),
                 })
                 .collect(),
             out_of_date: found
@@ -129,6 +163,29 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A ring of 64 corners about 17 km across, as large as the one of a big city.
+    fn city_zone() -> Vec<Point> {
+        (0..64)
+            .map(|step| {
+                let turn = f64::from(step) * std::f64::consts::TAU / 64.0;
+                Point {
+                    lat: 0.08 * turn.sin(),
+                    lng: 0.5 + 0.08 * turn.cos(),
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_zone_of_a_whole_city_can_be_gone_around() {
+        let body = r#"{"locations":[{"lat":0.0,"lon":0.0},{"lat":0.0,"lon":1.0}]}"#;
+        let asked = keep_off_zones(body, vec![city_zone()]).unwrap();
+        assert!(asked.contains("exclude_polygons"));
+
+        let inside = r#"{"locations":[{"lat":0.0,"lon":0.0},{"lat":0.0,"lon":0.5}]}"#;
+        assert_eq!(keep_off_zones(inside, vec![city_zone()]), None);
+    }
 
     const RULES: &[u8] = br#"{"version":1,"zones":[{
         "id":"xx-test","name":"Test zone","country":"BR","source":"https://example.org",

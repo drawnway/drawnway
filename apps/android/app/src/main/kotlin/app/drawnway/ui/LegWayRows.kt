@@ -3,8 +3,10 @@ package app.drawnway.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,14 +23,24 @@ import app.drawnway.lengthMeters
 @Composable
 internal fun LegWayRows(
     offered: LegWays,
+    onRetry: () -> Unit,
     onPick: (Int) -> Unit,
 ) {
     val ways = offered.ways
     if (ways.isNullOrEmpty()) {
         Text(
-            stringResource(if (ways == null) R.string.draw_ways_finding else R.string.draw_ways_none),
+            stringResource(
+                when {
+                    ways == null -> R.string.draw_ways_finding
+                    offered.failed -> R.string.error_road_service
+                    else -> R.string.draw_ways_none
+                },
+            ),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
+        if (offered.failed) {
+            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.nearby_retry)) }
+        }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().selectableGroup()) {

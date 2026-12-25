@@ -66,6 +66,7 @@ fn model(locale: Locale) -> Model {
         crossing_alerts: true,
         rough_alerts: true,
         road_limit: RoadLimitShown::default(),
+        sign_warning: false,
         way_back: crate::WayBackMode::default(),
         assists: crate::Assists::default(),
         quiet: crate::QuietAlerts::default(),

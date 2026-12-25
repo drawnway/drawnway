@@ -3,6 +3,10 @@
     <string name="folder_copy_switch">Copiar para uma pasta</string>
     <string name="folder_copy_folder">Pasta: %1$s</string>
     <string name="folder_copy_encrypted">As cópias são criptografadas, inclusive a do seu servidor</string>
+    <string name="folder_copy_open_ask">As novas cópias poderão ser abertas por quem tiver o arquivo. As cópias já feitas continuam pedindo o código de recuperação.</string>
+    <string name="folder_copy_open">Parar de criptografar</string>
+    <string name="folder_copy_server_encrypted">O backup enviado ao seu servidor é criptografado</string>
+    <string name="folder_copy_last">Última cópia: %1$s</string>
     <string name="folder_copy_encrypt">Criptografar as cópias</string>
     <string name="folder_copy_encrypt_help">Depois de uma mudança, o app salva uma cópia nesta pasta e mantém as cinco últimas. O app que oferece a pasta pode enviá-la para a nuvem dele.</string>
     <string name="folder_copy_continue">Continuar</string>

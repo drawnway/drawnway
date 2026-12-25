@@ -5,10 +5,17 @@ import app.drawnway.core.CoreException
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedPlace
+import app.drawnway.core.RouteOptions
+import app.drawnway.core.RouteStyle
+import app.drawnway.core.VehicleKind
+import app.drawnway.core.roadLegWaysRequest
+import app.drawnway.core.roadPart
 import app.drawnway.core.streetNumberPlace
 import app.drawnway.core.streetNumbers
 import app.drawnway.core.streetPart
 import app.drawnway.core.streetQuery
+import app.drawnway.nav.RoadAnswer
+import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -22,8 +29,27 @@ internal interface RefusedStreets {
     /** A point on each known stretch. With no network, the point it was found at. */
     suspend fun whole(street: FoundPlace): List<Point>
 
-    /** The line and house numbers of a street, to take a part of it. */
-    suspend fun map(street: FoundPlace): StreetLookup
+    /**
+     * The line and house numbers of a street, to take a part of it. Where the map service does not
+     * answer or does not know the street, its parts come from [road] and it has no numbers.
+     */
+    suspend fun map(street: FoundPlace): StreetPlaces
+
+    /** Any road, its part found from the two points alone. */
+    val road: StreetPlaces
+}
+
+/** The part of a street between two points. */
+internal sealed interface StreetPart {
+    data class Found(
+        val place: RefusedPlace.Street,
+    ) : StreetPart
+
+    /** The two points are not on this street, or no one road goes from one to the other. */
+    data object NotOneStreet : StreetPart
+
+    /** Nobody could be asked: with no network, only a region kept on the phone answers. */
+    data object Unreachable : StreetPart
 }
 
 /** One street as the map knows it. */
@@ -33,23 +59,19 @@ internal interface StreetPlaces {
 
     suspend fun at(number: UInt): Point?
 
-    /** Null when the two points are not on this street. */
     suspend fun part(
         from: Point,
         to: Point,
         oneWay: Boolean,
-    ): RefusedPlace.Street?
+    ): StreetPart
 }
 
-internal sealed interface StreetLookup {
-    data class Found(
-        val street: StreetPlaces,
-    ) : StreetLookup
+/** Somebody is looking at the screen, and the way by road serves when this takes longer. */
+private const val STREET_TIMEOUT_S = 10L
 
-    data object Unreachable : StreetLookup
-
-    data object NotMapped : StreetLookup
-}
+/** The plain way from one point to the other, whatever the driver likes: it is a line on the map, not a trip. */
+private val DIRECT =
+    RouteOptions(style = RouteStyle.SHORTEST, avoidHighways = false, avoidTolls = false, vehicleKind = VehicleKind.CAR)
 
 internal class NativeRefusedStreets(
     private val service: RoadService,
@@ -63,28 +85,25 @@ internal class NativeRefusedStreets(
 
     override suspend fun whole(street: FoundPlace): List<Point> = streets.whole(street).points
 
-    override suspend fun map(street: FoundPlace): StreetLookup =
+    override val road: StreetPlaces = RoadBetween(service, compute)
+
+    override suspend fun map(street: FoundPlace): StreetPlaces =
         try {
-            val query = streetQuery(street.name, street.point)
-            val answer = service.beside(query).bytes
-            if (answer == null) {
-                StreetLookup.Unreachable
+            val answer = service.beside(streetQuery(street.name, street.point), STREET_TIMEOUT_S).bytes
+            val known = answer?.let { withContext(compute) { streetNumbers(it.direct(), street.name, street.point) } }
+            if (answer == null || known == null) {
+                road
             } else {
-                val known = withContext(compute) { streetNumbers(answer.direct(), street.name, street.point) }
-                if (known == null) {
-                    StreetLookup.NotMapped
-                } else {
-                    val range =
-                        known.numbers
-                            .takeIf { known.enough && it.isNotEmpty() }
-                            ?.let { it.first().number..it.last().number }
-                    StreetLookup.Found(NativeStreetPlaces(answer, street, range))
-                }
+                val range =
+                    known.numbers
+                        .takeIf { known.enough && it.isNotEmpty() }
+                        ?.let { it.first().number..it.last().number }
+                NativeStreetPlaces(answer, street, range)
             }
         } catch (e: CoreException) {
             // The class only: the message can hold the street asked about.
             Log.w(TAG, "A street cannot be read (${e.javaClass.simpleName})")
-            StreetLookup.NotMapped
+            road
         }
 
     private inner class NativeStreetPlaces(
@@ -98,7 +117,7 @@ internal class NativeRefusedStreets(
             from: Point,
             to: Point,
             oneWay: Boolean,
-        ): RefusedPlace.Street? = read { streetPart(answer.direct(), street.name, street.point, from, to, oneWay) as? RefusedPlace.Street }
+        ): StreetPart = read { streetPart(answer.direct(), street.name, street.point, from, to, oneWay) }.asPart()
 
         private suspend fun <T> read(call: () -> T?): T? =
             withContext(compute) {
@@ -111,3 +130,39 @@ internal class NativeRefusedStreets(
             }
     }
 }
+
+private fun RefusedPlace?.asPart(): StreetPart = (this as? RefusedPlace.Street)?.let(StreetPart::Found) ?: StreetPart.NotOneStreet
+
+/** A part of any road: the way by road from one point to the other, asked for in both directions. */
+private class RoadBetween(
+    private val service: RoadService,
+    private val compute: CoroutineDispatcher,
+) : StreetPlaces {
+    override val numbers: UIntRange? = null
+
+    override suspend fun at(number: UInt): Point? = null
+
+    override suspend fun part(
+        from: Point,
+        to: Point,
+        oneWay: Boolean,
+    ): StreetPart =
+        try {
+            val there = way(from, to)
+            // Against a street of one direction only the way back follows it.
+            val back = if (oneWay) null else way(to, from)
+            val nobody = there.nobodyAnswered && back?.nobodyAnswered != false
+            if (nobody) StreetPart.Unreachable else withContext(compute) { roadPart(there.bytes, back?.bytes, from, to, oneWay) }.asPart()
+        } catch (e: CoreException) {
+            Log.w(TAG, "A part of a road cannot be read (${e.javaClass.simpleName})")
+            StreetPart.NotOneStreet
+        }
+
+    private suspend fun way(
+        from: Point,
+        to: Point,
+    ): RoadAnswer = service.route(roadLegWaysRequest(from, to, DIRECT, avoided = emptyList(), streets = emptyList()))
+}
+
+private val RoadAnswer.nobodyAnswered: Boolean
+    get() = problem == RoadProblem.Unreachable || problem == RoadProblem.Refused || problem == RoadProblem.NoRegion

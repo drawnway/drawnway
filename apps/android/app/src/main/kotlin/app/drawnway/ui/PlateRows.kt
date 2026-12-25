@@ -4,9 +4,11 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -34,9 +36,18 @@ private const val MS_PER_MINUTE = 60_000L
 internal fun PlateRows(
     route: LoadedRoute,
     notice: PlateNotice?,
+    /** Asks for a way around a zone. Null for a line that is not to be changed, and while one is looked for. */
+    around: ((PlateZone) -> Unit)? = null,
 ) {
     if (notice == null || notice.line != route.line) return
-    for (zone in notice.zones) PlateRow(zone)
+    for (zone in notice.zones) {
+        PlateRow(zone)
+        if (around != null && zone.outline.isNotEmpty()) {
+            OutlinedButton(onClick = { around(zone) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.plate_go_around))
+            }
+        }
+    }
     if (notice.outOfDate) {
         Text(
             stringResource(R.string.plate_rules_old),

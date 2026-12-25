@@ -18,6 +18,7 @@ mod simulated_drive;
 #[cfg(test)]
 mod tests;
 mod trip;
+mod walk;
 mod way_back;
 
 pub use arrival_side::arrival_side;
@@ -30,4 +31,5 @@ pub use junction::{
 };
 pub use missed::MAX_MISSED_TURNS;
 pub use trip::{Confidence, Cursor, Deviation, Estimate, Trip};
+pub use walk::{Walk, walk};
 pub use way_back::{WayBackAsk, WayBackNext, rejoin_along};

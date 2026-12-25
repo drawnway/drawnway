@@ -4,6 +4,7 @@
     <string name="refused_list_empty">Añade las calles, puntos y zonas que quieres que tus rutas eviten.</string>
     <string name="refused_list_add">Añadir</string>
     <string name="refused_list_add_street">Una calle</string>
+    <string name="refused_list_add_stretch">Un tramo, marcado en el mapa</string>
     <string name="refused_list_add_area">Una zona</string>
     <string name="refused_list_add_spot_hint">Para un solo punto, mantenlo pulsado en el mapa.</string>
     <string name="refused_list_streets">Calles</string>
@@ -24,6 +25,7 @@
     <string name="refused_list_full_areas">La lista admite como máximo %1$d zonas. Elimina una para añadir otra.</string>
     <string name="refused_list_ask_title">Este lugar</string>
     <string name="refused_list_never_here">Nunca me lleves por aquí</string>
+    <string name="refused_list_stretch_here">Evitar un tramo desde aquí</string>
     <string name="refused_list_area_here">Evitar una zona aquí</string>
     <string name="refused_list_corners">Esquinas</string>
     <string name="refused_list_circle">Círculo</string>
@@ -41,11 +43,12 @@
     <string name="refused_list_tap_start">Toca donde empieza el tramo.</string>
     <string name="refused_list_tap_end">Toca donde termina el tramo.</string>
     <string name="refused_list_part_drawn">Se evitará el tramo discontinuo.</string>
+    <string name="refused_list_part_both">El tramo discontinuo se evitará en ambos sentidos.</string>
     <string name="refused_list_not_on_street">Esos puntos no están en esta calle. Toca de nuevo.</string>
-    <string name="refused_list_part_offline">Marcar un tramo necesita conexión. Aún puedes evitar la calle entera.</string>
-    <string name="refused_list_not_mapped">El mapa no tiene el trazado de esta calle aquí. Evita la calle entera o dibuja una zona.</string>
+    <string name="refused_list_not_one_road">Ninguna vía une esos puntos directamente. Toca de nuevo.</string>
+    <string name="refused_list_stretch_unreachable">No se pudo buscar el tramo. Revisa la conexión e inténtalo de nuevo.</string>
     <string name="refused_list_try_again">Reintentar</string>
-    <string name="refused_list_no_numbers">El mapa tiene muy pocos números de portal aquí. Marca el tramo en el mapa.</string>
+    <string name="refused_list_no_numbers">No hay números para elegir aquí. Marca el tramo en el mapa.</string>
     <string name="refused_list_numbers_known">O por número, del %1$s al %2$s</string>
     <string name="refused_list_from">Desde</string>
     <string name="refused_list_to">Hasta</string>

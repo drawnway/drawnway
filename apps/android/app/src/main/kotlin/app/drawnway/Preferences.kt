@@ -264,6 +264,8 @@ data class Preferences(
     val speedAlertKph: Int? = null,
     /** Whether going over that speed also makes a sound. */
     val speedSound: Boolean = true,
+    /** Warn above the limit on the signs of the road, also with no speed of one's own chosen. */
+    val signWarning: Boolean = true,
     /** Whether the speed is shown while driving. */
     val speedometer: Boolean = true,
     /** Whether the speed limit of the road is shown while driving. */
@@ -392,6 +394,12 @@ data class Preferences(
     /** The country the device is set to. Read from it each time, never saved with the choices. */
     val country: String = "",
 ) {
+    /** The limits on the signs are read only where they are shown. */
+    val warnsOfSigns: Boolean get() = roadLimits && signWarning
+
+    /** Whether a speed is ever warned of: over the signs of the road, or over the one chosen. */
+    val warnsOfSpeed: Boolean get() = speedAlertKph != null || warnsOfSigns
+
     /** What the core is told when a road route is asked for. */
     val routeOptions: RouteOptions
         get() =
@@ -406,6 +414,12 @@ data class Preferences(
                 curves = curveStrength.curves.takeIf { routeChoice == RouteChoice.Curvy },
                 aboard = aboard.people.toUByte(),
             )
+
+    /** With another kind of vehicle for the routes. The sizes typed for a large one are kept for the next time. */
+    fun riding(
+        vehicle: RiddenVehicle,
+        large: Boolean = false,
+    ): Preferences = copy(ridden = vehicle, largeVehicle = largeVehicle.copy(on = large))
 
     /** Whether calculated routes look for lights to cross at. They have to be counted for that. */
     val crossesAtLights: Boolean get() = onlineLookups && unlitCounts && lightCrossings && routeChoice == RouteChoice.Comfortable
@@ -432,6 +446,8 @@ data class TripMarker(
     val place: PlacePin? = null,
     /** The trip drove the corrected version of the route. */
     val corrected: Boolean = false,
+    /** The roads the driver found closed on it. */
+    val closed: List<Point> = emptyList(),
 ) {
     /** A trip started long ago is over, whatever happened to the app. */
     fun freshAt(nowMillis: Long): Boolean = nowMillis - startedAtMillis in 0..RESUME_WINDOW_MS
@@ -604,13 +620,17 @@ class PreferenceStore(
             val id = store.getString(KEY_TRIP_ROUTE, null) ?: return null
             val place = decodeTripPlace(store.getString(KEY_TRIP_PLACE, null), store.getString(KEY_TRIP_PLACE_NAME, null))
             val corrected = store.getBoolean(KEY_TRIP_CORRECTED, false)
-            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0), place, corrected)
+            val closed = decodeClosed(store.getString(KEY_TRIP_CLOSED, null))
+            return TripMarker(id, store.getBoolean(KEY_TRIP_REVERSED, false), store.getLong(KEY_TRIP_STARTED, 0), place, corrected, closed)
         }
         set(value) {
             store.edit {
                 if (value == null) {
                     remove(KEY_TRIP_ROUTE).remove(KEY_TRIP_REVERSED).remove(KEY_TRIP_STARTED)
-                    remove(KEY_TRIP_PLACE).remove(KEY_TRIP_PLACE_NAME).remove(KEY_TRIP_CORRECTED)
+                    remove(KEY_TRIP_PLACE)
+                        .remove(KEY_TRIP_PLACE_NAME)
+                        .remove(KEY_TRIP_CORRECTED)
+                        .remove(KEY_TRIP_CLOSED)
                 } else {
                     putString(KEY_TRIP_ROUTE, value.routeId)
                     putBoolean(KEY_TRIP_REVERSED, value.reversed)
@@ -618,6 +638,7 @@ class PreferenceStore(
                     putString(KEY_TRIP_PLACE, value.place?.point?.let(::encodeTripPlace))
                     putString(KEY_TRIP_PLACE_NAME, value.place?.name)
                     putBoolean(KEY_TRIP_CORRECTED, value.corrected)
+                    putString(KEY_TRIP_CLOSED, encodeClosed(value.closed))
                 }
             }
         }
@@ -645,6 +666,7 @@ class PreferenceStore(
         const val KEY_TRIP_PLACE = "trip_place"
         const val KEY_TRIP_PLACE_NAME = "trip_place_name"
         const val KEY_TRIP_CORRECTED = "trip_corrected"
+        const val KEY_TRIP_CLOSED = "trip_closed"
         const val KEY_LANGUAGE_HANDED_OVER = "language_handed_over"
     }
 }
@@ -669,10 +691,11 @@ internal fun Context.withLocales(locales: LocaleList): Context =
 internal fun tripMarkerOf(
     route: LoadedRoute,
     nowMillis: Long,
+    closed: List<Point> = emptyList(),
 ): TripMarker? {
     val place = route.toPlace?.let { PlacePin(it, route.name) }
     return when {
-        place != null -> TripMarker(routeId = "", reversed = false, startedAtMillis = nowMillis, place = place)
-        else -> route.id?.let { TripMarker(it, route.reversed, nowMillis, corrected = route.corrected) }
+        place != null -> TripMarker(routeId = "", reversed = false, startedAtMillis = nowMillis, place = place, closed = closed)
+        else -> route.id?.let { TripMarker(it, route.reversed, nowMillis, corrected = route.corrected, closed = closed) }
     }
 }

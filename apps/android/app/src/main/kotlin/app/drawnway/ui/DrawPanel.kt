@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,12 +44,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.drawnway.DrawTool
 import app.drawnway.Drawing
 import app.drawnway.DrawnLeg
 import app.drawnway.R
+import app.drawnway.ToolWait
 import app.drawnway.canReorder
 import app.drawnway.canStopMore
-import app.drawnway.closed
 import app.drawnway.goRound
 import app.drawnway.hasRoadAt
 import app.drawnway.lengthMeters
@@ -58,6 +60,7 @@ import app.drawnway.shifted
 import app.drawnway.takingWay
 import app.drawnway.toggleLock
 import app.drawnway.toggleStop
+import app.drawnway.waitOf
 import app.drawnway.waysAt
 
 private const val TURNED_ROUND = 180f
@@ -82,7 +85,7 @@ internal fun DrawPanel(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            DrawnSoFar(drawing)
+            DrawnSoFar(drawing, actions.askAgain)
             SwitchLine(stringResource(R.string.draw_by_hand), byHand, onByHand)
             // A line drawn by hand is kept as it is drawn, roads or not.
             if (!byHand) {
@@ -153,23 +156,25 @@ private fun MoreMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     val items =
-        listOf(
-            Triple(R.string.plan_order, drawing.canReorder) { actions.ask(DrawQuestion.Order) },
-            Triple(R.string.plan_return, drawing.trace.points.size >= 2 && !drawing.trace.closed && drawing.canAdd) {
-                actions.edit { it.returned() }
-            },
-            Triple(R.string.join_route, drawing.trace.points.size >= 2 && !drawing.waiting && drawing.canAdd) {
-                actions.edit { it.copy(asksStart = true) }
-            },
-            Triple(R.string.plan_loop, drawing.trace.legs.none { it.locked }) { actions.ask(DrawQuestion.Loop) },
+        listOf<Triple<Int, DrawTool, () -> Unit>>(
+            Triple(R.string.plan_order, DrawTool.Order) { actions.ask(DrawQuestion.Order) },
+            Triple(R.string.plan_return, DrawTool.Return) { actions.edit { it.returned() } },
+            Triple(R.string.join_route, DrawTool.Join) { actions.edit { it.copy(asksStart = true) } },
+            Triple(R.string.plan_loop, DrawTool.Loop) { actions.ask(DrawQuestion.Loop) },
         )
     Box {
         OutlinedButton({ open = true }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.plan_more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for ((label, enabled, action) in items) {
+            for ((label, tool, action) in items) {
+                val wait = drawing.waitOf(tool)
                 DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    enabled = enabled,
+                    text = {
+                        Column {
+                            Text(stringResource(label))
+                            if (wait != null) Text(stringResource(wait.words()), style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    enabled = wait == null,
                     onClick = {
                         open = false
                         action()
@@ -180,9 +185,23 @@ private fun MoreMenu(
     }
 }
 
+@StringRes
+private fun ToolWait.words(): Int =
+    when (this) {
+        ToolWait.MorePoints -> R.string.draw_wait_two
+        ToolWait.ThirdPoint -> R.string.draw_wait_three
+        ToolWait.Full -> R.string.draw_wait_full
+        ToolWait.Closed -> R.string.draw_wait_closed
+        ToolWait.Locked -> R.string.draw_wait_locked
+        ToolWait.Roads -> R.string.draw_wait_roads
+    }
+
 /** How much is drawn, and what became of the last leg. */
 @Composable
-private fun DrawnSoFar(drawing: Drawing) {
+private fun DrawnSoFar(
+    drawing: Drawing,
+    onAskAgain: () -> Unit,
+) {
     val meters = remember(drawing.trace) { lengthMeters(drawing.trace.line()) }
     val points = drawing.trace.points.size
     val count = pluralStringResource(R.plurals.draw_points, points, points)
@@ -192,12 +211,17 @@ private fun DrawnSoFar(drawing: Drawing) {
     val news =
         when {
             drawing.saveFailed -> R.string.plan_not_saved
+            drawing.loopFailed -> R.string.draw_loop_failed
             drawing.waiting -> R.string.draw_finding
+            drawing.unanswered -> R.string.draw_unanswered
             drawing.roadMissed || drawing.gapIsStraight -> R.string.draw_no_road
             drawing.incomplete -> R.string.record_incomplete
             else -> null
         }
     if (news != null) Text(stringResource(news), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    if (news == R.string.draw_unanswered) {
+        TextButton(onClick = onAskAgain, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.nearby_retry)) }
+    }
 }
 
 /** Picking a point without touching it on the map, and what can be done with the one picked. */
@@ -262,7 +286,9 @@ private fun PickedPoint(
         if (drawing.hasRoadAt(index)) PointButton(R.string.draw_ways, enabled = true) { actions.compareWays(index) }
         PointButton(R.string.draw_remove, free) { actions.edit { it.remove(index) } }
     }
-    drawing.waysAt(index)?.let { ways -> LegWayRows(ways) { way -> actions.edit { it.takingWay(index, way) } } }
+    drawing.waysAt(index)?.let { ways ->
+        LegWayRows(ways, onRetry = { actions.compareWays(index) }) { way -> actions.edit { it.takingWay(index, way) } }
+    }
 }
 
 @Composable

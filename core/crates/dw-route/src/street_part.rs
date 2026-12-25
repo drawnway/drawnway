@@ -32,11 +32,11 @@ const HOUSE_REACH_M: f64 = 150.0;
 /// A point further than this from the street is not on it.
 const ON_STREET_M: f64 = 150.0;
 /// The other carriageway is this far away at most, and no line this near is another one.
-const OTHER_SIDE_M: f64 = 60.0;
-const SAME_LINE_M: f64 = 5.0;
+pub(crate) const OTHER_SIDE_M: f64 = 60.0;
+pub(crate) const SAME_LINE_M: f64 = 5.0;
 /// The distance between the points told of the other carriageway, and the most of them.
-const OTHER_SIDE_STEP_M: f64 = 80.0;
-const MAX_OTHER_SIDE: usize = 25;
+pub(crate) const OTHER_SIDE_STEP_M: f64 = 80.0;
+pub(crate) const MAX_OTHER_SIDE: usize = 25;
 /// Going over to another way where they do not meet, or driving one against its direction, is
 /// this much longer than it is.
 const RELUCTANCE: f64 = 3.0;
@@ -239,7 +239,7 @@ fn nearest_street(ways: Vec<Way>, near: LatLng) -> Vec<Way> {
 }
 
 /// The line with as few points as [`TOLERANCE_M`] allows, or fewer when the list takes no more.
-fn short_enough(line: &Polyline) -> Option<Polyline> {
+pub(crate) fn short_enough(line: &Polyline) -> Option<Polyline> {
     std::iter::successors(Some(TOLERANCE_M), |tolerance| Some(tolerance * 2.0))
         .take(COARSER_TIMES)
         .map(|tolerance| line.simplified(Meters::new(tolerance)))

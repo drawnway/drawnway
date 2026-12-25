@@ -19,8 +19,12 @@ import okhttp3.HttpUrl
 class TrackerActions(
     /** Tries an address and a token, and lists the devices when they pass. */
     val check: (String, String) -> Unit,
+    /** Lists the devices again, with the address and the token kept. */
+    val list: () -> Unit,
     val pick: (TrackerDevice) -> Unit,
     val locate: () -> Unit,
+    /** Looks for the vehicle again while it is on screen, and says nothing when that fails. */
+    val refresh: () -> Unit,
     /** Wipes the address, the token and everything read with them. */
     val forget: () -> Unit,
     /** Takes the vehicle off the map. */
@@ -54,8 +58,8 @@ private val coreReader =
     )
 
 /**
- * The driver's own tracker server. It is asked only when the driver asks, one request at a
- * time. The calls come from the main thread.
+ * The driver's own tracker server. It is asked when the driver asks and while the vehicle found is
+ * on screen, one request at a time. The calls come from the main thread.
  */
 internal class Tracker(
     private val state: MutableStateFlow<UiState>,
@@ -68,7 +72,7 @@ internal class Tracker(
 ) {
     private var job: Job? = null
 
-    val actions = TrackerActions(::check, ::pick, ::locate, ::forget, ::dismiss)
+    val actions = TrackerActions(::check, ::listAgain, ::pick, ::locate, ::refresh, ::forget, ::dismiss)
 
     fun load() = change { vault.setup() }
 
@@ -112,9 +116,41 @@ internal class Tracker(
     ) {
         if (withContext(lane) { vault.save(server, token) }) {
             change { listed(server, devices) }
+            // With one there is nothing to choose.
+            devices.singleOrNull()?.let(::pick)
         } else {
             change { TrackerState(problem = TrackerProblem.Storage) }
         }
+    }
+
+    private fun listAgain() {
+        val server =
+            state.value.tracker.server
+                ?.let(::trackerAddress) ?: return
+        ask {
+            val token = withContext(lane) { vault.token() }
+            if (token == null) change { failed(TrackerProblem.Storage) } else list(server, token)
+        }
+    }
+
+    private fun refresh() {
+        val shown = state.value.tracker
+        val server = shown.server?.let(::trackerAddress)
+        val device = shown.device
+        val idle = shown.car != null && job?.isActive != true
+        if (server == null || device == null || !idle) return
+        job =
+            scope.launch {
+                val reply = withContext(lane) { vault.token() }?.let { service.position(server, it, device.id) }
+                val car = (reply as? TrackerReply.Answer)?.let { withContext(lane) { reader.position(it.bytes) } }?.firstOrNull()
+                // It may have been put away, or another device picked, in the meantime.
+                if (car != null && state.value.tracker.let { it.car != null && it.device == device }) see(car)
+            }
+    }
+
+    private fun see(car: Sighting) {
+        vault.seen(car)
+        change { saw(car) }
     }
 
     private fun pick(device: TrackerDevice) {
@@ -141,20 +177,21 @@ internal class Tracker(
         token: String,
         deviceId: Long,
     ) {
-        when (val reply = service.position(server, token, deviceId)) {
-            is TrackerReply.Failed -> {
-                change { failed(reply.problem) }
-            }
+        val reply = service.position(server, token, deviceId)
+        val found = (reply as? TrackerReply.Answer)?.let { withContext(lane) { reader.position(it.bytes) } }
+        val car = found?.firstOrNull()
+        when {
+            // Another vehicle was picked meanwhile: this is not where that one is.
+            state.value.tracker.device
+                ?.id != deviceId -> change { copy(busy = false) }
 
-            is TrackerReply.Answer -> {
-                val found = withContext(lane) { reader.position(reply.bytes) }
-                val car = found?.firstOrNull()
-                when {
-                    found == null -> change { failed(TrackerProblem.BadAnswer) }
-                    car == null -> change { failed(TrackerProblem.NoPosition) }
-                    else -> change { saw(car) }
-                }
-            }
+            reply is TrackerReply.Failed -> change { failed(reply.problem) }
+
+            found == null -> change { failed(TrackerProblem.BadAnswer) }
+
+            car == null -> change { failed(TrackerProblem.NoPosition) }
+
+            else -> see(car)
         }
     }
 
@@ -164,7 +201,10 @@ internal class Tracker(
         scope.launch(lane) { vault.forget() }
     }
 
-    private fun dismiss() = change { dismissed() }
+    private fun dismiss() {
+        vault.seen(null)
+        change { dismissed() }
+    }
 
     /** One request at a time: a second tap while one is out does nothing. */
     private fun ask(request: suspend () -> Unit) {

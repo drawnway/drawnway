@@ -55,6 +55,7 @@ fn model() -> Model {
         crossing_alerts: true,
         rough_alerts: true,
         road_limit: RoadLimitShown::default(),
+        sign_warning: false,
         way_back: crate::WayBackMode::default(),
         assists: crate::Assists::default(),
         quiet: crate::QuietAlerts::default(),
@@ -421,6 +422,31 @@ fn a_turn_asks_for_the_limit_again_and_a_pause_forgets_it() {
     drive.send(Input::ResumeTrip);
     drive.fix(at(60.0, 50.0), SPEED_MPS, Some(0.0));
     assert_eq!(drive.model.drive_view().unwrap().road_limit, None);
+}
+
+#[test]
+fn the_sign_is_warned_of_with_no_speed_of_ones_own_and_an_estimate_is_not() {
+    let mut drive = Drive::new(cameras(&[]));
+    drive.send(Input::SetRoadLimitShown(RoadLimitShown::SignedAndEstimated));
+    drive.send(Input::SetSignWarning(true));
+    drive.east(0.0, 60.0);
+    assert!(drive.model.ask_road_here().is_some());
+    drive.send(Input::SetLimitHere(Some((30, SpeedLimitSource::Default))));
+    drive.east(70.0, 100.0);
+    assert_eq!(
+        drive.told(Event::Speeding),
+        0,
+        "an estimate warns of nothing"
+    );
+
+    drive.east(110.0, 170.0);
+    assert!(drive.model.ask_road_here().is_some());
+    drive.send(Input::SetLimitHere(Some((30, SpeedLimitSource::Signed))));
+    drive.east(180.0, 200.0);
+    assert_eq!(drive.told(Event::Speeding), 1);
+
+    drive.send(Input::SetSignWarning(false));
+    assert!(!drive.model.drive_view().unwrap().speeding, "turned off");
 }
 
 #[test]

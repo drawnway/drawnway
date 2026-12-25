@@ -5,7 +5,7 @@
     <string name="split_cost">Split the cost</string>
     <string name="split_each">Each pays %1$s</string>
     <string name="split_whole">The trip costs %1$s, %2$s.</string>
-    <string name="split_fewer">One person less</string>
+    <string name="split_fewer">One person fewer</string>
     <string name="split_more">One person more</string>
     <string name="split_share">Share</string>
     <string name="offline_with_region">No internet. Search and new routes work inside the regions on this phone. Tolls and opening hours are off.</string>

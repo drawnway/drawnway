@@ -31,6 +31,8 @@ data class RoadPlan(
     val avoided: List<Point> = emptyList(),
     /** Streets the route stays off from end to end. They last as long as the plan. */
     val streets: List<AvoidedStreet> = emptyList(),
+    /** Whole zones the route stays out of, by their boundaries. Only the engine on the phone goes around these. */
+    val zones: List<List<Point>> = emptyList(),
     /** For each of [choices], the crossings and turns without a light. Null where unknown. */
     val unlit: List<Int?> = emptyList(),
     /** A way with fewer crossings without a light is still being looked for. */
@@ -41,6 +43,8 @@ data class RoadPlan(
     val entered: List<List<Entered>> = emptyList(),
     /** The route there would be with nothing of the list kept off. Null while it is not known. */
     val free: RoadChoice? = null,
+    /** Set once the trip ends at a car park near the place it is for. */
+    val hunt: ParkingHunt? = null,
 ) {
     internal val chosen: RoadChoice? get() = choices.getOrNull(selected)
 
@@ -62,6 +66,13 @@ internal fun stopsWith(
     stops: List<PlacePin>,
     stop: PlacePin,
 ): List<PlacePin>? = if (stops.size < MAX_STOPS) stops + stop else null
+
+/** The stops still ahead, [left] of them, after a new one the driver goes to first. Null with no room for it. */
+internal fun stopsAfterNew(
+    stops: List<PlacePin>,
+    stop: PlacePin,
+    left: Int,
+): List<PlacePin>? = stops.takeLast(left.coerceIn(0, stops.size)).takeIf { it.size < MAX_STOPS }?.let { listOf(stop) + it }
 
 /** The stops with the one at [index] moved [by] places, or null when that leads nowhere. */
 internal fun movedStop(

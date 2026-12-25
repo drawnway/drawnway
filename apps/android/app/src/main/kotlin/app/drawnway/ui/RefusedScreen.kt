@@ -54,7 +54,7 @@ internal fun RefusedOr(
     val screen by editor.screen.collectAsStateWithLifecycle()
     val handle =
         remember(editor, state.refused) {
-            RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea, editor::addStreet)
+            RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea, editor::addStretch, editor::addStreet)
         }
     val allow by rememberUpdatedState(onAllowPhoneVoice)
     val phoneVoice = remember(state.preferences.phoneVoice) { PhoneVoiceChoice(state.preferences.phoneVoice) { allow() } }
@@ -65,11 +65,13 @@ internal fun RefusedOr(
     CompositionLocalProvider(LocalRefused provides handle, LocalPhoneVoice provides phoneVoice) {
         Box(Modifier.fillMaxSize()) {
             val open = screen?.takeIf { !driving }
-            if (open == null) {
-                kept.SaveableStateProvider(APP_STATE, app)
-            } else {
-                CompositionLocalProvider(LocalUnits provides state.preferences.unitsInUse) {
-                    RefusedScreens(editor, open, state)
+            PageSlide(open, depth = { if (it == null) 0 else 1 }, key = { it != null }) { shown ->
+                if (shown == null) {
+                    kept.SaveableStateProvider(APP_STATE, app)
+                } else {
+                    CompositionLocalProvider(LocalUnits provides state.preferences.unitsInUse) {
+                        RefusedScreens(editor, shown, state)
+                    }
                 }
             }
             // Over the controls of a trip there is no room for it.
@@ -86,15 +88,25 @@ private fun RefusedScreens(
 ) {
     BackHandler(onBack = editor::back)
     Surface(Modifier.fillMaxSize()) {
-        when (screen) {
-            RefusedScreen.Overview -> RefusedOverview(editor, state.refused)
-            RefusedScreen.Search -> RefusedStreetSearch(editor)
-            RefusedScreen.Street -> RefusedStreetScreen(editor, state.refused)
-            is RefusedScreen.Pick -> RefusedPickScreen(editor, screen.picking)
-            is RefusedScreen.Area -> RefusedAreaScreen(editor, screen.draft, state.refused)
+        PageSlide(screen, RefusedScreen::depth, key = { it::class }) { shown ->
+            when (shown) {
+                RefusedScreen.Overview -> RefusedOverview(editor, state.refused)
+                RefusedScreen.Search -> RefusedStreetSearch(editor)
+                is RefusedScreen.Street -> RefusedStreetScreen(editor, state.refused)
+                is RefusedScreen.Pick -> RefusedPickScreen(editor, shown.picking)
+                is RefusedScreen.Area -> RefusedAreaScreen(editor, shown.draft, state.refused)
+            }
         }
     }
 }
+
+/** How far from the list a screen is, which says the side it comes from. */
+private fun RefusedScreen.depth(): Int =
+    when (this) {
+        RefusedScreen.Overview -> 0
+        RefusedScreen.Search -> 1
+        is RefusedScreen.Pick, is RefusedScreen.Area, is RefusedScreen.Street -> 2
+    }
 
 /** What became of the last change, with the way to take it back. */
 @Composable

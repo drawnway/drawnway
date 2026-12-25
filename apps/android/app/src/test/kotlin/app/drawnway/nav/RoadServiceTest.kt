@@ -161,6 +161,21 @@ class RoadServiceTest {
         }
 
     @Test
+    fun aTapAsksAgainAtOnceWithTheServicesResting() =
+        runTest {
+            bodies["points.invalid"] = "down"
+            bodies["spare.invalid"] = "down"
+            assertEquals(RoadProblem.Unreachable, service.beside("query").problem)
+
+            // The network is back, and the driver taps "Try again".
+            bodies.clear()
+            asked.clear()
+            now += 2_000
+            assertNull(service.beside("query", byTap = true).problem)
+            assertEquals(listOf("points.invalid"), asked.map { it.url.host })
+        }
+
+    @Test
     fun thoseWhoWaitedForAMapServiceThatFailedDoNotTryItAgain() =
         runTest {
             // Asked just now, so the next one waits a moment, and the others wait for it.

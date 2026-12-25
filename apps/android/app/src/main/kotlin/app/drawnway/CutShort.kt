@@ -12,8 +12,17 @@ internal class CutShort(
     val demo: Boolean,
     val free: Boolean,
     val recording: String?,
+    /** Where the car's sound told that the vehicle was left. */
+    val leftAt: Point? = null,
 )
 
 /** Null outside a trip. */
-internal fun UiState.cutShort(lastSeen: Point?): CutShort? =
-    if (phase == Phase.Driving) CutShort(route?.name, route?.toPlace, lastSeen, demo, freeDrive, recording) else null
+internal fun UiState.cutShort(
+    lastSeen: Point?,
+    leftAt: Point? = null,
+): CutShort? =
+    if (phase == Phase.Driving) {
+        CutShort(route?.name, route?.toPlace, lastSeen, demo, freeDrive, recording, leftAt)
+    } else {
+        null
+    }

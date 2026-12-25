@@ -3,7 +3,9 @@ package app.drawnway.ui
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.drawnway.OwnAlertActions
+import app.drawnway.UiState
 import app.drawnway.core.OwnAlert
+import app.drawnway.ownAlertsInForce
 
 /** What the button, the map and the settings show of the driver's marks. */
 @Immutable
@@ -12,7 +14,14 @@ internal data class OwnAlertsUi(
     val alerts: List<OwnAlert> = emptyList(),
     /** The kind of a mark is being chosen. */
     val marking: Boolean = false,
+    /** A mark was kept with nobody choosing its kind. */
+    val unanswered: Boolean = false,
+    /** Where the vehicle is now is known. */
+    val placed: Boolean = true,
     val actions: OwnAlertActions = OwnAlertActions(),
 )
 
 internal val LocalOwnAlerts = staticCompositionLocalOf { OwnAlertsUi() }
+
+internal fun UiState.ownAlertsUi(actions: OwnAlertActions) =
+    OwnAlertsUi(preferences.ownAlertsInForce(), ownAlerts, markingAlert, markUnanswered != null, placed = !signalLost, actions)

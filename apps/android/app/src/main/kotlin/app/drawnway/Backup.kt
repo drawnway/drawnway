@@ -1,11 +1,14 @@
 package app.drawnway
 
+import app.drawnway.core.OwnAlert
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -17,6 +20,9 @@ private const val PLACES_ENTRY = "places.tsv"
 private const val MARKS_ENTRY = "marks.tsv"
 private const val TRIPS_ENTRY = "trips.tsv"
 private const val REFUSED_ENTRY = "refused.txt"
+private const val OWN_ALERTS_ENTRY = "own-alerts.gpx"
+private const val PLANS_ENTRY = "plans.tsv"
+private const val ANSWERS_ENTRY = "answers.tsv"
 private const val ROUTE_PREFIX = "routes/"
 private const val VOICE_PREFIX = "voices/"
 
@@ -33,8 +39,21 @@ private const val CHUNK_BYTES = 64 * 1024
 /** All a backup may unpack to, whatever its entries are called. A zip of a few bytes can claim far more. */
 internal const val BACKUP_MAX_BYTES = 512L * 1024 * 1024
 
+/** The settings, names, folders, places, marks, trips and plans. */
+private const val SMALL_ENTRIES = 7
+
+/** What is refused, the driver's own alerts and the answers about routes, each as long as a route may be. */
+private const val LARGE_ENTRIES = 3
+
 /** What the routes of one backup may add up to, so that the reader's own limit lets all of them back in. */
-internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - 4 * TABLE_MAX_BYTES
+internal const val BACKUP_ROUTE_BYTES = BACKUP_MAX_BYTES - SMALL_ENTRIES * TABLE_MAX_BYTES - LARGE_ENTRIES * MAX_ROUTE_BYTES
+
+/** What the driver answered about one route, in one direction. [number] is the route's in the backup. */
+internal class RouteAnswers(
+    val number: Int,
+    val reversed: Boolean,
+    val kept: KeptAsDrawn,
+)
 
 /** One thing read from a backup. */
 internal sealed interface BackupItem {
@@ -46,6 +65,23 @@ internal sealed interface BackupItem {
         val name: String?,
         val bytes: ByteArray,
         val folder: InFolder? = null,
+        /** What the plans and the answers of the same backup call it. */
+        val number: Int = 0,
+    ) : BackupItem
+
+    /** The holes, bumps and cameras the driver marked. */
+    class OwnAlerts(
+        val alerts: List<OwnAlert>,
+    ) : BackupItem
+
+    /** The drives planned. The route of one is the number the route has in the backup. */
+    class Plans(
+        val plans: List<PlannedDrive>,
+    ) : BackupItem
+
+    /** What the driver chose to drive as drawn on the routes of the backup. */
+    class Answers(
+        val answers: List<RouteAnswers>,
     ) : BackupItem
 
     class Places(
@@ -122,6 +158,27 @@ internal class BackupWriter(
 
     @Throws(IOException::class)
     fun refused(text: String) = entry(REFUSED_ENTRY, text.toByteArray())
+
+    @Throws(IOException::class)
+    fun ownAlerts(alerts: List<OwnAlert>) =
+        entry(OWN_ALERTS_ENTRY, ByteArrayOutputStream().also { writeOwnAlerts(alerts, it) }.toByteArray())
+
+    /** After the routes, whose numbers the plans hold in the place of their ids. */
+    @Throws(IOException::class)
+    fun plans(plans: List<PlannedDrive>) = entry(PLANS_ENTRY, encodePlans(plans).toByteArray())
+
+    /** After the routes, in one entry for all: a version from before them passes over it. */
+    @Throws(IOException::class)
+    fun answers(answers: List<RouteAnswers>) =
+        entry(
+            ANSWERS_ENTRY,
+            answers
+                .joinToString("\n") {
+                    // The rules of the map are asked for again, and would make this large.
+                    val text = Base64.getEncoder().encodeToString(it.kept.copy(rules = null).encode())
+                    "${it.number}\t${it.reversed}\t$text"
+                }.toByteArray(),
+        )
 
     /** A recorded voice, written by [write] as the archive it is shared as. */
     @Throws(IOException::class)
@@ -235,16 +292,8 @@ internal class BackupReader(
                 null
             }
 
-            name == PLACES_ENTRY -> {
-                decodePlaces(String(take(TABLE_MAX_BYTES), Charsets.UTF_8)).takeIf { it.isNotEmpty() }?.let { BackupItem.Places(it, marks) }
-            }
-
-            name == TRIPS_ENTRY -> {
-                decodeTrips(String(take(TABLE_MAX_BYTES), Charsets.UTF_8)).takeIf { it.isNotEmpty() }?.let(BackupItem::Trips)
-            }
-
-            name == REFUSED_ENTRY -> {
-                BackupItem.Refused(String(take(MAX_ROUTE_BYTES), Charsets.UTF_8))
+            name in LISTS -> {
+                readList(name)
             }
 
             name.startsWith(VOICE_PREFIX) -> {
@@ -256,7 +305,7 @@ internal class BackupReader(
             }
 
             number != null -> {
-                BackupItem.Route(names[number]?.let(::cleanName), take(MAX_ROUTE_BYTES), folders[number])
+                BackupItem.Route(names[number]?.let(::cleanName), take(MAX_ROUTE_BYTES), folders[number], number)
             }
 
             else -> {
@@ -266,6 +315,19 @@ internal class BackupReader(
             }
         }
     }
+
+    /** The entries that are a list of their own. Null for an empty one. */
+    private fun readList(name: String): BackupItem? =
+        when (name) {
+            PLACES_ENTRY -> decodePlaces(text(TABLE_MAX_BYTES)).takeIf { it.isNotEmpty() }?.let { BackupItem.Places(it, marks) }
+            TRIPS_ENTRY -> decodeTrips(text(TABLE_MAX_BYTES)).takeIf { it.isNotEmpty() }?.let(BackupItem::Trips)
+            REFUSED_ENTRY -> BackupItem.Refused(text(MAX_ROUTE_BYTES))
+            OWN_ALERTS_ENTRY -> readOwnAlerts(ByteArrayInputStream(take(MAX_ROUTE_BYTES)))?.let(BackupItem::OwnAlerts)
+            PLANS_ENTRY -> decodePlans(text(TABLE_MAX_BYTES)).takeIf { it.isNotEmpty() }?.let(BackupItem::Plans)
+            else -> answersOf(text(MAX_ROUTE_BYTES)).takeIf { it.isNotEmpty() }?.let(BackupItem::Answers)
+        }
+
+    private fun text(limit: Int) = String(take(limit), Charsets.UTF_8)
 
     /** Keeps an entry that only says something of the ones after it. False for any other, left unread. */
     private fun readTable(name: String): Boolean {
@@ -292,6 +354,27 @@ internal class BackupReader(
 
     override fun close() = zip.close()
 }
+
+private val LISTS = setOf(PLACES_ENTRY, TRIPS_ENTRY, REFUSED_ENTRY, OWN_ALERTS_ENTRY, PLANS_ENTRY, ANSWERS_ENTRY)
+
+/** The answers of a backup, without the damaged lines: at worst the driver is asked once more. */
+private fun answersOf(text: String): List<RouteAnswers> =
+    text
+        .lineSequence()
+        .take(TABLE_MAX_LINES)
+        .mapNotNull { line ->
+            val fields = line.split('\t')
+            val number = fields.firstOrNull()?.toIntOrNull()
+            val kept = fields.getOrNull(2)?.let(::unpacked)?.let(KeptAsDrawn::decode)
+            if (number == null || kept == null) null else RouteAnswers(number, fields[1] == "true", kept)
+        }.toList()
+
+private fun unpacked(text: String): ByteArray? =
+    try {
+        Base64.getDecoder().decode(text)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 
 /** The choices of a backup, refused when this version of the app cannot tell what they mean. */
 private fun settingsOf(bytes: ByteArray): Map<String, String> {

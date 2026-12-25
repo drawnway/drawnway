@@ -47,6 +47,8 @@ internal fun asksAnew(given: Int): Boolean = given >= HELP_WAITS_MS.size
  */
 class LocationSource(
     private val context: Context,
+    /** Told when positions start and stop being asked for, on the thread that does it. */
+    private val onListening: (Boolean) -> Unit = {},
 ) {
     private val manager = context.getSystemService(LocationManager::class.java)
     private var listener: LocationListenerCompat? = null
@@ -80,6 +82,7 @@ class LocationSource(
         helped = 0
         waitToHelp()
         waitToFallBack()
+        onListening(true)
         return true
     }
 
@@ -138,6 +141,7 @@ class LocationSource(
         standIn?.let(::remove)
         standIn = null
         remove(current)
+        onListening(false)
     }
 
     private fun remove(updates: LocationListenerCompat) {

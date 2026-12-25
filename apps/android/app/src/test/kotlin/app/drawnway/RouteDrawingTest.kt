@@ -83,7 +83,7 @@ class RouteDrawingTest {
     private fun straight(vararg points: Point) = points.fold(Drawing(followRoads = false)) { drawn, point -> drawn.add(point) }
 
     private fun save(name: String) {
-        drawing.save(name)
+        drawing.save(name, "Drawn")
         scope.runCurrent()
     }
 
@@ -267,10 +267,30 @@ class RouteDrawingTest {
         again.restore()
         scope.advanceUntilIdle()
 
-        again.save("Mine from home")
+        again.save("Mine from home", "Drawn")
         scope.advanceUntilIdle()
 
         assertEquals(emptyList<String>(), replaced)
         assertArrayEquals(byteArrayOf(7), before)
+    }
+
+    @Test
+    fun `a drawing that came back is not given up without asking, and an empty one is`() {
+        drawing.show(straight(TOWER, ARCH).copy(past = emptyList()))
+        scope.advanceUntilIdle()
+        assertEquals(false, drawing.drawing.value?.losesWork)
+
+        val next = drawingWith(drafts())
+        next.restore()
+        scope.runCurrent()
+        assertEquals(true, next.drawing.value?.losesWork)
+    }
+
+    @Test
+    fun `a drawing saved with no name is kept all the same`() {
+        drawing.show(straight(TOWER, ARCH))
+        scope.runCurrent()
+        save("  ")
+        assertEquals(1, opened.size)
     }
 }

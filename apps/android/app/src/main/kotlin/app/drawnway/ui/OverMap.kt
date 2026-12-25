@@ -56,14 +56,16 @@ internal fun OverMap(
         RankedItem(MapRank.Download) { VoiceDownload(state, side) }
         RankedItem(if (driving) MapRank.Download else MapRank.Asked) { MapDownload(state, side) }
         RankedItem(MapRank.Nearby, Alignment.End) {
-            NearbyOnMap(
-                state = state,
-                drive = drive,
-                actions = panel.nearby,
-                open = panel.places,
-                closeRoute = panel.library.close,
-                offerAlong = !showJunction || junction.view == null,
-            )
+            AskingToEndTrip(driving, panel.trip.stop) {
+                NearbyOnMap(
+                    state = state,
+                    drive = drive,
+                    actions = panel.nearby,
+                    open = panel.places,
+                    closeRoute = panel.library.close,
+                    offerAlong = !showJunction || junction.view == null,
+                )
+            }
         }
     }
 }

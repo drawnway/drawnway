@@ -76,6 +76,8 @@ internal sealed interface CarView {
         /** Whole minutes, in seconds, rounded up. */
         val secondsLeft: Long?,
         val destination: String?,
+        /** Off the route, with a way back to it to be asked for. */
+        val wayBack: Boolean = false,
     ) : CarView
 
     data class Arrived(
@@ -126,6 +128,7 @@ private fun drivingView(
         turn = turn,
         secondsLeft = fix?.timeLeftS?.takeIf { notice.arrival != null }?.let(::wholeMinutes),
         destination = state.route?.name,
+        wayBack = fix?.wayBackOffered == true,
     )
 }
 
@@ -174,7 +177,7 @@ internal fun carProblemText(problem: Problem): Int =
         Problem.NoLocation -> R.string.car_problem_permission
         Problem.LocationOff -> R.string.car_problem_location_off
         Problem.NoGps -> R.string.car_problem_no_gps
-        Problem.NoRoad, Problem.NoRoadAround -> R.string.car_problem_no_road
+        Problem.NoRoad, Problem.NoRoadAround, Problem.InsideZone, Problem.ZoneNeedsRegion -> R.string.car_problem_no_road
         Problem.RoadService -> R.string.car_problem_road_service
         else -> R.string.car_problem_other
     }

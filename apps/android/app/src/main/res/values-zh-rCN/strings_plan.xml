@@ -4,7 +4,7 @@
     <string name="plan_add_place">添加地点</string>
     <string name="plan_redo">重做</string>
     <string name="plan_more">更多</string>
-    <string name="plan_order">调整停靠顺序</string>
+    <string name="plan_order">调整途经点顺序</string>
     <string name="plan_return">返回起点</string>
     <string name="plan_loop">环线</string>
     <string name="plan_loop_help">从第一个点（或地图中心）出发并返回。实际长度取决于道路。会替换已绘制的内容。</string>
@@ -17,7 +17,7 @@
     <string name="plan_order_change">直线距离：从 %1$s 变为 %2$s。</string>
     <string name="plan_order_use">使用此顺序</string>
     <string name="draw_by_hand">手绘</string>
-    <string name="plan_stop_here">设为停靠点</string>
+    <string name="plan_stop_here">设为途经点</string>
     <string name="plan_pass_only">仅经过</string>
     <string name="plan_earlier">前移</string>
     <string name="plan_later">后移</string>

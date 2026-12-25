@@ -72,7 +72,7 @@ internal fun AlertsPage(
                 change { it.copy(limitOnlyAbove = on) }
             }
         }
-        if (preferences.speedAlertKph != null) MarginChoices(preferences, units, change)
+        if (preferences.warnsOfSpeed) MarginChoices(preferences, units, change)
     }
 }
 
@@ -86,12 +86,17 @@ private fun SpeedShown(
     GroupTitle(stringResource(R.string.speed))
     SwitchRow(stringResource(R.string.speedometer), preferences.speedometer) { on -> change { it.copy(speedometer = on) } }
     SwitchRow(stringResource(R.string.road_limits), preferences.roadLimits) { on -> change { it.copy(roadLimits = on) } }
+    if (preferences.roadLimits) {
+        SwitchRow(stringResource(R.string.sign_warning), preferences.signWarning) { on -> change { it.copy(signWarning = on) } }
+    }
     val alert = preferences.speedAlertKph
     SwitchRow(stringResource(R.string.speed_warning), alert != null) { on ->
         change { it.copy(speedAlertKph = if (on) FIRST_ALERT_KPH else null) }
     }
     if (alert != null) {
         AlertSpeed(alert, units) { kph -> change { it.copy(speedAlertKph = kph) } }
+    }
+    if (preferences.warnsOfSpeed) {
         SwitchRow(stringResource(R.string.speed_sound), preferences.speedSound) { on -> change { it.copy(speedSound = on) } }
         Note(stringResource(R.string.speed_warning_sign_first))
     }

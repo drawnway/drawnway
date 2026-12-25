@@ -37,6 +37,8 @@ internal class RefusedHandle(
     /** Keeps a spot at once, with the name of the place or street there when known. */
     val refuseSpot: (Point, String?) -> Unit = { _, _ -> },
     val addAreaAt: (Point) -> Unit = {},
+    /** Marks a stretch of road that starts at a point, with the name of the road when known. */
+    val addStretchAt: (Point, String?) -> Unit = { _, _ -> },
     /** Opens the search for a street to add, with its name already looked for. */
     val lookForStreet: (String) -> Unit = {},
 )
@@ -63,7 +65,7 @@ internal fun RefusedMenuRow() {
     WholeScreenRow(stringResource(R.string.refused_list_title), LocalRefused.current.open)
 }
 
-/** On the card of a place: the two ways to keep routes away from it. */
+/** On the card of a place: the ways to keep routes away from it. */
 @Composable
 internal fun RefuseHereButtons(
     point: Point,
@@ -78,6 +80,13 @@ internal fun RefuseHereButtons(
         },
         modifier = Modifier.heightIn(min = 48.dp),
     ) { Text(stringResource(R.string.refused_list_never_here)) }
+    TextButton(
+        onClick = {
+            roads.note(point)
+            refused.addStretchAt(point, roads.of(point))
+        },
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) { Text(stringResource(R.string.refused_list_stretch_here)) }
     TextButton(onClick = { refused.addAreaAt(point) }, modifier = Modifier.heightIn(min = 48.dp)) {
         Text(stringResource(R.string.refused_list_area_here))
     }

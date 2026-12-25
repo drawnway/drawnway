@@ -52,7 +52,12 @@ internal enum class HowTo(
         labels(R.string.draw_route, R.string.plan_more, R.string.plan_loop),
     ),
     Record(HowToGroup.Route, R.string.howto_record, R.string.howto_record_text, labels(R.string.record_route)),
-    Stages(HowToGroup.Route, R.string.howto_stages, R.string.howto_stages_text, labels(R.string.folder_put, R.string.stages_on)),
+    Stages(
+        HowToGroup.Route,
+        R.string.howto_stages,
+        R.string.howto_stages_text,
+        labels(R.string.folder_put, R.string.stages_on, R.string.stage_earlier, R.string.stage_later),
+    ),
     Rehearse(HowToGroup.Route, R.string.howto_rehearse, R.string.howto_rehearse_text, labels(R.string.route_details, R.string.rehearse)),
     Avoid(
         HowToGroup.Way,
@@ -81,7 +86,7 @@ internal enum class HowTo(
         HowToGroup.Trip,
         R.string.howto_speed,
         R.string.howto_speed_text,
-        labels(R.string.settings_alerts, R.string.speed_warning, R.string.just_drive),
+        labels(R.string.settings_alerts, R.string.speed_warning, R.string.just_drive, R.string.sign_warning),
         SettingsPage.Speed,
     ),
     Closed(HowToGroup.Trip, R.string.howto_closed, R.string.howto_closed_text, labels(R.string.closed_ahead)),
@@ -100,7 +105,21 @@ internal enum class HowTo(
         HowToGroup.Vehicle,
         R.string.howto_large,
         R.string.howto_large_text,
-        labels(R.string.settings_vehicle, R.string.large_vehicle_on),
+        labels(R.string.settings_vehicle, R.string.ridden_truck),
+        SettingsPage.Vehicle,
+    ),
+    Tracker(
+        HowToGroup.Vehicle,
+        R.string.howto_tracker,
+        R.string.howto_tracker_text,
+        labels(R.string.settings_vehicle, R.string.tracker_check, R.string.tracker_locate),
+        SettingsPage.Vehicle,
+    ),
+    Plate(
+        HowToGroup.Vehicle,
+        R.string.howto_plate,
+        R.string.howto_plate_text,
+        labels(R.string.settings_vehicle, R.string.plate_go_around),
         SettingsPage.Vehicle,
     ),
     Offline(
@@ -121,7 +140,7 @@ internal enum class HowTo(
         HowToGroup.Keep,
         R.string.howto_backup,
         R.string.howto_backup_text,
-        labels(R.string.backup_save, R.string.backup_restore, R.string.cloud_title),
+        labels(R.string.backup_save, R.string.backup_restore, R.string.cloud_title, R.string.folder_copy_switch),
     ),
 }
 

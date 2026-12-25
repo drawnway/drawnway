@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.drawnway.Preferences
 import app.drawnway.R
+import app.drawnway.core.FoundPlace
 import app.drawnway.core.OwnAlert
+import app.drawnway.core.Point
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,9 +144,14 @@ private fun OwnAlertRow(
     alert: OwnAlert,
     delete: (ULong) -> Unit,
 ) {
+    val wholeScreen = LocalWholeScreen.current
+    val showPlace = LocalShowPlace.current
+    val kind = stringResource(alert.kind.label)
+    // The card of the place says the street, looked up only for the mark tapped.
+    val show = { wholeScreen { showPlace(FoundPlace(name = kind, detail = "", point = Point(alert.lat, alert.lng))) } }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(alert.kind.label), style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.show_on_map), onClick = show)) {
+            Text(kind, style = MaterialTheme.typography.bodyLarge)
             Text(
                 String.format(Locale.ROOT, "%.5f, %.5f", alert.lat, alert.lng),
                 style = MaterialTheme.typography.bodySmall,

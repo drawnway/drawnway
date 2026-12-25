@@ -154,7 +154,7 @@
         <item quantity="other">%d 个转弯</item>
     </plurals>
     <plurals name="stops_on_way">
-        <item quantity="other">%d 个停靠点</item>
+        <item quantity="other">%d 个途经点</item>
     </plurals>
     <string name="signal_lost">没有 GPS 信号。信号恢复后继续导航。</string>
     <string name="duration_seconds">%1$d 秒</string>
@@ -172,6 +172,7 @@
     <string name="speed">速度</string>
     <string name="speedometer">显示我的速度</string>
     <string name="road_limits">显示道路限速</string>
+    <string name="sign_warning">超过标志限速时提醒</string>
     <string name="road_limit_estimates">地图没有限速时进行估算</string>
     <string name="road_limit_spoken">限速 %1$s</string>
     <string name="road_limit_estimated_spoken">估算限速 %1$s</string>
@@ -265,6 +266,7 @@
     <string name="map_kept_partly">此设备上只有该路线的部分地图。</string>
     <string name="offline_delete_ask">要从此设备删除“%1$s”吗？</string>
     <string name="offline_outdated">地图版本过旧，请重新下载。</string>
+    <string name="offline_again">重新下载</string>
     <string name="error_map_wait">一次只能下载一张地图。请稍候再试。</string>
     <string name="theme_daylight">随日出日落</string>
     <string name="tour_own_title">创建您自己的路线</string>
@@ -304,6 +306,7 @@
     <string name="place_shortcut_gone">此地点已不再标记</string>
     <string name="parked_name">停车位置</string>
     <string name="parked_go">返回停车位置</string>
+    <string name="parked_here">我停在这里了</string>
     <string name="parked_forget">清除</string>
     <string name="missed_turns">错过的路口</string>
     <string name="missed_turns_earlier">在我曾错过的路口提前提醒</string>
@@ -322,6 +325,7 @@
     <string name="error_place_unread">无法读取收到的地点。</string>
     <string name="error_places_full">已保存的地点已满。请先移除一个。</string>
     <string name="place_waits">关闭这条路线后会打开收到的地点。</string>
+    <string name="route_waits">收到的路线会在本次行程结束后打开。</string>
     <string name="just_drive">自由驾驶</string>
     <string name="keep_driven">保存这条路线</string>
     <string name="driven_kept">已保存到我的路线</string>
@@ -372,6 +376,10 @@
     <string name="zone_average">平均 %1$s</string>
     <string name="zone_over">超过限速</string>
     <string name="tracker_title">定位我的车辆</string>
+    <string name="tracker_what">车上装有 GPS 定位器？在这里查看车辆位置。</string>
+    <string name="tracker_which">哪一个是你的车辆？</string>
+    <string name="tracker_where">首屏上也有这个按钮。</string>
+    <string name="tracker_list">选择车辆</string>
     <string name="tracker_address">Traccar 服务器地址</string>
     <string name="tracker_token">访问令牌</string>
     <string name="tracker_check">检查</string>
@@ -401,11 +409,13 @@
     <string name="tracker_storage">无法安全保存令牌，请清除后重新设置。</string>
     <string name="plate_label">车牌号</string>
     <string name="plate_warnings">车牌限行提醒</string>
+    <string name="plate_unread">无法加载限行规则，因此目前不会检查。下次联网打开应用时会重试。</string>
+    <string name="plate_covers">已收录限行规则的地区：%1$s。其他地区不会检查。</string>
     <string name="plate_forget">清除车牌</string>
     <string name="ridden_vehicle">路线适用于</string>
     <string name="ridden_car">汽车</string>
-    <string name="large_vehicle">大型车辆</string>
-    <string name="large_vehicle_on">按大型车辆规划路线</string>
+    <string name="ridden_truck">卡车或房车</string>
+    <string name="large_vehicle">车辆尺寸</string>
     <string name="large_vehicle_height">高度（%1$s）</string>
     <string name="large_vehicle_width">宽度（%1$s）</string>
     <string name="large_vehicle_length">长度（%1$s）</string>
@@ -542,7 +552,9 @@
     <string name="draw_point">第 %1$d 个点，共 %2$d 个</string>
     <string name="draw_finding">正在查找道路…</string>
     <string name="draw_no_road">未找到道路，此段为直线。</string>
+    <string name="draw_unanswered">路线服务没有响应。在收到响应前，此路段显示为直线。</string>
     <string name="draw_name">路线名称</string>
+    <string name="draw_unnamed">绘制的路线</string>
     <string name="draw_discard">放弃这次绘制？</string>
     <string name="draw_discard_confirm">放弃</string>
     <string name="draw_zoom_in">放大</string>
@@ -552,6 +564,7 @@
     </plurals>
     <string name="road_alert_channel">道路提醒</string>
     <string name="road_alert_popups">行程中在其他应用上方显示道路提醒</string>
+    <string name="road_alert_popups_refused">Drawnway 的通知已关闭，因此不会显示这些提醒。请在应用设置中打开。</string>
     <string name="report_problem">报告地图问题</string>
     <string name="report_kind_road_missing">缺少道路</string>
     <string name="report_kind_direction">行驶方向错误</string>
@@ -629,6 +642,7 @@
         <item quantity="other">%d 项无法作为路线打开。</item>
     </plurals>
     <string name="note_write">在此写备注</string>
+    <string name="note_not_corrected">备注写在您绘制的原路线上，不写在修正后的路线上。请切换回原路线再添加。</string>
     <string name="note_title">路线备注</string>
     <string name="note_help">接近时语音会读出</string>
     <string name="note_remove">删除备注：%1$s</string>
@@ -653,4 +667,12 @@
     <string name="gps_weak">GPS 信号弱，到开阔处会改善。</string>
     <string name="signal_weak_title">GPS 信号弱</string>
     <string name="signal_weak_note">信号改善后继续导航。开阔处信号更好。</string>
+    <string name="backup_group">备份</string>
+    <string name="draw_loop_failed">无法在此处生成环形路线。请换一个长度。</string>
+    <string name="draw_wait_two">需要两个点</string>
+    <string name="draw_wait_three">需要三个点</string>
+    <string name="draw_wait_full">路线的点数已达上限</string>
+    <string name="draw_wait_closed">路线已回到起点</string>
+    <string name="draw_wait_locked">请先解锁路段</string>
+    <string name="draw_wait_roads">请等待道路查找完成</string>
 </resources>

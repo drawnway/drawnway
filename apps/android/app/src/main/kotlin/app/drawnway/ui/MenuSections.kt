@@ -3,10 +3,16 @@ package app.drawnway.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.drawnway.Aboard
 import app.drawnway.BREAKS_AFTER_MIN
 import app.drawnway.CurveStrength
@@ -193,6 +199,18 @@ internal fun WayBackChoices(
     }
 }
 
+/** Whether the system shows what the app has to say, looked at again on each return from its settings. */
+@Composable
+private fun rememberNotificationsAllowed(): Boolean {
+    val manager = NotificationManagerCompat.from(LocalContext.current)
+    var allowed by remember { mutableStateOf(manager.areNotificationsEnabled()) }
+    LifecycleResumeEffect(manager) {
+        allowed = manager.areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    return allowed
+}
+
 /** How the app behaves around the trip: the screen, the battery, what it shows besides the map. */
 @Composable
 internal fun ScreenChoices(
@@ -206,6 +224,9 @@ internal fun ScreenChoices(
         SwitchRow(stringResource(R.string.vibrate), preferences.vibrate) { on -> change { it.copy(vibrate = on) } }
         SwitchRow(stringResource(R.string.road_alert_popups), preferences.roadAlertPopups) { on ->
             change { it.copy(roadAlertPopups = on) }
+        }
+        if (preferences.roadAlertPopups && !rememberNotificationsAllowed()) {
+            RefusedPermission(stringResource(R.string.road_alert_popups_refused))
         }
         SwitchRow(stringResource(R.string.over_lock_screen), preferences.overLockScreen) { on -> change { it.copy(overLockScreen = on) } }
         if (LocalContext.current.hasSmallWindows()) {

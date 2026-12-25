@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="electric_title">Electric vehicle</string>
+    <string name="electric_incomplete">Missing: %1$s. Without them the battery is not counted on routes.</string>
     <string name="electric_on">My vehicle is electric</string>
     <string name="electric_capacity">Battery (kWh)</string>
     <string name="electric_consumption">Consumption (kWh per 100 km)</string>
     <string name="electric_power">Fastest charging it takes (kW)</string>
     <string name="electric_range">From %1$s to %2$s</string>
     <string name="electric_note">Each route then shows whether the battery lasts, and where to charge. It is an estimate: cold, wind, hills and speed change it.</string>
-    <string name="electric_missing">Fill in the battery of your vehicle in Settings, Vehicle, to see its range</string>
+    <string name="electric_missing">Fill in the battery, the consumption and the charging power of your vehicle in Settings, Vehicle, to see its range</string>
     <string name="electric_now">Battery now: %1$d%%</string>
     <string name="electric_asking">Looking for chargers along the route</string>
     <string name="electric_arrives">You arrive with about %1$d%%</string>

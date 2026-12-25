@@ -60,6 +60,15 @@ class RouteLine(
     val lengthMeters: Double,
 )
 
+/** Why a route was not cut in two. */
+enum class CutProblem {
+    /** Too near an end. */
+    Place,
+
+    /** The parts could not be kept, and none was. */
+    Storage,
+}
+
 /** What the screen can ask of the tools. */
 class RouteToolActions(
     val screen: StateFlow<ToolScreen?> = MutableStateFlow(null),
@@ -71,8 +80,8 @@ class RouteToolActions(
     val bring: (List<Uri>, String?) -> Unit = { _, _ -> },
     val line: suspend (String) -> RouteLine? = { null },
     val distanceAt: suspend (ByteArray, Point) -> Double? = { _, _ -> null },
-    /** Keeps the two parts as new routes under these names. False when the cut is too near an end or nothing was kept. */
-    val cut: suspend (RouteLine, Double, Pair<String, String>) -> Boolean = { _, _, _ -> false },
+    /** Keeps the two parts as new routes under these names. Null when both were kept. */
+    val cut: suspend (RouteLine, Double, Pair<String, String>) -> CutProblem? = { _, _, _ -> null },
     val join: suspend (RouteLine, RouteLine) -> JoinedRoute? = { _, _ -> null },
     /** Keeps a joined route, in the folder of the first. */
     val keepJoined: suspend (ByteArray, String, InFolder?) -> Boolean = { _, _, _ -> false },
@@ -92,6 +101,8 @@ internal class RouteTools(
     many: ManyRoutes<Uri>,
     lookups: RouteLookups,
     private val compute: CoroutineDispatcher,
+    /** The ids of the routes in the library now. */
+    private val known: () -> Set<String>,
 ) {
     private val screen = MutableStateFlow<ToolScreen?>(null)
 
@@ -121,7 +132,7 @@ internal class RouteTools(
         }
 
     private suspend fun line(id: String): RouteLine? =
-        shelf.open(id)?.let { (entry, bytes) ->
+        shelf.inUse(id)?.let { (entry, bytes) ->
             fromCore { routeInfo(bytes.direct()) }?.let { RouteLine(entry, bytes, it.geometry, it.geometryAlongM, it.lengthM) }
         }
 
@@ -129,14 +140,18 @@ internal class RouteTools(
         route: RouteLine,
         atMeters: Double,
         names: Pair<String, String>,
-    ): Boolean {
-        val parts = fromCore { cutRoute(route.bytes.direct(), atMeters) } ?: return false
+    ): CutProblem? {
+        val parts = fromCore { cutRoute(route.bytes.direct(), atMeters) } ?: return CutProblem.Place
         val folder = route.entry.folder?.copy(stage = null)
         // Once begun both parts are kept: leaving the screen must not keep one alone.
         return withContext(NonCancellable) {
+            val before = known()
             // The second part goes in first, so that the list, newest first, shows them in order.
-            val second = loader.restore(parts.second, names.second, folder)
-            loader.restore(parts.first, names.first, folder) && second
+            val second = loader.restored(parts.second, names.second, folder)
+            val first = second?.let { loader.restored(parts.first, names.first, folder) }
+            // Half a cut is not left behind, unless the driver already had that very route.
+            if (first == null && second != null && second !in before) shelf.delete(second)
+            if (first == null) CutProblem.Storage else null
         }
     }
 
@@ -169,5 +184,7 @@ internal fun routeToolsOf(
     state: StateFlow<UiState>,
 ): RouteTools {
     val tolls = tollsOf({ query -> roads.beside(query).bytes }, compute) { state.value.preferences.ownTolls }
-    return RouteTools(shelf, loader, manyRoutes, RouteLookups(roads, compute, heights, tolls), compute)
+    return RouteTools(shelf, loader, manyRoutes, RouteLookups(roads, compute, heights, tolls), compute) {
+        state.value.saved.mapTo(HashSet()) { it.id }
+    }
 }

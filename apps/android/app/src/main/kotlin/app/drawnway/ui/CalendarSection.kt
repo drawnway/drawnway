@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import app.drawnway.PlanTarget
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.core.FoundPlace
+import app.drawnway.nav.RoadProblem
 
 /**
  * The switch for the calendar, off until the driver turns it on, and the events it offers. The
@@ -39,10 +41,12 @@ internal fun CalendarSection(
 ) {
     val context = LocalContext.current
     var explaining by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf(false) }
     var searching by remember { mutableStateOf<CalendarEvent?>(null) }
     val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
     val ask =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            refused = !granted
             change { it.copy(calendarDrives = granted) }
         }
     // Without the permission, taken back in the system settings, the switch shows off.
@@ -50,6 +54,7 @@ internal fun CalendarSection(
     SwitchRow(stringResource(R.string.calendar_switch), on) { wanted ->
         if (wanted && !allowed) explaining = true else change { it.copy(calendarDrives = wanted) }
     }
+    if (refused && !allowed) RefusedPermission(stringResource(R.string.calendar_refused))
     if (on) EventList(actions) { searching = it }
     if (explaining) {
         AlertDialog(
@@ -98,7 +103,11 @@ private fun EventPlaceDialog(
     onDismiss: () -> Unit,
     onPick: (FoundPlace) -> Unit,
 ) {
-    val search by produceState<PlaceSearch?>(null, event) { value = actions.find(event.location) }
+    var tries by remember { mutableIntStateOf(0) }
+    val search by produceState<PlaceSearch?>(null, event, tries) {
+        value = null
+        value = actions.find(event.location)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(event.location) },
@@ -110,7 +119,9 @@ private fun EventPlaceDialog(
                     }
 
                     is PlaceSearch.Failed -> {
-                        Text(stringResource(R.string.calendar_not_found))
+                        val nothing = answer.problem == RoadProblem.Nothing
+                        Text(stringResource(if (nothing) R.string.calendar_not_found else R.string.error_road_service))
+                        if (!nothing) TextButton(onClick = { tries++ }) { Text(stringResource(R.string.nearby_retry)) }
                     }
 
                     is PlaceSearch.Found -> {

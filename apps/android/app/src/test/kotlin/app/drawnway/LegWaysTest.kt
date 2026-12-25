@@ -59,4 +59,10 @@ class LegWaysTest {
         assertNull(asked.toggleLock(1).askingWays(1))
         assertTrue(asked.hasRoadAt(1))
     }
+
+    @Test
+    fun noAnswerIsNotTheSameAsNoOtherWay() {
+        assertEquals(true, asked.withWays(middle, null).waysAt(1)?.failed)
+        assertEquals(false, asked.withWays(middle, listOf(quick)).waysAt(1)?.failed)
+    }
 }

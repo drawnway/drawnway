@@ -11,7 +11,7 @@ use dw_geo::{LatLng, Meters, Polygon, PolygonError, Polyline, SegmentIndex};
 use thiserror::Error;
 
 use crate::avoid_street::{MAX_AVOIDED_STREETS, SAME_STREET_M, same_name};
-use crate::check::{DrivenRoads, MAX_CHECK_M, MAX_PROBLEMS, MERGE_GAP_M, RoadRun, SPACING_M};
+use crate::check::{DrivenRoads, MAX_CHECK_M, MAX_PROBLEMS, MERGE_GAP_M, SPACING_M};
 use crate::xml::{check_size, clean_name};
 use crate::{ProblemKind, RouteCheck, RouteProblem, WeekTime};
 
@@ -55,7 +55,7 @@ pub enum RefusedError {
     TooManyStreets { max: usize },
     #[error("the list can hold at most {max} areas")]
     TooManyAreas { max: usize },
-    #[error("a street needs a name and at least one point")]
+    #[error("a whole street needs a name, and any street at least one point")]
     BadStreet,
     #[error(transparent)]
     BadArea(#[from] PolygonError),
@@ -182,7 +182,9 @@ impl Refused {
                         .stretch
                         .as_ref()
                         .is_some_and(|line| line.points().len() > MAX_STRETCH_POINTS);
-                    if entry.name.is_none()
+                    // A whole street is found by its name. A part of one is where it lies, and
+                    // many roads have no name on the map.
+                    if (entry.name.is_none() && street.stretch.is_none())
                         || !known
                         || long
                         || street.points.len() > MAX_STREET_POINTS
@@ -385,11 +387,16 @@ impl Refused {
                 _ => None,
             })
             .flat_map(|(entry, street)| {
+                // The map gives a road with no name no run either: its part is known by where it lies.
+                let unnamed = entry.name.is_none() && street.stretch.is_some();
+                let whole = unnamed.then(|| (0.0, line.length().get().min(MAX_CHECK_M)));
                 let name = entry.name.as_deref().unwrap_or_default();
                 let named = roads
                     .runs
                     .iter()
                     .filter(|run| run.names.iter().any(|found| same_name(found, name)))
+                    .map(|run| (run.from, run.to))
+                    .chain(whole)
                     .flat_map(|run| street.along(line, run));
                 let mut spans: Vec<(f64, f64)> = Vec::new();
                 for (from, to) in named {
@@ -428,20 +435,20 @@ pub fn check_route(line: &Polyline, roads: Option<&DrivenRoads>, refused: &Refus
 
 impl RefusedStreet {
     /// The parts of a run of the line, on the road of this name, that are on what is refused.
-    fn along(&self, line: &Polyline, run: &RoadRun) -> Vec<(f64, f64)> {
+    fn along(&self, line: &Polyline, (start, end): (f64, f64)) -> Vec<(f64, f64)> {
         let Some(stretch) = &self.stretch else {
-            let middle = line.point_at(Meters::new(f64::midpoint(run.from, run.to)));
+            let middle = line.point_at(Meters::new(f64::midpoint(start, end)));
             let here = self
                 .points
                 .iter()
                 .any(|point| point.distance_to(middle).get() <= SAME_STREET_M);
-            return here.then_some((run.from, run.to)).into_iter().collect();
+            return here.then_some((start, end)).into_iter().collect();
         };
         let mut spans: Vec<(f64, f64)> = Vec::new();
-        let mut from = run.from;
+        let mut from = start;
         // Each step moves on, and a run is never longer than the part of the line that is checked.
-        while from < run.to {
-            let to = (from + SPACING_M).min(run.to);
+        while from < end {
+            let to = (from + SPACING_M).min(end);
             if self.is_beside(stretch, line, f64::midpoint(from, to)) {
                 match spans.last_mut() {
                     Some(last) if from <= last.1 => last.1 = to,
@@ -620,6 +627,7 @@ fn old_street(row: &str) -> Option<(String, Vec<LatLng>)> {
 mod tests {
     use super::*;
     use crate::RoadLimits;
+    use crate::check::RoadRun;
     use serde_json::{Value, json};
 
     fn p(lat: f64, lng: f64) -> LatLng {
@@ -664,12 +672,7 @@ mod tests {
             stretch: Some(Polyline::new(vec![at(300.0), at(302.0)]).unwrap()),
             one_way: false,
         };
-        let run = RoadRun {
-            from: 0.0,
-            to: 400_000.0,
-            names: vec!["Motorway".into()],
-        };
-        let found = street.along(&line, &run);
+        let found = street.along(&line, (0.0, 400_000.0));
         assert_eq!(found.len(), 1);
         assert!(
             found[0].0 >= 299_900.0 && found[0].1 <= 302_100.0,
@@ -873,6 +876,22 @@ mod tests {
         assert_eq!(one_way.problems, []);
         let other_name = check(street("Low Street", Some(part), false));
         assert_eq!(other_name.problems, []);
+    }
+
+    #[test]
+    fn a_part_of_a_road_with_no_name_is_kept_and_found_where_it_lies() {
+        let line = east(0.01);
+        let limits = limits(&line);
+        let part = Polyline::new(vec![p(0.0, 0.003), p(0.0, 0.004)]).unwrap();
+        let mut unnamed = street("Track", Some(part), false);
+        unnamed.name = None;
+        let kept = Refused::from_bytes(&list(vec![unnamed]).to_bytes()).unwrap();
+        let check = check_route(&line, limits.driven_roads(), &kept);
+        let [problem] = check.problems.as_slice() else {
+            panic!("{:?}", check.problems);
+        };
+        assert!((problem.from.get() - 334.0).abs() <= SPACING_M);
+        assert!((problem.to.get() - 445.0).abs() <= SPACING_M);
     }
 
     #[test]

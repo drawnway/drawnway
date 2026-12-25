@@ -4,6 +4,7 @@ import app.drawnway.core.AlertSound
 
 private const val KEY_NEARBY_CAMERAS = "nearby_camera_alerts"
 private const val KEY_TIMED_LIMITS = "timed_limits"
+private const val KEY_SIGN_WARNING = "sign_warning"
 private const val KEY_LOW_EMISSION = "low_emission_alerts"
 private const val KEY_TOLLS = "toll_alerts"
 private const val KEY_SUN_GLARE = "sun_glare_alerts"
@@ -19,6 +20,7 @@ internal val ASSIST_KEYS =
     listOf(
         KEY_NEARBY_CAMERAS,
         KEY_TIMED_LIMITS,
+        KEY_SIGN_WARNING,
         KEY_LOW_EMISSION,
         KEY_TOLLS,
         KEY_SUN_GLARE,
@@ -35,6 +37,7 @@ internal fun Preferences.assistValues(): Map<String, String> =
     mapOf(
         KEY_NEARBY_CAMERAS to nearbyCameraAlerts.toString(),
         KEY_TIMED_LIMITS to timedLimits.toString(),
+        KEY_SIGN_WARNING to signWarning.toString(),
         KEY_LOW_EMISSION to lowEmissionAlerts.toString(),
         KEY_TOLLS to tollAlerts.toString(),
         KEY_SUN_GLARE to sunGlareAlerts.toString(),
@@ -54,6 +57,7 @@ internal fun Preferences.withAssist(
     copy(
         nearbyCameraAlerts = values.switch(KEY_NEARBY_CAMERAS, kept.nearbyCameraAlerts),
         timedLimits = values.switch(KEY_TIMED_LIMITS, kept.timedLimits),
+        signWarning = values.switch(KEY_SIGN_WARNING, kept.signWarning),
         lowEmissionAlerts = values.switch(KEY_LOW_EMISSION, kept.lowEmissionAlerts),
         tollAlerts = values.switch(KEY_TOLLS, kept.tollAlerts),
         sunGlareAlerts = values.switch(KEY_SUN_GLARE, kept.sunGlareAlerts),

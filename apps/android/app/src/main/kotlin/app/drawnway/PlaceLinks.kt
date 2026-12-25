@@ -155,7 +155,20 @@ internal fun HandedOverPlace(
 internal fun nearbyActions(
     nearby: Nearby,
     rest: RestStops,
-): NearbyActions = NearbyActions(nearby::show, nearby::pick, nearby::focus, nearby::close, rest::show, rest::close)
+    roads: RoadTrips,
+): NearbyActions =
+    NearbyActions(
+        show = nearby::show,
+        pick = nearby::pick,
+        focus = nearby::focus,
+        close = nearby::close,
+        showRest = rest::show,
+        closeRest = rest::close,
+        focusRest = rest::focus,
+        park = roads::parkAt,
+        nextLot = roads::nextLot,
+        stopAt = roads::stopAt,
+    )
 
 /** The search of a screen that only wants a place from it: whatever is picked goes to [pick]. */
 internal fun PlaceActions.picking(
@@ -219,6 +232,7 @@ internal fun placeActions(
         mark = places::mark,
         clearRecent = places::clearRecent,
         forgetParked = { session.parked.set(null) },
+        parkHere = session.parked::answer,
         share = { share(placeShareText(it)) },
         // Under the name of the place when it is on the map kept, and as any other area when not.
         allowPhoneVoice = { session.choose { it.copy(phoneVoice = true) } },

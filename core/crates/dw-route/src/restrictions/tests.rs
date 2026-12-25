@@ -522,3 +522,13 @@ fn a_drive_is_guessed_at_city_pace_and_bounded() {
     );
     assert_eq!(found.hits, []);
 }
+
+#[test]
+fn each_zone_is_named_once_in_the_order_of_the_file() {
+    let zones = [("1", "B"), ("2", "A"), ("3", "B")].map(|(id, name)| {
+        let mut zone = with("name", json!(name));
+        zone["id"] = json!(id);
+        zone
+    });
+    assert_eq!(rules(&zones).names(), ["B", "A"]);
+}

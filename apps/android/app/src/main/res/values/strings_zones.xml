@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plate_go_around">Find a route around it</string>
+    <string name="error_inside_zone">The start, a stop or the destination is inside this area, so no route goes around it.</string>
+    <string name="error_zone_needs_region">To go around this area, download its map region first: menu, offline maps.</string>
+</resources>

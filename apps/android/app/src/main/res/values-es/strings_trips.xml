@@ -12,11 +12,14 @@
     <string name="trip_cost_per_km">Coste por km</string>
     <string name="trip_cost_per_mile">Coste por milla</string>
     <string name="trip_cost_total">Coste total: %1$s</string>
+    <string name="trip_cost_wrong">Escribe un precio mayor que cero, como 0,85</string>
+    <string name="trip_cost_from_now">Vale para los viajes a partir de ahora. Los que ya están en la lista quedan como están.</string>
     <string name="planned_drives">Viajes planificados</string>
     <string name="planned_none">No hay viajes planificados.</string>
     <string name="planned_new">Planificar viaje</string>
     <string name="planned_no_targets">Guarda antes un lugar o una ruta.</string>
     <string name="planned_delete">Eliminar</string>
+    <string name="planned_open">Abrir</string>
     <string name="planned_save">Guardar</string>
     <string name="planned_arrive">Llegar a las</string>
     <string name="planned_leave">Salir a las</string>
@@ -27,6 +30,7 @@
     <string name="planned_leave_at">Salida: %1$s</string>
     <string name="calendar_switch">Viajes del calendario</string>
     <string name="calendar_explain">Drawnway lee en este teléfono los eventos de las próximas dos semanas y muestra los que tienen lugar. Un lugar solo se busca cuando tocas Planificar.</string>
+    <string name="calendar_refused">Android no dio acceso al calendario. Permítelo en los ajustes de la app, en Permisos.</string>
     <string name="calendar_continue">Continuar</string>
     <string name="calendar_none">No hay eventos con lugar en las próximas dos semanas.</string>
     <string name="calendar_plan">Planificar</string>

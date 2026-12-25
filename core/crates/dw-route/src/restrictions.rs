@@ -151,6 +151,8 @@ pub struct RestrictionHit {
     pub ends_unix_ms: i64,
     /// The boundary is a rough drawing, so the warning should not sound exact.
     pub coarse: bool,
+    /// The boundary, to ask for a way around it.
+    pub outline: Vec<LatLng>,
 }
 
 /// A zone the route enters whose rule ran out: whether the plate may drive there is not known.
@@ -239,6 +241,19 @@ impl RestrictionRules {
         self.skipped
     }
 
+    /// What each zone is called, once each and in the order of the file.
+    #[must_use]
+    pub fn names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = Vec::new();
+        for zone in &self.zones {
+            // A file has a few dozen zones at most.
+            if !names.contains(&zone.name.as_str()) {
+                names.push(&zone.name);
+            }
+        }
+        names
+    }
+
     /// The first moment at which some rule of the file is no longer vouched for, in
     /// milliseconds since 1970 UTC. A newer file is due by then.
     #[must_use]
@@ -306,6 +321,7 @@ impl RestrictionRules {
                         end_min: window.end_min % MINUTES_PER_DAY,
                         ends_unix_ms: ends,
                         coarse: zone.coarse,
+                        outline: zone.polygon.clone(),
                     },
                 ));
             }

@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -24,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.drawnway.AVOID_REACH_M
 import app.drawnway.LineActions
+import app.drawnway.NAME_REACH_M
 import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
@@ -60,6 +62,8 @@ private data class Pressed(
     val onRoute: Boolean,
     /** The place on the open route a note can be written at. */
     val noteAt: Point? = null,
+    /** On the corrected line, which takes no note: it says so instead. */
+    val noteElsewhere: Boolean = false,
 )
 
 /**
@@ -89,11 +93,13 @@ internal fun rememberAvoidingTarget(
             val onLine = nearestOnLine(shown, pressed, maxOf(fingerM, AVOID_REACH_M))
             val onRoute = onLine.takeIf { canAvoid }
             // A corrected version is written again from the line, and would lose the note.
-            val noteAt = onLine.takeIf { state.phase == Phase.Ready && state.route?.id != null && !state.route.corrected }
+            val ofLibrary = onLine.takeIf { state.phase == Phase.Ready && state.route?.id != null }
+            val noteAt = ofLibrary.takeIf { state.route?.corrected == false }
+            val elsewhere = ofLibrary != null && noteAt == null
             when {
-                onRoute != null -> asked = Pressed(onRoute, onRoute = true, noteAt = noteAt)
+                onRoute != null -> asked = Pressed(onRoute, onRoute = true, noteAt, elsewhere)
                 otherwise != null -> otherwise(pressed, fingerM)
-                else -> asked = Pressed(onLine ?: pressed, onRoute = false, noteAt = noteAt)
+                else -> asked = Pressed(onLine ?: pressed, onRoute = false, noteAt, elsewhere)
             }
         },
     )
@@ -134,10 +140,22 @@ private fun AvoidQuestion(
                     }
                 }
                 if (pressed.noteAt != null) MenuRow(stringResource(R.string.note_write)) { writing = true }
+                if (pressed.noteElsewhere) {
+                    Text(
+                        stringResource(R.string.note_not_corrected),
+                        Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 MenuRow(stringResource(R.string.refused_list_never_here)) {
                     onDone()
                     names.note(spot)
                     refused.refuseSpot(spot, names.of(spot))
+                }
+                MenuRow(stringResource(R.string.refused_list_stretch_here)) {
+                    onDone()
+                    names.note(spot)
+                    refused.addStretchAt(spot, names.of(spot))
                 }
                 MenuRow(stringResource(R.string.refused_list_area_here)) {
                     onDone()
@@ -194,13 +212,14 @@ internal fun AvoidedMarksLayer(
 }
 
 /** Null with no tiles to read, or while another style is on its way. */
-private fun roadNameAt(
+internal fun roadNameAt(
     style: Style,
     spot: Point,
+    reachM: Double = NAME_REACH_M,
 ): String? {
     if (!style.isFullyLoaded) return null
     val features = style.featuresOf(NAMES_LAYER, Expression.has(NAME))
-    return nearestRoadName(features.flatMap(::namedLines), spot)
+    return nearestRoadName(features.flatMap(::namedLines), spot, reachM)
 }
 
 private fun namedLines(feature: Feature): List<Pair<String, List<Point>>> {

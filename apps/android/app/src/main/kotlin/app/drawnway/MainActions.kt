@@ -10,10 +10,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.drawnway.ui.TripActions
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The day and time of now, as the device writes them. */
 internal fun Context.momentText(): String =
     DateUtils.formatDateTime(this, System.currentTimeMillis(), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+
+/** How long a route started by voice waits for its check. */
+private const val CHECK_WITHIN_MS = 6_000L
 
 /** What the driver can ask of a trip under way. */
 internal fun tripActions(
@@ -56,3 +61,32 @@ internal fun goNowAction(
         }
     }
 }
+
+/**
+ * Opens a saved route and starts on it. One with a stretch forbidden by law, or with something to
+ * ask, stays on the screen with its question. The check gets a moment to find that out.
+ */
+@Composable
+internal fun startNowAction(
+    session: DriveSession,
+    state: UiState,
+    start: () -> Unit,
+): (String) -> Unit {
+    var wanted by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(wanted, state.phase) {
+        val id = wanted
+        if (id == null || state.phase == Phase.Loading || state.phase == Phase.Driving) return@LaunchedEffect
+        if (state.phase == Phase.Ready && state.route?.id == id) {
+            withTimeoutOrNull(CHECK_WITHIN_MS) { session.state.first { it.isChecked() } }
+            if (session.state.value.startsUnasked(id)) start()
+        }
+        wanted = null
+    }
+    return remember(session) { { id -> if (session.open(RouteSource.Saved(id))) wanted = id } }
+}
+
+private fun UiState.isChecked(): Boolean = routeCheck.of(route).let { it.check != null || it.failure != null }
+
+/** Whether the route [id] is ready and nothing about it waits for an answer. */
+internal fun UiState.startsUnasked(id: String): Boolean =
+    phase == Phase.Ready && route?.id == id && (routeCheck.of(route).problems.isEmpty() || route.corrected) && forbidden() == Forbidden.None

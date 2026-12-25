@@ -97,6 +97,33 @@ fn off_refused_beyond(body: &str, refused: &Refused, clear_m: f64, street_clear_
     changed().unwrap_or_else(|| body.to_owned())
 }
 
+/// The body of a route request kept out of whole `zones` as well, however large. Only for an
+/// engine of our own: the public service takes [`MAX_PERIMETER_M`] and no more.
+///
+/// None when a place of the request is inside a zone, which leaves no way around it, and for a
+/// body or a zone that cannot be asked about.
+#[must_use]
+pub fn off_zones(body: &str, zones: &[Polygon]) -> Option<String> {
+    let mut request: Value = serde_json::from_str(body).ok()?;
+    let way = positions(request.get("locations")?);
+    let blocked = |zone: &Polygon| {
+        zone.crosses_antimeridian() || way.iter().any(|&place| zone.contains(place))
+    };
+    if zones.iter().any(blocked) {
+        return None;
+    }
+    let mut rings = request
+        .get("exclude_polygons")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    rings.extend(zones.iter().map(ring));
+    request
+        .as_object_mut()?
+        .insert("exclude_polygons".to_owned(), Value::Array(rings));
+    Some(request.to_string())
+}
+
 /// The places of a list of locations of a request.
 fn positions(list: &Value) -> Vec<LatLng> {
     let place = |at: &Value| LatLng::new(at.get("lat")?.as_f64()?, at.get("lon")?.as_f64()?).ok();
@@ -611,6 +638,31 @@ mod tests {
         let body = road_leg_request(p(0.0, 0.0), p(0.0, 0.1), options, &[], &[], None);
         assert_eq!(off_refused(&body, &Refused::default()), body);
         assert_eq!(off_refused("not json", &Refused::default()), "not json");
+    }
+
+    #[test]
+    fn a_whole_zone_is_kept_off_however_large_beside_the_areas_of_the_driver() {
+        let options = RouteOptions::default();
+        let body = road_leg_request(p(0.0, 0.0), p(0.0, 1.0), options, &[], &[], None);
+        let refused = list(vec![square(-0.001, 0.02, 0.002)]);
+        let zone = |west: f64| {
+            let corners = [
+                (-0.1, west),
+                (-0.1, west + 0.2),
+                (0.1, west + 0.2),
+                (0.1, west),
+            ];
+            Polygon::new(corners.map(|(lat, lng)| p(lat, lng)).to_vec()).unwrap()
+        };
+
+        let asked = off_zones(&off_refused(&body, &refused), &[zone(0.4)]).unwrap();
+        let asked: Value = serde_json::from_str(&asked).unwrap();
+
+        assert!(!can_go_around(&zone(0.4)));
+        assert_eq!(asked["exclude_polygons"].as_array().unwrap().len(), 2);
+        // The way starts in this one: there is none around it.
+        assert_eq!(off_zones(&body, &[zone(-0.1)]), None);
+        assert_eq!(off_zones("not json", &[zone(0.4)]), None);
     }
 
     #[test]

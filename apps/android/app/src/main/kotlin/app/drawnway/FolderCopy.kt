@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.work.WorkManager
+import app.drawnway.voice.VoicePacksState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -25,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.time.ZoneOffset
 
 private const val TAG = "FolderCopy"
 
@@ -39,6 +42,10 @@ data class FolderCopyState(
     val on: Boolean = false,
     val encrypted: Boolean = false,
     val problem: FolderProblem? = null,
+    /** When the last copy reached the folder. Null before the first. */
+    val lastAtMillis: Long? = null,
+    /** Something did not fit in the last copy. */
+    val partly: Boolean = false,
     /** A folder was just picked and the driver is being asked whether to encrypt. */
     val asking: Boolean = false,
     /** The recovery code of a new key, shown until the driver says it is written down. */
@@ -56,6 +63,8 @@ class FolderCopyActions(
     /** Gives up on the folder just picked. */
     val cancel: () -> Unit,
     val turn: (Boolean) -> Unit,
+    /** From now on the copies, here and on the server, are not encrypted. */
+    val stopSealing: () -> Unit,
     /** Reads again what the last copy, made with the app closed perhaps, came to. */
     val refresh: () -> Unit,
 )
@@ -88,7 +97,7 @@ internal class FolderCopy(
     @Volatile
     private var lastPrint: String? = null
 
-    val actions = FolderCopyActions(state.asStateFlow(), ::pick, ::encrypt, ::written, ::cancel, ::turn, ::refresh)
+    val actions = FolderCopyActions(state.asStateFlow(), ::pick, ::encrypt, ::written, ::cancel, ::turn, ::stopSealing, ::refresh)
 
     init {
         refresh()
@@ -103,7 +112,7 @@ internal class FolderCopy(
 
     private fun refresh() {
         scope.launch {
-            val kept = withContext(io) { FolderCopyState(vault.name, vault.on, vault.sealing, vault.problem) }
+            val kept = withContext(io) { vault.shown() }
             state.update { kept.copy(asking = it.asking, code = it.code) }
         }
     }
@@ -180,6 +189,18 @@ internal class FolderCopy(
         }
     }
 
+    private fun stopSealing() {
+        scope.launch {
+            withContext(io) {
+                vault.unseal()
+                // The one that waits is encrypted, and the driver now wants an open one.
+                staging.withLock { File(waiting, STAGED).delete() }
+                if (vault.on) stage(lastPrint, now = true)
+            }
+            refresh()
+        }
+    }
+
     private fun release(tree: Uri) {
         try {
             resolver.releasePersistableUriPermission(tree, ACCESS)
@@ -200,7 +221,7 @@ internal class FolderCopy(
         val draft = File(waiting, "draft")
         try {
             if (!waiting.isDirectory && !waiting.mkdirs()) throw IOException("no place for the copy")
-            write(draft)
+            vault.partly = write(draft) == Note.BackupSavedPartly
             vault.sealInPlace(draft)
             if (!draft.renameTo(File(waiting, STAGED))) throw IOException("the copy was not put in place")
             if (print != null) vault.print = print
@@ -234,13 +255,24 @@ internal fun copyPrint(state: UiState): Int =
             .sorted(),
         state.refused.toString(),
         encodeTrips(state.trips),
+        state.ownAlerts,
     ).toString().hashCode()
 
-/** The folder copy of the app, watching the changes of [states]. */
+/** The same number over time, with what is kept outside the state of the app: the recorded voices and the drives planned. */
+internal fun copyPrints(
+    states: Flow<UiState>,
+    voices: Flow<VoicePacksState>,
+    plans: Flow<List<PlannedDrive>>,
+): Flow<Int> =
+    combine(states.map(::copyPrint), voices.map { now -> now.packs.map { it.id } }.distinctUntilChanged(), plans) { print, packs, planned ->
+        listOf(print, packs, planned).hashCode()
+    }
+
+/** The folder copy of the app, made after [changes]. */
 internal fun folderCopyFor(
     context: Context,
     backups: Backups,
-    states: Flow<UiState>,
+    changes: Flow<Int>,
     scope: CoroutineScope,
     io: CoroutineDispatcher,
 ): FolderCopy =
@@ -250,7 +282,22 @@ internal fun folderCopyFor(
         work = WorkManager.getInstance(context),
         waiting = waitingFolder(context),
         write = backups::saveTo,
-        changes = states.map(::copyPrint),
+        changes = changes,
         scope = scope,
         io = io,
+    )
+
+private fun FolderCopyVault.shown() =
+    FolderCopyState(
+        folder = name,
+        on = on,
+        encrypted = sealing,
+        problem = problem,
+        lastAtMillis =
+            made
+                .lastOrNull()
+                ?.let(::copyMadeAt)
+                ?.toInstant(ZoneOffset.UTC)
+                ?.toEpochMilli(),
+        partly = partly,
     )

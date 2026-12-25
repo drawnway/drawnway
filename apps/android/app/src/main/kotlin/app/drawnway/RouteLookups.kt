@@ -14,7 +14,10 @@ data class Looked(
     val crossings: Int? = null,
     val tolls: Tolls? = null,
     val climbMeters: Double? = null,
-)
+) {
+    /** Nothing was answered: the services were not reached. */
+    val isEmpty: Boolean get() = crossings == null && tolls == null && climbMeters == null
+}
 
 /** Asks for one route what the screens of a single route ask, with the same questions. */
 internal class RouteLookups(

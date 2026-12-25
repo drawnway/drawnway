@@ -1,6 +1,9 @@
 package app.drawnway
 
+import app.drawnway.core.OwnAlert
+import app.drawnway.core.OwnAlertKind
 import app.drawnway.core.Point
+import app.drawnway.core.ProblemKind
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -216,5 +219,36 @@ class BackupTest {
             assertEquals("way", String((reader.next() as BackupItem.Route).bytes))
             assertNull(reader.next())
         }
+    }
+
+    @Test
+    fun aBackupGivesBackTheMarksThePlansAndTheAnswers() {
+        val mark = OwnAlert(1uL, OwnAlertKind.HOLE, 48.8584, 2.2945, 90.0)
+        val plan = PlannedDrive("p", "Coast", timeMillis = 5_000, arrive = false, driveSeconds = 60, routeId = "3")
+        val answer = KeptAsDrawn(7, listOf(KeptAsDrawn.Kept(ProblemKind.NO_ROAD, null, 10.0, 20.0)), rules = "way 1")
+        val items =
+            items(
+                backup {
+                    ownAlerts(listOf(mark))
+                    route(3, "route".toByteArray())
+                    plans(listOf(plan))
+                    answers(listOf(RouteAnswers(3, reversed = true, answer)))
+                },
+            )
+
+        assertEquals(listOf(mark.copy(id = 0uL)), (items[0] as BackupItem.OwnAlerts).alerts.map { it.copy(id = 0uL) })
+        assertEquals(3, (items[1] as BackupItem.Route).number)
+        assertEquals(listOf(plan), (items[2] as BackupItem.Plans).plans)
+        val back = (items[3] as BackupItem.Answers).answers.single()
+        assertEquals(3 to true, back.number to back.reversed)
+        assertEquals(answer.copy(rules = null), back.kept)
+    }
+
+    @Test
+    fun aPlanFollowsItsRouteToItsNewIdAndIsLeftOutWithoutIt() {
+        val plan = PlannedDrive("p", "Coast", timeMillis = 5_000, arrive = false, driveSeconds = 60, routeId = "3")
+        assertEquals("new", plan.withRoute { "new" }?.routeId)
+        assertNull(plan.withRoute { null })
+        assertEquals("p", plan.copy(routeId = null).withRoute { null }?.id)
     }
 }

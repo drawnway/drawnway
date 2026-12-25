@@ -11,8 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -20,6 +22,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.drawnway.R
 import app.drawnway.Sighting
 import app.drawnway.SightingAge
@@ -30,12 +35,13 @@ import app.drawnway.sightingAge
 import kotlinx.coroutines.delay
 
 private const val AGE_TICK_MS = 30_000L
+private const val REFRESH_MS = 30_000L
 
 /** Slower than this, a tracker is standing: its position wanders a little. */
 private const val MOVING_KPH = 5.0
 
 /**
- * On the first screen, once the tracker is set up: the button that locates the vehicle and,
+ * On the first screen and on the page of the vehicle, once the tracker is set up: the button that locates the vehicle and,
  * when it was found, how long ago it was seen there and the way to it.
  */
 @Composable
@@ -70,6 +76,19 @@ private fun CarFound(
         while (true) {
             value = System.currentTimeMillis()
             delay(AGE_TICK_MS)
+        }
+    }
+    val refresh by rememberUpdatedState(actions.refresh)
+    val owner = LocalLifecycleOwner.current
+    // A vehicle that moves is followed while it is looked at, and nobody is asked behind the driver's back.
+    val inSight = LocalInSight.current
+    LaunchedEffect(owner, inSight) {
+        if (!inSight) return@LaunchedEffect
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(REFRESH_MS)
+                refresh()
+            }
         }
     }
     val age = sightingAge(car.seenAtMs, now)

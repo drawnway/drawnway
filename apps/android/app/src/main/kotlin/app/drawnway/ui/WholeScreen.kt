@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,9 +13,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import app.drawnway.R
+import app.drawnway.core.FoundPlace
 
 /** Runs what takes the whole screen, or changes the routes: at once, or after the trip was ended for it. */
 internal val LocalWholeScreen = staticCompositionLocalOf<(() -> Unit) -> Unit> { { action -> action() } }
+
+/** Told whether what is at the top of the window is dark, for the clock over it to be read. */
+internal val LocalDarkTop = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+
+/** Whether what is drawn here is in sight. The menu stays built while it is closed. */
+internal val LocalInSight = compositionLocalOf { true }
+
+/** Shows a place on the map from inside the menu, which gets out of its way. */
+internal val LocalShowPlace = staticCompositionLocalOf<(FoundPlace) -> Unit> { {} }
 
 /** On a trip, asks before anything in [content] that takes the whole screen, and ends the trip only on a yes. */
 @Composable

@@ -9,18 +9,31 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 private const val TAG = "FolderCopies"
 private const val KEPT = 5
 private const val MIME = "application/octet-stream"
 private val COPY_NAME = Regex("""drawnway-copy-\d{8}-\d{6}\.(zip|dwsealed)""")
+private const val PREFIX = "drawnway-copy-"
+private const val STAMP_LENGTH = 15
 private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
 /** The name of a copy made at [utc], which sorts by when it was made. */
 internal fun copyName(
     utc: LocalDateTime,
     sealed: Boolean,
-): String = "drawnway-copy-${STAMP.format(utc)}.${if (sealed) "dwsealed" else "zip"}"
+): String = "$PREFIX${STAMP.format(utc)}.${if (sealed) "dwsealed" else "zip"}"
+
+/** When the copy called [name] was made, in UTC. Null for any other file. */
+internal fun copyMadeAt(name: String): LocalDateTime? =
+    name.takeIf(COPY_NAME::matches)?.let {
+        try {
+            LocalDateTime.parse(it.removePrefix(PREFIX).take(STAMP_LENGTH), STAMP)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
 
 /**
  * Which files of a folder go once [written] is in it: those of [made], the copies this install

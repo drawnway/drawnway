@@ -24,6 +24,9 @@ enum class UnlockAsk {
     Damaged,
 }
 
+/** The driver put the question of the code away. Nothing failed, and nothing was restored. */
+internal class RestorePutAway : IOException("no recovery code")
+
 /** Opens a backup to be restored, plain or sealed, with the key kept here or the code the driver types. */
 internal class BackupUnlock(
     /** The key this phone seals its own copies with, if any. */
@@ -92,7 +95,7 @@ internal class BackupUnlock(
             request = waiting
             asking.value = UnlockAsk.Code
             try {
-                waiting.key.await().also { asking.value = null } ?: throw IOException("no recovery code")
+                waiting.key.await().also { asking.value = null } ?: throw RestorePutAway()
             } finally {
                 request = null
                 if (!waiting.key.isCompleted) asking.value = null

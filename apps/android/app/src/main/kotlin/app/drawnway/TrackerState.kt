@@ -16,7 +16,7 @@ data class TrackerDevice(
     val name: String,
 )
 
-/** Where the tracker last said the vehicle was. Kept in memory only. */
+/** Where the tracker last said the vehicle was. The last one is kept on this device, until it is put away. */
 data class Sighting(
     val point: Point,
     /** By the clock of the tracker, in milliseconds since 1970. */

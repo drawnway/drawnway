@@ -32,12 +32,12 @@ announce-toward = { $said } sentido { $toward }
 
 action-continue = siga em frente
 action-u-turn = faça o retorno
-action-sharp-left = vire acentuadamente à esquerda
+action-sharp-left = faça a curva fechada à esquerda
 action-left = vire à esquerda
 action-slight-left = vire levemente à esquerda
 action-slight-right = vire levemente à direita
 action-right = vire à direita
-action-sharp-right = vire acentuadamente à direita
+action-sharp-right = faça a curva fechada à direita
 action-keep-left = mantenha-se à esquerda
 action-keep-middle = mantenha-se no meio
 action-keep-right = mantenha-se à direita

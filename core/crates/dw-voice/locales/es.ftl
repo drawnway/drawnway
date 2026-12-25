@@ -82,7 +82,7 @@ status-unpaved = camino sin asfaltar más adelante
 status-rough-paving = empedrado más adelante
 average-zone-limit = tramo de velocidad media, límite { $limit }
 stretch-length = { $said }, durante { $distance }
-toll-price = peaje adelante, { $price }
+toll-price = peaje más adelante, { $price }
 # $n is the price already written, and $count its amount.
 money-ars = { $n } { $count ->
     [one] peso

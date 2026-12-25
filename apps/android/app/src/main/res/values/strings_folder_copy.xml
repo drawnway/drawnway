@@ -3,6 +3,10 @@
     <string name="folder_copy_switch">Copy to a folder</string>
     <string name="folder_copy_folder">Folder: %1$s</string>
     <string name="folder_copy_encrypted">Copies are encrypted, and so is the one on your server</string>
+    <string name="folder_copy_open_ask">New copies can be opened by anyone who has the file. The copies already made still need the recovery code.</string>
+    <string name="folder_copy_open">Stop encrypting</string>
+    <string name="folder_copy_server_encrypted">The backup you send to your server is encrypted</string>
+    <string name="folder_copy_last">Last copy: %1$s</string>
     <string name="folder_copy_encrypt">Encrypt the copies</string>
     <string name="folder_copy_encrypt_help">After a change, the app saves a copy in this folder and keeps the last five. The app that offers the folder may send it to its cloud.</string>
     <string name="folder_copy_continue">Continue</string>

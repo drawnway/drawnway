@@ -18,6 +18,8 @@
     <string name="cut_at">Cut at %1$s from the start</string>
     <string name="cut_help">Move the slider or tap the map</string>
     <string name="cut_failed">Could not cut there. Choose a place farther from the ends.</string>
+    <string name="cut_not_saved">The parts could not be saved. The route is as it was.</string>
+    <string name="tool_unreadable">This route could not be read</string>
     <string name="cut_here">Cut here</string>
     <string name="join_name">%1$s + %2$s</string>
     <string name="join_too_far">The routes are %1$s apart. That is too far to join.</string>

@@ -4,7 +4,6 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedException
-import app.drawnway.core.RefusedHours
 import app.drawnway.core.RefusedPlace
 import app.drawnway.core.checkArea
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +16,10 @@ internal sealed interface RefusedScreen {
 
     data object Search : RefusedScreen
 
-    data object Street : RefusedScreen
+    data class Street(
+        /** Where leaving goes. Null for a stretch started on the map, which goes back there. */
+        val before: RefusedScreen?,
+    ) : RefusedScreen
 
     /** Entries looked over before they are shared or added. */
     data class Pick(
@@ -89,7 +91,10 @@ internal class RefusedListEditor(
     val notice = _notice.asStateFlow()
 
     val search = StreetSearch(scope, streets)
-    val street = StreetPicker(scope, streets, ::add) { _screen.value = RefusedScreen.Overview }
+    val street =
+        StreetPicker(scope, streets, ::add) {
+            if (_screen.value == RefusedScreen.Street(before = null)) close() else open()
+        }
 
     val sharing = RefusedSharing(entries, save, { _screen.value = it }) { _notice.value = RefusedNotice(it) }
 
@@ -112,9 +117,9 @@ internal class RefusedListEditor(
 
     fun back() {
         when (val now = _screen.value) {
-            RefusedScreen.Street -> {
+            is RefusedScreen.Street -> {
                 street.close()
-                _screen.value = RefusedScreen.Search
+                _screen.value = now.before
             }
 
             RefusedScreen.Search, is RefusedScreen.Pick -> {
@@ -141,7 +146,17 @@ internal class RefusedListEditor(
 
     fun pickStreet(found: FoundPlace) {
         street.open(found)
-        _screen.value = RefusedScreen.Street
+        _screen.value = RefusedScreen.Street(before = RefusedScreen.Search)
+    }
+
+    /** Marks a stretch of any road on the map: with [at], one that starts there. */
+    fun addStretch(
+        at: Point? = null,
+        name: String? = null,
+    ) {
+        if (!hasRoom(RefusedKind.Street)) return
+        street.openRoad(at, name)
+        _screen.value = RefusedScreen.Street(before = RefusedScreen.Overview.takeIf { at == null })
     }
 
     /** Draws a new area: with [at], a circle there to start from. */
@@ -174,19 +189,12 @@ internal class RefusedListEditor(
         add(RefusedPlace.Spot(at), name)
     }
 
-    fun setEnabled(
+    /** Changes the entry [id], and no other. */
+    fun edit(
         id: UInt,
-        on: Boolean,
+        how: (RefusedEntry) -> RefusedEntry,
     ) {
-        change(entries().map { if (it.id == id) it.copy(enabled = on) else it })
-    }
-
-    /** Null is at any time. */
-    fun setHours(
-        id: UInt,
-        hours: RefusedHours?,
-    ) {
-        change(entries().map { if (it.id == id) it.copy(hours = hours) else it })
+        change(entries().map { if (it.id == id) how(it) else it })
     }
 
     fun rename(
@@ -194,7 +202,7 @@ internal class RefusedListEditor(
         name: String,
     ) {
         val clean = wholeText(name.trim(), MAX_REFUSED_NAME).takeIf { it.isNotEmpty() }
-        change(entries().map { if (it.id == id) it.copy(name = clean) else it })
+        edit(id) { it.copy(name = clean) }
     }
 
     fun delete(id: UInt) {

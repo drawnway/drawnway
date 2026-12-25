@@ -31,6 +31,8 @@ class RoadActions(
     val bestOrder: () -> Unit = {},
     /** Asks for the way again, off the road at this spot. */
     val avoid: (Point) -> Unit = {},
+    /** Asks for the way again, out of a whole zone, given by its boundary. */
+    val aroundZone: (List<Point>) -> Unit = {},
     /** Lets the route through the avoided spot at an index again. */
     val allow: (Int) -> Unit = {},
     /** Keeps an avoided spot for every route, with the street under it when the map told it. */
@@ -116,6 +118,9 @@ internal class RoadTrips(
             removeStop = { index -> withoutStop(stopsNow(), index)?.let(::replan) },
             bestOrder = { stopsNow().takeIf { it.size >= STOPS_TO_ORDER }?.let { replan(it, best = true) } },
             avoid = { spot -> reroute { withAvoided(it, spot) } },
+            aroundZone = { outline ->
+                state.value.planNow()?.let { plan -> ask(plan.copy(zones = (plan.zones + listOf(outline)).distinct()), found = ::take) }
+            },
             allow = { index ->
                 // Let through here is let through for good: kept, the next answer would avoid it still.
                 state.value
@@ -165,8 +170,47 @@ internal class RoadTrips(
         val route = current.route ?: return
         if (!current.canSkipStop() || left < 1) return
         val plan = planUnderWay(current.plan, route) ?: return
+        askUnderWay(plan.copy(stops = stopsAfterSkip(plan.stops, left), choosing = false, adding = false))
+    }
+
+    /** Goes by [stop] first on the trip being driven. [left] counts the stops still ahead. */
+    fun stopAt(
+        stop: PlacePin,
+        left: Int,
+    ) {
+        val current = state.value
+        val plan = current.route?.takeIf { current.canSkipStop() }?.let { planUnderWay(current.plan, it) } ?: return
+        val stops = stopsAfterNew(plan.stops, stop, left) ?: return
+        askUnderWay(plan.copy(stops = stops, choosing = false, adding = false))
+    }
+
+    /** Moves the end of the trip to the car park [lot], with [others] to try when it is full. */
+    fun parkAt(
+        lot: PlacePin,
+        others: List<PlacePin>,
+        left: Int,
+    ) = park(left) { it.parkingAt(lot, others) }
+
+    /** The car park is full: on to the next one. */
+    fun nextLot(left: Int) = park(left) { it.nextLot() }
+
+    private fun park(
+        left: Int,
+        change: (RoadPlan) -> RoadPlan?,
+    ) {
+        val now = state.value
+        val plan = now.planNow()?.takeIf { now.canPark() }?.let(change) ?: return
+        if (now.phase == Phase.Driving) {
+            askUnderWay(plan.copy(stops = plan.stops.takeLast(left.coerceAtLeast(0))))
+        } else {
+            ask(plan, found = ::take)
+        }
+    }
+
+    /** Asks for the way of a trip being driven again, and puts it under the trip. */
+    private fun askUnderWay(plan: RoadPlan) {
         val known = savedIds()
-        ask(plan.copy(stops = stopsAfterSkip(plan.stops, left), choosing = false, adding = false)) { found ->
+        ask(plan) { found ->
             val gpx = found.chosen?.gpx
             // The route driven so far stays in the library. The one that took its place is the
             // plan's from here on, so a later change of the stops replaces that one and no other.

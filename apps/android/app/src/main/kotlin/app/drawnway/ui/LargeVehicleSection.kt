@@ -32,11 +32,8 @@ internal fun LargeVehicleSection(
     change: ((Preferences) -> Preferences) -> Unit,
 ) {
     val vehicle = preferences.largeVehicle
-    GroupTitle(stringResource(R.string.large_vehicle))
-    SwitchRow(stringResource(R.string.large_vehicle_on), vehicle.on) { on ->
-        change { it.copy(largeVehicle = it.largeVehicle.copy(on = on)) }
-    }
     if (!vehicle.on) return
+    GroupTitleWithHelp(stringResource(R.string.large_vehicle), HowTo.Large)
     for (measure in VehicleMeasure.entries) {
         MeasureField(measure, vehicle.measures[measure], units) { value ->
             change { it.copy(largeVehicle = it.largeVehicle.with(measure, value)) }

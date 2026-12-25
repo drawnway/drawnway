@@ -161,6 +161,11 @@ impl Core {
         };
         advance(&mut self.lock(), Input::SetRoadLimitShown(shown), now_ms)
     }
+
+    /// Whether going over the signs of the road is warned of, also with no speed chosen.
+    pub fn set_sign_warning(&self, on: bool, now_ms: u64) -> Update {
+        advance(&mut self.lock(), Input::SetSignWarning(on), now_ms)
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,11 @@
 package app.drawnway.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,10 +14,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.drawnway.BackupProgress
 import app.drawnway.Developer
 import app.drawnway.Preferences
 import app.drawnway.R
+import kotlinx.coroutines.flow.StateFlow
 
 /** The guide over the menu: of the [page] that is open, or of the whole app. */
 @Composable
@@ -66,8 +76,10 @@ internal fun MenuFooter(
     var showBug by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     HorizontalDivider(Modifier.padding(top = 16.dp))
+    GroupTitleWithHelp(stringResource(R.string.backup_group), HowTo.Backup)
     WholeScreenRow(stringResource(R.string.backup_save), actions.saveBackup)
     WholeScreenRow(stringResource(R.string.backup_restore), actions.restoreBackup)
+    BackupLine(actions.backupProgress)
     CloudBackupRow(actions.cloud)
     FolderCopyRows(actions.folderCopy)
     MenuRow(stringResource(R.string.where_to_draw), onClick = { showSites = true })
@@ -86,4 +98,27 @@ internal fun MenuFooter(
     if (developer.on) DeveloperRows(developer, actions)
     // The build, for whoever is asked which one they have.
     MenuRow(stringResource(R.string.about_version, THIS_BUILD.line), onClick = { context.copy(THIS_BUILD.line) })
+}
+
+/** How the backup asked for in the rows above it is going, said there: the panel is under the menu. */
+@Composable
+private fun BackupLine(progress: StateFlow<BackupProgress>) {
+    val shown by progress.collectAsStateWithLifecycle()
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        when (val now = shown) {
+            BackupProgress.None -> {}
+
+            BackupProgress.Busy -> {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp))
+            }
+
+            is BackupProgress.Done -> {
+                Note(stringResource(noteText(now.note)))
+            }
+
+            BackupProgress.Failed -> {
+                Note(stringResource(R.string.error_backup), MaterialTheme.colorScheme.error)
+            }
+        }
+    }
 }

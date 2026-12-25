@@ -24,6 +24,9 @@ private const val TAG = "OwnAlerts"
 /** The choice of a kind stays this long, then the mark is taken for a hole. */
 internal const val OWN_ALERT_CHOICE_MS = 5_000L
 
+/** How long a mark nobody answered can be taken back with one tap. */
+internal const val OWN_ALERT_UNDO_MS = 10_000L
+
 private const val SAVE_TRIES = 5
 private const val SAVE_WAIT_MS = 2_000L
 
@@ -44,6 +47,8 @@ class OwnAlertActions(
     val begin: () -> Unit = {},
     val choose: (OwnAlertKind) -> Unit = {},
     val cancel: () -> Unit = {},
+    /** Takes back the mark kept with nobody choosing its kind. */
+    val undo: () -> Unit = {},
     val delete: (ULong) -> Unit = {},
     val deleteAll: () -> Unit = {},
     /** Adds the marks of a GPX file. False for a file that is refused. Call off the main thread. */
@@ -66,8 +71,9 @@ internal class OwnAlerts(
     /** The place of the first tap, while the kind is being chosen. */
     private var tapped: DriveState? = null
     private var closing: Job? = null
+    private var undoable: Job? = null
 
-    val actions = OwnAlertActions(::begin, ::choose, ::close, ::delete, ::deleteAll, ::read, ::write)
+    val actions = OwnAlertActions(::begin, ::choose, ::close, ::undo, ::delete, ::deleteAll, ::read, ::write)
 
     /** Reads what is kept, then keeps every change and tells [send] the marks to warn of. */
     fun follow(send: (List<OwnAlert>) -> Unit) {
@@ -106,13 +112,41 @@ internal class OwnAlerts(
     private fun begin() {
         // A demo drives where nobody is: nothing of it may stay.
         if (tapped != null || state.value.demo) return
-        tapped = here() ?: return
-        state.update { it.copy(markingAlert = true) }
+        // The place of a while ago would mark another spot.
+        tapped = here()?.takeIf { it.confident && !state.value.signalLost }
+        if (tapped == null) {
+            state.update { it.copy(note = Note.NoPlaceToMark) }
+            return
+        }
+        undoable?.cancel()
+        state.update { it.copy(markingAlert = true, markUnanswered = null) }
         closing =
             scope.launch {
                 delay(OWN_ALERT_CHOICE_MS)
-                choose(OwnAlertKind.HOLE)
+                keepUnanswered()
             }
+    }
+
+    /** Nobody chose a kind, or the tap was no mark at all: it is kept, and can be taken back. */
+    private fun keepUnanswered() {
+        val before = state.value.ownAlerts.size
+        choose(OwnAlertKind.HOLE)
+        val mark =
+            state.value.ownAlerts
+                .takeIf { it.size > before }
+                ?.last() ?: return
+        state.update { it.copy(markUnanswered = mark.id) }
+        undoable =
+            scope.launch {
+                delay(OWN_ALERT_UNDO_MS)
+                state.update { it.copy(markUnanswered = null) }
+            }
+    }
+
+    private fun undo() {
+        undoable?.cancel()
+        state.value.markUnanswered?.let(::delete)
+        state.update { it.copy(markUnanswered = null) }
     }
 
     private fun choose(kind: OwnAlertKind) {

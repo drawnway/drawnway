@@ -32,6 +32,11 @@ private fun questionOf(state: UiState) =
         driving = state.phase == Phase.Driving,
     )
 
+/** The cities with plate rules. [zones] is null when the rules could not be read. */
+data class PlateCoverage(
+    val zones: List<String>?,
+)
+
 /**
  * Keeps [UiState.plateNotice] in step with the open route, the plate and the vehicle. It watches
  * the state, so a change to any of them, and a trip started, are all seen from one place.
@@ -43,6 +48,8 @@ internal class PlateWarnings(
     /** What the rules say of the loaded route for this plate, vehicle and time. Null when they cannot say. */
     private val check: suspend (ByteArray, String, PlateVehicle, Long) -> Restrictions?,
     private val wallClock: () -> Long,
+    /** What the zones of the file are called. */
+    private val names: suspend (ByteArray) -> List<String> = { emptyList() },
 ) {
     /** Runs until it is cancelled. */
     suspend fun watch() {
@@ -62,6 +69,8 @@ internal class PlateWarnings(
         vehicle: PlateVehicle,
     ): PlateNotice? {
         val bytes = rules()
+        val coverage = PlateCoverage(bytes?.let { names(it) })
+        state.update { it.copy(plateCoverage = coverage) }
         if (bytes == null || line.isEmpty()) return null
         return check(bytes, plate, vehicle, wallClock())?.let { plateNotice(line, it) }
     }

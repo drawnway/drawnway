@@ -11,6 +11,7 @@ import app.drawnway.core.roadChoices
 import app.drawnway.core.roadRequestAround
 import app.drawnway.core.roadRouteRequest
 import app.drawnway.core.roadStopOrder
+import app.drawnway.nav.RoadAnswer
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
@@ -179,15 +180,31 @@ internal class RoadAsk(
         request: String?,
         away: List<AvoidedStreet>,
     ): PlanAnswer {
-        val answer = request?.let { service.route(it, bestOrder = way.best) }
+        val answer = request?.let { asked(way, it) }
         val bytes = answer?.bytes
         // With roads closed by the driver, it may be those that leave no way.
         return when {
             bytes != null -> withContext(compute) { read(bytes, answer.order, way, away) }
             answer == null || answer.problem == RoadProblem.NoRoad -> PlanAnswer.Failed(Problem.NoRoad)
             answer.problem == RoadProblem.NoWay -> noWay(way, away)
+            answer.problem == RoadProblem.InsideZone -> PlanAnswer.Failed(Problem.InsideZone)
+            answer.problem == RoadProblem.NoRegion -> PlanAnswer.Failed(Problem.ZoneNeedsRegion)
             else -> PlanAnswer.Failed(Problem.RoadService)
         }
+    }
+
+    /** A driver already inside a zone is led on all the same: the way out of it is a way through it. The other zones are still kept off. */
+    private suspend fun asked(
+        way: Way,
+        request: String,
+    ): RoadAnswer {
+        val zones = way.plan.zones
+        if (zones.isEmpty()) return service.route(request, bestOrder = way.best)
+        val answer = service.wayOff(request, zones, compute, way.best)
+        val leaving = answer.problem == RoadProblem.InsideZone && state.value.phase == Phase.Driving
+        if (!leaving) return answer
+        val others = zonesOutside(request, zones, compute)
+        return if (others.isEmpty()) service.route(request, bestOrder = way.best) else service.wayOff(request, others, compute, way.best)
     }
 
     private suspend fun noWay(

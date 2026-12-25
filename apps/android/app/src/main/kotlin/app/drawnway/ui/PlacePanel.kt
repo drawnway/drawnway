@@ -76,6 +76,8 @@ class PlaceActions(
     val clearRecent: () -> Unit,
     /** Forgets where the vehicle was left. */
     val forgetParked: () -> Unit,
+    /** Answers whether the vehicle stays where the trip was stopped. */
+    val parkHere: (Boolean) -> Unit = {},
     val share: (PlacePin) -> Unit,
     val copy: (PlacePin) -> Unit,
     /** Hands the place to a map or navigation app the driver picks. */

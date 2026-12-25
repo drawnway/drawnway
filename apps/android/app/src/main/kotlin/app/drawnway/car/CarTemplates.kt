@@ -27,6 +27,7 @@ internal enum class CarCommand(
     Pause(R.string.pause),
     Resume(R.string.resume_continue),
     Follows(R.string.car_follows),
+    WayBack(R.string.way_back),
     Repeat(R.string.car_repeat),
     Mute(R.string.notice_mute),
     Unmute(R.string.notice_unmute),
@@ -58,10 +59,11 @@ internal fun carCommands(view: CarView): List<CarCommand> =
         is CarView.Driving -> {
             listOfNotNull(
                 CarCommand.Stop,
+                CarCommand.WayBack.takeIf { view.wayBack },
                 if (view.notice.paused) CarCommand.Resume else CarCommand.Pause,
                 if (view.notice.muted) CarCommand.Unmute else CarCommand.Mute,
                 // Muted there is no voice to answer, and with no turn ahead nothing to say.
-                CarCommand.Follows.takeIf { view.turn != null && !view.notice.muted },
+                CarCommand.Follows.takeIf { view.turn != null && !view.notice.muted && !view.wayBack },
             )
         }
 

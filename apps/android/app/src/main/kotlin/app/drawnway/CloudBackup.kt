@@ -173,6 +173,8 @@ internal class CloudBackup(
             work(file)
         } catch (e: CancellationException) {
             throw e
+        } catch (_: RestorePutAway) {
+            Outcome()
         } catch (e: IOException) {
             failed(e)
         } catch (e: RuntimeException) {

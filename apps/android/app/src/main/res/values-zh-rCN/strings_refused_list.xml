@@ -4,6 +4,7 @@
     <string name="refused_list_empty">添加您希望路线避开的街道、地点和区域。</string>
     <string name="refused_list_add">添加</string>
     <string name="refused_list_add_street">街道</string>
+    <string name="refused_list_add_stretch">在地图上标记的路段</string>
     <string name="refused_list_add_area">区域</string>
     <string name="refused_list_add_spot_hint">如需添加单个地点，请在地图上长按。</string>
     <string name="refused_list_streets">街道</string>
@@ -24,6 +25,7 @@
     <string name="refused_list_full_areas">列表最多包含 %1$d 个区域。删除一个后才能再添加。</string>
     <string name="refused_list_ask_title">此处</string>
     <string name="refused_list_never_here">永远不要带我经过这里</string>
+    <string name="refused_list_stretch_here">避开从这里开始的路段</string>
     <string name="refused_list_area_here">在此处避开一个区域</string>
     <string name="refused_list_corners">多边形顶点</string>
     <string name="refused_list_circle">圆形</string>
@@ -41,11 +43,12 @@
     <string name="refused_list_tap_start">点按路段的起点。</string>
     <string name="refused_list_tap_end">点按路段的终点。</string>
     <string name="refused_list_part_drawn">将避开虚线标出的路段。</string>
+    <string name="refused_list_part_both">虚线路段的两个方向都将避开。</string>
     <string name="refused_list_not_on_street">这些点不在这条街道上，请重新点按。</string>
-    <string name="refused_list_part_offline">标记路段需要网络连接。您仍可避开整条街道。</string>
-    <string name="refused_list_not_mapped">此处地图没有这条街道的线路。请避开整条街道或绘制一个区域。</string>
+    <string name="refused_list_not_one_road">没有一条道路直接连接这两点。请重新点按。</string>
+    <string name="refused_list_stretch_unreachable">无法查询该路段。请检查网络连接后重试。</string>
     <string name="refused_list_try_again">重试</string>
-    <string name="refused_list_no_numbers">此处地图的门牌号太少，请在地图上标记路段。</string>
+    <string name="refused_list_no_numbers">此处没有可选的门牌号。请在地图上标记路段。</string>
     <string name="refused_list_numbers_known">或按门牌号，范围 %1$s 至 %2$s</string>
     <string name="refused_list_from">起始号</string>
     <string name="refused_list_to">结束号</string>

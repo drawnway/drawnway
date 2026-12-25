@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import app.drawnway.CutProblem
 import app.drawnway.R
 import app.drawnway.RouteLine
 import app.drawnway.RouteToolActions
@@ -40,26 +41,26 @@ internal fun ColumnScope.CutScreen(
     id: String,
     tools: RouteToolActions,
 ) {
-    val route by produceState<RouteLine?>(null, id) { value = tools.line(id) }
-    val line = route ?: return Loading()
+    val route by produceState<Found<RouteLine>?>(null, id) { value = Found(tools.line(id)) }
+    val line = (route ?: return Loading()).value ?: return Unreadable()
     var at by rememberSaveable(id) { mutableFloatStateOf(line.lengthMeters.toFloat() / 2) }
-    var failed by remember(id) { mutableStateOf(false) }
+    var failed by remember(id) { mutableStateOf<CutProblem?>(null) }
     val scope = rememberCoroutineScope()
     val parts = remember(line, at) { splitAt(line.points, line.along, at.toDouble()) }
     TwoLinesMap(parts.first, parts.second, Modifier.weight(MAP_SHARE).fillMaxWidth()) { place ->
         scope.launch {
             tools.distanceAt(line.bytes, place)?.let {
                 at = it.toFloat()
-                failed = false
+                failed = null
             }
         }
     }
     ToolPanel {
         CutControls(line, at, failed) {
             at = it
-            failed = false
+            failed = null
         }
-        CutButton(line, at.toDouble(), tools) { failed = true }
+        CutButton(line, at.toDouble(), tools) { failed = it }
     }
 }
 
@@ -67,7 +68,7 @@ internal fun ColumnScope.CutScreen(
 private fun CutControls(
     line: RouteLine,
     at: Float,
-    failed: Boolean,
+    failed: CutProblem?,
     onMove: (Float) -> Unit,
 ) {
     val where = stringResource(R.string.cut_at, rememberDistanceText(at.toDouble()))
@@ -79,7 +80,13 @@ private fun CutControls(
         modifier = Modifier.semantics { stateDescription = where },
     )
     Text(stringResource(R.string.cut_help), style = MaterialTheme.typography.bodyMedium)
-    if (failed) Text(stringResource(R.string.cut_failed), color = MaterialTheme.colorScheme.error)
+    val problem =
+        when (failed) {
+            null -> return
+            CutProblem.Place -> R.string.cut_failed
+            CutProblem.Storage -> R.string.cut_not_saved
+        }
+    Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -87,7 +94,7 @@ private fun CutButton(
     line: RouteLine,
     atMeters: Double,
     tools: RouteToolActions,
-    onFailed: () -> Unit,
+    onFailed: (CutProblem) -> Unit,
 ) {
     var busy by remember(line) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -96,7 +103,7 @@ private fun CutButton(
     PrimaryButton(stringResource(R.string.cut_here), enabled = !busy, onClick = {
         busy = true
         scope.launch {
-            if (tools.cut(line, atMeters, names)) tools.show(null) else onFailed()
+            tools.cut(line, atMeters, names)?.let(onFailed) ?: tools.show(null)
             busy = false
         }
     })
@@ -109,18 +116,18 @@ internal fun ColumnScope.JoinScreen(
     library: LibraryActions,
 ) {
     val tools = library.tools
-    val routes by produceState<Pair<RouteLine, RouteLine>?>(null, screen) {
+    val routes by produceState<Found<Pair<RouteLine, RouteLine>>?>(null, screen) {
         val first = tools.line(screen.first)
         val second = tools.line(screen.second)
-        value = if (first == null || second == null) null else first to second
+        value = Found(if (first == null || second == null) null else first to second)
     }
-    val (first, second) = routes ?: return Loading()
-    val joined by produceState<JoinedRoute?>(null, first, second) { value = tools.join(first, second) }
+    val (first, second) = (routes ?: return Loading()).value ?: return Unreadable()
+    val joined by produceState<Found<JoinedRoute>?>(null, first, second) { value = Found(tools.join(first, second)) }
     TwoLinesMap(first.points, second.points, Modifier.weight(MAP_SHARE).fillMaxWidth())
     val unnamed = stringResource(R.string.unnamed_route)
     val name = stringResource(R.string.join_name, first.entry.name ?: unnamed, second.entry.name ?: unnamed)
     ToolPanel {
-        val answer = joined ?: return@ToolPanel
+        val answer = (joined ?: return@ToolPanel).value ?: return@ToolPanel UnreadableText()
         JoinAnswer(answer, name, first, tools) {
             tools.show(null)
             library.wayTo(screen.second)
@@ -169,6 +176,22 @@ private fun ColumnScope.ToolPanel(content: @Composable ColumnScope.() -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         content = content,
     )
+}
+
+/** What came of reading something: nothing in it when it could not be read. */
+private class Found<T>(
+    val value: T?,
+)
+
+/** Says that a route the screen needs cannot be read, in the place of its map. */
+@Composable
+private fun ColumnScope.Unreadable() {
+    Column(Modifier.weight(1f).padding(horizontal = 20.dp)) { UnreadableText() }
+}
+
+@Composable
+private fun UnreadableText() {
+    Text(stringResource(R.string.tool_unreadable), color = MaterialTheme.colorScheme.error)
 }
 
 /** Holds the place of a screen while its routes are read. */

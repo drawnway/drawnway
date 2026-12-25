@@ -24,6 +24,13 @@ class RoadPlanTest {
     }
 
     @Test
+    fun aStopFoundOnTheWayComesBeforeThoseStillAheadAndNotThoseMade() {
+        assertEquals(listOf(pin("fuel"), stops[2]), stopsAfterNew(stops, pin("fuel"), left = 1))
+        assertEquals(listOf(pin("fuel")), stopsAfterNew(stops, pin("fuel"), left = 0))
+        assertNull(stopsAfterNew(List(MAX_STOPS) { pin("stop $it") }, pin("fuel"), left = MAX_STOPS))
+    }
+
+    @Test
     fun aStopMovesOnePlaceAndNeverOffTheList() {
         assertEquals(listOf(stops[1], stops[0], stops[2]), movedStop(stops, 1, -1))
         assertEquals(listOf(stops[0], stops[2], stops[1]), movedStop(stops, 1, 1))
@@ -99,5 +106,13 @@ class RoadPlanTest {
         assertTrue(driving.copy(plan = RoadPlan(destination = pin("end"))).canSkipStop())
         assertFalse(driving.copy(route = drawn.copy(calculated = true), demo = true).canSkipStop())
         assertFalse(driving.copy(route = drawn.copy(calculated = true), phase = Phase.Ready).canSkipStop())
+    }
+
+    @Test
+    fun aSavedRouteIsNotOfferedAsAStop() {
+        val route = SavedRoute("a", "Test", lengthMeters = 1.0, turns = 0, addedAtMillis = 0)
+        val home = UiState(saved = listOf(route))
+        assertEquals(listOf(route), home.forSearch().saved)
+        assertEquals(emptyList<SavedRoute>(), home.copy(plan = RoadPlan(adding = true)).forSearch().saved)
     }
 }

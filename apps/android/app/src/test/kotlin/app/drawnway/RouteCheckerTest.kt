@@ -55,6 +55,12 @@ class RouteCheckerTest {
     private val recalculated = mutableListOf<List<RouteProblem>>()
     private val answersKept = mutableMapOf<String, ByteArray>()
     private var limitsAsked = 0
+
+    /** The outlines of the zones each way was asked to stay out of. */
+    private val keptOff = mutableListOf<List<Point>>()
+    private var aroundZone = RoadAnswer(byteArrayOf(1))
+    private var zoneOnLine = true
+    private val zone = PlateZone("z", "Centre", endMin = 600, approximate = true, outline = line + Point(0.1, 0.1))
     private val roads = MutableStateFlow<KnownRoads?>(null)
     private var answer = CompletableDeferred(RoadAnswer(byteArrayOf(1)))
     private val opened = mutableListOf<RouteSource.Saved>()
@@ -91,7 +97,8 @@ class RouteCheckerTest {
                 refused: List<RefusedEntry>,
             ): RouteCheck {
                 val known = roads != null
-                val found = refused.map { problem.copy(kind = ProblemKind.REFUSED_SPOT, refused = it.id) }
+                val found =
+                    refused.filter { zoneOnLine || !it.id.isZone() }.map { problem.copy(kind = ProblemKind.REFUSED_SPOT, refused = it.id) }
                 return RouteCheck(
                     problems = found + roadProblems.takeIf { known }.orEmpty(),
                     checkedM = if (known) 900.0 else 0.0,
@@ -139,6 +146,10 @@ class RouteCheckerTest {
                 way = {
                     ways++
                     answer.await()
+                },
+                wayOff = { _, zones ->
+                    keptOff += zones
+                    aroundZone
                 },
                 roads = roads,
                 fixed = { _, _ -> byteArrayOf(2) },
@@ -279,6 +290,57 @@ class RouteCheckerTest {
             assertEquals(listOf(true), opened.map { it.corrected })
             assertEquals(1, ways)
             assertTrue(state.value.question().isEmpty())
+            following.cancel()
+        }
+
+    @Test
+    fun aRouteThatWasBroughtGoesAroundAZoneOnceAskedToAndForThisTripOnly() =
+        checking {
+            roadProblems = emptyList()
+            val following = opening()
+            assertTrue(state.value.question().isEmpty())
+
+            checker.aroundZone(zone)
+            runCurrent()
+
+            assertEquals(listOf(zone.outline), keptOff)
+            assertEquals(0, ways)
+            assertEquals(VersionStatus.Ready, state.value.versions?.status)
+            assertEquals(listOf(true), opened.map { it.corrected })
+
+            state.update { it.copy(phase = Phase.Idle, route = null) }
+            runCurrent()
+            assertTrue(state.value.zonesOff.isEmpty())
+            following.cancel()
+        }
+
+    @Test
+    fun aZoneThatOnlyTheCorrectedLineEntersIsGoneAroundToo() =
+        checking {
+            zoneOnLine = false
+            val following = accepting()
+            state.update { it.copy(route = it.route?.copy(corrected = true)) }
+            runCurrent()
+
+            checker.aroundZone(zone)
+            runCurrent()
+
+            assertEquals(listOf(zone.outline), keptOff)
+            assertEquals(listOf(problem), state.value.versions?.asked)
+            following.cancel()
+        }
+
+    @Test
+    fun aStartInsideTheZoneIsSaidAndTheLineStaysAsDrawn() =
+        checking {
+            aroundZone = RoadAnswer(problem = RoadProblem.InsideZone)
+            val following = opening()
+
+            checker.aroundZone(zone)
+            runCurrent()
+
+            assertEquals(CheckFailure.InsideZone, state.value.versions?.failure)
+            assertTrue(opened.isEmpty())
             following.cancel()
         }
 

@@ -156,6 +156,17 @@ class RouteVersionsTest {
     }
 
     @Test
+    fun whatTheTripMeetsIsNamedFirstAndThenTheNearest() {
+        val way = listOf(Point(0.0, 0.0), Point(0.0, 0.01))
+        val far = spot.copy(id = 2u, place = RefusedPlace.Spot(Point(0.001, 0.005)))
+        val near = spot.copy(id = 3u, place = RefusedPlace.Spot(Point(0.0002, 0.005)))
+        val met = spot.copy(id = 4u, place = RefusedPlace.Spot(Point(0.0012, 0.005)))
+        val state = UiState(refused = listOf(far, met, near))
+
+        assertEquals(listOf(4u, 3u, 2u), state.avoidedHere(way, entered = setOf(4u)).map { it.id })
+    }
+
+    @Test
     fun whatWasLiftedEndsWithTheTrip() {
         val preview = TripSubject(driving = false, nothing = false, drawnRoute = "a")
         val driving = preview.copy(driving = true)

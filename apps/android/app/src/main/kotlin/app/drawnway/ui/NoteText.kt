@@ -12,6 +12,8 @@ internal fun noteText(note: Note): Int =
         Note.MapKept -> R.string.map_kept
         Note.MapKeptPartly -> R.string.map_kept_partly
         Note.PlaceWaits -> R.string.place_waits
+        Note.RouteWaits -> R.string.route_waits
+        Note.NoPlaceToMark -> R.string.own_alert_no_place
         Note.ClosureKept -> R.string.closed_kept
         Note.ClosureAround -> R.string.closed_around
         Note.BackupSaved -> R.string.backup_saved

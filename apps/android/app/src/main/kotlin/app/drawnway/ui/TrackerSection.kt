@@ -66,15 +66,16 @@ internal fun TrackerSection(
     tracker: TrackerState,
     actions: TrackerActions,
 ) {
-    GroupTitle(stringResource(R.string.tracker_title))
+    GroupTitleWithHelp(stringResource(R.string.tracker_title), HowTo.Tracker)
     val server = tracker.server
-    // A check that passed with no device picked, and no list to pick from any more, starts over.
-    if (server == null || (tracker.device == null && tracker.devices.isEmpty())) {
+    if (server == null) {
+        Note(stringResource(R.string.tracker_what))
         TrackerForm(tracker.busy, actions)
     } else {
         TrackerDevices(server, tracker, actions)
     }
-    tracker.problem?.let { TrackerProblemText(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
+    // Once it is ready the row of the vehicle says it.
+    tracker.problem?.takeUnless { tracker.ready }?.let { TrackerProblemText(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
 }
 
 @Composable
@@ -117,10 +118,28 @@ private fun TrackerDevices(
     actions: TrackerActions,
 ) {
     Text(server, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 24.dp))
+    if (tracker.device == null && tracker.devices.isNotEmpty()) Note(stringResource(R.string.tracker_which))
     Column(Modifier.selectableGroup()) {
         // After a restart only the device picked is known.
         for (device in tracker.devices.ifEmpty { listOfNotNull(tracker.device) }) {
             Choice(device.name, tracker.device?.id == device.id) { actions.pick(device) }
+        }
+    }
+    // The place takes the map, so on a trip it asks to end that first.
+    val wholeScreen = LocalWholeScreen.current
+    val showPlace = LocalShowPlace.current
+    if (tracker.ready) {
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            TrackedCarRow(tracker, actions) { place -> wholeScreen { showPlace(place) } }
+        }
+        Note(stringResource(R.string.tracker_where))
+    } else if (tracker.devices.isEmpty()) {
+        Button(
+            onClick = actions.list,
+            enabled = !tracker.busy,
+            modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+            Text(stringResource(if (tracker.busy) R.string.tracker_checking else R.string.tracker_list))
         }
     }
     TextButton(onClick = actions.forget, modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 56.dp)) {

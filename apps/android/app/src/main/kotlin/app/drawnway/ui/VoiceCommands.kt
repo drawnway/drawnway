@@ -270,9 +270,14 @@ private fun CommandReach.perform(
 ) {
     when (command) {
         is VoiceCommand.UseRoute -> {
-            // No route opens over a trip.
-            if (phase == Phase.Driving) panel.trip.stop()
-            panel.library.open(command.routes.first().id)
+            val id = command.routes.first().id
+            if (phase == Phase.Driving) {
+                // No route opens over a trip. Whoever is driving said yes to this one, and it goes on with it.
+                panel.trip.stop()
+                panel.library.startNow(id)
+            } else {
+                panel.library.open(id)
+            }
         }
 
         is VoiceCommand.AvoidStreet -> {

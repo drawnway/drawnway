@@ -102,13 +102,17 @@ private fun LookUpButton(
         return
     }
     var asking by remember(routes.first, routes.second) { mutableStateOf(false) }
+    var failed by remember(routes.first, routes.second) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    if (failed) Text(stringResource(R.string.error_road_service), color = MaterialTheme.colorScheme.error)
     OutlinedButton(
         onClick = {
             asking = true
             scope.launch {
                 val first = tools.lookUp(routes.first, preferences.unlitCounts)
-                onLooked(first to tools.lookUp(routes.second, preferences.unlitCounts))
+                val second = tools.lookUp(routes.second, preferences.unlitCounts)
+                failed = first.isEmpty || second.isEmpty
+                if (!failed) onLooked(first to second)
                 asking = false
             }
         },

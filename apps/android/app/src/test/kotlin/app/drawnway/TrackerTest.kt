@@ -24,11 +24,13 @@ private const val TOKEN = "not-a-real-token"
 class TrackerTest {
     private val asked = mutableListOf<Request>()
     private var code = 200
+    private var meanwhile: () -> Unit = {}
 
     /** Answers on the spot, so no request leaves the test. */
     private val answering =
         Interceptor { chain ->
             asked += chain.request()
+            meanwhile()
             Response
                 .Builder()
                 .request(chain.request())
@@ -125,6 +127,17 @@ class TrackerTest {
     }
 
     @Test
+    fun aPositionThatComesAfterAnotherVehicleIsPickedIsNotShownAsIts() {
+        setUp()
+        val other = TrackerDevice(4, "Van")
+        meanwhile = { tracker.actions.pick(other) }
+        tracker.actions.locate()
+        assertEquals(other, shown.device)
+        assertNull(shown.car)
+        assertFalse(shown.busy)
+    }
+
+    @Test
     fun eachWayOfGettingNothingIsTold() {
         setUp()
         for ((answered, problem) in mapOf(401 to TrackerProblem.TokenRefused, 500 to TrackerProblem.BadAnswer)) {
@@ -176,5 +189,57 @@ class TrackerTest {
         assertEquals(TrackerState(), shown)
         assertTrue(values.isEmpty())
         assertEquals(0, keys)
+    }
+
+    @Test
+    fun theOnlyDeviceOfAnAccountIsTheVehicle() {
+        tracker.actions.check(SERVER, TOKEN)
+        assertTrue(shown.ready)
+        assertEquals(device, shown.device)
+    }
+
+    @Test
+    fun withSeveralDevicesTheDriverPicksAlsoAfterARestart() {
+        devices = listOf(device, TrackerDevice(4, "Van"))
+        tracker.actions.check(SERVER, TOKEN)
+        assertNull(shown.device)
+
+        val later = MutableStateFlow(UiState())
+        val again = newTracker(later).apply { load() }
+        assertEquals("the server can still be forgotten", SERVER, later.value.tracker.server)
+        again.actions.list()
+
+        assertEquals(devices, later.value.tracker.devices)
+    }
+
+    @Test
+    fun whereTheVehicleWasIsThereAfterARestartAndGoneOncePutAway() {
+        setUp()
+        tracker.actions.locate()
+        val later = MutableStateFlow(UiState())
+        newTracker(later).load()
+        assertEquals(seen, later.value.tracker.car)
+
+        tracker.actions.dismiss()
+        newTracker(later).load()
+        assertNull(later.value.tracker.car)
+    }
+
+    @Test
+    fun aVehicleOnScreenIsFollowedAndAFailureLeavesItWhereItWas() {
+        setUp()
+        tracker.actions.refresh()
+        assertTrue("nothing is asked before the driver asks", asked.isEmpty())
+        tracker.actions.locate()
+
+        val moved = Sighting(Point(48.8600, 2.3000), seenAtMs = 2_000)
+        positions = listOf(moved)
+        tracker.actions.refresh()
+        assertEquals(moved, shown.car)
+
+        code = 500
+        tracker.actions.refresh()
+        assertEquals(moved, shown.car)
+        assertNull(shown.problem)
     }
 }

@@ -16,6 +16,7 @@ mod drawn;
 mod electric;
 mod energy;
 mod enforcement;
+mod entrance;
 mod error;
 mod format;
 mod geojson;
@@ -49,6 +50,7 @@ mod request;
 mod restrictions;
 mod road;
 mod road_limits;
+mod road_part;
 mod road_rules;
 mod road_surface;
 mod sign_style;
@@ -86,6 +88,7 @@ pub use electric::{
 };
 pub use energy::{Ground, MILD_C, learned_factor, use_ratio};
 pub use enforcement::ZoneGate;
+pub use entrance::place_entrances;
 pub use error::RouteError;
 pub use format::file_extension;
 pub use heights::{HeightAt, Heights, heights, heights_request};
@@ -93,7 +96,7 @@ pub use infer::infer_maneuvers;
 pub use join::{LineJoin, join_line};
 pub use keep_off::{
     CorrectedLine, Correction, CorrectionAnswer, Corrections, MAX_CORRECTIONS, can_go_around,
-    corrected_line, corrections, off_refused,
+    corrected_line, corrections, off_refused, off_zones,
 };
 pub use lanes::{Lane, LaneArrow, LanePlace, route_lanes};
 pub use limits::{RoadContext, default_limit};
@@ -154,6 +157,7 @@ pub use road_limits::{
     LimitStretch, RoadLimits, read_road_here, read_road_limits, road_here_request,
     road_limits_requests,
 };
+pub use road_part::road_part;
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
 pub use sign_style::SignStyle;

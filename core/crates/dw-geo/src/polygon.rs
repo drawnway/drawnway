@@ -7,6 +7,8 @@ use crate::{LatLng, Meters, Polyline};
 /// The fewest and the most corners of a [`Polygon`].
 const MIN_CORNERS: usize = 3;
 const MAX_CORNERS: usize = 50;
+/// A zone of a rules file follows real streets, which a person drawing an area does not.
+const MAX_ZONE_CORNERS: usize = 500;
 /// The widest and tallest a polygon may be, in degrees. Below it the short way round the globe
 /// is never in doubt, and a plane is close enough to the ground.
 const MAX_SPAN_DEG: f64 = 10.0;
@@ -89,7 +91,19 @@ impl Polygon {
     /// # Errors
     /// [`PolygonError`] for too few or too many corners, sides that cross or touch, or an area
     /// larger than any city.
-    pub fn new(mut corners: Vec<LatLng>) -> Result<Self, PolygonError> {
+    pub fn new(corners: Vec<LatLng>) -> Result<Self, PolygonError> {
+        Self::with_most(corners, MAX_CORNERS)
+    }
+
+    /// A zone out of published rules, which may have many more corners than one drawn by hand.
+    ///
+    /// # Errors
+    /// As [`Polygon::new`].
+    pub fn zone(corners: Vec<LatLng>) -> Result<Self, PolygonError> {
+        Self::with_most(corners, MAX_ZONE_CORNERS)
+    }
+
+    fn with_most(mut corners: Vec<LatLng>, most: usize) -> Result<Self, PolygonError> {
         // A point given twice in a row, and the first one again at the end, are no corners.
         corners.dedup();
         while corners.len() > 1 && corners.first() == corners.last() {
@@ -99,10 +113,10 @@ impl Polygon {
             got: corners.len(),
             min: MIN_CORNERS,
         };
-        if corners.len() > MAX_CORNERS {
+        if corners.len() > most {
             return Err(PolygonError::TooManyCorners {
                 got: corners.len(),
-                max: MAX_CORNERS,
+                max: most,
             });
         }
         let Some(&origin) = corners.first().filter(|_| corners.len() >= MIN_CORNERS) else {

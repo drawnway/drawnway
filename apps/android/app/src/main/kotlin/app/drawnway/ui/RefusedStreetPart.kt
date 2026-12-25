@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,48 +26,56 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
-import app.drawnway.StreetLookup
 import app.drawnway.StreetPick
 import app.drawnway.StreetPicker
 import app.drawnway.StreetProblem
 
 private const val MAX_NUMBER_DIGITS = 6
 
-/** How to mark the part, and in which direction it is avoided. */
+/** By house number, and in which direction the part is avoided. */
 @Composable
 internal fun PartChoices(
     picker: StreetPicker,
     pick: StreetPick,
+) {
+    val street = pick.street ?: return
+    if (pick.found != null) {
+        val numbers = street.numbers
+        if (numbers != null) NumberFields(picker, numbers) else Note(stringResource(R.string.refused_list_no_numbers))
+    }
+    Column(Modifier.selectableGroup()) {
+        Choice(stringResource(R.string.refused_list_both_ways), !pick.oneWay) { picker.oneWay(false) }
+        Choice(stringResource(R.string.refused_list_one_way), pick.oneWay) { picker.oneWay(true) }
+    }
+}
+
+/** What to do next, and the buttons to do it: always in view, over the longest list of choices. */
+@Composable
+internal fun StreetFooter(
+    picker: StreetPicker,
+    pick: StreetPick,
     onMarkMiddle: () -> Unit,
 ) {
-    when (val lookup = pick.lookup) {
-        null -> {
-            Status(stringResource(R.string.place_searching))
-        }
-
-        StreetLookup.Unreachable -> {
-            Status(stringResource(R.string.refused_list_part_offline), isError = true)
-            OutlinedButton(
-                onClick = { picker.choose(true) },
-                modifier = Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.refused_list_try_again)) }
-        }
-
-        StreetLookup.NotMapped -> {
-            Status(stringResource(R.string.refused_list_not_mapped), isError = true)
-        }
-
-        is StreetLookup.Found -> {
-            MarkSteps(pick)
-            OutlinedButton(onClick = onMarkMiddle, modifier = Modifier.padding(horizontal = 24.dp).heightIn(min = 48.dp)) {
+    when {
+        pick.busy -> Status(stringResource(R.string.place_searching))
+        pick.partial -> MarkSteps(pick)
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+    ) {
+        if (pick.partial && pick.problem == StreetProblem.Unreachable) {
+            OutlinedButton(onClick = picker::again, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.refused_list_try_again))
+            }
+        } else if (pick.partial) {
+            OutlinedButton(onClick = onMarkMiddle, enabled = pick.street != null, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.refused_list_add_middle))
             }
-            val numbers = lookup.street.numbers
-            if (numbers != null) NumberFields(picker, numbers) else Note(stringResource(R.string.refused_list_no_numbers))
-            Column(Modifier.selectableGroup()) {
-                Choice(stringResource(R.string.refused_list_both_ways), !pick.oneWay) { picker.oneWay(false) }
-                Choice(stringResource(R.string.refused_list_one_way), pick.oneWay) { picker.oneWay(true) }
-            }
+        }
+        Button(onClick = picker::save, enabled = pick.canSave, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.save))
         }
     }
 }
@@ -77,10 +86,13 @@ private fun MarkSteps(pick: StreetPick) {
     val text =
         when {
             problem is StreetProblem.NoNumber -> stringResource(R.string.refused_list_no_number, problem.number.toString())
-            problem == StreetProblem.NotOnStreet -> stringResource(R.string.refused_list_not_on_street)
+            problem == StreetProblem.Unreachable -> stringResource(R.string.refused_list_stretch_unreachable)
+            problem != null && pick.found == null -> stringResource(R.string.refused_list_not_one_road)
+            problem != null -> stringResource(R.string.refused_list_not_on_street)
             pick.marks.from == null -> stringResource(R.string.refused_list_tap_start)
             pick.marks.to == null -> stringResource(R.string.refused_list_tap_end)
-            else -> stringResource(R.string.refused_list_part_drawn)
+            pick.oneWay -> stringResource(R.string.refused_list_part_drawn)
+            else -> stringResource(R.string.refused_list_part_both)
         }
     Status(text, isError = problem != null)
 }

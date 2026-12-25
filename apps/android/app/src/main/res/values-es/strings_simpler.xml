@@ -2,13 +2,13 @@
 <resources>
     <string name="reason_cheapest">La más barata</string>
     <string name="cost_and_toll">%1$s más el peaje</string>
-    <string name="split_cost">Dividir el costo</string>
+    <string name="split_cost">Dividir el coste</string>
     <string name="split_each">Cada persona paga %1$s</string>
     <string name="split_whole">El viaje cuesta %1$s, %2$s.</string>
     <string name="split_fewer">Una persona menos</string>
     <string name="split_more">Una persona más</string>
     <string name="split_share">Compartir</string>
-    <string name="offline_with_region">Sin internet. La búsqueda y las rutas nuevas funcionan en las regiones guardadas en el teléfono. Peajes y horarios están desactivados.</string>
+    <string name="offline_with_region">Sin internet. La búsqueda y las rutas nuevas funcionan en las regiones guardadas en el teléfono. Los peajes y los horarios de apertura están desactivados.</string>
     <string name="offline_without_region">Sin internet. Tus rutas, la voz y las partes del mapa ya vistas funcionan. La búsqueda y las rutas nuevas están desactivadas.</string>
     <string name="privacy_leaves">Lo que sale de este teléfono por sí solo</string>
     <string name="privacy_way_back">Pedir un camino de vuelta cuando salgo de la ruta</string>

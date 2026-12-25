@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -30,6 +32,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +45,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,8 +63,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.drawnway.AppLanguage
+import app.drawnway.BackupProgress
 import app.drawnway.CloudActions
 import app.drawnway.FolderCopyActions
 import app.drawnway.OfflineArea
@@ -81,6 +85,7 @@ import app.drawnway.VoiceOutput
 import app.drawnway.VoiceVolume
 import app.drawnway.core.MapArea
 import app.drawnway.nav.VoiceOption
+import kotlinx.coroutines.flow.StateFlow
 
 private val AVATAR = 64.dp
 
@@ -98,6 +103,7 @@ class MenuActions(
     val saveBackup: () -> Unit,
     /** Asks for a backup to bring back. */
     val restoreBackup: () -> Unit,
+    val backupProgress: StateFlow<BackupProgress>,
     val clearTrips: () -> Unit,
     /** Wipes the places gone to lately. */
     val clearRecent: () -> Unit,
@@ -164,31 +170,37 @@ internal fun Menu(
     val change = actions.change
     val page = open
     BackHandler(enabled = page != null || query.isNotEmpty()) { if (page != null) openPage(null) else query = "" }
-    ModalDrawerSheet(modifier) {
+    // The dark top of each page reaches the edge of the window, under the clock, and stays there.
+    ModalDrawerSheet(modifier, windowInsets = WindowInsets(0)) {
         // Each page starts at its top: where the list was scrolled to says nothing about it.
-        key(page) {
-            // The page takes the focus as the menu opens. Left to the search field, it would bring the keyboard up.
-            Column(Modifier.focusable().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                CompositionLocalProvider(LocalSought provides sought) {
-                    if (page != null) {
-                        SettingsTitle(page, onHow = { guided = true }, onBack = { openPage(null) })
-                        SettingsContent(page, preferences, units, actions, lists)
-                        return@CompositionLocalProvider
+        PageSlide(page, { if (it == null) 0 else 1 }, Modifier.fillMaxSize(), color = DrawerDefaults.modalContainerColor) { shown ->
+            CompositionLocalProvider(LocalSought provides sought) {
+                if (shown != null) {
+                    Column {
+                        SettingsTitle(shown, onHow = { guided = true }, onBack = { openPage(null) })
+                        Column(Modifier.menuScroll()) { SettingsContent(shown, preferences, units, actions, lists) }
                     }
-                    ProfileHeader(preferences, units, onRename = { renaming = true })
-                    SettingsSearchField(query) { query = it }
-                    if (query.isNotBlank()) {
-                        SettingsFound(query) { setting ->
-                            soughtName = setting.name
-                            open = setting.page
-                            // A row of the menu itself is seen once what was found is gone.
-                            if (setting.page == null) query = ""
+                    return@CompositionLocalProvider
+                }
+                Column {
+                    Spacer(Modifier.fillMaxWidth().background(Navy).windowInsetsTopHeight(WindowInsets.safeDrawing))
+                    // The page takes the focus as the menu opens. Left to the search field, it would bring the keyboard up.
+                    Column(Modifier.focusable().menuScroll()) {
+                        ProfileHeader(preferences, units, onRename = { renaming = true })
+                        SettingsSearchField(query) { query = it }
+                        if (query.isNotBlank()) {
+                            SettingsFound(query) { setting ->
+                                soughtName = setting.name
+                                open = setting.page
+                                // A row of the menu itself is seen once what was found is gone.
+                                if (setting.page == null) query = ""
+                            }
+                        } else {
+                            BadgeRow(stringResource(R.string.howto_how), R.drawable.ic_help, BADGE_GUIDE, summary = null) { guided = true }
+                            SettingsList(preferences, units, lists, onOpen = openPage)
+                            RefusedBadgeRow()
+                            MenuFooter(actions, preferences)
                         }
-                    } else {
-                        BadgeRow(stringResource(R.string.howto_how), R.drawable.ic_help, BADGE_GUIDE, summary = null) { guided = true }
-                        SettingsList(preferences, units, lists, onOpen = openPage)
-                        RefusedBadgeRow()
-                        MenuFooter(actions, preferences)
                     }
                 }
             }
@@ -230,7 +242,7 @@ private fun ProfileHeader(
                 .fillMaxWidth()
                 .background(Navy)
                 .clickable(onClickLabel = stringResource(R.string.profile_change_name), role = Role.Button, onClick = onRename)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
                 .padding(horizontal = 24.dp, vertical = 20.dp),
     ) {
         Box(
@@ -265,6 +277,13 @@ private fun ProfileHeader(
         }
     }
 }
+
+/** What scrolls in the menu, its end clear of the bar at the bottom of the window. */
+@Composable
+private fun Modifier.menuScroll(): Modifier =
+    verticalScroll(rememberScrollState())
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Start))
+        .padding(bottom = 16.dp)
 
 @Composable
 internal fun VoiceChoices(
@@ -305,12 +324,17 @@ internal fun VoiceExtras(
 }
 
 @Composable
-internal fun GroupTitle(text: String) {
+internal fun GroupTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    /** None on a page that has its own margin. */
+    margin: Dp = 24.dp,
+) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.sought(text).padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
+        modifier = modifier.sought(text).padding(horizontal = margin, vertical = 12.dp).semantics { heading() },
     )
 }
 

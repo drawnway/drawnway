@@ -181,4 +181,28 @@ class DrawingEditsTest {
         assertEquals(ARCH to LOUVRE, drawing.pending()?.let { it.from to it.to })
         assertEquals(listOf(true, false, true), drawing.trace.legs.map { it is DrawnLeg.ByHand })
     }
+
+    @Test
+    fun `a tool that cannot be used says why`() {
+        val one = Drawing().add(Point(0.0, 0.0))
+        val two = one.add(Point(0.0, 0.1))
+
+        assertEquals(ToolWait.MorePoints, one.waitOf(DrawTool.Return))
+        assertEquals(ToolWait.ThirdPoint, two.waitOf(DrawTool.Order))
+        assertEquals(ToolWait.Roads, two.waitOf(DrawTool.Join))
+        assertEquals(null, two.waitOf(DrawTool.Return))
+        assertEquals(ToolWait.Closed, two.returned().waitOf(DrawTool.Return))
+    }
+
+    @Test
+    fun `a round trip that cannot be made is told until the next change`() {
+        val drawing = Drawing().add(Point(0.0, 0.0))
+        val tooMany = List(MAX_DRAWN_POINTS) { Point(0.0, it / 100.0) }
+
+        val failed = drawing.goRound(Loop(Point(0.0, 0.0), 1_000.0, 0.0)) { tooMany }
+
+        assertEquals(true, failed.loopFailed)
+        assertEquals(drawing.trace, failed.trace)
+        assertEquals(false, failed.add(Point(0.0, 0.1)).loopFailed)
+    }
 }

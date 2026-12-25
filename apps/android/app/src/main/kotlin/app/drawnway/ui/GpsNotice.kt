@@ -1,8 +1,11 @@
 package app.drawnway.ui
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.location.LocationManager
 import android.provider.Settings
 import android.util.Log
 import androidx.annotation.StringRes
@@ -17,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,12 +33,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.nav.GpsSight
+import app.drawnway.nav.LocationSource
 import app.drawnway.nav.gpsSight
 
 private const val TAG = "GpsNotice"
@@ -57,6 +64,29 @@ internal fun rememberGpsSight(driving: Boolean): GpsSight {
     return sights.collectAsStateWithLifecycle(GpsSight.Unknown, minActiveState = Lifecycle.State.RESUMED).value
 }
 
+/** Whether location is on in the phone, also when it is switched off from the quick settings. */
+@Composable
+private fun rememberLocationOn(): Boolean {
+    val context = LocalContext.current
+    val on by produceState(true, context) {
+        val source = LocationSource(context)
+        val switched =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context,
+                    intent: Intent,
+                ) {
+                    value = source.isEnabled()
+                }
+            }
+        val filter = IntentFilter(LocationManager.MODE_CHANGED_ACTION)
+        ContextCompat.registerReceiver(context, switched, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        value = source.isEnabled()
+        awaitDispose { context.unregisterReceiver(switched) }
+    }
+    return on
+}
+
 /** Says over the map that the GPS is off or silent: before a trip, so that it is known in time, and during one. */
 @Composable
 internal fun GpsNotice(
@@ -64,13 +94,17 @@ internal fun GpsNotice(
     sight: GpsSight,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     if (state.phase == Phase.Driving) {
         // The trip has its own watch over the positions.
         val words = if (state.signalWeak) R.string.gps_weak else R.string.gps_silent
-        if (state.signalLost && !state.paused) Notice(words, onClick = null, modifier)
+        if (!state.demo && !rememberLocationOn()) {
+            Notice(R.string.gps_off, onClick = context::openLocationSettings, modifier)
+        } else if (state.signalLost && !state.paused) {
+            Notice(words, onClick = null, modifier)
+        }
         return
     }
-    val context = LocalContext.current
     val words = gpsWords(sight) ?: return
     Notice(words, onClick = { context.openLocationSettings() }.takeIf { sight == GpsSight.Off }, modifier)
 }

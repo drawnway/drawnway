@@ -78,7 +78,7 @@ internal fun DrawingOr(
             DrawScreen(routeDrawing, drawing, state, places)
         }
         if (refuseHanded != null) {
-            if (!drawing.canUndo) {
+            if (!drawing.losesWork) {
                 LaunchedEffect(routeDrawing) { routeDrawing.close() }
             } else {
                 DiscardDialog(onDiscard = routeDrawing::close, onDismiss = refuseHanded)
@@ -107,6 +107,8 @@ internal class DrawActions(
     val ask: (DrawQuestion) -> Unit,
     /** Asks for the other ways to drive the leg that starts at a point. */
     val compareWays: (Int) -> Unit,
+    /** Asks again for the legs nobody answered for. */
+    val askAgain: () -> Unit,
     val heights: suspend (List<Point>) -> RouteHeights?,
 )
 
@@ -122,9 +124,11 @@ private fun DrawScreen(
 ) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var asked by rememberSaveable { mutableStateOf<DrawQuestion?>(null) }
+    val online by rememberOnline()
+    LaunchedEffect(online) { if (online) routeDrawing.askAgain() }
     var byHand by rememberSaveable { mutableStateOf(false) }
     val close: () -> Unit = {
-        if (!drawing.canUndo) {
+        if (!drawing.losesWork) {
             routeDrawing.close()
         } else {
             asked = DrawQuestion.Leave
@@ -177,9 +181,10 @@ private fun DrawQuestions(
     }
     when (asked) {
         DrawQuestion.Name -> {
+            val unnamed = stringResource(R.string.draw_unnamed)
             NameDialog(stringResource(R.string.draw_name), drawing.name, onDismiss = done) { name ->
                 done()
-                routeDrawing.save(name)
+                routeDrawing.save(name, unnamed)
             }
         }
 
@@ -232,6 +237,7 @@ private fun drawActions(
         moveHere = { index -> map.middle()?.let { at -> routeDrawing.edit { it.move(index, at) } } },
         ask = ask,
         compareWays = routeDrawing::compareWays,
+        askAgain = routeDrawing::askAgain,
         heights = heights,
     )
 

@@ -271,9 +271,27 @@ internal class OfflineMaps(
         create(batch)
     }
 
-    /** Stops the download of a route's map, as when the route is deleted. */
-    fun drop(routeId: String) {
-        if (state.value.mapRoute != routeId) return
+    /** Makes the parts with these ids anew, for the map as it is now. The old ones no longer serve it. */
+    fun again(ids: List<Long>) {
+        val old =
+            state.value.maps
+                .filter { it.id in ids }
+                .sortedBy { it.id }
+        val first = old.firstOrNull() ?: return
+        if (!free()) return state.refuse()
+        val claim = place.take()
+        val marks = old.map { KeptMark(it.name, it.area, sources, done = false, route = it.route) }
+        state.update { it.copy(mapDownload = 0f, mapRoute = first.route?.routeId, problem = null, note = null) }
+        kept.delete(
+            then = { if (holds(claim)) run(Batch(marks, ofRoute = first.route != null)) },
+            failed = { if (holds(claim)) fail(Problem.MapDownload) },
+        ) { id, _ -> id in ids }
+    }
+
+    /** Stops the download under way. The part being made goes, those made before it stay. With [routeId] only when it is that route's. */
+    fun cancel(routeId: String? = null) {
+        if (!place.taken && downloading == null) return
+        if (routeId != null && state.value.mapRoute != routeId) return
         val running = downloading
         running?.let { stop(it.region) }
         ended()

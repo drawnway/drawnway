@@ -22,6 +22,7 @@ class ClosuresTest {
     private val marked = mutableListOf<Double>()
     private var place: Point? = AHEAD
     private var solvedAt = 1
+    private val written = mutableListOf<List<Point>>()
     private var answer = WayBackShown()
 
     private val closures =
@@ -33,6 +34,7 @@ class ClosuresTest {
                 place
             },
             stopsLeft = { 2 },
+            keep = { written += it },
             reroute = { left ->
                 rerouted += left
                 if (rerouted.size >= solvedAt) answer else WayBackShown(problem = WayBackProblem.NoWay)
@@ -127,5 +129,30 @@ class ClosuresTest {
         val now = UiState().withClosed(AHEAD)
 
         assertEquals(listOf(AHEAD), now.spotsOff(emptyList(), listOf(vehicle, Point(48.9, 2.4))))
+    }
+
+    @Test
+    fun `a closed road is written on the trip and read back`() {
+        assertEquals(listOf(AHEAD), decodeClosed(encodeClosed(tell(calculated = false).closed)))
+        assertEquals(listOf(listOf(AHEAD)), written)
+        assertEquals(emptyList<Point>(), decodeClosed(null))
+        assertEquals(listOf(AHEAD), decodeClosed("x;95,0;" + encodeTripPlace(AHEAD)))
+    }
+
+    @Test
+    fun `a road closed in a demo is not written on the trip that waits`() {
+        state.value = state.value.copy(demo = true)
+        tell(calculated = false)
+
+        assertEquals(emptyList<List<Point>>(), written)
+    }
+
+    @Test
+    fun `a trip taken up again has its closed roads before its route is asked for`() {
+        val trip = TripMarker("a", reversed = false, startedAtMillis = 0, closed = listOf(AHEAD))
+
+        Told(state).takeUp(trip)
+
+        assertEquals(listOf(AHEAD), state.value.closed)
     }
 }

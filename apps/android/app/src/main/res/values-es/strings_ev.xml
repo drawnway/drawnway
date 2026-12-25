@@ -4,7 +4,7 @@
     <string name="ev_colder">Más frío</string>
     <string name="ev_warmer">Más calor</string>
     <string name="ev_hills_counted">Se cuentan las subidas y bajadas.</string>
-    <string name="ev_flat">Sin alturas: la carretera cuenta como llana.</string>
+    <string name="ev_flat">Sin datos de altitud: la carretera se considera llana.</string>
     <string name="ev_count_hills">Contar las subidas</string>
     <string name="ev_reserve">Llegar con al menos %1$d%%</string>
     <string name="ev_plugs">Enchufes de tu coche</string>

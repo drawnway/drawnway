@@ -4,6 +4,7 @@
     <string name="refused_list_empty">Add the streets, spots and areas you want your routes to stay away from.</string>
     <string name="refused_list_add">Add</string>
     <string name="refused_list_add_street">A street</string>
+    <string name="refused_list_add_stretch">A stretch, marked on the map</string>
     <string name="refused_list_add_area">An area</string>
     <string name="refused_list_add_spot_hint">For a single spot, press and hold it on the map.</string>
     <string name="refused_list_streets">Streets</string>
@@ -24,6 +25,7 @@
     <string name="refused_list_full_areas">The list holds %1$d areas at most. Delete one to add another.</string>
     <string name="refused_list_ask_title">This place</string>
     <string name="refused_list_never_here">Never take me through here</string>
+    <string name="refused_list_stretch_here">Avoid a stretch from here</string>
     <string name="refused_list_area_here">Avoid an area here</string>
     <string name="refused_list_corners">Corners</string>
     <string name="refused_list_circle">Circle</string>
@@ -41,11 +43,12 @@
     <string name="refused_list_tap_start">Tap where the part starts.</string>
     <string name="refused_list_tap_end">Tap where the part ends.</string>
     <string name="refused_list_part_drawn">The dashed part will be avoided.</string>
+    <string name="refused_list_part_both">The dashed stretch will be avoided in both directions.</string>
     <string name="refused_list_not_on_street">Those points are not on this street. Tap again.</string>
-    <string name="refused_list_part_offline">Marking a part needs a connection. You can still avoid the whole street.</string>
-    <string name="refused_list_not_mapped">The map has no line for this street here. Avoid the whole street or draw an area.</string>
+    <string name="refused_list_not_one_road">No single road joins those points. Tap again.</string>
+    <string name="refused_list_stretch_unreachable">The stretch could not be looked up. Check the connection and try again.</string>
     <string name="refused_list_try_again">Try again</string>
-    <string name="refused_list_no_numbers">The map has too few house numbers here. Mark the part on the map.</string>
+    <string name="refused_list_no_numbers">No house numbers to pick from here. Mark the part on the map.</string>
     <string name="refused_list_numbers_known">Or by house number, from %1$s to %2$s</string>
     <string name="refused_list_from">From</string>
     <string name="refused_list_to">To</string>

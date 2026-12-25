@@ -4,9 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ElevatedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,13 +25,17 @@ import app.drawnway.LoadedRoute
 import app.drawnway.NearbyState
 import app.drawnway.NearbyTarget
 import app.drawnway.Phase
+import app.drawnway.PlacePin
 import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.canPark
+import app.drawnway.canSkipStop
 import app.drawnway.core.DriveState
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.nearDestination
 import app.drawnway.destination
+import app.drawnway.lotsAfter
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -58,10 +64,10 @@ internal fun NearbyOnMap(
         // A trip straight to a place has no line to look along.
         if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
         RestChip(state, route, actions)
-        if (state.phase == Phase.Driving && state.preferences.offerParking && route.destination() != null) {
-            ParkingOffer(drive) { actions.pick(NearbyTarget.Destination) }
-        }
+        if (state.preferences.offerParking && route.destination() != null) ParkingOffer(state, drive, actions)
         nearby.focus?.let { place ->
+            val wholeScreen = LocalWholeScreen.current
+            val driving = state.phase == Phase.Driving
             val found = FoundPlace(name = nearbyName(place), detail = "", point = place.position)
             val replace =
                 {
@@ -70,7 +76,27 @@ internal fun NearbyOnMap(
                     open.showFound(found)
                 }
             BackHandler(onBack = actions.close)
-            PickedCard(place, nearby, actions.close, replace.takeIf { state.phase == Phase.Ready })
+            val park =
+                {
+                    val others = lotsAfter(place.position, nearby.places, nearby.openNow)
+                    actions.park(PlacePin(place.position, place.name), others, stopsLeft(drive))
+                    actions.close()
+                }
+            val parks = nearby.target == NearbyTarget.Destination && state.canPark()
+            val stop =
+                {
+                    actions.stopAt(PlacePin(place.position, found.name), stopsLeft(drive))
+                    actions.close()
+                }
+            PickedCard(
+                place = place,
+                nearby = nearby,
+                onClose = actions.close,
+                // A line that was drawn or brought in is never changed: the way there is a trip of its own.
+                onOpen = { wholeScreen(replace) }.takeUnless { driving && state.canSkipStop() },
+                onPark = park.takeIf { parks },
+                onStop = stop.takeIf { state.canSkipStop() && !parks },
+            )
         }
     }
     if (nearby.open) NearbySheet(nearby, actions)
@@ -86,17 +112,34 @@ private fun RestChip(
     // A place to head for has no line to look along.
     if (state.breakDue && route.toPlace == null) Chip(R.string.rest_ahead, actions.showRest)
     val rest = state.rest.of(route)
-    if (rest.open) RestSheet(rest, actions.showRest, actions.closeRest)
+    if (rest.open) RestSheet(rest, actions.showRest, actions.closeRest, actions.focusRest)
 }
 
+private fun stopsLeft(drive: StateFlow<DriveState?>): Int = drive.value?.stopsLeft?.toInt() ?: 0
+
+/** Where to park: with the route ready, and again close to its end, when a full car park leads to the next. */
 @Composable
 private fun ParkingOffer(
+    state: UiState,
     drive: StateFlow<DriveState?>,
-    onClick: () -> Unit,
+    actions: NearbyActions,
 ) {
+    val pick = { actions.pick(NearbyTarget.Destination) }
+    if (state.phase == Phase.Ready) {
+        if (state.canPark()) Chip(R.string.nearby_destination, pick)
+        return
+    }
+
     val closeBy = remember(drive) { drive.map { it != null && nearDestination(it.remainingM) }.distinctUntilChanged() }
     val near by closeBy.collectAsStateWithLifecycle(false)
-    if (near) Chip(R.string.nearby_destination, onClick)
+    if (!near) return
+    if (state.canPark() && !state.findingRoad && state.plan.hunt
+            ?.lots
+            ?.isNotEmpty() == true
+    ) {
+        Chip(R.string.parking_next) { actions.nextLot(stopsLeft(drive)) }
+    }
+    Chip(R.string.nearby_destination, pick)
 }
 
 @Composable
@@ -114,12 +157,26 @@ private fun PickedCard(
     nearby: NearbyState,
     onClose: () -> Unit,
     onOpen: (() -> Unit)?,
+    /** Ends the trip here. Absent when the place is no car park or the route is not to be changed. */
+    onPark: (() -> Unit)?,
+    /** Goes by it first and then on. Absent when the route is not to be changed. */
+    onStop: (() -> Unit)?,
 ) {
     Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp) {
         Column(Modifier.padding(12.dp)) {
             Text(nearbyName(place), style = MaterialTheme.typography.titleMedium)
             val line = nearbyLine(place, nearby.target ?: NearbyTarget.Parking, nearby.openNow[place.position])
             Text(line, style = MaterialTheme.typography.bodyMedium)
+            if (onPark != null) {
+                FilledTonalButton(onClick = onPark, modifier = Modifier.fillMaxWidth().heightIn(min = CHIP_HEIGHT)) {
+                    Text(stringResource(R.string.parking_here))
+                }
+            }
+            if (onStop != null) {
+                FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = CHIP_HEIGHT)) {
+                    Text(stringResource(R.string.stop_add_here))
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onClose, modifier = Modifier.heightIn(min = CHIP_HEIGHT)) { Text(stringResource(R.string.close)) }
                 if (onOpen != null) {

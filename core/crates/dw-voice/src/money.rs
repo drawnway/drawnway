@@ -105,7 +105,7 @@ mod tests {
             "Pedágio à frente, 1,50 reais"
         );
         assert_eq!(said(2.05, "USD", Locale::En), "Toll ahead, 2.05 dollars");
-        assert_eq!(said(1.0, "EUR", Locale::Es), "Peaje adelante, 1 euro");
+        assert_eq!(said(1.0, "EUR", Locale::Es), "Peaje más adelante, 1 euro");
     }
 
     #[test]

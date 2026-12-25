@@ -12,11 +12,14 @@
     <string name="trip_cost_per_km">每公里费用</string>
     <string name="trip_cost_per_mile">每英里费用</string>
     <string name="trip_cost_total">总费用：%1$s</string>
+    <string name="trip_cost_wrong">请输入大于零的价格，例如 0.85</string>
+    <string name="trip_cost_from_now">适用于今后的行程，列表中已有的行程保持不变。</string>
     <string name="planned_drives">行程计划</string>
     <string name="planned_none">没有行程计划。</string>
     <string name="planned_new">计划行程</string>
     <string name="planned_no_targets">请先收藏地点或路线。</string>
     <string name="planned_delete">删除</string>
+    <string name="planned_open">打开</string>
     <string name="planned_save">保存</string>
     <string name="planned_arrive">到达时间</string>
     <string name="planned_leave">出发时间</string>
@@ -27,6 +30,7 @@
     <string name="planned_leave_at">%1$s 出发</string>
     <string name="calendar_switch">日历中的行程</string>
     <string name="calendar_explain">Drawnway 在本机读取未来两周的日程，并显示带地点的日程。只有点按“计划”时才会搜索地点。</string>
+    <string name="calendar_refused">Android 未授予日历访问权限。请在应用设置的“权限”中允许。</string>
     <string name="calendar_continue">继续</string>
     <string name="calendar_none">未来两周没有带地点的日程。</string>
     <string name="calendar_plan">计划</string>

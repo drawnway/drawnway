@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -44,10 +46,49 @@ internal fun FolderCopyRows(actions: FolderCopyActions) {
         if (on && state.folder == null) pick.launch(null) else actions.turn(on)
     }
     state.folder?.let { MenuRow(stringResource(R.string.folder_copy_folder, it), onClick = { pick.launch(null) }) }
-    if (state.on && state.encrypted) Note(stringResource(R.string.folder_copy_encrypted))
+    if (state.on) state.lastAtMillis?.let { LastCopy(it, state.partly) }
+    if (state.encrypted) SealedCopies(state.on, actions.stopSealing)
     state.problem?.let { Note(stringResource(it.text()), MaterialTheme.colorScheme.error) }
     if (state.asking) EncryptDialog(actions)
     state.code?.let { CodeDialog(it, actions) }
+}
+
+@Composable
+private fun LastCopy(
+    atMillis: Long,
+    partly: Boolean,
+) {
+    val format = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
+    Note(stringResource(R.string.folder_copy_last, DateUtils.formatDateTime(LocalContext.current, atMillis, format)))
+    if (partly) Note(stringResource(R.string.backup_saved_partly), MaterialTheme.colorScheme.error)
+}
+
+/** Told also with the folder copy off: the copies on the driver's server are encrypted with the same key. */
+@Composable
+private fun SealedCopies(
+    toFolder: Boolean,
+    stop: () -> Unit,
+) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    Note(stringResource(if (toFolder) R.string.folder_copy_encrypted else R.string.folder_copy_server_encrypted))
+    MenuRow(stringResource(R.string.folder_copy_open), onClick = { asking = true })
+    if (!asking) return
+    AlertDialog(
+        onDismissRequest = { asking = false },
+        text = { Text(stringResource(R.string.folder_copy_open_ask)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    asking = false
+                    stop()
+                },
+                modifier = Modifier.heightIn(min = TARGET),
+            ) { Text(stringResource(R.string.folder_copy_open)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { asking = false }, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable

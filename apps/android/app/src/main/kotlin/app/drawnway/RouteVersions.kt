@@ -172,17 +172,35 @@ internal fun RefusedPlace.points(): List<Point> =
         is RefusedPlace.Area -> corners
     }
 
+private fun Point.awayFrom(
+    way: List<Point>,
+    reachM: Double,
+): Double? = nearestOnLine(way, this, reachM)?.let { metersBetween(this, it) }
+
 /**
  * The entries to name on the preview: those the line enters, those lifted, and those near [way],
- * the places a calculated route goes through, which its requests keep off.
+ * the places a calculated route goes through, which its requests keep off. What the trip meets
+ * comes first, and then the nearest.
  */
 internal fun UiState.avoidedHere(
     way: List<Point>,
     entered: Set<UInt>,
 ): List<RefusedEntry> {
     val corridorM = corridorOf(way)
-    return refused.filter { entry ->
-        entry.enabled &&
-            (entry.id in lifted || entry.id in entered || entry.place.points().any { nearestOnLine(way, it, corridorM) != null })
-    }
+    return refused
+        .filter { it.enabled }
+        .mapNotNull { entry ->
+            val met = entry.id in lifted || entry.id in entered
+            val awayM =
+                if (met) {
+                    0.0
+                } else {
+                    entry.place
+                        .points()
+                        .mapNotNull { it.awayFrom(way, corridorM) }
+                        .minOrNull()
+                }
+            awayM?.let { entry to it }
+        }.sortedBy { it.second }
+        .map { it.first }
 }

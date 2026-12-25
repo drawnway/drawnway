@@ -3,6 +3,10 @@
     <string name="folder_copy_switch">Copiar a una carpeta</string>
     <string name="folder_copy_folder">Carpeta: %1$s</string>
     <string name="folder_copy_encrypted">Las copias van cifradas, también la de tu servidor</string>
+    <string name="folder_copy_open_ask">Cualquiera que tenga el archivo podrá abrir las copias nuevas. Las ya hechas siguen pidiendo el código de recuperación.</string>
+    <string name="folder_copy_open">Dejar de cifrar</string>
+    <string name="folder_copy_server_encrypted">La copia que envías a tu servidor está cifrada</string>
+    <string name="folder_copy_last">Última copia: %1$s</string>
     <string name="folder_copy_encrypt">Cifrar las copias</string>
     <string name="folder_copy_encrypt_help">Después de un cambio, la app guarda una copia en esta carpeta y conserva las cinco últimas. La app que ofrece la carpeta puede enviarla a su nube.</string>
     <string name="folder_copy_continue">Continuar</string>

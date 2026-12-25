@@ -178,6 +178,8 @@ pub enum Input {
     /// question of [`Model::ask_road_here`]. None when it is not known.
     SetLimitHere(Option<(u16, SpeedLimitSource)>),
     SetRoadLimitShown(RoadLimitShown),
+    /// Warn above the limit on the signs of the road, also with no speed chosen.
+    SetSignWarning(bool),
     /// The date and time now, as milliseconds since 1970 UTC, and how far the clock of the
     /// place is from UTC, in minutes. Limits of some hours and the low sun need it. Sent at
     /// the start of a trip and when the zone or the clock changes.
@@ -299,6 +301,8 @@ pub struct Settings {
     pub rough_alerts: bool,
     /// What of the limit of the road is shown.
     pub road_limit: RoadLimitShown,
+    /// Whether going over the signs of the road is warned of with no speed chosen.
+    pub sign_warning: bool,
     /// What is done when the driver leaves the route.
     pub way_back: WayBackMode,
     /// Helps with a switch each, all on unless turned off.
@@ -335,6 +339,7 @@ impl Default for Settings {
             crossing_alerts: true,
             rough_alerts: true,
             road_limit: RoadLimitShown::default(),
+            sign_warning: false,
             way_back: WayBackMode::default(),
             assists: Assists::default(),
             quiet: QuietAlerts::default(),
@@ -697,10 +702,13 @@ impl Model {
         self.zones.current().filter(|_| self.settings.zone_alerts)
     }
 
-    /// The limit the speed is held against while the driver wants to be warned: the one on the
-    /// signs of the road where the map has it, else the speed the driver chose.
+    /// The limit the speed is held against: the one on the signs of the road where the map has
+    /// it, else the speed the driver chose. A driver who asked for neither warning is not warned.
     fn limit_judged(&self) -> Option<f64> {
-        let chosen = f64::from(self.settings.speed_limit_kph?);
+        let chosen = self.settings.speed_limit_kph.map(f64::from);
+        if chosen.is_none() && !self.settings.sign_warning {
+            return None;
+        }
         let signed = || {
             if let Some(free) = &self.free {
                 return Some(f64::from(free.road_limit(false)?.kph));
@@ -710,7 +718,7 @@ impl Model {
             let kph = kph.or_else(|| Some(self.road_limits.as_ref()?.at(along, false)?.kph))?;
             Some(f64::from(kph))
         };
-        Some(signed().unwrap_or(chosen))
+        signed().or(chosen)
     }
 
     /// Whether an estimated limit is shown too. None when the driver wants no limit shown.
@@ -748,7 +756,9 @@ impl Model {
     /// What to ask the router on the device about the road the vehicle is on, on a drive with no
     /// route. None while the last answer serves, and when no limit is shown or warned of.
     pub fn ask_road_here(&mut self) -> Option<String> {
-        let wanted = self.estimates_shown().is_some() || self.settings.speed_limit_kph.is_some();
+        let wanted = self.estimates_shown().is_some()
+            || self.settings.speed_limit_kph.is_some()
+            || self.settings.sign_warning;
         let free = self.free.as_mut().filter(|_| wanted)?;
         free.road.ask().map(road_here_request)
     }
@@ -982,12 +992,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         }
         Input::SetClipLocale(locale) => model.clip_locale = locale,
         Input::SetUnits(units) => change_units(model, units, now, &mut output),
-        Input::SetSpeedTolerance(kph) => {
-            model.settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
-            judge_speed(model, now, &mut output);
-        }
-        Input::SetSpeedTolerancePercent(percent) => {
-            model.settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
+        speed @ (Input::SetSpeedTolerance(_)
+        | Input::SetSpeedTolerancePercent(_)
+        | Input::SetSignWarning(_)
+        | Input::SetSpeedLimit(_)) => {
+            change_speed_warning(model, &speed);
             judge_speed(model, now, &mut output);
         }
         Input::SetMissedTurns(mut places) => {
@@ -1024,10 +1033,6 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetRoadLimits { route, limits } => take_road_limits(model, route, limits),
         Input::SetLimitHere(limit) => take_limit_here(model, limit),
         Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
-        Input::SetSpeedLimit(limit) => {
-            model.settings.speed_limit_kph = limit;
-            judge_speed(model, now, &mut output);
-        }
         Input::SetOwnAlerts(points) => model.own.set(points),
         Input::Tick => tick(model, now, &mut output),
         help @ (Input::SetClock { .. }
@@ -1044,6 +1049,22 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
     follow_closed(model, now);
     output.wake_at_ms = model.wake_at_ms();
     output
+}
+
+/// What the driver chose to be warned of about the speed. The speed now is judged again after it.
+fn change_speed_warning(model: &mut Model, input: &Input) {
+    let settings = &mut model.settings;
+    match *input {
+        Input::SetSpeedTolerance(kph) => {
+            settings.speed_tolerance_kph = kph.min(MAX_SPEED_TOLERANCE_KPH);
+        }
+        Input::SetSpeedTolerancePercent(percent) => {
+            settings.speed_tolerance_percent = percent.min(MAX_SPEED_TOLERANCE_PERCENT);
+        }
+        Input::SetSignWarning(on) => settings.sign_warning = on,
+        Input::SetSpeedLimit(limit) => settings.speed_limit_kph = limit,
+        _ => {}
+    }
 }
 
 /// What an electric car's battery asks of the trip.

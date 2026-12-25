@@ -55,7 +55,7 @@
     <string name="join_whole_detail">O começo dela fica a %1$s</string>
     <string name="join_near">A partir do ponto mais próximo</string>
     <string name="join_near_detail">Pula os primeiros %1$s</string>
-    <string name="join_accept">Ligar</string>
+    <string name="join_accept">Conectar</string>
     <string name="draw_ways">Outros caminhos daqui</string>
     <string name="draw_ways_finding">Procurando outros caminhos</string>
     <string name="draw_ways_none">Não há outro caminho para este trecho</string>

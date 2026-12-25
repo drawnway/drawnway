@@ -8,7 +8,7 @@
     <string name="error_bad_file">No se pudo leer este archivo como una ruta. Drawnway abre archivos GPX, KML, KMZ, TCX, GeoJSON e ITN.</string>
     <string name="error_file_too_large">Este archivo es demasiado grande. Un archivo de ruta puede tener hasta 16 MB.</string>
     <string name="error_file_compressed">Este archivo comprimido no contiene una ruta. Abre un archivo KMZ o exporta la ruta como GPX o KML.</string>
-    <string name="error_file_no_line">Este archivo no tiene una línea que seguir. Necesita un track, una ruta o una línea dibujada.</string>
+    <string name="error_file_no_line">Este archivo no tiene una línea que seguir. Necesita una traza, una ruta o una línea dibujada.</string>
     <string name="error_file_bad_point">Un punto de este archivo no tiene una posición válida, así que no se puede seguir la ruta.</string>
     <string name="error_file_too_long">La línea de este archivo es más larga que cualquier viaje.</string>
     <string name="your_routes">Tus rutas</string>
@@ -49,7 +49,7 @@
     <string name="then_arrive">Llegada</string>
     <string name="sign_depart">Salida</string>
     <string name="sign_straight">Sigue recto</string>
-    <string name="sign_u_turn">Da la vuelta</string>
+    <string name="sign_u_turn">Cambia de sentido</string>
     <string name="sign_sharp_left">Giro cerrado a la izquierda</string>
     <string name="sign_left">Gira a la izquierda</string>
     <string name="sign_slight_left">Gira ligeramente a la izquierda</string>
@@ -176,6 +176,7 @@
     <string name="speed">Velocidad</string>
     <string name="speedometer">Mostrar mi velocidad</string>
     <string name="road_limits">Mostrar el límite de velocidad de la vía</string>
+    <string name="sign_warning">Avisar al superar el límite de las señales</string>
     <string name="road_limit_estimates">Estimar donde el mapa no tiene límite</string>
     <string name="road_limit_spoken">Límite de velocidad %1$s</string>
     <string name="road_limit_estimated_spoken">Límite de velocidad estimado %1$s</string>
@@ -273,6 +274,7 @@
     <string name="map_kept_partly">Solo una parte del mapa de esta ruta está en este dispositivo.</string>
     <string name="offline_delete_ask">¿Eliminar %1$s de este dispositivo?</string>
     <string name="offline_outdated">Hecho para un mapa antiguo. Descárgalo de nuevo.</string>
+    <string name="offline_again">Descargar de nuevo</string>
     <string name="error_map_wait">Una descarga de mapa a la vez. Espera un momento e inténtalo de nuevo.</string>
     <string name="theme_daylight">Según la luz del día</string>
     <string name="tour_own_title">Crea tu propia ruta</string>
@@ -312,6 +314,7 @@
     <string name="place_shortcut_gone">Este lugar ya no está marcado</string>
     <string name="parked_name">Coche aparcado</string>
     <string name="parked_go">Volver al coche aparcado</string>
+    <string name="parked_here">Aparqué aquí</string>
     <string name="parked_forget">Olvidar</string>
     <string name="missed_turns">Giros perdidos</string>
     <string name="missed_turns_earlier">Avisar antes donde ya me pasé un giro</string>
@@ -332,12 +335,13 @@
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>
     <string name="error_places_full">No hay espacio para más lugares guardados. Quita uno antes.</string>
     <string name="place_waits">El lugar recibido se abrirá cuando se cierre esta ruta.</string>
+    <string name="route_waits">La ruta recibida se abre cuando termine este viaje.</string>
     <string name="just_drive">Solo conducir</string>
     <string name="keep_driven">Guardar esta ruta</string>
     <string name="driven_kept">Guardada en tus rutas</string>
     <string name="hint_route_options">Toca los puntos junto a una ruta para conducirla al revés, cambiarle el nombre o compartirla.</string>
     <string name="hint_banner_touch">En el viaje, toca el aviso para oír el giro otra vez. Mantenlo pulsado para oír el siguiente.</string>
-    <string name="hint_small_window">Sal de la app durante el viaje y el próximo giro queda en una ventana pequeña.</string>
+    <string name="hint_small_window">Si sales de la app durante el viaje, el próximo giro queda en una ventana pequeña.</string>
     <string name="hints">Mostrar consejos</string>
     <string name="hint_seen">Entendido</string>
     <string name="music_buttons">Botones de música en la pantalla del viaje</string>
@@ -382,6 +386,10 @@
     <string name="zone_average">Media %1$s</string>
     <string name="zone_over">por encima del límite</string>
     <string name="tracker_title">Localizar mi vehículo</string>
+    <string name="tracker_what">¿Tienes un rastreador GPS en el vehículo? Mira aquí dónde está.</string>
+    <string name="tracker_which">¿Cuál es tu vehículo?</string>
+    <string name="tracker_where">Este botón también está en la pantalla inicial.</string>
+    <string name="tracker_list">Elegir el vehículo</string>
     <string name="tracker_address">Dirección del servidor Traccar</string>
     <string name="tracker_token">Token de acceso</string>
     <string name="tracker_check">Comprobar</string>
@@ -417,11 +425,13 @@
     <string name="tracker_storage">No se pudo guardar el token de forma segura. Olvídalo y configúralo de nuevo.</string>
     <string name="plate_label">Matrícula</string>
     <string name="plate_warnings">Avisar de restricciones por matrícula</string>
+    <string name="plate_unread">No se pudieron cargar las reglas de matrícula, así que ahora no se comprueba nada. La app lo intentará de nuevo al abrirse con internet.</string>
+    <string name="plate_covers">Reglas de matrícula conocidas en: %1$s. Los demás lugares no se comprueban.</string>
     <string name="plate_forget">Olvidar matrícula</string>
     <string name="ridden_vehicle">Rutas para</string>
     <string name="ridden_car">Coche</string>
-    <string name="large_vehicle">Vehículo grande</string>
-    <string name="large_vehicle_on">Ruta para vehículo grande</string>
+    <string name="ridden_truck">Camión o autocaravana</string>
+    <string name="large_vehicle">Tamaño del vehículo</string>
     <string name="large_vehicle_height">Altura (%1$s)</string>
     <string name="large_vehicle_width">Anchura (%1$s)</string>
     <string name="large_vehicle_length">Longitud (%1$s)</string>
@@ -562,7 +572,9 @@
     <string name="draw_point">Punto %1$d de %2$d</string>
     <string name="draw_finding">Buscando la calle…</string>
     <string name="draw_no_road">No se encontró ninguna calle. Este tramo es recto.</string>
+    <string name="draw_unanswered">El servicio de rutas no respondió. Este tramo queda recto hasta que responda.</string>
     <string name="draw_name">Nombre de la ruta</string>
+    <string name="draw_unnamed">Ruta dibujada</string>
     <string name="draw_discard">¿Descartar este dibujo?</string>
     <string name="draw_discard_confirm">Descartar</string>
     <string name="draw_zoom_in">Acercar</string>
@@ -574,6 +586,7 @@
     </plurals>
     <string name="road_alert_channel">Alertas en la vía</string>
     <string name="road_alert_popups">Mostrar alertas de la vía sobre otras apps durante el viaje</string>
+    <string name="road_alert_popups_refused">Las notificaciones de Drawnway están desactivadas y estos avisos no aparecen. Actívalas en los ajustes de la app.</string>
     <string name="report_problem">Informar de un problema del mapa</string>
     <string name="report_kind_road_missing">Falta una calle</string>
     <string name="report_kind_direction">Sentido incorrecto</string>
@@ -657,6 +670,7 @@
         <item quantity="other">%d no se pudieron abrir como ruta.</item>
     </plurals>
     <string name="note_write">Escribir una nota aquí</string>
+    <string name="note_not_corrected">Las notas van en la línea como la dibujaste, no en la corregida. Vuelve a tu línea para escribir aquí.</string>
     <string name="note_title">Nota en la ruta</string>
     <string name="note_help">La voz la leerá cuando te acerques</string>
     <string name="note_remove">Quitar la nota: %1$s</string>
@@ -681,4 +695,12 @@
     <string name="gps_weak">Señal de GPS débil. Mejora al aire libre.</string>
     <string name="signal_weak_title">Señal de GPS débil</string>
     <string name="signal_weak_note">La guía se reanudará cuando mejore. Ayuda estar al aire libre.</string>
+    <string name="backup_group">Copia de seguridad</string>
+    <string name="draw_loop_failed">No se pudo hacer un recorrido circular aquí. Prueba otra longitud.</string>
+    <string name="draw_wait_two">Necesita dos puntos</string>
+    <string name="draw_wait_three">Necesita tres puntos</string>
+    <string name="draw_wait_full">La ruta ya tiene todos los puntos que admite</string>
+    <string name="draw_wait_closed">Ya termina donde empieza</string>
+    <string name="draw_wait_locked">Desbloquea los tramos primero</string>
+    <string name="draw_wait_roads">Espera a que se encuentren las calles</string>
 </resources>

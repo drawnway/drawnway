@@ -35,4 +35,13 @@ class FolderCopiesTest {
         val theirs = (1..6).map { copy(it) }
         assertEquals(emptyList<String>(), copiesToDrop(theirs + copy(7), emptySet(), copy(7)))
     }
+
+    @Test
+    fun aCopyTellsWhenItWasMadeAndAnotherFileDoesNot() {
+        val at = LocalDateTime.of(2026, 1, 3, 10, 0)
+        assertEquals(at, copyMadeAt(copyName(at, sealed = false)))
+        assertEquals(at, copyMadeAt(copyName(at, sealed = true)))
+        assertEquals(null, copyMadeAt("drawnway-backup.zip"))
+        assertEquals(null, copyMadeAt(copyName(at, sealed = false).replace("20260103", "20261399")))
+    }
 }

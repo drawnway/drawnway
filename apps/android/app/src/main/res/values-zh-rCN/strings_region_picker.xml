@@ -2,8 +2,8 @@
 <resources>
     <string name="regions_on_map">在地图上选择</string>
     <string name="regions_tap">点按地图上的一个地区。</string>
-    <string name="regions_more">其他地区:%1$s(%2$d)</string>
-    <string name="regions_less">收起地区:%1$s(%2$d)</string>
-    <string name="regions_all">%1$s全部地区,%2$s</string>
-    <string name="regions_all_ask">共 %1$d 个地区,逐个下载。将占用手机 %2$s,可用空间为 %3$s。</string>
+    <string name="regions_more">其他地区：%1$s(%2$d)</string>
+    <string name="regions_less">收起地区：%1$s(%2$d)</string>
+    <string name="regions_all">%1$s全部地区，%2$s</string>
+    <string name="regions_all_ask">共 %1$d 个地区，逐个下载。将占用手机 %2$s，可用空间为 %3$s。</string>
 </resources>

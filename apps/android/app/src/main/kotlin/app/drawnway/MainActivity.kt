@@ -24,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import app.drawnway.ui.DrawnwayTheme
 import app.drawnway.ui.DriveScreen
 import app.drawnway.ui.LibraryActions
 import app.drawnway.ui.LinkTooLongDialog
+import app.drawnway.ui.LocalDarkTop
 import app.drawnway.ui.MenuActions
 import app.drawnway.ui.OfflineActions
 import app.drawnway.ui.Opening
@@ -188,7 +190,9 @@ class MainActivity : ComponentActivity() {
     private fun libraryActions(
         session: DriveSession,
         onResume: (TripMarker) -> Unit,
+        startNow: (String) -> Unit,
     ) = LibraryActions(
+        startNow = startNow,
         open = { session.open(RouteSource.Saved(it)) },
         openReversed = { session.open(RouteSource.Saved(it, reversed = true)) },
         share = { share(session, it, asGpx = false) },
@@ -208,7 +212,7 @@ class MainActivity : ComponentActivity() {
             session.state.value.resumable
                 ?.let(onResume)
         },
-        forgetTrip = session::forgetTrip,
+        putOffTrip = session.told::putOffTrip,
         rename = session.shelf::rename,
         delete = { id ->
             session.deleteRoute(id)
@@ -230,7 +234,9 @@ class MainActivity : ComponentActivity() {
         draw = session.drawing::start,
         line = session.extras.actions,
         check =
-            session.routeCheck.let { CheckActions(it::check, it::recalculate, it::keep, it::askAgain, it::show, it::focus) },
+            session.routeCheck.let {
+                CheckActions(it::check, it::recalculate, it::keep, it::askAgain, it::show, it::focus, it::aroundZone)
+            },
     )
 
     /**
@@ -272,6 +278,9 @@ class MainActivity : ComponentActivity() {
 
     private var opening by mutableStateOf(false)
 
+    /** Whether the menu, dark at its top, is over the map. */
+    private var menuOpen by mutableStateOf(false)
+
     /** Whether the system bars lie over something dark, as the launch screen is. */
     private var darkBars = true
 
@@ -300,7 +309,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val connected by binding.service.collectAsStateWithLifecycle()
             var covered by remember { mutableStateOf(opening) }
-            connected?.let { if (!covered || !opening) Screen(it) }
+            connected?.let {
+                if (!covered || !opening) CompositionLocalProvider(LocalDarkTop provides { dark -> menuOpen = dark }) { Screen(it) }
+            }
             if (opening) {
                 Opening(ready = connected != null, onDrawn = { covered = false }, onDone = { opening = false })
                 LaunchedEffect(connected) {
@@ -333,7 +344,7 @@ class MainActivity : ComponentActivity() {
         val dark = state.preferences.theme.isDark(isSystemInDarkTheme(), night)
         val list = refusedList.editorOf(session)
         val listScreen by list.screen.collectAsStateWithLifecycle()
-        val titled = listScreen != null && state.phase != Phase.Driving
+        val titled = menuOpen || (listScreen != null && state.phase != Phase.Driving)
         LaunchedEffect(dark, opening, titled) {
             // The opening is dark in both themes, and so is the title of a screen of the list.
             darkBars = dark || opening
@@ -428,13 +439,13 @@ class MainActivity : ComponentActivity() {
         val resume = resumeAction(session, state, startTrip)
         val sample = sampleAction(session, lifecycleScope) { startAs(true, false) }
         val menu = menuActions(session, welcome::learn, sample)
-        val library = remember(session, resume) { libraryActions(session, resume) }
+        val startNow = startNowAction(session, state, startTrip)
+        val library = remember(session, resume, startNow) { libraryActions(session, resume, startNow) }
         LaunchedEffect(state.saved) { shortcuts.follow(state.saved) }
         FollowWidgets(state)
         QuickStarts(session, state.phase, quickStart, record, drive) { quickStart = null }
         val openRoute = openRouteAction(session)
         val tour = welcome.step.during(state.phase)
-        val trip = remember(service, session) { tripActions(service, ::shareText) }
         DriveScreen(
             state = state,
             drive = session.drive,
@@ -446,8 +457,8 @@ class MainActivity : ComponentActivity() {
             onFreeDrive = drive,
             onRecord = record,
             onDemo = { startAs(true, false) },
-            trip = trip,
-            nearby = remember(session) { nearbyActions(session.nearby, session.rest) },
+            trip = remember(service, session) { tripActions(service, ::shareText) },
+            nearby = remember(session) { nearbyActions(session.nearby, session.rest, session.roadTrips) },
             onGoNow = goNowAction(session, state, startTrip),
             // Under the tour the app stays as it was, map and menu, but out of reach of a
             // screen reader too.
@@ -483,6 +494,8 @@ class MainActivity : ComponentActivity() {
                 forgetRoute()
             } else if (free && !asks) {
                 take()
+            } else if (read is Handed.Route && phase == Phase.Driving) {
+                session.told.tell(Note.RouteWaits)
             }
         }
     }
@@ -515,6 +528,7 @@ class MainActivity : ComponentActivity() {
             { marker ->
                 // The offer may have sat on the screen until the trip got too old to take up.
                 if (marker.freshAt(System.currentTimeMillis())) {
+                    session.told.takeUp(marker)
                     // A place needs no file read: it is the destination again at once.
                     val opening =
                         marker.place?.let(session.places::headFor)
@@ -553,6 +567,7 @@ class MainActivity : ComponentActivity() {
                 saveBackup = { save.launch(BACKUP_NAME) },
                 // Some file apps give a zip no type, so a plain file can be picked too.
                 restoreBackup = { restore.launch(arrayOf("application/zip", "application/octet-stream")) },
+                backupProgress = session.backups.progress,
                 forgetMissed = session.missed::forget,
                 forgetLearned = session.learned::forget,
                 clearTrips = { session.history.clear(cacheDir) },
@@ -571,6 +586,8 @@ class MainActivity : ComponentActivity() {
                                 ?.let({ session.routeMaps.keep(it) })
                         },
                         delete = { ids -> session.maps.kept.delete { id, _ -> id in ids } },
+                        again = session.maps::again,
+                        cancel = { session.maps.cancel() },
                         regions =
                             with(session.regions) {
                                 RegionActions(state, ::refresh, ::download, ::downloadAll, ::pause, ::delete, ::at, ::outlines)

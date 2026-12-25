@@ -18,6 +18,8 @@
     <string name="cut_at">Cortar a %1$s del inicio</string>
     <string name="cut_help">Mueve el control o toca el mapa</string>
     <string name="cut_failed">No se pudo cortar ahí. Elige un punto más lejos de los extremos.</string>
+    <string name="cut_not_saved">No se pudieron guardar las partes. La ruta sigue como estaba.</string>
+    <string name="tool_unreadable">No se pudo leer esta ruta</string>
     <string name="cut_here">Cortar aquí</string>
     <string name="join_name">%1$s + %2$s</string>
     <string name="join_too_far">Las rutas están a %1$s una de otra. Es demasiado para unirlas.</string>

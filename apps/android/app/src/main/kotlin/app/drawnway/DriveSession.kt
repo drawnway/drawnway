@@ -122,7 +122,8 @@ internal class DriveSession(
     /** The trip whose arrival was written to the history and the parked place. Core thread only. */
     private var arrivalKept = 0
 
-    private val location = LocationSource(application)
+    val parked = ParkedCar(application, _state)
+    private val location = LocationSource(application, onListening = parked::watch)
     private val demo = DemoDrive(scope, dispatchers.main, clock)
 
     /** Set before a start to have the route drive itself that once, with no GPS. */
@@ -180,7 +181,6 @@ internal class DriveSession(
         Regions(application, regionFiles, scope, dispatchers.io, _state.map { it.preferences.regionsUpdated }) {
             herePoint(application, approximate = true) ?: maps.visible?.middleWhenClose()
         }
-    val parked = ParkedCar(application, _state)
     val learned = LearnedTrips(application, _state, wallClock)
     val missed = MissedTurns(application, _state, clock) { call -> onCore(call = call) }
     val tracker = trackerFor(application, _state, scope, dispatchers.io)
@@ -257,7 +257,7 @@ internal class DriveSession(
     }
 
     private val followRoute: (LoadedRoute, Boolean) -> Unit = { route, rerouted ->
-        preferenceStore.tripMarker = tripMarkerOf(route, wallClock())
+        preferenceStore.tripMarker = tripMarkerOf(route, wallClock(), _state.value.closed)
         val now = clock()
         onCore { followLoadedRoute(now, rerouted) }
         refreshRoads()
@@ -367,11 +367,12 @@ internal class DriveSession(
             scope,
             mark = { further -> withContext(dispatchers.core) { core?.markRoadClosed(further) } },
             stopsLeft = { _drive.value?.stopsLeft?.toInt() ?: 0 },
+            keep = { closed -> preferenceStore.tripMarker = preferenceStore.tripMarker?.copy(closed = closed) },
             reroute = { left -> roadTrips.reroute(left, offClosures = true) },
         )
 
     private val besideRoute =
-        NearbyOutside(ask = { query -> roadService.beside(query).bytes }, remaining = { drive.value?.remainingM })
+        NearbyOutside(ask = { query -> roadService.beside(query, byTap = true).bytes }, remaining = { drive.value?.remainingM })
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
     val nearby =
@@ -407,7 +408,7 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads) { load, stretches ->
+            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads, dispatchers.compute) { load, stretches ->
                 withContext(dispatchers.core) { core?.setWarnedStretches(load, stretches, clock()) }
             },
             open = { open(it) },
@@ -434,11 +435,10 @@ internal class DriveSession(
     /** Keeps the map of a saved route, at the driver's tap, and deletes it. */
     val routeMaps = SavedRouteMaps(state, scope, dispatchers.main, routeKeeper, { open(it) }, roadside::refresh)
 
-    /** Removes a route from the library, its map with it. */
-    val deleteRoute: (String) -> Unit = { id ->
-        shelf.delete(id)
-        routeKeeper.forget(id)
-    }
+    internal val told = Told(_state)
+
+    /** Removes a route from the library, its map and its plans with it. */
+    val deleteRoute: (String) -> Unit = { id -> listOf(shelf::delete, routeKeeper::forget, planned::forgetRoute).forEach { it(id) } }
 
     /** Wakes the core when it asked to be woken and nothing else happened by then. */
     private val wake =
@@ -467,15 +467,13 @@ internal class DriveSession(
             loader,
             ::restore,
             addPlaces = { places.restore(it) },
-            BackupRest(avoidedRoads, history, voiceStore) { voicePacks.load() },
+            BackupRest(avoidedRoads, history, voiceStore, planned) { voicePacks.load() },
             BackupUnlock(folderCopyVault(application)::key),
         )
 
     /** The same backup on a server of the driver. */
     internal val cloudBackup = cloudBackupFor(application, backups, scope, dispatchers.io)
 
-    /** The same backup in a folder of the driver, written by itself after a change. */
-    internal val folderCopy = folderCopyFor(application, backups, _state, scope, dispatchers.io)
     private val speaker =
         Speaker(
             application,
@@ -517,8 +515,13 @@ internal class DriveSession(
             VoiceOut(
                 clipLanguage = { tag -> clock().let { now -> onCore { setVoicePackLanguage(tag?.let(::coreLanguage), now) } } },
                 play = { text, files -> speaker.sample(text, coreLanguage(voice.spoken).spokenTag(), Recorded(files)) },
+                chosen = { id -> scope.launch { choose { it.copy(voicePackId = id) } } },
             ),
         )
+
+    /** The same backup in a folder of the driver, written by itself after a change. */
+    internal val folderCopy =
+        folderCopyFor(application, backups, copyPrints(_state, voicePacks.state, planned.plans), scope, dispatchers.io)
 
     /** Records the driver's own voice, in the language spoken now. */
     val voiceStudio =
@@ -638,6 +641,7 @@ internal class DriveSession(
                     val now = clock()
                     onCore { location(coreFix, now) }
                     recorder.saw(coreFix, tripNumber.get())
+                    parked.left.saw(coreFix)
                     if (free) roadside.follow()
                 }
             }
@@ -653,7 +657,7 @@ internal class DriveSession(
             _state.update { it.started(demo = demoLine != null, free, recording) }
             _drive.value = null
             // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
-            if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock()) }
+            if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock(), _state.value.closed) }
         }
         route?.let(places::wentTo)
         if (ownTrip) route?.let(learned::started)
@@ -671,7 +675,7 @@ internal class DriveSession(
         val trip = tripNumber.get()
         val cut =
             synchronized(tripLock) {
-                _state.value.cutShort(_drive.value?.position).also {
+                _state.value.cutShort(_drive.value?.position, parked.left.at).also {
                     if (it != null) {
                         _state.update { state -> state.stopped() }
                         _drive.value = null
@@ -693,7 +697,7 @@ internal class DriveSession(
                 val totals = tripTotals()?.takeIf { cut?.demo == false }
                 if (totals != null && CoreEvent.TRIP_STOPPED in update.events) {
                     history.record(totals, cut?.name)
-                    parked.stopped(demo = false, cut?.goingTo, totals.distanceM)
+                    parked.stopped(demo = false, cut?.goingTo, totals.distanceM, cut?.leftAt, cut?.lastSeen)
                     _state.update { it.offeringDriven(free && totals.wayDriven) }
                     cut?.recording?.let(drivenWay::recorded)
                 } else if (totals?.arrived == true && arrivalKept != trip) {
@@ -702,7 +706,7 @@ internal class DriveSession(
                     // arrival was dropped as news of a trip that was over: it is kept now.
                     arrivalKept = trip
                     history.record(totals, cut?.name)
-                    parked.arrived(demo = false, totals.arrivedAt, cut?.lastSeen)
+                    parked.arrived(demo = false, totals.arrivedAt, cut?.lastSeen, cut?.leftAt)
                 }
             }
         }
@@ -738,7 +742,7 @@ internal class DriveSession(
         synchronized(tripLock) {
             if (tripNumber.get() != number) return
             preferenceStore.tripMarker = null
-            _state.update { if (it.resumable == null) it else it.copy(resumable = null) }
+            _state.update { if (it.resumable == null) it else it.copy(resumable = null, closed = emptyList()) }
         }
     }
 
@@ -853,7 +857,7 @@ internal class DriveSession(
         totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
         if (arrived) {
             arrivalKept = trip
-            parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position)
+            parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position, parked.left.at)
             if (!driven.demo) preferenceStore.tripMarker = null
             withContext(dispatchers.main) {
                 // A trip started meanwhile has its own positions coming: they are not stopped.

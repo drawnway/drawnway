@@ -21,6 +21,8 @@ internal sealed interface DrawnLeg {
     data class Straight(
         override val id: Int,
         override val locked: Boolean = false,
+        /** Straight only because the route service was not reached: there may be a road. */
+        val unanswered: Boolean = false,
     ) : DrawnLeg
 
     /** To follow the roads, and not answered yet. */
@@ -104,18 +106,28 @@ internal data class Drawing(
     /** The name the route has in the library, when it is one of those being changed. */
     val name: String = "",
     val saveFailed: Boolean = false,
+    /** The round trip last asked for could not be made. */
+    val loopFailed: Boolean = false,
     /** Part of a recorded drive was not seen, and roads were put in its place. */
     val incomplete: Boolean = false,
     /** Whether the driver is being asked where they come into the route. */
     val asksStart: Boolean = false,
     /** The ways asked for to drive one of the legs. */
     val ways: LegWays? = null,
+    /** Brought back after the app was closed under it. What was done before then cannot be undone any more. */
+    val restored: Boolean = false,
     internal val nextLeg: Int = 0,
 ) {
     val canUndo: Boolean get() = past.isNotEmpty()
+
+    /** Whether closing it loses something the driver did. */
+    val losesWork: Boolean get() = canUndo || restored
     val canRedo: Boolean get() = future.isNotEmpty()
     val canAdd: Boolean get() = trace.points.size < MAX_DRAWN_POINTS
     val waiting: Boolean get() = trace.legs.any { it is DrawnLeg.Waiting }
+
+    /** A leg is straight because the route service was not reached. */
+    val unanswered: Boolean get() = trace.legs.any { it is DrawnLeg.Straight && it.unanswered && !it.locked }
 
     /** A stretch of a recorded drive nobody saw is crossed in a straight line, whatever stands there. */
     val gapIsStraight: Boolean get() = incomplete && trace.legs.any { it is DrawnLeg.Straight }
@@ -193,11 +205,21 @@ internal data class Drawing(
         id: Int,
         line: List<Point>?,
         seconds: Double? = null,
+        /** Nobody answered, so with no [line] nothing is known of the roads. */
+        unanswered: Boolean = false,
     ): Drawing {
-        val answer = if (line == null) DrawnLeg.Straight(id) else DrawnLeg.Road(id, line, seconds = seconds)
+        val answer = if (line == null) DrawnLeg.Straight(id, unanswered = unanswered) else DrawnLeg.Road(id, line, seconds = seconds)
         val take = { old: Trace -> old.copy(legs = old.legs.map { if (it is DrawnLeg.Waiting && it.id == id) answer else it }) }
-        val missed = line == null && trace.legs.any { it.id == id }
+        val missed = line == null && !unanswered && trace.legs.any { it.id == id }
         return copy(trace = take(trace), past = past.map(take), future = future.map(take), roadMissed = roadMissed || missed)
+    }
+
+    /** Has the legs nobody answered for asked for again. A locked one stays as the driver left it. */
+    fun askedAgain(): Drawing {
+        val again = { old: Trace ->
+            old.copy(legs = old.legs.map { if (it is DrawnLeg.Straight && it.unanswered && !it.locked) DrawnLeg.Waiting(it.id) else it })
+        }
+        return if (unanswered) copy(trace = again(trace), past = past.map(again), future = future.map(again)) else this
     }
 
     internal fun leg(offset: Int): DrawnLeg = if (followRoads) DrawnLeg.Waiting(nextLeg + offset) else DrawnLeg.Straight(nextLeg + offset)
@@ -216,5 +238,6 @@ internal data class Drawing(
             roadMissed = false,
             loop = null,
             saveFailed = false,
+            loopFailed = false,
         )
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
 import app.drawnway.RefusedListEditor
+import app.drawnway.SAME_ROAD_M
+import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
+import app.drawnway.nameAlong
 import org.maplibre.android.maps.MapLibreMap
 
 @Composable
@@ -57,7 +61,7 @@ internal fun RefusedStreetSearch(editor: RefusedListEditor) {
     }
 }
 
-/** A street picked: all of it, or a part marked on the map or by house numbers. */
+/** A street picked, all of it or a part, or a stretch of any road marked on the map. */
 @Composable
 internal fun RefusedStreetScreen(
     editor: RefusedListEditor,
@@ -69,25 +73,29 @@ internal fun RefusedStreetScreen(
         RefusedDrawing(
             areas = areasOf(entries),
             path = if (pick.partial) pick.part?.stretch.orEmpty() else emptyList(),
-            dots = if (pick.partial) listOfNotNull(pick.marks.from, pick.marks.to) else listOf(pick.found.point),
+            dots = if (pick.partial) listOfNotNull(pick.marks.from, pick.marks.to) else listOfNotNull(pick.found?.point),
         )
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val tap = { at: Point -> picker.tap(at, map?.style?.let { roadNameAt(it, at) }) }
+    val stretch = pick.part?.stretch
+    LaunchedEffect(stretch) {
+        // Of a street searched for, the name is known.
+        val style = map?.style?.takeIf { pick.found == null && stretch != null } ?: return@LaunchedEffect
+        picker.follows(nameAlong(stretch.orEmpty()) { roadNameAt(style, it, SAME_ROAD_M) })
+    }
     RefusedEditScreen(
-        title = pick.found.name,
+        title = pick.name ?: stringResource(R.string.refused_list_add_stretch),
         onBack = editor::back,
-        map = { room -> RefusedMap(drawing, pick.look.ifEmpty { listOf(pick.found.point) }, picker::tap, { map = it }, room) },
+        map = { room -> RefusedMap(drawing, pick.look, tap, { map = it }, room) },
+        footer = { StreetFooter(picker, pick) { middleOf(map)?.let(tap) } },
     ) {
-        Column(Modifier.selectableGroup()) {
-            Choice(stringResource(R.string.refused_list_whole), !pick.partial) { picker.choose(false) }
-            Choice(stringResource(R.string.refused_list_only_part), pick.partial) { picker.choose(true) }
+        if (pick.found != null) {
+            Column(Modifier.selectableGroup()) {
+                Choice(stringResource(R.string.refused_list_whole), !pick.partial) { picker.choose(false) }
+                Choice(stringResource(R.string.refused_list_only_part), pick.partial) { picker.choose(true) }
+            }
         }
-        if (pick.partial) PartChoices(picker, pick) { middleOf(map)?.let(picker::tap) }
-        if (pick.busy && !pick.partial) Status(stringResource(R.string.place_searching))
-        Button(
-            onClick = picker::save,
-            enabled = pick.canSave,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(min = 56.dp),
-        ) { Text(stringResource(R.string.save)) }
+        if (pick.partial) PartChoices(picker, pick)
     }
 }
 

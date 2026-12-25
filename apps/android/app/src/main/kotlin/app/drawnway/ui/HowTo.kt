@@ -79,6 +79,27 @@ internal fun HowToDialog(
     }
 }
 
+/** One subject of the guide alone, opened from beside the choice it explains. */
+@Composable
+internal fun HowToSubjectDialog(
+    subject: HowTo,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column {
+                PageTitle(stringResource(subject.title), onBack = onDismiss)
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                ) { Explained(subject, onOpen = null) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Subjects(
     page: SettingsPage?,
@@ -109,7 +130,7 @@ private fun Subjects(
     }
     if (found.isEmpty()) Text(stringResource(R.string.howto_none), Modifier.padding(vertical = 24.dp))
     for ((group, subjects) in found.groupBy { it.group }) {
-        if (page == null) GroupTitle(stringResource(group.title))
+        if (page == null) GroupTitle(stringResource(group.title), margin = 0.dp)
         for (subject in subjects) {
             Subject(subject, open == subject, onTap = { open = subject.takeIf { it != open } }, onOpen = ways.open.takeIf { page == null })
         }

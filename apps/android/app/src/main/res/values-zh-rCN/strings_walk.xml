@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walk_to_car">向%2$s约%1$s，步行%3$s</string>
+    <string name="walk_to_place">目的地在%2$s方向约%1$s，步行%3$s</string>
+    <string name="walk_to_door">入口在%2$s方向约%1$s，步行%3$s</string>
+    <string-array name="walk_ways">
+        <item>北</item>
+        <item>东北</item>
+        <item>东</item>
+        <item>东南</item>
+        <item>南</item>
+        <item>西南</item>
+        <item>西</item>
+        <item>西北</item>
+    </string-array>
+</resources>

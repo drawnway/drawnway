@@ -18,6 +18,8 @@
     <string name="cut_at">Cortar a %1$s do início</string>
     <string name="cut_help">Mova o controle ou toque no mapa</string>
     <string name="cut_failed">Não deu para cortar aí. Escolha um ponto mais longe das pontas.</string>
+    <string name="cut_not_saved">Não deu para salvar as partes. A rota continua como estava.</string>
+    <string name="tool_unreadable">Não deu para ler esta rota</string>
     <string name="cut_here">Cortar aqui</string>
     <string name="join_name">%1$s + %2$s</string>
     <string name="join_too_far">As rotas estão a %1$s uma da outra. É longe demais para juntar.</string>
@@ -32,7 +34,7 @@
     <string name="compare_climb">Subida</string>
     <string name="compare_unknown">Não se sabe</string>
     <string name="compare_better">Melhor</string>
-    <string name="compare_offline">Ligue as consultas on-line para ver pedágios, subida e cruzamentos</string>
+    <string name="compare_offline">Ligue as consultas pela internet para ver pedágios, subida e cruzamentos</string>
     <string name="compare_look_up">Consultar pedágios, subida e cruzamentos</string>
     <string name="compare_looking">Consultando</string>
     <string name="compare_open">Abrir %1$s</string>

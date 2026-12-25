@@ -39,8 +39,9 @@ internal fun tripEntryOf(
         durationS = totals.durationS,
         arrived = totals.arrived,
         name = name,
-        // With no speed chosen the core counts nothing, which is not the same as never over.
-        overLimitS = totals.overLimitS.takeIf { preferences.speedAlertKph != null },
+        // With no limit to hold it against the core counts nothing, which is not the same as never over.
+        // The signs of a road may be on no map, so with them alone only time over one is told.
+        overLimitS = totals.overLimitS.takeIf { preferences.speedAlertKph != null || (preferences.warnsOfSigns && it > 0) },
         costPerKmMicros = preferences.tripCostPerKmMicros,
     )
 

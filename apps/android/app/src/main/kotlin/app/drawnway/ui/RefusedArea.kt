@@ -61,15 +61,15 @@ internal fun RefusedAreaScreen(
         title = stringResource(R.string.refused_list_add_area),
         onBack = editor::back,
         map = { room -> RefusedMap(drawing, focus, tap, { map = it }, room) },
-    ) {
-        ShapeChoices(editor, draft)
-        AreaNews(draft, problem)
-        AreaButtons(
-            editor,
-            draft,
-            canSave = polygon.size >= MIN_CORNERS && problem?.canBeSaved != false,
-        ) { middleOf(map)?.let(tap) }
-    }
+        footer = {
+            AreaNews(draft, problem)
+            AreaButtons(
+                editor,
+                draft,
+                canSave = polygon.size >= MIN_CORNERS && problem?.canBeSaved != false,
+            ) { middleOf(map)?.let(tap) }
+        },
+    ) { ShapeChoices(editor, draft) }
 }
 
 @Composable

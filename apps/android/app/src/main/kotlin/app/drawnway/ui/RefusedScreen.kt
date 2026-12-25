@@ -54,7 +54,7 @@ internal fun RefusedOr(
     val screen by editor.screen.collectAsStateWithLifecycle()
     val handle =
         remember(editor, state.refused) {
-            RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea, editor::addStreet)
+            RefusedHandle(state.refused, editor::open, editor::refuseSpot, editor::addArea, editor::addStretch, editor::addStreet)
         }
     val allow by rememberUpdatedState(onAllowPhoneVoice)
     val phoneVoice = remember(state.preferences.phoneVoice) { PhoneVoiceChoice(state.preferences.phoneVoice) { allow() } }
@@ -89,7 +89,7 @@ private fun RefusedScreens(
         when (screen) {
             RefusedScreen.Overview -> RefusedOverview(editor, state.refused)
             RefusedScreen.Search -> RefusedStreetSearch(editor)
-            RefusedScreen.Street -> RefusedStreetScreen(editor, state.refused)
+            is RefusedScreen.Street -> RefusedStreetScreen(editor, state.refused)
             is RefusedScreen.Pick -> RefusedPickScreen(editor, screen.picking)
             is RefusedScreen.Area -> RefusedAreaScreen(editor, screen.draft, state.refused)
         }

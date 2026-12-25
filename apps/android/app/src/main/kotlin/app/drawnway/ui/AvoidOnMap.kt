@@ -139,6 +139,11 @@ private fun AvoidQuestion(
                     names.note(spot)
                     refused.refuseSpot(spot, names.of(spot))
                 }
+                MenuRow(stringResource(R.string.refused_list_stretch_here)) {
+                    onDone()
+                    names.note(spot)
+                    refused.addStretchAt(spot, names.of(spot))
+                }
                 MenuRow(stringResource(R.string.refused_list_area_here)) {
                     onDone()
                     refused.addAreaAt(spot)
@@ -194,7 +199,7 @@ internal fun AvoidedMarksLayer(
 }
 
 /** Null with no tiles to read, or while another style is on its way. */
-private fun roadNameAt(
+internal fun roadNameAt(
     style: Style,
     spot: Point,
 ): String? {

@@ -88,13 +88,28 @@ class RefusedListTest {
     private var list = emptyList<RefusedEntry>()
     private var problem: AreaProblem? = null
 
+    private val anyRoad =
+        object : StreetPlaces {
+            override val numbers: UIntRange? = null
+
+            override suspend fun at(number: UInt): Point? = null
+
+            override suspend fun part(
+                from: Point,
+                to: Point,
+                oneWay: Boolean,
+            ) = StreetPart.Found(RefusedPlace.Street(points = emptyList(), stretch = listOf(from, to), oneWay = oneWay))
+        }
+
     private val streets =
         object : RefusedStreets {
             override suspend fun find(text: String): PlaceSearch = PlaceSearch.Found(emptyList())
 
             override suspend fun whole(street: FoundPlace): List<Point> = listOf(street.point)
 
-            override suspend fun map(street: FoundPlace): StreetLookup = StreetLookup.Unreachable
+            override suspend fun map(street: FoundPlace): StreetPlaces = error("not asked")
+
+            override val road: StreetPlaces get() = anyRoad
         }
 
     private val editor =
@@ -119,6 +134,25 @@ class RefusedListTest {
 
         assertEquals(emptyList<RefusedEntry>(), list)
         assertNull(editor.notice.value)
+    }
+
+    @Test
+    fun aStretchStartedOnTheMapGoesBackThereOnceSaved() {
+        editor.addStretch(LOUVRE, "Rue de Rivoli")
+        editor.street.tap(CONCORDE)
+        editor.street.save()
+
+        assertEquals("Rue de Rivoli", list.single().name)
+        assertNull(editor.screen.value)
+    }
+
+    @Test
+    fun aStretchStartedFromTheListGoesBackToTheList() {
+        editor.open()
+        editor.addStretch()
+        editor.back()
+
+        assertEquals(RefusedScreen.Overview, editor.screen.value)
     }
 
     @Test

@@ -508,6 +508,35 @@ pub fn street_part(
         .map(|part| street_place(&part)))
 }
 
+/// The part of a road between two points put on the map, out of the answers for the way by road
+/// from `from` to `to` and from `to` to `from`. Either may be missing. Absent when neither goes
+/// from one to the other without going round.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a point is not on Earth.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "an optional value crosses the boundary owned"
+)]
+pub fn road_part(
+    there: Option<Vec<u8>>,
+    back: Option<Vec<u8>>,
+    from: Point,
+    to: Point,
+    one_way: bool,
+) -> Result<Option<RefusedPlace>, CoreError> {
+    let on_earth = |at: Point| LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace);
+    let part = dw_route::road_part(
+        there.as_deref(),
+        back.as_deref(),
+        on_earth(from)?,
+        on_earth(to)?,
+        one_way,
+    );
+    Ok(part.map(|part| street_place(&part)))
+}
+
 #[cfg(test)]
 mod tests {
     use dw_route::{is_road_route, route_stops};

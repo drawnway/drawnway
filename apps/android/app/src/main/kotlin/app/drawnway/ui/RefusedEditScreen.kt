@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ internal fun RefusedEditScreen(
     title: String,
     onBack: () -> Unit,
     map: @Composable (Modifier) -> Unit,
+    /** What is always in view under the panel, however long that is: the next step and the way to save. */
+    footer: @Composable ColumnScope.() -> Unit,
     panel: @Composable ColumnScope.() -> Unit,
 ) {
     // Under the map the panel takes at most half the window, so large text leaves a map to tap.
@@ -44,15 +47,23 @@ internal fun RefusedEditScreen(
                 panel = { room ->
                     val beside = LocalPanelBeside.current
                     Surface(shadowElevation = 8.dp, modifier = if (beside) room else room.heightIn(max = half)) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier =
-                                Modifier
-                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(beside)))
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(vertical = 12.dp),
-                            content = panel,
-                        )
+                        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(panelInsets(beside)))) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier =
+                                    Modifier
+                                        .weight(1f, fill = false)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(vertical = 12.dp),
+                                content = panel,
+                            )
+                            HorizontalDivider()
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                content = footer,
+                            )
+                        }
                     }
                 },
             )

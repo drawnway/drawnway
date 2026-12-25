@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.R
 import app.drawnway.RefusedListEditor
+import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import org.maplibre.android.maps.MapLibreMap
 
@@ -57,7 +58,7 @@ internal fun RefusedStreetSearch(editor: RefusedListEditor) {
     }
 }
 
-/** A street picked: all of it, or a part marked on the map or by house numbers. */
+/** A street picked, all of it or a part, or a stretch of any road marked on the map. */
 @Composable
 internal fun RefusedStreetScreen(
     editor: RefusedListEditor,
@@ -69,25 +70,23 @@ internal fun RefusedStreetScreen(
         RefusedDrawing(
             areas = areasOf(entries),
             path = if (pick.partial) pick.part?.stretch.orEmpty() else emptyList(),
-            dots = if (pick.partial) listOfNotNull(pick.marks.from, pick.marks.to) else listOf(pick.found.point),
+            dots = if (pick.partial) listOfNotNull(pick.marks.from, pick.marks.to) else listOfNotNull(pick.found?.point),
         )
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val tap = { at: Point -> picker.tap(at, map?.style?.let { roadNameAt(it, at) }) }
     RefusedEditScreen(
-        title = pick.found.name,
+        title = pick.name ?: stringResource(R.string.refused_list_add_stretch),
         onBack = editor::back,
-        map = { room -> RefusedMap(drawing, pick.look.ifEmpty { listOf(pick.found.point) }, picker::tap, { map = it }, room) },
+        map = { room -> RefusedMap(drawing, pick.look, tap, { map = it }, room) },
+        footer = { StreetFooter(picker, pick) { middleOf(map)?.let(tap) } },
     ) {
-        Column(Modifier.selectableGroup()) {
-            Choice(stringResource(R.string.refused_list_whole), !pick.partial) { picker.choose(false) }
-            Choice(stringResource(R.string.refused_list_only_part), pick.partial) { picker.choose(true) }
+        if (pick.found != null) {
+            Column(Modifier.selectableGroup()) {
+                Choice(stringResource(R.string.refused_list_whole), !pick.partial) { picker.choose(false) }
+                Choice(stringResource(R.string.refused_list_only_part), pick.partial) { picker.choose(true) }
+            }
         }
-        if (pick.partial) PartChoices(picker, pick) { middleOf(map)?.let(picker::tap) }
-        if (pick.busy && !pick.partial) Status(stringResource(R.string.place_searching))
-        Button(
-            onClick = picker::save,
-            enabled = pick.canSave,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(min = 56.dp),
-        ) { Text(stringResource(R.string.save)) }
+        if (pick.partial) PartChoices(picker, pick)
     }
 }
 

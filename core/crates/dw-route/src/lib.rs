@@ -50,6 +50,7 @@ mod request;
 mod restrictions;
 mod road;
 mod road_limits;
+mod road_part;
 mod road_rules;
 mod road_surface;
 mod sign_style;
@@ -156,6 +157,7 @@ pub use road_limits::{
     LimitStretch, RoadLimits, read_road_here, read_road_limits, road_here_request,
     road_limits_requests,
 };
+pub use road_part::road_part;
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
 pub use sign_style::SignStyle;

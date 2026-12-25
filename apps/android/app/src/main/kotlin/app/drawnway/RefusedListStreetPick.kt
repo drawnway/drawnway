@@ -16,25 +16,31 @@ import kotlinx.coroutines.launch
 internal sealed interface StreetProblem {
     data object NotOnStreet : StreetProblem
 
+    /** The part could not be asked for. It can be asked again. */
+    data object Unreachable : StreetProblem
+
     data class NoNumber(
         val number: UInt,
     ) : StreetProblem
 }
 
-/** A street picked from the search, while the driver says how much of it to avoid. */
+/** A street picked from the search, or a stretch marked on the map, while the driver says how much to avoid. */
 internal data class StreetPick(
-    val found: FoundPlace,
-    val partial: Boolean = false,
+    /** Null for a stretch marked on the map, of whatever road is there. */
+    val found: FoundPlace?,
+    /** The name the entry gets, when it is known. */
+    val name: String? = found?.name,
+    val partial: Boolean = found == null,
     /** Null until the part is chosen and the map service has answered. */
-    val lookup: StreetLookup? = null,
+    val street: StreetPlaces? = null,
     val marks: StretchMarks = StretchMarks(),
     val oneWay: Boolean = false,
     /** The part between the marks, drawn before it is saved. */
     val part: RefusedPlace.Street? = null,
     val problem: StreetProblem? = null,
     val busy: Boolean = false,
-    /** What the map is to show after house numbers were typed: both ends of the part. */
-    val look: List<Point> = emptyList(),
+    /** What the map is to show: where the street is and, after house numbers were typed, both ends of the part. */
+    val look: List<Point> = listOfNotNull(found?.point),
 ) {
     val canSave: Boolean get() = !busy && (!partial || part != null)
 }
@@ -82,6 +88,16 @@ internal class StreetPicker(
         _pick.value = StreetPick(found)
     }
 
+    /** A stretch of any road, marked on the map. With [from], it starts there. */
+    fun openRoad(
+        from: Point?,
+        name: String?,
+    ) {
+        job?.cancel()
+        _pick.value =
+            StreetPick(found = null, name = name, street = streets.road, marks = StretchMarks(from), look = listOfNotNull(from))
+    }
+
     fun close() {
         job?.cancel()
         _pick.value = null
@@ -91,17 +107,30 @@ internal class StreetPicker(
         job?.cancel()
         _pick.update { it?.copy(partial = partial, busy = false, problem = null) }
         val now = _pick.value ?: return
-        if (partial && now.lookup !is StreetLookup.Found) {
-            lookUp(now.found)
+        if (partial && now.street == null) {
+            now.found?.let(::lookUp)
         } else if (partial) {
             measure()
         }
     }
 
-    fun tap(at: Point) {
+    /** Marks an end of the part. [name] is that of the road there, when the map shows it. */
+    fun tap(
+        at: Point,
+        name: String? = null,
+    ) {
         val now = _pick.value ?: return
-        if (!now.partial || now.lookup !is StreetLookup.Found) return
-        _pick.value = now.copy(marks = now.marks.tap(at), part = null, problem = null)
+        if (!now.partial || now.street == null) return
+        val marks = now.marks.tap(at)
+        // A stretch started again may be of another road.
+        val known = if (now.found == null && marks.to == null) name else now.name ?: name
+        _pick.value = now.copy(marks = marks, name = known, part = null, problem = null)
+        measure()
+    }
+
+    /** Asks for the part once more, after nobody answered. */
+    fun again() {
+        _pick.update { it?.copy(problem = null) }
         measure()
     }
 
@@ -114,7 +143,7 @@ internal class StreetPicker(
         from: UInt,
         to: UInt,
     ) {
-        val street = (_pick.value?.lookup as? StreetLookup.Found)?.street ?: return
+        val street = _pick.value?.street ?: return
         job?.cancel()
         _pick.update { it?.copy(busy = true, part = null, problem = null) }
         job =
@@ -134,39 +163,45 @@ internal class StreetPicker(
     fun save() {
         val now = _pick.value?.takeIf { it.canSave } ?: return
         if (now.partial) {
-            now.part?.let { if (add(it, now.found.name)) done() }
+            now.part?.let { if (add(it, now.name)) done() }
             return
         }
+        val found = now.found ?: return
         _pick.value = now.copy(busy = true)
         job =
             scope.launch {
-                val place = RefusedPlace.Street(points = streets.whole(now.found), stretch = null, oneWay = false)
-                if (add(place, now.found.name)) done() else _pick.update { it?.copy(busy = false) }
+                val place = RefusedPlace.Street(points = streets.whole(found), stretch = null, oneWay = false)
+                if (add(place, found.name)) done() else _pick.update { it?.copy(busy = false) }
             }
     }
 
     private fun lookUp(found: FoundPlace) {
-        _pick.update { it?.copy(lookup = null, busy = true) }
+        _pick.update { it?.copy(busy = true) }
         job =
             scope.launch {
                 val answer = streets.map(found)
-                _pick.update { it?.copy(lookup = answer, busy = false) }
+                _pick.update { it?.copy(street = answer, busy = false) }
             }
     }
 
     /** Takes the part between the two marks, once both are set. */
     private fun measure() {
         val now = _pick.value ?: return
-        val street = (now.lookup as? StreetLookup.Found)?.street ?: return
+        val street = now.street ?: return
         val from = now.marks.from ?: return
         val to = now.marks.to ?: return
         job?.cancel()
         _pick.value = now.copy(busy = true)
         job =
             scope.launch {
-                val part = street.part(from, to, now.oneWay)
-                val problem = StreetProblem.NotOnStreet.takeIf { part == null }
-                _pick.update { it?.copy(busy = false, part = part, problem = problem) }
+                val answer = street.part(from, to, now.oneWay)
+                val problem =
+                    when (answer) {
+                        is StreetPart.Found -> null
+                        StreetPart.NotOneStreet -> StreetProblem.NotOnStreet
+                        StreetPart.Unreachable -> StreetProblem.Unreachable
+                    }
+                _pick.update { it?.copy(busy = false, part = (answer as? StreetPart.Found)?.place, problem = problem) }
             }
     }
 }

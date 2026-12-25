@@ -74,6 +74,9 @@ internal class DavService(
             response.problem(missing = CloudProblem.NoBackup) ?: response.saveTo(target)
         }
 
+    suspend fun delete(folder: DavFolder): CloudProblem? =
+        send(folder.request(FILE_NAME).delete()) { it.problem(missing = CloudProblem.NoBackup) }
+
     private fun DavFolder.request(name: String): Request.Builder =
         Request
             .Builder()

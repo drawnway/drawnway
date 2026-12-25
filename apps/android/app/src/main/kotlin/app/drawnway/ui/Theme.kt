@@ -57,7 +57,7 @@ internal val TraveledGray = Color(0xFF8B95A5)
 
 private val LightColors =
     lightColorScheme(
-        primary = Color(0xFF15803D),
+        primary = Color(0xFF147739),
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFFDCFCE7),
         onPrimaryContainer = Color(0xFF14532D),
@@ -107,15 +107,15 @@ private val DarkColors =
         onSurface = Color(0xFFE8EEF5),
         onSurfaceVariant = Color(0xFFA3B4C6),
         error = Color(0xFFF87171),
-        onError = Color(0xFF7F1D1D),
+        onError = Color(0xFF621616),
         inverseSurface = Color(0xFFE8EEF5),
         inverseOnSurface = Navy,
-        inversePrimary = Color(0xFF15803D),
-        outline = Color(0xFF5E7388),
+        inversePrimary = Color(0xFF147739),
+        outline = Color(0xFF6C8093),
         outlineVariant = Color(0xFF243B52),
     )
 
-private val DayHud =
+internal val DayHud =
     HudColors(
         surface = Navy,
         onSurface = Color(0xFFFFFFFF),
@@ -124,7 +124,7 @@ private val DayHud =
         onWarning = Navy,
     )
 
-private val NightHud = DayHud.copy(surface = Color(0xFF16324A), onSurface = Color(0xFFE8EEF5))
+internal val NightHud = DayHud.copy(surface = Color(0xFF16324A), onSurface = Color(0xFFE8EEF5))
 
 val LocalHudColors = staticCompositionLocalOf { DayHud }
 
@@ -236,7 +236,7 @@ private fun routeCasing(
 /** The color of the route where the background is always the navy of the brand, as in the notification. */
 internal fun routeColorOnNavy(clearColors: Boolean): Color = if (clearColors) RouteBlueNight else RouteVioletNight
 
-private fun colorsFor(
+internal fun colorsFor(
     dark: Boolean,
     clearColors: Boolean,
 ) = when {

@@ -101,6 +101,9 @@ enum class Note {
     BackupSavedPartly,
     BackupRestored,
     BackupRestoredPartly,
+
+    /** The backup on the driver's own server is gone. */
+    CloudCopyDeleted,
     SpeakerRefused,
     MapSaved,
 

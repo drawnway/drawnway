@@ -86,6 +86,7 @@ class CloudBackupTest {
             ),
             CoroutineScope(Dispatchers.Unconfined),
             Dispatchers.Unconfined,
+            nowMs = { 1_000L },
             log = {},
         )
     }
@@ -172,5 +173,40 @@ class CloudBackupTest {
         cloud.actions.forget()
         assertNull(shown.server)
         assertTrue(values.isEmpty())
+    }
+
+    @Test
+    fun theMomentOfTheLastSendIsKeptAndABackupNotSentDoesNotChangeIt() {
+        connect()
+        assertNull(shown.sentAt)
+        cloud.actions.save()
+        assertEquals(1_000L, shown.sentAt)
+        assertEquals(1_000L, CloudVault(disk, box).sentAt())
+        codes["PUT"] = 507
+        cloud.actions.save()
+        assertEquals(1_000L, shown.sentAt)
+    }
+
+    @Test
+    fun theBackupIsDeletedFromTheServerAndTheServerStaysSetUp() {
+        connect()
+        cloud.actions.save()
+        asked.clear()
+        cloud.actions.delete()
+        assertEquals("DELETE $FOLDER/drawnway-backup.zip", asked.single().run { "$method $url" })
+        assertEquals(Note.CloudCopyDeleted, shown.note)
+        assertEquals(FOLDER, shown.server)
+        assertNull(shown.sentAt)
+        assertNull(CloudVault(disk, box).sentAt())
+    }
+
+    @Test
+    fun aBackupTheServerDoesNotDeleteIsStillThere() {
+        connect()
+        cloud.actions.save()
+        codes["DELETE"] = 403
+        cloud.actions.delete()
+        assertEquals(CloudProblem.Refused, shown.problem)
+        assertEquals(1_000L, shown.sentAt)
     }
 }

@@ -446,7 +446,6 @@ internal class RoadTrips(
                     is PlanAnswer.Routes -> {
                         // What was counted before was of other routes.
                         val asked = wanted.copy(stops = answer.stops, streets = answer.streets, lowEmission = answer.lowEmission)
-                        val avoids = state.value.preferences.avoidLowEmission
                         found(
                             asked
                                 .copy(
@@ -456,7 +455,7 @@ internal class RoadTrips(
                                     entered = answer.entered,
                                     blocked = emptyList(),
                                     notice = answer.notice,
-                                    emissionKnown = avoids && answer.notice != Problem.LowEmissionUnknown,
+                                    emissionKnown = answer.emissionKnown,
                                 ),
                         )
                         answer.notice?.let { notice -> state.update { it.copy(problem = notice) } }

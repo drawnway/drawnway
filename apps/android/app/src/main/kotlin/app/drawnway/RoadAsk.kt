@@ -39,6 +39,8 @@ internal sealed interface PlanAnswer {
         val lowEmission: List<List<Point>> = emptyList(),
         /** What the driver chose to avoid and these routes do not, or may not. */
         val notice: Problem? = null,
+        /** Whether the low emission zones on these routes were looked for. */
+        val emissionKnown: Boolean = false,
     ) : PlanAnswer {
         fun with(
             choices: List<RoadChoice> = this.choices,
@@ -46,7 +48,8 @@ internal sealed interface PlanAnswer {
             endsOn: List<Entered> = this.endsOn,
             lowEmission: List<List<Point>> = this.lowEmission,
             notice: Problem? = this.notice,
-        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice)
+            emissionKnown: Boolean = this.emissionKnown,
+        ) = Routes(choices, stops, streets, entered, endsOn, lowEmission, notice, emissionKnown)
     }
 
     class Failed(
@@ -127,15 +130,19 @@ internal class RoadAsk(
         own: Int,
     ): PlanAnswer.Routes {
         if (!lowEmission.wanted) {
-            val unknown = state.value.preferences.avoidLowEmission && !way.plan.emissionKnown
-            return routes.with(lowEmission = way.plan.lowEmission, notice = Problem.LowEmissionUnknown.takeIf { unknown })
+            val avoids = state.value.preferences.avoidLowEmission
+            val known = avoids && way.plan.emissionKnown
+            val notice = Problem.LowEmissionUnknown.takeIf { avoids && !known }
+            return routes.with(lowEmission = way.plan.lowEmission, notice = notice, emissionKnown = known)
         }
         val apart: suspend (List<List<Point>>) -> List<List<Point>> = { outlines ->
             withContext(compute) { requestFor(way, away) }?.let { zonesOutside(it, outlines, compute) }.orEmpty()
         }
-        return offEmissionZones(routes, lowEmission::entered, apart) { outlines ->
-            routesOf(Way(way.from, way.heading, way.destination, way.plan, way.best, way.zones + outlines), away, own)
-        }
+        val off =
+            offEmissionZones(routes, lowEmission::entered, apart) { outlines ->
+                routesOf(Way(way.from, way.heading, way.destination, way.plan, way.best, way.zones + outlines), away, own)
+            }
+        return off.with(emissionKnown = off.notice != Problem.LowEmissionUnknown)
     }
 
     private fun emissionZonesOf(plan: RoadPlan): List<List<Point>> =

@@ -114,6 +114,18 @@ class NearbyTest {
     }
 
     @Test
+    fun `a list put away while the route opens does not come back`() {
+        state.value = UiState(phase = Phase.Loading)
+        val nearby = nearby(temporary.newFolder())
+        nearby.parkOnceOpen()
+        scope.advanceUntilIdle()
+        nearby.close()
+        state.value = UiState(phase = Phase.Ready, route = route)
+        scope.advanceUntilIdle()
+        assertEquals(null, state.value.nearby.target)
+    }
+
+    @Test
     fun `another car park is looked for around the place and not around the one chosen`() {
         val place = Point(48.86, 2.3)
         val plan = RoadPlan(destination = PlacePin(end), hunt = ParkingHunt(PlacePin(place), emptyList()))

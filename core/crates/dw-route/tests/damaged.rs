@@ -246,6 +246,7 @@ fn no_damage_breaks_a_reader() {
             let began = Instant::now();
             *READING.lock().unwrap() = Some((began, what.clone(), bytes.clone()));
             let whole = catch_unwind(|| read_with_everything(&bytes, &line)).is_ok();
+            *READING.lock().unwrap() = None;
             assert!(
                 whole && began.elapsed() <= TOO_LONG,
                 "{what}: {}",
@@ -253,5 +254,4 @@ fn no_damage_breaks_a_reader() {
             );
         }
     }
-    *READING.lock().unwrap() = None;
 }

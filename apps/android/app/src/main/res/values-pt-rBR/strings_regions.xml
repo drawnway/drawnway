@@ -31,4 +31,13 @@
     <string name="search_in_regions">Nas suas regiões</string>
     <string name="regions_updated">Atualizar sozinho no Wi-Fi</string>
     <string name="region_updated">%1$s: mapa offline atualizado</string>
+    <string name="region_knows">O que o mapa sabe aqui</string>
+    <string name="region_knows_points">Radares: %1$d · Semáforos: %2$d · Pedágios: %3$d</string>
+    <string name="region_knows_shares">Nas vias principais, o mapa sabe:</string>
+    <string name="region_knows_limits">Limite de velocidade: %1$d%%</string>
+    <string name="region_knows_lanes">Faixas: %1$d%%</string>
+    <string name="region_knows_surface">Pavimento: %1$d%%</string>
+    <string name="region_knows_lit">Iluminação: %1$d%%</string>
+    <string name="region_knows_width">Largura: %1$d%%</string>
+    <string name="region_knows_note">Onde o mapa não sabe, o app não avisa.</string>
 </resources>

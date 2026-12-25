@@ -31,4 +31,13 @@
     <string name="search_in_regions">In your regions</string>
     <string name="regions_updated">Update by itself on Wi-Fi</string>
     <string name="region_updated">%1$s: the offline map was updated</string>
+    <string name="region_knows">What the map knows here</string>
+    <string name="region_knows_points">Cameras: %1$d · Traffic lights: %2$d · Tolls: %3$d</string>
+    <string name="region_knows_shares">On the main roads, the map knows:</string>
+    <string name="region_knows_limits">Speed limit: %1$d%%</string>
+    <string name="region_knows_lanes">Lanes: %1$d%%</string>
+    <string name="region_knows_surface">Surface: %1$d%%</string>
+    <string name="region_knows_lit">Lighting: %1$d%%</string>
+    <string name="region_knows_width">Width: %1$d%%</string>
+    <string name="region_knows_note">Where the map does not know, the app gives no warning.</string>
 </resources>

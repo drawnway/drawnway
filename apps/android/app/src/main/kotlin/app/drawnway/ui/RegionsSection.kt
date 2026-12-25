@@ -140,6 +140,7 @@ private fun RegionLine(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
             )
         }
+        row.entry.coverage?.let { KnownThere(it, name) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.End)) {
             if (row.keptBytes > 0 || row.status is RegionStatus.Paused || row.status is RegionStatus.Failed) {
                 Act(stringResource(R.string.delete), name, onDelete)

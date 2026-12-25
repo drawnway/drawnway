@@ -31,4 +31,13 @@
     <string name="search_in_regions">已下载的地区</string>
     <string name="regions_updated">连接 Wi-Fi 时自动更新</string>
     <string name="region_updated">%1$s：离线地图已更新</string>
+    <string name="region_knows">地图在此地区的信息</string>
+    <string name="region_knows_points">摄像头：%1$d · 红绿灯：%2$d · 收费站：%3$d</string>
+    <string name="region_knows_shares">在主要道路上，地图已知：</string>
+    <string name="region_knows_limits">限速：%1$d%%</string>
+    <string name="region_knows_lanes">车道数：%1$d%%</string>
+    <string name="region_knows_surface">路面：%1$d%%</string>
+    <string name="region_knows_lit">照明：%1$d%%</string>
+    <string name="region_knows_width">宽度：%1$d%%</string>
+    <string name="region_knows_note">地图没有信息的地方，应用不会提醒。</string>
 </resources>

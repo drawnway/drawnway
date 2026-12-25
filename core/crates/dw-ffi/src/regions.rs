@@ -34,6 +34,34 @@ pub struct RegionFile {
     pub sha256: String,
 }
 
+/// What the map knows of a region. The shares are of the length of the main roads, in percent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RegionCoverage {
+    pub limits: u8,
+    pub lanes: u8,
+    pub lit: u8,
+    pub surface: u8,
+    pub width: u8,
+    pub cameras: u32,
+    pub signals: u32,
+    pub tolls: u32,
+}
+
+impl From<dw_route::RegionCoverage> for RegionCoverage {
+    fn from(known: dw_route::RegionCoverage) -> Self {
+        Self {
+            limits: known.limits,
+            lanes: known.lanes,
+            lit: known.lit,
+            surface: known.surface,
+            width: known.width,
+            cameras: known.cameras,
+            signals: known.signals,
+            tolls: known.tolls,
+        }
+    }
+}
+
 /// A part of the world that is kept on the device as one thing.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RegionEntry {
@@ -44,6 +72,9 @@ pub struct RegionEntry {
     /// The day its data was made. A later day compares greater.
     pub made: String,
     pub files: Vec<RegionFile>,
+    /// None for a region made before it was counted.
+    #[uniffi(default = None)]
+    pub coverage: Option<RegionCoverage>,
 }
 
 /// The published list, read once and asked many times.
@@ -148,6 +179,7 @@ fn entry(region: &dw_route::Region) -> RegionEntry {
         country: region.country.clone(),
         name: region.name.clone(),
         made: region.made.clone(),
+        coverage: region.coverage.map(Into::into),
         files: region.files.iter().map(file).collect(),
     }
 }

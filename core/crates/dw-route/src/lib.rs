@@ -146,8 +146,8 @@ pub use refused::{
     RefusedPlace, RefusedStreet, check_route,
 };
 pub use regions::{
-    OrderedRequest, Region, RegionFile, RegionFileKind, RegionsError, best_order, matrix_request,
-    read_regions,
+    OrderedRequest, Region, RegionCoverage, RegionFile, RegionFileKind, RegionsError, best_order,
+    matrix_request, read_regions,
 };
 pub use rehearsal::{MAX_REHEARSED, rehearsal};
 pub use request::{

@@ -66,6 +66,20 @@ pub struct RegionFile {
     pub sha256: String,
 }
 
+/// What the map knows of a region, as the pipeline counted it. The shares are of the length of
+/// the main roads, in percent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegionCoverage {
+    pub limits: u8,
+    pub lanes: u8,
+    pub lit: u8,
+    pub surface: u8,
+    pub width: u8,
+    pub cameras: u32,
+    pub signals: u32,
+    pub tolls: u32,
+}
+
 /// A part of the world that is kept on the device as one thing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Region {
@@ -76,6 +90,8 @@ pub struct Region {
     /// The day its data was made, as year, month and day. Later days compare greater.
     pub made: String,
     pub files: Vec<RegionFile>,
+    /// None for a region made before it was counted.
+    pub coverage: Option<RegionCoverage>,
     outline: Outline,
 }
 
@@ -243,7 +259,23 @@ fn region_of(value: &Value) -> Option<Region> {
         name: clean_name(text("name")?)?,
         made: made.to_owned(),
         files,
+        coverage: value.get("coverage").and_then(coverage_of),
         outline: Outline::new(outline?)?,
+    })
+}
+
+fn coverage_of(value: &Value) -> Option<RegionCoverage> {
+    let count = |key: &str| u32::try_from(value.get(key)?.as_u64()?).ok();
+    let share = |key: &str| u8::try_from(count(key)?).ok().filter(|share| *share <= 100);
+    Some(RegionCoverage {
+        limits: share("limits")?,
+        lanes: share("lanes")?,
+        lit: share("lit")?,
+        surface: share("surface")?,
+        width: share("width")?,
+        cameras: count("cameras")?,
+        signals: count("signals")?,
+        tolls: count("tolls")?,
     })
 }
 
@@ -616,5 +648,19 @@ mod tests {
             proptest::prop_assert_eq!(sorted, vec![1, 2, 3, 4, 5]);
             proptest::prop_assert!(total(&found) <= total(&other) + 1e-6);
         }
+    }
+
+    #[test]
+    fn what_the_map_knows_is_read_and_a_share_over_the_whole_is_not() {
+        let read = |limits: u32| {
+            coverage_of(&serde_json::json!({
+                "km": 4961, "limits": limits, "lanes": 60, "lit": 8, "surface": 83, "width": 0,
+                "cameras": 273, "signals": 423, "tolls": 0,
+            }))
+        };
+        let known = read(54).unwrap();
+        assert_eq!((known.limits, known.lit, known.cameras), (54, 8, 273));
+        assert_eq!(read(101), None);
+        assert_eq!(one().coverage, None);
     }
 }

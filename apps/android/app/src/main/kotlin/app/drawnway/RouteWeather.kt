@@ -2,8 +2,8 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.core.CoreException
+import app.drawnway.core.Forecast
 import app.drawnway.core.Point
-import app.drawnway.core.WeatherAhead
 import app.drawnway.core.weatherAlong
 import app.drawnway.core.weatherRequest
 import app.drawnway.nav.RoadService
@@ -18,7 +18,7 @@ internal fun weatherOf(
     service: RoadService,
     compute: CoroutineDispatcher,
     nowMs: () -> Long = System::currentTimeMillis,
-): suspend (List<Point>, Double?) -> List<WeatherAhead>? =
+): suspend (List<Point>, Double?) -> Forecast? =
     { line, seconds ->
         try {
             val request = withContext(compute) { weatherRequest(line) }

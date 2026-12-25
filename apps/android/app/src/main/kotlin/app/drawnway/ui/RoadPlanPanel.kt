@@ -151,6 +151,7 @@ internal fun RouteRows(
     aroundZone: ((PlateZone) -> Unit)? = null,
 ) {
     val plan = state.planNow()
+    if (plan != null) ParkingEnd(plan)
     val replanned = { zone: PlateZone -> actions.aroundZone(zone.outline) }
     PlateRows(route, state.plateNotice, if (plan != null) replanned.takeIf { !state.findingRoad } else aroundZone)
     if (state.findingRoad) Working(stringResource(R.string.road_finding))

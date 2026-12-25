@@ -30,10 +30,12 @@ pub struct Reach {
 #[must_use]
 pub fn reach_from(here: LatLng, battery: &Battery) -> Option<Reach> {
     let spare = battery.now_percent - battery.reserve_percent;
-    let most = (spare / flat_percent_per_m(battery.consumption())).min(FARTHEST_M);
+    let most = spare / flat_percent_per_m(battery.consumption());
+    // Before the limit, which would make a distance of what is not a number.
     if !(most.is_finite() && most > 0.0) {
         return None;
     }
+    let most = most.min(FARTHEST_M);
     let likely = most / WINDING;
     Some(Reach {
         likely: Meters::new(likely),
@@ -108,5 +110,6 @@ mod tests {
     fn a_charge_down_to_what_is_kept_reaches_nowhere() {
         assert_eq!(reach_from(here(), &battery(10.0)), None);
         assert_eq!(reach_from(here(), &battery(5.0)), None);
+        assert_eq!(reach_from(here(), &battery(f64::NAN)), None);
     }
 }

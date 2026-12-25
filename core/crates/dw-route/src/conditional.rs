@@ -92,9 +92,8 @@ impl TimedAccess {
 /// Hours as [`hours_of`] reads them, of days that may name public holidays beside those of the
 /// week. No holiday is known here, so on one the road is taken for what its day of the week is.
 fn week_hours_of(when: &str) -> Option<Hours> {
-    let Some((days, hours)) = when.split_once(' ') else {
-        return hours_of(when);
-    };
+    // Days with no hours after them are closed whole.
+    let (days, hours) = when.split_once(' ').unwrap_or((when, ""));
     if !days.split(',').any(|day| day == "PH") {
         return hours_of(when);
     }
@@ -102,7 +101,7 @@ fn week_hours_of(when: &str) -> Option<Hours> {
     if week.is_empty() {
         return None;
     }
-    hours_of(&format!("{} {hours}", week.join(",")))
+    hours_of(format!("{} {hours}", week.join(",")).trim_end())
 }
 
 impl Hours {
@@ -260,6 +259,11 @@ mod tests {
         assert!(!sunday.is_closed(SUNDAY, 17 * 60));
         assert!(!sunday.is_closed(SATURDAY, 12 * 60));
 
+        // Days alone, holidays among them, are closed whole.
+        let days = TimedAccess::read("no @ (Su,PH)").unwrap();
+        assert!(days.is_closed(SUNDAY, 23 * 60));
+        assert!(!days.is_closed(MONDAY, 12 * 60));
+
         let nights =
             "no @ (Mo-Fr 00:00-07:00, 20:00-24:00; Sa,Su,PH 00:00-24:00); yes @ permit_holder";
         let nights = TimedAccess::read(nights).unwrap();
@@ -279,6 +283,7 @@ mod tests {
             "no @ (Nov-May)",
             "no @ (Mo-Fr 07:30-08:30; Sa,Su,PH off)",
             "no @ (PH 08:00-12:00)",
+            "no @ (PH)",
             "no @ (learner)",
             "delivery @ (05:00-10:00)",
             "yes @ (05:00-10:00)",

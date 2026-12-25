@@ -33,6 +33,7 @@ class NearbyTest {
     private val state = MutableStateFlow(UiState(phase = Phase.Ready, route = route))
     private val fuel = place("Fuel")
     private val sent = mutableListOf<String>()
+    private val around = mutableListOf<Point?>()
     private var answer: CompletableDeferred<ByteArray?> = CompletableDeferred("yes".encodeToByteArray())
     private var readable = true
     private var now = System.currentTimeMillis()
@@ -53,7 +54,10 @@ class NearbyTest {
                 remaining = { left },
             ),
             NearbyCore(
-                query = { "${it.target}@${it.fromM.toInt()}" },
+                query = {
+                    around += it.destination
+                    "${it.target}@${it.fromM.toInt()}"
+                },
                 read = { _, _ -> listOf(fuel).takeIf { readable } },
                 covers = { asked, from, _ -> from - asked <= 10_000 },
             ),
@@ -107,6 +111,15 @@ class NearbyTest {
             scope.advanceUntilIdle()
             assertEquals(target, state.value.nearby.target)
         }
+    }
+
+    @Test
+    fun `another car park is looked for around the place and not around the one chosen`() {
+        val place = Point(48.86, 2.3)
+        val plan = RoadPlan(destination = PlacePin(end), hunt = ParkingHunt(PlacePin(place), emptyList()))
+        state.value = state.value.copy(plan = plan)
+        nearby(temporary.newFolder()).take(NearbyTarget.Destination)
+        assertEquals(listOf(place), around)
     }
 
     @Test

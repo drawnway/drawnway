@@ -4,6 +4,7 @@
     <string name="weather_asking">Buscando el pronóstico…</string>
     <string name="weather_none">El pronóstico no está disponible ahora</string>
     <string name="weather_clear">Sin lluvia, niebla ni viento fuerte en el camino si sales ahora</string>
+    <string name="weather_known_to">El pronóstico solo cubre los primeros %1$s del camino</string>
     <string name="weather_from">%1$s a partir de %2$s, hacia las %3$s</string>
     <string name="weather_from_start">%1$s desde la salida</string>
     <string name="weather_rain">Lluvia</string>

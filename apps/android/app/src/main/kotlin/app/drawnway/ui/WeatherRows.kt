@@ -30,6 +30,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import app.drawnway.LoadedRoute
 import app.drawnway.R
+import app.drawnway.core.Forecast
 import app.drawnway.core.Point
 import app.drawnway.core.WeatherAhead
 import app.drawnway.core.WeatherKind
@@ -39,47 +40,49 @@ private const val FORECAST_SITE = "https://open-meteo.com/"
 private const val SECONDS_PER_MINUTE = 60L
 
 /** What became of the question of the weather on the way. */
-private sealed interface Forecast {
-    data object NotAsked : Forecast
+private sealed interface Question {
+    data object NotYet : Question
 
-    data object Asking : Forecast
+    data object Asking : Question
 
     data class Known(
-        val ahead: List<WeatherAhead>?,
-    ) : Forecast
+        val forecast: Forecast?,
+    ) : Question
 }
 
 /** The weather on the way, asked for only at a tap: rough places of the route go to the forecast service for it. */
 @Composable
 internal fun WeatherRows(
     route: LoadedRoute,
-    ask: suspend (List<Point>, Double?) -> List<WeatherAhead>?,
+    ask: suspend (List<Point>, Double?) -> Forecast?,
 ) {
-    var forecast by remember(route.line) { mutableStateOf<Forecast>(Forecast.NotAsked) }
-    LaunchedEffect(route.line, forecast == Forecast.Asking) {
-        if (forecast == Forecast.Asking) forecast = Forecast.Known(ask(route.line, route.seconds))
+    var forecast by remember(route.line) { mutableStateOf<Question>(Question.NotYet) }
+    LaunchedEffect(route.line, forecast == Question.Asking) {
+        if (forecast == Question.Asking) forecast = Question.Known(ask(route.line, route.seconds))
     }
     when (val now = forecast) {
-        Forecast.NotAsked -> {
-            OutlinedButton({ forecast = Forecast.Asking }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.weather_ask)) }
+        Question.NotYet -> {
+            OutlinedButton({ forecast = Question.Asking }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.weather_ask)) }
         }
 
-        Forecast.Asking -> {
+        Question.Asking -> {
             Text(stringResource(R.string.weather_asking))
         }
 
-        is Forecast.Known -> {
-            now.ahead?.let { Ahead(it) } ?: Text(stringResource(R.string.weather_none))
+        is Question.Known -> {
+            // One that does not reach past the start tells nothing.
+            now.forecast?.takeIf { it.knownToM != 0.0 }?.let { Ahead(it) } ?: Text(stringResource(R.string.weather_none))
         }
     }
 }
 
 @Composable
-private fun Ahead(ahead: List<WeatherAhead>) {
+private fun Ahead(forecast: Forecast) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-            if (ahead.isEmpty()) Text(stringResource(R.string.weather_clear))
-            ahead.forEach { Text(weatherText(it)) }
+            forecast.knownToM?.let { Text(stringResource(R.string.weather_known_to, rememberDistanceText(it))) }
+            if (forecast.ahead.isEmpty()) Text(stringResource(R.string.weather_clear))
+            forecast.ahead.forEach { Text(weatherText(it)) }
         }
         // The licence of the forecast asks for its name and a link beside it.
         val color = MaterialTheme.colorScheme.primary

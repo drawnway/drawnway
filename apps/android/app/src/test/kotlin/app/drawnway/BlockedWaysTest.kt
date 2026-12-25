@@ -10,6 +10,7 @@ import app.drawnway.core.StreetStretch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -102,6 +103,29 @@ class BlockedWaysTest {
             assertTrue(state.value.plan.choosing)
             assertNull(state.value.plan.chosen)
             assertEquals(listOf(quick), state.value.plan.blocked)
+        }
+
+    @Test
+    fun theWaysThroughTheListDoNotCoverWhatTheDriverWentOnTo() =
+        runTest {
+            val list = listOf(RefusedEntry(1u, "Spot", true, RefusedPlace.Spot(START)))
+            val other = RoadPlan(destination = PlacePin(START, null))
+            for (moved in listOf<
+                (
+                    UiState,
+                ) -> UiState,
+            >({ it.copy(plan = other) }, { it.copy(phase = Phase.Loading) }, { it.copy(findingRoad = true) })) {
+                val answer = CompletableDeferred<List<BlockedWay>>()
+                val state = MutableStateFlow(UiState(refused = list))
+                val costs = AvoidCosts(state, backgroundScope) { answer.await() }
+                val asking = launch { costs.offerOnlyThrough(RoadPlan(destination = PlacePin(END, null))) }
+                runCurrent()
+                val now = moved(state.value)
+                state.value = now
+                answer.complete(listOf(quick))
+                asking.join()
+                assertEquals(now, state.value)
+            }
         }
 
     private fun entered(id: UInt) = Entered(ProblemKind.REFUSED_AREA, "Place $id", id)

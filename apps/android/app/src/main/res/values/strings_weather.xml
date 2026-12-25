@@ -4,6 +4,7 @@
     <string name="weather_asking">Finding the forecast…</string>
     <string name="weather_none">The forecast is not available now</string>
     <string name="weather_clear">No rain, fog or strong wind on the way if you leave now</string>
+    <string name="weather_known_to">The forecast only reaches the first %1$s of the way</string>
     <string name="weather_from">%1$s from %2$s, around %3$s</string>
     <string name="weather_from_start">%1$s from the start</string>
     <string name="weather_rain">Rain</string>

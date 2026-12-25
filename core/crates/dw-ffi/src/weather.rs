@@ -1,5 +1,7 @@
 //! The weather along a route, for the platform that asks the forecast service.
 
+use dw_geo::Meters;
+
 use crate::electric::whole;
 use crate::{CoreError, Point};
 
@@ -39,6 +41,14 @@ pub struct WeatherAhead {
     pub at_unix: i64,
 }
 
+/// The forecast for one trip.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Forecast {
+    pub ahead: Vec<WeatherAhead>,
+    /// How far along the forecast goes, in meters, when it does not go to the end.
+    pub known_to_m: Option<f64>,
+}
+
 /// The form to post to the forecast service: places along the line, rounded to about 11 km.
 ///
 /// # Errors
@@ -58,9 +68,10 @@ pub fn weather_along(
     line: Vec<Point>,
     leaves_unix: i64,
     seconds: Option<f64>,
-) -> Result<Vec<WeatherAhead>, CoreError> {
+) -> Result<Forecast, CoreError> {
     let found = dw_route::read_weather(answer, &whole(line)?, leaves_unix, seconds)?;
-    Ok(found
+    let ahead = found
+        .ahead
         .into_iter()
         .map(|ahead| WeatherAhead {
             kind: ahead.kind.into(),
@@ -68,5 +79,9 @@ pub fn weather_along(
             to_m: ahead.to.get(),
             at_unix: ahead.at_unix,
         })
-        .collect())
+        .collect();
+    Ok(Forecast {
+        ahead,
+        known_to_m: found.known_to.map(Meters::get),
+    })
 }

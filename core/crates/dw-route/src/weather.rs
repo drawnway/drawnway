@@ -46,6 +46,14 @@ pub struct WeatherAhead {
     pub at_unix: i64,
 }
 
+/// The forecast for one trip.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Forecast {
+    pub ahead: Vec<WeatherAhead>,
+    /// How far along the forecast goes, when it does not go to the end.
+    pub known_to: Option<Meters>,
+}
+
 /// The places asked about, evenly along `line`, its ends with them.
 fn spots(line: &Polyline) -> Vec<f64> {
     let length = line.length().get();
@@ -79,7 +87,8 @@ pub fn weather_request(line: &Polyline) -> String {
 }
 
 /// Reads the forecast for a driver who leaves at `leaves_unix` and takes `seconds`, when that is
-/// known. A place reached after the last hour of the forecast tells nothing.
+/// known. A place reached after the last hour of the forecast tells nothing, and
+/// [`Forecast::known_to`] says so.
 ///
 /// # Errors
 /// [`RouteError::TooLarge`] and [`RouteError::Json`] for an answer that cannot be read,
@@ -89,7 +98,7 @@ pub fn read_weather(
     line: &Polyline,
     leaves_unix: i64,
     seconds: Option<f64>,
-) -> Result<Vec<WeatherAhead>, RouteError> {
+) -> Result<Forecast, RouteError> {
     check_size(answer)?;
     let answer: Value =
         serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
@@ -107,45 +116,53 @@ pub fn read_weather(
         .unwrap_or(length / USUAL_M_PER_S);
     let mut found: Vec<WeatherAhead> = Vec::new();
     let mut before: Vec<WeatherKind> = Vec::new();
-    let mut last = 0.0;
+    let mut known_to = None;
+    let mut last = (0.0, leaves_unix);
     for (&along, place) in spots.iter().zip(places) {
         #[expect(
             clippy::cast_possible_truncation,
             reason = "a trip lasts far fewer seconds than fit, and a cast stops at the limits"
         )]
         let at_unix = leaves_unix.saturating_add((whole * along / length) as i64);
-        let here = weather_at(place, at_unix);
-        for &kind in &here {
-            let running = found.iter_mut().rev().find(|ahead| ahead.kind == kind);
-            match running.filter(|_| before.contains(&kind)) {
-                Some(ahead) => ahead.to = Meters::new(along),
-                // It began somewhere since the last place: said a little early, never late.
-                None => found.push(WeatherAhead {
-                    kind,
-                    from: Meters::new(f64::midpoint(last, along)),
-                    to: Meters::new(along),
-                    at_unix,
-                }),
+        let here = weather_at(place, at_unix).unwrap_or_else(|| {
+            known_to.get_or_insert_with(|| Meters::new(last.0));
+            Vec::new()
+        });
+        // It begins and ends somewhere between two places: told from the one before to the one
+        // after, a little early and never late.
+        for &kind in &before {
+            if let Some(ahead) = found.iter_mut().rev().find(|ahead| ahead.kind == kind) {
+                ahead.to = Meters::new(along);
             }
         }
+        let (from, at_unix_from) = last;
+        for &kind in here.iter().filter(|kind| !before.contains(kind)) {
+            found.push(WeatherAhead {
+                kind,
+                from: Meters::new(from),
+                to: Meters::new(along),
+                at_unix: at_unix_from,
+            });
+        }
         before = here;
-        last = along;
+        last = (along, at_unix);
     }
-    Ok(found)
+    Ok(Forecast {
+        ahead: found,
+        known_to,
+    })
 }
 
-/// All there is to tell of a place in the hour of `at_unix`.
-fn weather_at(place: &Value, at_unix: i64) -> Vec<WeatherKind> {
+/// All there is to tell of a place in the hour of `at_unix`. None when the forecast has no such hour.
+fn weather_at(place: &Value, at_unix: i64) -> Option<Vec<WeatherKind>> {
     let hourly = |name: &str| place.get("hourly")?.get(name)?.as_array();
-    let Some(hour) = hourly("time").and_then(|times| {
+    let hour = hourly("time").and_then(|times| {
         times.iter().position(|time| {
             time.as_i64()
                 .and_then(|from| at_unix.checked_sub(from))
                 .is_some_and(|since| (0..HOUR_S).contains(&since))
         })
-    }) else {
-        return Vec::new();
-    };
+    })?;
     let value = |name| hourly(name)?.get(hour)?.as_f64();
     let sky = hourly("weather_code")
         .and_then(|codes| codes.get(hour)?.as_u64())
@@ -154,7 +171,7 @@ fn weather_at(place: &Value, at_unix: i64) -> Vec<WeatherKind> {
     let windy = value("wind_gusts_10m").is_some_and(|gust| gust >= STRONG_GUST_KPH);
     let fog = (foggy && sky.is_none()).then_some(WeatherKind::Fog);
     let wind = windy.then_some(WeatherKind::StrongWind);
-    [sky, fog, wind].into_iter().flatten().collect()
+    Some([sky, fog, wind].into_iter().flatten().collect())
 }
 
 /// The code of the World Meteorological Organization. Drizzle and lighter are not worth a word.
@@ -194,7 +211,7 @@ mod tests {
     }
 
     #[test]
-    fn a_storm_is_told_from_before_it_and_at_the_hour_the_driver_gets_there() {
+    fn a_storm_is_told_from_the_last_calm_place_and_the_hour_the_driver_gets_there() {
         // 44.5 km: four places, one each 14.8 km and 1000 s.
         let line = line(0.4);
         let calm = (0, 0);
@@ -205,12 +222,14 @@ mod tests {
             Some(3_000.0),
         )
         .unwrap();
+        assert_eq!(found.known_to, None);
+        let found = found.ahead;
         let [storm] = found.as_slice() else {
             panic!("{found:?}")
         };
         assert_eq!(storm.kind, WeatherKind::Storm);
-        assert_eq!(storm.at_unix, 2_000);
-        assert!((storm.from.get() - 22_240.0).abs() < 100.0, "{storm:?}");
+        assert_eq!(storm.at_unix, 1_000);
+        assert!((storm.from.get() - 14_830.0).abs() < 100.0, "{storm:?}");
         assert!((storm.to.get() - line.length().get()).abs() < 1.0);
     }
 
@@ -219,10 +238,31 @@ mod tests {
         let line = line(0.4);
         let clears = [(65, 0); 4];
         let slow = read_weather(&answer(&clears), &line, 0, Some(12_000.0)).unwrap();
+        let known_to = slow.known_to.unwrap().get();
+        assert!((known_to - 14_830.0).abs() < 100.0, "{known_to}");
+        let slow = slow.ahead;
         // The rain is over in the second hour, when the wind rises. Nothing is known of the third.
         let kinds: Vec<_> = slow.iter().map(|ahead| ahead.kind).collect();
         assert_eq!(kinds, [WeatherKind::HeavyRain, WeatherKind::StrongWind]);
-        assert!(slow.iter().all(|ahead| ahead.to.get() < 16_000.0));
+        assert!(slow.iter().all(|ahead| ahead.to.get() < 31_000.0));
+    }
+
+    #[test]
+    fn weather_only_where_the_trip_starts_reaches_to_the_next_place() {
+        let line = line(0.4);
+        let found = read_weather(
+            &answer(&[(63, 0), (0, 0), (0, 0), (0, 0)]),
+            &line,
+            50,
+            Some(900.0),
+        )
+        .unwrap()
+        .ahead;
+        let [rain] = found.as_slice() else {
+            panic!("{found:?}")
+        };
+        assert_eq!((rain.from.get(), rain.at_unix), (0.0, 50));
+        assert!((rain.to.get() - 14_830.0).abs() < 100.0, "{rain:?}");
     }
 
     #[test]
@@ -234,7 +274,7 @@ mod tests {
             0,
             Some(900.0),
         );
-        assert_eq!(found.unwrap().len(), 2);
+        assert_eq!(found.unwrap().ahead.len(), 2);
     }
 
     #[test]

@@ -14,8 +14,9 @@
 
 use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use std::{env, fs, process};
+use std::{env, fs, process, thread};
 
 use dw_geo::{LatLng, Polyline};
 use dw_route::{
@@ -29,6 +30,8 @@ use dw_route::{
 const ROUNDS: u64 = 300;
 /// Far above what a file of this size takes, so a busy machine does not fail the test.
 const TOO_LONG: Duration = Duration::from_secs(5);
+/// The input being read and since when, for the one who watches for an endless wait.
+static READING: Mutex<Option<(Instant, String, Vec<u8>)>> = Mutex::new(None);
 /// Pieces that readers give a meaning to, put where they do not belong.
 const PIECES: [&[u8]; 18] = [
     b"<",
@@ -193,6 +196,8 @@ fn the_seeds_are_good_files() {
     };
     let rules = read_map_rules(&of("ways.json"), &line(), RouteOptions::default()).unwrap();
     assert_eq!(rules.closures.len(), 1);
+    let weather = read_weather(&of("weather.json"), &line(), 0, None);
+    assert!(weather.is_ok(), "{weather:?}");
     assert_eq!(found_places(&of("places.json")).unwrap().len(), 1);
     assert_eq!(tracked_devices(&of("tracker.json")).unwrap().len(), 1);
     assert!(read_road_limits(&of("match.json"), &line()).is_ok());
@@ -200,8 +205,32 @@ fn the_seeds_are_good_files() {
     assert!(read_route_link(std::str::from_utf8(&of("link.txt")).unwrap().trim()).is_ok());
 }
 
+fn keep(bytes: &[u8]) -> PathBuf {
+    let kept = env::temp_dir().join(format!("damaged-{}", process::id()));
+    fs::write(&kept, bytes).unwrap();
+    kept
+}
+
+/// A reader that never returns is told of too, with what it was reading.
+fn watch_for_endless_waits() {
+    thread::spawn(|| {
+        loop {
+            thread::sleep(Duration::from_secs(1));
+            let reading = READING.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((_, what, bytes)) = reading
+                .as_ref()
+                .filter(|(since, ..)| since.elapsed() > TOO_LONG * 2)
+            {
+                eprintln!("{what} is read without end: {}", keep(bytes).display());
+                process::exit(1);
+            }
+        }
+    });
+}
+
 #[test]
 fn no_damage_breaks_a_reader() {
+    watch_for_endless_waits();
     let line = line();
     let rounds = number("DW_DAMAGE_ROUNDS").unwrap_or(ROUNDS);
     let start = number("DW_DAMAGE_SEED").unwrap_or(1);
@@ -213,17 +242,16 @@ fn no_damage_breaks_a_reader() {
                 &good,
                 &mut Dice(round.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
             );
+            let what = format!("{} damaged in round {round}", path.display());
             let began = Instant::now();
+            *READING.lock().unwrap() = Some((began, what.clone(), bytes.clone()));
             let whole = catch_unwind(|| read_with_everything(&bytes, &line)).is_ok();
-            if !whole || began.elapsed() > TOO_LONG {
-                let kept = env::temp_dir().join(format!("damaged-{}-{round}", process::id()));
-                fs::write(&kept, &bytes).unwrap();
-                panic!(
-                    "{} damaged in round {round}: {}",
-                    path.display(),
-                    kept.display()
-                );
-            }
+            assert!(
+                whole && began.elapsed() <= TOO_LONG,
+                "{what}: {}",
+                keep(&bytes).display()
+            );
         }
     }
+    *READING.lock().unwrap() = None;
 }

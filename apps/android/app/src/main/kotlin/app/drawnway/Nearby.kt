@@ -169,7 +169,14 @@ internal class Nearby(
     ): ReadList? {
         val driving = state.value.phase == Phase.Driving
         val from = outside.remaining()?.takeIf { driving }?.let { (route.lengthMeters - it).coerceAtLeast(0.0) } ?: 0.0
-        val request = NearbyAsk(target, from, route.destination())
+        // With the trip ending at a car park, the walk still counts to the place it is for.
+        val place =
+            state.value
+                .planNow()
+                ?.hunt
+                ?.place
+                ?.point
+        val request = NearbyAsk(target, from, place ?: route.destination())
         val kept = fileOf(route, request)
         return kept?.let { fromDisk(it, route, request) } ?: fromService(kept, request)
     }

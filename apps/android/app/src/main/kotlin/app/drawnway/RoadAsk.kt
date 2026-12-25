@@ -126,7 +126,10 @@ internal class RoadAsk(
         away: List<AvoidedStreet>,
         own: Int,
     ): PlanAnswer.Routes {
-        if (!lowEmission.wanted) return routes.with(lowEmission = way.plan.lowEmission)
+        if (!lowEmission.wanted) {
+            val unknown = state.value.preferences.avoidLowEmission && !way.plan.emissionKnown
+            return routes.with(lowEmission = way.plan.lowEmission, notice = Problem.LowEmissionUnknown.takeIf { unknown })
+        }
         val apart: suspend (List<List<Point>>) -> List<List<Point>> = { outlines ->
             withContext(compute) { requestFor(way, away) }?.let { zonesOutside(it, outlines, compute) }.orEmpty()
         }

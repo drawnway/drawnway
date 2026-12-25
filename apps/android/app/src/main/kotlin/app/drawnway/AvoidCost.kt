@@ -55,8 +55,14 @@ internal class AvoidCosts(
 
     /** The list leaves no way at all: those through it are shown, for the driver to let one through. */
     suspend fun offerOnlyThrough(plan: RoadPlan) {
+        val before = state.value
         val shown = plan.copy(choices = emptyList(), choosing = true, adding = false).withThrough(through(plan), state.value.refused)
-        if (shown.blocked.isNotEmpty()) state.update { it.copy(plan = shown, place = null) }
+        if (shown.blocked.isEmpty()) return
+        state.update { now ->
+            // The driver went on to something else meanwhile.
+            val waits = now.phase == before.phase && now.plan === before.plan && now.place == before.place && !now.findingRoad
+            if (waits) now.copy(plan = shown, place = null) else now
+        }
     }
 
     /** Whether anything of the list is around the way of this plan. */

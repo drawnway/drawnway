@@ -89,10 +89,6 @@ enum class Problem {
     /** Whether this is about keeping maps on the device, and not about the route or the trip. */
     val isOfMaps: Boolean
         get() = this == MapTooLarge || this == MapDownload || this == MapWait
-
-    /** Whether a route was found all the same, and only an avoided zone is told of. */
-    val isOfLowEmission: Boolean
-        get() = this in LowEmissionInside..LowEmissionUnknown
 }
 
 /** Something that went well and is worth one line. */
@@ -379,7 +375,7 @@ internal sealed interface RouteLoad {
 /** The state after a file was opened. A failed open keeps the route that was loaded before. */
 internal fun UiState.afterRouteLoad(load: RouteLoad): UiState =
     when (load) {
-        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = Problem.RouteNotKept.takeUnless { load.kept })
+        is RouteLoad.Loaded -> copy(phase = Phase.Ready, route = load.route, problem = if (load.kept) plan.notice else Problem.RouteNotKept)
         is RouteLoad.BadFile -> copy(phase = phaseWithoutLoad(), problem = load.problem)
         is RouteLoad.WhichTrack -> copy(phase = phaseWithoutLoad(), tracks = load.question)
         RouteLoad.Unavailable -> copy(phase = phaseWithoutLoad(), problem = Problem.Other)

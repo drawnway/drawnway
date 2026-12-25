@@ -114,7 +114,7 @@ region holds all of it, so a trip across a state border still needs the network.
 unless you say otherwise, go on from where they stopped, and are updated by themselves on Wi-Fi. In other places, keep the map along
 a route or of the area on screen.
 
-**Help inside the app.** "How to" in the menu explains each feature in a few steps. Search it by what
+**Help inside the app.** "How to use" in the menu explains each feature in a few steps. Search it by what
 you want to do, and a button takes you to the setting it talks about.
 
 **Places.** Search by name or address. Coordinates typed as decimal degrees, as degrees, minutes

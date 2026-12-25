@@ -237,6 +237,9 @@ internal class RoadService(
      */
     suspend fun match(request: String): RoadAnswer = phoneFirst(phone?.match(request)) { matchOnline(request) }
 
+    /** The same, from the regions kept on the device or not at all. */
+    suspend fun matchOnDevice(request: String): RoadAnswer? = phone?.match(request)
+
     private suspend fun matchOnline(request: String): RoadAnswer = askRouter("/trace_attributes", request)
 
     /** How high the ground is along a line, as the core wrote the request. Only the server knows. */

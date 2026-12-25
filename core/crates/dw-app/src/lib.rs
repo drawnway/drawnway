@@ -17,6 +17,7 @@ mod free;
 mod free_tests;
 mod kept;
 mod notes;
+mod road_here;
 mod speech;
 mod surface;
 #[cfg(test)]

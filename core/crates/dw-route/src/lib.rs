@@ -145,7 +145,10 @@ pub use road::{
     LegWay, MAX_FILE_STOPS, MAX_ROAD_CHOICES, MAX_STOPS, RoadChoice, road_choices, road_leg_ways,
     road_route_time, route_stops, stop_order, waypoint_stops, with_stops, with_stops_at,
 };
-pub use road_limits::{LimitStretch, RoadLimits, read_road_limits, road_limits_requests};
+pub use road_limits::{
+    LimitStretch, RoadLimits, read_road_here, read_road_limits, road_here_request,
+    road_limits_requests,
+};
 pub use road_rules::{RoadRules, TimedStretch, ZoneStretch, read_road_rules, road_rules_query};
 pub use road_surface::{RoughStretch, SurfaceKind};
 pub use sign_style::SignStyle;

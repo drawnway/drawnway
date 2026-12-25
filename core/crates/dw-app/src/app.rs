@@ -7,7 +7,7 @@ use dw_nav::{
 };
 use dw_route::{
     LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, RoadRules, Route, SignStyle,
-    SpeedLimitSource,
+    SpeedLimitSource, road_here_request,
 };
 use dw_voice::{
     Catalog, Cue, Locale, Priority, Prompt, Status, Units, Verbosity, VoiceError, Whereabouts,
@@ -171,6 +171,9 @@ pub enum Input {
         limits: Arc<RoadLimits>,
     },
     /// What of the limit of the road is shown.
+    /// The limit of the road the vehicle is on, on a drive with no route: the answer to the last
+    /// question of [`Model::ask_road_here`]. None when it is not known.
+    SetLimitHere(Option<(u16, SpeedLimitSource)>),
     SetRoadLimitShown(RoadLimitShown),
     /// The date and time now, as milliseconds since 1970 UTC, and how far the clock of the
     /// place is from UTC, in minutes. Limits of some hours and the low sun need it. Sent at
@@ -532,6 +535,9 @@ impl Model {
         if let Some(free) = &self.free {
             let mut view = free.view(self.speeding, !self.signal_lost)?;
             view.sign_style = self.sign_style;
+            view.road_limit = self
+                .estimates_shown()
+                .and_then(|estimates| free.road_limit(estimates));
             view.sun_glare = free
                 .course()
                 .is_some_and(|course| self.sun_ahead(view.position, course, view.speed));
@@ -673,6 +679,9 @@ impl Model {
     fn limit_judged(&self) -> Option<f64> {
         let chosen = f64::from(self.settings.speed_limit_kph?);
         let signed = || {
+            if let Some(free) = &self.free {
+                return Some(f64::from(free.road_limit(false)?.kph));
+            }
             let along = cursor_on_route(self)?.along;
             let kph = self.timed_limit(along);
             let kph = kph.or_else(|| Some(self.road_limits.as_ref()?.at(along, false)?.kph))?;
@@ -681,12 +690,17 @@ impl Model {
         Some(signed().unwrap_or(chosen))
     }
 
+    /// Whether an estimated limit is shown too. None when the driver wants no limit shown.
+    const fn estimates_shown(&self) -> Option<bool> {
+        match self.settings.road_limit {
+            RoadLimitShown::Nothing => None,
+            RoadLimitShown::Signed => Some(false),
+            RoadLimitShown::SignedAndEstimated => Some(true),
+        }
+    }
+
     fn road_limit(&self) -> Option<RoadLimit> {
-        let estimates = match self.settings.road_limit {
-            RoadLimitShown::Nothing => return None,
-            RoadLimitShown::Signed => false,
-            RoadLimitShown::SignedAndEstimated => true,
-        };
+        let estimates = self.estimates_shown()?;
         // The signs beside the route say nothing of the road a driver off it is on.
         let along = cursor_on_route(self)?.along;
         if let Some(kph) = self.timed_limit(along) {
@@ -706,6 +720,14 @@ impl Model {
     #[must_use]
     pub fn points_due(&self) -> Option<LatLng> {
         self.free.as_ref().and_then(FreeDrive::points_due)
+    }
+
+    /// What to ask the router on the device about the road the vehicle is on, on a drive with no
+    /// route. None while the last answer serves, and when no limit is shown or warned of.
+    pub fn ask_road_here(&mut self) -> Option<String> {
+        let wanted = self.estimates_shown().is_some() || self.settings.speed_limit_kph.is_some();
+        let free = self.free.as_mut().filter(|_| wanted)?;
+        free.road.ask().map(road_here_request)
     }
 
     /// The trip of a driver who is off the route with no way back to it.
@@ -976,6 +998,7 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
         Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
         Input::SetHazardAlerts(kind, on) => model.settings.set_warns(kind, on),
         Input::SetRoadLimits { route, limits } => take_road_limits(model, route, limits),
+        Input::SetLimitHere(limit) => take_limit_here(model, limit),
         Input::SetRoadLimitShown(shown) => model.settings.road_limit = shown,
         Input::SetSpeedLimit(limit) => {
             model.settings.speed_limit_kph = limit;
@@ -1201,6 +1224,12 @@ fn take_road_rules(model: &mut Model, rules: Arc<RoadRules>) {
         .is_some_and(|trip| trip.kind() != RouteKind::Direct);
     if on_route {
         model.rules.take(rules);
+    }
+}
+
+fn take_limit_here(model: &mut Model, limit: Option<(u16, SpeedLimitSource)>) {
+    if let Some(free) = model.free.as_mut() {
+        free.road.take(limit);
     }
 }
 

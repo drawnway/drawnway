@@ -64,6 +64,10 @@ internal class RoadsideCore(
     val around: suspend () -> AroundDue? = { null },
     /** Hands those files to the core, with the place they are for. Null when they are not such files. */
     val takeAround: suspend (List<ByteArray>, Point) -> RoadMarks? = { _, _ -> null },
+    /** On a drive with no route, what to ask of the road the vehicle is on. Null while the last answer serves. */
+    val roadHere: suspend () -> String? = { null },
+    /** Hands the answer to the core. Empty when there was none. */
+    val takeRoadHere: suspend (ByteArray) -> Unit = {},
 )
 
 /** Asks the core of the drive on its own [thread], and hands it what is large to read on [compute]. */
@@ -96,6 +100,8 @@ internal fun roadsideCore(
                 }
             }
         },
+        roadHere = { withContext(thread) { core()?.roadHereQuery() } },
+        takeRoadHere = { answer -> withContext(thread) { core()?.setRoadHere(answer.direct(), clock()) } },
         take = { load, answer ->
             lane.call {
                 try {
@@ -116,6 +122,8 @@ internal class RoadsideSources(
     val file: suspend (RoadTile) -> ByteArray?,
     /** A map service asked about one route, used when the files cannot be had. */
     val ask: suspend (String) -> ByteArray?,
+    /** The router on the device, asked which road a few positions are on. Null outside the regions kept. */
+    val match: suspend (String) -> ByteArray? = { null },
 )
 
 /** Reads the published files and the map service through the pacing of [service]. */
@@ -132,6 +140,7 @@ internal fun roadsideOf(
         RoadsideSources(
             file = { tile -> service.file("${BuildConfig.ROADSIDE_DATA_URL}${tile.x}/${tile.y}.csv").bytes },
             ask = { query -> service.beside(query).bytes },
+            match = { request -> service.matchOnDevice(request)?.bytes },
         )
     return Roadside(state, scope, dispatchers.io, sources, core, File(files, "roadside"), System::currentTimeMillis, after)
 }
@@ -154,6 +163,7 @@ internal class Roadside(
     private val afterPoints: suspend (LoadedRoute) -> Unit = {},
 ) {
     private var loading: Job? = null
+    private var matching: Job? = null
 
     /** Whether the driver lets the app ask for what is not on the device. */
     private val mayAsk: Boolean get() = state.value.preferences.onlineLookups
@@ -192,6 +202,7 @@ internal class Roadside(
      * files do not reach nothing is told.
      */
     fun follow() {
+        matchRoad()
         if (loading?.isActive == true || !state.value.preferences.wantsRoadMarks()) return
         loading =
             scope.launch {
@@ -200,6 +211,16 @@ internal class Roadside(
                 val files = due.tiles.mapNotNull { fileWhileDriving(it) }
                 val marks = if (files.isEmpty()) null else core.takeAround(files, due.at)
                 if (marks != null) state.update { if (it.freeDrive) it.copy(roadMarks = marks) else it }
+            }
+    }
+
+    /** The limit of the road the vehicle is on comes from the regions kept: where it drives is told to nobody. */
+    private fun matchRoad() {
+        if (matching?.isActive == true) return
+        matching =
+            scope.launch {
+                val request = core.roadHere() ?: return@launch
+                core.takeRoadHere(sources.match(request) ?: ByteArray(0))
             }
     }
 

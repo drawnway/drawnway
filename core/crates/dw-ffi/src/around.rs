@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use dw_app::{CameraRule, Input, shown_cameras, shown_red_lights, step};
 use dw_geo::{LatLng, Timestamp};
-use dw_route::{RoadPoints, road_points_around, road_tiles_around};
+use dw_route::{RoadPoints, read_road_here, road_points_around, road_tiles_around};
 
 use crate::{Core, CoreError, Point, RoadMarks, RoadTile, SignStyle, Update, advance};
 
@@ -69,6 +69,22 @@ impl Core {
                 })
                 .collect(),
         })
+    }
+
+    /// What to ask the router on the device now about the road the vehicle is on, on a drive with
+    /// no route. None while the last answer serves. Each question is given once.
+    #[must_use]
+    pub fn road_here_query(&self) -> Option<String> {
+        self.lock().model.ask_road_here()
+    }
+
+    /// Takes the answer to [`Self::road_here_query`]. An empty one says there was none.
+    pub fn set_road_here(&self, answer: &[u8], now_ms: u64) {
+        step(
+            &mut self.lock().model,
+            Input::SetLimitHere(read_road_here(answer)),
+            Timestamp::new(now_ms),
+        );
     }
 
     /// Takes the files [`Self::around_due`] named, with the place it named. Answers with what

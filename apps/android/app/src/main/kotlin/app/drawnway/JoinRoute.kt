@@ -10,8 +10,8 @@ private const val AT_START_M = 300.0
 
 /** Whether a driver at [here] has a way to go before the route starts. Not known without a position. */
 internal fun LoadedRoute.startsAwayFrom(here: Point?): Boolean {
-    // A calculated route already leaves from the driver, and one turned round is not the file as it came.
-    val asItCame = id != null && !calculated && !reversed
+    // A calculated route already leaves from the driver.
+    val asItCame = id != null && !calculated
     val start = line.firstOrNull()?.takeIf { asItCame && toPlace == null } ?: return false
     return here == null || metersBetween(here, start) > AT_START_M
 }
@@ -44,6 +44,16 @@ internal fun Drawing.joined(
         }
     return (whole?.let { changed(it, made = 1, select = null) } ?: this).copy(asksStart = false)
 }
+
+/** The same line driven from its end to its start. How long its legs take the other way is not known. */
+internal fun Drawing.turnedRound(): Drawing = copy(trace = Trace(trace.spots.reversed(), trace.legs.reversed().map(DrawnLeg::turnedRound)))
+
+private fun DrawnLeg.turnedRound(): DrawnLeg =
+    when (this) {
+        is DrawnLeg.Road -> copy(line = line.reversed(), seconds = null)
+        is DrawnLeg.ByHand -> copy(line = line.reversed())
+        is DrawnLeg.Straight, is DrawnLeg.Waiting -> this
+    }
 
 /** The same line with room for one more point: with none, two legs become one. Null when every point is a stop. */
 private fun Trace.withRoom(): Trace? {

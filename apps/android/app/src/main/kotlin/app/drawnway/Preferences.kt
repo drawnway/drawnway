@@ -262,8 +262,8 @@ data class Preferences(
     val flatMap: Boolean = false,
     /** The speed to warn above, in km/h. Null gives no warning. */
     val speedAlertKph: Int? = null,
-    /** Whether going over that speed also makes a sound. */
-    val speedSound: Boolean = true,
+    /** Whether going over that speed also makes a sound. Off until asked for: the speed turns red either way. */
+    val speedSound: Boolean = false,
     /** Warn above the limit on the signs of the road, also with no speed of one's own chosen. */
     val signWarning: Boolean = true,
     /** Whether the speed is shown while driving. */
@@ -307,6 +307,8 @@ data class Preferences(
     val zoneAlerts: Boolean = true,
     /** The driver is told of a speed camera near the route, not on it. */
     val nearbyCameraAlerts: Boolean = true,
+    /** A speed camera is said only to a driver over its limit. It is shown either way. */
+    val camerasOnlyOver: Boolean = true,
     /** A limit of some hours or days takes the place of the usual one while it holds. */
     val timedLimits: Boolean = true,
     /** The driver is warned of low emission zones. */

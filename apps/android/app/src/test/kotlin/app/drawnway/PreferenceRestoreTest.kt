@@ -141,6 +141,9 @@ class PreferenceRestoreTest {
     @Test
     fun theWarningOfTheSignsIsOnUntilTurnedOff() {
         assertTrue(Preferences().warnsOfSpeed)
+        // The sound of going over the limit was on for all before: only one asked for now plays.
+        assertFalse(preferencesOf(mapOf("speed_sound" to "true")).speedSound)
+        assertTrue(preferencesOf(Preferences(speedSound = true).toValues()).speedSound)
         val off = Preferences(signWarning = false)
         assertFalse(off.warnsOfSpeed)
         assertFalse(preferencesOf(off.toValues()).signWarning)

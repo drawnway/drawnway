@@ -29,6 +29,8 @@ const GLARE_SPEED_KPH: f64 = 20.0;
 pub enum Assist {
     /// Speed cameras near the route, not on it.
     NearbyCameras,
+    /// Speed cameras said only to a driver over their limit. The screen shows them all.
+    CamerasOnlyOver,
     /// Limits that hold at some hours or days, such as at a school.
     TimedLimits,
     LowEmissionZones,
@@ -41,7 +43,8 @@ pub enum Assist {
     TollPrices,
 }
 
-/// Which helps are wanted. All are, unless turned off, but the price of a toll said aloud.
+/// Which helps are wanted. All are, unless turned off, but the price of a toll said
+/// aloud and the silence of a camera passed within its limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -50,6 +53,7 @@ pub enum Assist {
 pub struct Assists {
     /// Told only while the speed cameras are too, and where their place may be shown.
     pub nearby_cameras: bool,
+    pub cameras_only_over: bool,
     pub timed_limits: bool,
     pub low_emission: bool,
     pub tolls: bool,
@@ -62,6 +66,7 @@ impl Default for Assists {
     fn default() -> Self {
         Self {
             nearby_cameras: true,
+            cameras_only_over: false,
             timed_limits: true,
             low_emission: true,
             tolls: true,
@@ -76,6 +81,7 @@ impl Assists {
     pub(crate) fn set(&mut self, assist: Assist, on: bool) {
         match assist {
             Assist::NearbyCameras => self.nearby_cameras = on,
+            Assist::CamerasOnlyOver => self.cameras_only_over = on,
             Assist::TimedLimits => self.timed_limits = on,
             Assist::LowEmissionZones => self.low_emission = on,
             Assist::Tolls => self.tolls = on,

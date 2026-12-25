@@ -205,10 +205,10 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch { shareRouteLink(session, id, show, { tooLongForLink = id }) }
         },
         change = session.drawing::change,
-        wayTo = { id ->
+        wayTo = { id, reversed ->
             // The drawing takes the screen only with no route open.
             session.closeRoute()
-            session.drawing.wayTo(id)
+            session.drawing.wayTo(id, reversed)
         },
         resume = {
             session.state.value.resumable

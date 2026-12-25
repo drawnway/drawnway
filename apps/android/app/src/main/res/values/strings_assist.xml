@@ -8,6 +8,7 @@
     <string name="notice_camera_near">Camera near the route in %1$s</string>
     <string name="reason_better_lit">Better lit</string>
     <string name="nearby_camera_alerts">Warn of cameras near the route</string>
+    <string name="cameras_only_over">Say speed cameras only when I am over the limit</string>
     <string name="timed_limits">Speed limits by time of day</string>
     <string name="low_emission_alerts">Warn of low emission zones</string>
     <string name="sun_glare_alerts">Warn of low sun ahead</string>

@@ -373,7 +373,7 @@ class LibraryActions(
     /** Opens the route on the drawing screen, to be changed. */
     val change: (String) -> Unit,
     /** Opens the route on the drawing screen, to put the way there before it. */
-    val wayTo: (String) -> Unit,
+    val wayTo: (id: String, reversed: Boolean) -> Unit,
     /** Takes up the trip the app was closed under. */
     val resume: () -> Unit,
     /** Not now: the offer is made again the next time the app opens. */

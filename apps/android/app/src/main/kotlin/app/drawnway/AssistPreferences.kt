@@ -3,6 +3,7 @@ package app.drawnway
 import app.drawnway.core.AlertSound
 
 private const val KEY_NEARBY_CAMERAS = "nearby_camera_alerts"
+private const val KEY_CAMERAS_ONLY_OVER = "cameras_only_over"
 private const val KEY_TIMED_LIMITS = "timed_limits"
 private const val KEY_SIGN_WARNING = "sign_warning"
 private const val KEY_LOW_EMISSION = "low_emission_alerts"
@@ -19,6 +20,7 @@ private const val KEY_TOLL_PRICES_SAID = "toll_prices_said"
 internal val ASSIST_KEYS =
     listOf(
         KEY_NEARBY_CAMERAS,
+        KEY_CAMERAS_ONLY_OVER,
         KEY_TIMED_LIMITS,
         KEY_SIGN_WARNING,
         KEY_LOW_EMISSION,
@@ -36,6 +38,7 @@ internal val ASSIST_KEYS =
 internal fun Preferences.assistValues(): Map<String, String> =
     mapOf(
         KEY_NEARBY_CAMERAS to nearbyCameraAlerts.toString(),
+        KEY_CAMERAS_ONLY_OVER to camerasOnlyOver.toString(),
         KEY_TIMED_LIMITS to timedLimits.toString(),
         KEY_SIGN_WARNING to signWarning.toString(),
         KEY_LOW_EMISSION to lowEmissionAlerts.toString(),
@@ -56,6 +59,7 @@ internal fun Preferences.withAssist(
 ): Preferences =
     copy(
         nearbyCameraAlerts = values.switch(KEY_NEARBY_CAMERAS, kept.nearbyCameraAlerts),
+        camerasOnlyOver = values.switch(KEY_CAMERAS_ONLY_OVER, kept.camerasOnlyOver),
         timedLimits = values.switch(KEY_TIMED_LIMITS, kept.timedLimits),
         signWarning = values.switch(KEY_SIGN_WARNING, kept.signWarning),
         lowEmissionAlerts = values.switch(KEY_LOW_EMISSION, kept.lowEmissionAlerts),

@@ -112,6 +112,9 @@ pub struct CameraAhead {
     /// It stands near the route, not on it: it may watch another road, so it is worded as
     /// near and names no speed.
     pub near: bool,
+    /// The speed it enforces, also where that may not be shown: only to tell whether the
+    /// driver is over it.
+    pub(crate) enforced_kph: Option<u16>,
 }
 
 /// A thing on the road itself to slow down for.
@@ -399,6 +402,7 @@ impl RoadAlerts {
             distance: exact.then(|| Meters::new((spot.along - along.get()).max(0.0))),
             limit_kph: spot.limit_kph.filter(|_| exact),
             near: false,
+            enforced_kph: spot.limit_kph,
         }
     }
 

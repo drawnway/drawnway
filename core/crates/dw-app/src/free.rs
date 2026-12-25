@@ -103,8 +103,6 @@ struct Told {
 pub struct Alert {
     pub thing: Thing,
     pub at: LatLng,
-    /// Absent where only a stretch may be named, not the place.
-    pub distance: Option<Meters>,
     /// False for a bump of a run already spoken of.
     pub spoken: bool,
 }
@@ -316,7 +314,7 @@ impl FreeDrive {
             .iter()
             .map(|(point, _)| (point.thing, point.at))
             .collect();
-        chosen.map(|found| found.map(|(point, distance)| self.tell(point, distance, rule)))
+        chosen.map(|found| found.map(|(point, _)| self.tell(point)))
     }
 
     fn watches_the_other_way(&self, point: &Point, heading: Bearing) -> bool {
@@ -336,7 +334,7 @@ impl FreeDrive {
         }
     }
 
-    fn tell(&mut self, point: Point, distance: f64, rule: CameraRule) -> Alert {
+    fn tell(&mut self, point: Point) -> Alert {
         let bump = Thing::Hazard(HazardKind::SpeedBump);
         let spoken = point.thing != bump
             || !self.told.iter().any(|told| {
@@ -352,20 +350,13 @@ impl FreeDrive {
             at: point.at,
             spoken,
         });
-        let place = match point.thing {
-            Thing::Camera(_) => {
-                self.camera = Some(point);
-                rule == CameraRule::Exact
-            }
-            Thing::Hazard(_) => {
-                self.hazard = Some(point);
-                true
-            }
-        };
+        match point.thing {
+            Thing::Camera(_) => self.camera = Some(point),
+            Thing::Hazard(_) => self.hazard = Some(point),
+        }
         Alert {
             thing: point.thing,
             at: point.at,
-            distance: place.then(|| Meters::new(distance)),
             spoken,
         }
     }
@@ -431,7 +422,8 @@ impl FreeDrive {
             .map_or(Meters::ZERO, |fix| fix.position.distance_to(point.at))
     }
 
-    fn camera_ahead(&self) -> Option<CameraAhead> {
+    /// The camera the driver was told of and has not passed yet.
+    pub fn camera_ahead(&self) -> Option<CameraAhead> {
         let point = self.camera?;
         let Thing::Camera(kind) = point.thing else {
             return None;
@@ -447,6 +439,7 @@ impl FreeDrive {
             kind,
             distance: exact.then(|| self.distance_to(&point)),
             limit_kph: point.limit_kph.filter(|_| exact),
+            enforced_kph: point.limit_kph,
         })
     }
 

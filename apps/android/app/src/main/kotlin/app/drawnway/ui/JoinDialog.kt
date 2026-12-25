@@ -42,13 +42,13 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun JoinRow(
     route: LoadedRoute,
-    onJoin: (String) -> Unit,
+    onJoin: (id: String, reversed: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val away = remember(route) { route.startsAwayFrom(context.lastKnownPoint()) }
     val id = route.id
     if (!away || id == null) return
-    OutlinedButton({ onJoin(id) }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.join_route)) }
+    OutlinedButton({ onJoin(id, route.reversed) }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.join_route)) }
 }
 
 /** Asks where the driver leaves from, and whether the route is driven whole or from its nearest point. */

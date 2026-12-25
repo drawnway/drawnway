@@ -204,7 +204,7 @@ private fun rowMenu(
     share = { actions.share(route.id) },
     shareGpx = { actions.shareGpx(route.id) },
     change = { actions.change(route.id) },
-    wayTo = { actions.wayTo(route.id) },
+    wayTo = { actions.wayTo(route.id, false) },
     shareCode = { actions.shareCode(route.id) },
     shareLink = { if (store.linkNoteSeen) actions.shareLink(route.id) else ask(route.id, Pending.Link) },
     pin = actions.pin?.let { pin -> { pin(route.id) } },

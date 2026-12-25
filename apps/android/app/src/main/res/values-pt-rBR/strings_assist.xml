@@ -8,6 +8,7 @@
     <string name="notice_camera_near">Radar perto da rota em %1$s</string>
     <string name="reason_better_lit">Mais iluminada</string>
     <string name="nearby_camera_alerts">Avisar sobre radares perto da rota</string>
+    <string name="cameras_only_over">Falar dos radares só quando eu passar do limite</string>
     <string name="timed_limits">Limites de velocidade por horário</string>
     <string name="low_emission_alerts">Avisar sobre zonas de baixa emissão</string>
     <string name="sun_glare_alerts">Avisar sobre sol baixo à frente</string>

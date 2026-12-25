@@ -181,8 +181,8 @@
     <string name="road_limit_spoken">Límite de velocidad %1$s</string>
     <string name="road_limit_estimated_spoken">Límite de velocidad estimado %1$s</string>
     <string name="speed_warning">Avisar por encima de una velocidad</string>
+    <string name="speed_sound">Reproducir un sonido cuando lo supere</string>
     <string name="speed_warn_above">Avisar por encima de %1$s</string>
-    <string name="speed_sound">Reproducir un sonido</string>
     <string name="speed_lower">Bajar la velocidad</string>
     <string name="speed_raise">Subir la velocidad</string>
     <string name="backup_save">Guardar una copia de seguridad</string>

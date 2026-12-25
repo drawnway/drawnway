@@ -8,6 +8,7 @@
     <string name="notice_camera_near">%1$s后路线附近有摄像头</string>
     <string name="reason_better_lit">照明更好</string>
     <string name="nearby_camera_alerts">路线附近摄像头提醒</string>
+    <string name="cameras_only_over">仅在超速时播报测速摄像头</string>
     <string name="timed_limits">分时段限速</string>
     <string name="low_emission_alerts">低排放区提醒</string>
     <string name="sun_glare_alerts">低角度阳光提醒</string>

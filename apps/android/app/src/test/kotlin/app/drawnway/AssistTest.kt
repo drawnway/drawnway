@@ -22,13 +22,15 @@ class AssistTest {
     fun theHelpsOfTheRoadAreOnByDefaultAndKeptInTheBackup() {
         val fresh = preferencesOf(emptyMap())
         assertTrue(
-            fresh.nearbyCameraAlerts && fresh.timedLimits && fresh.lowEmissionAlerts && fresh.tollAlerts && fresh.sunGlareAlerts &&
+            fresh.camerasOnlyOver && fresh.nearbyCameraAlerts && fresh.timedLimits && fresh.lowEmissionAlerts && fresh.tollAlerts &&
+                fresh.sunGlareAlerts &&
                 fresh.litStreets &&
                 fresh.localNames,
         )
         val off =
             Preferences(
                 nearbyCameraAlerts = false,
+                camerasOnlyOver = false,
                 timedLimits = false,
                 lowEmissionAlerts = false,
                 tollAlerts = false,

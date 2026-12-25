@@ -444,6 +444,9 @@ pub struct Model {
     /// The driver asked for silence until they resume. Positions are not followed meanwhile.
     paused: bool,
     speeding: bool,
+    /// The speed camera ahead not said yet, as the driver is within its limit: whether it is
+    /// one near the route.
+    unsaid_camera: Option<bool>,
     /// When the driver was last told they are over the limit.
     speed_warned_ms: u64,
     /// Up to when the time over the chosen speed has been counted.
@@ -509,6 +512,7 @@ impl Model {
             rejoining: Rejoining::default(),
             coast_at_ms: None,
             speeding: false,
+            unsaid_camera: None,
             speed_warned_ms: 0,
             speed_counted_ms: 0,
             over_limit_ms: 0,
@@ -720,16 +724,33 @@ impl Model {
         if chosen.is_none() && !self.settings.sign_warning {
             return None;
         }
-        let signed = || {
-            if let Some(free) = &self.free {
-                return Some(f64::from(free.road_limit(false)?.kph));
-            }
-            let along = cursor_on_route(self)?.along;
-            let kph = self.timed_limit(along);
-            let kph = kph.or_else(|| Some(self.road_limits.as_ref()?.at(along, false)?.kph))?;
-            Some(f64::from(kph))
+        self.signed_limit().map(f64::from).or(chosen)
+    }
+
+    /// The limit on the signs of the road here, in km/h, never an estimate.
+    fn signed_limit(&self) -> Option<u16> {
+        if let Some(free) = &self.free {
+            return Some(free.road_limit(false)?.kph);
+        }
+        let along = cursor_on_route(self)?.along;
+        let timed = self.timed_limit(along);
+        timed.or_else(|| Some(self.road_limits.as_ref()?.at(along, false)?.kph))
+    }
+
+    /// Whether a camera is only shown for now: the driver is within its limit, or within that
+    /// of the road where the map has none for the camera. With no limit known it is said.
+    fn within_limit_of(&self, camera: &CameraAhead) -> bool {
+        if camera.kind != CameraKind::Speed || !self.settings.assists.cameras_only_over {
+            return false;
+        }
+        let speed = match &self.free {
+            Some(free) => free.speed(),
+            None => cursor_on_route(self).map(|cursor| cursor.speed),
         };
-        signed().or(chosen)
+        let limit = camera.enforced_kph.or_else(|| self.signed_limit());
+        speed
+            .zip(limit)
+            .is_some_and(|(speed, limit)| speed.get() <= f64::from(limit))
     }
 
     /// Whether an estimated limit is shown too. None when the driver wants no limit shown.
@@ -1169,6 +1190,7 @@ fn tick(model: &mut Model, now: Timestamp, output: &mut Output) {
         // chosen speed up to here is counted first, or a stop would find nothing.
         count_over_limit(model, now);
         model.speeding = false;
+        model.unsaid_camera = None;
         if let Some(trip) = model.trip.as_mut() {
             trip.forget_last_fix();
         }
@@ -1358,6 +1380,7 @@ fn pause(model: &mut Model, now: Timestamp, output: &mut Output) {
         // Counted before it is forgotten: the time since the last position was driven too.
         count_over_limit(model, now);
         model.speeding = false;
+        model.unsaid_camera = None;
         model.speech.clear(&mut output.effects);
         output.events.push(Event::TripPaused);
     }
@@ -1418,6 +1441,7 @@ fn begin(
     model.coast_at_ms = None;
     model.paused = false;
     model.speeding = false;
+    model.unsaid_camera = None;
     model.break_asked_ms = None;
     model.over_limit_ms = 0;
     model.speed_counted_ms = now.mono_ms;
@@ -1898,6 +1922,8 @@ fn watch_road(model: &mut Model, now: Timestamp, output: &mut Output) {
         }
         tell_camera(model, camera, now, output);
     }
+    let ahead = model.camera_ahead();
+    say_camera_kept_back(model, ahead, now, output);
     for hazard in hazards.into_iter().flatten().flatten() {
         let said = tell_hazard(model, hazard.kind, hazard.spoken, now, output);
         // A sentence not said now may never be: the next bump of the run is spoken of too.
@@ -1961,14 +1987,10 @@ fn watch_around(model: &mut Model, now: Timestamp, output: &mut Output) {
     });
     for alert in alerts.into_iter().flatten() {
         match alert.thing {
-            Thing::Camera(kind) => {
-                let camera = CameraAhead {
-                    kind,
-                    distance: alert.distance,
-                    limit_kph: None,
-                    near: false,
-                };
-                tell_camera(model, camera, now, output);
+            Thing::Camera(_) => {
+                if let Some(camera) = model.free.as_ref().and_then(FreeDrive::camera_ahead) {
+                    tell_camera(model, camera, now, output);
+                }
             }
             Thing::Hazard(kind) => {
                 let said = tell_hazard(model, kind, alert.spoken, now, output);
@@ -1982,11 +2004,46 @@ fn watch_around(model: &mut Model, now: Timestamp, output: &mut Output) {
             }
         }
     }
+    let ahead = model.free.as_ref().and_then(FreeDrive::camera_ahead);
+    say_camera_kept_back(model, ahead, now, output);
 }
 
+/// Shows a camera that came near, and says it unless the driver is within its limit.
 fn tell_camera(model: &mut Model, camera: CameraAhead, now: Timestamp, output: &mut Output) {
-    let settings = model.settings;
     output.events.push(Event::CameraAhead);
+    if model.within_limit_of(&camera) {
+        model.unsaid_camera = Some(camera.near);
+        return;
+    }
+    if camera.kind == CameraKind::Speed && model.unsaid_camera == Some(camera.near) {
+        model.unsaid_camera = None;
+    }
+    say_camera(model, camera, now, output);
+}
+
+/// Says the camera ahead that was only shown, once the driver goes over its limit before it.
+fn say_camera_kept_back(
+    model: &mut Model,
+    ahead: Option<CameraAhead>,
+    now: Timestamp,
+    output: &mut Output,
+) {
+    let Some(near) = model.unsaid_camera else {
+        return;
+    };
+    let Some(camera) = ahead else {
+        model.unsaid_camera = None;
+        return;
+    };
+    let same = camera.kind == CameraKind::Speed && camera.near == near;
+    if same && !model.within_limit_of(&camera) {
+        model.unsaid_camera = None;
+        say_camera(model, camera, now, output);
+    }
+}
+
+fn say_camera(model: &mut Model, camera: CameraAhead, now: Timestamp, output: &mut Output) {
+    let settings = model.settings;
     let prompt = match camera.kind {
         // Worded as near: it may be a camera of another road, so no distance is said.
         CameraKind::Speed if camera.near => alert_prompt(Status::CameraNear, settings.verbosity),

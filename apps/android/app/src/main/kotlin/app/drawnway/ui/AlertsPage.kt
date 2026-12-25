@@ -47,6 +47,11 @@ internal fun AlertsPage(
     SwitchRow(stringResource(R.string.alerts_all), preferences.roadAlerts) { on -> change { it.copy(roadAlerts = on) } }
     if (preferences.roadAlerts) {
         for (alert in RoadAlert.entries.filterNot { it.advanced }) AlertRow(alert, preferences, change)
+        if (preferences.cameraAlerts) {
+            SwitchRow(stringResource(R.string.cameras_only_over), preferences.camerasOnlyOver) { on ->
+                change { it.copy(camerasOnlyOver = on) }
+            }
+        }
         Note(stringResource(R.string.camera_law_note))
         OwnAlertSection(preferences, change)
     }

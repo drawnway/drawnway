@@ -360,6 +360,11 @@ impl Core {
         self.set_assist(Assist::NearbyCameras, on, now_ms)
     }
 
+    /// Whether a speed camera is said only to a driver over its limit. It is shown either way.
+    pub fn set_cameras_only_over(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::CamerasOnlyOver, on, now_ms)
+    }
+
     /// Whether the limits of some hours or days take the place of the usual one.
     pub fn set_timed_limits(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::TimedLimits, on, now_ms)

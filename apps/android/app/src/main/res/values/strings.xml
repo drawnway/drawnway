@@ -182,8 +182,8 @@
     <string name="road_limit_spoken">Speed limit %1$s</string>
     <string name="road_limit_estimated_spoken">Estimated speed limit %1$s</string>
     <string name="speed_warning">Warn me above a speed</string>
+    <string name="speed_sound">Play a sound when I go over</string>
     <string name="speed_warn_above">Warn above %1$s</string>
-    <string name="speed_sound">Play a sound</string>
     <string name="speed_lower">Lower the speed</string>
     <string name="speed_raise">Raise the speed</string>
     <string name="backup_save">Save a backup</string>

@@ -177,8 +177,8 @@
     <string name="road_limit_spoken">限速 %1$s</string>
     <string name="road_limit_estimated_spoken">估算限速 %1$s</string>
     <string name="speed_warning">超过设定速度时提醒</string>
+    <string name="speed_sound">超速时播放提示音</string>
     <string name="speed_warn_above">超过 %1$s 时提醒</string>
-    <string name="speed_sound">播放提示音</string>
     <string name="speed_lower">降低速度</string>
     <string name="speed_raise">提高速度</string>
     <string name="backup_save">保存备份</string>

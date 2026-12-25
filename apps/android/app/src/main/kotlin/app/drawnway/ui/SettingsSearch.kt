@@ -72,6 +72,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.speed_sound, SettingsPage.Speed),
         Setting(R.string.alerts_all, SettingsPage.Speed),
         Setting(R.string.camera_alerts, SettingsPage.Speed),
+        Setting(R.string.cameras_only_over, SettingsPage.Speed),
         Setting(R.string.red_light_alerts, SettingsPage.Speed),
         Setting(R.string.bump_alerts, SettingsPage.Speed),
         Setting(R.string.toll_alerts, SettingsPage.Speed),

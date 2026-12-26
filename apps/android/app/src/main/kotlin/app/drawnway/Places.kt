@@ -5,6 +5,7 @@ import android.os.LocaleList
 import androidx.core.content.edit
 import app.drawnway.core.PlaceReadException
 import app.drawnway.core.Point
+import app.drawnway.core.nameInPlace
 import app.drawnway.core.readPlace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -24,6 +25,10 @@ internal const val MAX_PLACE_TEXT = 1_024
 
 private val PLACE_PROBLEMS = setOf(Problem.PlaceUnread, Problem.PlacesFull)
 private const val MAX_PLACE_NAME = 80
+
+/** A name another app gave a place, as short as one the driver saves. */
+internal fun placeName(given: String): String? = cleanName(given)?.let { wholeText(it, MAX_PLACE_NAME).trimEnd() }
+
 internal const val MAX_ID = 64
 private const val MAX_LAT = 90.0
 private const val MAX_LNG = 180.0
@@ -179,7 +184,7 @@ internal class Places(
         if (tooLongForAPlace(text)) throw PlaceReadException.NotCoordinates()
         val language = if (typed) coreLanguage(state.value.languageTag()) else null
         val point = readPlace(wholeText(text.trim(), MAX_PLACE_TEXT), near(), language)
-        return savedAt(state.value.places, point) ?: PlacePin(point)
+        return savedAt(state.value.places, point) ?: PlacePin(point, nameInPlace(wholeText(text.trim(), MAX_PLACE_TEXT))?.let(::placeName))
     }
 
     /**

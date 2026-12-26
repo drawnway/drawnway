@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
                 ?.let(onResume)
         },
         putOffTrip = session.told::putOffTrip,
+        putOffUsual = session.told::putOffUsual,
         rename = session.shelf::rename,
         delete = { id ->
             session.deleteRoute(id)

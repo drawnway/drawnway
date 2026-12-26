@@ -1,6 +1,7 @@
 package app.drawnway
 
 import app.drawnway.core.Point
+import kotlin.math.IEEErem
 import kotlin.math.abs
 
 /** What is known of one route when two are compared. Null where it is not known. */
@@ -61,9 +62,11 @@ private fun better(
         else -> Better.Second
     }
 
+private const val WHOLE_TURN = 360.0
+
 /**
  * The line cut at [atMeters] as two lines to draw, both with the cut point. [along] is how far each
- * point of [line] is from the start. Only for the screen: the route files are cut by the core.
+ * point of [line] is from the start.
  */
 internal fun splitAt(
     line: List<Point>,
@@ -76,6 +79,8 @@ internal fun splitAt(
     val to = line[after]
     val span = along[after] - along[after - 1]
     val share = if (span > 0) (atMeters - along[after - 1]) / span else 0.0
-    val cut = Point(from.lat + (to.lat - from.lat) * share, from.lng + (to.lng - from.lng) * share)
+    // The short way round, for a line over the 180th meridian.
+    val east = (to.lng - from.lng).IEEErem(WHOLE_TURN)
+    val cut = Point(from.lat + (to.lat - from.lat) * share, (from.lng + east * share).IEEErem(WHOLE_TURN))
     return (line.subList(0, after) + cut) to (listOf(cut) + line.subList(after, line.size))
 }

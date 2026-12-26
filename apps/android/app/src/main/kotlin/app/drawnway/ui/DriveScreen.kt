@@ -108,14 +108,13 @@ fun DriveScreen(
         arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs, state.providedPlates())
     val own = LocalOwnAlerts provides state.ownAlertsUi(menu.ownAlerts)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
-    val back = LocalWayBack provides trip.wayBack.shown
-    val closing = LocalCloseNotice provides trip.closeNotice
     CompositionLocalProvider(
         *shown,
         own,
         always,
-        back,
-        closing,
+        LocalWayBack provides trip.wayBack.shown,
+        LocalCloseNotice provides trip.closeNotice,
+        LocalShownAt provides rememberShownAt(state.atHome()),
         LocalStops provides state.stopsOnMap(),
         LocalAvoided provides state.avoidedOnMap(),
     ) {
@@ -365,6 +364,8 @@ class LibraryActions(
     val resume: () -> Unit,
     /** Not now: the offer is made again the next time the app opens. */
     val putOffTrip: () -> Unit,
+    /** Not today: the usual trip is offered again tomorrow. */
+    val putOffUsual: () -> Unit,
     /** Opens a saved route and starts on it, unless it asks something first. */
     val startNow: (String) -> Unit = {},
     val rename: (String, String) -> Unit,
@@ -405,11 +406,11 @@ private fun Panel(
     home: HomeSheet?,
     modifier: Modifier = Modifier,
 ) {
-    PanelSurface(home, modifier, Modifier.panelScroll(state.phase, state.atHome())) {
+    PanelSurface(home, modifier, Modifier.panelScroll(state)) {
         // At home with no internet that is told instead: the two would push the ways to start out of the panel.
         val quiet = state.phase == Phase.Idle && !rememberOnline().value
         state
-            .hint()
+            .hint(LocalShownAt.current)
             ?.takeUnless {
                 quiet
             }?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }

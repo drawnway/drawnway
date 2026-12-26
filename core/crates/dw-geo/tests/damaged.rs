@@ -5,7 +5,7 @@ mod damage;
 
 use std::path::PathBuf;
 
-use dw_geo::{LatLng, decode, parse_place};
+use dw_geo::{LatLng, decode, parse_place, place_name};
 
 const SEEDS: [&str; 10] = [
     "-17.7134, 178.065",
@@ -41,6 +41,7 @@ fn read_with_everything(bytes: &[u8]) {
     for near in [None, LatLng::new(47.4, 8.6).ok()] {
         for west_o in [false, true] {
             let _ = parse_place(&text, near, west_o);
+            let _ = place_name(&text);
         }
     }
     let _ = (decode(&text, 5), decode(&text, 6));

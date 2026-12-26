@@ -245,13 +245,21 @@ internal class BackupReader(
         left?.skipToEnd()
         left = null
         var item: BackupItem? = null
-        var entry = zip.nextEntry
+        var entry = nextEntry()
         while (entry != null && item == null) {
             item = read(entry.name)
-            if (item == null) entry = zip.nextEntry
+            if (item == null) entry = nextEntry()
         }
         return item
     }
+
+    private fun nextEntry(): ZipEntry? =
+        try {
+            zip.nextEntry
+        } catch (unreadable: IllegalArgumentException) {
+            // What the zip throws for a name that is no text.
+            throw IOException("the backup is damaged", unreadable)
+        }
 
     /** Reads the entry the zip is at, inside the size left for the whole backup. */
     private fun take(limit: Int): ByteArray {

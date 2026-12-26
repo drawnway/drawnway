@@ -62,7 +62,9 @@ internal fun Climbs(
     }
     when (val now = climb) {
         Climb.NotAsked -> {
-            OutlinedButton({ climb = Climb.Asking }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.plan_climbs)) }
+            OutlinedButton({ climb = Climb.Asking }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.plan_climbs))
+            }
         }
 
         Climb.Asking -> {

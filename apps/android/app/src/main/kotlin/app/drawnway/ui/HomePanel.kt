@@ -66,7 +66,7 @@ private fun ColumnScope.HomePanel(
         offline = rememberRouteMaps(state),
         order = state.preferences.order,
         onOrder = { order -> actions.menu.change { it.copy(order = order) } },
-        modifier = if (homeScrolls()) Modifier.heightIn(max = LIST_IN_SCROLL) else Modifier.weight(1f, fill = false),
+        modifier = if (state.homeScrolls()) Modifier.heightIn(max = LIST_IN_SCROLL) else Modifier.weight(1f, fill = false),
     )
 }
 

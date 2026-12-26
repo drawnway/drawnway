@@ -78,10 +78,7 @@ internal fun alertLine(notice: GuidanceNotice): AlertLine? {
     val camera = notice.camera
     val hazard = notice.hazard
     return when {
-        camera?.distance != null && !camera.near -> AlertLine(cameraLine(camera), camera.distance)
-
-        // A stretch where speed is checked may last long, and a camera near the route is not on
-        // it, so what is on the road comes before both.
+        // Here only when no camera on the route is nearer.
         hazard != null -> AlertLine(hazard.kind.noticeLine, hazard.distance)
 
         camera?.distance != null -> AlertLine(cameraLine(camera), camera.distance)

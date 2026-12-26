@@ -315,16 +315,19 @@ internal fun uniqueName(
     // The number fits inside the limit, or renaming to the same name would cut it off.
     return generateSequence(2) { it + 1 }
         .map { " ($it)" }
-        .map { number -> name.take(MAX_NAME_CHARS - number.length).trimEnd() + number }
+        .map { number -> wholeText(name, MAX_NAME_CHARS - number.length).trimEnd() + number }
         .first(free)
 }
+
+/** Marks that turn the order of the letters around or break the line. A name from outside could pass for another with them. */
+private val MISLEADING = setOf('\u061C', '\u200E', '\u200F', '\u2028', '\u2029') + ('\u202A'..'\u202E') + ('\u2066'..'\u2069')
 
 /** A name fit for one line of the index and of the list: no control characters, bounded. */
 internal fun cleanName(name: String): String? =
     name
-        .filterNot(Char::isISOControl)
+        .filterNot { it.isISOControl() || it in MISLEADING }
         .trim()
-        .take(MAX_NAME_CHARS)
+        .let { wholeText(it, MAX_NAME_CHARS) }
         .ifEmpty { null }
 
 /** Writes beside the target and renames, so a crash never leaves half a file under its name. */

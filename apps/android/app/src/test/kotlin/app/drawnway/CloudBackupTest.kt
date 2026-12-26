@@ -125,6 +125,23 @@ class CloudBackupTest {
     }
 
     @Test
+    fun aFolderGoneSinceItWasSetUpIsToldAsThat() {
+        connect()
+        // A server answers a file sent to a folder it does not have with a conflict, and not with a missing file.
+        codes["PUT"] = 409
+        cloud.actions.save()
+        assertEquals(CloudProblem.NoFolder, shown.problem)
+    }
+
+    @Test
+    fun aConflictOnDeletingDoesNotSayTheBackupIsGone() {
+        connect()
+        codes["DELETE"] = 409
+        cloud.actions.delete()
+        assertEquals(CloudProblem.BadAnswer, shown.problem)
+    }
+
+    @Test
     fun theBackupOfTheServerIsRestored() {
         connect()
         cloud.actions.restore()

@@ -92,7 +92,7 @@ pub fn route_note_max_chars() -> u32 {
     u32::try_from(dw_route::MAX_LINE_NOTE_CHARS).unwrap_or(u32::MAX)
 }
 
-/// The route file with one more note, heard as `sound` when there is one and read otherwise.
+/// The route file with one more note, left on the pass `along` when that is known, heard as `sound` when there is one and read otherwise.
 /// Absent for an empty text, a sound that is not one, or when it has all the notes it may have. The line keeps every point.
 ///
 /// # Errors
@@ -103,6 +103,7 @@ pub fn with_route_note(
     bytes: &[u8],
     at: Point,
     text: &str,
+    along: Option<NotePass>,
     sound: Option<Vec<u8>>,
 ) -> Result<Option<Vec<u8>>, CoreError> {
     let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
@@ -113,10 +114,35 @@ pub fn with_route_note(
         },
         None => None,
     };
-    Ok(dw_route::with_line_note(bytes, at, text, voice)?.map(String::into_bytes))
+    let along = along_in_file(bytes, along)?;
+    Ok(dw_route::with_line_note(bytes, at, text, along, voice)?.map(String::into_bytes))
 }
 
-/// The route file without a note it has. Absent when it has no such note.
+/// How far along the route as it is shown a note is. A route shown `backwards` runs against its
+/// file, which counts from the other end.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct NotePass {
+    pub at_m: f64,
+    pub backwards: bool,
+}
+
+/// The pass as the file itself counts it.
+fn along_in_file(bytes: &[u8], pass: Option<NotePass>) -> Result<Option<Meters>, CoreError> {
+    let Some(pass) = pass.filter(|pass| pass.at_m.is_finite()) else {
+        return Ok(None);
+    };
+    let at_m = if pass.backwards {
+        let file = DrawnFile::from_bytes(bytes)?;
+        let line = file.lines.first().ok_or(dw_route::RouteError::NoLine)?;
+        // The two ways add up to the same length but for the rounding.
+        (line.line.length().get() - pass.at_m).max(0.0)
+    } else {
+        pass.at_m
+    };
+    Ok((at_m >= 0.0).then(|| Meters::new(at_m)))
+}
+
+/// The route file without a note it has, of two alike the one on the pass `along`. Absent when it has no such note.
 ///
 /// # Errors
 /// As [`with_route_note`].
@@ -125,9 +151,11 @@ pub fn without_route_note(
     bytes: &[u8],
     at: Point,
     text: &str,
+    along: Option<NotePass>,
 ) -> Result<Option<Vec<u8>>, CoreError> {
     let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
-    Ok(dw_route::without_line_note(bytes, at, text)?.map(String::into_bytes))
+    let along = along_in_file(bytes, along)?;
+    Ok(dw_route::without_line_note(bytes, at, text, along)?.map(String::into_bytes))
 }
 
 /// A junction to look at before leaving.
@@ -219,7 +247,7 @@ mod tests {
     fn the_sound_of_a_note_is_named_as_it_is_asked_for() {
         let at = Point { lat: 0.0, lng: 0.0 };
         let audio = b"\0\0\0\x18ftypM4A ".to_vec();
-        let noted = with_route_note(TWO, at, "Gate", Some(audio.clone()));
+        let noted = with_route_note(TWO, at, "Gate", None, Some(audio.clone()));
         let noted = noted.unwrap().unwrap();
         let sounds = route_note_sounds(&noted);
         assert_eq!(sounds.len(), 1);
@@ -228,7 +256,7 @@ mod tests {
         let loaded = core().load_route(&noted, false).unwrap();
         assert_eq!(loaded.notes[0].clip.as_ref(), Some(&sounds[0].clip));
 
-        let no_sound = with_route_note(TWO, at, "Gate", Some(b"text".to_vec()));
+        let no_sound = with_route_note(TWO, at, "Gate", None, Some(b"text".to_vec()));
         assert_eq!(no_sound.unwrap(), None);
         assert_eq!(route_note_sounds(b"nothing"), []);
     }
@@ -242,7 +270,9 @@ mod tests {
             lat: 0.0,
             lng: 0.015,
         };
-        let noted = with_route_note(WAY, at, "Gate", None).unwrap().unwrap();
+        let noted = with_route_note(WAY, at, "Gate", None, None)
+            .unwrap()
+            .unwrap();
         core.load_route(&noted, false).unwrap();
         core.start_trip(0).unwrap();
         core.load_route(WAY, false).unwrap();
@@ -260,7 +290,9 @@ mod tests {
             lat: 0.0,
             lng: 0.01,
         };
-        let noted = with_route_note(WAY, at, "Gate", None).unwrap().unwrap();
+        let noted = with_route_note(WAY, at, "Gate", None, None)
+            .unwrap()
+            .unwrap();
         for file in [
             route_of_tracks(&noted, Some(0)).unwrap(),
             crate::route_as_gpx(&noted).unwrap(),
@@ -276,7 +308,7 @@ mod tests {
             lat: 0.0,
             lng: 0.005,
         };
-        let noted = with_route_note(TWO, at, "Ask at the gate", None)
+        let noted = with_route_note(TWO, at, "Ask at the gate", None, None)
             .unwrap()
             .unwrap();
         let info = core.load_route(&noted, false).unwrap();
@@ -284,10 +316,30 @@ mod tests {
         assert!((info.notes[0].at_m - 556.0).abs() < 2.0);
         assert_eq!(info.stops, []);
         assert_eq!(info.places, []);
-        let plain = without_route_note(&noted, at, "Ask at the gate")
+        let plain = without_route_note(&noted, at, "Ask at the gate", None)
             .unwrap()
             .unwrap();
         assert_eq!(core.load_route(&plain, false).unwrap().notes, []);
+    }
+
+    #[test]
+    fn a_note_left_while_driving_backwards_stays_on_its_pass_both_ways() {
+        const THERE_AND_BACK: &[u8] = br#"<gpx><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/><trkpt lat="0" lon="0.02"/><trkpt lat="0" lon="0.01"/><trkpt lat="0" lon="0"/></trkseg></trk></gpx>"#;
+        let core = core();
+        let place = Point {
+            lat: 0.0,
+            lng: 0.005,
+        };
+        let length = 4_447.8;
+        let pass = Some(NotePass {
+            at_m: length / 8.0,
+            backwards: true,
+        });
+        let noted = with_route_note(THERE_AND_BACK, place, "Gate", pass, None);
+        let noted = noted.unwrap().unwrap();
+        let at = |backwards| core.load_route(&noted, backwards).unwrap().notes[0].at_m;
+        assert!((at(true) - length / 8.0).abs() < 1.0);
+        assert!((at(false) - length * 7.0 / 8.0).abs() < 1.0);
     }
 
     #[test]

@@ -83,6 +83,31 @@ pub fn parse_place(text: &str, near: Option<LatLng>, west_o: bool) -> Result<Lat
     written(text, west_o)
 }
 
+/// The name an address from another app gives its place: `geo:0,0?q=lat,lng(name)`. Only such an
+/// address has one, and not a text that merely has something in brackets.
+#[must_use]
+pub fn place_name(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.chars().count() > MAX_CHARS {
+        return None;
+    }
+    let (scheme, rest) = text.split_at_checked(text.find(':')? + 1)?;
+    let query = if scheme.eq_ignore_ascii_case(GEO_SCHEME) {
+        rest.split_once('?')?.1
+    } else if scheme.eq_ignore_ascii_case(NAVIGATION_SCHEME) {
+        rest
+    } else {
+        return None;
+    };
+    let asked = unescaped(query.split('&').find_map(|pair| pair.strip_prefix("q="))?);
+    let (place, name) = asked.split_once('(')?;
+    // Brackets after words are part of a search, and not the name of the place.
+    written(place, false).ok()?;
+    let name = name.trim_end();
+    let name = name.strip_suffix(')').unwrap_or(name).trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 /// The names map sites give a place in the query of a link, the destination first. The
 /// middle of the view (`center`) is not one of them: it is where the map was, not a place.
 const PLACE_KEYS: [&str; 5] = ["destination", "daddr", "q", "query", "ll"];
@@ -819,6 +844,39 @@ mod tests {
         assert_eq!(
             parse_place(&many, None, false),
             Err(PlaceError::NotCoordinates)
+        );
+    }
+
+    #[test]
+    fn the_name_an_address_gives_its_place_is_kept() {
+        let name = |text: &str| place_name(text);
+        assert_eq!(
+            name("geo:0,0?q=-17.7134,178.065(Lookout)").as_deref(),
+            Some("Lookout")
+        );
+        assert_eq!(
+            name("GEO:1,2?z=9&q=1,2(Caf%C3%A9+do+Porto%20(centro))&a=b").as_deref(),
+            Some("Café do Porto (centro)")
+        );
+        assert_eq!(
+            name("google.navigation:q=1,2(Harbour").as_deref(),
+            Some("Harbour")
+        );
+        for none in [
+            "",
+            "geo:1,2",
+            "geo:1,2(Lookout)",
+            "geo:0,0?q=1,2()",
+            "geo:0,0?q=1,2( )",
+            "geo:48,2?q=Museum+(North)",
+            "1,2 (Lookout)",
+            "https://example.org/?q=1,2(Lookout)",
+        ] {
+            assert_eq!(name(none), None, "{none}");
+        }
+        assert_eq!(
+            name(&format!("geo:0,0?q=1,2({})", "a".repeat(MAX_CHARS))),
+            None
         );
     }
 

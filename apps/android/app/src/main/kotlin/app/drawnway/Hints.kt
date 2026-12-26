@@ -1,6 +1,7 @@
 package app.drawnway
 
 import androidx.annotation.StringRes
+import java.time.LocalDateTime
 
 /**
  * A tip shown once, where what it tells of is at hand and before the vehicle moves: none
@@ -36,13 +37,24 @@ enum class Hint(
 /**
  * The tip to show now, if any: the first one not seen yet that fits the screen. None while
  * something went wrong, a place is being looked at or the route asks for a decision, which have
- * the panel to themselves.
+ * the panel to themselves. Nor while the first screen offers something: with a tip on top the ways
+ * to start would be pushed out of it.
  */
-internal fun UiState.hint(): Hint? {
+internal fun UiState.hint(now: LocalDateTime = LocalDateTime.now()): Hint? {
     val quiet = !preferences.hints || problem != null || place != null
-    val asked = question().isNotEmpty() || forbidden() != Forbidden.None
+    val asked = question().isNotEmpty() || forbidden() != Forbidden.None || (phase == Phase.Idle && offers(now) > 0)
     return if (quiet || asked) null else Hint.entries.firstOrNull { it !in preferences.hintsSeen && it.fits(this) }
 }
+
+/** How many things the first screen offers above the ways to start. */
+internal fun UiState.offers(now: LocalDateTime): Int =
+    listOf(
+        resumable?.place != null || resumableRoute() != null,
+        driven != DrivenWay.None,
+        parked != null,
+        tracker.ready,
+        usualTrip(now) != null,
+    ).count { it }
 
 /** The tips already seen, as stored. Names this version does not know are left out. */
 internal fun hintsOf(stored: String): Set<Hint> {

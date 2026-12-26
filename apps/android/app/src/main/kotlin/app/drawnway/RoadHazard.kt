@@ -14,13 +14,16 @@ internal fun ownAlertShown(
 ): OwnAlertAhead? = own?.takeIf { it.distanceM < (camera?.distanceM ?: Double.POSITIVE_INFINITY) }
 
 /**
- * A camera with a distance on the route wins over anything on the road itself, since it carries a legal speed.
+ * What comes first on the road is shown first: a camera on the route hides only what is not nearer than it.
  * A stretch where speed is checked has no distance and may last long: it hides nothing.
  */
 internal fun hazardShown(
     camera: CameraAhead?,
     hazard: HazardAhead?,
-): HazardAhead? = hazard.takeIf { camera?.distanceM == null || camera.near }
+): HazardAhead? {
+    val cameraM = camera?.takeUnless { it.near }?.distanceM ?: Double.POSITIVE_INFINITY
+    return hazard?.takeIf { it.distanceM < cameraM }
+}
 
 @get:StringRes
 internal val HazardKind.aheadName: Int

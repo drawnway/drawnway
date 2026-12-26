@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,7 +63,9 @@ internal fun WeatherRows(
     }
     when (val now = forecast) {
         Question.NotYet -> {
-            OutlinedButton({ forecast = Question.Asking }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.weather_ask)) }
+            OutlinedButton({ forecast = Question.Asking }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.weather_ask))
+            }
         }
 
         Question.Asking -> {

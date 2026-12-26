@@ -57,6 +57,15 @@ internal fun startedAt(
     at: LocalDateTime,
 ) = TripStart(at.toLocalDate(), at.hour * MINUTES_IN_HOUR + at.minute, target)
 
+/** The usual trip to offer now. Null for one refused today, and for a route no longer in the library. */
+internal fun UiState.usualTrip(now: LocalDateTime): TripTarget? {
+    val offered = preferences.learnTrips && resumable == null && usualRefused != now.toLocalDate()
+    return tripStarts
+        .takeIf { offered }
+        ?.usualAt(now)
+        ?.takeIf { target -> target !is TripTarget.Route || saved.any { it.id == target.id } }
+}
+
 /** What a trip on this route is remembered by. Null for one with nothing to open again. */
 internal fun LoadedRoute.target(): TripTarget? {
     val place = destination()

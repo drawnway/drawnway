@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,8 +38,7 @@ internal fun ColumnScope.ReadyPanel(
     val chosen = rememberSaveable(question) { mutableStateOf(emptySet<Int>()) }
     val asked = remember(question, chosen) { Asked(question, chosen) }
     if (route != null) {
-        val room = if (LocalPanelPinned.current) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = room.fillMaxWidth()) {
+        ScrollsAbove {
             RouteSummary(route, rememberDistanceText(route.lengthMeters))
             RouteAnswer(route, state, actions.library.line.charge)
             if (route.calculated) HoursAtTheEnd(state.hoursAtTheEnd(), route.seconds ?: state.plan.chosen?.timeS)
@@ -84,7 +81,7 @@ private fun DetailRows(
     ChargeRows(route, state.preferences.electricCar, line) { edit ->
         actions.menu.change { it.copy(electricCar = edit(it.electricCar)) }
     }
-    LineRows(route.notes, route.turns, line)
+    LineRows(route, line)
     Climbs(route.line, line.heights)
     WeatherRows(route, line.weather)
     RouteMapRow(route, state, actions.library.keepOffline, actions.library.dropOffline)

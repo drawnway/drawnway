@@ -13,6 +13,7 @@ import app.drawnway.core.RouteNote
 import app.drawnway.core.Tolls
 import app.drawnway.core.TripTotals
 import app.drawnway.core.Update
+import java.time.LocalDate
 
 /** Where the user is in the journey from picking a file to arriving. */
 enum class Phase { Idle, Loading, Ready, Driving, Arrived }
@@ -300,6 +301,8 @@ data class UiState(
     val missedTurns: List<Point> = emptyList(),
     /** The trips started, the newest first, for the ones the driver repeats. */
     val tripStarts: List<TripStart> = emptyList(),
+    /** The day the driver said "not now" to the usual trip. */
+    val usualRefused: LocalDate? = null,
     /** The driver's own tracker server, and where it last saw the vehicle. */
     val tracker: TrackerState = TrackerState(),
     /** A road route to a place was asked for and has not come yet. */

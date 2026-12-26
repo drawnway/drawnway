@@ -675,6 +675,10 @@
     <string name="note_write">Dejar una nota aquí</string>
     <string name="no_turns">sin giros</string>
     <string name="note_not_corrected">Las notas van en la línea como la dibujaste, no en la corregida. Vuelve a tu línea para escribir aquí.</string>
+    <string name="note_add">Dejar una nota en la ruta</string>
+    <string name="note_where">¿En qué parte de la ruta?</string>
+    <string name="note_before">Un poco antes</string>
+    <string name="note_after">Un poco después</string>
     <string name="note_title">Nota en la ruta</string>
     <string name="note_help">La voz la leerá cuando te acerques</string>
     <string name="note_record">Decirla con mi voz</string>

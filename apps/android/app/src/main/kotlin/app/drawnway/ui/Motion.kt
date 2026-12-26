@@ -38,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -140,7 +142,9 @@ internal fun OpenChevron(
     open: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val turn by animateFloatAsState(if (open) OPEN_CHEVRON else 0f, tween(BACK_MS, easing = Settling), label = "chevron")
+    // The arrow is mirrored with the screen, and then opens the other way round.
+    val down = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    val turn by animateFloatAsState(if (open) OPEN_CHEVRON * down else 0f, tween(BACK_MS, easing = Settling), label = "chevron")
     Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier.size(24.dp).graphicsLayer { rotationZ = turn })
 }
 

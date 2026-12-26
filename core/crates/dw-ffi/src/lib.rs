@@ -19,7 +19,7 @@ use dw_app::{
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
-    parse_place,
+    parse_place, place_name,
 };
 use dw_nav::{NavConfig, RouteKind, Trip};
 use dw_route::{
@@ -1048,7 +1048,7 @@ fn read_route(
 ) -> Result<(Route, RouteInfo, Vec<LineNote>), CoreError> {
     let mut file = DrawnFile::from_bytes(bytes)?;
     // A note is a waypoint of the file too, and neither a place to mark nor a stop.
-    let written = line_notes(bytes);
+    let mut written = line_notes(bytes);
     without_notes(&mut file, bytes);
     let named: Vec<LatLng> = file.waypoints.iter().map(|place| place.position).collect();
     let places = file
@@ -1067,6 +1067,14 @@ fn read_route(
     } else {
         drawn.line
     };
+    if reversed {
+        // The file counts from its own start, which is where this way ends.
+        for note in &mut written {
+            note.along = note
+                .along
+                .map(|along| Meters::new((line.length().get() - along.get()).max(0.0)));
+        }
+    }
     let line_notes = notes_along(&line, &written);
     let mut stops = route_stops(bytes);
     if reversed {
@@ -1238,6 +1246,13 @@ pub fn read_place(
         lat: place.lat(),
         lng: place.lng(),
     })
+}
+
+/// The name another app gave the place of its `geo:` address. None when it gave none.
+#[uniffi::export]
+#[must_use]
+pub fn name_in_place(text: &str) -> Option<String> {
+    place_name(text)
 }
 
 /// The surroundings of a route, cut into the downloads that keep its map.

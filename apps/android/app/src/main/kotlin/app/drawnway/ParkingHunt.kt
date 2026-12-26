@@ -38,5 +38,8 @@ internal fun RoadPlan.nextLot(): RoadPlan? {
     return lots.firstOrNull()?.let { parkingAt(it, lots.drop(1)) }
 }
 
+/** What a route to [end] is called. A car park seldom has a name: the place the driver parks for tells the trip then. */
+internal fun RoadPlan.nameTo(end: PlacePin): String = end.name ?: hunt?.place?.name ?: placeText(end.point)
+
 /** Whether the end of the trip can be moved to a car park. A line drawn or brought in is never changed. */
 internal fun UiState.canPark(): Boolean = canSkipStop() || (phase == Phase.Ready && planNow() != null && route?.reversed != true)

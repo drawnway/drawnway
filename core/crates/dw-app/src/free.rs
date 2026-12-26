@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use dw_geo::{Bearing, Kph, LatLng, Meters, Seconds};
 use dw_nav::{COURSE_STEP_M, Fix, NavConfig};
-use dw_route::{ClosedRoad, HAZARD_REACH_M, RoadPoints};
+use dw_route::{ClosedRoad, HAZARD_REACH_M, LocalTime, RoadPoints};
 
 use crate::alerts::{
     BUMP_RUN_M, CameraAhead, CameraKind, CameraRule, HazardAhead, HazardKind, PASSED_M,
@@ -65,6 +65,27 @@ pub enum Thing {
 
 const CLOSED: Thing = Thing::Hazard(HazardKind::ClosedRoad);
 
+/// A street is many roads of the map with one name. One with no name is only itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RoadKey {
+    Named(String),
+    Way(u64),
+}
+
+impl RoadKey {
+    fn of(road: &ClosedRoad) -> Self {
+        let name = road.name.clone();
+        name.map_or(Self::Way(road.id), Self::Named)
+    }
+
+    fn is_of(&self, road: &ClosedRoad) -> bool {
+        match self {
+            Self::Named(name) => road.name.as_ref() == Some(name),
+            Self::Way(id) => road.name.is_none() && road.id == *id,
+        }
+    }
+}
+
 impl Thing {
     const fn side_reach(self) -> f64 {
         match self {
@@ -98,6 +119,8 @@ struct Point {
     thing: Thing,
     at: LatLng,
     limit_kph: Option<u16>,
+    /// The way of the map, of a closed road.
+    road: Option<u64>,
 }
 
 /// A point told of, and whether a sentence was said for it.
@@ -175,8 +198,8 @@ pub struct FreeDrive {
     /// The roads around that close at some hours, and where they were read for.
     closed: Arc<Vec<ClosedRoad>>,
     closed_at: Option<LatLng>,
-    /// The names of the closed roads told of, and where the vehicle was when each was last ahead.
-    told_closed: Vec<(Option<String>, LatLng)>,
+    /// The closed roads told of, and where the vehicle was when each was last ahead.
+    told_closed: Vec<(RoadKey, LatLng)>,
     camera: Option<Point>,
     hazard: Option<Point>,
     /// The road it is on, for its limit.
@@ -299,12 +322,11 @@ impl FreeDrive {
 
     /// What has come near enough ahead to be told of at this position: at most one camera
     /// and one hazard. `wanted` says what the driver asked to be told of. What is not wanted
-    /// is not marked as told. `hour` is the day of the week, Monday being 0, and the minute of
-    /// the day: with none, no road is known to be closed.
+    /// is not marked as told. With no `hour` no road is known to be closed.
     pub fn look(
         &mut self,
         wanted: impl Fn(Thing) -> bool,
-        hour: Option<(u8, u16)>,
+        hour: Option<LocalTime>,
     ) -> [Option<Alert>; 2] {
         let (Some(fix), Some(heading)) = (self.last, self.heading) else {
             self.seen.clear();
@@ -314,6 +336,11 @@ impl FreeDrive {
         let rule = CameraRule::of(&self.points.countries);
         self.forget(fix.position, heading);
         self.drop_shown(fix.position, heading, speed, rule);
+        self.hazard = self.hazard.filter(|shown| {
+            let is_closed = |road: &ClosedRoad| hour.is_some_and(|hour| road.is_closed(hour));
+            shown.thing != CLOSED
+                || (self.closed.iter()).any(|road| Some(road.id) == shown.road && is_closed(road))
+        });
 
         let mut ahead: Vec<(Point, f64)> = self
             .all_points(rule)
@@ -364,10 +391,13 @@ impl FreeDrive {
         from: LatLng,
         heading: Bearing,
         speed: Kph,
-        (weekday, minute): (u8, u16),
+        now: LocalTime,
     ) -> Vec<(Point, f64)> {
-        self.told_closed
-            .retain(|(_, at)| at.distance_to(from).get() <= CLOSED_AGAIN_M);
+        // Once open it is forgotten, so that the next time it closes is told of.
+        self.told_closed.retain(|(told, at)| {
+            at.distance_to(from).get() <= CLOSED_AGAIN_M
+                && (self.closed.iter()).any(|road| told.is_of(road) && road.is_closed(now))
+        });
         let reach = CLOSED.warn_distance(speed, CameraRule::Silent);
         let mut found = Vec::new();
         for road in self.closed.iter() {
@@ -385,18 +415,19 @@ impl FreeDrive {
                         thing: CLOSED,
                         at: point.at,
                         limit_kph: None,
+                        road: Some(road.id),
                     };
                     (near && offset.side <= side).then_some((point, offset.distance))
                 })
                 .peekable();
-            if ahead.peek().is_none() || !road.is_closed(weekday, minute) {
+            if ahead.peek().is_none() || !road.is_closed(now) {
                 continue;
             }
             // A street is many roads of the map: the next of them is no news.
             match self
                 .told_closed
                 .iter_mut()
-                .find(|(name, _)| *name == road.name)
+                .find(|(told, _)| told.is_of(road))
             {
                 Some((_, at)) => *at = from,
                 None => found.extend(ahead),
@@ -434,11 +465,10 @@ impl FreeDrive {
             self.told.remove(0);
         }
         if point.thing == CLOSED {
-            let road =
-                (self.closed.iter()).find(|road| road.points.iter().any(|p| p.at == point.at));
             let from = self.position().unwrap_or(point.at);
+            let road = self.closed.iter().find(|road| Some(road.id) == point.road);
             self.told_closed
-                .extend(road.map(|road| (road.name.clone(), from)));
+                .extend(road.map(|road| (RoadKey::of(road), from)));
         }
         self.told.push(Told {
             thing: point.thing,
@@ -471,12 +501,14 @@ impl FreeDrive {
             thing,
             at: *at,
             limit_kph: None,
+            road: None,
         };
         cameras
             .map(|camera| Point {
                 thing: Thing::Camera(CameraKind::Speed),
                 at: camera.position,
                 limit_kph: camera.limit_kph,
+                road: None,
             })
             .chain(red_lights.map(move |at| plain(Thing::Camera(CameraKind::RedLight), at)))
             .chain(

@@ -1,5 +1,8 @@
 //! The date and time, told once and moved on with the clock of the steps.
 
+use dw_geo::LatLng;
+use dw_route::LocalTime;
+
 const MS_PER_MINUTE: i64 = 60_000;
 const MINUTES_PER_DAY: i64 = 1_440;
 /// No place is farther from UTC than this.
@@ -28,6 +31,10 @@ impl Clock {
         let passed = mono_ms.saturating_sub(self.at_mono_ms);
         self.unix_ms
             .saturating_add(i64::try_from(passed).unwrap_or(i64::MAX))
+    }
+
+    pub(crate) fn time_at(self, place: LatLng, mono_ms: u64) -> LocalTime {
+        LocalTime::at(place, self.unix_ms(mono_ms), self.offset_min)
     }
 
     /// The day of the week, Monday being 0, and the minute of the day where the driver is.

@@ -11,9 +11,11 @@ import app.drawnway.region.Regions
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,6 +35,9 @@ private const val KEPT_MS = 180 * DAY_MS
 
 /** After a file could not be had the network is left alone for this long. */
 private const val MISSED_WAIT_MS = 60_000L
+
+/** With the wait doubled each time, the last try is about an hour after the first. */
+private const val MOST_FILLS = 7
 
 /** The tiles that have a file at all. In every other no road closes. */
 private const val LIST = "tiles.txt"
@@ -67,20 +72,28 @@ internal class ClosedRoads(
     suspend fun of(
         tiles: List<RoadTile>,
         ask: Boolean,
-    ): ClosedFiles? =
-        gate.withLock {
-            val list = kept(LIST, LIST, ask) ?: return null
-            val listed =
-                list.first
-                    .decodeToString()
-                    .lineSequence()
-                    .toSet()
-            val files =
-                tiles.filter { "${it.x}/${it.y}" in listed }.map { tile ->
-                    kept("${tile.x}-${tile.y}.json", "${tile.x}/${tile.y}.json", ask) ?: return null
-                }
-            ClosedFiles(files.map { it.first }, list.second && files.all { it.second })
-        }
+    ): ClosedFiles? {
+        // What is on the device waits for no download of another part of the map.
+        val here = read(tiles, ask = false)
+        return if (!ask || here?.fresh == true) here else gate.withLock { read(tiles, ask = true) }
+    }
+
+    private suspend fun read(
+        tiles: List<RoadTile>,
+        ask: Boolean,
+    ): ClosedFiles? {
+        val list = kept(LIST, LIST, ask) ?: return null
+        val listed =
+            list.first
+                .decodeToString()
+                .lineSequence()
+                .toSet()
+        val files =
+            tiles.filter { "${it.x}/${it.y}" in listed }.map { tile ->
+                kept("${tile.x}-${tile.y}.json", "${tile.x}/${tile.y}.json", ask) ?: return null
+            }
+        return ClosedFiles(files.map { it.first }, list.second && files.all { it.second })
+    }
 
     /** The file and whether it is new, or null when it cannot be had. */
     private suspend fun kept(
@@ -89,8 +102,10 @@ internal class ClosedRoads(
         ask: Boolean,
     ): Pair<ByteArray, Boolean>? {
         val file = File(folder, name)
+        // The time first: a file replaced in between is then taken for older than it is, never for newer.
+        val writtenAt = file.lastModified()
         val old = withContext(io) { read(file) }
-        if (old != null && wallClock() - file.lastModified() < FRESH_MS) return old to true
+        if (old != null && wallClock() - writtenAt < FRESH_MS) return old to true
         val waits = missedAt?.let { wallClock() - it < MISSED_WAIT_MS } == true
         val fresh = if (ask && mayAsk() && !waits) fetch(path).also { missedAt = if (it == null) wallClock() else null } else null
         if (fresh == null) return old?.let { it to false }
@@ -125,15 +140,31 @@ internal class ClosedRoads(
     }
 }
 
-/** Keeps the files for the regions on the device, so that a closure is known there with no network. */
+/**
+ * Keeps the files for the regions on the device, so that a closure is known there with no network.
+ * One at a time, so that a drive that asks for its own waits for no more than one. False when any
+ * of them is still missing or old.
+ */
 internal suspend fun ClosedRoads.keepFor(
     outlines: Collection<List<List<Point>>>,
     tilesIn: (Point, Point) -> List<RoadTile>,
-) {
-    for (points in outlines.map { it.flatten() }.filter { it.isNotEmpty() }) {
-        val low = Point(points.minOf { it.lat }, points.minOf { it.lng })
-        val high = Point(points.maxOf { it.lat }, points.maxOf { it.lng })
-        of(tilesIn(low, high), ask = true)
+): Boolean {
+    val tiles =
+        outlines.map { it.flatten() }.filter { it.isNotEmpty() }.flatMapTo(LinkedHashSet()) { points ->
+            val low = Point(points.minOf { it.lat }, points.minOf { it.lng })
+            val high = Point(points.maxOf { it.lat }, points.maxOf { it.lng })
+            tilesIn(low, high)
+        }
+    return tiles.count { of(listOf(it), ask = true)?.fresh != true } == 0
+}
+
+/** Tries [fill] again while it is not done, each time after a longer wait, and then leaves it for the next start. */
+internal suspend fun untilFilled(fill: suspend () -> Boolean) {
+    var wait = MISSED_WAIT_MS
+    repeat(MOST_FILLS) {
+        if (fill()) return
+        delay(wait)
+        wait *= 2
     }
 }
 
@@ -196,12 +227,18 @@ internal fun closedAroundOf(
     )
 }
 
-/** Each time a region is kept, and when the app starts, brings what closes in the regions on the device. */
+/** When the app starts, a region is kept or lookups are allowed, brings what closes in the regions on the device. */
 internal suspend fun keepClosedRoads(
     regions: Regions,
     roads: ClosedRoads,
-) = regions.state
-    .map { now -> now.rows.filter { it.keptBytes > 0 }.mapTo(HashSet()) { it.entry.id } }
-    .distinctUntilChanged()
-    .filter { it.isNotEmpty() }
-    .collect { kept -> roads.keepFor(regions.outlines().filterKeys { it in kept }.values, ::hoursTilesInBox) }
+    state: StateFlow<UiState>,
+) {
+    val kept = regions.state.map { now -> now.rows.filter { it.keptBytes > 0 }.mapTo(HashSet()) { it.entry.id } }
+    val allowed = state.map { it.preferences.onlineLookups }
+    combine(kept, allowed) { ids, may -> ids.takeIf { may }.orEmpty() }
+        .distinctUntilChanged()
+        .collectLatest { ids ->
+            if (ids.isEmpty()) return@collectLatest
+            untilFilled { roads.keepFor(regions.outlines().filterKeys { it in ids }.values, ::hoursTilesInBox) }
+        }
+}

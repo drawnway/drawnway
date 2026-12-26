@@ -214,7 +214,10 @@ internal class RoadAsk(
         val near = streetsNear(refused.wholeStreets(), plan.streets, way.points)
         val found = freely(way, plan.streets, plan.streets + near)
         return withContext(compute) {
-            found.map { BlockedWay(it, (offRefused.entered(it.gpx) + refused.along(it, near)).distinctBy(Entered::refused)) }
+            found.map {
+                val entered = (offRefused.entered(it.gpx) + refused.along(it, near)).distinctBy(Entered::refused)
+                BlockedWay(it, entered, offRefused.stretches(it.gpx) + it.partsOn(near))
+            }
         }
     }
 
@@ -289,7 +292,7 @@ internal class RoadAsk(
     ): PlanAnswer =
         try {
             val options = state.value.preferences.routeOptions
-            val name = way.destination.name ?: placeText(way.destination.point)
+            val name = way.plan.nameTo(way.destination)
             val stops = if (way.best) inOrder(way.plan.stops, order ?: orderIn(bytes, way.plan.stops.size)) else way.plan.stops
             if (stops == null) {
                 PlanAnswer.Failed(Problem.RoadService)

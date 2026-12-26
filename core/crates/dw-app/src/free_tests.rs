@@ -593,3 +593,36 @@ fn the_closed_roads_are_wanted_again_farther_on_and_only_while_told_of() {
     drive.send(Input::SetHazardAlerts(HazardKind::ClosedRoad, false));
     assert_eq!(drive.model.closed_due(), None);
 }
+
+#[test]
+fn a_second_closed_road_with_no_name_is_told_of_too() {
+    let nameless =
+        |from: f64| closed_road("", at(from, 0.0), DEGREES_EAST).replace(r#""name":"","#, "");
+    let mut drive = drive_among(&[nameless(500.0), nameless(1_200.0)], false);
+    drive.east(0.0, 1_300.0);
+    assert_eq!(told_closed(&drive), 2);
+}
+
+#[test]
+fn a_road_that_opens_is_no_longer_shown_as_closed() {
+    let mut drive = drive_among(
+        &[closed_road("Main Street", at(500.0, 0.0), DEGREES_EAST)],
+        false,
+    );
+    drive.east(0.0, 400.0);
+    assert!(drive.model.drive_view().unwrap().hazard.is_some());
+    // 17:00 of the same Sunday.
+    drive.send(Input::SetClock {
+        unix_ms: 1_798_369_200_000 + 6 * 3_600_000,
+        utc_offset_min: 0,
+    });
+    drive.east(410.0, 430.0);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    // Closed again, and still ahead: that is news.
+    drive.send(Input::SetClock {
+        unix_ms: 1_798_369_200_000,
+        utc_offset_min: 0,
+    });
+    drive.east(440.0, 470.0);
+    assert_eq!(told_closed(&drive), 2);
+}

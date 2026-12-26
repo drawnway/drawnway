@@ -138,6 +138,7 @@ internal interface CheckCore {
         check: RouteCheck,
         kept: String,
         options: RouteOptions,
+        at: LocalMoment,
     ): RouteCheck = check
 
     /** The files of closed roads the line runs through. */
@@ -149,13 +150,13 @@ internal interface CheckCore {
         check: RouteCheck,
         files: List<ByteArray>,
         options: RouteOptions,
+        at: LocalMoment,
     ): RouteCheck = check
 }
 
 /** The core's own functions. They need no loaded route, so they stay off the trip's thread. */
 internal class NativeCheckCore(
     private val compute: CoroutineDispatcher,
-    private val now: () -> LocalWeekTime = { localWeekTime(System.currentTimeMillis(), ZoneId.systemDefault()) },
 ) : CheckCore {
     override suspend fun requests(file: DrivenFile): List<String> =
         withContext(compute) { routeCheckRequests(file.bytes.direct(), file.reversed) }
@@ -203,10 +204,10 @@ internal class NativeCheckCore(
         check: RouteCheck,
         kept: String,
         options: RouteOptions,
+        at: LocalMoment,
     ): RouteCheck =
         withContext(compute) {
-            val at = now()
-            routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options, at.weekday, at.minute)
+            routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options, at.unixMs, at.utcOffsetMin)
         }
 
     override suspend fun hoursTiles(file: DrivenFile): List<RoadTile> =
@@ -217,10 +218,10 @@ internal class NativeCheckCore(
         check: RouteCheck,
         files: List<ByteArray>,
         options: RouteOptions,
+        at: LocalMoment,
     ): RouteCheck =
         withContext(compute) {
-            val at = now()
-            routeCheckWithHours(file.bytes.direct(), file.reversed, check, files, options, at.weekday, at.minute)
+            routeCheckWithHours(file.bytes.direct(), file.reversed, check, files, options, at.unixMs, at.utcOffsetMin)
         }
 }
 
@@ -494,7 +495,8 @@ internal class RouteChecker(
         val newer = core.newerHours(file, services, hours, driving = state.value.phase == Phase.Driving)
         if (newer != null) {
             val again = core.adding(file, found, rules, options, newer)
-            change(route) { it.copy(check = again) }
+            // A check the driver asked for in the meantime is the newer one.
+            change(route) { if (it.check == checked) it.copy(check = again) else it }
         }
         core.askUnbidden(route, file, services, state.value, checked)?.let { fresh ->
             val again = core.adding(file, found, fresh, options, newer ?: hours)

@@ -205,6 +205,7 @@ internal fun WayBackChoices(
             Choice(stringResource(choice.label), preferences.wayBack == choice) { change { it.copy(wayBack = choice) } }
         }
     }
+    SwitchRow(stringResource(R.string.leaving_said), preferences.leavingSaid) { on -> change { it.copy(leavingSaid = on) } }
 }
 
 /** Whether the system shows what the app has to say, looked at again on each return from its settings. */

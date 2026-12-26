@@ -320,6 +320,8 @@ data class Preferences(
     val tollAlerts: Boolean = true,
     /** The driver is told of the low sun ahead. */
     val sunGlareAlerts: Boolean = true,
+    /** Leaving the route and coming back to it is said. The banner shows it either way. */
+    val leavingSaid: Boolean = true,
     /** The driver is told of the holes, bumps and cameras they marked, and can mark more. */
     val myAlerts: Boolean = true,
     /** Street names are said only by a voice of the language of the country. The banner always has them. */

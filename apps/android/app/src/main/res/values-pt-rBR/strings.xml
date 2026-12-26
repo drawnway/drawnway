@@ -358,8 +358,8 @@
     <string name="place_search">Buscar</string>
     <string name="place_searching">Buscando</string>
     <string name="place_search_none">Nenhum lugar encontrado com esse nome</string>
-    <string name="place_route">Rota pelas ruas</string>
-    <string name="route_style">Rota pelas ruas</string>
+    <string name="place_route">Calcular rotas</string>
+    <string name="route_style">Preferências de rota</string>
     <string name="route_comfortable">Confortável</string>
     <string name="route_fastest">Mais rápida</string>
     <string name="route_shortest">Mais curta</string>

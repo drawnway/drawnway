@@ -36,6 +36,7 @@ status-arrived = 您已到达目的地
 status-arrived-stop = 您已到达途经点
 status-off-route = 您已偏离路线
 status-guiding-back = 您已偏离路线，正在引导您返回
+status-recalculating = 您已偏离路线，正在重新规划
 status-back-on-route = 您已回到路线
 status-wrong-way = 您正在逆向行驶
 status-no-road-known = 没有通往这个地点的已知道路。请按屏幕上的方向和距离前进

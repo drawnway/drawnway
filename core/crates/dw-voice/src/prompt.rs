@@ -59,6 +59,8 @@ pub enum Status {
     OffRoute,
     /// The driver left the route and a way back is found: its turns follow.
     GuidingBack,
+    /// The driver left the route and another one is being made from here.
+    Recalculating,
     BackOnRoute,
     WrongWay,
     /// A trip to a place no road is known to reach: there will be no turns to announce.
@@ -204,7 +206,11 @@ impl Prompt {
         match self {
             Self::Maneuver { distance: None, .. }
             | Self::Status(
-                Status::OffRoute | Status::GuidingBack | Status::WrongWay | Status::MovingAway,
+                Status::OffRoute
+                | Status::GuidingBack
+                | Status::Recalculating
+                | Status::WrongWay
+                | Status::MovingAway,
             ) => Priority::High,
             // They wait their turn and never take the place of an instruction that is waiting.
             Self::Stretch { .. }

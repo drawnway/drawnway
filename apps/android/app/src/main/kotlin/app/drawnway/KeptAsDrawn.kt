@@ -177,7 +177,7 @@ internal enum class Forbidden {
 
 /** Whether the line that is open enters a forbidden stretch, and whether that can be helped. */
 internal fun UiState.forbidden(): Forbidden {
-    val open = route?.takeIf { it.canBeChecked() } ?: return Forbidden.None
+    val open = route?.takeIf { routeCheck.of(it).isAskedAbout(it) } ?: return Forbidden.None
     if (problemsOnMap().none { it.isForbidden }) return Forbidden.None
     if (open.corrected) return Forbidden.Remains
     return when (versionsShown()?.status) {

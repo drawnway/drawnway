@@ -113,7 +113,9 @@ internal fun ChoiceList(
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
             val why =
                 whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, alone = plan.choices.size == 1, cheapest = index == cheapest)
-            ChoiceRow(choice, why, unlit, costs.getOrNull(index), selected = index == plan.selected) { onSelect(index) }
+            ChoiceRow(choice, why, unlit, costs.getOrNull(index), selected = plan.lookedAt == null && index == plan.selected) {
+                onSelect(index)
+            }
         }
     }
 }

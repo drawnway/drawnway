@@ -121,6 +121,7 @@ class RouteCheckerTest {
                 check: RouteCheck,
                 files: List<ByteArray>,
                 options: RouteOptions,
+                at: LocalMoment,
             ): RouteCheck {
                 val open = check.problems.filterNot { it.kind == ProblemKind.CLOSED_NOW }
                 val closed = files.map { problem.copy(kind = ProblemKind.CLOSED_NOW) }

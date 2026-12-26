@@ -879,6 +879,14 @@ impl Model {
             .is_some_and(|trip| trip.kind() == RouteKind::Calculated)
     }
 
+    /// Whether a driver leaving the route now gets another one with no tap.
+    fn recalculates_at_once(&self, now: Timestamp) -> bool {
+        self.reroutes()
+            && !self.signal_lost
+            && self.settings.way_back == WayBackMode::Automatic
+            && self.rejoining.may_ask(now.mono_ms)
+    }
+
     /// Whether the trip is paused by the driver.
     #[must_use]
     pub fn is_paused(&self) -> bool {
@@ -1290,10 +1298,15 @@ fn take_way_back(model: &mut Model, path: Vec<LatLng>, now: Timestamp, output: &
         let needed = model.needs_way_back().is_some();
         model.rejoining.failed(needed);
     } else if model.rejoining.answered()
-        && let Some(prompt) = status_prompt(Status::GuidingBack, model.settings.verbosity)
+        && let Some(prompt) = leaving_prompt(Status::GuidingBack, model.settings)
     {
         say(model, &prompt, now, output);
     }
+}
+
+/// What to say of leaving the route or coming back to it, unless the driver turned that off.
+fn leaving_prompt(status: Status, settings: Settings) -> Option<Prompt> {
+    status_prompt(status, settings.verbosity).filter(|_| settings.assists.leaving_said)
 }
 
 /// Works out whether a way back is to be asked for, and tells a driver who waited for one
@@ -1303,7 +1316,7 @@ fn watch_way_back(model: &mut Model, now: Timestamp, output: &mut Output) {
     if !needed {
         model.rejoining.hush();
     } else if model.rejoining.tell_left(now.mono_ms)
-        && let Some(prompt) = status_prompt(Status::OffRoute, model.settings.verbosity)
+        && let Some(prompt) = leaving_prompt(Status::OffRoute, model.settings)
     {
         say(model, &prompt, now, output);
     }
@@ -1649,7 +1662,7 @@ fn tell(
     now: Timestamp,
     output: &mut Output,
 ) {
-    for (event, (prompt, app_event)) in events.iter().zip(reactions) {
+    for (event, (mut prompt, app_event)) in events.iter().zip(reactions) {
         output.events.extend(app_event);
         // The maneuver is made. What waits may be about a later one, which the driver asked for.
         match *event {
@@ -1663,6 +1676,10 @@ fn tell(
                 model.speech.forget_maneuver();
             }
             _ => {}
+        }
+        // Whether another route is asked for at once is known only before this leaving is counted.
+        if matches!(event, NavEvent::OffRoute { .. }) && model.recalculates_at_once(now) {
+            prompt = leaving_prompt(Status::Recalculating, model.settings);
         }
         if !tell_line(model, event, now) {
             continue;
@@ -1709,7 +1726,8 @@ fn tell_line(model: &mut Model, event: &NavEvent, now: Timestamp) -> bool {
         }
         NavEvent::BackOnRoute => {
             model.speech.forget_maneuver();
-            model.rejoining.back()
+            let driven = model.trip.as_ref().map_or(0.0, |trip| trip.driven().get());
+            model.rejoining.back(driven)
         }
         NavEvent::WayBackIgnored => {
             model.rejoining.ignored();
@@ -2033,10 +2051,11 @@ fn on_free_location(model: &mut Model, fix: &Fix, now: Timestamp, output: &mut O
 /// Tells the driver of the camera and the bump or crossing that came near ahead.
 fn watch_around(model: &mut Model, now: Timestamp, output: &mut Output) {
     let settings = model.settings;
-    let hour = model.clock.map(|clock| clock.local(now.mono_ms));
     let Some(free) = model.free.as_mut() else {
         return;
     };
+    let hour =
+        (model.clock.zip(free.position())).map(|(clock, place)| clock.time_at(place, now.mono_ms));
     let wanted = |thing| match thing {
         Thing::Camera(kind) => settings.wants(kind),
         Thing::Hazard(kind) => settings.warns(kind),
@@ -2566,8 +2585,14 @@ fn react(
         NavEvent::ManeuverPassed { .. }
         | NavEvent::WayBackTurnPassed { .. }
         | NavEvent::WayBackIgnored => (None, None),
-        NavEvent::OffRoute { .. } => status(Status::OffRoute, Event::LeftRoute),
-        NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
+        NavEvent::OffRoute { .. } => (
+            leaving_prompt(Status::OffRoute, settings),
+            Some(Event::LeftRoute),
+        ),
+        NavEvent::BackOnRoute => (
+            leaving_prompt(Status::BackOnRoute, settings),
+            Some(Event::BackOnRoute),
+        ),
         NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),
         NavEvent::Arrived => status(Status::Arrived, Event::Arrived),
         NavEvent::StopReached => (status_prompt(Status::StopReached, verbosity), None),

@@ -45,6 +45,8 @@ pub struct NamedStretch {
     pub names: Vec<String>,
     /// A point of the route on that road, away from its corners.
     pub at: LatLng,
+    /// The part of the route on that road, to mark it on a map.
+    pub line: Vec<LatLng>,
     /// The leg ends on it: a stop or the destination is there.
     pub ends: bool,
 }
@@ -215,6 +217,7 @@ pub(crate) fn stretches_of_leg(leg: &Value, shape: &[LatLng]) -> Vec<NamedStretc
             stretches.extend(middle(part.to_vec()).map(|at| NamedStretch {
                 names,
                 at,
+                line: part.to_vec(),
                 ends: false,
             }));
         }
@@ -382,6 +385,7 @@ mod tests {
         assert_eq!(along.len(), 1);
         assert_eq!(along[0].0, 0);
         assert!(along[0].1.at.distance_to(at(0.0, 0.02)).get() < 1.0);
+        assert_eq!(along[0].1.line, shape[1..=2]);
 
         // The leg ends on its last road and on no other.
         assert!(!along[0].1.ends);

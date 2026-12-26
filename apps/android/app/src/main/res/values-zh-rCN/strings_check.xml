@@ -26,4 +26,5 @@
     <string name="ask_closed_now_unnamed">此路线的部分路段在此时段禁止汽车通行。</string>
     <string name="route_check_closed_now">此时段禁止通行</string>
     <string name="route_check_closing_later">现在开放，但其他时段禁止汽车通行：%1$s</string>
+    <string name="route_check_closing_unread">现在可能禁止汽车通行，应用无法读取地图上的时段：%1$s。请留意路标。</string>
 </resources>

@@ -89,8 +89,9 @@ not listed has no such road.
 `closed/{x}/{y}.json` is `{"elements":[...]}` in the form Overpass answers in. Each element is a
 way with its `id`, its `geometry` and the tags the app reads: `name`, `oneway`, the access tags
 (`access`, `vehicle`, `motor_vehicle`, `motorcar`, `motorcycle`, `moped`, `hgv`) and those with
-`:conditional`, such as `motor_vehicle:conditional=no @ (Su 07:00-17:00)`. Only days of the week
-and hours are read. A condition with a date or a holiday is left out.
+`:conditional`, such as `motor_vehicle:conditional=no @ (Su 07:00-17:00)`. Days of the
+week, hours, months, dates and `sunset-sunrise` are read. A closing that cannot be read, such as one
+for snow or for school holidays, is named to the driver when a route is checked.
 
 The app keeps these files on the device: for the routes checked, for the area of a drive with no
 route, and for the whole of each region downloaded. They are asked for again after 7 days, and

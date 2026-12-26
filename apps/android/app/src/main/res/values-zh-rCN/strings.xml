@@ -348,7 +348,7 @@
     <string name="place_search">搜索</string>
     <string name="place_searching">正在搜索</string>
     <string name="place_search_none">没有找到这个名称的地点</string>
-    <string name="place_route">按道路规划路线</string>
+    <string name="place_route">计算路线</string>
     <string name="route_style">路线偏好</string>
     <string name="route_comfortable">舒适</string>
     <string name="route_fastest">最快</string>

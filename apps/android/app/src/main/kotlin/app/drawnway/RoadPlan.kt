@@ -51,10 +51,15 @@ data class RoadPlan(
     val free: RoadChoice? = null,
     /** Ways through what is on the list, offered to be let through and not to be driven as they are. */
     val blocked: List<BlockedWay> = emptyList(),
+    /** The one of [blocked] the driver is looking at on the map. Looking lets nothing through. */
+    val looked: Int? = null,
     /** Set once the trip ends at a car park near the place it is for. */
     val hunt: ParkingHunt? = null,
 ) {
     internal val chosen: RoadChoice? get() = choices.getOrNull(selected)
+
+    /** The blocked way on the map in place of the route chosen. With no other route the first of them is. */
+    internal val lookedAt: BlockedWay? get() = blocked.getOrNull(looked ?: if (choices.isEmpty()) 0 else -1).takeIf { choosing }
 
     /** What keeping off the list adds to the route chosen, or null when that is nothing to speak of. */
     internal val avoidCost: AvoidCost? get() = chosen?.let { costOver(it, free) }
@@ -63,6 +68,9 @@ data class RoadPlan(
     internal val takesStops: Boolean get() = destination != null && (choosing || adding) && stops.size < MAX_STOPS
 
     internal fun selecting(index: Int): RoadPlan = if (index in choices.indices) copy(selected = index) else this
+
+    /** Selected by the driver, who is done looking at a blocked way. */
+    internal fun picking(index: Int): RoadPlan = selecting(index).copy(looked = null)
 }
 
 /** From the start of [line] through the stops to its end. */
@@ -128,7 +136,7 @@ internal fun RoadPlan.pins(): List<Point> = if (choosing || adding) (stops + lis
 
 /** The routes offered and not selected, drawn muted on the map. */
 internal fun RoadPlan.otherLines(): List<List<Point>> =
-    if (choosing) choices.filterIndexed { index, _ -> index != selected }.map { it.line } else emptyList()
+    if (choosing) choices.filterIndexed { index, _ -> lookedAt != null || index != selected }.map { it.line } else emptyList()
 
-/** The line on the map: the route open or, while choosing, the one selected. */
-internal fun UiState.shownLine() = if (plan.choosing) plan.chosen?.line.orEmpty() else route?.line.orEmpty()
+/** The line on the map: the route open or, while choosing, the one looked at or selected. */
+internal fun UiState.shownLine() = if (plan.choosing) (plan.lookedAt?.choice ?: plan.chosen)?.line.orEmpty() else route?.line.orEmpty()

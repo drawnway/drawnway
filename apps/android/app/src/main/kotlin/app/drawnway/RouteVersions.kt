@@ -79,6 +79,8 @@ internal fun UiState.versionsShown(): RouteVersions? = versions?.takeIf { it.isF
 
 /** The stretches to mark. Of a corrected line only what is still on it: a warning beside what it goes around misleads. */
 internal fun UiState.problemsOnMap(): List<RouteProblem> {
+    // A way only looked at shows where it goes through what the driver avoids.
+    plan.lookedAt?.let { return it.through }
     val shown = versionsShown()
     return if (shown != null && !shown.recalled && route?.corrected == true) shown.left else routeCheck.of(route).problems
 }

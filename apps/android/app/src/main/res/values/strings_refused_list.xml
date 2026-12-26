@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="refused_list_title">Places to avoid</string>
+    <string name="refused_list_title">Avoided streets and areas</string>
     <string name="refused_list_empty">Add the streets, spots and areas you want your routes to stay away from.</string>
     <string name="refused_list_add">Add</string>
     <string name="refused_list_add_street">A street</string>
@@ -15,9 +15,9 @@
     <string name="refused_list_part_one_way">Only a part, in one direction</string>
     <string name="refused_list_switch">Avoid %1$s</string>
     <string name="refused_list_delete">Delete %1$s</string>
-    <string name="refused_list_saved">Added to places to avoid</string>
+    <string name="refused_list_saved">Added to your avoided streets and areas</string>
     <string name="refused_list_already">Already on your list</string>
-    <string name="refused_list_lost">Your places to avoid could not be read. Add them again.</string>
+    <string name="refused_list_lost">Your avoided streets and areas could not be read. Add them again.</string>
     <string name="refused_list_deleted">Deleted</string>
     <string name="refused_list_not_saved">Could not save the change</string>
     <string name="refused_list_full_streets">The list holds %1$d streets at most. Delete one to add another.</string>
@@ -67,5 +67,5 @@
     <string name="refused_share_send">Share the list</string>
     <string name="refused_share_look">Add these places?</string>
     <string name="refused_share_add">Add</string>
-    <string name="refused_share_not_a_list">This file is not a list of places to avoid.</string>
+    <string name="refused_share_not_a_list">This file is not a list of avoided streets and areas.</string>
 </resources>

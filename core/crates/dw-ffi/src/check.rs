@@ -8,8 +8,8 @@ use std::sync::Arc;
 use dw_app::{Input, KeptProblem, KeptStretch, step};
 use dw_geo::{LatLng, Meters, Polyline, Timestamp};
 use dw_route::{
-    DrawnFile, MapRules, RoadLimits, RouteError, check_route, closures_in_tiles, map_rules_query,
-    read_map_rules, rewritten_gpx, road_tiles, road_tiles_in_box,
+    DrawnFile, LocalTime, MapRules, RoadLimits, RouteError, check_route, closures_in_tiles,
+    map_rules_query, read_map_rules, rewritten_gpx, road_tiles, road_tiles_in_box,
 };
 
 use crate::refused::{RefusedEntry, list_of};
@@ -91,6 +91,9 @@ pub struct RouteCheck {
     /// The streets on the route that close at other hours than this one.
     #[uniffi(default = [])]
     pub closing_later: Vec<String>,
+    /// Streets that close at times that cannot be read, such as winter or snow.
+    #[uniffi(default = [])]
+    pub closing_unread: Vec<String>,
     /// Bridges over the route with no height in the map.
     #[uniffi(default = 0)]
     pub unmeasured_bridges: u32,
@@ -244,6 +247,7 @@ fn checked(line: &Polyline, check: dw_route::RouteCheck) -> Result<RouteCheck, C
         size_checked: false,
         timed_turns: 0,
         closing_later: Vec::new(),
+        closing_unread: Vec::new(),
         unmeasured_bridges: 0,
     })
 }
@@ -277,8 +281,14 @@ pub fn route_rules_kept(
     Ok(read_map_rules(answer, &line, options)?.to_kept(&line, options))
 }
 
-/// `check` with what [`route_rules_kept`] wrote added to it, for a car that is there on `weekday`,
-/// Monday being 0, at `minute` of the local day. What was kept of another line, or
+/// The moment where `line` starts, for the hours of its roads.
+fn time_on(line: &Polyline, now_ms: i64, utc_offset_min: i16) -> LocalTime {
+    let start = line.point_at(Meters::ZERO);
+    LocalTime::at(start, now_ms, utc_offset_min)
+}
+
+/// `check` with what [`route_rules_kept`] wrote added to it, for a car that is there at `now_ms`
+/// since 1970 UTC, on a clock that is `utc_offset_min` ahead of UTC. What was kept of another line, or
 /// damaged, leaves the check as it was: turns and limits are then not checked.
 ///
 /// # Errors
@@ -290,23 +300,25 @@ pub fn route_check_with_rules(
     check: RouteCheck,
     kept: &str,
     options: RouteOptions,
-    weekday: u8,
-    minute: u16,
+    now_ms: i64,
+    utc_offset_min: i16,
 ) -> Result<RouteCheck, CoreError> {
     let line = driven(bytes, reversed)?.1;
     let Ok(rules) = MapRules::from_kept(kept, &line, options.into()) else {
         return Ok(check);
     };
     let mut check = check;
-    let closed = rules.closed_at(&line, weekday, minute);
+    let now = time_on(&line, now_ms, utc_offset_min);
+    let closed = rules.closed_at(&line, now);
     check.problems.extend(problems_on(&line, closed)?);
-    check.closing_later = rules.closing_later(weekday, minute);
+    check.closing_later = rules.closing_later(now);
+    check.closing_unread.clone_from(&rules.unread);
+    check.timed_turns = rules.turns_at_other_hours(now);
     check.problems.extend(problems_on(&line, rules.problems)?);
     check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
     check.turns_checked = true;
     check.hours_checked = true;
     check.size_checked = rules.size_checked;
-    check.timed_turns = rules.timed_turns;
     check.unmeasured_bridges = rules.unmeasured_bridges;
     Ok(check)
 }
@@ -332,8 +344,8 @@ pub fn hours_tiles_in_box(one: Point, other: Point) -> Result<Vec<RoadTile>, Cor
     Ok(tiles.into_iter().map(RoadTile::from).collect())
 }
 
-/// `check` with the roads of `files` that are closed on `weekday`, Monday being 0, at `minute` of
-/// the local day. They are written every week, so they take the place of the closures that were
+/// `check` with the roads of `files` that are closed at `now_ms` since 1970 UTC, on a clock
+/// that is `utc_offset_min` ahead of UTC. They are written every week, so they take the place of the closures that were
 /// kept beside the route when it was first asked about.
 ///
 /// # Errors
@@ -349,23 +361,22 @@ pub fn route_check_with_hours(
     check: RouteCheck,
     files: Vec<Vec<u8>>,
     options: RouteOptions,
-    weekday: u8,
-    minute: u16,
+    now_ms: i64,
+    utc_offset_min: i16,
 ) -> Result<RouteCheck, CoreError> {
     let line = driven(bytes, reversed)?.1;
     let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
-    let rules = MapRules {
-        closures: closures_in_tiles(&files, &line, options.into())?,
-        ..MapRules::default()
-    };
+    let rules = closures_in_tiles(&files, &line, options.into())?;
     let mut check = check;
     check
         .problems
         .retain(|problem| problem.kind != ProblemKind::ClosedNow);
-    let closed = rules.closed_at(&line, weekday, minute);
+    let now = time_on(&line, now_ms, utc_offset_min);
+    let closed = rules.closed_at(&line, now);
     check.problems.extend(problems_on(&line, closed)?);
     check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
-    check.closing_later = rules.closing_later(weekday, minute);
+    check.closing_later = rules.closing_later(now);
+    check.closing_unread = rules.unread;
     check.hours_checked = true;
     Ok(check)
 }
@@ -523,7 +534,7 @@ mod tests {
     fn a_road_closed_at_this_hour_is_found_with_nothing_asked_of_the_map() {
         let kept = route_check_kept(ROUTE, false, None, Vec::new()).unwrap();
         assert!(!kept.hours_checked);
-        let at = |weekday, files: &[&str], check: &RouteCheck| {
+        let at = |day: i32, files: &[&str], check: &RouteCheck| {
             let files = files.iter().map(|file| file.as_bytes().to_vec()).collect();
             let options = RouteOptions {
                 style: crate::RouteStyle::Fastest,
@@ -536,23 +547,36 @@ mod tests {
                 curves: None,
                 aboard: 1,
             };
-            route_check_with_hours(ROUTE, false, check.clone(), files, options, weekday, 660)
+            route_check_with_hours(
+                ROUTE,
+                false,
+                check.clone(),
+                files,
+                options,
+                (i64::from(day) * 1_440 + 660) * 60_000,
+                0,
+            )
         };
 
-        let sunday = at(6, &[CLOSED], &kept).unwrap();
+        let sunday = at(20_814, &[CLOSED], &kept).unwrap();
         assert!(sunday.hours_checked && !sunday.turns_checked);
         assert_eq!(sunday.problems.len(), 1);
         assert_eq!(sunday.problems[0].kind, ProblemKind::ClosedNow);
         assert_eq!(sunday.problems[0].road.as_deref(), Some("Main Street"));
 
         // The fresh files take the place of what was known before.
-        let monday = at(0, &[CLOSED], &sunday).unwrap();
+        let monday = at(20_815, &[CLOSED], &sunday).unwrap();
         assert_eq!(monday.problems, []);
         assert_eq!(monday.closing_later, ["Main Street"]);
-        let opened = at(6, &[], &sunday).unwrap();
+        let opened = at(20_814, &[], &sunday).unwrap();
         assert!(opened.problems.is_empty() && opened.closing_later.is_empty());
 
-        assert!(at(6, &["<html>"], &kept).is_err());
+        let dusk = CLOSED.replace("Su 07:00-17:00", "dusk-dawn");
+        let dusk = at(20_814, &[&dusk], &kept).unwrap();
+        assert_eq!(dusk.closing_unread, ["Main Street"]);
+        assert_eq!(dusk.problems, []);
+
+        assert!(at(20_814, &["<html>"], &kept).is_err());
     }
 
     #[test]

@@ -1,0 +1,64 @@
+package app.drawnway.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.drawnway.NearbyTarget
+import app.drawnway.PlacePin
+import app.drawnway.R
+import app.drawnway.UiState
+import app.drawnway.canPark
+import app.drawnway.core.FoundPlace
+import app.drawnway.core.NearbyPlace
+import app.drawnway.lotsAfter
+
+private val TARGET = 48.dp
+
+/**
+ * The car park picked for the end of a route, in place of the route in the panel. Over the map it would cover the very
+ * place it is about.
+ */
+@Composable
+internal fun ParkingPanel(
+    lot: NearbyPlace,
+    state: UiState,
+    actions: PanelActions,
+) {
+    val nearby = state.nearby
+    val name = nearbyName(lot)
+    val back = { actions.nearby.pick(NearbyTarget.Destination) }
+    BackHandler(onBack = back)
+    Text(name, style = MaterialTheme.typography.titleLarge)
+    Text(nearbyLine(lot, NearbyTarget.Destination, nearby.openNow[lot.position]), style = MaterialTheme.typography.bodyLarge)
+    if (state.canPark()) {
+        PrimaryButton(
+            stringResource(R.string.parking_here),
+            {
+                // The trip has not begun: every stop is still ahead, and none is counted.
+                actions.nearby.park(PlacePin(lot.position, lot.name), lotsAfter(lot.position, nearby.places, nearby.openNow), 0)
+                actions.nearby.close()
+            },
+        )
+    }
+    FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = back, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.parking_other)) }
+        TextButton(
+            onClick = {
+                actions.nearby.close()
+                actions.library.close()
+                actions.places.showFound(FoundPlace(name = name, detail = "", point = lot.position))
+            },
+            modifier = Modifier.heightIn(min = TARGET),
+        ) { Text(stringResource(R.string.nearby_open)) }
+        TextButton(onClick = actions.nearby.close, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.close)) }
+    }
+}

@@ -55,6 +55,50 @@ class BlockedWaysTest {
     }
 
     @Test
+    fun aBlockedWayIsLookedAtOnTheMapWithNothingLetThrough() {
+        val plan = RoadPlan(choices = listOf(clear), blocked = listOf(both, quick), choosing = true)
+        val state = UiState(plan = plan.copy(looked = 1))
+
+        assertEquals(quick, state.plan.lookedAt)
+        assertEquals(quick.choice.line, state.shownLine())
+        assertEquals(listOf(clear.line), state.plan.otherLines())
+        assertEquals(listOf(both.choice.line), state.plan.blockedLines())
+        // Still blocked, and the route selected is the one there was.
+        assertEquals(listOf(both, quick), state.plan.blocked)
+        assertEquals(clear, state.plan.chosen)
+        assertTrue(state.lifted.isEmpty())
+
+        assertNull(state.plan.picking(0).lookedAt)
+        assertNull(state.plan.unblocked(1, setOf(1u)).lookedAt)
+        assertNull(state.plan.copy(choosing = false).lookedAt)
+    }
+
+    @Test
+    fun theWayLookedAtIsMarkedWhereItGoesThroughWhatIsAvoided() {
+        val way =
+            choice(600.0).copy(
+                stillAlong =
+                    listOf(
+                        StreetStretch("Rue de Rivoli", START, line = listOf(START, END)),
+                        StreetStretch("Rue Royale", END, line = listOf(END, START)),
+                    ),
+            )
+        val parts = way.partsOn(listOf(AvoidedStreet("Rue de Rivoli", listOf(START), emptyList())))
+        assertEquals(listOf(listOf(START, END)), parts.map { it.stretch })
+
+        val plan = RoadPlan(choices = listOf(clear), blocked = listOf(BlockedWay(way, listOf(entered(1u)), parts)), choosing = true)
+        assertTrue(UiState(plan = plan).problemsOnMap().isEmpty())
+        assertEquals(parts, UiState(plan = plan.copy(looked = 0)).problemsOnMap())
+    }
+
+    @Test
+    fun withNoOtherWayTheFirstBlockedOneIsOnTheMap() {
+        val plan = RoadPlan(blocked = listOf(both, quick), choosing = true)
+        assertEquals(both, plan.lookedAt)
+        assertEquals(quick, plan.copy(looked = 1).lookedAt)
+    }
+
+    @Test
     fun whatItSavesIsToldAgainstTheQuickestRouteOffered() {
         val plan = RoadPlan(choices = listOf(choice(1_200.0), clear))
         assertEquals(300.0, plan.savedBy(quick))

@@ -529,7 +529,7 @@ internal class DriveSession(
 
     init {
         scope.launch { followHours(_state) }
-        scope.launch { keepClosedRoads(regions, closedRoads) }
+        scope.launch { keepClosedRoads(regions, closedRoads, _state) }
         scope.launch { followPlaceHours(_state, hoursAsker(roadService, dispatchers.compute)) }
         maps.kept.load()
         places.load()

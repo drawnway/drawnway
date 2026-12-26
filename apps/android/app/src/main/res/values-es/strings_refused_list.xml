@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="refused_list_title">Lugares que evitar</string>
+    <string name="refused_list_title">Calles y zonas evitadas</string>
     <string name="refused_list_empty">Añade las calles, puntos y zonas que quieres que tus rutas eviten.</string>
     <string name="refused_list_add">Añadir</string>
     <string name="refused_list_add_street">Una calle</string>
@@ -15,9 +15,9 @@
     <string name="refused_list_part_one_way">Solo un tramo, en un sentido</string>
     <string name="refused_list_switch">Evitar %1$s</string>
     <string name="refused_list_delete">Eliminar %1$s</string>
-    <string name="refused_list_saved">Añadido a los lugares que evitar</string>
+    <string name="refused_list_saved">Añadido a las calles y zonas evitadas</string>
     <string name="refused_list_already">Ya está en tu lista</string>
-    <string name="refused_list_lost">No se pudo leer tu lista de lugares que evitar. Añádelos de nuevo.</string>
+    <string name="refused_list_lost">No se pudo leer tu lista de calles y zonas evitadas. Añade todo de nuevo.</string>
     <string name="refused_list_deleted">Eliminado</string>
     <string name="refused_list_not_saved">No se pudo guardar el cambio</string>
     <string name="refused_list_full_streets">La lista admite como máximo %1$d calles. Elimina una para añadir otra.</string>
@@ -67,5 +67,5 @@
     <string name="refused_share_send">Compartir la lista</string>
     <string name="refused_share_look">¿Añadir estos lugares?</string>
     <string name="refused_share_add">Añadir</string>
-    <string name="refused_share_not_a_list">Este archivo no es una lista de lugares que evitar.</string>
+    <string name="refused_share_not_a_list">Este archivo no es una lista de calles y zonas evitadas.</string>
 </resources>

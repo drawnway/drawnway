@@ -4,4 +4,5 @@
     <string name="way_back_ask">仅在点按时</string>
     <string name="way_back_never">从不，仅指示路线方向</string>
     <string name="way_back_through">所有返回路线都会经过您要避开的地方</string>
+    <string name="leaving_said">偏离路线时语音提醒</string>
 </resources>

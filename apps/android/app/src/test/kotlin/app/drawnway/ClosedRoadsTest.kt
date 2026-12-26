@@ -3,9 +3,14 @@ package app.drawnway
 import app.drawnway.core.AroundDue
 import app.drawnway.core.Point
 import app.drawnway.core.RoadTile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,11 +33,17 @@ class ClosedRoadsTest {
     private val published = mutableMapOf("tiles.txt" to "1/2\n1/3\n", "1/2.json" to "one", "1/3.json" to "two")
     private val asked = mutableListOf<String>()
 
+    /** While it is there, nothing that is asked for comes. */
+    private var held: CompletableDeferred<Unit>? = null
+
     private val roads by lazy {
         ClosedRoads(
             disk.root.resolve("closed"),
             StandardTestDispatcher(scope.testScheduler),
-            fetch = { path -> published[path]?.toByteArray().also { asked += path } },
+            fetch = { path ->
+                held?.await()
+                published[path]?.toByteArray().also { asked += path }
+            },
             mayAsk = { allowed },
             wallClock = { now },
         )
@@ -112,6 +123,47 @@ class ClosedRoadsTest {
             published.clear()
             assertEquals(listOf(Point(-2.0, 3.0) to Point(1.0, 7.0)), boxes)
             assertEquals(listOf("one", "two"), textOf(tile(1, 2), tile(1, 3)))
+        }
+
+    @Test
+    fun whatIsOnTheDeviceWaitsForNoDownload() =
+        scope.runTest {
+            textOf(tile(1, 2))
+            held = CompletableDeferred()
+            val download = launch { textOf(tile(1, 3)) }
+            runCurrent()
+
+            val here = async { textOf(tile(1, 2)) }
+            runCurrent()
+            assertEquals(listOf("one"), here.getCompleted())
+            held?.complete(Unit)
+            download.join()
+        }
+
+    @Test
+    fun aRegionWithAFileMissingIsFilledLater() =
+        scope.runTest {
+            published -= "1/3.json"
+            val outline = listOf(listOf(listOf(Point(0.0, 0.0), Point(1.0, 1.0))))
+            launch { untilFilled { roads.keepFor(outline) { _, _ -> listOf(tile(1, 2), tile(1, 3)) } } }
+            runCurrent()
+            assertNull(textOf(tile(1, 3), ask = false))
+
+            published["1/3.json"] = "two"
+            now += 61_000
+            advanceTimeBy(61_000)
+            assertEquals(listOf("two"), textOf(tile(1, 3), ask = false))
+        }
+
+    @Test
+    fun aRegionThatCannotBeFilledIsLeftAfterSomeTries() =
+        scope.runTest {
+            var tries = 0
+            untilFilled {
+                tries++
+                false
+            }
+            assertEquals(7, tries)
         }
 
     @Test

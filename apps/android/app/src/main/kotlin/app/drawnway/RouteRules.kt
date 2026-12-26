@@ -6,6 +6,7 @@ import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.VehicleKind
+import java.time.ZoneId
 
 private const val TAG = "RouteRules"
 
@@ -73,10 +74,12 @@ internal suspend fun CheckCore.adding(
     options: RouteOptions,
     hours: ClosedFiles? = null,
 ): RouteCheck {
-    val ruled = if (kept == null) check else withRules(file, check, kept, options)
+    // Read once: a rule that starts between the two would be told by neither.
+    val at = localMoment(System.currentTimeMillis(), ZoneId.systemDefault())
+    val ruled = if (kept == null) check else withRules(file, check, kept, options, at)
     if (hours == null) return ruled
     return try {
-        withHours(file, ruled, hours.files, options)
+        withHours(file, ruled, hours.files, options, at)
     } catch (e: CoreException) {
         Log.w(TAG, "The closed roads were refused (${e.javaClass.simpleName})")
         ruled

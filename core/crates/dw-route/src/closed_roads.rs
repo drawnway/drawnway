@@ -9,8 +9,8 @@ use dw_geo::{Bearing, LatLng, Meters, Polyline};
 use serde_json::Value;
 
 use crate::RouteError;
-use crate::conditional::TimedAccess;
-use crate::map_rules::{Closure, closing_hours, closures_along, modes, size_of};
+use crate::conditional::{LocalTime, TimedAccess};
+use crate::map_rules::{MapRules, closing_hours, closures_along, modes, size_of};
 use crate::provider::{AROUND_M, cell, cells_beside};
 use crate::request::RouteOptions;
 use crate::way_match::geometry_of;
@@ -33,16 +33,17 @@ pub struct ClosedPoint {
 /// A road that closes at some hours, one way along it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClosedRoad {
+    /// Of the way of the map. Its two directions have the same.
+    pub id: u64,
     pub name: Option<String>,
     pub points: Vec<ClosedPoint>,
     hours: TimedAccess,
 }
 
 impl ClosedRoad {
-    /// Whether it is closed on `weekday`, Monday being 0, at `minute` of the local day.
     #[must_use]
-    pub fn is_closed(&self, weekday: u8, minute: u16) -> bool {
-        self.hours.is_closed(weekday, minute)
+    pub fn is_closed(&self, at: LocalTime) -> bool {
+        self.hours.is_closed(at)
     }
 }
 
@@ -70,7 +71,7 @@ fn roads_of(tiles: &[&[u8]]) -> Result<Vec<Value>, RouteError> {
     Ok(roads)
 }
 
-/// Where `line` runs along a road that closes at some hours, in route order.
+/// The rules of `line` that are about roads that close at some hours, and no others.
 ///
 /// # Errors
 /// [`RouteError::Json`] and [`RouteError::UnknownFormat`] for a file that is not one of closed
@@ -79,7 +80,7 @@ pub fn closures_in_tiles(
     tiles: &[&[u8]],
     line: &Polyline,
     options: RouteOptions,
-) -> Result<Vec<Closure>, RouteError> {
+) -> Result<MapRules, RouteError> {
     let near = cells_beside(line);
     let roads = roads_of(tiles)?;
     // Most roads of a tile are nowhere near the line, and told apart by their points alone.
@@ -91,7 +92,7 @@ pub fn closures_in_tiles(
             })
         })
     });
-    Ok(closures_along(beside, line, options).closures)
+    Ok(closures_along(beside, line, options))
 }
 
 /// The roads around a vehicle that close at some hours.
@@ -108,7 +109,8 @@ pub fn closed_roads_around(
     let mut found = Vec::new();
     for way in roads_of(tiles)? {
         let tag = |key: &str| way.get("tags")?.get(key)?.as_str();
-        let Some(points) = geometry_of(&way) else {
+        let id = way.get("id").and_then(Value::as_u64);
+        let (Some(id), Some(points)) = (id, geometry_of(&way)) else {
             continue;
         };
         let mut along = stepped(points);
@@ -117,7 +119,8 @@ pub fn closed_roads_around(
             if back {
                 along.reverse();
             }
-            if back && tag("oneway") == Some("yes") {
+            // `-1` is one way against the order of its points.
+            if tag("oneway") == Some(if back { "yes" } else { "-1" }) {
                 continue;
             }
             let Some((hours, _)) = closing_hours(&way, modes, side) else {
@@ -138,6 +141,7 @@ pub fn closed_roads_around(
             }
             left -= points.len();
             found.push(ClosedRoad {
+                id,
                 name: tag("name").and_then(clean_name),
                 points,
                 hours,
@@ -158,9 +162,13 @@ mod tests {
     use super::*;
 
     const DEGREE_M: f64 = 111_195.0;
-    const SUNDAY: u8 = 6;
-    const MONDAY: u8 = 0;
-    const NOON: u16 = 12 * 60;
+    /// 2026-12-27 and the day after it.
+    const SUNDAY: i64 = 20_814;
+    const MONDAY: i64 = 20_815;
+
+    fn noon(day: i64) -> LocalTime {
+        LocalTime::at(at(0.0, 0.0), (day * 24 + 12) * 3_600_000, 0)
+    }
 
     fn at(east_m: f64, north_m: f64) -> LatLng {
         LatLng::new(north_m / DEGREE_M, east_m / DEGREE_M).unwrap()
@@ -190,18 +198,14 @@ mod tests {
         let other = file(&[road(1, 0.0, "")]);
         let files = [one.as_bytes(), other.as_bytes()];
 
-        let closures = closures_in_tiles(&files, &line, RouteOptions::default()).unwrap();
+        let rules = closures_in_tiles(&files, &line, RouteOptions::default()).unwrap();
 
-        assert_eq!(closures.len(), 1, "{closures:?}");
-        let rules = crate::MapRules {
-            closures,
-            ..crate::MapRules::default()
-        };
-        let closed = rules.closed_at(&line, SUNDAY, NOON);
+        assert_eq!(rules.closures.len(), 1, "{rules:?}");
+        let closed = rules.closed_at(&line, noon(SUNDAY));
         assert_eq!(closed.len(), 1);
         assert!((closed[0].from.get() - 300.0).abs() < 15.0);
         assert_eq!(closed[0].road.as_deref(), Some("Main Street"));
-        assert_eq!(rules.closed_at(&line, MONDAY, NOON), []);
+        assert_eq!(rules.closed_at(&line, noon(MONDAY)), []);
     }
 
     #[test]
@@ -209,7 +213,7 @@ mod tests {
         let line = Polyline::new(vec![at(250.0, -400.0), at(250.0, 400.0)]).unwrap();
         let tile = file(&[road(1, 0.0, "")]);
         let found = closures_in_tiles(&[tile.as_bytes()], &line, RouteOptions::default());
-        assert_eq!(found.unwrap(), []);
+        assert_eq!(found.unwrap().closures, []);
     }
 
     #[test]
@@ -222,11 +226,15 @@ mod tests {
 
         let roads = read(&both);
         assert_eq!(roads.len(), 2);
-        assert!(roads[0].is_closed(SUNDAY, NOON) && !roads[0].is_closed(MONDAY, NOON));
+        assert!(roads[0].is_closed(noon(SUNDAY)) && !roads[0].is_closed(noon(MONDAY)));
         let onwards = |road: &ClosedRoad| road.points[0].onwards.degrees().round();
         assert!((onwards(&roads[0]) - 90.0).abs() < 1.0);
         assert!((onwards(&roads[1]) - 270.0).abs() < 1.0);
-        assert_eq!(read(&one_way).len(), 1);
+        let onwards_of = |tile: &str| read(tile).iter().map(onwards).collect::<Vec<_>>();
+        assert_eq!(onwards_of(&one_way), [onwards(&roads[0])]);
+        // Drawn against the way it is driven.
+        let reverse = file(&[road(1, 0.0, r#","oneway":"-1""#)]);
+        assert_eq!(onwards_of(&reverse), [onwards(&roads[1])]);
         // Far away it is of no use.
         let far = closed_roads_around(
             &[both.as_bytes()],
@@ -244,7 +252,7 @@ mod tests {
         }
         assert_eq!(
             closures_in_tiles(&[br#"{"elements":[]}"#], &line, RouteOptions::default()).unwrap(),
-            []
+            MapRules::default()
         );
     }
 }

@@ -28,4 +28,5 @@
     <string name="ask_closed_now_unnamed">Part of this route is closed to cars at this hour.</string>
     <string name="route_check_closed_now">Closed at this hour</string>
     <string name="route_check_closing_later">Closed to cars at other hours, open now: %1$s</string>
+    <string name="route_check_closing_unread">May be closed to cars now, the app cannot read the times on the map: %1$s. Watch the signs.</string>
 </resources>

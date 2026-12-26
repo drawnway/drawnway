@@ -30,4 +30,5 @@
     <string name="ask_closed_now_unnamed">Um trecho desta rota está fechado para carros neste horário.</string>
     <string name="route_check_closed_now">Fechada neste horário</string>
     <string name="route_check_closing_later">Aberta agora, mas fecha para carros em outros horários: %1$s</string>
+    <string name="route_check_closing_unread">Pode estar fechada para carros agora, o app não conseguiu ler os horários no mapa: %1$s. Observe as placas.</string>
 </resources>

@@ -87,6 +87,9 @@ private val FIT_PADDING_TOP = 168.dp
 /** The most of a low map the buttons over it may ask for. */
 private const val TOP_SHARE = 0.45f
 
+/** As close as a route or the car parks at its end are framed. */
+private const val CLOSEST_FIT = 17.0
+
 /**
  * The map with the route line and the vehicle. It draws what it is given and decides nothing.
  *
@@ -181,7 +184,7 @@ internal fun MapPane(
     val hand = rememberHandHeld(map, underway, blind)
     val following = underway && !hand.moved
     LaunchedEffect(mapView, saving, following) { mapView.setMaximumFps(frameCap(saving, following)) }
-    FitRoute(map, style, line, underway, place.focus, sizePx, framedStart, computeDispatcher)
+    FitRoute(map, style, place.area.ifEmpty { line }, underway, place.focus, sizePx, framedStart, computeDispatcher)
     val frame = followFrame(sizePx, coveredStart, roadName)
 
     // North at the top is a view from straight above: on a tilted map the road is drawn flatter
@@ -360,7 +363,9 @@ private fun FitRoute(
         val top = fitTop.coerceAtMost((size.height * TOP_SHARE).toInt())
         val bottom = fitPadding.coerceAtMost(size.height / 6)
         val edges = intArrayOf(fitPadding + covered.first, top, fitPadding + covered.second, bottom)
-        ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { position ->
+        ready.getCameraForLatLngBounds(framed, edges, 0.0, 0.0)?.let { found ->
+            // A car park at the very door would bring the map down to the paving.
+            val position = if (found.zoom > CLOSEST_FIT) CameraPosition.Builder(found).zoom(CLOSEST_FIT).build() else found
             ready.animateCamera(CameraUpdateFactory.newCameraPosition(position), FIT_ANIMATION_MS)
         }
     }
@@ -473,7 +478,7 @@ private fun Places(
     RoadMarksLayer(style, marked.beside, marked.clear)
     OwnAlertLayer(style)
     OtherRoutes(style, target.others, target.blocked)
-    NearbyLayer(style, LocalNearbyPlaces.current)
+    NearbyLayer(style, LocalNearby.current)
     StopNumbersLayer(style, LocalStops.current)
     AvoidedMarksLayer(style, LocalAvoided.current)
     SignNames(map, style)

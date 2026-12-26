@@ -4,4 +4,5 @@
     <string name="way_back_ask">Só quando eu tocar</string>
     <string name="way_back_never">Nunca, só apontar para a rota</string>
     <string name="way_back_through">Todo caminho de volta passa por algo que você evita</string>
+    <string name="leaving_said">Falar quando eu sair da rota</string>
 </resources>

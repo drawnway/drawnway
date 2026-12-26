@@ -47,6 +47,8 @@ pub enum Assist {
     LocalNames,
     /// The price of a toll said, and not only shown.
     TollPrices,
+    /// Leaving the route and coming back to it, said and not only shown.
+    LeavingSaid,
 }
 
 /// Which helps are wanted. All are, unless turned off, but the price of a toll said
@@ -67,6 +69,7 @@ pub struct Assists {
     pub sun_glare: bool,
     pub local_names: bool,
     pub toll_prices: bool,
+    pub leaving_said: bool,
 }
 
 impl Default for Assists {
@@ -81,6 +84,7 @@ impl Default for Assists {
             sun_glare: true,
             local_names: true,
             toll_prices: false,
+            leaving_said: true,
         }
     }
 }
@@ -97,6 +101,7 @@ impl Assists {
             Assist::SunGlare => self.sun_glare = on,
             Assist::LocalNames => self.local_names = on,
             Assist::TollPrices => self.toll_prices = on,
+            Assist::LeavingSaid => self.leaving_said = on,
         }
     }
 }

@@ -83,7 +83,7 @@ pub use check::{
 };
 pub use closed_roads::{ClosedPoint, ClosedRoad, closed_roads_around, closures_in_tiles};
 pub use comfort::{Detour, Offered, around_crossings, most_comfortable};
-pub use conditional::TimedRule;
+pub use conditional::{LocalTime, TimedRule};
 pub use cost::{TripCost, trip_cost};
 pub use crossings::{crossing_count_request, unlit_crossings};
 pub use curves::{Curves, bends};

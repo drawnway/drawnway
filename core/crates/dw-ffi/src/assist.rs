@@ -400,6 +400,11 @@ impl Core {
         advance(&mut self.lock(), input, now_ms)
     }
 
+    /// Whether leaving the route and coming back to it is said. The screen shows it either way.
+    pub fn set_leaving_said(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::LeavingSaid, on, now_ms)
+    }
+
     /// Whether the driver is told of the low sun ahead.
     pub fn set_sun_glare_alerts(&self, on: bool, now_ms: u64) -> Update {
         self.set_assist(Assist::SunGlare, on, now_ms)

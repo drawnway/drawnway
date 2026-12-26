@@ -54,14 +54,16 @@ internal class OffRefused(
 
     /** What the route of this file runs into. */
     fun entered(gpx: ByteArray): List<Entered> {
+        val names = refused().associate { it.id to it.name }
+        return stretches(gpx).map { Entered(it.kind, names[it.refused] ?: it.road, it.refused) }.distinct()
+    }
+
+    /** The parts of the route of this file on what is refused, to be marked on the map. */
+    fun stretches(gpx: ByteArray): List<RouteProblem> {
         val entries = refused()
         if (entries.isEmpty()) return emptyList()
         return try {
-            val names = entries.associate { it.id to it.name }
-            find(gpx, entries)
-                .filter { it.refused != null }
-                .map { Entered(it.kind, names[it.refused] ?: it.road, it.refused) }
-                .distinct()
+            find(gpx, entries).filter { it.refused != null }
         } catch (e: CoreException) {
             Log.w(TAG, "A way could not be held against the list (${e.javaClass.simpleName})")
             emptyList()

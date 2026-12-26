@@ -14,6 +14,8 @@ use crate::{
 const DEGREE_M: f64 = 111_195.0;
 const LEFT: &str = "you have left the route";
 const GUIDING: &str = "you have left the route, guiding you back";
+const RECALCULATING: &str = "you have left the route, recalculating";
+const BACK: &str = "you are back on the route";
 
 fn at(east_m: f64, north_m: f64) -> LatLng {
     LatLng::new(north_m / DEGREE_M, east_m / DEGREE_M).unwrap()
@@ -359,7 +361,8 @@ fn a_calculated_route_is_calculated_again_once_within_ten_seconds() {
 
     assert_eq!(drive.asked.len(), 1, "{:?}", drive.asked);
     assert!(drive.asked[0] - missed_at <= 10, "{:?}", drive.asked);
-    assert_eq!(drive.said(LEFT), 1, "{:?}", drive.spoken);
+    assert_eq!(drive.said(RECALCULATING), 1, "{:?}", drive.spoken);
+    assert_eq!(drive.said(LEFT), 0, "{:?}", drive.spoken);
     assert!(!drive.model.drive_view().unwrap().off_route);
     assert!(!Arc::ptr_eq(drive.model.trip().unwrap().route(), &before));
 }
@@ -381,6 +384,7 @@ fn new_routes_left_one_after_the_other_stop_being_asked_for() {
     drive.go((500.0, -3_000.0), 10.0);
 
     assert_eq!(drive.asked.len(), 3, "{:?}", drive.asked);
+    assert_eq!(drive.said(RECALCULATING), 1, "{:?}", drive.spoken);
     assert!(drive.model.way_back_offered());
 }
 
@@ -419,4 +423,66 @@ fn a_way_back_asked_for_a_route_that_was_changed_is_not_taken() {
 fn a_drawn_line_is_never_calculated_again() {
     let drive = Drive::new(&corner(), RouteKind::Drawn, WayBackMode::Automatic, None);
     assert!(!drive.model.reroutes());
+}
+
+/// Off the line and back onto it, at `east_m` of a long straight road.
+fn swerve(drive: &mut Drive, east_m: f64) {
+    drive.go((east_m, 0.0), 10.0);
+    drive.go((east_m + 60.0, -120.0), 10.0);
+    drive.go((east_m + 120.0, 0.0), 10.0);
+    drive.go((east_m + 180.0, 0.0), 10.0);
+}
+
+#[test]
+fn leaving_the_line_again_at_once_is_not_said_again() {
+    let straight = route(&[(0.0, 0.0), (5_000.0, 0.0)]);
+    let mut drive = Drive::new(&straight, RouteKind::Drawn, WayBackMode::Never, None);
+    swerve(&mut drive, 500.0);
+    swerve(&mut drive, 700.0);
+    swerve(&mut drive, 900.0);
+
+    let left = drive
+        .events
+        .iter()
+        .filter(|event| **event == Event::LeftRoute);
+    assert_eq!(left.count(), 3, "the screen shows each");
+    assert_eq!(drive.said(LEFT), 1, "{:?}", drive.spoken);
+    assert_eq!(drive.said(BACK), 1, "{:?}", drive.spoken);
+
+    // The line was followed for a while: this is another mistake.
+    swerve(&mut drive, 2_000.0);
+    assert_eq!(drive.said(LEFT), 2, "{:?}", drive.spoken);
+}
+
+#[test]
+fn a_driver_who_turned_it_off_sees_that_they_left_and_hears_nothing_of_it() {
+    let straight = route(&[(0.0, 0.0), (5_000.0, 0.0)]);
+    for (kind, mode, answer) in [
+        (RouteKind::Drawn, WayBackMode::Never, None),
+        (
+            RouteKind::Drawn,
+            WayBackMode::Automatic,
+            Some(elsewhere as fn(_) -> _),
+        ),
+        (
+            RouteKind::Drawn,
+            WayBackMode::Automatic,
+            Some(error as fn(_) -> _),
+        ),
+        (
+            RouteKind::Calculated,
+            WayBackMode::Automatic,
+            Some(error as fn(_) -> _),
+        ),
+    ] {
+        let mut drive = Drive::new(&straight, kind, mode, answer);
+        drive.send(Input::SetAssist(crate::Assist::LeavingSaid, false));
+        swerve(&mut drive, 500.0);
+
+        assert!(drive.events.contains(&Event::LeftRoute));
+        assert!(drive.events.contains(&Event::BackOnRoute));
+        for text in [LEFT, GUIDING, RECALCULATING, BACK] {
+            assert_eq!(drive.said(text), 0, "{:?}", drive.spoken);
+        }
+    }
 }

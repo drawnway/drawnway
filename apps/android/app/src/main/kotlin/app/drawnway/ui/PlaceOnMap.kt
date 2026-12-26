@@ -13,6 +13,7 @@ import app.drawnway.core.DriveState
 import app.drawnway.core.Point
 import app.drawnway.core.RouteProblem
 import app.drawnway.otherLines
+import app.drawnway.parkingArea
 import app.drawnway.problemsOnMap
 import app.drawnway.rehearsing
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +53,8 @@ data class PlaceTarget(
      * Null while a long press should do nothing, as during a trip.
      */
     val onLongPress: ((Point, Double) -> Unit)? = null,
+    /** What is framed in place of the route: the end of it and the car parks there. */
+    val area: List<Point> = emptyList(),
     /** The place a trip heads straight for. A line is drawn from the vehicle to it. */
     val toward: Point? = null,
     /** The routes offered and not selected. */
@@ -60,6 +63,8 @@ data class PlaceTarget(
     val blocked: List<List<Point>> = emptyList(),
     /** The stretches of the route a check found a car cannot follow. */
     val problems: List<RouteProblem> = emptyList(),
+    /** A way through what the driver avoids is on the map, only to be looked at. */
+    val looking: Boolean = false,
 )
 
 /** Half the width of a fingertip on the glass. */
@@ -131,7 +136,7 @@ internal fun PlaceOnMap(
     style: Style?,
     target: PlaceTarget,
 ) {
-    RouteProblemsLayer(style, target.problems)
+    RouteProblemsLayer(style, target.problems, small = target.looking)
     MapStart(map, style, target)
     val focus = target.focus
     LaunchedEffect(map, style, focus, target.focusBearing) {
@@ -167,21 +172,27 @@ internal fun placeTarget(
     val check = state.routeCheck.of(state.route)
     // A place picked from the lists wins over a problem tapped before the lists were opened.
     val junction = state.rehearsing()?.current
-    val picked = (junction?.point ?: nearby.focus?.position ?: check.focus?.at)?.takeUnless { driving }
-    return PlaceTarget(
-        focusBearing = junction?.headingDeg,
-        problems = state.problemsOnMap(),
-        // On the way there the camera follows the vehicle: a look at the place would take the
-        // map away from the driver whenever the style is loaded again, as at nightfall.
-        // With neither, the vehicle the tracker just found, on a screen with no route to frame.
-        focus =
-            picked ?: state.place?.point ?: toward.takeUnless { driving } ?: state.tracker.car
-                ?.point
-                ?.takeIf { state.phase == Phase.Idle },
-        atRest = state.phase == Phase.Idle && state.route == null && state.place == null,
-        onLongPress = pin.takeIf { state.phase == Phase.Idle }?.let { place -> { at, _ -> place(at) } },
-        toward = toward.takeIf { driving },
-        others = state.plan.otherLines(),
-        blocked = state.plan.blockedLines(),
-    )
+    val area = state.parkingArea()
+    val listed = area.firstOrNull() ?: nearby.focus?.position
+    val picked = (junction?.point ?: listed ?: check.focus?.at)?.takeUnless { driving }
+    val target =
+        PlaceTarget(
+            focusBearing = junction?.headingDeg,
+            problems = state.problemsOnMap(),
+            looking = state.plan.lookedAt != null,
+            // On the way there the camera follows the vehicle: a look at the place would take the
+            // map away from the driver whenever the style is loaded again, as at nightfall.
+            // With neither, the vehicle the tracker just found, on a screen with no route to frame.
+            focus =
+                picked ?: state.place?.point ?: toward.takeUnless { driving } ?: state.tracker.car
+                    ?.point
+                    ?.takeIf { state.phase == Phase.Idle },
+            atRest = state.phase == Phase.Idle && state.route == null && state.place == null,
+            onLongPress = pin.takeIf { state.phase == Phase.Idle }?.let { place -> { at, _ -> place(at) } },
+            toward = toward.takeIf { driving },
+            others = state.plan.otherLines(),
+            blocked = state.plan.blockedLines(),
+        )
+    // With the car parks known they are framed together, and no single place is looked at.
+    return if (area.size > 1) target.copy(area = area, focus = null) else target
 }

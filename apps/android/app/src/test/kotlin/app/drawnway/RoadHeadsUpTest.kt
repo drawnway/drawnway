@@ -62,9 +62,10 @@ class RoadHeadsUpTest {
     }
 
     @Test
-    fun oneAlertAtATimeAndACameraWithADistanceWins() {
+    fun oneAlertAtATimeAndTheNearestWins() {
         val camera = CameraAhead(CameraKind.SPEED, distanceM = 301.0, limitKph = null)
-        assertEquals(headsUp(301.0), alert(fix.copy(camera = camera, hazard = bump)))
+        assertEquals(headsUp(121.0, RoadAlertKind.Bump), alert(fix.copy(camera = camera, hazard = bump)))
+        assertEquals(headsUp(60.0), alert(fix.copy(camera = camera.copy(distanceM = 60.0), hazard = bump)))
         val redLight = camera.copy(kind = CameraKind.RED_LIGHT)
         assertEquals(headsUp(301.0, RoadAlertKind.RedLight), alert(fix.copy(camera = redLight)))
         val zone = camera.copy(distanceM = null)

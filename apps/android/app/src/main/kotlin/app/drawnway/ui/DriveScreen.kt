@@ -108,14 +108,13 @@ fun DriveScreen(
         arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs, state.providedPlates())
     val own = LocalOwnAlerts provides state.ownAlertsUi(menu.ownAlerts)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
-    val back = LocalWayBack provides trip.wayBack.shown
-    val closing = LocalCloseNotice provides trip.closeNotice
     CompositionLocalProvider(
         *shown,
         own,
         always,
-        back,
-        closing,
+        LocalWayBack provides trip.wayBack.shown,
+        LocalCloseNotice provides trip.closeNotice,
+        LocalShownAt provides rememberShownAt(),
         LocalStops provides state.stopsOnMap(),
         LocalAvoided provides state.avoidedOnMap(),
     ) {
@@ -411,7 +410,7 @@ private fun Panel(
         // At home with no internet that is told instead: the two would push the ways to start out of the panel.
         val quiet = state.phase == Phase.Idle && !rememberOnline().value
         state
-            .hint()
+            .hint(LocalShownAt.current)
             ?.takeUnless {
                 quiet
             }?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }

@@ -87,7 +87,7 @@ fn read_as_route_file(bytes: &[u8], line: &Polyline) {
     }
     let _ = (
         with_line_note(bytes, place, "Gate", None, None),
-        without_line_note(bytes, place, "Gate"),
+        without_line_note(bytes, place, "Gate", None),
         NoteVoice::new(bytes.to_vec()),
     );
     let _ = (same_ends(bytes, bytes), join_files(bytes, bytes));

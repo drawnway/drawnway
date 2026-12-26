@@ -234,7 +234,7 @@ impl Mark {
         if let Some(along) = along {
             let _ = write!(
                 out,
-                r#"<dw:{ALONG_ELEMENT} xmlns:dw="{VOICE_NAMESPACE}">{:.1}</dw:{ALONG_ELEMENT}>"#,
+                r#"<dw:{ALONG_ELEMENT} xmlns:dw="{VOICE_NAMESPACE}">{}</dw:{ALONG_ELEMENT}>"#,
                 along.get()
             );
         }
@@ -345,7 +345,8 @@ pub fn with_line_note(
     openable(gpx).map(Some)
 }
 
-/// The route file without the note that says `text` at `position`. `None` when it has none.
+/// The route file without the note that says `text` at `position`, of two that do the one left
+/// nearest to `along`. `None` when it has none.
 ///
 /// # Errors
 /// As [`DrawnFile::from_bytes`].
@@ -353,6 +354,7 @@ pub fn without_line_note(
     bytes: &[u8],
     position: LatLng,
     text: &str,
+    along: Option<Meters>,
 ) -> Result<Option<String>, RouteError> {
     if !mentions(bytes, NOTE_TYPE) {
         return Ok(None);
@@ -361,12 +363,18 @@ pub fn without_line_note(
     let found = xml::with_document(gpx.as_bytes(), |document| {
         Ok(elements(document.root_element())
             .filter(|node| node.tag_name().name() == "wpt" && is_note(*node))
-            .find(|node| {
-                note_of(*node).is_some_and(|note| {
-                    note.text == text && note.position.distance_to(position).get() < SAME_NOTE_M
-                })
+            .filter_map(|node| Some((note_of(node)?, node.range())))
+            .filter(|(note, _)| {
+                note.text == text && note.position.distance_to(position).get() < SAME_NOTE_M
             })
-            .map(|node| node.range()))
+            .min_by(|(a, _), (b, _)| {
+                let off = |note: &WrittenNote| {
+                    let both = note.along.zip(along);
+                    both.map_or(f64::INFINITY, |(at, along)| (at.get() - along.get()).abs())
+                };
+                off(a).total_cmp(&off(b))
+            })
+            .map(|(_, range)| range))
     })?;
     Ok(found.map(|range| {
         gpx.replace_range(range, "");
@@ -452,7 +460,7 @@ mod tests {
             let placed = notes_along(&written.lines[0].line, &notes);
             assert_eq!(placed[0].clip, Some(voice.clip()));
         }
-        let left = without_line_note(again.as_bytes(), at(0.0, 0.002), "Gate").unwrap();
+        let left = without_line_note(again.as_bytes(), at(0.0, 0.002), "Gate", None).unwrap();
         assert!(!left.unwrap().contains(VOICE_ELEMENT));
     }
 
@@ -510,21 +518,21 @@ mod tests {
             voice: None,
             along: None
         }));
-        let left = without_line_note(file.as_bytes(), at(0.0, 0.002), "Slow, children");
+        let left = without_line_note(file.as_bytes(), at(0.0, 0.002), "Slow, children", None);
         assert_eq!(line_notes(left.unwrap().unwrap().as_bytes()).len(), 1);
     }
 
     #[test]
     fn one_note_is_taken_out_and_the_others_stay() {
         let file = noted();
-        let left = without_line_note(file.as_bytes(), at(0.0, 0.002), "Slow, children")
+        let left = without_line_note(file.as_bytes(), at(0.0, 0.002), "Slow, children", None)
             .unwrap()
             .unwrap();
         let notes = line_notes(left.as_bytes());
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].text, "Gate opens at 7 <ask>");
         assert_eq!(
-            without_line_note(left.as_bytes(), at(0.0, 0.002), "Slow, children").unwrap(),
+            without_line_note(left.as_bytes(), at(0.0, 0.002), "Slow, children", None).unwrap(),
             None
         );
     }
@@ -535,7 +543,7 @@ mod tests {
             .replace("<name>", "\r\n    <name>")
             .replace("<type>", "\r\n    <type>")
             .replace("</wpt>", "\r\n  </wpt>");
-        let left = without_line_note(laid_out.as_bytes(), at(0.0, 0.002), "Slow, children")
+        let left = without_line_note(laid_out.as_bytes(), at(0.0, 0.002), "Slow, children", None)
             .unwrap()
             .unwrap();
         assert_eq!(line_notes(left.as_bytes()).len(), 1);
@@ -626,6 +634,34 @@ mod tests {
         // A distance that is not at the place says nothing: the line may have been changed.
         for stale in [None, Some(0.5 * line.length().get()), Some(1e9)] {
             assert!(near(&left(stale), out) || near(&left(stale), coming));
+        }
+    }
+
+    #[test]
+    fn a_note_at_the_end_of_a_way_there_and_back_stays_at_the_end() {
+        let start = at(0.0, 0.0);
+        let line = Polyline::new(vec![start, at(0.0, 0.005), start]).unwrap();
+        let file = with_line_note(DRAWN, start, "Gate", Some(line.length()), None)
+            .unwrap()
+            .unwrap();
+        let placed = notes_along(&line, &line_notes(file.as_bytes()));
+        assert!((placed[0].at.get() - line.length().get()).abs() < 0.01);
+    }
+
+    #[test]
+    fn of_two_notes_that_say_the_same_at_one_place_the_chosen_one_goes() {
+        let place = at(0.0, 0.002);
+        let noted = [200.0, 900.0].iter().fold(DRAWN.to_vec(), |file, along| {
+            with_line_note(&file, place, "Gate", Some(Meters::new(*along)), None)
+                .unwrap()
+                .unwrap()
+                .into_bytes()
+        });
+        for (gone, stays) in [(200.0, 900.0), (900.0, 200.0)] {
+            let left = without_line_note(&noted, place, "Gate", Some(Meters::new(gone)));
+            let left = line_notes(left.unwrap().unwrap().as_bytes());
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].along, Some(Meters::new(stays)));
         }
     }
 

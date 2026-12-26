@@ -320,7 +320,7 @@ internal fun uniqueName(
 }
 
 /** Marks that turn the order of the letters around or break the line. A name from outside could pass for another with them. */
-private val MISLEADING = setOf('\u2028', '\u2029') + ('\u202A'..'\u202E') + ('\u2066'..'\u2069')
+private val MISLEADING = setOf('\u061C', '\u200E', '\u200F', '\u2028', '\u2029') + ('\u202A'..'\u202E') + ('\u2066'..'\u2069')
 
 /** A name fit for one line of the index and of the list: no control characters, bounded. */
 internal fun cleanName(name: String): String? =

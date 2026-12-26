@@ -60,6 +60,7 @@ class HintsTest {
         assertEquals(0, usual.copy(usualRefused = monday.toLocalDate()).offers(monday))
         assertEquals(1, usual.copy(usualRefused = monday.toLocalDate().minusDays(1)).offers(monday))
         assertEquals(0, usual.copy(saved = emptyList()).offers(monday))
+        assertEquals(0, UiState(resumable = TripMarker("gone", reversed = false, startedAtMillis = 0)).offers(monday))
         // The offers are of the first screen: a route that is open keeps its tips.
         assertEquals(Hint.Details, UiState(phase = Phase.Ready, route = route, parked = Point(48.0, 2.0)).hint())
     }

@@ -38,7 +38,7 @@
     <string name="howto_rehearse">出发前查看复杂路口</string>
     <string name="howto_rehearse_text">1. 打开路线，点按“%1$s”。\n2. 点按“%2$s”。应用会逐个显示容易走错的路口。</string>
     <string name="howto_note">在途中设置语音提醒</string>
-    <string name="howto_note_text">1. 打开路线。在地图上长按路线中的一点，或点按“%4$s”，再点按“%3$s”并用滑块选择位置。\n2. 点按“%1$s”并输入，例如“罗莎阿姨家，蓝色大门”。也可以点按“%2$s”直接说，最长 10 秒。\n3. 快到时，语音会读出文字，或播放您的录音。\n4. 录音保存在路线文件中：收到文件并用 Drawnway 打开的人也能听到。链接不包含备注。</string>
+    <string name="howto_note_text">1. 打开路线。在地图上长按路线中的一点，或点按“%4$s”，再点按“%3$s”并用滑块选择位置。\n2. 点按“%1$s”。然后输入，例如“罗莎阿姨家，蓝色大门”，或点按“%2$s”直接说，最长 10 秒。\n3. 快到时，语音会读出文字，或播放您的录音。\n4. 录音保存在路线文件中：收到文件并用 Drawnway 打开的人也能听到。链接不包含备注。</string>
     <string name="howto_ways">在舒适与较短路线之间选择</string>
     <string name="howto_ways_text">1. 点按“%1$s”选择地点，再点“%2$s”。\n2. 每条路线都会说明理由：更快、更短、转弯更少、无信号灯路口更少。点按您想要的那条。\n3. 在“%3$s”中设置优先使用的风格，以及是否避开收费、高速、轮渡和土路。</string>
     <string name="howto_lights">只在有信号灯处穿过大路</string>

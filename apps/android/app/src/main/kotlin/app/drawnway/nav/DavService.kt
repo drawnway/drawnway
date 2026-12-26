@@ -60,7 +60,8 @@ internal class DavService(
         backup: File,
     ): CloudProblem? =
         send(folder.request(PART_NAME).put(backup.asRequestBody("application/zip".toMediaType()))) {
-            it.problem(missing = CloudProblem.NoFolder)
+            // Only here: asked to delete, a server that answers so may still have the backup.
+            if (it.code == HTTP_CONFLICT) CloudProblem.NoFolder else it.problem(missing = CloudProblem.NoFolder)
         } ?: send(
             folder
                 .request(PART_NAME)
@@ -101,7 +102,7 @@ internal class DavService(
         when {
             isSuccessful -> null
             code == HTTP_UNAUTHORIZED || code == HTTP_FORBIDDEN -> CloudProblem.Refused
-            code == HTTP_NOT_FOUND || code == HTTP_CONFLICT -> missing
+            code == HTTP_NOT_FOUND -> missing
             else -> CloudProblem.BadAnswer
         }
 

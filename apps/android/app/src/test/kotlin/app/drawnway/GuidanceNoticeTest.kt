@@ -92,11 +92,14 @@ class GuidanceNoticeTest {
     }
 
     @Test
-    fun aBumpOrCrossingIsShownOnlyWhileNoCameraIsAhead() {
+    fun aBumpOrCrossingIsHiddenOnlyByANearerCamera() {
         val bump = HazardAhead(HazardKind.SPEED_BUMP, distanceM = 121.0, lengthM = null)
-        val camera = CameraAhead(CameraKind.SPEED, distanceM = 301.0, limitKph = null)
+        val far = CameraAhead(CameraKind.SPEED, distanceM = 301.0, limitKph = null)
+        val camera = far.copy(distanceM = 60.0)
         assertEquals(bump, hazardShown(null, bump))
+        assertEquals(bump, hazardShown(far, bump))
         assertNull(hazardShown(camera, bump))
+        assertNull(hazardShown(far.copy(distanceM = 121.0), bump))
         assertEquals(HazardNotice(HazardKind.SPEED_BUMP, shown(120.0)), notice(driving, fix(40.0).copy(hazard = bump))?.hazard)
         assertNull(notice(driving, fix(40.0).copy(camera = camera, hazard = bump))?.hazard)
     }
@@ -138,12 +141,15 @@ class GuidanceNoticeTest {
         assertEquals(AlertLine(R.string.notice_unpaved, shown(150.0)), alertLine(unpaved))
         val setts = plain.copy(hazard = HazardNotice(HazardKind.ROUGH_PAVING, shown(150.0)))
         assertEquals(AlertLine(R.string.notice_rough_paving, shown(150.0)), alertLine(setts))
-        val camera = crossing.copy(camera = CameraNotice(shown(300.0)))
+        val camera = plain.copy(camera = CameraNotice(shown(300.0)))
         assertEquals(AlertLine(R.string.notice_camera, shown(300.0)), alertLine(camera))
         assertEquals(AlertLine(R.string.camera_zone, null), alertLine(plain.copy(camera = CameraNotice(null))))
         // One near the route, but not on it, waits for what is on the road.
         val near = CameraNotice(shown(300.0), near = true)
         assertEquals(AlertLine(R.string.notice_crossing, shown(200.0)), alertLine(crossing.copy(camera = near)))
+        // Kept beside a camera on the route only when it is the nearer of the two.
+        val farther = CameraNotice(shown(300.0))
+        assertEquals(AlertLine(R.string.notice_crossing, shown(200.0)), alertLine(crossing.copy(camera = farther)))
         assertEquals(AlertLine(R.string.notice_camera_near, shown(300.0)), alertLine(plain.copy(camera = near)))
     }
 

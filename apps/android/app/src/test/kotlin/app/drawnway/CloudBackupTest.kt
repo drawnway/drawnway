@@ -134,6 +134,14 @@ class CloudBackupTest {
     }
 
     @Test
+    fun aConflictOnDeletingDoesNotSayTheBackupIsGone() {
+        connect()
+        codes["DELETE"] = 409
+        cloud.actions.delete()
+        assertEquals(CloudProblem.BadAnswer, shown.problem)
+    }
+
+    @Test
     fun theBackupOfTheServerIsRestored() {
         connect()
         cloud.actions.restore()

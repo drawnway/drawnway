@@ -10,15 +10,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.drawnway.Preferences
 import app.drawnway.R
 import app.drawnway.SavedRoute
@@ -26,7 +23,6 @@ import app.drawnway.TripTarget
 import app.drawnway.UiState
 import app.drawnway.placeText
 import app.drawnway.usualTrip
-import java.time.LocalDateTime
 
 /** The trip the driver usually starts about now, to open with one tap. It never opens by itself. */
 @Composable
@@ -34,13 +30,7 @@ internal fun UsualTrip(
     state: UiState,
     actions: PanelActions,
 ) {
-    // Read again each time the app comes back: it may have been left open since the morning.
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LifecycleResumeEffect(Unit) {
-        now = LocalDateTime.now()
-        onPauseOrDispose { }
-    }
-    state.usualTrip(now)?.let { target ->
+    state.usualTrip(LocalShownAt.current)?.let { target ->
         targetName(target, state.saved)?.let { Offer(it, { actions.open(target) }, actions.library.putOffUsual) }
     }
 }

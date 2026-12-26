@@ -2,6 +2,7 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.core.CoreException
+import app.drawnway.core.NotePass
 import app.drawnway.core.Point
 import app.drawnway.core.RehearsalStop
 import app.drawnway.core.RouteHeights
@@ -83,6 +84,14 @@ class LineActions(
     val weather: RouteWeather = RouteWeather(),
 )
 
+/** Changes a file, told whether it runs against the route as it is shown. Null when there is nothing to change. */
+private typealias FileChange = (ByteArray, Boolean) -> ByteArray?
+
+private fun pass(
+    alongM: Double?,
+    backwards: Boolean,
+): NotePass? = alongM?.let { NotePass(it, backwards) }
+
 /** The parts of a route file beside its line, and a look at its junctions. Used from the main thread. */
 internal class RouteExtras(
     private val state: MutableStateFlow<UiState>,
@@ -107,10 +116,10 @@ internal class RouteExtras(
             openEachTrack = openEachTrack,
             dropTracks = { state.update { it.copy(tracks = null) } },
             broughtSeen = { state.update { it.copy(brought = null) } },
-            addNote = { at, text, alongM -> rewrite { withRouteNote(it.direct(), at, text, alongM, null) } },
+            addNote = { at, text, alongM -> rewrite { file, back -> withRouteNote(file.direct(), at, text, pass(alongM, back), null) } },
             addVoiceNote = ::addVoiceNote,
             noteVoices = noteVoices,
-            removeNote = { note -> rewrite { withoutRouteNote(it.direct(), note.point, note.text) } },
+            removeNote = { note -> rewrite { file, back -> withoutRouteNote(file.direct(), note.point, note.text, pass(note.atM, back)) } },
             rehearse = ::rehearse,
             heights = heights,
             charge = charge,
@@ -130,7 +139,9 @@ internal class RouteExtras(
             // With no sound the text is still worth keeping.
             val sound = noteVoices.recording()
             noteVoices.forget()
-            if (state.value.isWhere(asked)) rewrite { withRouteNote(it.direct(), at, text, alongM, sound) }
+            if (state.value.isWhere(asked)) {
+                rewrite { file, back -> withRouteNote(file.direct(), at, text, pass(alongM, back), sound) }
+            }
         }
     }
 
@@ -149,12 +160,12 @@ internal class RouteExtras(
     }
 
     /** Changes the file of the open route and opens it again. Its line keeps every point. */
-    private fun rewrite(change: (ByteArray) -> ByteArray?) {
+    private fun rewrite(change: FileChange) {
         val route = state.value.route ?: return
         val id = route.id ?: return
         scope.launch {
             // One change at a time: two at once would both start from the same file, and one would be lost.
-            val kept = changes.withLock { rewriteFiles(id, change) }
+            val kept = changes.withLock { rewriteFiles(id, route.reversed, change) }
             // The driver may have opened another route or started by now, or turned to another version of this one.
             val shown = state.value.route?.takeIf { it.id == id && state.value.phase == Phase.Ready }
             if (!kept) {
@@ -168,10 +179,14 @@ internal class RouteExtras(
     /** The corrected versions are files of their own, and have the same notes. */
     private suspend fun rewriteFiles(
         id: String,
-        change: (ByteArray) -> ByteArray?,
+        shownBack: Boolean,
+        change: FileChange,
     ): Boolean {
-        val bytes = shelf.bytes(id)?.let { changed { change(it) } } ?: return false
-        return shelf.rewrite(id, bytes) && changeFixed(id, false, change) && changeFixed(id, true, change)
+        val bytes = shelf.bytes(id)?.let { changed { change(it, shownBack) } } ?: return false
+        // Each corrected version runs the way it is driven, and not the way of the file.
+        return shelf.rewrite(id, bytes) &&
+            changeFixed(id, false) { change(it, shownBack) } &&
+            changeFixed(id, true) { change(it, !shownBack) }
     }
 
     /** Changes a corrected version, when there is one. One kept while it was being changed is read and changed instead. */

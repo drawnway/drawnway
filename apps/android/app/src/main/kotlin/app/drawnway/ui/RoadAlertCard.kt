@@ -57,12 +57,22 @@ internal fun PointAlertCard(drive: StateFlow<DriveState?>) {
     val state = drive.collectAsStateWithLifecycle().value ?: return
     val hazard = hazardShown(state.camera, state.hazard)
     val close = LocalCloseNotice.current
-    // One card at a time. A hazard is only here beside a long stretch with cameras, whose card comes back after it.
+    // One card at a time, for what comes first. The next one takes its place once it is passed.
     val own = ownAlertShown(state.camera, state.own)
     when {
-        hazard != null -> HazardCard(hazard) { close(DriveNotice.HAZARD) }
-        own != null -> OwnAlertCard(own)
-        else -> state.camera?.let { camera -> CameraCard(camera, state.signStyle) { close(DriveNotice.CAMERA) } }
+        hazard != null && hazard.distanceM <= (own?.distanceM ?: Double.POSITIVE_INFINITY) -> {
+            HazardCard(hazard) {
+                close(DriveNotice.HAZARD)
+            }
+        }
+
+        own != null -> {
+            OwnAlertCard(own)
+        }
+
+        else -> {
+            state.camera?.let { camera -> CameraCard(camera, state.signStyle) { close(DriveNotice.CAMERA) } }
+        }
     }
 }
 

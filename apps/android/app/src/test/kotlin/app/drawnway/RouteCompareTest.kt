@@ -56,4 +56,10 @@ class RouteCompareTest {
         assertEquals(-46.6545, before.last().lng, 1e-9)
         assertEquals(line.last(), after.last())
     }
+
+    @Test
+    fun aCutOverTheDateLineStaysOnTheRoute() {
+        val (before, _) = splitAt(listOf(Point(0.0, 179.99), Point(0.0, -179.99)), listOf(0.0, 100.0), 75.0)
+        assertEquals(-179.995, before.last().lng, 1e-9)
+    }
 }

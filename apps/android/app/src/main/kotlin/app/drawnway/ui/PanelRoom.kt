@@ -14,6 +14,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +28,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.offers
@@ -87,10 +93,24 @@ internal fun homeScrolls(
     offers: Int = 0,
 ): Boolean = !beside && (windowDp < HOME_WINDOW || fontScale > LARGE_TEXT || offers > MOST_OFFERS)
 
+/** The one time the first screen goes by: read apart, what it offers and how it is laid out could disagree. */
+internal val LocalShownAt = compositionLocalOf<LocalDateTime> { error("no time given") }
+
+/** Now, read again each time the app comes back: it may have been left open since the morning. */
+@Composable
+internal fun rememberShownAt(): LocalDateTime {
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LifecycleResumeEffect(Unit) {
+        now = LocalDateTime.now()
+        onPauseOrDispose { }
+    }
+    return now
+}
+
 @Composable
 internal fun UiState.homeScrolls(): Boolean {
     val config = LocalConfiguration.current
-    return homeScrolls(config.screenHeightDp, LocalDensity.current.fontScale, LocalPanelBeside.current, offers(LocalDateTime.now()))
+    return homeScrolls(config.screenHeightDp, LocalDensity.current.fontScale, LocalPanelBeside.current, offers(LocalShownAt.current))
 }
 
 /** What a panel scrolls above the buttons that stay in view. An arrow over its end tells of what is still below. */

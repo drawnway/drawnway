@@ -49,7 +49,7 @@ internal fun UiState.hint(now: LocalDateTime = LocalDateTime.now()): Hint? {
 /** How many things the first screen offers above the ways to start. */
 internal fun UiState.offers(now: LocalDateTime): Int =
     listOf(
-        resumable != null,
+        resumable?.place != null || resumableRoute() != null,
         driven != DrivenWay.None,
         parked != null,
         tracker.ready,

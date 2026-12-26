@@ -100,7 +100,9 @@ pub fn place_name(text: &str) -> Option<String> {
         return None;
     };
     let asked = unescaped(query.split('&').find_map(|pair| pair.strip_prefix("q="))?);
-    let (_, name) = asked.split_once('(')?;
+    let (place, name) = asked.split_once('(')?;
+    // Brackets after words are part of a search, and not the name of the place.
+    written(place, false).ok()?;
     let name = name.trim_end();
     let name = name.strip_suffix(')').unwrap_or(name).trim();
     (!name.is_empty()).then(|| name.to_owned())
@@ -866,6 +868,7 @@ mod tests {
             "geo:1,2(Lookout)",
             "geo:0,0?q=1,2()",
             "geo:0,0?q=1,2( )",
+            "geo:48,2?q=Museum+(North)",
             "1,2 (Lookout)",
             "https://example.org/?q=1,2(Lookout)",
         ] {

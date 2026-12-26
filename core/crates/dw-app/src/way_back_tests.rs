@@ -455,6 +455,42 @@ fn leaving_the_line_again_at_once_is_not_said_again() {
 }
 
 #[test]
+fn a_leaving_that_was_not_heard_silences_no_other() {
+    let straight = route(&[(0.0, 0.0), (5_000.0, 0.0)]);
+    let voice = |on| Input::SetAssist(crate::Assist::LeavingSaid, on);
+    let mut drive = Drive::new(&straight, RouteKind::Drawn, WayBackMode::Never, None);
+    drive.send(voice(false));
+    drive.go((500.0, 0.0), 10.0);
+    drive.go((560.0, -120.0), 10.0);
+    // Turned on while still off the line.
+    drive.send(voice(true));
+    drive.go((620.0, 0.0), 10.0);
+    swerve(&mut drive, 750.0);
+    assert_eq!(drive.said(LEFT), 1, "{:?}", drive.spoken);
+
+    let mut drive = Drive::new(
+        &straight,
+        RouteKind::Calculated,
+        WayBackMode::Automatic,
+        None,
+    );
+    drive.send(voice(false));
+    drive.go((500.0, 0.0), 10.0);
+    drive.go((560.0, -120.0), 10.0);
+    drive.send(Input::WayBackAsked);
+    drive.send(Input::ChangeRoute {
+        route: route(&[(560.0, -120.0), (5_000.0, -120.0)]),
+        kind: RouteKind::Calculated,
+        rerouted: true,
+    });
+    drive.send(voice(true));
+    drive.go((640.0, -120.0), 10.0);
+    drive.go((640.0, -300.0), 10.0);
+    let told = drive.said(LEFT) + drive.said(RECALCULATING);
+    assert_eq!(told, 1, "{:?}", drive.spoken);
+}
+
+#[test]
 fn a_driver_who_turned_it_off_sees_that_they_left_and_hears_nothing_of_it() {
     let straight = route(&[(0.0, 0.0), (5_000.0, 0.0)]);
     for (kind, mode, answer) in [

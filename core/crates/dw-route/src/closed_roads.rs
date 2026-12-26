@@ -75,6 +75,34 @@ fn roads_of(tiles: &[&[u8]]) -> Result<Vec<Value>, RouteError> {
     Ok(roads)
 }
 
+/// The box around some cells of the map, by latitude and longitude.
+#[derive(Clone, Copy)]
+struct Cells {
+    low: (i32, i32),
+    high: (i32, i32),
+}
+
+impl Cells {
+    /// With no cell it meets no other.
+    fn of(cells: impl Iterator<Item = (i32, i32)>) -> Self {
+        let none = Self {
+            low: (i32::MAX, i32::MAX),
+            high: (i32::MIN, i32::MIN),
+        };
+        cells.fold(none, |all, (lat, lng)| Self {
+            low: (all.low.0.min(lat), all.low.1.min(lng)),
+            high: (all.high.0.max(lat), all.high.1.max(lng)),
+        })
+    }
+
+    const fn meets(&self, other: &Self) -> bool {
+        self.low.0 <= other.high.0
+            && other.low.0 <= self.high.0
+            && self.low.1 <= other.high.1
+            && other.low.1 <= self.high.1
+    }
+}
+
 /// The rules of `line` that are about roads that close at some hours, and no others.
 ///
 /// # Errors
@@ -87,13 +115,14 @@ pub fn closures_in_tiles(
 ) -> Result<MapRules, RouteError> {
     let near = cells_beside(line);
     let roads = roads_of(tiles)?;
-    // Most roads of a tile are nowhere near the line, and told apart by their points alone.
+    // Most roads of a tile are nowhere near the line, and told apart by the box around their points. Only
+    // the others are looked at step by step.
+    let around = Cells::of(near.iter().copied());
     let beside = roads.iter().filter(|way| {
         geometry_of(way).is_some_and(|points| {
-            stepped(points).iter().any(|point| {
-                let place = cell(point.lat(), point.lng());
-                near.contains(&place)
-            })
+            let place = |point: &LatLng| cell(point.lat(), point.lng());
+            Cells::of(points.iter().map(place)).meets(&around)
+                && (stepped(points).iter()).any(|point| near.contains(&place(point)))
         })
     });
     Ok(closures_along(beside, line, options))
@@ -305,5 +334,26 @@ mod tests {
         let points: usize = near.iter().map(|road| road.points.len()).sum();
         assert_eq!(points, MAX_POINTS);
         assert!(stepped(vec![at(0.0, 0.0), far]).len() < 5_000);
+
+        // A route is held against the same roads, and stands beside none of them.
+        let route = Polyline::new(vec![far, LatLng::new(40.1, 40.0).unwrap()]).unwrap();
+        let rules = closures_in_tiles(&[file.as_bytes()], &route, options).unwrap();
+        assert_eq!(rules.closing_later(noon(MONDAY)), Vec::<String>::new());
+        let cells = |points: &[LatLng]| Cells::of(points.iter().map(|at| cell(at.lat(), at.lng())));
+        let road = [at(0.0, 0.0), LatLng::new(0.0, 90.0).unwrap()];
+        assert!(!cells(&road).meets(&cells(route.points())));
+        // One that passes between its two points is still looked at.
+        assert!(cells(&road).meets(&cells(&[at(20_000.0, -500.0), at(20_000.0, 500.0)])));
+    }
+
+    #[test]
+    fn boxes_meet_only_when_they_are_apart_in_no_direction() {
+        let of = |cells: &[(i32, i32)]| Cells::of(cells.iter().copied());
+        let middle = of(&[(0, 0), (4, 4)]);
+        for apart in [(-1, 2), (5, 2), (2, -1), (2, 5)] {
+            assert!(!middle.meets(&of(&[apart])), "{apart:?}");
+        }
+        assert!(middle.meets(&of(&[(4, 4)])) && middle.meets(&of(&[(-9, 2), (9, 2)])));
+        assert!(!middle.meets(&of(&[])));
     }
 }

@@ -618,8 +618,13 @@ mod tests {
         // A road with no name cannot be told of, and closes all the same.
         assert!(monday.changes_with_the_hour && !kept.changes_with_the_hour);
         let unnamed = CLOSED.replace(r#""name":"Main Street","#, "");
+        let shut = at(20_814, &[&unnamed], &kept).unwrap();
+        assert_eq!(shut.problems.len(), 1);
+        assert_eq!(shut.problems[0].kind, ProblemKind::ClosedNow);
+        assert_eq!(shut.problems[0].road, None);
         let unnamed = at(20_815, &[&unnamed], &kept).unwrap();
         assert!(unnamed.closing_later.is_empty() && unnamed.changes_with_the_hour);
+        assert_eq!(unnamed.problems, []);
 
         let dusk = CLOSED.replace("Su 07:00-17:00", "dusk-dawn");
         let dusk = at(20_814, &[&dusk], &kept).unwrap();

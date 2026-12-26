@@ -1300,6 +1300,7 @@ fn take_way_back(model: &mut Model, path: Vec<LatLng>, now: Timestamp, output: &
     } else if model.rejoining.answered()
         && let Some(prompt) = leaving_prompt(Status::GuidingBack, model.settings)
     {
+        model.rejoining.heard();
         say(model, &prompt, now, output);
     }
 }
@@ -1318,6 +1319,7 @@ fn watch_way_back(model: &mut Model, now: Timestamp, output: &mut Output) {
     } else if model.rejoining.tell_left(now.mono_ms)
         && let Some(prompt) = leaving_prompt(Status::OffRoute, model.settings)
     {
+        model.rejoining.heard();
         say(model, &prompt, now, output);
     }
     // With no signal the place to ask from is not known.
@@ -1693,6 +1695,9 @@ fn tell(
             trip.announce_again();
         }
         if let Some(prompt) = prompt {
+            if matches!(event, NavEvent::OffRoute { .. }) {
+                model.rejoining.heard();
+            }
             let topic = match *event {
                 NavEvent::Announce { maneuver, .. } => Topic::Maneuver(Turn::Route(maneuver)),
                 NavEvent::AnnounceWayBack { maneuver, .. } => {
@@ -1727,8 +1732,7 @@ fn tell_line(model: &mut Model, event: &NavEvent, now: Timestamp) -> bool {
         NavEvent::BackOnRoute => {
             model.speech.forget_maneuver();
             let driven = model.trip.as_ref().map_or(0.0, |trip| trip.driven().get());
-            let said = model.settings.assists.leaving_said;
-            model.rejoining.back(driven, said)
+            model.rejoining.back(driven)
         }
         NavEvent::WayBackIgnored => {
             model.rejoining.ignored();

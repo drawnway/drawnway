@@ -37,9 +37,11 @@ pub enum WayBackMode {
 /// What the driver was told of having left the line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Word {
-    /// They know, or they did not leave it.
+    /// The screen shows it, or they did not leave it.
     #[default]
     Told,
+    /// They were told aloud.
+    Heard,
     /// The sentence waits since then, in milliseconds, for the way back.
     Waits(u64),
     /// They left again too soon to be told once more. The screen shows it.
@@ -117,18 +119,26 @@ impl Rejoining {
         holds
     }
 
-    /// The driver is on the line again. True when they were told they had left it, which with
-    /// `said` off is on the screen only.
-    pub(crate) fn back(&mut self, driven_m: f64, said: bool) -> bool {
+    /// It was spoken that the driver left the line, or is led back to it.
+    pub(crate) fn heard(&mut self) {
+        self.word = Word::Heard;
+    }
+
+    /// The next leaving is spared the voice only after one that was spoken, or was spared itself.
+    fn count_told(&mut self, driven_m: f64) {
+        if matches!(self.word, Word::Heard | Word::Spared) {
+            self.back_at_m = Some(driven_m);
+        }
+    }
+
+    /// The driver is on the line again. True when they were told they had left it, if only on the screen.
+    pub(crate) fn back(&mut self, driven_m: f64) -> bool {
         // On a new route the count goes on until enough of it was driven. See [`Self::left`].
         if self.rerouted_at_m.is_none() {
             self.ignored = 0;
         }
-        let word = std::mem::take(&mut self.word);
-        if said && !matches!(word, Word::Waits(_)) {
-            self.back_at_m = Some(driven_m);
-        }
-        word == Word::Told
+        self.count_told(driven_m);
+        matches!(std::mem::take(&mut self.word), Word::Told | Word::Heard)
     }
 
     pub(crate) fn asked(&mut self, now_ms: u64) {
@@ -175,7 +185,7 @@ impl Rejoining {
         if answers {
             self.answered();
             self.rerouted_at_m = Some(driven_m);
-            self.back_at_m = Some(driven_m);
+            self.count_told(driven_m);
             self.word = Word::Told;
         } else {
             *self = Self::default();
@@ -268,18 +278,8 @@ mod tests {
         let mut stopped = Rejoining::default();
         (0..3).for_each(|_| stopped.ignored());
         assert!(stopped.offers(WayBackMode::Automatic));
-        stopped.back(0.0, true);
+        stopped.back(0.0);
         assert!(!stopped.offers(WayBackMode::Automatic));
-    }
-
-    #[test]
-    fn a_leaving_that_was_not_said_silences_no_other() {
-        for said in [true, false] {
-            let mut rejoining = Rejoining::default();
-            assert!(!rejoining.left(0, 0.0, false));
-            rejoining.back(50.0, said);
-            assert_eq!(rejoining.left(10_000, 100.0, false), said);
-        }
     }
 
     #[test]

@@ -19,7 +19,7 @@ use dw_app::{
 };
 use dw_geo::{
     Area, Bearing, Kph, LatLng, Meters, PlaceError, Polyline, Seconds, Timestamp, corridor_areas,
-    parse_place,
+    parse_place, place_name,
 };
 use dw_nav::{NavConfig, RouteKind, Trip};
 use dw_route::{
@@ -1238,6 +1238,13 @@ pub fn read_place(
         lat: place.lat(),
         lng: place.lng(),
     })
+}
+
+/// The name another app gave the place of its `geo:` address. None when it gave none.
+#[uniffi::export]
+#[must_use]
+pub fn name_in_place(text: &str) -> Option<String> {
+    place_name(text)
 }
 
 /// The surroundings of a route, cut into the downloads that keep its map.

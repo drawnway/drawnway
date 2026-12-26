@@ -20,7 +20,7 @@ pub use encoded::{decode, encode};
 pub use error::GeoError;
 pub use index::{Nearby, SegmentIndex};
 pub use latlng::LatLng;
-pub use place_text::{PlaceError, parse_place};
+pub use place_text::{PlaceError, parse_place, place_name};
 pub use polygon::{Polygon, PolygonError};
 pub use polyline::{Polyline, Projection};
 pub use sun::{is_night, sun_elevation_deg, sun_position};

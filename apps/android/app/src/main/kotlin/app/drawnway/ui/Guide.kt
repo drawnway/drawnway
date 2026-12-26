@@ -88,7 +88,7 @@ internal fun Guide(
             first = pager.currentPage == 0,
             last = pager.currentPage == pages.lastIndex,
             onBack = back,
-            onNext = { go(nextStep(pager.targetPage, pages.size)) },
+            onNext = { go(stepAhead(pager.settledPage, pager.targetPage, pages.size, required)) },
             onOpenRoute = onOpenRoute,
             onDemo = onDemo,
         )

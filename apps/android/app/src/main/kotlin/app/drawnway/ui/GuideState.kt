@@ -40,6 +40,17 @@ internal fun nextStep(
     count: Int,
 ): Int = (page + 1).coerceAtMost(count - 1)
 
+/**
+ * The step a tap on Next leads to. Two quick taps move two steps, except in a [required] tour: there the next one is
+ * counted from the step that came to rest on screen, so none goes by unseen.
+ */
+internal fun stepAhead(
+    settled: Int,
+    target: Int,
+    count: Int,
+    required: Boolean,
+): Int = nextStep(if (required) settled else target, count)
+
 /** The step before [page], staying on the first one. */
 internal fun previousStep(page: Int): Int = (page - 1).coerceAtLeast(0)
 

@@ -37,9 +37,9 @@ internal fun List<RefusedEntry>.outsideHours(
 internal fun everyMinute(wallClock: () -> Long = System::currentTimeMillis): Flow<LocalWeekTime> =
     flow {
         while (true) {
-            val now = wallClock()
-            emit(localWeekTime(now, ZoneId.systemDefault()))
-            delay(MINUTE_MS - now % MINUTE_MS)
+            emit(localWeekTime(wallClock(), ZoneId.systemDefault()))
+            // Read again: what was done with it took its time.
+            delay(MINUTE_MS - wallClock() % MINUTE_MS)
         }
     }
 

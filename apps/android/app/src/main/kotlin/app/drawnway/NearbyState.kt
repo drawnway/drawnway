@@ -56,6 +56,9 @@ internal fun UiState.parkingArea(): List<Point> {
     return (listOf(end) + lots.map { it.position }).distinct()
 }
 
+/** Whether parking is offered at the end of the route. Not during the look at the junctions, which has the map. */
+internal fun UiState.offersParking(): Boolean = preferences.offerParking && route?.destination() != null && rehearsing() == null
+
 /** Whether a hint would be out of place: with no internet that is told instead, and a car park picked is all the panel is about. */
 internal fun UiState.keepsHintsBack(online: Boolean): Boolean = (phase == Phase.Idle && !online) || pickedParking() != null
 

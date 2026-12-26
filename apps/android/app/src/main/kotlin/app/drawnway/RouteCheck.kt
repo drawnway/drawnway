@@ -385,7 +385,7 @@ internal class RouteChecker(
             launch {
                 services.minutes.collect {
                     val route = held?.route?.takeIf { state.value.routeCheck.dependsOnHour(it) }
-                    if (route != null) checkHere(route, held?.refused.orEmpty(), held?.roads?.kept)
+                    if (route != null) checkHere(route, held?.refused.orEmpty(), held?.roads?.kept, byTheClock = true)
                 }
             }
             launch {
@@ -511,7 +511,9 @@ internal class RouteChecker(
         route: LoadedRoute,
         refused: List<RefusedEntry>,
         known: ByteArray?,
+        byTheClock: Boolean = false,
     ): Here? {
+        val start = state.value.routeCheck
         val file = services.fileOf(route) ?: return null
         val current = state.value.versions?.takeIf { it.isFor(route, refused) }
         val ofVersion = current?.let { if (route.corrected) correctedRoads else drawnRoads }
@@ -526,7 +528,16 @@ internal class RouteChecker(
         val checked = core.adding(file, found, rules, options, hours)
         state.update {
             val of = it.routeCheck.of(route).copy(route = route, check = checked, asDrawn = answers, rules = kept, sized = options.isSized)
-            if (route.isStill(it.route)) it.copy(routeCheck = of) else it
+            when {
+                !route.isStill(it.route) -> it
+
+                !byTheClock -> it.copy(routeCheck = of)
+
+                // Another check came in the meantime, and is the newer one.
+                it.routeCheck != start -> it
+
+                else -> it.copy(routeCheck = of, versions = it.versions?.atThisHour(route, checked))
+            }
         }
         return Here(file, found, checked, rules, options, hours)
     }

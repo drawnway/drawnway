@@ -18,8 +18,9 @@ use crate::xml::{check_size, clean_name};
 
 /// Points of a closed road are no farther apart than this: one always lies a moment ahead.
 const STEP_M: f64 = 25.0;
-/// No street that closes is longer. Of one between two far points only so much is read.
-const MAX_ROAD_M: f64 = 50_000.0;
+/// A tile is 313 km wide at most, and no road in it that closes is longer. Of one between two far
+/// points only so much is read.
+const MAX_ROAD_M: f64 = 500_000.0;
 /// Roads read of one set of files. A tile of the densest cities has a few thousand.
 const MAX_ROADS: usize = 50_000;
 /// Points kept of the roads around a vehicle.
@@ -333,7 +334,7 @@ mod tests {
         let near = closed_roads_around(&[file.as_bytes()], at(0.0, 0.0), options).unwrap();
         let points: usize = near.iter().map(|road| road.points.len()).sum();
         assert_eq!(points, MAX_POINTS);
-        assert!(stepped(vec![at(0.0, 0.0), far]).len() < 5_000);
+        assert!(stepped(vec![at(0.0, 0.0), far]).len() < 25_000);
 
         // A route is held against the same roads, and stands beside none of them.
         let route = Polyline::new(vec![far, LatLng::new(40.1, 40.0).unwrap()]).unwrap();
@@ -344,6 +345,22 @@ mod tests {
         assert!(!cells(&road).meets(&cells(route.points())));
         // One that passes between its two points is still looked at.
         assert!(cells(&road).meets(&cells(&[at(20_000.0, -500.0), at(20_000.0, 500.0)])));
+    }
+
+    #[test]
+    fn a_road_of_many_kilometers_is_closed_at_its_far_end_too() {
+        let end = 66_700.0;
+        let file = format!(
+            r#"{{"elements":[{{"type":"way","id":1,"tags":{{"motor_vehicle:conditional":"no @ (Su)"}},
+            "geometry":[{{"lat":0,"lon":0}},{{"lat":0,"lon":{}}}]}}]}}"#,
+            end / DEGREE_M
+        );
+        let options = RouteOptions::default();
+        let around = closed_roads_around(&[file.as_bytes()], at(60_000.0, 0.0), options).unwrap();
+        assert_eq!(around.len(), 2);
+        let route = Polyline::new(vec![at(60_000.0, 0.0), at(61_000.0, 0.0)]).unwrap();
+        let rules = closures_in_tiles(&[file.as_bytes()], &route, options).unwrap();
+        assert_eq!(rules.closed_at(&route, noon(SUNDAY)).len(), 1);
     }
 
     #[test]

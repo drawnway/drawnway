@@ -36,6 +36,7 @@ import app.drawnway.core.NearbyPlace
 import app.drawnway.core.nearDestination
 import app.drawnway.destination
 import app.drawnway.lotsAfter
+import app.drawnway.offersParking
 import app.drawnway.parkingArea
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,7 +69,7 @@ internal fun NearbyOnMap(
             // A trip straight to a place has no line to look along.
             if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
             RestChip(state, route, actions)
-            if (state.preferences.offerParking && route.destination() != null) ParkingOffer(state, drive, actions)
+            if (state.offersParking()) ParkingOffer(state, drive, actions)
             nearby.focus?.let { place ->
                 val wholeScreen = LocalWholeScreen.current
                 val driving = state.phase == Phase.Driving

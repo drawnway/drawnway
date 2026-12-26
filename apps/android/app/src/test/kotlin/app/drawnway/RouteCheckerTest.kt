@@ -268,6 +268,27 @@ class RouteCheckerTest {
         }
 
     @Test
+    fun aRoadThatOpensIsNoLongerMarkedOnACorrectedLine() =
+        checking {
+            val stays = problem.copy(kind = ProblemKind.NARROW_ROAD)
+            val left = listOf(stays, problem.copy(kind = ProblemKind.CLOSED_NOW))
+            val made = RouteVersions("a", false, emptyList(), VersionStatus.Ready, asked = listOf(problem), left = left)
+            state.update { it.copy(route = route.copy(corrected = true), versions = made) }
+            val following = checker.follow()
+            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = true)
+            runCurrent()
+            minutes.value = 1
+            runCurrent()
+            assertEquals(left, state.value.problemsOnMap())
+
+            keptHours = ClosedFiles(emptyList(), fresh = true)
+            minutes.value = 2
+            runCurrent()
+            assertEquals(listOf(stays), state.value.problemsOnMap())
+            following.cancel()
+        }
+
+    @Test
     fun hoursThatAreNotKnownAreNotSaidToBeChecked() =
         checking {
             val following = checker.follow()

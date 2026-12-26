@@ -73,6 +73,9 @@ internal class WelcomeState(
     var step by mutableStateOf(next())
         private set
 
+    /** The first time the tour is seen to its end. Later it is there to be looked at again. */
+    val tourRequired get() = !store.tourSeen
+
     private fun next() = welcomeStep(store.termsAccepted, store.lookupsAsked, store.tourSeen)
 
     fun accept() {
@@ -109,7 +112,7 @@ internal fun rememberWelcome(): WelcomeState {
 
 /**
  * The first run: the terms, which must be agreed to, the choice about online lookups, then a
- * short tour that can be skipped.
+ * short tour of why this app, which is seen to its end once.
  * It fills the screen and takes every touch, so it can also be shown over the app.
  */
 @Composable
@@ -139,6 +142,7 @@ internal fun Welcome(
 
             WelcomeStep.Tour -> {
                 Guide(
+                    required = welcome.tourRequired,
                     onDone = welcome::endTour,
                     onOpenRoute = {
                         welcome.endTour()

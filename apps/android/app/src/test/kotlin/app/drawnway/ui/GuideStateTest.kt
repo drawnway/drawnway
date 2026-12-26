@@ -22,6 +22,20 @@ class GuideStateTest {
     }
 
     @Test
+    fun theFirstTimeTheTourIsLeftOnlyAtItsLastStep() {
+        assertEquals(listOf(false, false, true), (0..2).map { mayLeaveTour(it, count = 3, required = true) })
+        assertTrue(mayLeaveTour(page = 0, count = 3, required = false))
+        assertEquals(GuidePage.Why, TOUR.first())
+    }
+
+    @Test
+    fun quickTapsSkipNoStepOfTheFirstTour() {
+        assertEquals(1, stepAhead(settled = 0, target = 1, count = 5, required = true))
+        assertEquals(2, stepAhead(settled = 0, target = 1, count = 5, required = false))
+        assertEquals(4, stepAhead(settled = 4, target = 4, count = 5, required = true))
+    }
+
+    @Test
     fun theLowBatteryOfThePictureIsFilledAtTheChargerAndNeverRunsOut() {
         val moments = (0..100).map { electricMoment(it / 100f, low = true) }
         assertTrue(moments.all { it.battery in 0.1f..1f && it.travelled in 0f..1f })

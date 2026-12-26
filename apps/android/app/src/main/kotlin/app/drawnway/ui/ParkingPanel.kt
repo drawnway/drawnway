@@ -10,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.drawnway.NearbyTarget
@@ -19,9 +21,20 @@ import app.drawnway.UiState
 import app.drawnway.canPark
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.NearbyPlace
+import app.drawnway.core.Point
 import app.drawnway.lotsAfter
+import java.net.URLEncoder
+import java.util.Locale
 
 private val TARGET = 48.dp
+
+/** What Google Maps has by the name of a car park around where it stands: the driver sees there whether it still exists. */
+internal fun googleMapsAround(
+    name: String,
+    point: Point,
+): String =
+    String
+        .format(Locale.ROOT, "https://www.google.com/maps/search/%s/@%.6f,%.6f,19z", URLEncoder.encode(name, "UTF-8"), point.lat, point.lng)
 
 /**
  * The car park picked for the end of a route, in place of the route in the panel. Over the map it would cover the very
@@ -35,6 +48,8 @@ internal fun ParkingPanel(
 ) {
     val nearby = state.nearby
     val name = nearbyName(lot)
+    val links = LocalUriHandler.current
+    val context = LocalContext.current
     val back = { actions.nearby.pick(NearbyTarget.Destination) }
     BackHandler(onBack = back)
     Text(name, style = MaterialTheme.typography.titleLarge)
@@ -52,6 +67,10 @@ internal fun ParkingPanel(
         )
     }
     FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = { links.openOrSay(googleMapsAround(name, lot.position), context) },
+            modifier = Modifier.heightIn(min = TARGET),
+        ) { Text(stringResource(R.string.parking_check_google)) }
         TextButton(onClick = back, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.parking_other)) }
         TextButton(
             onClick = {

@@ -366,7 +366,11 @@ internal class DriveSession(
         )
 
     private val besideRoute =
-        NearbyOutside(ask = { query -> roadService.beside(query, byTap = true).bytes }, remaining = { drive.value?.remainingM })
+        NearbyOutside(
+            ask = { query -> roadService.beside(query, byTap = true).bytes },
+            remaining = { drive.value?.remainingM },
+            parking = { place -> roadService.placeAt(place, languageTag = "", parking = true).bytes },
+        )
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
     val nearby =

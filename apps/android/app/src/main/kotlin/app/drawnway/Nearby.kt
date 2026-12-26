@@ -41,6 +41,8 @@ internal class NearbyOutside(
     val ask: suspend (String) -> ByteArray?,
     /** How much of the route is left to drive, in meters. Null before the first position. */
     val remaining: () -> Double?,
+    /** The car parks around a place, from the place search. It knows fewer, and not what they cost. */
+    val parking: suspend (Point) -> ByteArray? = { null },
 )
 
 /** The core, as far as this needs it. */
@@ -213,10 +215,17 @@ internal class Nearby(
         request: NearbyAsk,
     ): ReadList? {
         val answer = core.query(request)?.let { outside.ask(it) }
-        val places = answer?.let { found(it, request) }
-        if (kept != null && places != null) withContext(io) { write(kept, request.fromM, answer) }
+        val places = answer?.let { found(it, request) } ?: return searched(request)
+        if (kept != null) withContext(io) { write(kept, request.fromM, answer) }
         return places
     }
+
+    /** The car parks when no map service told them. Not kept: the next time the whole list may be had. */
+    private suspend fun searched(request: NearbyAsk): ReadList? =
+        request.destination
+            ?.takeIf { request.target == NearbyTarget.Destination }
+            ?.let { outside.parking(it) }
+            ?.let { found(it, request) }
 
     /** Where an answer is kept. Null for a route that is not in the library. */
     private fun fileOf(

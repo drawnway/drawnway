@@ -492,6 +492,7 @@
     <string name="nearby_parking">停车</string>
     <string name="nearby_food">餐饮</string>
     <string name="nearby_destination">在目的地附近停车</string>
+    <string name="parking_check_google">在 Google 地图中核对</string>
     <string name="parking_other">其他停车场</string>
     <string name="parking_end">前往：%1$s。目的地：%2$s</string>
     <string name="nearby_a_fuel">加油站</string>

@@ -163,18 +163,21 @@ pub fn places_along(
 }
 
 /// Reads the answer to [`parking_query`]: the car parks, the closest to the destination first.
+/// The answer of a place search is read too, which knows where they are and little else.
 ///
 /// # Errors
 /// As [`places_along`].
 pub fn parking_near(answer: &[u8], destination: LatLng) -> Result<Vec<NearbyPlace>, RouteError> {
-    let found = read_places(answer, NearbyKind::Parking)?
-        .into_iter()
-        .filter_map(|mut place| {
-            let away = place.position.distance_to(destination);
-            place.distance = away;
-            place.off = away;
-            (away.get() <= PARKING_REACH_M).then_some(place)
-        });
+    let places = match searched_parking(answer)? {
+        Some(places) => places,
+        None => read_places(answer, NearbyKind::Parking)?,
+    };
+    let found = places.into_iter().filter_map(|mut place| {
+        let away = place.position.distance_to(destination);
+        place.distance = away;
+        place.off = away;
+        (away.get() <= PARKING_REACH_M).then_some(place)
+    });
     Ok(shortest(found.collect()))
 }
 
@@ -265,6 +268,40 @@ fn shortest(mut places: Vec<NearbyPlace>) -> Vec<NearbyPlace> {
     places.sort_by(|a, b| a.distance.get().total_cmp(&b.distance.get()));
     places.truncate(MAX_LISTED);
     places
+}
+
+/// The car parks in the answer of a place search. Absent when it is the answer of a map service.
+fn searched_parking(answer: &[u8]) -> Result<Option<Vec<NearbyPlace>>, RouteError> {
+    check_size(answer)?;
+    let answer: Value =
+        serde_json::from_slice(answer).map_err(|error| RouteError::Json(Box::new(error)))?;
+    let features = answer.get("features").and_then(Value::as_array);
+    Ok(features.map(|features| {
+        features
+            .iter()
+            .take(MAX_ELEMENTS)
+            .filter_map(read_searched)
+            .collect()
+    }))
+}
+
+fn read_searched(feature: &Value) -> Option<NearbyPlace> {
+    let text = |key: &str| feature.get("properties")?.get(key)?.as_str();
+    if text("osm_key")? != "amenity" || !NearbyKind::Parking.holds(text("osm_value")?) {
+        return None;
+    }
+    let at = feature.get("geometry")?.get("coordinates")?;
+    Some(NearbyPlace {
+        name: text("name").and_then(clean_name),
+        kind: NearbyKind::Parking,
+        position: LatLng::new(at.get(1)?.as_f64()?, at.get(0)?.as_f64()?).ok()?,
+        distance: Meters::ZERO,
+        off: Meters::ZERO,
+        fee: None,
+        parking: None,
+        capacity: None,
+        charger: None,
+    })
 }
 
 fn read_places(answer: &[u8], kind: NearbyKind) -> Result<Vec<NearbyPlace>, RouteError> {
@@ -451,6 +488,31 @@ mod tests {
             (found[2].fee, found[2].parking, found[2].capacity),
             (None, None, None)
         );
+    }
+
+    #[test]
+    fn car_parks_are_read_from_the_answer_of_a_place_search_too() {
+        let here = LatLng::new(0.0, 0.0).unwrap();
+        let feature = |lat: f64, kind: &str, name: &str| {
+            format!(
+                r#"{{"geometry":{{"type":"Point","coordinates":[0.0,{lat}]}},"properties":{{"osm_key":"amenity","osm_value":"{kind}"{name}}}}}"#
+            )
+        };
+        let answer = format!(
+            r#"{{"type":"FeatureCollection","features":[{},{},{},{},{{}}]}}"#,
+            feature(0.002, "parking", ""),
+            feature(0.001, "parking", r#","name":"Museum Garage""#),
+            feature(0.001, "cafe", ""),
+            feature(0.01, "parking", ""),
+        );
+        let found = parking_near(answer.as_bytes(), here).unwrap();
+        let names: Vec<_> = found.iter().map(|place| place.name.as_deref()).collect();
+        assert_eq!(names, [Some("Museum Garage"), None]);
+        assert!((found[0].distance.get() - 111.0).abs() < 1.0);
+        assert_eq!(found[0].fee, None);
+
+        let none = parking_near(br#"{"features":[]}"#, here).unwrap();
+        assert_eq!(none, []);
     }
 
     #[test]

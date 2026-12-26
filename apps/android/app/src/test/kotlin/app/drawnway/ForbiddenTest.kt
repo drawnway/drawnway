@@ -5,6 +5,7 @@ import app.drawnway.core.ProblemKind
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteProblem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,6 +88,13 @@ class ForbiddenTest {
         val all = listOf(before, wrongWay, street, after, further, far)
         assertEquals(setOf(before, wrongWay, after, further), all.toBeRecalculated())
         assertTrue(listOf(before, after, street).toBeRecalculated().isEmpty())
+    }
+
+    @Test
+    fun theTripWaitsForAnotherWayBeingAskedFor() {
+        assertTrue(UiState().mayStart())
+        assertFalse(UiState(findingRoad = true).mayStart())
+        assertFalse(found(wrongWay).mayStart())
     }
 
     @Test

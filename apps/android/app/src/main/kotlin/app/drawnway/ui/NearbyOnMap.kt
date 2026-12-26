@@ -1,12 +1,16 @@
 package app.drawnway.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -18,7 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.drawnway.LoadedRoute
@@ -35,9 +41,10 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.nearDestination
 import app.drawnway.destination
+import app.drawnway.listsPlaces
 import app.drawnway.lotsAfter
 import app.drawnway.offersParking
-import app.drawnway.parkingArea
+import app.drawnway.showsPlacesAlone
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -63,8 +70,7 @@ internal fun NearbyOnMap(
     if (state.phase != Phase.Ready && state.phase != Phase.Driving) return
     val nearby = state.nearby.of(route)
     // The end of the route and its car parks are on the map then, and the picked one is in the panel.
-    val parking = state.parkingArea().isNotEmpty()
-    if (!parking) {
+    if (!state.showsPlacesAlone()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End, modifier = modifier) {
             // A trip straight to a place has no line to look along.
             if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
@@ -105,7 +111,7 @@ internal fun NearbyOnMap(
             }
         }
     }
-    if (nearby.open) NearbySheet(nearby, actions)
+    if (!state.listsPlaces()) NearbySheet(nearby, actions)
 }
 
 /** The way to the rest stops ahead, offered while a break is suggested, and their list. */
@@ -132,7 +138,7 @@ private fun ParkingOffer(
 ) {
     val pick = { actions.pick(NearbyTarget.Destination) }
     if (state.phase == Phase.Ready) {
-        if (state.canPark()) Chip(R.string.nearby_destination, pick)
+        if (state.canPark()) ParkButton(R.string.nearby_destination, pick)
         return
     }
 
@@ -145,7 +151,22 @@ private fun ParkingOffer(
     ) {
         Chip(R.string.parking_next) { actions.nextLot(stopsLeft(drive)) }
     }
-    Chip(R.string.nearby_destination, pick)
+    ParkButton(R.string.nearby_destination, pick)
+}
+
+/** The way to the car parks, with the sign they have on the map. */
+@Composable
+internal fun ParkButton(
+    label: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    FilledTonalButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = CHIP_HEIGHT)) {
+        Image(painterResource(R.drawable.ic_map_parking), contentDescription = null, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(label), textAlign = TextAlign.Center)
+    }
 }
 
 @Composable

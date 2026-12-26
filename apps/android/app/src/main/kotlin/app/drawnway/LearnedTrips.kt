@@ -103,7 +103,7 @@ private fun minutesApart(
     other: Int,
 ): Int = abs(one - other).let { minOf(it, MINUTES_IN_DAY - it) }
 
-private fun TripTarget.isSameAs(other: TripTarget): Boolean =
+internal fun TripTarget.isSameAs(other: TripTarget): Boolean =
     when (this) {
         is TripTarget.Route -> this == other
         is TripTarget.Place -> other is TripTarget.Place && metersBetween(pin.point, other.pin.point) <= SAME_PLACE_M
@@ -165,6 +165,8 @@ internal class LearnedTrips(
     }
 
     fun forget() = change { emptyList() }
+
+    fun forget(place: PlacePin) = change { it.withoutPlace(place) }
 
     /** One at a time: a trip can start from the car while the list is wiped on the phone. */
     @Synchronized

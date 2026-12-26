@@ -64,6 +64,28 @@ class LearnedTripsTest {
     }
 
     @Test
+    fun aPlaceIsFrequentFromTheFifthTripAndTheMostVisitedComesFirst() {
+        fun trips(
+            count: Int,
+            lat: Double,
+            name: String?,
+        ) = List(count) { startedAt(TripTarget.Place(PlacePin(Point(lat, 0.0), name)), monday) }
+        val library = PlacePin(Point(3.0, 0.0), "Library", "id")
+        val starts =
+            trips(5, 1.0, "Museum") + trips(4, 2.0, "Market") + trips(9, 3.0, "Library") + trips(1, 4.0, null) + trips(5, 4.0005, "Gym")
+
+        val found = starts.frequentPlaces(listOf(library))
+
+        // The one with no name on one of its trips takes the name of the others. The saved one has its own button.
+        assertEquals(listOf("Gym" to 6, "Museum" to 5), found.map { it.place.name to it.trips })
+        assertEquals(listOf("Museum"), starts.withoutPlace(found.first().place).frequentPlaces(listOf(library)).map { it.place.name })
+        assertEquals(
+            emptyList<FrequentPlace>(),
+            List(5) { startedAt(TripTarget.Route("b2", reversed = false), monday) }.frequentPlaces(emptyList()),
+        )
+    }
+
+    @Test
     fun theStartsComeBackAsTheyWereKeptAndADamagedLineIsLeftOut() {
         val starts =
             listOf(

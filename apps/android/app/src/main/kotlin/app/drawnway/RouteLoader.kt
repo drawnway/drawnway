@@ -44,6 +44,8 @@ internal class RouteLoader(
     private val shelf: RouteShelf,
     /** Takes what a route file has to be heard, before the route is shown. */
     private val keepSounds: (ByteArray) -> Unit,
+    /** The saved routes a new search takes the place of. */
+    private val earlier: suspend (LoadedRoute) -> Set<String>,
     private val core: () -> Core?,
 ) {
     /** Files served by other apps are read here: one that never answers holds a place of these, not of the app's own file work. */
@@ -63,7 +65,7 @@ internal class RouteLoader(
                 RouteLoad.Loaded(route.copy(sample = true), kept = true)
             } else {
                 // The name the user gave it in the library wins over the one inside the file.
-                val entry = saved ?: shelf.keep(read.bytes, route)
+                val entry = saved ?: keep(read.bytes, route, (source as? RouteSource.Fetched)?.searched)
                 if (saved != null && saved.shape.isEmpty()) shelf.sketch(saved.id, sketchOf(route.line))
                 RouteLoad.Loaded(route.named(entry).copy(id = entry?.id), kept = entry != null)
             }
@@ -74,6 +76,13 @@ internal class RouteLoader(
         } catch (e: SecurityException) {
             rejected(e)
         }
+
+    /** A search for a place searched for before replaces that one: the list holds the last of them. */
+    private suspend fun keep(
+        bytes: ByteArray,
+        route: LoadedRoute,
+        searched: Searched?,
+    ): SavedRoute? = if (searched == null) shelf.keep(bytes, route) else shelf.keep(bytes, route, searched.via, earlier(route))
 
     /** The bytes of a route, with its entry when it is a saved one. */
     private class RouteBytes(
@@ -303,6 +312,8 @@ internal sealed interface RouteSource {
     /** A route a service calculated, as the route file it was written into. */
     class Fetched(
         val bytes: ByteArray,
+        /** Set when the driver searched for it. A route that replaces one under way is no search. */
+        val searched: Searched? = null,
     ) : RouteSource
 
     /** The route that comes with the app, to see a trip without driving. It is not kept with the driver's. */

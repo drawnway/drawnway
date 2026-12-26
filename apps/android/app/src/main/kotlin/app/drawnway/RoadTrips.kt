@@ -398,7 +398,7 @@ internal class RoadTrips(
         counts.stop()
         lights.stop()
         val known = savedIds()
-        if (open(RouteSource.Fetched(chosen.gpx))) {
+        if (open(RouteSource.Fetched(chosen.gpx, Searched(chosen.via)))) {
             // Opening a route clears the plan of the one before, so this one is set after.
             state.update { it.copy(plan = plan.copy(choosing = false, adding = false, asideId = null)) }
             scope.launch { takeDraft(plan.draft, known) }

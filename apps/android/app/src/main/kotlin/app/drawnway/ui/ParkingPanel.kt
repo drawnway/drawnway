@@ -39,14 +39,16 @@ internal fun ParkingPanel(
     BackHandler(onBack = back)
     Text(name, style = MaterialTheme.typography.titleLarge)
     Text(nearbyLine(lot, NearbyTarget.Destination, nearby.openNow[lot.position]), style = MaterialTheme.typography.bodyLarge)
+    if (state.findingRoad) Working(stringResource(R.string.road_finding))
     if (state.canPark()) {
         PrimaryButton(
             stringResource(R.string.parking_here),
             {
                 // The trip has not begun: every stop is still ahead, and none is counted.
+                // The car park stays in the panel until the way to it is open: the old route could be started meanwhile.
                 actions.nearby.park(PlacePin(lot.position, lot.name), lotsAfter(lot.position, nearby.places, nearby.openNow), 0)
-                actions.nearby.close()
             },
+            enabled = !state.findingRoad,
         )
     }
     FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {

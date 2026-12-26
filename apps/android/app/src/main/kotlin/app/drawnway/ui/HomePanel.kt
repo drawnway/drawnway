@@ -52,8 +52,10 @@ private fun ColumnScope.HomePanel(
     }
     TrackedCarRow(state.tracker, actions.menu.tracker, actions.places.showFound)
     KeepDriven(state.driven, actions.library.keepDriven)
+    QuickPlaces(state, actions.places, actions.searchFor)
     HomeWaysRow(HomeWays(actions.freeDrive, actions.openRoute, actions.library.draw, askingLocationFirst(actions.record)))
     VehicleSwitch(state.preferences, actions.menu.change)
+    FrequentPlaces(state, actions.places)
     if (state.saved.isEmpty()) {
         // Who has routes knows where they come from. The menu keeps the way there.
         WhereToDrawButton()

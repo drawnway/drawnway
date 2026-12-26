@@ -79,25 +79,32 @@ internal class RouteLibrary(
             .sortedByDescending { it.addedAtMillis }
     }
 
-    /** Keeps the file and returns the list with it first. An existing entry keeps its name. */
+    /**
+     * Keeps the file and returns the list with it first. An existing entry keeps its name. The routes of [instead] go:
+     * this one takes their place, and the name too.
+     */
     @Throws(IOException::class)
     fun add(
         bytes: ByteArray,
         route: LoadedRoute,
         nowMillis: Long,
+        via: String? = null,
+        instead: Set<String> = emptySet(),
     ): List<SavedRoute> =
         synchronized(CHANGES) {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no route folder")
             val id = folder.freeId(bytes)
-            val current = readIndex()
-            val known = current.firstOrNull { it.id == id }
+            val before = readIndex()
+            val known = before.firstOrNull { it.id == id }
+            val others = before.filterNot { it.id == id || it.id in instead }
             if (known == null) File(folder, id).writeAtomically(bytes)
             val shape = known?.shape?.ifEmpty { null } ?: folder.writeSketch(id, sketchOf(route.line))
             // The name of a known entry is the user's, also when they cleared it. Two routes with
             // one name cannot be told apart in the list, so a new one gets a number.
-            val name = if (known == null) uniqueName(route.name, current.mapNotNull { it.name }) else known.name
-            val entry = route.entry(id, name, nowMillis, shape, known?.folder)
-            write(listOf(entry) + current.filterNot { it.id == id })
+            val name = if (known == null || id in instead) uniqueName(route.name, others.mapNotNull { it.name }) else known.name
+            val entry = route.entry(id, name, nowMillis, shape, known?.folder).copy(via = via?.let(::cleanName) ?: known?.via)
+            // Written first: closed half way, the files with no entry are swept away with the next reading.
+            write(listOf(entry) + others).also { (instead - id).forEach(folder::wipe) }
         }
 
     /** The original file, or null when it is gone. */
@@ -257,7 +264,7 @@ internal class RouteLibrary(
             // again. If the index write fails after it, the entry has no file and is not listed.
             val file = folder.route(id)
             if (file != null && !file.delete() && file.exists()) throw IOException("could not delete the route file")
-            (BESIDE_LINE + SKETCH_SUFFIX + CHANGED_SUFFIX).forEach { File(folder, id + it).delete() }
+            folder.wipe(id)
             write(readIndex().filterNot { it.id == id })
         }
 
@@ -375,6 +382,9 @@ private fun File.readBeside(
         null
     }
 }
+
+/** Removes a route from this folder, with all that is kept beside it. */
+private fun File.wipe(id: String) = (BESIDE_LINE + SKETCH_SUFFIX + CHANGED_SUFFIX + "").forEach { File(this, id + it).delete() }
 
 /** Removes from this folder the files that belong to none of [routes]. */
 private fun File.sweep(routes: List<SavedRoute>) {

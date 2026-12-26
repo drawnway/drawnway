@@ -18,6 +18,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,8 @@ import app.drawnway.ElectricActions
 import app.drawnway.FolderActions
 import app.drawnway.LineActions
 import app.drawnway.Phase
+import app.drawnway.PlacePin
+import app.drawnway.PlaceSlot
 import app.drawnway.R
 import app.drawnway.RouteToolActions
 import app.drawnway.UiState
@@ -53,6 +56,7 @@ import app.drawnway.core.Point
 import app.drawnway.forSearch
 import app.drawnway.hint
 import app.drawnway.keepsHintsBack
+import app.drawnway.listsPlaces
 import app.drawnway.middle
 import app.drawnway.nextStage
 import app.drawnway.pickedParking
@@ -91,15 +95,7 @@ fun DriveScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val units = state.preferences.unitsInUse
-    // The map of a route is cut along its line. A place to head for has none.
-    val hasRoute = state.route?.line?.isNotEmpty() == true
-    val hasMissed = state.missedTurns.isNotEmpty()
-    val hasLearned = state.tripStarts.isNotEmpty()
-    val part = state.partNews()
-    val lists =
-        remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned, part) {
-            MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned, part)
-        }
+    val lists = rememberMenuLists(state)
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
@@ -131,23 +127,42 @@ fun DriveScreen(
             },
             modifier = modifier,
         ) {
-            var searching by rememberSaveable { mutableStateOf(false) }
-            // A route or a place opened from another app takes the screen, and the search does not come back after it.
-            LaunchedEffect(state.phase, state.place?.point) {
-                if (state.phase != Phase.Idle || state.place != null) searching = false
-            }
+            val searching = rememberSearching(state)
             Content(
                 state = state,
                 drive = drive,
                 onOpenMenu = { scope.launch { drawer.open() } },
                 panel =
-                    PanelActions(onOpenRoute, library, menu, places, onStart, onDemo, onFreeDrive, onRecord, trip, nearby, onGoNow) {
-                        searching = true
-                    },
+                    PanelActions(
+                        onOpenRoute,
+                        library,
+                        menu,
+                        places,
+                        onStart,
+                        onDemo,
+                        onFreeDrive,
+                        onRecord,
+                        trip,
+                        nearby,
+                        onGoNow,
+                        searching::start,
+                    ),
                 searching = searching,
-                onSearched = { searching = false },
             )
         }
+    }
+}
+
+/** What the menu lists, the same value until one of them changes. */
+@Composable
+private fun rememberMenuLists(state: UiState): MenuLists {
+    // The map of a route is cut along its line. A place to head for has none.
+    val hasRoute = state.route?.line?.isNotEmpty() == true
+    val hasMissed = state.missedTurns.isNotEmpty()
+    val hasLearned = state.tripStarts.isNotEmpty()
+    val part = state.partNews()
+    return remember(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned, part) {
+        MenuLists(state.trips, state.maps, hasRoute, state.tracker, hasMissed, hasLearned, part)
     }
 }
 
@@ -168,9 +183,11 @@ internal class PanelActions(
     val nearby: NearbyActions,
     /** Opens the calculated route selected and starts the trip. */
     val goNow: () -> Unit,
-    /** Opens the search for a place. */
-    val search: () -> Unit,
-)
+    /** Opens the search for a place to go to, or to be kept in a slot of the first screen. */
+    val searchFor: (PlaceSlot?) -> Unit,
+) {
+    val search: () -> Unit = { searchFor(null) }
+}
 
 @Composable
 private fun Content(
@@ -178,8 +195,7 @@ private fun Content(
     drive: StateFlow<DriveState?>,
     onOpenMenu: () -> Unit,
     panel: PanelActions,
-    searching: Boolean,
-    onSearched: () -> Unit,
+    searching: Searching,
 ) {
     val picking = remember { PickOnMap() }
     var located by remember { mutableIntStateOf(0) }
@@ -188,7 +204,7 @@ private fun Content(
         if (state.phase != Phase.Idle || state.place != null) picking.on = false
     }
     // Only where it can lead somewhere: a trip or a route that opens takes the search away.
-    val searchShown = searching && state.phase == Phase.Idle
+    val searchShown = searching.on && state.phase == Phase.Idle
     val locate = askingLocationFirst { located++ }
     Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
         MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
@@ -198,14 +214,70 @@ private fun Content(
     state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
     if (state.phase != Phase.Driving) RouteToolsHost(state, panel.library)
     OverScreen(searchShown) {
-        SearchScreen(state.forSearch(), panel.places, panel.library.open, onPickOnMap = { picking.on = true }, onDone = onSearched)
+        val slot = searching.slot
+        if (slot == null) {
+            SearchScreen(
+                state.forSearch(),
+                panel.places,
+                panel.library.open,
+                onPickOnMap = { picking.start(null) },
+                onDone = searching::stop,
+            )
+        } else {
+            SlotSearch(slot, state, panel.places, picking, searching::stop)
+        }
     }
+    FavoriteName(picking, panel.places.save)
+}
+
+/** The search for a place, and what the place is to become. */
+@Stable
+internal class Searching(
+    on: MutableState<Boolean>,
+    slot: MutableState<PlaceSlot?>,
+) {
+    var on by on
+        private set
+    var slot by slot
+        private set
+
+    fun start(slot: PlaceSlot?) {
+        this.slot = slot
+        on = true
+    }
+
+    fun stop() {
+        on = false
+    }
+}
+
+@Composable
+private fun rememberSearching(state: UiState): Searching {
+    val on = rememberSaveable { mutableStateOf(false) }
+    val slot = rememberSaveable { mutableStateOf<PlaceSlot?>(null) }
+    // A route or a place opened from another app takes the screen, and the search does not come back after it.
+    LaunchedEffect(state.phase, state.place?.point) {
+        if (state.phase != Phase.Idle || state.place != null) on.value = false
+    }
+    return remember { Searching(on, slot) }
 }
 
 /** A place being picked by moving the map under a mark. */
 @Stable
 internal class PickOnMap {
     var on by mutableStateOf(false)
+
+    /** What the place becomes. Null for one that is only looked at. */
+    var slot: PlaceSlot? = null
+        private set
+
+    /** A favorite waiting for the name it is saved under. */
+    var toName by mutableStateOf<PlacePin?>(null)
+
+    fun start(slot: PlaceSlot?) {
+        this.slot = slot
+        on = true
+    }
 
     /** The part of the map on screen when it last came to rest. */
     var area: MapArea? = null
@@ -418,7 +490,7 @@ private fun Panel(
             }?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
         when (state.phase) {
             Phase.Idle -> {
-                if (picking.on) Picking(picking, actions.places.pin) else IdlePanel(state, actions)
+                if (picking.on) Picking(picking, rememberPicked(picking, state, actions.places)) else IdlePanel(state, actions)
             }
 
             Phase.Loading -> {
@@ -430,6 +502,7 @@ private fun Panel(
                 val lot = state.pickedParking()
                 when {
                     rehearsal != null -> RehearsalPanel(rehearsal, actions.library.line)
+                    state.listsPlaces() -> NearbyPanel(state.nearby, actions.nearby)
                     lot != null -> ParkingPanel(lot, state, actions)
                     else -> ReadyPanel(state.route, state, actions)
                 }

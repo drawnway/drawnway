@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,7 +21,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,9 +69,8 @@ internal fun NearbySheet(
     nearby: NearbyState,
     actions: NearbyActions,
 ) {
-    // The car parks at the end are judged by where they are: the map above their list stays clear.
-    val scrim = if (nearby.target == NearbyTarget.Destination) Color.Transparent else BottomSheetDefaults.ScrimColor
-    ModalBottomSheet(onDismissRequest = actions.close, scrimColor = scrim) {
+    if (!nearby.open) return
+    ModalBottomSheet(onDismissRequest = actions.close) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
@@ -91,6 +89,19 @@ internal fun NearbySheet(
             }
         }
     }
+}
+
+/** The list in the panel, before a trip. A sheet over the screen would keep the map it is about from being moved. */
+@Composable
+internal fun NearbyPanel(
+    nearby: NearbyState,
+    actions: NearbyActions,
+) {
+    val target = nearby.target ?: return
+    BackHandler(onBack = actions.close)
+    Text(stringResource(target.title()), style = MaterialTheme.typography.titleLarge)
+    Answer(nearby, target, actions)
+    TextButton(onClick = actions.close, modifier = Modifier.heightIn(min = TARGET_HEIGHT)) { Text(stringResource(R.string.close)) }
 }
 
 @Composable

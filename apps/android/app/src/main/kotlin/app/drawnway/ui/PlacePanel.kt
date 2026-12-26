@@ -90,6 +90,12 @@ class PlaceActions(
     val allowPhoneVoice: () -> Unit,
     /** Road routes and their stops. */
     val roads: RoadActions = RoadActions(),
+    /** The place a text gives the coordinates of. */
+    val read: (String) -> PlacePin = { throw PlaceReadException.NotCoordinates() },
+    /** Saves a place as home or work, in the stead of the one there was. */
+    val keepAs: (PlaceMark, PlacePin) -> Unit = { _, _ -> },
+    /** Forgets the trips made to a place. */
+    val forgetFrequent: (PlacePin) -> Unit = {},
 )
 
 /** A place with no address, on the map: where it is and what can be done with it. */

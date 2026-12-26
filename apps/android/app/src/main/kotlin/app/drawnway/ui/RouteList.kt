@@ -260,6 +260,15 @@ private fun SavedRouteRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            route.via?.let {
+                Text(
+                    stringResource(R.string.route_via, it),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 routeFacts(route) + routeMapMark(map),
                 style = MaterialTheme.typography.bodyMedium,

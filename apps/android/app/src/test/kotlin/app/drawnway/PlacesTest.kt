@@ -40,6 +40,16 @@ class PlacesTest {
     }
 
     @Test
+    fun aNewHomeTakesThePlaceOfTheOldOneAndASavedPlaceIsNotSavedTwice() {
+        val now = UiState(places = listOf(lookout, unnamed), marks = mapOf(PlaceMark.Home to "a1"))
+        val moved = PlacePin(Point(10.0, 20.0), "New address")
+        assertEquals("a1", now.entryFor(PlaceMark.Home, moved) { "new" }.id)
+        assertEquals("new", now.entryFor(PlaceMark.Work, moved) { "new" }.id)
+        assertEquals(unnamed, now.entryFor(PlaceMark.Home, PlacePin(unnamed.point, "Tower")) { "new" })
+        assertEquals(listOf(unnamed), favorites(now.places, now.marks))
+    }
+
+    @Test
     fun aLineThatIsNotAPlaceIsLeftOut() {
         val text = listOf("a1", "north", "2.0", "name").joinToString(Char(9).toString())
         assertEquals(emptyList<PlacePin>(), decodePlaces(text))

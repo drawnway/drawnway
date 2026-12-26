@@ -179,6 +179,23 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aSearchForAPlaceSearchedForBeforeTakesItsPlaceAndItsName() {
+        val first = library.add("one".toByteArray(), route("Clinic"), nowMillis = 10, via = "First Street").first().id
+        val second = library.add("two".toByteArray(), route("Clinic"), nowMillis = 20).first().id
+        library.add("drawn".toByteArray(), route("Loop"), nowMillis = 25)
+
+        library.add("three".toByteArray(), route("Clinic"), nowMillis = 30, via = "Third\tStreet", instead = setOf(first, second))
+        assertEquals(listOf("Clinic" to "ThirdStreet", "Loop" to null), library.list().map { it.name to it.via })
+        assertNull(library.bytes(first))
+
+        // The very route of an earlier search is found again, with another searched for in between.
+        library.add("other way".toByteArray(), route("Clinic"), nowMillis = 40)
+        val again = library.list().filter { it.name.orEmpty().startsWith("Clinic") }.mapTo(HashSet()) { it.id }
+        library.add("other way".toByteArray(), route("Clinic"), nowMillis = 50, instead = again)
+        assertEquals(listOf("Clinic", "Loop"), library.list().map { it.name })
+    }
+
+    @Test
     fun renamingToANameAnotherRouteHasIsRefusedAndChangesNothing() {
         library.add("one".toByteArray(), route("Loop"), nowMillis = 10)
         val id = library.add("two".toByteArray(), route("Other"), nowMillis = 20).first().id

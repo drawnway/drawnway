@@ -11,6 +11,7 @@ import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
 import app.drawnway.core.RehearsalStop
 import app.drawnway.core.Sign
+import app.drawnway.listsPlaces
 import app.drawnway.offersParking
 import app.drawnway.pickedParking
 import app.drawnway.routeTo
@@ -82,6 +83,12 @@ class PlaceBannerTest {
         assertEquals(lots[1], picked.pickedParking())
         assertNull(picked.copy(phase = Phase.Driving).pickedParking())
         assertNull(picked.copy(nearby = picked.nearby.copy(target = NearbyTarget.Parking)).pickedParking())
+        // Its list is in the panel until the trip begins, so that the map can be moved. The choice of what to list is not.
+        val inPanel = ready.copy(nearby = asked.copy(open = true))
+        assertTrue(inPanel.listsPlaces())
+        assertTrue(!inPanel.copy(phase = Phase.Driving).listsPlaces())
+        assertTrue(!inPanel.copy(nearby = inPanel.nearby.copy(target = null)).listsPlaces())
+        assertTrue(!picked.listsPlaces())
         // The look at the junctions goes first.
         assertTrue(ready.offersParking())
         val rehearsal = Rehearsal(route.load, listOf(RehearsalStop(end, 90.0, Sign.LEFT, 100.0, null)))

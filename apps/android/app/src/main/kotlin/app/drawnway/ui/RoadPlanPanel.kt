@@ -135,11 +135,14 @@ private fun GoButtons(
         if (state.plan.chosen != null) {
             PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go, ready)
         }
-        FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) {
             if (state.preferences.offerParking && state.plan.chosen != null) {
-                TextButton(onClick = onPark, enabled = ready && !state.findingRoad, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(if (state.plan.hunt == null) R.string.nearby_destination else R.string.parking_other))
-                }
+                val label = if (state.plan.hunt == null) R.string.nearby_destination else R.string.parking_other
+                ParkButton(label, onPark, enabled = ready && !state.findingRoad)
             }
             TextButton(onClick = actions.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
         }

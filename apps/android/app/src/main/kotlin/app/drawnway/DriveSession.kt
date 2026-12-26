@@ -240,7 +240,7 @@ internal class DriveSession(
     private val noteVoices = NoteVoices(application, scope, dispatchers.io) { text, file -> voicePacks.play(text, listOf(file)) }
 
     /** Reads route files. Also used to bring routes back from a backup. */
-    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf, keptBy(noteVoices.sounds, _state)) { core }
+    val loader = application.routeLoader(_state, scope, dispatchers, shelf, noteVoices.sounds, { planned.plans.value }) { core }
     val manyRoutes = manyRoutesOf(_state, scope, loader, dispatchers.compute)
 
     /** Asks again for what lies along the route shown. With no route both stop what they were asking. */

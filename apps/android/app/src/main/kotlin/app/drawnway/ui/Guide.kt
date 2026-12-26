@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -56,6 +57,8 @@ private val ART_MAX_WIDTH = 420.dp
  */
 @Composable
 internal fun Guide(
+    /** Whether every step must be seen before the app is reached. */
+    required: Boolean,
     onDone: () -> Unit,
     onOpenRoute: () -> Unit,
     onDemo: () -> Unit,
@@ -66,10 +69,16 @@ internal fun Guide(
     val go: (Int) -> Unit = { page -> scope.launch { pager.animateScrollToPage(page) } }
     // The target and not the current page, so that two quick taps move two steps.
     val back = { go(previousStep(pager.targetPage)) }
-    BackHandler { if (pager.targetPage == 0) onDone() else back() }
+    // On the first step of a required tour, back leaves the app as usual, and the tour waits for the next time.
+    BackHandler(enabled = pager.targetPage > 0 || !required) { if (pager.targetPage == 0) onDone() else back() }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 12.dp)) {
-        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End).heightIn(min = TARGET)) {
-            Text(stringResource(if (pager.currentPage == pages.lastIndex) R.string.tour_done else R.string.tour_skip))
+        // Its room is kept while it is not there, so the pages do not jump when it comes.
+        Box(Modifier.align(Alignment.End).height(TARGET)) {
+            if (mayLeaveTour(pager.currentPage, pages.size, required)) {
+                TextButton(onClick = onDone, modifier = Modifier.heightIn(min = TARGET)) {
+                    Text(stringResource(if (pager.currentPage == pages.lastIndex) R.string.tour_done else R.string.tour_skip))
+                }
+            }
         }
         HorizontalPager(state = pager, pageSpacing = 24.dp, modifier = Modifier.weight(1f)) {
             PageView(pages[it], active = it == pager.settledPage)
@@ -92,6 +101,10 @@ private fun PageView(
     page: GuidePage,
     active: Boolean,
 ) {
+    if (page == GuidePage.Why) {
+        WhyPage { Words(page) }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {

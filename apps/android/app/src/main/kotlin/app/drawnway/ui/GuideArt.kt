@@ -51,10 +51,19 @@ internal fun GuideArt(
         )
     when (page) {
         GuidePage.Own -> OwnRouteScene(colors, active, modifier)
+
         GuidePage.Avoid -> AvoidScene(colors, active, modifier)
+
         GuidePage.Electric -> ElectricScene(colors, active, modifier)
+
         GuidePage.Route -> Still(modifier) { routeFile(colors) }
+
         GuidePage.Place -> Still(modifier) { placeSearch(colors) }
+
+        GuidePage.Free -> Still(modifier) { mapOnPhone(colors) }
+
+        // It has a comparison in place of a picture.
+        GuidePage.Why -> Unit
     }
 }
 
@@ -97,6 +106,19 @@ private fun DrawScope.routeFile(colors: ArtColors) {
     line(colors.route, 7f, 116f, 112f, 134f, 80f, 158f, 90f, 166f, 52f, 182f, 30f)
     drawCircle(colors.ink, 7f, Offset(116f, 112f))
     drawCircle(colors.accent, 9f, Offset(182f, 30f))
+}
+
+/** A phone that holds the map and the way, all there. */
+private fun DrawScope.mapOnPhone(colors: ArtColors) {
+    block(colors.ink, 62f, 8f, 76f, 124f)
+    block(colors.card, 66f, 16f, 68f, 108f)
+    for (y in floatArrayOf(44f, 72f, 100f)) line(colors.faint, 5f, 71f, y, 129f, y)
+    for (x in floatArrayOf(84f, 112f)) line(colors.faint, 5f, x, 24f, x, 116f)
+    line(colors.route, 7f, 84f, 114f, 84f, 72f, 112f, 72f, 112f, 32f)
+    drawCircle(colors.ink, 6f, Offset(84f, 114f))
+    drawCircle(colors.accent, 8f, Offset(112f, 32f))
+    drawCircle(colors.accent, 17f, Offset(140f, 112f))
+    line(colors.card, 4f, 132f, 112f, 138f, 118f, 148f, 106f)
 }
 
 /** A search box over a few streets, with a way to the place found. */

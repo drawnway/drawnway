@@ -126,7 +126,7 @@ class RouteCheckerTest {
             ): RouteCheck {
                 val open = check.problems.filterNot { it.kind == ProblemKind.CLOSED_NOW }
                 val closed = files.map { problem.copy(kind = ProblemKind.CLOSED_NOW) }
-                return check.copy(problems = open + closed, hoursChecked = true)
+                return check.copy(problems = open + closed, hoursChecked = true, changesWithTheHour = files.isNotEmpty())
             }
 
             override suspend fun corrections(

@@ -97,6 +97,9 @@ pub struct RouteCheck {
     /// Bridges over the route with no height in the map.
     #[uniffi(default = 0)]
     pub unmeasured_bridges: u32,
+    /// Whether a road or a turn of the route closes at some hours, so that this holds for a while.
+    #[uniffi(default = false)]
+    pub changes_with_the_hour: bool,
 }
 
 /// A stretch of the route with a problem that the driver drives anyway.
@@ -249,6 +252,7 @@ fn checked(line: &Polyline, check: dw_route::RouteCheck) -> Result<RouteCheck, C
         closing_later: Vec::new(),
         closing_unread: Vec::new(),
         unmeasured_bridges: 0,
+        changes_with_the_hour: false,
     })
 }
 
@@ -324,6 +328,7 @@ pub fn route_check_with_rules(
     check.problems.extend(problems_on(&line, closed)?);
     check.closing_later = rules.closing_later(now);
     check.closing_unread.clone_from(&rules.unread);
+    check.changes_with_the_hour |= rules.change_with_the_hour();
     check.timed_turns = rules.turns_at_other_hours(now);
     check.problems.extend(problems_on(&line, rules.problems)?);
     check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
@@ -387,6 +392,7 @@ pub fn route_check_with_hours(
     check.problems.extend(problems_on(&line, closed)?);
     check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
     check.closing_later = rules.closing_later(now);
+    check.changes_with_the_hour |= rules.change_with_the_hour();
     check.closing_unread = rules.unread;
     check.hours_checked = true;
     Ok(check)
@@ -608,6 +614,12 @@ mod tests {
         assert_eq!(monday.closing_later, ["Main Street"]);
         let opened = at(20_814, &[], &sunday).unwrap();
         assert!(opened.problems.is_empty() && opened.closing_later.is_empty());
+
+        // A road with no name cannot be told of, and closes all the same.
+        assert!(monday.changes_with_the_hour && !kept.changes_with_the_hour);
+        let unnamed = CLOSED.replace(r#""name":"Main Street","#, "");
+        let unnamed = at(20_815, &[&unnamed], &kept).unwrap();
+        assert!(unnamed.closing_later.is_empty() && unnamed.changes_with_the_hour);
 
         let dusk = CLOSED.replace("Su 07:00-17:00", "dusk-dawn");
         let dusk = at(20_814, &[&dusk], &kept).unwrap();

@@ -92,6 +92,14 @@ class BlockedWaysTest {
     }
 
     @Test
+    fun aYesOpensNoRouteWhileABlockedWayIsOnTheMap() {
+        val open = choice(700.0)
+        val plan = RoadPlan(choices = listOf(open), blocked = listOf(quick), choosing = true)
+        assertEquals(open, plan.toOpen)
+        assertEquals(null, plan.copy(looked = 0).toOpen)
+    }
+
+    @Test
     fun withNoOtherWayTheFirstBlockedOneIsOnTheMap() {
         val plan = RoadPlan(blocked = listOf(both, quick), choosing = true)
         assertEquals(both, plan.lookedAt)

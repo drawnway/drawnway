@@ -61,6 +61,9 @@ data class RoadPlan(
     /** The blocked way on the map in place of the route chosen. With no other route the first of them is. */
     internal val lookedAt: BlockedWay? get() = blocked.getOrNull(looked ?: if (choices.isEmpty()) 0 else -1).takeIf { choosing }
 
+    /** The route a yes is for. None while a blocked way is on the map, as from a car screen drawn before it was. */
+    internal val toOpen: RoadChoice? get() = chosen.takeIf { lookedAt == null }
+
     /** What keeping off the list adds to the route chosen, or null when that is nothing to speak of. */
     internal val avoidCost: AvoidCost? get() = chosen?.let { costOver(it, free) }
 

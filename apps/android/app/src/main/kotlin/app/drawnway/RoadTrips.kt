@@ -394,7 +394,7 @@ internal class RoadTrips(
     }
 
     private fun openChosen(plan: RoadPlan) {
-        val chosen = plan.chosen ?: return
+        val chosen = plan.toOpen ?: return
         counts.stop()
         lights.stop()
         val known = savedIds()

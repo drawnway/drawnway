@@ -1047,6 +1047,12 @@ impl MapRules {
         names
     }
 
+    /// Whether the answers of this for a line are of one hour, of a street with no name too.
+    #[must_use]
+    pub fn change_with_the_hour(&self) -> bool {
+        !self.closures.is_empty()
+    }
+
     /// The turns of the line that are banned at some hours, and not known to be at that time.
     #[must_use]
     pub fn turns_at_other_hours(&self, at: LocalTime) -> u32 {

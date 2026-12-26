@@ -2,7 +2,6 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.core.CoreException
-import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteOptions
@@ -116,15 +115,8 @@ internal suspend fun CheckServices.keepRules(
     val _ = keepAnswers(id, route.reversed, answers.copy(rules = rules).encode())
 }
 
-/** What may be so at some hours only. The core does not say which of them are. */
-private val MAY_END = setOf(ProblemKind.CLOSED_NOW, ProblemKind.WRONG_WAY, ProblemKind.BANNED_TURN)
-
 /** Whether what is known of [route] may change with the hour. Not while the map is being asked about it. */
-internal fun RouteCheckState.dependsOnHour(route: LoadedRoute): Boolean {
-    val known = of(route)
-    val check = known.check?.takeUnless { known.busy } ?: return false
-    return check.closingLater.isNotEmpty() || check.timedTurns > 0u || check.problems.any { it.kind in MAY_END }
-}
+internal fun RouteCheckState.dependsOnHour(route: LoadedRoute): Boolean = of(route).let { !it.busy && it.check?.changesWithTheHour == true }
 
 /** Whether the map still has something to be asked about the route that was checked so. */
 internal fun RouteCheck.lacksRules(options: RouteOptions): Boolean = !turnsChecked || (options.isSized && !sizeChecked)

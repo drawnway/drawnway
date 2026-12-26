@@ -56,11 +56,21 @@ internal fun UiState.parkingArea(): List<Point> {
     return (listOf(end) + lots.map { it.position }).distinct()
 }
 
+/**
+ * Whether the list of places is in the panel, with the map free to be moved and brought closer. Before a trip only: during
+ * one the panel is that of the trip.
+ */
+internal fun UiState.listsPlaces(): Boolean =
+    phase == Phase.Ready && rehearsing() == null && nearby.of(route).let { it.open && it.target != null }
+
+/** Whether the map is for the places looked for alone, clear of what is offered over it. */
+internal fun UiState.showsPlacesAlone(): Boolean = listsPlaces() || parkingArea().isNotEmpty()
+
 /** Whether parking is offered at the end of the route. Not during the look at the junctions, which has the map. */
 internal fun UiState.offersParking(): Boolean = preferences.offerParking && route?.destination() != null && rehearsing() == null
 
 /** Whether a hint would be out of place: with no internet that is told instead, and a car park picked is all the panel is about. */
-internal fun UiState.keepsHintsBack(online: Boolean): Boolean = (phase == Phase.Idle && !online) || pickedParking() != null
+internal fun UiState.keepsHintsBack(online: Boolean): Boolean = (phase == Phase.Idle && !online) || listsPlaces() || pickedParking() != null
 
 /** The car park picked for the end of a route not yet started. The panel tells of it, and the map stays clear. */
 internal fun UiState.pickedParking(): NearbyPlace? = nearby.of(route).focus?.takeIf { parkingArea().isNotEmpty() }

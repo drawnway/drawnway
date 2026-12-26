@@ -38,6 +38,6 @@
     <string name="usual_trip">您此时常走的行程</string>
     <string name="usual_trip_open">打开</string>
     <string name="learned_trips">常走的行程</string>
-    <string name="learned_trips_offer">在相同时间推荐我重复的行程</string>
+    <string name="learned_trips_offer">提供我经常重复的行程，并显示常去地点</string>
     <string name="learned_trips_forget">清除已学习的行程</string>
 </resources>

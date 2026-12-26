@@ -124,6 +124,27 @@ class RoadServiceTest {
         }
 
     @Test
+    fun aMapServiceThatRefusesTakesATapSecondsLater() =
+        runTest {
+            code = 429
+            assertEquals(RoadProblem.Unreachable, service.beside("query", byTap = true).problem)
+            code = 200
+            now += 5_000
+            assertEquals(RoadProblem.Unreachable, service.beside("query", byTap = true).problem)
+            now += 6_000
+            assertNull(service.beside("query", byTap = true).problem)
+        }
+
+    @Test
+    fun carParksAreSearchedForAroundAPlace() =
+        runTest {
+            service.placeAt(Point(48.85837, 2.29448), "en", parking = true)
+            val url = asked.single().url
+            assertEquals("/reverse", url.encodedPath)
+            assertEquals(listOf("amenity:parking", "0.5"), listOf(url.queryParameter("osm_tag"), url.queryParameter("radius")))
+        }
+
+    @Test
     fun aWeatherAgencyThatRefusesDoesNotHoldTheFilesOfTheRoadBack() =
         runTest {
             code = 429

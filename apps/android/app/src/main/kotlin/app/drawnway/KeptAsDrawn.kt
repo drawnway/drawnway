@@ -187,3 +187,6 @@ internal fun UiState.forbidden(): Forbidden {
         VersionStatus.NoneFound -> Forbidden.Remains
     }
 }
+
+/** Whether the trip may start. While another way is asked for it would be on the old one, and the answer lost. */
+internal fun UiState.mayStart(): Boolean = !findingRoad && forbidden().let { it != Forbidden.First && it != Forbidden.Choose }

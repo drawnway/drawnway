@@ -64,6 +64,47 @@ class LearnedTripsTest {
     }
 
     @Test
+    fun aPlaceIsFrequentFromTheFifthTripAndTheMostVisitedComesFirst() {
+        fun trips(
+            count: Int,
+            lat: Double,
+            name: String?,
+        ) = List(count) { startedAt(TripTarget.Place(PlacePin(Point(lat, 0.0), name)), monday) }
+        val library = PlacePin(Point(3.0, 0.0), "Library", "id")
+        val starts =
+            trips(5, 1.0, "Museum") + trips(4, 2.0, "Market") + trips(9, 3.0, "Library") + trips(1, 4.0, null) + trips(5, 4.0005, "Gym")
+
+        val found = starts.frequentPlaces(listOf(library))
+
+        // The one with no name on one of its trips takes the name of the others. The saved one has its own button.
+        assertEquals(listOf("Gym" to 6, "Museum" to 5), found.map { it.place.name to it.trips })
+        assertEquals(listOf("Museum"), starts.withoutPlace(found.first().place).frequentPlaces(listOf(library)).map { it.place.name })
+        assertEquals(
+            emptyList<FrequentPlace>(),
+            List(5) { startedAt(TripTarget.Route("b2", reversed = false), monday) }.frequentPlaces(emptyList()),
+        )
+    }
+
+    @Test
+    fun aFrequentPlaceForgottenLeavesNoneOfItsTrips() {
+        fun at(
+            lng: Double,
+            name: String? = null,
+        ) = startedAt(TripTarget.Place(PlacePin(Point(0.0, lng), name)), monday)
+        // The one with a name is at an edge of the group, too far from the trips on the other.
+        val starts = listOf(at(0.0), at(0.001, "Museum")) + List(5) { at(-0.001) }
+        val found = starts.frequentPlaces(emptyList()).single()
+
+        assertEquals("Museum" to 7, found.place.name to found.trips)
+        assertEquals(emptyList<TripStart>(), starts.withoutPlace(found.place))
+
+        // Trips between two places are counted for the first, and stay with it when the other is forgotten.
+        val between = listOf(at(1.0)) + List(5) { at(1.002) } + List(5) { at(1.001) }
+        val (one, other) = between.frequentPlaces(emptyList())
+        assertEquals(listOf(one), between.withoutPlace(other.place).frequentPlaces(emptyList()))
+    }
+
+    @Test
     fun theStartsComeBackAsTheyWereKeptAndADamagedLineIsLeftOut() {
         val starts =
             listOf(

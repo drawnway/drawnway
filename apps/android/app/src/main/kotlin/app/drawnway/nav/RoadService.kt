@@ -24,6 +24,9 @@ private const val BETWEEN_REQUESTS_MS = 1_100L
 
 /** After a service refuses the app, it is left alone for this long. */
 private const val REFUSED_FOR_MS = 60_000L
+
+/** A map service refuses a second request that comes too soon, and takes the next one a few seconds later. */
+private const val POINTS_REFUSED_FOR_MS = 10_000L
 private const val TIMEOUT_S = 12L
 
 /** What stands beside a whole route takes the map service longer, and nobody waits on it. */
@@ -42,6 +45,9 @@ private const val PLACES_ASKED = 40
 /** Some rows are more stretches of a street already listed, so more are asked for than are shown. */
 private const val STREETS_ASKED = 20
 private const val STRETCHES_ASKED = 50
+
+/** How far from a place car parks are searched for, as the list of a map service does. */
+private const val PARKING_KM = "0.5"
 
 /** About 15 km: a street of the same name further away is another one. */
 private const val AROUND_DEG = 0.135
@@ -130,7 +136,7 @@ internal class RoadService(
 ) {
     private val search = Lane()
     private val routing = Lane()
-    private val points = pointsUrls.map { Lane(it) }
+    private val points = pointsUrls.map { Lane(it, POINTS_REFUSED_FOR_MS) }
     private val files = Lane()
     private val forecasts = Lane()
     private val warnings = Lane()
@@ -150,10 +156,11 @@ internal class RoadService(
         return ask(search, Request.Builder().url(url.near(near).build()))
     }
 
-    /** What the map has at a point the driver looks at. */
+    /** What the map has at a point the driver looks at, or the car parks around it. */
     suspend fun placeAt(
         point: Point,
         languageTag: String,
+        parking: Boolean = false,
     ): RoadAnswer {
         val url =
             requireNotNull(searchUrl.toHttpUrl().resolve("/reverse"))
@@ -161,6 +168,12 @@ internal class RoadService(
                 .addQueryParameter("lat", String.format(Locale.ROOT, "%.5f", point.lat))
                 .addQueryParameter("lon", String.format(Locale.ROOT, "%.5f", point.lng))
                 .addQueryParameter("lang", searchLanguage(languageTag))
+        if (parking) {
+            url
+                .addQueryParameter("osm_tag", "amenity:parking")
+                .addQueryParameter("radius", PARKING_KM)
+                .addQueryParameter("limit", PLACES_ASKED.toString())
+        }
         return ask(search, Request.Builder().url(url.build()))
     }
 
@@ -364,7 +377,7 @@ internal class RoadService(
     ): RoadAnswer =
         when {
             response.code == HTTP_FORBIDDEN || response.code == HTTP_TOO_MANY -> {
-                lane.refusedUntil = clock() + REFUSED_FOR_MS
+                lane.refusedUntil = clock() + lane.refusedForMs
                 RoadAnswer(problem = RoadProblem.Refused)
             }
 
@@ -401,6 +414,8 @@ internal fun problemOfCode(code: String?): RoadProblem =
  */
 private class Lane(
     val url: String = "",
+    /** How long it is left alone after it refuses the app. */
+    val refusedForMs: Long = REFUSED_FOR_MS,
 ) {
     val gate = Mutex()
     var lastAt = 0L

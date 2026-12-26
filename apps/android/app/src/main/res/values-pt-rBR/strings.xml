@@ -13,6 +13,7 @@
     <string name="error_file_too_long">A linha deste arquivo é mais longa do que qualquer viagem.</string>
     <string name="your_routes">Suas rotas</string>
     <string name="unnamed_route">Rota sem nome</string>
+    <string name="route_via">via %1$s</string>
     <string name="route_options">Opções de %1$s</string>
     <string name="rename">Renomear</string>
     <string name="delete">Excluir</string>
@@ -307,6 +308,17 @@
     <string name="place_copy">Copiar</string>
     <string name="place_home">Casa</string>
     <string name="place_work">Trabalho</string>
+    <string name="place_new">Novo</string>
+    <string name="place_where_home">Onde é sua casa?</string>
+    <string name="place_where_work">Onde você trabalha?</string>
+    <string name="place_where_new">Qual lugar você quer salvar?</string>
+    <string name="place_change">Trocar endereço</string>
+    <string name="frequent_places">Lugares frequentes</string>
+    <plurals name="frequent_trips">
+        <item quantity="one">%1$d viagem</item>
+        <item quantity="many">%1$d de viagens</item>
+        <item quantity="other">%1$d viagens</item>
+    </plurals>
     <string name="place_set_home">Marcar como casa</string>
     <string name="place_set_work">Marcar como trabalho</string>
     <string name="place_unset_home">Desmarcar como casa</string>
@@ -498,6 +510,7 @@
     <string name="nearby_parking">Estacionamento</string>
     <string name="nearby_food">Comida</string>
     <string name="nearby_destination">Estacionar perto do destino</string>
+    <string name="parking_check_google">Conferir no Google Maps</string>
     <string name="parking_other">Outro estacionamento</string>
     <string name="parking_end">Até: %1$s. Estacionar para: %2$s</string>
     <string name="nearby_a_fuel">Posto</string>

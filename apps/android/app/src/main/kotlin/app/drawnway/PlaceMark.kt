@@ -1,5 +1,7 @@
 package app.drawnway
 
+import java.util.UUID
+
 /** A saved place the driver goes to most, one tap from the first screen. */
 enum class PlaceMark(
     /** The name it is stored under. Never changed: it is on the devices. */
@@ -18,6 +20,43 @@ internal fun marksWith(
     mark: PlaceMark,
     id: String?,
 ): Map<PlaceMark, String> = if (id == null) marks - mark else marks.filterValues { it != id } + (mark to id)
+
+/** What a place is being looked for to become, from the row of places on the first screen. */
+enum class PlaceSlot(
+    /** Null for one more favorite. */
+    val mark: PlaceMark?,
+) {
+    Home(PlaceMark.Home),
+    Work(PlaceMark.Work),
+    Favorite(null),
+}
+
+/** The saved places that are neither home nor work. */
+internal fun favorites(
+    places: List<PlacePin>,
+    marks: Map<PlaceMark, String>,
+): List<PlacePin> = places.filter { it.id !in marks.values }
+
+/**
+ * Makes [place] the driver's home or work. A new address is written over the one there was. When the place is one saved
+ * already, the old address stays as a favorite: the driver saved both, and only the mark moves.
+ */
+internal fun Places.keepAs(
+    mark: PlaceMark,
+    place: PlacePin,
+    now: UiState,
+) {
+    val kept = now.entryFor(mark, place) { UUID.randomUUID().toString() }
+    if (kept !in now.places) save(kept, kept.name.orEmpty())
+    mark(mark, kept.id)
+}
+
+/** The entry a new home or work goes under: that of the place when it is saved already, else that of the address it replaces. */
+internal fun UiState.entryFor(
+    mark: PlaceMark,
+    place: PlacePin,
+    newId: () -> String,
+): PlacePin = savedAt(places, place.point) ?: place.copy(id = marks[mark] ?: newId())
 
 /** The marked places, in the order of the marks. A mark whose place is gone is left out. */
 internal fun markedPlaces(

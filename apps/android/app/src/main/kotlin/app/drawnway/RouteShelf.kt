@@ -209,11 +209,18 @@ internal class RouteShelf(
     suspend fun keep(
         bytes: ByteArray,
         route: LoadedRoute,
+        via: String? = null,
+        /** Whose place it takes in the list. */
+        instead: () -> List<SavedRoute> = { emptyList() },
     ): SavedRoute? =
         withContext(files) {
             try {
-                val saved = library.add(bytes, route, System.currentTimeMillis())
+                val before = state.value.saved
+                val saved = library.add(bytes, route, System.currentTimeMillis(), via, instead)
                 state.update { it.copy(saved = saved) }
+                // Only of the ones it took the place of: with the same file again, the route is still there.
+                val gone = before.map { it.id } - saved.mapTo(HashSet()) { it.id }
+                if (gone.isNotEmpty()) shared.forget { file -> gone.any(file.name::startsWith) }
                 saved.firstOrNull()
             } catch (e: IOException) {
                 Log.w(TAG, "The route was not kept in the library (${e.javaClass.simpleName})")

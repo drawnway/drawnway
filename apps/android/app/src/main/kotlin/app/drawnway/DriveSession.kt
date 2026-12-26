@@ -240,7 +240,7 @@ internal class DriveSession(
     private val noteVoices = NoteVoices(application, scope, dispatchers.io) { text, file -> voicePacks.play(text, listOf(file)) }
 
     /** Reads route files. Also used to bring routes back from a backup. */
-    val loader = RouteLoader(application.contentResolver, scope, dispatchers, shelf, keptBy(noteVoices.sounds, _state)) { core }
+    val loader = application.routeLoader(_state, scope, dispatchers, shelf, noteVoices.sounds, { planned.plans.value }) { core }
     val manyRoutes = manyRoutesOf(_state, scope, loader, dispatchers.compute)
 
     /** Asks again for what lies along the route shown. With no route both stop what they were asking. */
@@ -366,7 +366,11 @@ internal class DriveSession(
         )
 
     private val besideRoute =
-        NearbyOutside(ask = { query -> roadService.beside(query, byTap = true).bytes }, remaining = { drive.value?.remainingM })
+        NearbyOutside(
+            ask = { query -> roadService.beside(query, byTap = true).bytes },
+            remaining = { drive.value?.remainingM },
+            parking = { place -> roadService.placeAt(place, languageTag = "", parking = true).bytes },
+        )
 
     /** Fuel, charging, parking and food beside the route, asked only when the driver asks. */
     val nearby =

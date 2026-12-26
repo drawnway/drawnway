@@ -42,8 +42,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** What the panel of the first screen takes at rest: the ways to start and the first routes. The rest is the map. */
-internal val SHEET_REST = 324.dp
+/** What the panel of the first screen takes at rest: the places, the ways to start and the first routes. The rest is the map. */
+internal val SHEET_REST = 384.dp
 
 /** The most of a window the panel takes at rest. */
 internal const val SHEET_REST_SHARE = 0.5f

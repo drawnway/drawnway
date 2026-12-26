@@ -85,6 +85,8 @@ internal fun SearchScreen(
     onOpenRoute: (String) -> Unit,
     onPickOnMap: () -> Unit,
     onDone: () -> Unit,
+    /** What is asked for in the empty field. */
+    @StringRes hint: Int = R.string.place_hint,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -118,7 +120,7 @@ internal fun SearchScreen(
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp)) {
             val mic = @Composable { Mic(voice, state.preferences.phoneVoice, actions.allowPhoneVoice, hear) }
-            SearchField(text, mic, onDone, onSearch = { find(text) }) {
+            SearchField(text, hint, mic, onDone, onSearch = { find(text) }) {
                 voice?.stop()
                 type(it)
             }
@@ -186,6 +188,7 @@ private fun KeptRegionMatches(
 @Composable
 private fun SearchField(
     text: String,
+    @StringRes hint: Int,
     mic: @Composable () -> Unit,
     onBack: () -> Unit,
     onSearch: () -> Unit,
@@ -197,7 +200,7 @@ private fun SearchField(
     OutlinedTextField(
         value = text,
         onValueChange = onChange,
-        placeholder = { Text(stringResource(R.string.place_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = { Text(stringResource(hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.close))
@@ -230,23 +233,11 @@ private fun MarkChips(
     onDone: () -> Unit,
     onPickOnMap: () -> Unit,
 ) {
-    var wanted by remember { mutableStateOf<PlacePin?>(null) }
-    val go =
-        askingLocationFirst {
-            wanted?.let { place ->
-                // Its card stays under the search for a way, and is there when none is found.
-                actions.look(place)
-                if (!state.plan.adding) actions.routeTo(place)
-                onDone()
-            }
-        }
+    val go = rememberGoTo(state, actions, onDone)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((mark, place) in markedPlaces(state.places, state.marks)) {
             val icon = if (mark == PlaceMark.Home) R.drawable.ic_home else R.drawable.ic_work
-            SearchChip(icon, mark.label()) {
-                wanted = place
-                go()
-            }
+            SearchChip(icon, mark.label()) { go(place) }
         }
         SearchChip(R.drawable.ic_pin, R.string.search_on_map, onPickOnMap)
     }

@@ -13,6 +13,7 @@
     <string name="error_file_too_long">此文件中的线路比任何行程都长。</string>
     <string name="your_routes">我的路线</string>
     <string name="unnamed_route">未命名路线</string>
+    <string name="route_via">经%1$s</string>
     <string name="route_options">“%1$s”的选项</string>
     <string name="rename">重命名</string>
     <string name="delete">删除</string>
@@ -299,6 +300,15 @@
     <string name="place_copy">复制</string>
     <string name="place_home">家</string>
     <string name="place_work">公司</string>
+    <string name="place_new">新建</string>
+    <string name="place_where_home">您的家在哪里？</string>
+    <string name="place_where_work">您在哪里工作？</string>
+    <string name="place_where_new">要保存哪个地点？</string>
+    <string name="place_change">更改地址</string>
+    <string name="frequent_places">常去地点</string>
+    <plurals name="frequent_trips">
+        <item quantity="other">%1$d 次行程</item>
+    </plurals>
     <string name="place_set_home">设为家</string>
     <string name="place_set_work">设为公司</string>
     <string name="place_unset_home">不再设为家</string>
@@ -482,6 +492,7 @@
     <string name="nearby_parking">停车</string>
     <string name="nearby_food">餐饮</string>
     <string name="nearby_destination">在目的地附近停车</string>
+    <string name="parking_check_google">在 Google 地图中核对</string>
     <string name="parking_other">其他停车场</string>
     <string name="parking_end">前往：%1$s。目的地：%2$s</string>
     <string name="nearby_a_fuel">加油站</string>

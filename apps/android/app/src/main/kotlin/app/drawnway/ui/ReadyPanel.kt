@@ -24,6 +24,7 @@ import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.forbidden
 import app.drawnway.hoursAtTheEnd
+import app.drawnway.mayStart
 import app.drawnway.question
 import app.drawnway.tollsNow
 
@@ -59,7 +60,7 @@ internal fun ColumnScope.ReadyPanel(
         PrimaryButton(
             stringResource(R.string.start),
             actions.start,
-            enabled = forbidden != Forbidden.First && forbidden != Forbidden.Choose,
+            enabled = state.mayStart(),
         )
     }
     OtherStarts(onChooseAnother = actions.library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })

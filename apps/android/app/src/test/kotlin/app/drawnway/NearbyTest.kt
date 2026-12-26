@@ -32,8 +32,10 @@ class NearbyTest {
         LoadedRoute(name = null, lengthMeters = 30_000.0, turns = 2, line = listOf(end, end), id = "a", calculated = true)
     private val state = MutableStateFlow(UiState(phase = Phase.Ready, route = route))
     private val fuel = place("Fuel")
+    private val garage = place("Garage")
     private val sent = mutableListOf<String>()
     private val around = mutableListOf<Point?>()
+    private val searched = mutableListOf<Point>()
     private var answer: CompletableDeferred<ByteArray?> = CompletableDeferred("yes".encodeToByteArray())
     private var readable = true
     private var now = System.currentTimeMillis()
@@ -52,13 +54,17 @@ class NearbyTest {
                     answer.await()
                 },
                 remaining = { left },
+                parking = {
+                    searched += it
+                    "searched".encodeToByteArray()
+                },
             ),
             NearbyCore(
                 query = {
                     around += it.destination
                     "${it.target}@${it.fromM.toInt()}"
                 },
-                read = { _, _ -> listOf(fuel).takeIf { readable } },
+                read = { bytes, _ -> listOf(if (bytes.decodeToString() == "searched") garage else fuel).takeIf { readable } },
                 covers = { asked, from, _ -> from - asked <= 10_000 },
             ),
             folder,
@@ -155,6 +161,24 @@ class NearbyTest {
         assertTrue(nearby(folder).take(NearbyTarget.Fuel).failed)
         assertEquals(0, folder.listFiles().orEmpty().size)
         assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `car parks no map service told come from the place search and are not kept`() {
+        val folder = temporary.newFolder()
+        answer = CompletableDeferred(null as ByteArray?)
+        assertEquals(listOf(garage), nearby(folder).take(NearbyTarget.Destination).places)
+        assertEquals(listOf(end), searched)
+
+        // The map service is back: its list is the whole one.
+        answer = CompletableDeferred("yes".encodeToByteArray())
+        assertEquals(listOf(fuel), nearby(folder).take(NearbyTarget.Destination).places)
+        assertEquals(1, searched.size)
+
+        // The place search is not asked for anything else.
+        answer = CompletableDeferred(null as ByteArray?)
+        assertTrue(nearby(folder).take(NearbyTarget.Food).failed)
+        assertEquals(1, searched.size)
     }
 
     @Test

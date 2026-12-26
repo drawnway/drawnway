@@ -38,6 +38,6 @@
     <string name="usual_trip">Tu viaje habitual a esta hora</string>
     <string name="usual_trip_open">Abrir</string>
     <string name="learned_trips">Viajes habituales</string>
-    <string name="learned_trips_offer">Ofrecer los viajes que repito a la misma hora</string>
+    <string name="learned_trips_offer">Ofrecer los viajes que repito y mostrar los lugares frecuentes</string>
     <string name="learned_trips_forget">Olvidar los viajes aprendidos</string>
 </resources>

@@ -38,6 +38,6 @@
     <string name="usual_trip">Sua viagem de costume neste horário</string>
     <string name="usual_trip_open">Abrir</string>
     <string name="learned_trips">Viagens de costume</string>
-    <string name="learned_trips_offer">Oferecer as viagens que repito no mesmo horário</string>
+    <string name="learned_trips_offer">Oferecer as viagens que repito e mostrar os lugares frequentes</string>
     <string name="learned_trips_forget">Esquecer as viagens aprendidas</string>
 </resources>

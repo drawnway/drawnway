@@ -14,6 +14,7 @@
     <string name="error_file_too_long">The line in this file is longer than any drive.</string>
     <string name="your_routes">Your routes</string>
     <string name="unnamed_route">Unnamed route</string>
+    <string name="route_via">via %1$s</string>
     <string name="route_options">Options for %1$s</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
@@ -308,6 +309,16 @@
     <string name="place_copy">Copy</string>
     <string name="place_home">Home</string>
     <string name="place_work">Work</string>
+    <string name="place_new">New</string>
+    <string name="place_where_home">Where is home?</string>
+    <string name="place_where_work">Where do you work?</string>
+    <string name="place_where_new">Which place do you want to save?</string>
+    <string name="place_change">Change address</string>
+    <string name="frequent_places">Places you go to often</string>
+    <plurals name="frequent_trips">
+        <item quantity="one">%1$d trip</item>
+        <item quantity="other">%1$d trips</item>
+    </plurals>
     <string name="place_set_home">Set as home</string>
     <string name="place_set_work">Set as work</string>
     <string name="place_unset_home">No longer home</string>
@@ -497,6 +508,7 @@
     <string name="nearby_parking">Parking</string>
     <string name="nearby_food">Food</string>
     <string name="nearby_destination">Park near the destination</string>
+    <string name="parking_check_google">Check on Google Maps</string>
     <string name="parking_other">Another car park</string>
     <string name="parking_end">To: %1$s. Parking for: %2$s</string>
     <string name="nearby_a_fuel">Fuel station</string>

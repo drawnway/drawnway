@@ -23,18 +23,16 @@ import app.drawnway.core.FoundPlace
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
 import app.drawnway.lotsAfter
-import java.net.URLEncoder
 import java.util.Locale
 
 private val TARGET = 48.dp
 
-/** What Google Maps has by the name of a car park around where it stands: the driver sees there whether it still exists. */
-internal fun googleMapsAround(
-    name: String,
-    point: Point,
-): String =
-    String
-        .format(Locale.ROOT, "https://www.google.com/maps/search/%s/@%.6f,%.6f,19z", URLEncoder.encode(name, "UTF-8"), point.lat, point.lng)
+/**
+ * Google Maps at the very spot, where the driver sees whether the car park still exists. Not by its name: that finds
+ * another one of the same chain, in another part of the city.
+ */
+internal fun googleMapsAt(point: Point): String =
+    String.format(Locale.ROOT, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", point.lat, point.lng)
 
 /**
  * The car park picked for the end of a route, in place of the route in the panel. Over the map it would cover the very
@@ -68,7 +66,7 @@ internal fun ParkingPanel(
     }
     FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
         TextButton(
-            onClick = { links.openOrSay(googleMapsAround(name, lot.position), context) },
+            onClick = { links.openOrSay(googleMapsAt(lot.position), context) },
             modifier = Modifier.heightIn(min = TARGET),
         ) { Text(stringResource(R.string.parking_check_google)) }
         TextButton(onClick = back, modifier = Modifier.heightIn(min = TARGET)) { Text(stringResource(R.string.parking_other)) }

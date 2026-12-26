@@ -88,7 +88,7 @@ pub struct MapRules {
 }
 
 /// The vehicle the limits are held against. Only a car can be large.
-fn size_of(options: RouteOptions) -> Option<VehicleSize> {
+pub(crate) fn size_of(options: RouteOptions) -> Option<VehicleSize> {
     options
         .vehicle
         .filter(|_| options.vehicle_kind == VehicleKind::Car)
@@ -162,19 +162,7 @@ pub fn read_map_rules(
         .get("elements")
         .and_then(Value::as_array)
         .ok_or(RouteError::UnknownFormat)?;
-    let size = size_of(options);
-    let mut reading = Reading {
-        line,
-        index: SegmentIndex::build(line),
-        modes: modes(options.vehicle_kind, size),
-        size,
-        nearby: Nearby::default(),
-        problems: Vec::new(),
-        timed_turns: 0,
-        closures: Vec::new(),
-        measured: Vec::new(),
-        bridges: Vec::new(),
-    };
+    let mut reading = Reading::of(line, options);
     let mut seen = HashSet::new();
     for element in elements.iter().take(4 * MAX_ELEMENTS) {
         let kind = element.get("type").and_then(Value::as_str);
@@ -189,7 +177,7 @@ pub fn read_map_rules(
 }
 
 /// The names under which the map tells what holds for this vehicle, the narrowest first.
-fn modes(kind: VehicleKind, size: Option<VehicleSize>) -> &'static [&'static str] {
+pub(crate) fn modes(kind: VehicleKind, size: Option<VehicleSize>) -> &'static [&'static str] {
     match kind {
         VehicleKind::Car if size.is_some_and(VehicleSize::is_truck) => {
             &["hgv", "motor_vehicle", "vehicle"]
@@ -247,6 +235,28 @@ fn rule_of(tags: &Value, modes: &[&str]) -> Option<Rule> {
     let hours = ["day_on", "day_off", "hour_on", "hour_off", "opening_hours"];
     let timed = own.or(general).is_none() || hours.iter().any(|key| tag(key).is_some());
     Some(Rule { only, timed })
+}
+
+/// The hours a road is closed to the vehicle of `modes` one way along it, and as the map writes
+/// them.
+pub(crate) fn closing_hours<'a>(
+    way: &'a Value,
+    modes: &[&str],
+    side: &str,
+) -> Option<(TimedAccess, &'a str)> {
+    let tag = |key: &str| way.get("tags")?.get(key)?.as_str();
+    // What is written for this kind of vehicle counts before what is written for all.
+    for mode in modes.iter().copied().chain(["access"]) {
+        let value = tag(&format!("{mode}:{side}:conditional"))
+            .or_else(|| tag(&format!("{mode}:conditional")));
+        if let Some(text) = value {
+            return Some((TimedAccess::read(text)?, text));
+        }
+        if tag(mode).is_some() {
+            return None;
+        }
+    }
+    None
 }
 
 /// The roads and junction a restriction is about.
@@ -308,6 +318,37 @@ fn end_beside(via: &[Polyline], roads: &[(u64, Polyline)]) -> Option<LatLng> {
             .fold(f64::INFINITY, f64::min)
     };
     ends.min_by(|a, b| away(*a).total_cmp(&away(*b)))
+}
+
+/// The closures of `ways` along `line`: roads of the map, in the form its service answers in.
+pub(crate) fn closures_along<'a>(
+    ways: impl Iterator<Item = &'a Value>,
+    line: &Polyline,
+    options: RouteOptions,
+) -> MapRules {
+    let mut reading = Reading::of(line, options);
+    for way in ways {
+        reading.closure(way);
+    }
+    reading.finish()
+}
+
+impl<'a> Reading<'a> {
+    fn of(line: &'a Polyline, options: RouteOptions) -> Self {
+        let size = size_of(options);
+        Self {
+            line,
+            index: SegmentIndex::build(line),
+            modes: modes(options.vehicle_kind, size),
+            size,
+            nearby: Nearby::default(),
+            problems: Vec::new(),
+            timed_turns: 0,
+            closures: Vec::new(),
+            measured: Vec::new(),
+            bridges: Vec::new(),
+        }
+    }
 }
 
 impl Reading<'_> {
@@ -437,20 +478,7 @@ impl Reading<'_> {
     /// The stretches along a road that is closed to this vehicle at some hours.
     fn closure(&mut self, way: &Value) {
         let tag = |key: &str| way.get("tags")?.get(key)?.as_str();
-        // What is written for this kind of vehicle counts before what is written for all.
-        let hours = |side: &str| {
-            for mode in self.modes.iter().copied().chain(["access"]) {
-                let value = tag(&format!("{mode}:{side}:conditional"))
-                    .or_else(|| tag(&format!("{mode}:conditional")));
-                if let Some(text) = value {
-                    return Some((TimedAccess::read(text)?, text));
-                }
-                if tag(mode).is_some() {
-                    return None;
-                }
-            }
-            None
-        };
+        let hours = |side| closing_hours(way, self.modes, side);
         let (ahead, back) = (hours("forward"), hours("backward"));
         if ahead.is_none() && back.is_none() {
             return;

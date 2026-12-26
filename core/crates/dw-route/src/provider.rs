@@ -56,7 +56,7 @@ const TILE_STEP_M: f64 = 100.0;
 /// The side of the squares the line is marked in, in degrees: about 200 m.
 const CELL_DEG: f64 = 0.002;
 /// A drive with no route keeps the points this close to the vehicle.
-const AROUND_M: f64 = 3_000.0;
+pub(crate) const AROUND_M: f64 = 3_000.0;
 
 /// A speed camera beside the road.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -369,13 +369,25 @@ pub fn road_tiles(line: &Polyline) -> Vec<RoadTile> {
     tiles.into_iter().take(MAX_TILES).collect()
 }
 
-fn cell(lat: f64, lng: f64) -> (i32, i32) {
+pub(crate) fn cell(lat: f64, lng: f64) -> (i32, i32) {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a latitude or longitude over the cell size is far inside an i32"
     )]
     let index = |degrees: f64| (degrees / CELL_DEG).floor() as i32;
     (index(lat), index(lng))
+}
+
+/// The squares `line` passes through, and those next to them.
+pub(crate) fn cells_beside(line: &Polyline) -> HashSet<(i32, i32)> {
+    let mut near = HashSet::new();
+    for point in stepped(line) {
+        let (lat, lng) = cell(point.lat(), point.lng());
+        for (north, east) in (-1..=1).flat_map(|north| (-1..=1).map(move |east| (north, east))) {
+            near.insert((lat + north, lng + east));
+        }
+    }
+    near
 }
 
 /// Reads tiles of the roadside data and keeps what stands beside `line`. Each tile is text,
@@ -388,13 +400,7 @@ fn cell(lat: f64, lng: f64) -> (i32, i32) {
 pub fn road_points_in_tiles(tiles: &[&[u8]], line: &Polyline) -> Result<RoadPoints, RouteError> {
     // The line is long and the points are many, so a point is measured against the line
     // only when it is in a square the line passes through or next to one.
-    let mut near = HashSet::new();
-    for point in stepped(line) {
-        let (lat, lng) = cell(point.lat(), point.lng());
-        for (north, east) in (-1..=1).flat_map(|north| (-1..=1).map(move |east| (north, east))) {
-            near.insert((lat + north, lng + east));
-        }
-    }
+    let near = cells_beside(line);
     let index = SegmentIndex::build(line);
     let mut beside = Nearby::default();
     read_rows(tiles, |kind, position| {
@@ -423,6 +429,20 @@ pub fn road_tiles_around(position: LatLng) -> Vec<RoadTile> {
         .flat_map(|&lat| lngs.iter().map(move |&lng| RoadTile::of(lat, lng)))
         .collect();
     tiles.into_iter().collect()
+}
+
+/// The tiles of the roadside data that a box touches, in a steady order: those that are of use
+/// inside it. A box too large for them to be kept gives the first of them.
+#[must_use]
+pub fn road_tiles_in_box(one: LatLng, other: LatLng) -> Vec<RoadTile> {
+    let (a, b) = (
+        RoadTile::of(one.lat(), one.lng()),
+        RoadTile::of(other.lat(), other.lng()),
+    );
+    (a.x.min(b.x)..=a.x.max(b.x))
+        .flat_map(|x| (a.y.min(b.y)..=a.y.max(b.y)).map(move |y| RoadTile { x, y }))
+        .take(MAX_TILES)
+        .collect()
 }
 
 /// What stands around a vehicle, out of the files [`road_tiles_around`] names, for a drive

@@ -212,6 +212,11 @@ internal class DriveSession(
     private val tripClock =
         TripClock(application, wallClock) { unixMs, offsetMin -> clock().let { now -> onCore { setClock(unixMs, offsetMin, now) } } }
 
+    /** The roads that close at some hours, for the check of a route and for a drive with none. */
+    private val closedRoads = closedRoadsOf(application.filesDir, dispatchers.io, _state, wallClock) { roadService.file(it).bytes }
+    private val closedAround = closedAroundOf(scope, closedRoads, dispatchers, { core }, _state, clock)
+    private val lookAround = { roadside.follow().also { closedAround.follow() } }
+
     /** The speed cameras and traffic lights beside the open route. */
     private val roadside =
         roadsideOf(
@@ -228,16 +233,9 @@ internal class DriveSession(
 
     /** The speed limits along the open route, for the sign shown while driving. */
     private val roadLimits =
-        RoadLimitsKeeper(
-            _state,
-            scope,
-            dispatchers.io,
-            online = roadsReachable,
-            ask = { requests -> matchLine(requests).bytes },
-            core = nativeRoadLimitsCore({ core }, dispatchers.core, dispatchers.compute, clock),
-            folder = File(application.filesDir, "limits"),
-            counted = shelf::counted,
-        )
+        roadLimitsOf(_state, scope, dispatchers, roadsReachable, { core }, clock, application.filesDir, shelf::counted) {
+            matchLine(it).bytes
+        }
 
     private val noteVoices = NoteVoices(application, scope, dispatchers.io) { text, file -> voicePacks.play(text, listOf(file)) }
 
@@ -397,6 +395,8 @@ internal class DriveSession(
     /** Drives the driver set a time for. */
     val planned = PlannedDrives(application)
 
+    private val sayStretches = stretchesWarner(dispatchers.core, { core }, clock)
+
     /** The check of each route that opens, against the map and against what the driver refuses. */
     internal val routeCheck =
         RouteChecker(
@@ -404,9 +404,7 @@ internal class DriveSession(
             scope,
             dispatchers.main,
             NativeCheckCore(dispatchers.compute),
-            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads, dispatchers.compute) { load, stretches ->
-                withContext(dispatchers.core) { core?.setWarnedStretches(load, stretches, clock()) }
-            },
+            checkServices(roadsReachable, shelf, roadService, matchLine, roadLimits.roads, dispatchers.compute, closedRoads, sayStretches),
             open = { open(it) },
         )
 
@@ -531,6 +529,7 @@ internal class DriveSession(
 
     init {
         scope.launch { followHours(_state) }
+        scope.launch { keepClosedRoads(regions, closedRoads) }
         scope.launch { followPlaceHours(_state, hoursAsker(roadService, dispatchers.compute)) }
         maps.kept.load()
         places.load()
@@ -639,7 +638,7 @@ internal class DriveSession(
                     onCore { location(coreFix, now) }
                     recorder.saw(coreFix, tripNumber.get())
                     parked.left.saw(coreFix)
-                    if (free) roadside.follow()
+                    if (free) lookAround()
                 }
             }
         if (!listening) {

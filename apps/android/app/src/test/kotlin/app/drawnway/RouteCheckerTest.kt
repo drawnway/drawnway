@@ -6,6 +6,7 @@ import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedPlace
+import app.drawnway.core.RoadTile
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteCorrection
 import app.drawnway.core.RouteCorrectionAnswer
@@ -75,6 +76,10 @@ class RouteCheckerTest {
     private var whileReading: (() -> Unit)? = null
     private val readWith = mutableListOf<List<RefusedEntry>>()
 
+    /** The files of closed roads on the device, and those that can be brought. Null when there are none. */
+    private var keptHours: ClosedFiles? = null
+    private var publishedHours: ClosedFiles? = null
+
     private val core =
         object : CheckCore {
             override suspend fun requests(file: DrivenFile): List<String> = listOf("match")
@@ -106,6 +111,20 @@ class RouteCheckerTest {
                     oneWaysChecked = known,
                     roadsChecked = known,
                 )
+            }
+
+            override suspend fun hoursTiles(file: DrivenFile): List<RoadTile> = listOf(RoadTile(1u, 2u))
+
+            /** The road of [problem] is closed at this hour when the files say anything. */
+            override suspend fun withHours(
+                file: DrivenFile,
+                check: RouteCheck,
+                files: List<ByteArray>,
+                options: RouteOptions,
+            ): RouteCheck {
+                val open = check.problems.filterNot { it.kind == ProblemKind.CLOSED_NOW }
+                val closed = files.map { problem.copy(kind = ProblemKind.CLOSED_NOW) }
+                return check.copy(problems = open + closed, hoursChecked = true)
             }
 
             override suspend fun corrections(
@@ -164,6 +183,7 @@ class RouteCheckerTest {
                     true
                 },
                 choose = { id, reversed, corrected -> chosen["$id/$reversed"] = corrected },
+                closedRoads = { _, ask -> if (ask) publishedHours else keptHours },
             ),
             open = { opened += it },
         )
@@ -193,6 +213,47 @@ class RouteCheckerTest {
 
             assertFalse(shown.busy)
             assertEquals(listOf(problem), shown.problems)
+        }
+
+    @Test
+    fun aRoadClosedAtThisHourIsFoundAndGoneAroundWithNoNetwork() =
+        checking {
+            val following = checker.follow()
+            online = false
+            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = true)
+            runCurrent()
+
+            assertEquals(listOf(ProblemKind.CLOSED_NOW), state.value.question().map { it.kind })
+            assertEquals(0, matched)
+
+            // The region on the device answers in place of the network.
+            online = true
+            checker.recalculate(emptyList())
+            runCurrent()
+            assertEquals(1, ways)
+            following.cancel()
+        }
+
+    @Test
+    fun aFileOfClosedRoadsThatIsOldIsUsedUntilTheNewOneArrives() =
+        checking {
+            val following = checker.follow()
+            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = false)
+            publishedHours = ClosedFiles(emptyList(), fresh = true)
+            runCurrent()
+
+            assertEquals(emptyList<ProblemKind>(), state.value.question().map { it.kind })
+            assertEquals(true, shown.check?.hoursChecked)
+            following.cancel()
+        }
+
+    @Test
+    fun hoursThatAreNotKnownAreNotSaidToBeChecked() =
+        checking {
+            val following = checker.follow()
+            runCurrent()
+            assertEquals(false, shown.check?.hoursChecked)
+            following.cancel()
         }
 
     @Test

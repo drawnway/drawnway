@@ -69,6 +69,7 @@ status-hole = 前方路面有坑
 status-level-crossing = 前方有铁路道口
 status-unpaved = 前方为未铺装路面
 status-rough-paving = 前方为石块路面
+status-closed-road = 前方道路封闭
 average-zone-limit = 进入区间测速路段，限速{ $limit }
 stretch-length = { $said }，长{ $distance }
 toll-price = 前方有收费站，{ $price }

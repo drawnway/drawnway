@@ -377,11 +377,13 @@
     <string name="bump_alerts">Avisar de reductores de velocidad</string>
     <string name="crossing_alerts">Avisar de pasos a nivel</string>
     <string name="rough_alerts">Avisar de firme irregular</string>
+    <string name="closed_alerts">Avisar de vía cortada más adelante</string>
     <string name="red_light_ahead">Cámara de semáforo</string>
     <string name="bump_ahead">Reductor de velocidad</string>
     <string name="crossing_ahead">Paso a nivel</string>
     <string name="unpaved_ahead">Camino sin asfaltar</string>
     <string name="rough_paving_ahead">Empedrado</string>
+    <string name="road_closed_ahead">Vía cortada</string>
     <string name="zone_title">Velocidad media</string>
     <string name="zone_average">Media %1$s</string>
     <string name="zone_over">por encima del límite</string>
@@ -449,6 +451,7 @@
     <string name="notice_crossing">Paso a nivel a %1$s</string>
     <string name="notice_unpaved">Camino sin asfaltar a %1$s</string>
     <string name="notice_rough_paving">Empedrado a %1$s</string>
+    <string name="notice_closed">Vía cortada a %1$s</string>
     <string name="notice_waiting">La guía empieza con la primera posición</string>
     <string name="notice_paused">Toca Continuar para reanudar</string>
     <string name="notice_off_route">Vuelve a la ruta</string>
@@ -535,6 +538,7 @@
     <string name="route_checking">Comprobando la ruta…</string>
     <string name="route_fixing">Buscando un camino…</string>
     <string name="route_check_none">No se encontraron problemas</string>
+    <string name="route_check_none_partly">Nada incorrecto en lo que se comprobó</string>
     <string name="route_check_partial">Comprobados %1$s de %2$s</string>
     <string name="route_check_one_ways">Sentidos de las calles sin comprobar</string>
     <string name="route_check_no_road">Aquí no hay calle</string>

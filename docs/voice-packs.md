@@ -103,7 +103,7 @@ may hold different words in different languages, as word order differs.
 
 ### English (`en`)
 
-110 clips in metric, 115 in imperial, 158 with both.
+111 clips in metric, 116 in imperial, 159 with both.
 
 #### Sentences
 
@@ -127,6 +127,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | Level crossing ahead |
 | `status-unpaved` | Unpaved road ahead |
 | `status-rough-paving` | Rough paving ahead |
+| `status-closed-road` | Road closed ahead |
 | `status-camera-near` | Speed camera near the route |
 | `status-low-emission` | Low emission zone ahead |
 | `status-school-zone` | School zone ahead |
@@ -280,7 +281,7 @@ may hold different words in different languages, as word order differs.
 
 ### Portuguese (Brazil) (`pt-BR`)
 
-110 clips in metric, 115 in imperial, 158 with both.
+111 clips in metric, 116 in imperial, 159 with both.
 
 #### Sentences
 
@@ -304,6 +305,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | Passagem de nível à frente |
 | `status-unpaved` | Estrada de terra à frente |
 | `status-rough-paving` | Paralelepípedo à frente |
+| `status-closed-road` | Via interditada à frente |
 | `status-camera-near` | Radar perto da rota |
 | `status-low-emission` | Zona de baixa emissão à frente |
 | `status-school-zone` | Zona escolar à frente |
@@ -457,7 +459,7 @@ may hold different words in different languages, as word order differs.
 
 ### Spanish (`es`)
 
-110 clips in metric, 115 in imperial, 158 with both.
+111 clips in metric, 116 in imperial, 159 with both.
 
 #### Sentences
 
@@ -481,6 +483,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | Paso a nivel más adelante |
 | `status-unpaved` | Camino sin asfaltar más adelante |
 | `status-rough-paving` | Empedrado más adelante |
+| `status-closed-road` | Vía cortada más adelante |
 | `status-camera-near` | Radar cerca de la ruta |
 | `status-low-emission` | Zona de bajas emisiones más adelante |
 | `status-school-zone` | Zona escolar más adelante |
@@ -634,7 +637,7 @@ may hold different words in different languages, as word order differs.
 
 ### Chinese (Simplified) (`zh-CN`)
 
-107 clips in metric, 112 in imperial, 155 with both.
+108 clips in metric, 113 in imperial, 156 with both.
 
 #### Sentences
 
@@ -658,6 +661,7 @@ may hold different words in different languages, as word order differs.
 | `status-level-crossing` | 前方有铁路道口 |
 | `status-unpaved` | 前方为未铺装路面 |
 | `status-rough-paving` | 前方为石块路面 |
+| `status-closed-road` | 前方道路封闭 |
 | `status-camera-near` | 路线附近有测速摄像头 |
 | `status-low-emission` | 前方是低排放区 |
 | `status-school-zone` | 前方是学校区域 |

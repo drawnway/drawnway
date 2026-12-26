@@ -92,6 +92,7 @@ status-hole = buraco à frente
 status-level-crossing = passagem de nível à frente
 status-unpaved = estrada de terra à frente
 status-rough-paving = paralelepípedo à frente
+status-closed-road = via interditada à frente
 average-zone-limit = trecho de velocidade média, limite { $limit }
 stretch-length = { $said }, por { $distance }
 toll-price = pedágio à frente, { $price }

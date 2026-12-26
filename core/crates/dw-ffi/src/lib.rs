@@ -858,6 +858,8 @@ pub enum HazardKind {
     LevelCrossing,
     Unpaved,
     RoughPaving,
+    /// The road is closed to cars at this hour.
+    ClosedRoad,
 }
 
 /// A bump, crossing or rough stretch coming up on the route.
@@ -1329,6 +1331,7 @@ impl Core {
             bump_alerts: true,
             crossing_alerts: true,
             rough_alerts: true,
+            closed_alerts: true,
             road_limit: RoadLimitShown::default(),
             sign_warning: false,
             way_back: WayBackMode::default(),
@@ -1495,6 +1498,12 @@ impl Core {
     /// Whether the driver is told of level crossings.
     pub fn set_crossing_alerts(&self, on: bool, now_ms: u64) -> Update {
         let input = Input::SetHazardAlerts(AppHazardKind::LevelCrossing, on);
+        advance(&mut self.lock(), input, now_ms)
+    }
+
+    /// Whether the driver is told, with no route, of a road ahead closed at this hour.
+    pub fn set_closed_alerts(&self, on: bool, now_ms: u64) -> Update {
+        let input = Input::SetHazardAlerts(AppHazardKind::ClosedRoad, on);
         advance(&mut self.lock(), input, now_ms)
     }
 
@@ -1804,6 +1813,7 @@ fn update(model: &Model, events: Vec<CoreEvent>, effects: Vec<CoreEffect>) -> Up
                 AppHazardKind::LevelCrossing => HazardKind::LevelCrossing,
                 AppHazardKind::Unpaved => HazardKind::Unpaved,
                 AppHazardKind::RoughPaving => HazardKind::RoughPaving,
+                AppHazardKind::ClosedRoad => HazardKind::ClosedRoad,
             },
             distance_m: hazard.distance.get(),
             length_m: hazard.length.map(Meters::get),

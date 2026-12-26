@@ -334,6 +334,8 @@ data class Preferences(
     val crossingAlerts: Boolean = true,
     /** The driver is told of an unpaved or cobbled stretch ahead. */
     val roughAlerts: Boolean = true,
+    /** Warn, on a drive with no route, of a road ahead that is closed to cars at this hour. */
+    val closedAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
     /** The name of the road the vehicle is on, under it on the map. */

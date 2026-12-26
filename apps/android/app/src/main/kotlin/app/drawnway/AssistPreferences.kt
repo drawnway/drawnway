@@ -18,6 +18,7 @@ private const val KEY_KEPT_WARNINGS = "kept_warnings"
 private const val KEY_ROAD_ALERTS = "road_alerts"
 private const val KEY_QUIET_ALERTS = "quiet_alerts"
 private const val KEY_TOLL_PRICES_SAID = "toll_prices_said"
+private const val KEY_CLOSED_ALERTS = "closed_alerts"
 
 internal val ASSIST_KEYS =
     listOf(
@@ -37,6 +38,7 @@ internal val ASSIST_KEYS =
         KEY_ROAD_ALERTS,
         KEY_QUIET_ALERTS,
         KEY_TOLL_PRICES_SAID,
+        KEY_CLOSED_ALERTS,
     )
 
 internal fun Preferences.assistValues(): Map<String, String> =
@@ -57,6 +59,7 @@ internal fun Preferences.assistValues(): Map<String, String> =
         KEY_ROAD_ALERTS to roadAlerts.toString(),
         KEY_QUIET_ALERTS to quietAlerts.joinToString(",") { it.name },
         KEY_TOLL_PRICES_SAID to tollPricesSaid.toString(),
+        KEY_CLOSED_ALERTS to closedAlerts.toString(),
     )
 
 internal fun Preferences.withAssist(
@@ -80,6 +83,7 @@ internal fun Preferences.withAssist(
         roadAlerts = values.switch(KEY_ROAD_ALERTS, kept.roadAlerts),
         quietAlerts = values[KEY_QUIET_ALERTS]?.let(::quietAlertsOf) ?: kept.quietAlerts,
         tollPricesSaid = values.switch(KEY_TOLL_PRICES_SAID, kept.tollPricesSaid),
+        closedAlerts = values.switch(KEY_CLOSED_ALERTS, kept.closedAlerts),
     )
 
 /** The kinds written in [names]. One this version does not know is left out. */

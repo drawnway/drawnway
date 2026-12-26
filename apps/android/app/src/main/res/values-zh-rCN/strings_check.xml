@@ -12,6 +12,7 @@
     <string name="route_check_narrow">道路对您的车辆过窄</string>
     <string name="route_check_weak">限重低于您的车辆</string>
     <string name="route_check_turns">未检查禁止转弯</string>
+    <string name="route_check_hours">未检查道路封闭时段</string>
     <string name="route_check_size">未检查限高、限宽和限重</string>
     <string name="route_check_size_partly">地图上大多数道路没有高度、宽度或重量数据。没有提示不代表能通过。</string>
     <string name="kept_warnings">在路线上的问题路段前提醒我</string>

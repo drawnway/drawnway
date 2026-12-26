@@ -12,6 +12,7 @@
     <string name="route_check_narrow">Via estreita para seu veículo</string>
     <string name="route_check_weak">Limite de peso abaixo do seu veículo</string>
     <string name="route_check_turns">Conversões proibidas não verificadas</string>
+    <string name="route_check_hours">Horários de interdição das vias não verificados</string>
     <string name="route_check_size">Limites de altura, largura e peso não verificados</string>
     <string name="route_check_size_partly">A maioria das vias não tem altura, largura ou peso no mapa. A falta de aviso não quer dizer que o veículo passe.</string>
     <string name="kept_warnings">Avisar antes de um problema na minha rota</string>

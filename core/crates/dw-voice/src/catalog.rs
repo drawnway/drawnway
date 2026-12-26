@@ -313,6 +313,7 @@ pub(crate) fn status_key(status: Status) -> &'static str {
         Status::LevelCrossing => "status-level-crossing",
         Status::Unpaved => "status-unpaved",
         Status::RoughPaving => "status-rough-paving",
+        Status::ClosedRoad => "status-closed-road",
         Status::CameraNear => "status-camera-near",
         Status::LowEmissionZone => "status-low-emission",
         Status::SchoolZone => "status-school-zone",
@@ -499,6 +500,7 @@ mod tests {
             Status::LevelCrossing,
             Status::Unpaved,
             Status::RoughPaving,
+            Status::ClosedRoad,
             Status::CameraNear,
             Status::LowEmissionZone,
             Status::SchoolZone,
@@ -732,6 +734,20 @@ mod tests {
             let said = |status| catalog.render_in(&Prompt::Status(status), locale).unwrap();
             assert_eq!(capitalized(&said(Status::Unpaved)), unpaved);
             assert_eq!(capitalized(&said(Status::RoughPaving)), rough);
+        }
+    }
+
+    #[test]
+    fn a_closed_road_is_said_in_every_language() {
+        let catalog = Catalog::new().unwrap();
+        for (locale, text) in [
+            (Locale::En, "Road closed ahead"),
+            (Locale::PtBr, "Via interditada à frente"),
+            (Locale::Es, "Vía cortada más adelante"),
+            (Locale::ZhCn, "前方道路封闭"),
+        ] {
+            let said = catalog.render_in(&Prompt::Status(Status::ClosedRoad), locale);
+            assert_eq!(capitalized(&said.unwrap()), text);
         }
     }
 

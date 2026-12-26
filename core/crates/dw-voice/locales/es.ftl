@@ -81,6 +81,7 @@ status-hole = bache más adelante
 status-level-crossing = paso a nivel más adelante
 status-unpaved = camino sin asfaltar más adelante
 status-rough-paving = empedrado más adelante
+status-closed-road = vía cortada más adelante
 average-zone-limit = tramo de velocidad media, límite { $limit }
 stretch-length = { $said }, durante { $distance }
 toll-price = peaje más adelante, { $price }

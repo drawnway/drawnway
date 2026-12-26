@@ -1,10 +1,12 @@
 package app.drawnway
 
+import app.drawnway.core.Core
 import app.drawnway.core.CoreException
 import app.drawnway.core.CorrectedRoute
 import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
+import app.drawnway.core.RoadTile
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteCorrectionAnswer
 import app.drawnway.core.RouteCorrections
@@ -15,8 +17,10 @@ import app.drawnway.core.correctedRoute
 import app.drawnway.core.routeCheck
 import app.drawnway.core.routeCheckKept
 import app.drawnway.core.routeCheckRequests
+import app.drawnway.core.routeCheckWithHours
 import app.drawnway.core.routeCheckWithRules
 import app.drawnway.core.routeCorrections
+import app.drawnway.core.routeHoursTiles
 import app.drawnway.core.routeRulesKept
 import app.drawnway.core.routeRulesQuery
 import app.drawnway.nav.RoadAnswer
@@ -135,6 +139,17 @@ internal interface CheckCore {
         kept: String,
         options: RouteOptions,
     ): RouteCheck = check
+
+    /** The files of closed roads the line runs through. */
+    suspend fun hoursTiles(file: DrivenFile): List<RoadTile> = emptyList()
+
+    /** [check] with the roads of [files] that are closed at this hour, in place of what it knew of them. */
+    suspend fun withHours(
+        file: DrivenFile,
+        check: RouteCheck,
+        files: List<ByteArray>,
+        options: RouteOptions,
+    ): RouteCheck = check
 }
 
 /** The core's own functions. They need no loaded route, so they stay off the trip's thread. */
@@ -193,6 +208,20 @@ internal class NativeCheckCore(
             val at = now()
             routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options, at.weekday, at.minute)
         }
+
+    override suspend fun hoursTiles(file: DrivenFile): List<RoadTile> =
+        withContext(compute) { routeHoursTiles(file.bytes.direct(), file.reversed) }
+
+    override suspend fun withHours(
+        file: DrivenFile,
+        check: RouteCheck,
+        files: List<ByteArray>,
+        options: RouteOptions,
+    ): RouteCheck =
+        withContext(compute) {
+            val at = now()
+            routeCheckWithHours(file.bytes.direct(), file.reversed, check, files, options, at.weekday, at.minute)
+        }
 }
 
 /** What a check needs from outside: the network, the library and the routing service. */
@@ -219,6 +248,8 @@ internal class CheckServices(
     val choose: suspend (String, Boolean, Boolean) -> Unit,
     /** Asks the map service for the banned turns and limits of size. Null with no answer. */
     val mapRules: suspend (String) -> ByteArray? = { null },
+    /** The files of closed roads for some tiles, asked for or only from the device. Null when they are not known. */
+    val closedRoads: suspend (List<RoadTile>, Boolean) -> ClosedFiles? = { _, _ -> null },
     /** Tells the core what to say before it is reached, on the route of a load. */
     val warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
     /** A way that stays out of whole zones. */
@@ -234,6 +265,7 @@ internal fun checkServices(
     match: suspend (List<String>) -> RoadAnswer,
     roads: StateFlow<KnownRoads?>,
     compute: CoroutineDispatcher,
+    closedRoads: ClosedRoads,
     warn: suspend (ULong, List<WarnedStretch>) -> Unit = { _, _ -> },
 ) = CheckServices(
     online,
@@ -248,6 +280,7 @@ internal fun checkServices(
     shelf::keepAnswers,
     shelf::choose,
     mapRules = { service.beside(it).bytes },
+    closedRoads = closedRoads::of,
     warn = warn,
     wayOff = { body, zones -> service.wayOff(leavingNow(body), zones, compute) },
 )
@@ -446,28 +479,25 @@ internal class RouteChecker(
         val current = state.value.versions?.takeIf { it.isFor(route, refused) }
         val ofVersion = current?.let { if (route.corrected) correctedRoads else drawnRoads }
         val answer = answered?.takeIf { it.route.isStill(route) }?.bytes ?: ofVersion
-        val found =
-            try {
-                if (known == null && answer != null) {
-                    core.read(file, answer, refused)
-                } else {
-                    core.readKept(file, known, refused)
-                }
-            } catch (_: CoreException) {
-                // As before any check: the screen says that the route was not checked.
-                return
-            }
+        val found = core.readKnown(file, known, answer, refused) ?: return
         val answers = route.id?.let { services.answers(it, route.reversed) }?.let(KeptAsDrawn::decode)
         val options = state.value.preferences.routeOptions
         val before = state.value.routeCheck.of(route)
         val kept = before.rules ?: answers?.rules
-        val checked = if (route.canBeChecked()) core.adding(file, found, kept, options) else found
+        val hours = core.hoursOf(file, services, ask = false)
+        val rules = kept.takeIf { route.canBeChecked() }
+        val checked = core.adding(file, found, rules, options, hours)
         state.update {
             val of = it.routeCheck.of(route).copy(route = route, check = checked, asDrawn = answers, rules = kept, sized = options.isSized)
             if (route.isStill(it.route)) it.copy(routeCheck = of) else it
         }
+        val newer = core.newerHours(file, services, hours, driving = state.value.phase == Phase.Driving)
+        if (newer != null) {
+            val again = core.adding(file, found, rules, options, newer)
+            change(route) { it.copy(check = again) }
+        }
         core.askUnbidden(route, file, services, state.value, checked)?.let { fresh ->
-            val again = core.adding(file, found, fresh, options)
+            val again = core.adding(file, found, fresh, options, newer ?: hours)
             change(route) { it.copy(check = again, rules = fresh) }
             services.keepRules(route, state.value, fresh)
         }
@@ -606,7 +636,8 @@ internal class RouteChecker(
         val again = if (roads == null) core.readKept(made, null, asking.refused) else core.read(made, roads, asking.refused)
         val options = state.value.preferences.routeOptions
         val rules = core.askRules(made, services.mapRules, options)
-        return told.copy(status = VersionStatus.Ready, left = core.adding(made, again, rules, options).problems)
+        val hours = core.hoursOf(made, services, ask = true)
+        return told.copy(status = VersionStatus.Ready, left = core.adding(made, again, rules, options, hours).problems)
     }
 
     fun check() {
@@ -648,11 +679,12 @@ internal class RouteChecker(
             fresh ?: state.value.routeCheck
                 .of(route)
                 .rules
+        val hours = core.hoursOf(file, services, ask = true)
         var refused: List<RefusedEntry>
         var checked: RouteCheck
         do {
             refused = state.value.refusedNow()
-            checked = core.adding(file, core.read(file, bytes, refused), rules, options)
+            checked = core.adding(file, core.read(file, bytes, refused), rules, options, hours)
         } while (refused != state.value.refusedNow())
         // With another route open, what the driver answered of this one is not known here any more.
         val open = route.isStill(state.value.routeCheck.route)
@@ -672,3 +704,11 @@ internal class RouteChecker(
         state.update { if (route != null && route.isStill(it.routeCheck.route)) it.copy(routeCheck = how(it.routeCheck)) else it }
     }
 }
+
+/** Tells the core what to say before it is reached. */
+internal fun stretchesWarner(
+    lane: CoroutineDispatcher,
+    core: () -> Core?,
+    clock: () -> ULong,
+): suspend (ULong, List<WarnedStretch>) -> Unit =
+    { load, stretches -> withContext(lane) { core()?.setWarnedStretches(load, stretches, clock()) } }

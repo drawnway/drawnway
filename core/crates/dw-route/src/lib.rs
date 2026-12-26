@@ -6,6 +6,7 @@
 mod avoid_street;
 mod carpool;
 mod check;
+mod closed_roads;
 mod comfort;
 mod conditional;
 mod cost;
@@ -80,6 +81,7 @@ pub use check::{
     DrivenRoads, ProblemKind, RouteCheck, RouteProblem, read_driven_roads, read_route_check,
     route_check_requests,
 };
+pub use closed_roads::{ClosedPoint, ClosedRoad, closed_roads_around, closures_in_tiles};
 pub use comfort::{Detour, Offered, around_crossings, most_comfortable};
 pub use conditional::TimedRule;
 pub use cost::{TripCost, trip_cost};
@@ -138,7 +140,7 @@ pub use plugs::{ChargerNeeds, Plug, PlugPower, fitting, usable};
 pub use provider::{
     Camera, FoundPlace, HAZARD_REACH_M, NEAR_CAMERA_M, RoadPoints, RoadTile, WatchedWay,
     found_places, road_points, road_points_around, road_points_in_tiles, road_points_query,
-    road_tiles, road_tiles_around,
+    road_tiles, road_tiles_around, road_tiles_in_box,
 };
 pub use reach::{Reach, reach_from};
 pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};

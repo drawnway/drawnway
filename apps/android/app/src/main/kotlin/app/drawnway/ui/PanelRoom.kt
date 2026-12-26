@@ -96,11 +96,11 @@ internal fun homeScrolls(
 /** The one time the first screen goes by: read apart, what it offers and how it is laid out could disagree. */
 internal val LocalShownAt = compositionLocalOf<LocalDateTime> { error("no time given") }
 
-/** Now, read again each time the app comes back: it may have been left open since the morning. */
+/** Now, read again each time the app comes back or the first screen does ([atHome]): it may have been left open since the morning. */
 @Composable
-internal fun rememberShownAt(): LocalDateTime {
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LifecycleResumeEffect(Unit) {
+internal fun rememberShownAt(atHome: Boolean): LocalDateTime {
+    var now by remember(atHome) { mutableStateOf(LocalDateTime.now()) }
+    LifecycleResumeEffect(atHome) {
         now = LocalDateTime.now()
         onPauseOrDispose { }
     }

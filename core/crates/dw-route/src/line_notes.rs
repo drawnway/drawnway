@@ -359,6 +359,8 @@ pub fn without_line_note(
     if !mentions(bytes, NOTE_TYPE) {
         return Ok(None);
     }
+    let file = DrawnFile::from_bytes(bytes)?;
+    let line = file.lines.first().map(|drawn| &drawn.line);
     let mut gpx = own_gpx(bytes)?;
     let found = xml::with_document(gpx.as_bytes(), |document| {
         Ok(elements(document.root_element())
@@ -367,13 +369,15 @@ pub fn without_line_note(
             .filter(|(note, _)| {
                 note.text == text && note.position.distance_to(position).get() < SAME_NOTE_M
             })
-            .min_by(|(a, _), (b, _)| {
-                let off = |note: &WrittenNote| {
-                    let both = note.along.zip(along);
-                    both.map_or(f64::INFINITY, |(at, along)| (at.get() - along.get()).abs())
-                };
-                off(a).total_cmp(&off(b))
+            .map(|(note, range)| {
+                // One written before distances were kept has none, and is where it shows.
+                let shown = || Some(notes_along(line?, std::slice::from_ref(&note)).first()?.at);
+                let at = note.along.or_else(shown);
+                let off = at.zip(along);
+                let off = off.map_or(f64::INFINITY, |(at, along)| (at.get() - along.get()).abs());
+                (off, range)
             })
+            .min_by(|(a, _), (b, _)| a.total_cmp(b))
             .map(|(_, range)| range))
     })?;
     Ok(found.map(|range| {
@@ -663,6 +667,22 @@ mod tests {
             assert_eq!(left.len(), 1);
             assert_eq!(left[0].along, Some(Meters::new(stays)));
         }
+    }
+
+    #[test]
+    fn a_note_with_no_distance_kept_is_told_from_one_alike_by_where_it_shows() {
+        const THERE_AND_BACK: &[u8] = br#"<gpx><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/><trkpt lat="0" lon="0"/></trkseg></trk></gpx>"#;
+        let place = at(0.0, 0.002);
+        let there = place.distance_to(at(0.0, 0.0));
+        let back = Meters::new(at(0.0, 0.01).distance_to(at(0.0, 0.0)).get() * 2.0 - there.get());
+        let old = with_line_note(THERE_AND_BACK, place, "Gate", None, None);
+        let old = old.unwrap().unwrap();
+        let both = with_line_note(old.as_bytes(), place, "Gate", Some(back), None);
+        let both = both.unwrap().unwrap();
+        let left = without_line_note(both.as_bytes(), place, "Gate", Some(there));
+        let left = line_notes(left.unwrap().unwrap().as_bytes());
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].along, Some(back));
     }
 
     #[test]

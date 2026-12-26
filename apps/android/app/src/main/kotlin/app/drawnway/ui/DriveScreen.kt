@@ -114,7 +114,7 @@ fun DriveScreen(
         always,
         LocalWayBack provides trip.wayBack.shown,
         LocalCloseNotice provides trip.closeNotice,
-        LocalShownAt provides rememberShownAt(),
+        LocalShownAt provides rememberShownAt(state.atHome()),
         LocalStops provides state.stopsOnMap(),
         LocalAvoided provides state.avoidedOnMap(),
     ) {

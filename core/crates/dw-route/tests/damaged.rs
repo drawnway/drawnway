@@ -86,7 +86,7 @@ fn read_as_route_file(bytes: &[u8], line: &Polyline) {
         let _ = planned_gpx(&plan, Some(bytes));
     }
     let _ = (
-        with_line_note(bytes, place, "Gate", None),
+        with_line_note(bytes, place, "Gate", None, None),
         without_line_note(bytes, place, "Gate"),
         NoteVoice::new(bytes.to_vec()),
     );

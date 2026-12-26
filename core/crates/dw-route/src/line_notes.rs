@@ -17,6 +17,11 @@ const NOTE_TYPE: &str = "dw-note";
 /// Holds what the driver said, beside the text of a note.
 const VOICE_ELEMENT: &str = "voice";
 const VOICE_NAMESPACE: &str = "https://github.com/drawnway/drawnway";
+/// Holds how far along the line the note was left. A line that goes and comes back by one street
+/// passes the same place twice, and the place alone does not say which time was meant.
+const ALONG_ELEMENT: &str = "along";
+/// How near the place of a note the line is at that distance, for the distance to still hold.
+const SAME_PASS_M: f64 = 5.0;
 /// Where the four letters that open an MPEG-4 file are, the one format a voice is kept in.
 const AUDIO_MARK: (usize, &[u8]) = (4, b"ftyp");
 /// Notes closer than this that say the same are one.
@@ -48,6 +53,7 @@ pub struct LineNote {
 pub struct WrittenNote {
     pub text: String,
     pub position: LatLng,
+    pub along: Option<Meters>,
     pub voice: Option<NoteVoice>,
 }
 
@@ -105,16 +111,26 @@ fn note_of(node: Node<'_, '_>) -> Option<WrittenNote> {
     Some(WrittenNote {
         text: clipped(name.text()?)?,
         position: LatLng::new(lat, lng).ok()?,
+        along: along_of(node),
         voice: voice_of(node),
     })
 }
 
+/// What this app keeps with a note, by the name of its element.
+fn kept<'a>(node: Node<'a, '_>, element: &str) -> Option<&'a str> {
+    let extensions = elements(node).find(|child| child.tag_name().name() == "extensions")?;
+    let kept = elements(extensions).find(|child| child.has_tag_name((VOICE_NAMESPACE, element)))?;
+    Some(kept.text()?.trim())
+}
+
+fn along_of(node: Node<'_, '_>) -> Option<Meters> {
+    let along: f64 = kept(node, ALONG_ELEMENT)?.parse().ok()?;
+    (along.is_finite() && along >= 0.0).then(|| Meters::new(along))
+}
+
 /// The sound kept with a note. One that cannot be played is left out, and the text is read instead.
 fn voice_of(node: Node<'_, '_>) -> Option<NoteVoice> {
-    let extensions = elements(node).find(|child| child.tag_name().name() == "extensions")?;
-    let voice =
-        elements(extensions).find(|child| child.has_tag_name((VOICE_NAMESPACE, VOICE_ELEMENT)))?;
-    let written = voice.text()?.trim();
+    let written = kept(node, VOICE_ELEMENT)?;
     // Four letters hold three bytes: a longer text is refused before it is read.
     if written.len() / 4 * 3 > MAX_NOTE_VOICE_BYTES {
         return None;
@@ -142,11 +158,14 @@ fn clipped(text: &str) -> Option<String> {
 /// line is left out.
 #[must_use]
 pub fn notes_along(line: &Polyline, notes: &[WrittenNote]) -> Vec<LineNote> {
-    let notes = notes.iter().map(|note| LineNote {
-        at: Meters::new(0.0),
-        text: note.text.clone(),
-        position: note.position,
-        clip: note.voice.as_ref().map(NoteVoice::clip),
+    let notes = notes.iter().map(|note| {
+        let placed = LineNote {
+            at: Meters::new(0.0),
+            text: note.text.clone(),
+            position: note.position,
+            clip: note.voice.as_ref().map(NoteVoice::clip),
+        };
+        (placed, note.along)
     });
     placed_on(line, notes)
 }
@@ -154,15 +173,27 @@ pub fn notes_along(line: &Polyline, notes: &[WrittenNote]) -> Vec<LineNote> {
 /// The `notes` of a route placed on another `line`, as [`notes_along`] places them.
 #[must_use]
 pub fn notes_moved_to(line: &Polyline, notes: &[LineNote]) -> Vec<LineNote> {
-    placed_on(line, notes.iter().cloned())
+    placed_on(line, notes.iter().map(|note| (note.clone(), Some(note.at))))
 }
 
-fn placed_on(line: &Polyline, notes: impl Iterator<Item = LineNote>) -> Vec<LineNote> {
+/// Each note where it was left, as long as the line still passes its place at that distance, and
+/// otherwise where the line is nearest to it.
+fn placed_on(
+    line: &Polyline,
+    notes: impl Iterator<Item = (LineNote, Option<Meters>)>,
+) -> Vec<LineNote> {
     let index = SegmentIndex::build(line);
     let mut nearby = Nearby::default();
     let mut placed: Vec<LineNote> = notes
         .take(MAX_LINE_NOTES)
-        .filter_map(|note| {
+        .filter_map(|(note, left_at)| {
+            let left_at = left_at.filter(|at| {
+                at.get() <= line.length().get()
+                    && line.point_at(*at).distance_to(note.position).get() < SAME_PASS_M
+            });
+            if let Some(at) = left_at {
+                return Some(LineNote { at, ..note });
+            }
             let reach = Meters::new(NOTE_ON_LINE_M);
             let on_line = index.nearest(line, note.position, reach, &mut nearby)?;
             Some(LineNote {
@@ -176,31 +207,43 @@ fn placed_on(line: &Polyline, notes: impl Iterator<Item = LineNote>) -> Vec<Line
 }
 
 /// What a waypoint of a route file is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Mark {
     Place,
     Stop,
-    Note(Option<NoteVoice>),
+    Note {
+        voice: Option<NoteVoice>,
+        along: Option<Meters>,
+    },
 }
 
 impl Mark {
     /// Writes what tells it from a place, which has nothing. It goes after the name.
     pub(crate) fn write(&self, out: &mut String) {
-        let (kind, voice) = match self {
+        let (kind, voice, along) = match self {
             Self::Place => return,
-            Self::Stop => (STOP_TYPE, None),
-            Self::Note(voice) => (NOTE_TYPE, voice.as_ref()),
+            Self::Stop => (STOP_TYPE, None, None),
+            Self::Note { voice, along } => (NOTE_TYPE, voice.as_ref(), *along),
         };
         // Writing to a `String` cannot fail, so the results carry nothing.
         let _ = write!(out, "<type>{kind}</type>");
-        if let Some(voice) = voice {
+        if voice.is_none() && along.is_none() {
+            return;
+        }
+        out.push_str("<extensions>");
+        if let Some(along) = along {
             let _ = write!(
                 out,
-                r#"<extensions><dw:{VOICE_ELEMENT} xmlns:dw="{VOICE_NAMESPACE}">"#
+                r#"<dw:{ALONG_ELEMENT} xmlns:dw="{VOICE_NAMESPACE}">{:.1}</dw:{ALONG_ELEMENT}>"#,
+                along.get()
             );
-            encode_base64(voice.audio(), out);
-            let _ = write!(out, "</dw:{VOICE_ELEMENT}></extensions>");
         }
+        if let Some(voice) = voice {
+            let _ = write!(out, r#"<dw:{VOICE_ELEMENT} xmlns:dw="{VOICE_NAMESPACE}">"#);
+            encode_base64(voice.audio(), out);
+            let _ = write!(out, "</dw:{VOICE_ELEMENT}>");
+        }
+        out.push_str("</extensions>");
     }
 }
 
@@ -220,7 +263,10 @@ pub(crate) fn waypoint_marks(bytes: &[u8]) -> Vec<Mark> {
             .map(|node| {
                 let stop = stops.next().unwrap_or(false);
                 match (is_note(node), stop) {
-                    (true, _) => Mark::Note(voice_of(node)),
+                    (true, _) => Mark::Note {
+                        voice: voice_of(node),
+                        along: along_of(node),
+                    },
                     (false, true) => Mark::Stop,
                     (false, false) => Mark::Place,
                 }
@@ -237,7 +283,7 @@ pub fn without_notes(file: &mut DrawnFile, bytes: &[u8]) {
     file.waypoints.retain(|_| {
         marks
             .next()
-            .is_none_or(|mark| !matches!(mark, Mark::Note(_)))
+            .is_none_or(|mark| !matches!(mark, Mark::Note { .. }))
     });
 }
 
@@ -256,7 +302,8 @@ pub(crate) fn openable(gpx: String) -> Result<String, RouteError> {
     Ok(gpx)
 }
 
-/// The route file with one more note, and the `voice` it is said in. The line keeps every point: a file of this app is added
+/// The route file with one more note, and the `voice` it is said in. `along` is how far along the
+/// line it was left, when that is known. The line keeps every point: a file of this app is added
 /// to as it is, any other is first written again as GPX.
 ///
 /// `None` for a text with nothing to say, or when the file has all the notes it may have.
@@ -267,6 +314,7 @@ pub fn with_line_note(
     bytes: &[u8],
     position: LatLng,
     text: &str,
+    along: Option<Meters>,
     voice: Option<NoteVoice>,
 ) -> Result<Option<String>, RouteError> {
     let Some(text) = clipped(text) else {
@@ -285,7 +333,7 @@ pub fn with_line_note(
         position.lng()
     );
     write_name(&mut note, Some(&text));
-    Mark::Note(voice).write(&mut note);
+    Mark::Note { voice, along }.write(&mut note);
     note.push_str("</wpt>\n");
     let track = xml::with_document(gpx.as_bytes(), |document| {
         Ok(elements(document.root_element())
@@ -355,12 +403,18 @@ mod tests {
     }
 
     fn noted() -> String {
-        let one = with_line_note(DRAWN, at(0.005, 0.01), "Gate opens at 7 <ask>", None)
+        let one = with_line_note(DRAWN, at(0.005, 0.01), "Gate opens at 7 <ask>", None, None)
             .unwrap()
             .unwrap();
-        with_line_note(one.as_bytes(), at(0.0, 0.002), " Slow, \n children ", None)
-            .unwrap()
-            .unwrap()
+        with_line_note(
+            one.as_bytes(),
+            at(0.0, 0.002),
+            " Slow, \n children ",
+            None,
+            None,
+        )
+        .unwrap()
+        .unwrap()
     }
 
     #[test]
@@ -386,7 +440,7 @@ mod tests {
     #[test]
     fn a_voice_travels_with_its_note_and_through_a_file_written_again() {
         let voice = NoteVoice::new(sound(1_001)).unwrap();
-        let file = with_line_note(DRAWN, at(0.0, 0.002), "Gate", Some(voice.clone()))
+        let file = with_line_note(DRAWN, at(0.0, 0.002), "Gate", None, Some(voice.clone()))
             .unwrap()
             .unwrap();
         let written = DrawnFile::from_bytes(file.as_bytes()).unwrap();
@@ -409,7 +463,7 @@ mod tests {
         assert_eq!(NoteVoice::new(Vec::new()), None);
 
         let voice = NoteVoice::new(sound(300)).unwrap();
-        let file = with_line_note(DRAWN, at(0.0, 0.002), "Gate", Some(voice))
+        let file = with_line_note(DRAWN, at(0.0, 0.002), "Gate", None, Some(voice))
             .unwrap()
             .unwrap();
         let start = file.find("<dw:voice").unwrap();
@@ -427,7 +481,7 @@ mod tests {
     #[test]
     fn the_voice_element_of_another_app_does_not_hide_the_sound() {
         let voice = NoteVoice::new(sound(300)).unwrap();
-        let file = with_line_note(DRAWN, at(0.0, 0.002), "Gate", Some(voice.clone()))
+        let file = with_line_note(DRAWN, at(0.0, 0.002), "Gate", None, Some(voice.clone()))
             .unwrap()
             .unwrap()
             .replace(
@@ -441,7 +495,7 @@ mod tests {
     fn a_note_goes_before_the_track_and_not_into_a_comment() {
         let own = marked_gpx(&DrawnFile::from_bytes(DRAWN).unwrap(), DRAWN).unwrap();
         let commented = own.replacen("<trk>", "<!-- <trk> --><trk>", 1);
-        let noted = with_line_note(commented.as_bytes(), at(0.0, 0.002), "Gate", None)
+        let noted = with_line_note(commented.as_bytes(), at(0.0, 0.002), "Gate", None, None)
             .unwrap()
             .unwrap();
         assert_eq!(line_notes(noted.as_bytes()).len(), 1);
@@ -452,7 +506,10 @@ mod tests {
     fn a_note_whose_type_is_written_with_a_character_reference_is_a_note() {
         let file = noted().replace("dw-note", "dw&#45;note");
         assert_eq!(line_notes(file.as_bytes()).len(), 2);
-        assert!(waypoint_marks(file.as_bytes()).contains(&Mark::Note(None)));
+        assert!(waypoint_marks(file.as_bytes()).contains(&Mark::Note {
+            voice: None,
+            along: None
+        }));
         let left = without_line_note(file.as_bytes(), at(0.0, 0.002), "Slow, children");
         assert_eq!(line_notes(left.unwrap().unwrap().as_bytes()).len(), 1);
     }
@@ -520,23 +577,56 @@ mod tests {
     #[test]
     fn an_empty_note_a_long_one_and_one_too_many_are_bounded() {
         assert_eq!(
-            with_line_note(DRAWN, at(0.0, 0.0), " \n", None).unwrap(),
+            with_line_note(DRAWN, at(0.0, 0.0), " \n", None, None).unwrap(),
             None
         );
-        let mut file = with_line_note(DRAWN, at(0.0, 0.0), &"a".repeat(500), None)
+        let mut file = with_line_note(DRAWN, at(0.0, 0.0), &"a".repeat(500), None, None)
             .unwrap()
             .unwrap();
         let text = line_notes(file.as_bytes())[0].text.clone();
         assert_eq!(text.chars().count(), MAX_LINE_NOTE_CHARS);
         for number in 1..MAX_LINE_NOTES {
-            file = with_line_note(file.as_bytes(), at(0.0, 0.001), &format!("n{number}"), None)
-                .unwrap()
-                .unwrap();
+            file = with_line_note(
+                file.as_bytes(),
+                at(0.0, 0.001),
+                &format!("n{number}"),
+                None,
+                None,
+            )
+            .unwrap()
+            .unwrap();
         }
         assert_eq!(
-            with_line_note(file.as_bytes(), at(0.0, 0.0), "more", None).unwrap(),
+            with_line_note(file.as_bytes(), at(0.0, 0.0), "more", None, None).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn a_note_stays_on_the_pass_it_was_left_on() {
+        let there = [at(0.0, 0.0), at(0.0, 0.01), at(0.0, 0.02)];
+        let back = there.iter().rev().skip(1);
+        let line = Polyline::new(there.iter().chain(back).copied().collect()).unwrap();
+        let place = at(0.0, 0.005);
+        let out = 0.125 * line.length().get();
+        let coming = 0.875 * line.length().get();
+        let left = |along: Option<f64>| {
+            let file = with_line_note(DRAWN, place, "Gate", along.map(Meters::new), None)
+                .unwrap()
+                .unwrap();
+            // Kept through a file written again, too.
+            let written = DrawnFile::from_bytes(file.as_bytes()).unwrap();
+            let file = marked_gpx(&written, file.as_bytes()).unwrap();
+            notes_along(&line, &line_notes(file.as_bytes()))
+        };
+        let near = |notes: &[LineNote], along: f64| (notes[0].at.get() - along).abs() < 1.0;
+        assert!(near(&left(Some(coming)), coming));
+        assert!(near(&left(Some(out)), out));
+        assert!(near(&notes_moved_to(&line, &left(Some(coming))), coming));
+        // A distance that is not at the place says nothing: the line may have been changed.
+        for stale in [None, Some(0.5 * line.length().get()), Some(1e9)] {
+            assert!(near(&left(stale), out) || near(&left(stale), coming));
+        }
     }
 
     #[test]
@@ -545,6 +635,7 @@ mod tests {
         let far = WrittenNote {
             text: "Far".to_owned(),
             position: at(1.0, 1.0),
+            along: None,
             voice: None,
         };
         assert_eq!(notes_along(&line, &[far]), []);

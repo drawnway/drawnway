@@ -63,10 +63,10 @@ class LineActions(
     val dropTracks: () -> Unit = {},
     /** The driver has seen how many routes were brought in. */
     val broughtSeen: () -> Unit = {},
-    /** Writes a note at a place of the open route. */
-    val addNote: (Point, String) -> Unit = { _, _ -> },
+    /** Writes a note at a place of the open route, with how far along it is when that is known. */
+    val addNote: (Point, String, Double?) -> Unit = { _, _, _ -> },
     /** The same with what was just recorded, which is heard in place of the text. */
-    val addVoiceNote: (Point, String) -> Unit = { _, _ -> },
+    val addVoiceNote: (Point, String, Double?) -> Unit = { _, _, _ -> },
     /** Records a note and plays it. Null where there is nothing to record with. */
     val noteVoices: NoteVoices? = null,
     val removeNote: (RouteNote) -> Unit = {},
@@ -107,7 +107,7 @@ internal class RouteExtras(
             openEachTrack = openEachTrack,
             dropTracks = { state.update { it.copy(tracks = null) } },
             broughtSeen = { state.update { it.copy(brought = null) } },
-            addNote = { at, text -> rewrite { withRouteNote(it.direct(), at, text, null) } },
+            addNote = { at, text, alongM -> rewrite { withRouteNote(it.direct(), at, text, alongM, null) } },
             addVoiceNote = ::addVoiceNote,
             noteVoices = noteVoices,
             removeNote = { note -> rewrite { withoutRouteNote(it.direct(), note.point, note.text) } },
@@ -123,13 +123,14 @@ internal class RouteExtras(
     private fun addVoiceNote(
         at: Point,
         text: String,
+        alongM: Double?,
     ) {
         val asked = state.value
         scope.launch {
             // With no sound the text is still worth keeping.
             val sound = noteVoices.recording()
             noteVoices.forget()
-            if (state.value.isWhere(asked)) rewrite { withRouteNote(it.direct(), at, text, sound) }
+            if (state.value.isWhere(asked)) rewrite { withRouteNote(it.direct(), at, text, alongM, sound) }
         }
     }
 

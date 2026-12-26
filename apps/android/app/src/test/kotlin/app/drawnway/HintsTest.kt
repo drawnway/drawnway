@@ -56,6 +56,10 @@ class HintsTest {
         assertEquals(Hint.Guide, usual.hint(monday.plusHours(6)))
         assertNull(UiState(parked = Point(48.0, 2.0)).hint())
         assertEquals(2, usual.copy(parked = Point(48.0, 2.0)).offers(monday))
+        // One refused for the day, or of a route deleted since, is not on the screen.
+        assertEquals(0, usual.copy(usualRefused = monday.toLocalDate()).offers(monday))
+        assertEquals(1, usual.copy(usualRefused = monday.toLocalDate().minusDays(1)).offers(monday))
+        assertEquals(0, usual.copy(saved = emptyList()).offers(monday))
         // The offers are of the first screen: a route that is open keeps its tips.
         assertEquals(Hint.Details, UiState(phase = Phase.Ready, route = route, parked = Point(48.0, 2.0)).hint())
     }

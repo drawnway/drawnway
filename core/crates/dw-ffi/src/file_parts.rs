@@ -92,7 +92,7 @@ pub fn route_note_max_chars() -> u32 {
     u32::try_from(dw_route::MAX_LINE_NOTE_CHARS).unwrap_or(u32::MAX)
 }
 
-/// The route file with one more note, heard as `sound` when there is one and read otherwise.
+/// The route file with one more note, left `along_m` from the start when that is known, heard as `sound` when there is one and read otherwise.
 /// Absent for an empty text, a sound that is not one, or when it has all the notes it may have. The line keeps every point.
 ///
 /// # Errors
@@ -103,6 +103,7 @@ pub fn with_route_note(
     bytes: &[u8],
     at: Point,
     text: &str,
+    along_m: Option<f64>,
     sound: Option<Vec<u8>>,
 ) -> Result<Option<Vec<u8>>, CoreError> {
     let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
@@ -113,7 +114,10 @@ pub fn with_route_note(
         },
         None => None,
     };
-    Ok(dw_route::with_line_note(bytes, at, text, voice)?.map(String::into_bytes))
+    let along = along_m
+        .filter(|along| along.is_finite() && *along >= 0.0)
+        .map(Meters::new);
+    Ok(dw_route::with_line_note(bytes, at, text, along, voice)?.map(String::into_bytes))
 }
 
 /// The route file without a note it has. Absent when it has no such note.
@@ -219,7 +223,7 @@ mod tests {
     fn the_sound_of_a_note_is_named_as_it_is_asked_for() {
         let at = Point { lat: 0.0, lng: 0.0 };
         let audio = b"\0\0\0\x18ftypM4A ".to_vec();
-        let noted = with_route_note(TWO, at, "Gate", Some(audio.clone()));
+        let noted = with_route_note(TWO, at, "Gate", None, Some(audio.clone()));
         let noted = noted.unwrap().unwrap();
         let sounds = route_note_sounds(&noted);
         assert_eq!(sounds.len(), 1);
@@ -228,7 +232,7 @@ mod tests {
         let loaded = core().load_route(&noted, false).unwrap();
         assert_eq!(loaded.notes[0].clip.as_ref(), Some(&sounds[0].clip));
 
-        let no_sound = with_route_note(TWO, at, "Gate", Some(b"text".to_vec()));
+        let no_sound = with_route_note(TWO, at, "Gate", None, Some(b"text".to_vec()));
         assert_eq!(no_sound.unwrap(), None);
         assert_eq!(route_note_sounds(b"nothing"), []);
     }
@@ -242,7 +246,9 @@ mod tests {
             lat: 0.0,
             lng: 0.015,
         };
-        let noted = with_route_note(WAY, at, "Gate", None).unwrap().unwrap();
+        let noted = with_route_note(WAY, at, "Gate", None, None)
+            .unwrap()
+            .unwrap();
         core.load_route(&noted, false).unwrap();
         core.start_trip(0).unwrap();
         core.load_route(WAY, false).unwrap();
@@ -260,7 +266,9 @@ mod tests {
             lat: 0.0,
             lng: 0.01,
         };
-        let noted = with_route_note(WAY, at, "Gate", None).unwrap().unwrap();
+        let noted = with_route_note(WAY, at, "Gate", None, None)
+            .unwrap()
+            .unwrap();
         for file in [
             route_of_tracks(&noted, Some(0)).unwrap(),
             crate::route_as_gpx(&noted).unwrap(),
@@ -276,7 +284,7 @@ mod tests {
             lat: 0.0,
             lng: 0.005,
         };
-        let noted = with_route_note(TWO, at, "Ask at the gate", None)
+        let noted = with_route_note(TWO, at, "Ask at the gate", None, None)
             .unwrap()
             .unwrap();
         let info = core.load_route(&noted, false).unwrap();

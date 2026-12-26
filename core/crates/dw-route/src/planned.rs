@@ -131,7 +131,10 @@ fn write_waypoints(out: &mut String, plan: &PlannedRoute, before: Option<&[u8]>)
         (
             note.position,
             Some(note.text.as_str()),
-            Mark::Note(note.voice.clone()),
+            Mark::Note {
+                voice: note.voice.clone(),
+                along: note.along,
+            },
         )
     });
     for (position, name, mark) in stops.chain(notes) {
@@ -350,7 +353,7 @@ mod tests {
     #[test]
     fn a_note_on_the_route_stays_when_the_plan_is_saved_again() {
         let file = planned_gpx(&plan(), None).unwrap();
-        let noted = with_line_note(file.as_bytes(), at(0.0, 0.01), "Slow down", None)
+        let noted = with_line_note(file.as_bytes(), at(0.0, 0.01), "Slow down", None, None)
             .unwrap()
             .unwrap();
         let opened = planned_route(noted.as_bytes()).unwrap();

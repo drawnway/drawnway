@@ -96,18 +96,17 @@ internal fun UiState.homeScrolls(): Boolean {
 /** What a panel scrolls above the buttons that stay in view. An arrow over its end tells of what is still below. */
 @Composable
 internal fun ColumnScope.ScrollsAbove(content: @Composable ColumnScope.() -> Unit) {
-    if (!LocalPanelPinned.current) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth(), content = content)
-        return
-    }
+    val pinned = LocalPanelPinned.current
     val scroll = rememberScrollState()
-    Box(Modifier.weight(1f, fill = false)) {
+    // One place for the content whichever way the phone is held: moved to another, it would lose
+    // what is open in it and what was typed.
+    Box(if (pinned) Modifier.weight(1f, fill = false) else Modifier) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.verticalScroll(scroll).fillMaxWidth(),
+            modifier = (if (pinned) Modifier.verticalScroll(scroll) else Modifier).fillMaxWidth(),
             content = content,
         )
-        if (scroll.canScrollForward) MoreBelow(Modifier.align(Alignment.BottomCenter))
+        if (pinned && scroll.canScrollForward) MoreBelow(Modifier.align(Alignment.BottomCenter))
     }
 }
 

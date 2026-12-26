@@ -365,6 +365,8 @@ class LibraryActions(
     val resume: () -> Unit,
     /** Not now: the offer is made again the next time the app opens. */
     val putOffTrip: () -> Unit,
+    /** Not today: the usual trip is offered again tomorrow. */
+    val putOffUsual: () -> Unit,
     /** Opens a saved route and starts on it, unless it asks something first. */
     val startNow: (String) -> Unit = {},
     val rename: (String, String) -> Unit,

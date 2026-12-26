@@ -162,6 +162,15 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aNameFromOutsideIsNeverCutInACharacterNorTurnedAround() {
+        val car = "\uD83D\uDE97"
+        assertEquals("a".repeat(119), cleanName("a".repeat(119) + car))
+        assertEquals("a".repeat(79), placeName("a".repeat(79) + car))
+        assertEquals("Museum", cleanName("\u202EMus\u2066eum\u2069\u2028"))
+        assertNull(placeName("\u202E "))
+    }
+
+    @Test
     fun aSecondRouteWithANameAlreadyThereGetsANumber() {
         library.add("one".toByteArray(), route("Loop"), nowMillis = 10)
         library.add("two".toByteArray(), route("loop"), nowMillis = 20)

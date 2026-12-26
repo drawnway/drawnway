@@ -209,7 +209,7 @@ private fun StopRow(
         chargerText(stop.place)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (canNote) {
             val note = stringResource(R.string.electric_note_text, name)
-            TextButton({ actions.addNote(stop.onRoute, note) }, Modifier.heightIn(min = 48.dp)) {
+            TextButton({ actions.addNote(stop.onRoute, note, null) }, Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.electric_remind))
             }
         }

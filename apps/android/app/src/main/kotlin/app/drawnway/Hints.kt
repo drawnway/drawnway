@@ -53,7 +53,7 @@ internal fun UiState.offers(now: LocalDateTime): Int =
         driven != DrivenWay.None,
         parked != null,
         tracker.ready,
-        resumable == null && preferences.learnTrips && tripStarts.usualAt(now) != null,
+        usualTrip(now) != null,
     ).count { it }
 
 /** The tips already seen, as stored. Names this version does not know are left out. */

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.LineActions
 import app.drawnway.LoadedRoute
 import app.drawnway.R
+import app.drawnway.core.Point
 import app.drawnway.splitAt
 
 private const val NUDGE_M = 100.0
@@ -64,10 +65,15 @@ private fun NotePlace(
     val lengthM = route.along.last()
     var atM by rememberSaveable { mutableStateOf(lengthM / 2) }
     var writing by rememberSaveable { mutableStateOf(false) }
-    val (before, after) = remember(route.line, atM) { splitAt(route.line, route.along, atM) }
+    // At its very start the line is not split, and all of it is ahead.
+    val (before, after) =
+        remember(route.line, atM) {
+            if (atM <= 0.0) emptyList<Point>() to route.line else splitAt(route.line, route.along, atM)
+        }
+    val place = before.lastOrNull() ?: route.line.first()
     Column {
         PageTitle(stringResource(R.string.note_where), onBack = close)
-        TwoLinesMap(before, after, Modifier.weight(1f).fillMaxWidth(), frame = route.line)
+        TwoLinesMap(before, after, Modifier.weight(1f).fillMaxWidth(), frame = route.line, mark = place)
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -77,9 +83,7 @@ private fun NotePlace(
         }
     }
     if (writing) {
-        // At its very start the line is not split, and all of it is ahead.
-        val place = if (atM <= 0.0) route.line.first() else before.last()
-        NoteDialog(place, actions, onDone = { writing = false }, onSaved = close)
+        NoteDialog(place, actions, onDone = { writing = false }, onSaved = close, alongM = atM)
     }
 }
 

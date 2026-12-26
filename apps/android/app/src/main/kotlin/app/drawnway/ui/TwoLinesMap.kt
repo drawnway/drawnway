@@ -19,6 +19,7 @@ import app.drawnway.BuildConfig
 import app.drawnway.core.Point
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -36,6 +37,9 @@ private const val FIRST_SOURCE = "dw-two-first"
 private const val SECOND_SOURCE = "dw-two-second"
 private const val FIRST_WIDTH = 9f
 private const val SECOND_WIDTH = 4f
+private const val MARK_SOURCE = "two-lines-mark"
+private const val MARK_RADIUS = 8f
+private const val MARK_EDGE = 4f
 private val DASHES = arrayOf(1.5f, 1.5f)
 
 /** Two lines on one map: the first wide and whole, the second thin and dashed over it. */
@@ -46,6 +50,8 @@ internal fun TwoLinesMap(
     modifier: Modifier = Modifier,
     /** What the map opens on. */
     frame: List<Point> = first + second,
+    /** A place to show on the lines. */
+    mark: Point? = null,
     onTap: (Point) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -80,6 +86,10 @@ internal fun TwoLinesMap(
         loaded.draw(FIRST_SOURCE, first)
         loaded.draw(SECOND_SOURCE, second)
     }
+    LaunchedEffect(style, mark) {
+        val at = mark?.let { listOf(Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat))) }.orEmpty()
+        style?.getSourceAs<GeoJsonSource>(MARK_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(at))
+    }
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         if (style != null) MapCredit(map, Modifier.align(Alignment.BottomEnd))
@@ -91,6 +101,7 @@ private fun MapLatLng.toPoint() = Point(latitude, longitude)
 private fun addTwoLines(style: Style) {
     style.addSource(GeoJsonSource(FIRST_SOURCE))
     style.addSource(GeoJsonSource(SECOND_SOURCE))
+    style.addSource(GeoJsonSource(MARK_SOURCE))
     val first =
         LineLayer(FIRST_SOURCE, FIRST_SOURCE).withProperties(
             PropertyFactory.lineColor(FirstLineColor.toArgb()),
@@ -106,6 +117,14 @@ private fun addTwoLines(style: Style) {
         )
     style.addUnderNames(first)
     style.addUnderNames(second)
+    style.addLayer(
+        CircleLayer(MARK_SOURCE, MARK_SOURCE).withProperties(
+            PropertyFactory.circleColor(Color.White.toArgb()),
+            PropertyFactory.circleRadius(MARK_RADIUS),
+            PropertyFactory.circleStrokeColor(FirstLineColor.toArgb()),
+            PropertyFactory.circleStrokeWidth(MARK_EDGE),
+        ),
+    )
 }
 
 private fun Style.draw(

@@ -457,6 +457,7 @@ internal class RoadTrips(
                                     unlit = emptyList(),
                                     entered = answer.entered,
                                     blocked = emptyList(),
+                                    looked = null,
                                     notice = answer.notice,
                                     emissionKnown = answer.emissionKnown,
                                 ),

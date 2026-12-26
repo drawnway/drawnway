@@ -46,6 +46,7 @@ class ClosedRoadsTest {
             },
             mayAsk = { allowed },
             wallClock = { now },
+            notKept = {},
         )
     }
 
@@ -87,6 +88,33 @@ class ClosedRoadsTest {
         scope.runTest {
             published -= "1/3.json"
             assertNull(textOf(tile(1, 2), tile(1, 3)))
+        }
+
+    @Test
+    fun thePageOfANetworkThatWantsALoginIsNotTakenForTheFiles() =
+        scope.runTest {
+            val login = "<!DOCTYPE html>\n<html></html>"
+            published["1/2.json"] = login
+            assertNull(textOf(tile(1, 2)))
+            now += 61_000
+            published["1/2.json"] = "one"
+            assertEquals(listOf("one"), textOf(tile(1, 2)))
+
+            // The list that was good stays in use.
+            now += 8 * DAY_MS
+            published["tiles.txt"] = login
+            assertEquals(listOf("one"), textOf(tile(1, 2)))
+        }
+
+    @Test
+    fun whatCouldNotBeWrittenIsOfUseNowAndNotSaidToBeKept() =
+        scope.runTest {
+            // A file where the folder has to be.
+            disk.root.resolve("closed").writeText("")
+            val brought = checkNotNull(roads.of(listOf(tile(1, 2)), ask = true))
+            assertEquals(listOf("one"), brought.files.map { it.decodeToString() })
+            assertEquals(false, brought.fresh)
+            assertEquals(false, roads.keepFor(listOf(listOf(listOf(Point(1.0, 1.0))))) { _, _ -> listOf(tile(1, 2)) })
         }
 
     @Test

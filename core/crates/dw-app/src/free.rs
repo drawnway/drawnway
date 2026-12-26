@@ -119,8 +119,8 @@ struct Point {
     thing: Thing,
     at: LatLng,
     limit_kph: Option<u16>,
-    /// The way of the map, of a closed road.
-    road: Option<u64>,
+    /// The way of the map and the direction along it, of a closed road.
+    road: Option<(u64, bool)>,
 }
 
 /// A point told of, and whether a sentence was said for it.
@@ -328,6 +328,14 @@ impl FreeDrive {
         wanted: impl Fn(Thing) -> bool,
         hour: Option<LocalTime>,
     ) -> [Option<Alert>; 2] {
+        // Also of one standing still before it, for which nothing new is looked for.
+        self.hazard = self.hazard.filter(|shown| {
+            let is_closed = |road: &ClosedRoad| hour.is_some_and(|hour| road.is_closed(hour));
+            let is_shown = |road: &ClosedRoad| shown.road == Some((road.id, road.back));
+            shown.thing != CLOSED
+                || (wanted(CLOSED)
+                    && (self.closed.iter()).any(|road| is_shown(road) && is_closed(road)))
+        });
         let (Some(fix), Some(heading)) = (self.last, self.heading) else {
             self.seen.clear();
             return [None, None];
@@ -336,11 +344,6 @@ impl FreeDrive {
         let rule = CameraRule::of(&self.points.countries);
         self.forget(fix.position, heading);
         self.drop_shown(fix.position, heading, speed, rule);
-        self.hazard = self.hazard.filter(|shown| {
-            let is_closed = |road: &ClosedRoad| hour.is_some_and(|hour| road.is_closed(hour));
-            shown.thing != CLOSED
-                || (self.closed.iter()).any(|road| Some(road.id) == shown.road && is_closed(road))
-        });
 
         let mut ahead: Vec<(Point, f64)> = self
             .all_points(rule)
@@ -398,6 +401,12 @@ impl FreeDrive {
             at.distance_to(from).get() <= CLOSED_AGAIN_M
                 && (self.closed.iter()).any(|road| told.is_of(road) && road.is_closed(now))
         });
+        // A short road has one point, which has to be news again too.
+        self.told.retain(|told| {
+            let is_there = |road: &ClosedRoad| road.points.iter().any(|point| point.at == told.at);
+            told.thing != CLOSED
+                || !(self.closed.iter()).any(|road| !road.is_closed(now) && is_there(road))
+        });
         let reach = CLOSED.warn_distance(speed, CameraRule::Silent);
         let mut found = Vec::new();
         for road in self.closed.iter() {
@@ -415,7 +424,7 @@ impl FreeDrive {
                         thing: CLOSED,
                         at: point.at,
                         limit_kph: None,
-                        road: Some(road.id),
+                        road: Some((road.id, road.back)),
                     };
                     (near && offset.side <= side).then_some((point, offset.distance))
                 })
@@ -466,7 +475,10 @@ impl FreeDrive {
         }
         if point.thing == CLOSED {
             let from = self.position().unwrap_or(point.at);
-            let road = self.closed.iter().find(|road| Some(road.id) == point.road);
+            let road = self
+                .closed
+                .iter()
+                .find(|road| point.road == Some((road.id, road.back)));
             self.told_closed
                 .extend(road.map(|road| (RoadKey::of(road), from)));
         }

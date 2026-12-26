@@ -117,14 +117,15 @@ impl Rejoining {
         holds
     }
 
-    /// The driver is on the line again. True when they were told they had left it.
-    pub(crate) fn back(&mut self, driven_m: f64) -> bool {
+    /// The driver is on the line again. True when they were told they had left it, which with
+    /// `said` off is on the screen only.
+    pub(crate) fn back(&mut self, driven_m: f64, said: bool) -> bool {
         // On a new route the count goes on until enough of it was driven. See [`Self::left`].
         if self.rerouted_at_m.is_none() {
             self.ignored = 0;
         }
         let word = std::mem::take(&mut self.word);
-        if !matches!(word, Word::Waits(_)) {
+        if said && !matches!(word, Word::Waits(_)) {
             self.back_at_m = Some(driven_m);
         }
         word == Word::Told
@@ -267,8 +268,18 @@ mod tests {
         let mut stopped = Rejoining::default();
         (0..3).for_each(|_| stopped.ignored());
         assert!(stopped.offers(WayBackMode::Automatic));
-        stopped.back(0.0);
+        stopped.back(0.0, true);
         assert!(!stopped.offers(WayBackMode::Automatic));
+    }
+
+    #[test]
+    fn a_leaving_that_was_not_said_silences_no_other() {
+        for said in [true, false] {
+            let mut rejoining = Rejoining::default();
+            assert!(!rejoining.left(0, 0.0, false));
+            rejoining.back(50.0, said);
+            assert_eq!(rejoining.left(10_000, 100.0, false), said);
+        }
     }
 
     #[test]

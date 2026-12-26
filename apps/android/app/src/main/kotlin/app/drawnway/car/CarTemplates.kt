@@ -49,7 +49,7 @@ internal fun carCommands(view: CarView): List<CarCommand> =
         }
 
         is CarView.Choosing -> {
-            listOf(CarCommand.Go, CarCommand.Next, CarCommand.Cancel)
+            listOfNotNull(CarCommand.Go.takeIf { view.canGo }, CarCommand.Next, CarCommand.Cancel)
         }
 
         is CarView.Preview -> {

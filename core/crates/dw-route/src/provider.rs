@@ -432,7 +432,7 @@ pub fn road_tiles_around(position: LatLng) -> Vec<RoadTile> {
 }
 
 /// The tiles of the roadside data that a box touches, in a steady order: those that are of use
-/// inside it. A box too large for them to be kept gives the first of them.
+/// inside it. All of them, for no part of a region to be left out: a zoom this low has a few thousand.
 #[must_use]
 pub fn road_tiles_in_box(one: LatLng, other: LatLng) -> Vec<RoadTile> {
     let (a, b) = (
@@ -441,7 +441,6 @@ pub fn road_tiles_in_box(one: LatLng, other: LatLng) -> Vec<RoadTile> {
     );
     (a.x.min(b.x)..=a.x.max(b.x))
         .flat_map(|x| (a.y.min(b.y)..=a.y.max(b.y)).map(move |y| RoadTile { x, y }))
-        .take(MAX_TILES)
         .collect()
 }
 

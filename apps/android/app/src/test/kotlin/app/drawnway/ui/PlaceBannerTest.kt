@@ -4,10 +4,13 @@ import app.drawnway.NearbyState
 import app.drawnway.NearbyTarget
 import app.drawnway.Phase
 import app.drawnway.PlacePin
+import app.drawnway.Rehearsal
 import app.drawnway.UiState
 import app.drawnway.core.NearbyKind
 import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
+import app.drawnway.core.RehearsalStop
+import app.drawnway.core.Sign
 import app.drawnway.pickedParking
 import app.drawnway.routeTo
 import org.junit.Assert.assertEquals
@@ -78,6 +81,9 @@ class PlaceBannerTest {
         assertEquals(lots[1], picked.pickedParking())
         assertNull(picked.copy(phase = Phase.Driving).pickedParking())
         assertNull(picked.copy(nearby = picked.nearby.copy(target = NearbyTarget.Parking)).pickedParking())
+        // The look at the junctions goes first.
+        val rehearsal = Rehearsal(route.load, listOf(RehearsalStop(end, 90.0, Sign.LEFT, 100.0, null)))
+        assertTrue(placeTarget(ready.copy(nearby = asked.copy(places = lots), rehearsal = rehearsal)) {}.area.isEmpty())
         // On the way the map follows the vehicle.
         assertTrue(placeTarget(ready.copy(phase = Phase.Driving, nearby = asked.copy(places = lots))) {}.area.isEmpty())
     }

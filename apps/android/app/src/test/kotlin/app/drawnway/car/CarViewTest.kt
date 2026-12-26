@@ -1,5 +1,6 @@
 package app.drawnway.car
 
+import app.drawnway.BlockedWay
 import app.drawnway.LoadedRoute
 import app.drawnway.Phase
 import app.drawnway.Preferences
@@ -98,6 +99,11 @@ class CarViewTest {
         val choice = RoadChoice(ByteArray(0), line, 60.0, 1_000.0, false, false, emptyList())
         val plan = RoadPlan(choices = listOf(choice, choice), selected = 1, choosing = true)
         assertEquals(CarView.Choosing(1, 2, tens(1_000.0, Preferences())), view(UiState(plan = plan)))
+        // While the phone looks at one that is blocked, the car does not start another.
+        val looking = plan.copy(blocked = listOf(BlockedWay(choice.copy(lengthM = 2_000.0), emptyList())), looked = 0)
+        val shown = view(UiState(plan = looking)) as CarView.Choosing
+        assertEquals(tens(2_000.0, Preferences()), shown.length)
+        assertEquals(false, CarCommand.Go in carCommands(shown))
     }
 
     @Test

@@ -289,35 +289,56 @@ fn hours_text<'a>(way: &'a Value, modes: &[&str], side: &str) -> Option<&'a str>
     None
 }
 
+/// What `oneway:conditional` says of one direction of a road.
+#[derive(Default)]
+struct Turned {
+    /// When it is closed, and the text to keep of that.
+    closed: Option<(TimedAccess, String)>,
+    /// Whether some rule lets it be driven, against what the road says for the rest of the time.
+    opens: bool,
+    /// Whether it closes at times that cannot be read.
+    unread: bool,
+}
+
 /// The times at which a road is one way against each direction of it, the first of the pair being
 /// along it: `yes @ (Mo-Fr 07:00-09:00)` closes it backwards then, and `-1 @ ...` forwards. Each
 /// opens the other way, and `no @ ...` both: of two that hold together the last written counts.
-fn turned_way(value: &str) -> Vec<(bool, TimedAccess, String)> {
+fn turned_way(value: &str) -> (Turned, Turned) {
     // Hours have the same `;` between them as rules, so a rule goes on up to the next `@`.
-    let value = value.replace(");", ")\n");
-    let rules: Vec<(&str, &str)> = value
-        .lines()
-        .filter_map(|text| text.split_once('@'))
-        .map(|(way, when)| (way.trim(), when.trim()))
-        .filter(|(_, when)| TimedAccess::read(&format!("no @ {when}")).is_some())
-        .collect();
-    let against = |forward: bool| {
-        let parts: Option<Vec<String>> = rules
-            .iter()
-            .map(|(way, when)| {
-                let closes = match *way {
-                    "-1" | "reverse" => forward,
-                    "yes" => !forward,
-                    "no" => false,
-                    _ => return None,
-                };
-                Some(format!("{} @ {when}", if closes { "no" } else { "yes" }))
-            })
-            .collect();
-        let text = parts?.join("; ");
-        Some((forward, TimedAccess::read(&text)?, text))
+    let mut rules: Vec<(&str, String)> = Vec::new();
+    for piece in value.split(';') {
+        match (piece.split_once('@'), rules.last_mut()) {
+            (Some((way, when)), _) => rules.push((way.trim(), when.trim().to_owned())),
+            (None, Some((_, when))) if !piece.trim().is_empty() => {
+                let _ = write!(when, "; {}", piece.trim());
+            }
+            _ => {}
+        }
+    }
+    let of = |forward: bool| {
+        let mut turned = Turned::default();
+        let mut text = String::new();
+        for (way, when) in &rules {
+            let closes = match *way {
+                "-1" | "reverse" => forward,
+                "yes" => !forward,
+                "no" => false,
+                // Such as `reversible`: which way it is open is on a sign.
+                _ => {
+                    turned.unread = true;
+                    return turned;
+                }
+            };
+            turned.opens |= !closes;
+            let parted = if text.is_empty() { "" } else { "; " };
+            let access = if closes { "no" } else { "yes" };
+            let _ = write!(text, "{parted}{access} @ {when}");
+        }
+        turned.unread = TimedAccess::is_unread(&text);
+        turned.closed = TimedAccess::read(&text).map(|hours| (hours, text));
+        turned
     };
-    [true, false].into_iter().filter_map(against).collect()
+    (of(true), of(false))
 }
 
 /// Whether a barrier has no way through for the vehicle of `modes`.
@@ -608,43 +629,40 @@ impl Reading<'_> {
         let (ahead, back) = (hours("forward"), hours("backward"));
         let unread = |side| hours_text(way, self.modes, side).is_some_and(TimedAccess::is_unread);
         let (unread_ahead, unread_back) = (unread("forward"), unread("backward"));
-        let turned = tag("oneway:conditional")
+        let (turned_ahead, turned_back) = tag("oneway:conditional")
             .map(turned_way)
             .unwrap_or_default();
-        let unread = unread_ahead || unread_back;
-        if ahead.is_none() && back.is_none() && !unread && turned.is_empty() {
+        let says = |turned: &Turned| turned.closed.is_some() || turned.unread;
+        let closes = ahead.is_some() || back.is_some() || unread_ahead || unread_back;
+        if !closes && !says(&turned_ahead) && !says(&turned_back) {
             return;
         }
         let Some(points) = geometry_of(way) else {
             return;
         };
         let one_way = tag("oneway");
+        let name = || tag("name").and_then(clean_name);
         for stretch in along_way(self.line, &self.index, &points, SHORTEST_CLOSURE_M) {
-            let unread = if stretch.forward {
-                unread_ahead
+            let (turned, hours, unread, against) = if stretch.forward {
+                (&turned_ahead, &ahead, unread_ahead, "-1")
             } else {
-                unread_back
+                (&turned_back, &back, unread_back, "yes")
             };
-            if unread
-                && let Some(road) = tag("name").and_then(clean_name)
+            if let Some((hours, text)) = &turned.closed {
+                self.close(ProblemKind::WrongWay, &stretch, name(), hours, text);
+            }
+            // Against a one way road is beside it, on another one, unless it opens at some hours.
+            let beside = one_way == Some(against) && !turned.opens;
+            if (turned.unread || (unread && !beside))
+                && let Some(road) = name()
                 && !self.unread.contains(&road)
                 && self.unread.len() < MAX_CLOSURES
             {
                 self.unread.push(road);
             }
-            let name = || tag("name").and_then(clean_name);
-            for (_, hours, text) in turned.iter().filter(|turned| turned.0 == stretch.forward) {
-                self.close(ProblemKind::WrongWay, &stretch, name(), hours, text);
-            }
-            let turns = turned.iter().any(|turned| turned.0 != stretch.forward);
-            let hours = match stretch.forward {
-                // Against a one way road is beside it, on another one, unless it turns at some hours.
-                true if one_way == Some("-1") && !turns => continue,
-                false if one_way == Some("yes") && !turns => continue,
-                true => &ahead,
-                false => &back,
-            };
-            if let Some((hours, text)) = hours {
+            if let Some((hours, text)) = hours
+                && !beside
+            {
                 self.close(ProblemKind::ClosedNow, &stretch, name(), hours, text);
             }
         }
@@ -1002,6 +1020,16 @@ impl MapRules {
                 problem(line, closure.kind, closure.from, closure.to, road)
             });
         merged(line, closed.collect())
+    }
+
+    /// These rules with nothing of roads that close at some hours: the files of closed roads are
+    /// newer. The turns banned at some hours stay, which no such file tells of.
+    #[must_use]
+    pub fn without_closed_roads(mut self) -> Self {
+        self.closures
+            .retain(|closure| closure.kind == ProblemKind::BannedTurn);
+        self.unread.clear();
+        self
     }
 
     /// The names of the streets that close at other hours, each once and in route order.
@@ -1427,6 +1455,39 @@ mod tests {
             morning("-1 @ (Mo-Fr 07:00-09:00); no @ (Mo-Fr 08:30-08:45)"),
             [ProblemKind::WrongWay]
         );
+        for value in [
+            "yes @ (Mo-Fr 17:00-20:00) ; -1 @ (Mo-Fr 07:00-09:00)",
+            "yes @ Mo-Fr 17:00-20:00; -1 @ Mo-Fr 07:00-09:00",
+        ] {
+            assert_eq!(morning(value), [ProblemKind::WrongWay], "{value}");
+        }
+    }
+
+    #[test]
+    fn a_road_that_turns_at_times_that_cannot_be_read_is_named_and_not_banned() {
+        let line = left_turn();
+        let rules = |value: &str| {
+            let road = road_with(&format!(r#""oneway:conditional":"{value}""#));
+            read(&line, &road, RouteOptions::default())
+        };
+        for value in [
+            "-1 @ (Mo 07:00-09:00); no @ (Mo 08:00+)",
+            "reversible @ (Mo)",
+        ] {
+            let found = rules(value);
+            assert_eq!(found.closures, [], "{value}");
+            assert_eq!(found.unread, ["Avenida Paulista"], "{value}");
+        }
+        assert_eq!(rules("yes @ (08:00+)").unread, Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_street_beside_a_one_way_road_is_not_named_for_it() {
+        let line = left_turn();
+        let back = [at(100.0, 0.0), at(0.0, 0.0)];
+        let tags = r#""name":"Beside","oneway":"yes","motor_vehicle:conditional":"no @ winter""#;
+        let rules = read(&line, &road(tags, &back), RouteOptions::default());
+        assert_eq!(rules.unread, Vec::<String>::new());
     }
 
     #[test]
@@ -1440,6 +1501,7 @@ mod tests {
         };
         assert_eq!(closed(""), 0, "it is another road beside the line");
         assert_eq!(closed(r#","oneway:conditional":"-1 @ (Su)""#), 1);
+        assert_eq!(closed(r#","oneway:conditional":"no @ (Su)""#), 1);
     }
 
     #[test]

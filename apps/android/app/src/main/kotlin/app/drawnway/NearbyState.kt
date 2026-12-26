@@ -49,7 +49,8 @@ internal fun LoadedRoute.destination(): Point? = toPlace ?: line.lastOrNull().ta
  */
 internal fun UiState.parkingArea(): List<Point> {
     val shown = nearby.of(route)
-    if (phase != Phase.Ready || shown.target != NearbyTarget.Destination) return emptyList()
+    // The look at the junctions has the map and the panel to itself.
+    if (phase != Phase.Ready || rehearsing() != null || shown.target != NearbyTarget.Destination) return emptyList()
     val end = plan.hunt?.place?.point ?: route?.destination() ?: return emptyList()
     val lots = shown.focus?.let(::listOf) ?: shown.places
     return (listOf(end) + lots.map { it.position }).distinct()

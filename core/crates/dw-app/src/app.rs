@@ -1727,7 +1727,8 @@ fn tell_line(model: &mut Model, event: &NavEvent, now: Timestamp) -> bool {
         NavEvent::BackOnRoute => {
             model.speech.forget_maneuver();
             let driven = model.trip.as_ref().map_or(0.0, |trip| trip.driven().get());
-            model.rejoining.back(driven)
+            let said = model.settings.assists.leaving_said;
+            model.rejoining.back(driven, said)
         }
         NavEvent::WayBackIgnored => {
             model.rejoining.ignored();

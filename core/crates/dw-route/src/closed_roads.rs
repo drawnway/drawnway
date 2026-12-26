@@ -18,6 +18,8 @@ use crate::xml::{check_size, clean_name};
 
 /// Points of a closed road are no farther apart than this: one always lies a moment ahead.
 const STEP_M: f64 = 25.0;
+/// No street that closes is longer. Of one between two far points only so much is read.
+const MAX_ROAD_M: f64 = 50_000.0;
 /// Roads read of one set of files. A tile of the densest cities has a few thousand.
 const MAX_ROADS: usize = 50_000;
 /// Points kept of the roads around a vehicle.
@@ -35,6 +37,8 @@ pub struct ClosedPoint {
 pub struct ClosedRoad {
     /// Of the way of the map. Its two directions have the same.
     pub id: u64,
+    /// Whether this is the direction against the order of its points.
+    pub back: bool,
     pub name: Option<String>,
     pub points: Vec<ClosedPoint>,
     hours: TimedAccess,
@@ -113,6 +117,12 @@ pub fn closed_roads_around(
         let (Some(id), Some(points)) = (id, geometry_of(&way)) else {
             continue;
         };
+        if left == 0 {
+            break;
+        }
+        if !reaches(&points, position) {
+            continue;
+        }
         let mut along = stepped(points);
         let ends = [("forward", false), ("backward", true)];
         for (side, back) in ends {
@@ -142,6 +152,7 @@ pub fn closed_roads_around(
             left -= points.len();
             found.push(ClosedRoad {
                 id,
+                back,
                 name: tag("name").and_then(clean_name),
                 points,
                 hours,
@@ -151,8 +162,27 @@ pub fn closed_roads_around(
     Ok(found)
 }
 
+/// Whether the box around a road comes near a place: told with no point between its own.
+fn reaches(way: &[LatLng], place: LatLng) -> bool {
+    let reach = |degrees| place.destination(Bearing::new(degrees), Meters::new(AROUND_M));
+    let (north, south) = (reach(0.0).lat(), reach(180.0).lat());
+    let (east, west) = (reach(90.0).lng(), reach(270.0).lng());
+    let is_all = |out: &dyn Fn(&LatLng) -> bool| way.iter().all(out);
+    // Across the date line the sides are the other way round, and the box is not used.
+    let beside = west < east && (is_all(&|at| at.lng() < west) || is_all(&|at| at.lng() > east));
+    !(beside || is_all(&|at| at.lat() < south) || is_all(&|at| at.lat() > north))
+}
+
 fn stepped(way: Vec<LatLng>) -> Vec<LatLng> {
     Polyline::new(way.clone())
+        .and_then(|line| {
+            let long = line.length().get() > MAX_ROAD_M;
+            if long {
+                line.slice(Meters::ZERO, Meters::new(MAX_ROAD_M))
+            } else {
+                Ok(line)
+            }
+        })
         .and_then(|line| line.densified(Meters::new(STEP_M)))
         .map_or(way, |dense| dense.points().to_vec())
 }
@@ -254,5 +284,26 @@ mod tests {
             closures_in_tiles(&[br#"{"elements":[]}"#], &line, RouteOptions::default()).unwrap(),
             MapRules::default()
         );
+    }
+
+    #[test]
+    fn roads_a_quarter_of_the_world_long_cost_no_time() {
+        let ways: Vec<String> = (0..5_000)
+            .map(|id| {
+                format!(
+                    r#"{{"type":"way","id":{id},"tags":{{"motor_vehicle:conditional":"no @ (Su)"}},
+                    "geometry":[{{"lat":0,"lon":0}},{{"lat":0,"lon":90}}]}}"#
+                )
+            })
+            .collect();
+        let file = format!(r#"{{"elements":[{}]}}"#, ways.join(","));
+        let far = LatLng::new(40.0, 40.0).unwrap();
+        let options = RouteOptions::default();
+        let found = closed_roads_around(&[file.as_bytes()], far, options).unwrap();
+        assert_eq!(found, []);
+        let near = closed_roads_around(&[file.as_bytes()], at(0.0, 0.0), options).unwrap();
+        let points: usize = near.iter().map(|road| road.points.len()).sum();
+        assert_eq!(points, MAX_POINTS);
+        assert!(stepped(vec![at(0.0, 0.0), far]).len() < 5_000);
     }
 }

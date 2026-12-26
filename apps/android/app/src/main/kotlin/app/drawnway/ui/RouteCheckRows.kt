@@ -93,7 +93,7 @@ internal fun CheckedRouteRows(
         }
 
         // A road route follows the map, but may run into what the driver has refused since.
-        known.problems.isNotEmpty() -> {
+        known.problems.isNotEmpty() || !known.check?.closingUnread.isNullOrEmpty() -> {
             Found(route, known, actions)
         }
     }

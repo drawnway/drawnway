@@ -79,6 +79,7 @@ class RouteCheckerTest {
     /** The files of closed roads on the device, and those that can be brought. Null when there are none. */
     private var keptHours: ClosedFiles? = null
     private var publishedHours: ClosedFiles? = null
+    private val minutes = MutableStateFlow(0)
 
     private val core =
         object : CheckCore {
@@ -185,6 +186,7 @@ class RouteCheckerTest {
                 },
                 choose = { id, reversed, corrected -> chosen["$id/$reversed"] = corrected },
                 closedRoads = { _, ask -> if (ask) publishedHours else keptHours },
+                minutes = minutes,
             ),
             open = { opened += it },
         )
@@ -245,6 +247,23 @@ class RouteCheckerTest {
 
             assertEquals(emptyList<ProblemKind>(), state.value.question().map { it.kind })
             assertEquals(true, shown.check?.hoursChecked)
+            following.cancel()
+        }
+
+    @Test
+    fun aRoadThatOpensWhileTheRouteIsLookedAtIsNoLongerClosed() =
+        checking {
+            val following = checker.follow()
+            keptHours = ClosedFiles(listOf(byteArrayOf(1)), fresh = true)
+            runCurrent()
+            assertEquals(listOf(ProblemKind.CLOSED_NOW), state.value.question().map { it.kind })
+
+            keptHours = ClosedFiles(emptyList(), fresh = true)
+            runCurrent()
+            assertEquals(listOf(ProblemKind.CLOSED_NOW), state.value.question().map { it.kind })
+            minutes.value = 1
+            runCurrent()
+            assertEquals(emptyList<ProblemKind>(), state.value.question().map { it.kind })
             following.cancel()
         }
 

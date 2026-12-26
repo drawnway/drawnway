@@ -289,10 +289,15 @@ fn time_on(line: &Polyline, now_ms: i64, utc_offset_min: i16) -> LocalTime {
 
 /// `check` with what [`route_rules_kept`] wrote added to it, for a car that is there at `now_ms`
 /// since 1970 UTC, on a clock that is `utc_offset_min` ahead of UTC. What was kept of another line, or
-/// damaged, leaves the check as it was: turns and limits are then not checked.
+/// damaged, leaves the check as it was: turns and limits are then not checked. With `newer_hours` the
+/// roads that close at some hours are left out, for [`route_check_with_hours`] to add.
 ///
 /// # Errors
 /// [`CoreError::BadRouteFile`] when the file cannot be read.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is a thing the platform knows by itself"
+)]
 #[uniffi::export]
 pub fn route_check_with_rules(
     bytes: &[u8],
@@ -302,10 +307,16 @@ pub fn route_check_with_rules(
     options: RouteOptions,
     now_ms: i64,
     utc_offset_min: i16,
+    newer_hours: bool,
 ) -> Result<RouteCheck, CoreError> {
     let line = driven(bytes, reversed)?.1;
     let Ok(rules) = MapRules::from_kept(kept, &line, options.into()) else {
         return Ok(check);
+    };
+    let rules = if newer_hours {
+        rules.without_closed_roads()
+    } else {
+        rules
     };
     let mut check = check;
     let now = time_on(&line, now_ms, utc_offset_min);
@@ -317,7 +328,7 @@ pub fn route_check_with_rules(
     check.problems.extend(problems_on(&line, rules.problems)?);
     check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
     check.turns_checked = true;
-    check.hours_checked = true;
+    check.hours_checked = !newer_hours;
     check.size_checked = rules.size_checked;
     check.unmeasured_bridges = rules.unmeasured_bridges;
     Ok(check)
@@ -530,29 +541,56 @@ mod tests {
     const CLOSED: &str = r#"{"elements":[{"type":"way","id":1,"tags":{"name":"Main Street",
 "motor_vehicle:conditional":"no @ (Su 07:00-17:00)"},"geometry":[{"lat":0,"lon":0},{"lat":0,"lon":0.005}]}]}"#;
 
+    fn car() -> RouteOptions {
+        RouteOptions {
+            style: crate::RouteStyle::Fastest,
+            avoid_highways: false,
+            avoid_tolls: false,
+            vehicle_kind: crate::VehicleKind::Car,
+            vehicle: None,
+            avoid_ferries: false,
+            avoid_unpaved: false,
+            curves: None,
+            aboard: 1,
+        }
+    }
+
+    #[test]
+    fn a_road_that_was_turned_round_in_the_kept_rules_is_left_to_the_newer_files() {
+        let turned = CLOSED.replace(
+            r#""motor_vehicle:conditional":"no @"#,
+            r#""oneway:conditional":"-1 @"#,
+        );
+        let rules = route_rules_kept(ROUTE, false, turned.as_bytes(), car()).unwrap();
+        let kinds = |newer_hours: bool| {
+            let check = route_check_kept(ROUTE, false, None, Vec::new()).unwrap();
+            let sunday = (20_814 * 1_440 + 660) * 60_000;
+            let check =
+                route_check_with_rules(ROUTE, false, check, &rules, car(), sunday, 0, newer_hours)
+                    .unwrap();
+            assert_eq!(check.hours_checked, !newer_hours);
+            check
+                .problems
+                .iter()
+                .map(|problem| problem.kind)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(false), [ProblemKind::WrongWay]);
+        assert_eq!(kinds(true), []);
+    }
+
     #[test]
     fn a_road_closed_at_this_hour_is_found_with_nothing_asked_of_the_map() {
         let kept = route_check_kept(ROUTE, false, None, Vec::new()).unwrap();
         assert!(!kept.hours_checked);
         let at = |day: i32, files: &[&str], check: &RouteCheck| {
             let files = files.iter().map(|file| file.as_bytes().to_vec()).collect();
-            let options = RouteOptions {
-                style: crate::RouteStyle::Fastest,
-                avoid_highways: false,
-                avoid_tolls: false,
-                vehicle_kind: crate::VehicleKind::Car,
-                vehicle: None,
-                avoid_ferries: false,
-                avoid_unpaved: false,
-                curves: None,
-                aboard: 1,
-            };
             route_check_with_hours(
                 ROUTE,
                 false,
                 check.clone(),
                 files,
-                options,
+                car(),
                 (i64::from(day) * 1_440 + 660) * 60_000,
                 0,
             )

@@ -29,12 +29,14 @@ import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -132,13 +134,14 @@ internal interface CheckCore {
         options: RouteOptions,
     ): String? = null
 
-    /** [check] with what [rulesKept] wrote added to it. */
+    /** [check] with what [rulesKept] wrote added to it. With [newerHours] the closed roads of it are left for [withHours]. */
     suspend fun withRules(
         file: DrivenFile,
         check: RouteCheck,
         kept: String,
         options: RouteOptions,
         at: LocalMoment,
+        newerHours: Boolean = false,
     ): RouteCheck = check
 
     /** The files of closed roads the line runs through. */
@@ -205,9 +208,10 @@ internal class NativeCheckCore(
         kept: String,
         options: RouteOptions,
         at: LocalMoment,
+        newerHours: Boolean,
     ): RouteCheck =
         withContext(compute) {
-            routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options, at.unixMs, at.utcOffsetMin)
+            routeCheckWithRules(file.bytes.direct(), file.reversed, check, kept, options, at.unixMs, at.utcOffsetMin, newerHours)
         }
 
     override suspend fun hoursTiles(file: DrivenFile): List<RoadTile> =
@@ -257,6 +261,8 @@ internal class CheckServices(
     val wayOff: suspend (String, List<List<Point>>) -> RoadAnswer = { _, _ -> RoadAnswer(problem = RoadProblem.NoRegion) },
     /** The day where the phone is, as a corrected line around a street closed now is marked with it. */
     val today: () -> String = { LocalDate.now().toString() },
+    /** The time, each minute. */
+    val minutes: Flow<Any?> = flowOf(null),
 )
 
 internal fun checkServices(
@@ -283,6 +289,7 @@ internal fun checkServices(
     mapRules = { service.beside(it).bytes },
     closedRoads = closedRoads::of,
     warn = warn,
+    minutes = everyMinute(),
     wayOff = { body, zones -> service.wayOff(leavingNow(body), zones, compute) },
 )
 
@@ -331,6 +338,16 @@ private data class Held(
     val online: Boolean,
 )
 
+/** What the device alone says of a route, and what it was told with. */
+private class Here(
+    val file: DrivenFile,
+    val found: RouteCheck,
+    val checked: RouteCheck,
+    val rules: String?,
+    val options: RouteOptions,
+    val hours: ClosedFiles?,
+)
+
 /** What the service answered about a route, to read again when the list of refused places changes. */
 private class Answered(
     val route: LoadedRoute,
@@ -354,6 +371,7 @@ internal class RouteChecker(
     private var work: Job? = null
     private var correcting: Job? = null
     private var answered: Answered? = null
+    private var held: Held? = null
 
     /** What the service said of each version of [RouteVersions], to check them again with no request. */
     private var drawnRoads: ByteArray? = null
@@ -363,6 +381,13 @@ internal class RouteChecker(
     fun follow(): Job =
         scope.launch(main) {
             launch { endLifts() }
+            // A road closes and opens while the route is looked at. Nothing is asked of the network for it.
+            launch {
+                services.minutes.collect {
+                    val route = held?.route?.takeIf { state.value.routeCheck.dependsOnHour(it) }
+                    if (route != null) checkHere(route, held?.refused.orEmpty(), held?.roads?.kept)
+                }
+            }
             launch {
                 state.map { it.warned() }.distinctUntilChanged().collect { (load, stretches) -> services.warn(load, stretches) }
             }
@@ -379,6 +404,7 @@ internal class RouteChecker(
                     before.online == now.online &&
                     before.route.isSameLine(now.route)
             }.collectLatest { held ->
+                this@RouteChecker.held = held
                 val route = held.route ?: return@collectLatest
                 if (dropStale(route, held.refused)) return@collectLatest
                 recall(route, held.refused)
@@ -408,24 +434,13 @@ internal class RouteChecker(
         route: LoadedRoute,
         refused: List<RefusedEntry>,
     ): Boolean {
-        if (!route.corrected || madeFor(route, refused)) return false
+        if (!route.corrected || services.madeFor(route, refused, state.value.versions)) return false
         val now = state.value
         // A trip being taken up again drives the line the driver already said yes to.
         if (now.phase != Phase.Ready || now.resumable?.resumeKey() == route.resumeKey()) return false
         state.update { it.copy(versions = null) }
         openVersion(route, corrected = false)
         return true
-    }
-
-    /** Whether the corrected line was made for [refused]. One that says nothing of its list is taken to be. */
-    private suspend fun madeFor(
-        route: LoadedRoute,
-        refused: List<RefusedEntry>,
-    ): Boolean {
-        val versions = state.value.versions?.takeIf { it.routeId == route.id && it.reversed == route.reversed }
-        if (versions != null) return versions.refused.isSameListAs(refused, route.line)
-        val mark = route.id?.let { services.fixedMark(it, route.reversed) }
-        return mark == null || (mark.isGoodOn(services.today()) && isListOf(mark, refused, route.line))
     }
 
     /** The versions are kept in memory: after a restart they are read back from what is beside the route. */
@@ -476,11 +491,32 @@ internal class RouteChecker(
         refused: List<RefusedEntry>,
         known: ByteArray?,
     ) {
-        val file = services.fileOf(route) ?: return
+        val here = checkHere(route, refused, known) ?: return
+        val file = here.file
+        val newer = core.newerHours(file, services, here.hours, driving = state.value.phase == Phase.Driving)
+        if (newer != null) {
+            val again = core.adding(file, here.found, here.rules, here.options, newer)
+            // A check the driver asked for in the meantime is the newer one.
+            change(route) { if (it.check == here.checked) it.copy(check = again) else it }
+        }
+        core.askUnbidden(route, file, services, state.value, here.checked)?.let { fresh ->
+            val again = core.adding(file, here.found, fresh, here.options, newer ?: here.hours)
+            change(route) { it.copy(check = again, rules = fresh) }
+            services.keepRules(route, state.value, fresh)
+        }
+    }
+
+    /** The check of what is on the device, put on the screen. */
+    private suspend fun checkHere(
+        route: LoadedRoute,
+        refused: List<RefusedEntry>,
+        known: ByteArray?,
+    ): Here? {
+        val file = services.fileOf(route) ?: return null
         val current = state.value.versions?.takeIf { it.isFor(route, refused) }
         val ofVersion = current?.let { if (route.corrected) correctedRoads else drawnRoads }
         val answer = answered?.takeIf { it.route.isStill(route) }?.bytes ?: ofVersion
-        val found = core.readKnown(file, known, answer, refused) ?: return
+        val found = core.readKnown(file, known, answer, refused) ?: return null
         val answers = route.id?.let { services.answers(it, route.reversed) }?.let(KeptAsDrawn::decode)
         val options = state.value.preferences.routeOptions
         val before = state.value.routeCheck.of(route)
@@ -492,17 +528,7 @@ internal class RouteChecker(
             val of = it.routeCheck.of(route).copy(route = route, check = checked, asDrawn = answers, rules = kept, sized = options.isSized)
             if (route.isStill(it.route)) it.copy(routeCheck = of) else it
         }
-        val newer = core.newerHours(file, services, hours, driving = state.value.phase == Phase.Driving)
-        if (newer != null) {
-            val again = core.adding(file, found, rules, options, newer)
-            // A check the driver asked for in the meantime is the newer one.
-            change(route) { if (it.check == checked) it.copy(check = again) else it }
-        }
-        core.askUnbidden(route, file, services, state.value, checked)?.let { fresh ->
-            val again = core.adding(file, found, fresh, options, newer ?: hours)
-            change(route) { it.copy(check = again, rules = fresh) }
-            services.keepRules(route, state.value, fresh)
-        }
+        return Here(file, found, checked, rules, options, hours)
     }
 
     /** The driver's yes for [accepted] of what the question names. The rest stays as drawn. */

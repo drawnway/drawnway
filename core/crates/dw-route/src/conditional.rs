@@ -227,9 +227,7 @@ impl TimedAccess {
             access == Some("no") && !is_of_others(rule)
         };
         Self::read(value).is_none()
-            && tidy(value)
-                .and_then(|value| parts_of(&value).map(|rules| rules.into_iter().any(closes)))
-                .unwrap_or_default()
+            && tidy(value).is_some_and(|value| rules_in(&value).into_iter().any(closes))
     }
 }
 
@@ -376,22 +374,23 @@ fn tidy(value: &str) -> Option<String> {
     Some(words.join(" ").replace(", ", ",").replace(" - ", "-"))
 }
 
-/// The rules a value is made of, each with its condition.
+/// The rules a value is made of, each with its condition, or none when they are too many.
 fn parts_of(value: &str) -> Option<Vec<&str>> {
+    let rules = rules_in(value);
+    (1..=MAX_PARTS).contains(&rules.len()).then_some(rules)
+}
+
+fn rules_in(value: &str) -> Vec<&str> {
     // A `;` inside brackets parts the conditions of one rule, which is more than is read.
     let mut depth = 0_i32;
-    let rules: Vec<&str> = value
+    value
         .split(|c| {
             depth += i32::from(c == '(') - i32::from(c == ')');
             c == ';' && depth == 0
         })
         .map(str::trim)
         .filter(|rule| !rule.is_empty())
-        .collect();
-    if rules.is_empty() || rules.len() > MAX_PARTS {
-        return None;
-    }
-    Some(rules)
+        .collect()
 }
 
 fn rule_of(rule: &str) -> Option<TimedRule> {
@@ -577,6 +576,8 @@ mod tests {
         ] {
             assert!(!TimedAccess::is_unread(value), "{value}");
         }
+        // More rules than are read still close it.
+        assert!(TimedAccess::is_unread(&"no @ (Mo);".repeat(9)));
     }
 
     const MONDAY: u8 = 0;

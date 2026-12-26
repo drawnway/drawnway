@@ -39,6 +39,12 @@ private const val MISSED_WAIT_MS = 60_000L
 /** With the wait doubled each time, the last try is about an hour after the first. */
 private const val MOST_FILLS = 7
 
+/** As the list writes a tile: `47/72`. */
+private val TILE_NAME = Regex("""\d{1,3}/\d{1,3}""")
+
+/** Enough of a file to tell a web page by. */
+private const val PAGE_START = 64
+
 /** The tiles that have a file at all. In every other no road closes. */
 private const val LIST = "tiles.txt"
 
@@ -61,6 +67,7 @@ internal class ClosedRoads(
     /** Whether the driver lets the app ask for what is not on the device. */
     private val mayAsk: () -> Boolean,
     private val wallClock: () -> Long,
+    private val notKept: (IOException) -> Unit = { Log.w(TAG, "The closed roads cannot be kept", it) },
 ) {
     private val gate = Mutex()
     private var missedAt: Long? = null
@@ -83,11 +90,7 @@ internal class ClosedRoads(
         ask: Boolean,
     ): ClosedFiles? {
         val list = kept(LIST, LIST, ask) ?: return null
-        val listed =
-            list.first
-                .decodeToString()
-                .lineSequence()
-                .toSet()
+        val listed = list.first.tileNames()
         val files =
             tiles.filter { "${it.x}/${it.y}" in listed }.map { tile ->
                 kept("${tile.x}-${tile.y}.json", "${tile.x}/${tile.y}.json", ask) ?: return null
@@ -107,13 +110,21 @@ internal class ClosedRoads(
         val old = withContext(io) { read(file) }
         if (old != null && wallClock() - writtenAt < FRESH_MS) return old to true
         val waits = missedAt?.let { wallClock() - it < MISSED_WAIT_MS } == true
-        val fresh = if (ask && mayAsk() && !waits) fetch(path).also { missedAt = if (it == null) wallClock() else null } else null
+        val asks = ask && !waits && mayAsk()
+        val fresh =
+            if (asks) {
+                fetch(path)?.takeIf { it.isPublished(name) }.also { missedAt = if (it == null) wallClock() else null }
+            } else {
+                null
+            }
         if (fresh == null) return old?.let { it to false }
-        withContext(io) {
-            write(file, fresh)
-            if (name == LIST) folder.listFiles()?.filter { wallClock() - it.lastModified() > KEPT_MS }?.forEach(File::delete)
-        }
-        return fresh to true
+        val written =
+            withContext(io) {
+                if (name == LIST) folder.listFiles()?.filter { wallClock() - it.lastModified() > KEPT_MS }?.forEach(File::delete)
+                write(file, fresh)
+            }
+        // Of use now. What is not on the device has to be brought again.
+        return fresh to written
     }
 
     private fun read(file: File): ByteArray? =
@@ -124,20 +135,34 @@ internal class ClosedRoads(
             null
         }
 
+    /** Whether the file is in its place. */
     private fun write(
         file: File,
         bytes: ByteArray,
-    ) {
+    ): Boolean {
         val part = File(folder, "${file.name}.part")
-        try {
+        return try {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the closed roads")
             part.writeBytes(bytes)
             // Put in place whole: half a file would be no file of closed roads.
             if (!part.renameTo(file)) throw IOException("the file cannot take its place")
+            true
         } catch (e: IOException) {
-            Log.w(TAG, "The closed roads cannot be kept", e)
+            notKept(e)
+            false
         }
     }
+
+    private fun ByteArray.tileNames(): Set<String> =
+        decodeToString().lineSequence().map(String::trim).filterTo(HashSet(), String::isNotEmpty)
+
+    /** Whether it is what is published, and not the page of a network that wants a login, which would say that no road closes. */
+    private fun ByteArray.isPublished(name: String): Boolean =
+        if (name == LIST) {
+            tileNames().let { names -> names.isNotEmpty() && names.all(TILE_NAME::matches) }
+        } else {
+            isNotEmpty() && !decodeToString(endIndex = minOf(size, PAGE_START)).trimStart().startsWith('<')
+        }
 }
 
 /**

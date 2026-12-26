@@ -583,6 +583,75 @@ fn a_closed_road_is_not_told_of_with_its_switch_off() {
     assert_eq!(told_closed(&drive), 0);
 }
 
+/// The seconds since 1970 of an hour of that Sunday, in UTC.
+fn sunday_at(hour: i64) -> Input {
+    Input::SetClock {
+        unix_ms: 1_798_369_200_000 + (hour - 11) * 3_600_000,
+        utc_offset_min: 0,
+    }
+}
+
+fn shows_a_hazard(drive: &Drive) -> bool {
+    drive.model.drive_view().unwrap().hazard.is_some()
+}
+
+#[test]
+fn a_closed_road_shown_goes_with_its_switch_and_while_standing_still() {
+    let road = closed_road("Main Street", at(500.0, 0.0), DEGREES_EAST);
+    let mut drive = drive_among(std::slice::from_ref(&road), false);
+    drive.east(0.0, 400.0);
+    assert!(shows_a_hazard(&drive));
+    drive.send(Input::SetHazardAlerts(HazardKind::ClosedRoad, false));
+    drive.east(410.0, 420.0);
+    assert!(!shows_a_hazard(&drive));
+
+    let mut waiting = drive_among(&[road], false);
+    waiting.east(0.0, 400.0);
+    waiting.send(sunday_at(17));
+    for _ in 0..3 {
+        waiting.fix(at(400.0, 0.0), 0.0, None);
+    }
+    assert!(!shows_a_hazard(&waiting), "it opened while waiting");
+}
+
+#[test]
+fn a_road_open_the_way_it_is_driven_is_not_shown_as_closed_for_the_other_way() {
+    let road = closed_road("Main Street", at(500.0, 0.0), DEGREES_EAST).replace(
+        r#""oneway":"yes",
+        "motor_vehicle:conditional":"no @ (Su 07:00-17:00)""#,
+        r#""motor_vehicle:forward:conditional":"no @ (Su 07:00-12:00)",
+        "motor_vehicle:backward:conditional":"no @ (Su 07:00-17:00)""#,
+    );
+    let mut drive = drive_among(&[road], false);
+    drive.east(0.0, 400.0);
+    assert!(shows_a_hazard(&drive));
+    drive.send(sunday_at(13));
+    drive.east(410.0, 420.0);
+    assert!(!shows_a_hazard(&drive));
+}
+
+#[test]
+fn a_short_road_that_closes_again_is_told_of_again() {
+    let start = at(500.0, 0.0);
+    let end = at(520.0, 0.0);
+    let road = format!(
+        r#"{{"type":"way","id":7,"tags":{{"oneway":"yes",
+        "motor_vehicle:conditional":"no @ (Su 07:00-17:00)"}},"geometry":[
+        {{"lat":{},"lon":{}}},{{"lat":{},"lon":{}}}]}}"#,
+        start.lat(),
+        start.lng(),
+        end.lat(),
+        end.lng()
+    );
+    let mut drive = drive_among(&[road], false);
+    drive.east(0.0, 400.0);
+    drive.send(sunday_at(17));
+    drive.east(410.0, 430.0);
+    drive.send(sunday_at(11));
+    drive.east(440.0, 470.0);
+    assert_eq!(told_closed(&drive), 2);
+}
+
 #[test]
 fn the_closed_roads_are_wanted_again_farther_on_and_only_while_told_of() {
     let mut drive = drive_among(&[], false);

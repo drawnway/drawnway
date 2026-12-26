@@ -33,6 +33,7 @@ internal val HazardKind.aheadName: Int
             HazardKind.LEVEL_CROSSING -> R.string.crossing_ahead
             HazardKind.UNPAVED -> R.string.unpaved_ahead
             HazardKind.ROUGH_PAVING -> R.string.rough_paving_ahead
+            HazardKind.CLOSED_ROAD -> R.string.road_closed_ahead
         }
 
 /** The line of the notification, with the distance in it. */
@@ -44,6 +45,7 @@ internal val HazardKind.noticeLine: Int
             HazardKind.LEVEL_CROSSING -> R.string.notice_crossing
             HazardKind.UNPAVED -> R.string.notice_unpaved
             HazardKind.ROUGH_PAVING -> R.string.notice_rough_paving
+            HazardKind.CLOSED_ROAD -> R.string.notice_closed
         }
 
 /** The sign of the card. Bumps and crossings are marked on the map with it too. */
@@ -55,4 +57,5 @@ internal val HazardKind.mapIcon: Int
             HazardKind.LEVEL_CROSSING -> R.drawable.ic_map_crossing
             HazardKind.UNPAVED -> R.drawable.ic_map_unpaved
             HazardKind.ROUGH_PAVING -> R.drawable.ic_map_setts
+            HazardKind.CLOSED_ROAD -> R.drawable.ic_map_closed
         }

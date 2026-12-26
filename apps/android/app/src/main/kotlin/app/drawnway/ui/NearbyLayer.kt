@@ -6,9 +6,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import app.drawnway.NearbyState
 import app.drawnway.R
 import app.drawnway.core.NearbyKind
-import app.drawnway.core.NearbyPlace
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.PropertyFactory
@@ -21,16 +21,23 @@ import org.maplibre.geojson.Point as GeoPoint
 private const val SOURCE = "dw-nearby"
 private const val ICON = "icon"
 
-/** The places of the open list. Handed to the map this way, past a function that can take no more. */
-internal val LocalNearbyPlaces = compositionLocalOf<List<NearbyPlace>> { emptyList() }
+private const val SIZE = "size"
+
+/** How much larger the place picked is drawn than the others. */
+private const val PICKED_SIZE = 1.6f
+
+/** The open list and the place picked from it. Handed to the map this way, past a function that can take no more. */
+internal val LocalNearby = compositionLocalOf { NearbyState() }
 
 @Composable
 internal fun NearbyLayer(
     style: Style?,
-    places: List<NearbyPlace>,
+    nearby: NearbyState,
 ) {
+    val places = nearby.places
+    val picked = nearby.focus
     val context = LocalContext.current
-    LaunchedEffect(style, places) {
+    LaunchedEffect(style, places, picked) {
         val loaded = style ?: return@LaunchedEffect
         if (loaded.getSource(SOURCE) == null) {
             NearbyKind.entries.forEach { kind ->
@@ -40,6 +47,8 @@ internal fun NearbyLayer(
             loaded.addLayer(
                 SymbolLayer("dw-nearby-layer", SOURCE).withProperties(
                     PropertyFactory.iconImage(Expression.get(ICON)),
+                    PropertyFactory.iconSize(Expression.get(SIZE)),
+                    PropertyFactory.symbolSortKey(Expression.get(SIZE)),
                     PropertyFactory.iconAllowOverlap(true),
                     PropertyFactory.iconIgnorePlacement(true),
                 ),
@@ -49,6 +58,7 @@ internal fun NearbyLayer(
             places.map { place ->
                 Feature.fromGeometry(GeoPoint.fromLngLat(place.position.lng, place.position.lat)).apply {
                     addStringProperty(ICON, place.kind.image())
+                    addNumberProperty(SIZE, if (place == picked) PICKED_SIZE else 1f)
                 }
             }
         loaded.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))

@@ -65,6 +65,7 @@ pub(crate) fn model(locale: Locale) -> Model {
         bump_alerts: true,
         crossing_alerts: true,
         rough_alerts: true,
+        closed_alerts: true,
         road_limit: RoadLimitShown::default(),
         sign_warning: false,
         way_back: crate::WayBackMode::default(),

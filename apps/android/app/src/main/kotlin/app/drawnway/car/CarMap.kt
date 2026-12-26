@@ -28,7 +28,10 @@ import app.drawnway.DriveSession
 import app.drawnway.Phase
 import app.drawnway.ThemeChoice
 import app.drawnway.UiState
+import app.drawnway.blockedLines
+import app.drawnway.otherLines
 import app.drawnway.pointsOnMap
+import app.drawnway.problemsOnMap
 import app.drawnway.shownLine
 import app.drawnway.tollDetail
 import app.drawnway.ui.DrawnwayTheme
@@ -109,10 +112,10 @@ private fun carTarget(state: UiState): PlaceTarget =
     PlaceTarget(
         atRest = state.phase == Phase.Idle && state.route == null && state.place == null,
         toward = state.route?.toPlace?.takeIf { state.phase == Phase.Driving },
-        others =
-            state.plan.choices
-                .filterIndexed { index, _ -> state.plan.choosing && index != state.plan.selected }
-                .map { it.line },
+        others = state.plan.otherLines(),
+        problems = state.problemsOnMap(),
+        looking = state.plan.lookedAt != null,
+        blocked = state.plan.blockedLines(),
     )
 
 /** The camera or rough stretch ahead, on the part of the map no template covers. */

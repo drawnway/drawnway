@@ -9,6 +9,7 @@ import app.drawnway.R
 import app.drawnway.core.Point
 import app.drawnway.core.RoadMarks
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
@@ -34,8 +35,14 @@ private const val CROSSING_IMAGE = "dw-crossing"
 /** Traffic lights are many: they show only once single streets can be told apart. */
 private const val SIGNALS_FROM_ZOOM = 14.5f
 
-/** A camera is the one mark a driver looks for: it is drawn larger than the lights around it. */
-private const val CAMERA_SCALE = 1.35f
+/** A camera is the one mark a driver looks for: it stays a little larger than the lights around it. */
+private const val CAMERA_SCALE = 1.1f
+
+/**
+ * How large a mark is drawn, by zoom. Full size is for the road being driven. With the whole route in view it would
+ * hide the very line it stands on.
+ */
+private val SIZES = listOf(11f to 0.4f, 14f to 0.6f, 16.5f to 1f)
 
 /** A camera matters from farther out, but not on a map of the whole city. */
 private const val CAMERAS_FROM_ZOOM = 11f
@@ -98,11 +105,18 @@ private fun symbols(
     SymbolLayer(id, source)
         .withProperties(
             PropertyFactory.iconImage(image),
-            PropertyFactory.iconSize(scale),
+            PropertyFactory.iconSize(sizeBy(scale)),
             // Each one is a fact about the road: none gives way to another or to a street name.
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
         ).apply { minZoom = fromZoom }
+
+private fun sizeBy(scale: Float): Expression =
+    Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        *SIZES.map { (zoom, size) -> Expression.stop(zoom, size * scale) }.toTypedArray(),
+    )
 
 private fun features(points: List<Point>): FeatureCollection =
     FeatureCollection.fromFeatures(points.map { Feature.fromGeometry(GeoPoint.fromLngLat(it.lng, it.lat)) })

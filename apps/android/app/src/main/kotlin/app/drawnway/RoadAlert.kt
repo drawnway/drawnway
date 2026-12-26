@@ -17,6 +17,7 @@ internal enum class RoadAlert(
     Bumps(R.string.bump_alerts, AlertSound.SPEED_BUMPS, false, { it.bumpAlerts }, { all, on -> all.copy(bumpAlerts = on) }),
     Schools(R.string.school_alerts, AlertSound.SCHOOL_ZONES, false, { it.schoolAlerts }, { all, on -> all.copy(schoolAlerts = on) }),
     Tolls(R.string.toll_alerts, AlertSound.TOLLS, false, { it.tollAlerts }, { all, on -> all.copy(tollAlerts = on) }),
+    Closed(R.string.closed_alerts, AlertSound.CLOSED_ROADS, false, { it.closedAlerts }, { all, on -> all.copy(closedAlerts = on) }),
     Zones(R.string.zone_alerts, AlertSound.AVERAGE_ZONES, true, { it.zoneAlerts }, { all, on -> all.copy(zoneAlerts = on) }),
     Crossings(
         R.string.crossing_alerts,

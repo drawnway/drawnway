@@ -15,7 +15,7 @@ use std::slice::from_ref;
 
 use dw_geo::{LatLng, Meters, Polyline};
 use dw_route::{
-    DrawnFile, MapRules, NearbyKind, NoteVoice, Refused, RestrictionRules, RoadLimits,
+    DrawnFile, LocalTime, MapRules, NearbyKind, NoteVoice, Refused, RestrictionRules, RoadLimits,
     RouteOptions, WarningAnswer, WarningQuestion, WarningSource, WeekTime, best_order,
     chargers_along, cut_file, distance_in_file, file_extension, found_places, found_streets,
     heights, is_road_route, join_files, joined_answers, line_notes, marked_gpx, matrix_request,
@@ -68,7 +68,11 @@ fn read_with_everything(bytes: &[u8], line: &Polyline) {
         minute: 660,
     };
     if let Ok(rules) = read_map_rules(bytes, line, RouteOptions::default()) {
-        let _ = rules.closing_later(at.weekday, at.minute);
+        let _ = rules.closing_later(LocalTime::at(
+            line.point_at(Meters::ZERO),
+            1_798_369_200_000,
+            0,
+        ));
     }
     if let Ok(text) = std::str::from_utf8(bytes) {
         read_as_text(text, line, at);

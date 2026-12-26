@@ -42,6 +42,8 @@ const CROSSING_WARN: (f64, (f64, f64)) = (12.0, (150.0, 400.0));
 /// Gravel or cobbles are met at a much lower speed than a paved road is driven at: the notice
 /// of a crossing, enough to slow down in.
 const ROUGH_WARN: (f64, (f64, f64)) = (12.0, (150.0, 400.0));
+/// Before a closed road there is another way to be chosen, and a lane to be reached for it.
+const CLOSED_WARN: (f64, (f64, f64)) = (20.0, (200.0, 500.0));
 
 /// What may be said about speed cameras, by the law of where the route runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -126,6 +128,8 @@ pub enum HazardKind {
     Unpaved,
     /// Where a stretch of cobbles or setts begins.
     RoughPaving,
+    /// Where the road ahead is closed to cars at this hour.
+    ClosedRoad,
 }
 
 impl HazardKind {
@@ -143,6 +147,7 @@ impl HazardKind {
             Self::LevelCrossing => Status::LevelCrossing,
             Self::Unpaved => Status::Unpaved,
             Self::RoughPaving => Status::RoughPaving,
+            Self::ClosedRoad => Status::ClosedRoad,
         }
     }
 
@@ -151,6 +156,7 @@ impl HazardKind {
             Self::SpeedBump => BUMP_WARN,
             Self::LevelCrossing => CROSSING_WARN,
             Self::Unpaved | Self::RoughPaving => ROUGH_WARN,
+            Self::ClosedRoad => CLOSED_WARN,
         };
         (speed.get() / 3.6 * seconds).clamp(least, most)
     }

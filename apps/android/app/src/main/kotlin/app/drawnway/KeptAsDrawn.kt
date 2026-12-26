@@ -100,9 +100,9 @@ data class KeptAsDrawn(
 /** What the driver is asked about on the preview. Empty when there is no question. */
 internal fun UiState.question(): List<RouteProblem> {
     val open = route ?: return emptyList()
-    val asks = phase == Phase.Ready && open.canBeChecked() && !open.corrected
-    if (!asks || versionsShown() != null) return emptyList()
     val known = routeCheck.of(open)
+    val asks = phase == Phase.Ready && known.isAskedAbout(open) && !open.corrected
+    if (!asks || versionsShown() != null) return emptyList()
     val forbidden = known.problems.toBeRecalculated()
     val others = known.problems - forbidden
     val left = known.asDrawn?.unanswered(others, answerMark(open, refused)) ?: others
@@ -110,6 +110,13 @@ internal fun UiState.question(): List<RouteProblem> {
     val asked = forbidden + left.filter { preferences.askToRecalculate || it.isOfSize }
     return known.problems.filter { it in asked }
 }
+
+/**
+ * Whether the driver is asked about what was found on [route]. Its own roads a calculated route
+ * follows, but one opened again on another day may run along a street that is closed by then.
+ */
+internal fun RouteCheckState.isAskedAbout(route: LoadedRoute): Boolean =
+    route.canBeChecked() || problems.any { it.kind == ProblemKind.CLOSED_NOW }
 
 private val FORBIDDEN =
     setOf(ProblemKind.WRONG_WAY, ProblemKind.NOT_FOR_CARS, ProblemKind.BANNED_TURN, ProblemKind.CLOSED_NOW)
@@ -170,7 +177,7 @@ internal enum class Forbidden {
 
 /** Whether the line that is open enters a forbidden stretch, and whether that can be helped. */
 internal fun UiState.forbidden(): Forbidden {
-    val open = route?.takeIf { it.canBeChecked() } ?: return Forbidden.None
+    val open = route?.takeIf { routeCheck.of(it).isAskedAbout(it) } ?: return Forbidden.None
     if (problemsOnMap().none { it.isForbidden }) return Forbidden.None
     if (open.corrected) return Forbidden.Remains
     return when (versionsShown()?.status) {

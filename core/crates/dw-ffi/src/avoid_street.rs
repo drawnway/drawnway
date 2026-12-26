@@ -23,6 +23,9 @@ pub struct StreetStretch {
     /// A stop or the destination is on it, so no route there stays off the street.
     #[uniffi(default = false)]
     pub ends: bool,
+    /// The part of the route on it, to mark on the map.
+    #[uniffi(default = [])]
+    pub line: Vec<Point>,
 }
 
 /// The streets in the answer of the place search for `text`, one row for each: those called
@@ -96,6 +99,7 @@ pub(crate) fn stretches(
                 street: streets.get(street)?.name.clone(),
                 at: stretch.at.into(),
                 ends: stretch.ends,
+                line: stretch.line.iter().copied().map(Into::into).collect(),
             })
         })
         .collect()

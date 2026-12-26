@@ -38,11 +38,12 @@ const ACTION_MARK: char = '\u{2}';
 const SAID_MARK: char = '\u{3}';
 const MARKS: [char; 3] = [DISTANCE_MARK, ACTION_MARK, SAID_MARK];
 
-const STATUSES: [Status; 32] = [
+const STATUSES: [Status; 34] = [
     Status::Arrived,
     Status::StopReached,
     Status::OffRoute,
     Status::GuidingBack,
+    Status::Recalculating,
     Status::BackOnRoute,
     Status::WrongWay,
     Status::NoRoadKnown,
@@ -57,6 +58,7 @@ const STATUSES: [Status; 32] = [
     Status::LevelCrossing,
     Status::Unpaved,
     Status::RoughPaving,
+    Status::ClosedRoad,
     Status::CameraNear,
     Status::LowEmissionZone,
     Status::SchoolZone,
@@ -465,11 +467,11 @@ mod tests {
     fn the_size_of_a_pack_is_known_for_each_language() {
         let catalog = catalog();
         let size = |locale, units| catalog.clips(locale, units).len();
-        assert_eq!(size(Locale::En, Units::Metric), 110);
-        assert_eq!(size(Locale::PtBr, Units::Metric), 110);
-        assert_eq!(size(Locale::Es, Units::Metric), 110);
-        assert_eq!(size(Locale::ZhCn, Units::Metric), 107);
-        assert_eq!(size(Locale::En, Units::Imperial), 115);
+        assert_eq!(size(Locale::En, Units::Metric), 112);
+        assert_eq!(size(Locale::PtBr, Units::Metric), 112);
+        assert_eq!(size(Locale::Es, Units::Metric), 112);
+        assert_eq!(size(Locale::ZhCn, Units::Metric), 109);
+        assert_eq!(size(Locale::En, Units::Imperial), 117);
     }
 
     #[test]

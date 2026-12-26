@@ -54,6 +54,7 @@ fn model() -> Model {
         bump_alerts: true,
         crossing_alerts: true,
         rough_alerts: true,
+        closed_alerts: true,
         road_limit: RoadLimitShown::default(),
         sign_warning: false,
         way_back: crate::WayBackMode::default(),
@@ -486,4 +487,211 @@ fn a_hole_the_driver_marked_is_told_with_no_route() {
     drive.east(0.0, 700.0);
 
     assert_eq!(drive.told(Event::OwnAlertAhead), 1);
+}
+
+const DEGREES_EAST: f64 = 90.0;
+
+/// A road from `from` on for 400 m, `towards` that way, closed on Sundays from 7 to 17.
+fn closed_road(name: &str, from: LatLng, towards: f64) -> String {
+    let to = from.destination(Bearing::new(towards), Meters::new(400.0));
+    let point = |at: LatLng| format!(r#"{{"lat":{},"lon":{}}}"#, at.lat(), at.lng());
+    format!(
+        r#"{{"type":"way","id":{},"tags":{{"name":"{name}","oneway":"yes",
+        "motor_vehicle:conditional":"no @ (Su 07:00-17:00)"}},"geometry":[{},{}]}}"#,
+        (from.lng() * 1e6).round(),
+        point(from),
+        point(to)
+    )
+}
+
+/// A drive at 11 of a Sunday, or of the Monday after it, with these roads around.
+fn drive_among(roads: &[String], monday: bool) -> Drive {
+    let mut drive = Drive::new(Arc::new(RoadPoints::default()));
+    // Sunday, 2026-12-27 11:00 UTC.
+    let sunday = 1_798_369_200_000;
+    drive.send(Input::SetClock {
+        unix_ms: sunday + if monday { 86_400_000 } else { 0 },
+        utc_offset_min: 0,
+    });
+    let file = format!(r#"{{"elements":[{}]}}"#, roads.join(","));
+    let options = dw_route::RouteOptions::default();
+    let read = dw_route::closed_roads_around(&[file.as_bytes()], start(), options);
+    drive.send(Input::SetClosedAround {
+        roads: Arc::new(read.unwrap()),
+        at: start(),
+    });
+    drive
+}
+
+fn told_closed(drive: &Drive) -> usize {
+    let closed = |event: &&Event| matches!(event, Event::HazardAhead);
+    drive.events.iter().filter(closed).count()
+}
+
+#[test]
+fn a_road_ahead_closed_at_this_hour_is_told_once_and_before_it() {
+    // A street is two roads of the map, one after the other.
+    let street = [
+        closed_road("Main Street", at(600.0, 0.0), DEGREES_EAST),
+        closed_road("Main Street", at(1_000.0, 0.0), DEGREES_EAST),
+    ];
+    let mut drive = drive_among(&street, false);
+    drive.east(0.0, 300.0);
+    assert_eq!(told_closed(&drive), 0, "too far off yet");
+    drive.east(310.0, 500.0);
+    assert_eq!(told_closed(&drive), 1);
+    let ahead = drive.model.drive_view().unwrap().hazard.unwrap();
+    assert_eq!(ahead.kind, HazardKind::ClosedRoad);
+    drive.east(510.0, 1_300.0);
+    assert_eq!(told_closed(&drive), 1, "told again of the same street");
+
+    let mut monday = drive_among(&street, true);
+    monday.east(0.0, 1_300.0);
+    assert_eq!(told_closed(&monday), 0, "it is open on Mondays");
+}
+
+#[test]
+fn a_closed_road_that_is_crossed_or_runs_the_other_way_is_not_told_of() {
+    let across = closed_road("Across", at(500.0, -200.0), 0.0);
+    let against = closed_road("Against", at(900.0, 0.0), 270.0);
+    let mut drive = drive_among(&[across, against], false);
+    drive.east(0.0, 1_200.0);
+    assert_eq!(told_closed(&drive), 0);
+}
+
+#[test]
+fn turning_into_a_closed_road_is_told_of_at_once() {
+    let mut drive = drive_among(
+        &[closed_road("Main Street", at(0.0, 0.0), DEGREES_EAST)],
+        false,
+    );
+    // It comes from the south and turns east into the road at its start.
+    for north in (0..20).rev() {
+        drive.fix(at(0.0, -10.0 * f64::from(north)), SPEED_MPS, Some(0.0));
+    }
+    assert_eq!(told_closed(&drive), 0);
+    drive.east(10.0, 120.0);
+    assert_eq!(told_closed(&drive), 1);
+}
+
+#[test]
+fn a_closed_road_is_not_told_of_with_its_switch_off() {
+    let road = closed_road("Main Street", at(500.0, 0.0), DEGREES_EAST);
+    let mut drive = drive_among(&[road], false);
+    drive.send(Input::SetHazardAlerts(HazardKind::ClosedRoad, false));
+    drive.east(0.0, 800.0);
+    assert_eq!(told_closed(&drive), 0);
+}
+
+/// The seconds since 1970 of an hour of that Sunday, in UTC.
+fn sunday_at(hour: i64) -> Input {
+    Input::SetClock {
+        unix_ms: 1_798_369_200_000 + (hour - 11) * 3_600_000,
+        utc_offset_min: 0,
+    }
+}
+
+fn shows_a_hazard(drive: &Drive) -> bool {
+    drive.model.drive_view().unwrap().hazard.is_some()
+}
+
+#[test]
+fn a_closed_road_shown_goes_with_its_switch_and_while_standing_still() {
+    let road = closed_road("Main Street", at(500.0, 0.0), DEGREES_EAST);
+    let mut drive = drive_among(std::slice::from_ref(&road), false);
+    drive.east(0.0, 400.0);
+    assert!(shows_a_hazard(&drive));
+    drive.send(Input::SetHazardAlerts(HazardKind::ClosedRoad, false));
+    drive.east(410.0, 420.0);
+    assert!(!shows_a_hazard(&drive));
+
+    let mut waiting = drive_among(&[road], false);
+    waiting.east(0.0, 400.0);
+    waiting.send(sunday_at(17));
+    for _ in 0..3 {
+        waiting.fix(at(400.0, 0.0), 0.0, None);
+    }
+    assert!(!shows_a_hazard(&waiting), "it opened while waiting");
+}
+
+#[test]
+fn a_road_open_the_way_it_is_driven_is_not_shown_as_closed_for_the_other_way() {
+    let road = closed_road("Main Street", at(500.0, 0.0), DEGREES_EAST).replace(
+        r#""oneway":"yes",
+        "motor_vehicle:conditional":"no @ (Su 07:00-17:00)""#,
+        r#""motor_vehicle:forward:conditional":"no @ (Su 07:00-12:00)",
+        "motor_vehicle:backward:conditional":"no @ (Su 07:00-17:00)""#,
+    );
+    let mut drive = drive_among(&[road], false);
+    drive.east(0.0, 400.0);
+    assert!(shows_a_hazard(&drive));
+    drive.send(sunday_at(13));
+    drive.east(410.0, 420.0);
+    assert!(!shows_a_hazard(&drive));
+}
+
+#[test]
+fn a_short_road_that_closes_again_is_told_of_again() {
+    let start = at(500.0, 0.0);
+    let end = at(520.0, 0.0);
+    let road = format!(
+        r#"{{"type":"way","id":7,"tags":{{"oneway":"yes",
+        "motor_vehicle:conditional":"no @ (Su 07:00-17:00)"}},"geometry":[
+        {{"lat":{},"lon":{}}},{{"lat":{},"lon":{}}}]}}"#,
+        start.lat(),
+        start.lng(),
+        end.lat(),
+        end.lng()
+    );
+    let mut drive = drive_among(&[road], false);
+    drive.east(0.0, 400.0);
+    drive.send(sunday_at(17));
+    drive.east(410.0, 430.0);
+    drive.send(sunday_at(11));
+    drive.east(440.0, 470.0);
+    assert_eq!(told_closed(&drive), 2);
+}
+
+#[test]
+fn the_closed_roads_are_wanted_again_farther_on_and_only_while_told_of() {
+    let mut drive = drive_among(&[], false);
+    drive.east(0.0, 900.0);
+    assert_eq!(drive.model.closed_due(), None);
+    drive.east(910.0, 1_100.0);
+    assert!(drive.model.closed_due().is_some());
+    drive.send(Input::SetHazardAlerts(HazardKind::ClosedRoad, false));
+    assert_eq!(drive.model.closed_due(), None);
+}
+
+#[test]
+fn a_second_closed_road_with_no_name_is_told_of_too() {
+    let nameless =
+        |from: f64| closed_road("", at(from, 0.0), DEGREES_EAST).replace(r#""name":"","#, "");
+    let mut drive = drive_among(&[nameless(500.0), nameless(1_200.0)], false);
+    drive.east(0.0, 1_300.0);
+    assert_eq!(told_closed(&drive), 2);
+}
+
+#[test]
+fn a_road_that_opens_is_no_longer_shown_as_closed() {
+    let mut drive = drive_among(
+        &[closed_road("Main Street", at(500.0, 0.0), DEGREES_EAST)],
+        false,
+    );
+    drive.east(0.0, 400.0);
+    assert!(drive.model.drive_view().unwrap().hazard.is_some());
+    // 17:00 of the same Sunday.
+    drive.send(Input::SetClock {
+        unix_ms: 1_798_369_200_000 + 6 * 3_600_000,
+        utc_offset_min: 0,
+    });
+    drive.east(410.0, 430.0);
+    assert!(drive.model.drive_view().unwrap().hazard.is_none());
+    // Closed again, and still ahead: that is news.
+    drive.send(Input::SetClock {
+        unix_ms: 1_798_369_200_000,
+        utc_offset_min: 0,
+    });
+    drive.east(440.0, 470.0);
+    assert_eq!(told_closed(&drive), 2);
 }

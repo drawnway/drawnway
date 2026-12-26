@@ -2,9 +2,11 @@
 //! `maxspeed:conditional`, such as `30 @ (Mo-Fr 07:00-17:00); 60 @ (Sa,Su)`, and roads closed in
 //! `motor_vehicle:conditional`, such as `no @ (Su 09:00-17:00)`.
 //!
-//! Only days of the week and hours are read. A value with anything else, such as a month, a
-//! public or school holiday, or the weather, is left out whole: half of it could say a limit
-//! holds when the other half says it does not.
+//! Of a limit only days of the week and hours are read, and of a closure the days of the year
+//! too. A value with anything else, such as a school holiday or the weather, is left out whole:
+//! half of it could say a limit holds when the other half says it does not.
+
+use dw_geo::{LatLng, is_night};
 
 use crate::provider::limit_kph;
 
@@ -13,10 +15,136 @@ const MAX_CHARS: usize = 255;
 /// Rules in one value, and spans of hours in one rule.
 const MAX_PARTS: usize = 8;
 const MINUTES_PER_DAY: u16 = 1_440;
+const NOON: u16 = MINUTES_PER_DAY / 2;
 const EVERY_DAY: u8 = 0b111_1111;
 const DAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 /// Not how the map writes them, and found in it all the same.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+/// What a closure is about when it is not about every car. A road closed to those is open.
+const OF_OTHERS: [&str; 18] = [
+    "permit",
+    "learner",
+    "hazmat",
+    "seats",
+    "weight",
+    "length",
+    "width",
+    "height",
+    "axle",
+    "emission",
+    "fuel",
+    "trailer",
+    "hov",
+    "occupants",
+    "disabled",
+    "resident",
+    "speed",
+    "stay",
+];
 const LONG_DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/// A moment where the driver is, by the day of the year and of the week and the minute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalTime {
+    /// Days since 1970-01-01.
+    day: i32,
+    minute: u16,
+    /// Between sunset and sunrise there.
+    dark: bool,
+}
+
+impl LocalTime {
+    /// `unix_ms` counts from 1970 UTC, and `offset_min` is what the local clock is ahead of UTC.
+    #[must_use]
+    pub fn at(place: LatLng, unix_ms: i64, offset_min: i16) -> Self {
+        let minutes = unix_ms.div_euclid(MS_PER_MINUTE);
+        let local = minutes.saturating_add(i64::from(offset_min));
+        let (day, minute) = (local.div_euclid(1_440), local.rem_euclid(1_440));
+        Self {
+            day: i32::try_from(day).unwrap_or(i32::MAX),
+            minute: u16::try_from(minute).unwrap_or_default(),
+            dark: is_night(place, unix_ms),
+        }
+    }
+
+    /// Monday is 0. The first of 1970 was a Thursday.
+    fn weekday(self) -> u8 {
+        u8::try_from((i64::from(self.day) + 3).rem_euclid(7)).unwrap_or_default()
+    }
+
+    /// The month and the day of it, as one number that grows through the year.
+    fn date(self) -> u16 {
+        // Days counted from a first of March, so that a leap day is the last of its year.
+        let days = i64::from(self.day) + 719_468;
+        let of_era = days.rem_euclid(146_097);
+        let year = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+        let of_year = of_era - (365 * year + year / 4 - year / 100);
+        let from_march = (5 * of_year + 2) / 153;
+        let day = of_year - (153 * from_march + 2) / 5 + 1;
+        let month = (from_march + 2) % 12;
+        u16::try_from(month * DATES_PER_MONTH + day).unwrap_or_default()
+    }
+
+    const fn day_before(self) -> Self {
+        Self {
+            day: self.day.saturating_sub(1),
+            ..self
+        }
+    }
+}
+
+const DATES_PER_MONTH: i64 = 32;
+const MS_PER_MINUTE: i64 = 60_000;
+/// The hours of a road that is closed at night.
+const NIGHT: &str = "sunset-sunrise";
+
+/// Hours of days of the week, in a part of the year.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Season {
+    /// Dates from and to, both in it. One that ends before it starts runs over the new year.
+    /// None is the whole year.
+    dates: Vec<(u16, u16)>,
+    hours: Hours,
+    /// Only while it is dark.
+    at_night: bool,
+}
+
+impl Season {
+    fn is_all_day(&self) -> bool {
+        !self.at_night && self.hours.days == EVERY_DAY && self.hours.hours == [(0, MINUTES_PER_DAY)]
+    }
+
+    fn holds(&self, at: LocalTime) -> bool {
+        let on = |date: u16| {
+            self.dates.is_empty()
+                || (self.dates.iter()).any(|&(from, to)| {
+                    if from <= to {
+                        (from..=to).contains(&date)
+                    } else {
+                        date >= from || date <= to
+                    }
+                })
+        };
+        if self.at_night {
+            // A night belongs to the day it starts on, its hours after midnight too.
+            let start = if at.minute < NOON {
+                at.day_before()
+            } else {
+                at
+            };
+            return at.dark
+                && (self.hours).holds_on(start.weekday(), start.minute, on(start.date()), false);
+        }
+        self.hours.holds_on(
+            at.weekday(),
+            at.minute,
+            on(at.date()),
+            on(at.day_before().date()),
+        )
+    }
+}
 
 /// Days of the week and hours of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,16 +175,15 @@ impl TimedRule {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TimedAccess {
     /// Whether it is closed at those hours. Of two that hold together the last written counts.
-    rules: Vec<(bool, Vec<Hours>)>,
+    rules: Vec<(bool, Vec<Season>)>,
 }
 
 impl TimedAccess {
-    /// Whether it is closed on `weekday`, Monday being 0, at `minute` of the local day.
-    pub(crate) fn is_closed(&self, weekday: u8, minute: u16) -> bool {
+    pub(crate) fn is_closed(&self, at: LocalTime) -> bool {
         self.rules
             .iter()
             .rev()
-            .find(|(_, hours)| hours.iter().any(|hours| hours.holds(weekday, minute)))
+            .find(|(_, hours)| hours.iter().any(|season| season.holds(at)))
             .is_some_and(|(closed, _)| *closed)
     }
 
@@ -67,10 +194,9 @@ impl TimedAccess {
             return None;
         }
         let value = tidy(value)?;
-        let rules: Vec<(bool, Vec<Hours>)> = parts_of(&value)?
+        let rules: Vec<(bool, Vec<Season>)> = parts_of(&value)?
             .into_iter()
-            // What the holder of a permit may do does not hold for others.
-            .filter(|rule| !rule.contains("permit"))
+            .filter(|rule| !is_of_others(rule))
             .map(|rule| {
                 let (access, when) = rule.split_once('@')?;
                 let closed = match access.trim() {
@@ -79,10 +205,12 @@ impl TimedAccess {
                     _ => return None,
                 };
                 let hours = without_brackets(when)?.split(';').map(str::trim);
-                Some((
-                    closed,
-                    hours.map(week_hours_of).collect::<Option<Vec<_>>>()?,
-                ))
+                let seasons = hours.map(season_of).collect::<Option<Vec<_>>>()?;
+                // `Sep-Dec; 20:00-06:00` may mean both at once or one or the other.
+                let dates_only = |season: &Season| !season.dates.is_empty() && season.is_all_day();
+                let is_unclear = seasons.iter().any(dates_only)
+                    && seasons.iter().any(|season| season.dates.is_empty());
+                (!is_unclear).then_some((closed, seasons))
             })
             .collect::<Option<_>>()?;
         rules
@@ -90,6 +218,110 @@ impl TimedAccess {
             .any(|(closed, _)| *closed)
             .then_some(Self { rules })
     }
+
+    /// Whether a value [`Self::read`] gives nothing for still closes the road to cars, at times
+    /// such as `wet` or `winter`.
+    pub(crate) fn is_unread(value: &str) -> bool {
+        let closes = |rule: &str| {
+            let access = rule.split_once('@').map(|(access, _)| access.trim());
+            access == Some("no") && !is_of_others(rule)
+        };
+        Self::read(value).is_none()
+            && tidy(value).is_some_and(|value| rules_in(&value).into_iter().any(closes))
+    }
+}
+
+/// Whether a rule says nothing to the driver of a car: what the holder of a permit may do, and
+/// what is closed to other vehicles only.
+fn is_of_others(rule: &str) -> bool {
+    rule.contains("permit")
+        || (rule.starts_with("no") && OF_OTHERS.iter().any(|other| rule.contains(other)))
+}
+
+/// A part of the year, days and hours, each only where it is not all of them.
+fn season_of(when: &str) -> Option<Season> {
+    let mut rest = when;
+    let mut dates = String::new();
+    // The words of a date have no hour in them and are not days: `Mar 15-Jun 15 Mo-Fr 07:00-09:00`.
+    while let Some(word) = rest.split(' ').next().filter(|word| is_of_date(word)) {
+        if dates.is_empty() && !word.starts_with(char::is_alphabetic) {
+            break;
+        }
+        dates.push_str(word);
+        dates.push(' ');
+        rest = rest.get(word.len()..)?.trim_start();
+    }
+    let dates = match dates.trim_end() {
+        "" => Vec::new(),
+        text => text.split(',').map(dates_of).collect::<Option<_>>()?,
+    };
+    let (rest, at_night) = match rest.strip_suffix(NIGHT) {
+        Some(days) => (days.trim_end(), true),
+        None => (rest, false),
+    };
+    let hours = match rest {
+        "" if at_night => hours_of("00:00-24:00"),
+        "" if !dates.is_empty() => hours_of("00:00-24:00"),
+        _ => week_hours_of(rest),
+    };
+    Some(Season {
+        dates,
+        hours: hours?,
+        at_night,
+    })
+}
+
+fn is_of_date(word: &str) -> bool {
+    !word.is_empty()
+        && word
+            .split([',', '-'])
+            .all(|part| month_of(part).is_some() || day_of_month(part).is_some())
+}
+
+fn month_of(name: &str) -> Option<u16> {
+    let at = MONTHS
+        .iter()
+        .position(|month| month.eq_ignore_ascii_case(name))?;
+    u16::try_from(at).ok()
+}
+
+fn day_of_month(text: &str) -> Option<u16> {
+    let short = (1..=2).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit());
+    let day = short.then(|| text.parse().ok())??;
+    (1..=31).contains(&day).then_some(day)
+}
+
+/// `Nov-Apr`, `Mar 15-Jun 15`, `Mar 13-19`, `Jan 1` or one month.
+fn dates_of(text: &str) -> Option<(u16, u16)> {
+    let read = |text: &str| -> Option<(Option<u16>, Option<u16>)> {
+        let mut words = text.split(' ');
+        let first = words.next()?;
+        let read = match month_of(first) {
+            Some(month) => (
+                Some(month),
+                words
+                    .next()
+                    .map(day_of_month)
+                    .map(|day| day.ok_or(()))
+                    .transpose()
+                    .ok()?,
+            ),
+            None => (None, Some(day_of_month(first)?)),
+        };
+        words.next().is_none().then_some(read)
+    };
+    let date = |month: u16, day: u16| month * 32 + day;
+    let (from, to) = match text.split_once('-') {
+        Some((from, to)) => (read(from)?, read(to)?),
+        None => (read(text)?, read(text)?),
+    };
+    let month = from.0?;
+    // Only a day may follow a day of the same month.
+    let last = to.0.or_else(|| from.1.map(|_| month))?;
+    Some((
+        date(month, from.1.unwrap_or(1)),
+        date(last, to.1.unwrap_or(31)),
+    ))
 }
 
 /// Hours as [`hours_of`] reads them, of days that may name public holidays beside those of the
@@ -109,13 +341,20 @@ fn week_hours_of(when: &str) -> Option<Hours> {
 
 impl Hours {
     fn holds(&self, weekday: u8, minute: u16) -> bool {
+        self.holds_on(weekday, minute, true, true)
+    }
+
+    /// `today` and `the_day_before` are whether those days are in the part of the year meant: a
+    /// night belongs to the day it starts on.
+    fn holds_on(&self, weekday: u8, minute: u16, today: bool, the_day_before: bool) -> bool {
         let on = |day: u8| self.days & (1 << (day % 7)) != 0;
-        let yesterday = weekday % 7 + 6;
+        let is_today = today && on(weekday);
+        let was_yesterday = the_day_before && on(weekday % 7 + 6);
         self.hours.iter().any(|&(from, to)| {
             if from < to {
-                on(weekday) && (from..to).contains(&minute)
+                is_today && (from..to).contains(&minute)
             } else {
-                (on(weekday) && minute >= from) || (on(yesterday) && minute < to)
+                (is_today && minute >= from) || (was_yesterday && minute < to)
             }
         })
     }
@@ -135,22 +374,23 @@ fn tidy(value: &str) -> Option<String> {
     Some(words.join(" ").replace(", ", ",").replace(" - ", "-"))
 }
 
-/// The rules a value is made of, each with its condition.
+/// The rules a value is made of, each with its condition, or none when they are too many.
 fn parts_of(value: &str) -> Option<Vec<&str>> {
+    let rules = rules_in(value);
+    (1..=MAX_PARTS).contains(&rules.len()).then_some(rules)
+}
+
+fn rules_in(value: &str) -> Vec<&str> {
     // A `;` inside brackets parts the conditions of one rule, which is more than is read.
     let mut depth = 0_i32;
-    let rules: Vec<&str> = value
+    value
         .split(|c| {
             depth += i32::from(c == '(') - i32::from(c == ')');
             c == ';' && depth == 0
         })
         .map(str::trim)
         .filter(|rule| !rule.is_empty())
-        .collect();
-    if rules.is_empty() || rules.len() > MAX_PARTS {
-        return None;
-    }
-    Some(rules)
+        .collect()
 }
 
 fn rule_of(rule: &str) -> Option<TimedRule> {
@@ -225,6 +465,121 @@ fn span_of(text: &str) -> Option<(u16, u16)> {
 mod tests {
     use super::*;
 
+    /// Monday, 2026-12-28.
+    const A_MONDAY: i32 = 20_815;
+
+    fn on_day(day: i32, minute: u16) -> LocalTime {
+        LocalTime {
+            day,
+            minute,
+            dark: false,
+        }
+    }
+
+    impl TimedAccess {
+        fn closed(&self, weekday: u8, minute: u16) -> bool {
+            self.is_closed(on_day(A_MONDAY + i32::from(weekday), minute))
+        }
+    }
+
+    /// Days since 1970 of the first of each month of 2027, and of days in it.
+    fn day(month: usize, day: i32) -> i32 {
+        const FIRST: [i32; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+        20_819 + FIRST[month - 1] + day - 1
+    }
+
+    #[test]
+    fn a_road_closed_for_a_part_of_the_year_is_open_in_the_rest() {
+        let closed = |value: &str, month, of, minute| {
+            let access = TimedAccess::read(value).unwrap_or_else(|| panic!("{value}"));
+            access.is_closed(on_day(day(month, of), minute))
+        };
+        // Over the new year, by whole months.
+        for value in ["no @ (Nov-May)", "no @ nov-may", "no @ (Nov 01-May 31)"] {
+            for (month, of) in [(11, 1), (12, 31), (1, 1), (5, 31)] {
+                assert!(closed(value, month, of, 600), "{value} {month} {of}");
+            }
+            assert!(
+                !closed(value, 6, 1, 600) && !closed(value, 10, 31, 600),
+                "{value}"
+            );
+        }
+        let spring = "no @ (Mar 15 - Jun 15)";
+        assert!(closed(spring, 3, 15, 0) && closed(spring, 6, 15, 1_439));
+        assert!(!closed(spring, 3, 14, 600) && !closed(spring, 6, 16, 600));
+        assert!(closed("no @ (Mar 13-19)", 3, 19, 0) && !closed("no @ (Mar 13-19)", 3, 20, 0));
+        assert!(
+            closed("no @ (Jan 1,Dec 25)", 12, 25, 0) && !closed("no @ (Jan 1,Dec 25)", 12, 26, 0)
+        );
+        // 2027-05-01 is a Saturday.
+        let days = "no @ (Apr 25-Oct 11 Sa,Su 09:00-22:00)";
+        assert!(closed(days, 5, 1, 600) && !closed(days, 5, 3, 600) && !closed(days, 5, 1, 480));
+        assert!(!closed(days, 11, 6, 600));
+        // The night of the last day runs into the day after it, and no other does.
+        let nights = "no @ (May-Sep 23:30-06:30)";
+        assert!(closed(nights, 10, 1, 60) && !closed(nights, 5, 1, 60));
+        assert!(!closed(nights, 10, 1, 1_430));
+    }
+
+    #[test]
+    fn the_day_of_the_year_is_right_over_leap_years() {
+        let date = |day| on_day(day, 0).date();
+        assert_eq!(date(0), 1);
+        // 2024-02-29, the day after it, and 1969-12-31.
+        assert_eq!((date(19_782), date(19_783)), (32 + 29, 64 + 1));
+        assert_eq!(date(-1), 11 * 32 + 31);
+        assert_eq!(on_day(A_MONDAY, 0).weekday(), MONDAY);
+    }
+
+    #[test]
+    fn a_road_closed_at_night_is_closed_from_sunset_to_sunrise() {
+        let paulista = LatLng::new(-23.561, -46.656).unwrap();
+        // 2026-12-27, when the sun sets there at 18:55.
+        let at = |hour: i64| {
+            let midnight = i64::from(A_MONDAY - 1) * 86_400_000;
+            LocalTime::at(paulista, midnight + (hour + 3) * 3_600_000, -180)
+        };
+        let every = TimedAccess::read("no @ (sunset-sunrise)").unwrap();
+        for (hour, closed) in [(3, true), (12, false), (18, false), (20, true)] {
+            assert_eq!(every.is_closed(at(hour)), closed, "{hour}");
+        }
+        let monday = TimedAccess::read("no @ (Mo sunset-sunrise)").unwrap();
+        assert!(!monday.is_closed(at(20)) && monday.is_closed(at(44)));
+        // The night of Monday ends on Tuesday morning, and that of Sunday on Monday morning.
+        assert!(!monday.is_closed(at(27)) && monday.is_closed(at(51)));
+        assert_eq!((at(12).weekday(), at(12).minute), (SUNDAY, 720));
+    }
+
+    #[test]
+    fn a_closure_to_others_does_not_hide_the_one_to_cars() {
+        let access = TimedAccess::read("no @ (Su 08:00-14:00); no @ (weight>3.5)").unwrap();
+        assert!(access.closed(SUNDAY, 600) && !access.closed(MONDAY, 600));
+    }
+
+    #[test]
+    fn a_closure_to_cars_that_cannot_be_read_is_told_from_one_to_others() {
+        for value in [
+            "no @ (dusk-dawn)",
+            "no @ (Sep 15-Dec 24; sunset-sunrise)",
+            "no @ winter",
+            "no @ (PH)",
+            "no @ (20:00+)",
+        ] {
+            assert!(TimedAccess::is_unread(value), "{value}");
+        }
+        for value in [
+            "no @ (learner)",
+            "no @ (hazmat:HK:1; hazmat:HK:2)",
+            "yes @ (sunset-sunrise)",
+            "no @ (Su)",
+            "",
+        ] {
+            assert!(!TimedAccess::is_unread(value), "{value}");
+        }
+        // More rules than are read still close it.
+        assert!(TimedAccess::is_unread(&"no @ (Mo);".repeat(9)));
+    }
+
     const MONDAY: u8 = 0;
     const FRIDAY: u8 = 4;
     const SATURDAY: u8 = 5;
@@ -267,25 +622,25 @@ mod tests {
     #[test]
     fn a_road_is_closed_at_its_hours_and_open_at_others() {
         let sunday = TimedAccess::read("no@(Su 09:00-17:00)").unwrap();
-        assert!(sunday.is_closed(SUNDAY, 9 * 60));
-        assert!(!sunday.is_closed(SUNDAY, 17 * 60));
-        assert!(!sunday.is_closed(SATURDAY, 12 * 60));
+        assert!(sunday.closed(SUNDAY, 9 * 60));
+        assert!(!sunday.closed(SUNDAY, 17 * 60));
+        assert!(!sunday.closed(SATURDAY, 12 * 60));
 
         // Days alone, holidays among them, are closed whole.
         let days = TimedAccess::read("no @ (Su,PH)").unwrap();
-        assert!(days.is_closed(SUNDAY, 23 * 60));
-        assert!(!days.is_closed(MONDAY, 12 * 60));
+        assert!(days.closed(SUNDAY, 23 * 60));
+        assert!(!days.closed(MONDAY, 12 * 60));
 
         let nights =
             "no @ (Mo-Fr 00:00-07:00, 20:00-24:00; Sa,Su,PH 00:00-24:00); yes @ permit_holder";
         let nights = TimedAccess::read(nights).unwrap();
-        assert!(nights.is_closed(MONDAY, 21 * 60));
-        assert!(!nights.is_closed(MONDAY, 12 * 60));
-        assert!(nights.is_closed(SATURDAY, 12 * 60));
+        assert!(nights.closed(MONDAY, 21 * 60));
+        assert!(!nights.closed(MONDAY, 12 * 60));
+        assert!(nights.closed(SATURDAY, 12 * 60));
 
         let tunnel = TimedAccess::read("no @ (Mo-Fr); yes @ (Mo-Fr 06:15-10:00)").unwrap();
-        assert!(!tunnel.is_closed(MONDAY, 7 * 60));
-        assert!(tunnel.is_closed(MONDAY, 11 * 60));
+        assert!(!tunnel.closed(MONDAY, 7 * 60));
+        assert!(tunnel.closed(MONDAY, 11 * 60));
     }
 
     #[test]
@@ -297,9 +652,9 @@ mod tests {
             "no @ (  Su  08:00 - 18:00 )",
         ] {
             let access = TimedAccess::read(value).unwrap_or_else(|| panic!("{value}"));
-            assert!(access.is_closed(SUNDAY, 12 * 60), "{value}");
-            assert!(!access.is_closed(SUNDAY, 19 * 60), "{value}");
-            assert!(!access.is_closed(MONDAY, 12 * 60), "{value}");
+            assert!(access.closed(SUNDAY, 12 * 60), "{value}");
+            assert!(!access.closed(SUNDAY, 19 * 60), "{value}");
+            assert!(!access.closed(MONDAY, 12 * 60), "{value}");
         }
         for value in ["no @ (Sund)", "no @ (S)", "no @ (Su Mo 08:00-18:00)"] {
             assert_eq!(TimedAccess::read(value), None, "{value}");
@@ -309,8 +664,9 @@ mod tests {
     #[test]
     fn a_closure_with_a_part_that_cannot_be_read_is_no_closure() {
         for value in [
-            "no @ (sunset-sunrise)",
-            "no @ (Nov-May)",
+            "no @ (Sep 15-Dec 24; sunset-sunrise)",
+            "no @ (May Su[-1] 09:30-18:00)",
+            "no @ (2026 Dec 24)",
             "no @ (Mo-Fr 07:30-08:30; Sa,Su,PH off)",
             "no @ (PH 08:00-12:00)",
             "no @ (PH)",

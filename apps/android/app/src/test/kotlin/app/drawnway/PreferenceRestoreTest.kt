@@ -90,6 +90,13 @@ class PreferenceRestoreTest {
     }
 
     @Test
+    fun theClosedRoadWarningIsOnByDefaultAndKept() {
+        assertTrue(preferencesOf(emptyMap()).closedAlerts)
+        val off = Preferences(closedAlerts = false)
+        assertEquals(off, preferencesOf(off.toValues()))
+    }
+
+    @Test
     fun whoTurnedTheLimitSignOffBeforeTheRoughWarningExistedIsNotAskedAboutTheRoadsAgain() {
         assertFalse(preferencesOf(mapOf("road_limits" to "false")).roughAlerts)
         assertTrue(preferencesOf(mapOf("road_limits" to "true")).roughAlerts)

@@ -48,6 +48,8 @@ class RoadActions(
     val forgetStreet: (AvoidedStreet) -> Unit = {},
     /** Lets an entry of the list through for this trip, or avoids it again. The list is not changed. */
     val lift: (UInt, Boolean) -> Unit = { _, _ -> },
+    /** Shows the blocked way at an index on the map, letting nothing through. Null goes back to the route selected. */
+    val look: (Int?) -> Unit = {},
     /** Lets the blocked way at an index through for this trip, and selects it. */
     val unblock: (Int) -> Unit = {},
     /** Answers whether the route may end on what the list avoids, for this trip. */
@@ -102,7 +104,7 @@ internal class RoadTrips(
 
     val actions =
         RoadActions(
-            select = { index -> state.update { it.copy(plan = it.plan.selecting(index)) } },
+            select = { index -> state.update { it.copy(plan = it.plan.picking(index)) } },
             go = { openChosen(state.value.plan) },
             cancel = {
                 counts.stop()
@@ -153,6 +155,7 @@ internal class RoadTrips(
                 val now = state.value
                 if (now.route?.calculated != false) now.planNow()?.takeIf { it.destination != null }?.let { ask(it, found = ::take) }
             },
+            look = { index -> state.update { it.copy(plan = it.plan.copy(looked = index)) } },
             unblock = { index ->
                 counts.stop()
                 lights.stop()
@@ -391,7 +394,7 @@ internal class RoadTrips(
     }
 
     private fun openChosen(plan: RoadPlan) {
-        val chosen = plan.chosen ?: return
+        val chosen = plan.toOpen ?: return
         counts.stop()
         lights.stop()
         val known = savedIds()
@@ -454,6 +457,7 @@ internal class RoadTrips(
                                     unlit = emptyList(),
                                     entered = answer.entered,
                                     blocked = emptyList(),
+                                    looked = null,
                                     notice = answer.notice,
                                     emissionKnown = answer.emissionKnown,
                                 ),

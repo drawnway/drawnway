@@ -4,4 +4,5 @@
     <string name="way_back_ask">Solo cuando lo pida</string>
     <string name="way_back_never">Nunca, solo señalar la ruta</string>
     <string name="way_back_through">Todo camino de vuelta pasa por algo que evitas</string>
+    <string name="leaving_said">Avisar por voz al salir de la ruta y al volver</string>
 </resources>

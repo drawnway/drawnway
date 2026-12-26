@@ -80,6 +80,24 @@ because some mappers use them.
 A relation with no `from` or no `to` node is left out. The app does not read `section` or
 `device` members of an average speed relation.
 
+## Closed roads
+
+The roads that close to cars at some hours are in files of their own, under `closed/`, for the
+same tiles. `closed/tiles.txt` lists the tiles that have a file, one `x/y` a line. A tile that is
+not listed has no such road.
+
+`closed/{x}/{y}.json` is `{"elements":[...]}` in the form Overpass answers in. Each element is a
+way with its `id`, its `geometry` and the tags the app reads: `name`, `oneway`, the access tags
+(`access`, `vehicle`, `motor_vehicle`, `motorcar`, `motorcycle`, `moped`, `hgv`) and those with
+`:conditional`, such as `motor_vehicle:conditional=no @ (Su 07:00-17:00)`. Days of the
+week, hours, months, dates and `sunset-sunrise` are read. A closing that cannot be read, such as one
+for snow or for school holidays, is named to the driver when a route is checked.
+
+The app keeps these files on the device: for the routes checked, for the area of a drive with no
+route, and for the whole of each region downloaded. They are asked for again after 7 days, and
+the old ones serve while there is no network. With no list or no file the app says that the
+hours were not checked, and never that there is no closure.
+
 ## Without the files
 
 When a file is missing the app asks an Overpass service about the route. That answer covers

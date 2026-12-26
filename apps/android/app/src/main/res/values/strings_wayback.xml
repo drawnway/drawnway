@@ -4,4 +4,5 @@
     <string name="way_back_ask">Only when I tap</string>
     <string name="way_back_never">Never, just point to the route</string>
     <string name="way_back_through">Every way back goes through something you avoid</string>
+    <string name="leaving_said">Say when I leave the route and return to it</string>
 </resources>

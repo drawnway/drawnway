@@ -358,8 +358,8 @@
     <string name="place_search">Buscar</string>
     <string name="place_searching">Buscando</string>
     <string name="place_search_none">Nenhum lugar encontrado com esse nome</string>
-    <string name="place_route">Rota pelas ruas</string>
-    <string name="route_style">Rota pelas ruas</string>
+    <string name="place_route">Calcular rotas</string>
+    <string name="route_style">Preferências de rota</string>
     <string name="route_comfortable">Confortável</string>
     <string name="route_fastest">Mais rápida</string>
     <string name="route_shortest">Mais curta</string>
@@ -377,11 +377,13 @@
     <string name="bump_alerts">Avisar sobre lombadas</string>
     <string name="crossing_alerts">Avisar sobre passagens de nível</string>
     <string name="rough_alerts">Avisar sobre piso irregular</string>
+    <string name="closed_alerts">Avisar sobre via interditada à frente</string>
     <string name="red_light_ahead">Câmera de semáforo</string>
     <string name="bump_ahead">Lombada</string>
     <string name="crossing_ahead">Passagem de nível</string>
     <string name="unpaved_ahead">Estrada de terra</string>
     <string name="rough_paving_ahead">Paralelepípedo</string>
+    <string name="road_closed_ahead">Via interditada</string>
     <string name="zone_title">Velocidade média</string>
     <string name="zone_average">Média %1$s</string>
     <string name="zone_over">acima do limite</string>
@@ -449,6 +451,7 @@
     <string name="notice_crossing">Passagem de nível em %1$s</string>
     <string name="notice_unpaved">Estrada de terra em %1$s</string>
     <string name="notice_rough_paving">Paralelepípedo em %1$s</string>
+    <string name="notice_closed">Via interditada em %1$s</string>
     <string name="notice_waiting">A orientação começa com a primeira posição</string>
     <string name="notice_paused">Toque em Continuar para retomar</string>
     <string name="notice_off_route">Volte para a rota</string>
@@ -535,6 +538,7 @@
     <string name="route_checking">Verificando a rota…</string>
     <string name="route_fixing">Procurando um caminho…</string>
     <string name="route_check_none">Nenhum problema encontrado</string>
+    <string name="route_check_none_partly">Nada de errado no que foi verificado</string>
     <string name="route_check_partial">Verificados %1$s de %2$s</string>
     <string name="route_check_one_ways">Sentido das ruas não verificado</string>
     <string name="route_check_no_road">Não há rua aqui</string>

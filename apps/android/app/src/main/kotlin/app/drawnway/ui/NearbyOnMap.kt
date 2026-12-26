@@ -36,6 +36,8 @@ import app.drawnway.core.NearbyPlace
 import app.drawnway.core.nearDestination
 import app.drawnway.destination
 import app.drawnway.lotsAfter
+import app.drawnway.offersParking
+import app.drawnway.parkingArea
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -60,43 +62,47 @@ internal fun NearbyOnMap(
     val route = state.route ?: return
     if (state.phase != Phase.Ready && state.phase != Phase.Driving) return
     val nearby = state.nearby.of(route)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End, modifier = modifier) {
-        // A trip straight to a place has no line to look along.
-        if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
-        RestChip(state, route, actions)
-        if (state.preferences.offerParking && route.destination() != null) ParkingOffer(state, drive, actions)
-        nearby.focus?.let { place ->
-            val wholeScreen = LocalWholeScreen.current
-            val driving = state.phase == Phase.Driving
-            val found = FoundPlace(name = nearbyName(place), detail = "", point = place.position)
-            val replace =
-                {
-                    actions.close()
-                    closeRoute()
-                    open.showFound(found)
-                }
-            BackHandler(onBack = actions.close)
-            val park =
-                {
-                    val others = lotsAfter(place.position, nearby.places, nearby.openNow)
-                    actions.park(PlacePin(place.position, place.name), others, stopsLeft(drive))
-                    actions.close()
-                }
-            val parks = nearby.target == NearbyTarget.Destination && state.canPark()
-            val stop =
-                {
-                    actions.stopAt(PlacePin(place.position, found.name), stopsLeft(drive))
-                    actions.close()
-                }
-            PickedCard(
-                place = place,
-                nearby = nearby,
-                onClose = actions.close,
-                // A line that was drawn or brought in is never changed: the way there is a trip of its own.
-                onOpen = { wholeScreen(replace) }.takeUnless { driving && state.canSkipStop() },
-                onPark = park.takeIf { parks },
-                onStop = stop.takeIf { state.canSkipStop() && !parks },
-            )
+    // The end of the route and its car parks are on the map then, and the picked one is in the panel.
+    val parking = state.parkingArea().isNotEmpty()
+    if (!parking) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End, modifier = modifier) {
+            // A trip straight to a place has no line to look along.
+            if (offerAlong && route.toPlace == null) Chip(R.string.nearby_along, actions.show)
+            RestChip(state, route, actions)
+            if (state.offersParking()) ParkingOffer(state, drive, actions)
+            nearby.focus?.let { place ->
+                val wholeScreen = LocalWholeScreen.current
+                val driving = state.phase == Phase.Driving
+                val found = FoundPlace(name = nearbyName(place), detail = "", point = place.position)
+                val replace =
+                    {
+                        actions.close()
+                        closeRoute()
+                        open.showFound(found)
+                    }
+                BackHandler(onBack = actions.close)
+                val park =
+                    {
+                        val others = lotsAfter(place.position, nearby.places, nearby.openNow)
+                        actions.park(PlacePin(place.position, place.name), others, stopsLeft(drive))
+                        actions.close()
+                    }
+                val parks = nearby.target == NearbyTarget.Destination && state.canPark()
+                val stop =
+                    {
+                        actions.stopAt(PlacePin(place.position, found.name), stopsLeft(drive))
+                        actions.close()
+                    }
+                PickedCard(
+                    place = place,
+                    nearby = nearby,
+                    onClose = actions.close,
+                    // A line that was drawn or brought in is never changed: the way there is a trip of its own.
+                    onOpen = { wholeScreen(replace) }.takeUnless { driving && state.canSkipStop() },
+                    onPark = park.takeIf { parks },
+                    onStop = stop.takeIf { state.canSkipStop() && !parks },
+                )
+            }
         }
     }
     if (nearby.open) NearbySheet(nearby, actions)

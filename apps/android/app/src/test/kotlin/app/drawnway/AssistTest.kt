@@ -26,7 +26,8 @@ class AssistTest {
                 fresh.tollAlerts &&
                 fresh.sunGlareAlerts &&
                 fresh.litStreets &&
-                fresh.localNames,
+                fresh.localNames &&
+                fresh.leavingSaid,
         )
         val off =
             Preferences(
@@ -38,6 +39,7 @@ class AssistTest {
                 tollAlerts = false,
                 sunGlareAlerts = false,
                 localNames = false,
+                leavingSaid = false,
                 litStreets = false,
                 preferLit = true,
             )
@@ -57,6 +59,7 @@ class AssistTest {
         assertFalse(none.wantsRoadRules())
         assertFalse(none.asksOfRoadside() == Preferences().asksOfRoadside())
         assertFalse(Preferences(sunGlareAlerts = false).roadAlertSwitches() == Preferences().roadAlertSwitches())
+        assertFalse(Preferences(leavingSaid = false).roadAlertSwitches() == Preferences().roadAlertSwitches())
     }
 
     @Test

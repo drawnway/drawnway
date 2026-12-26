@@ -1,8 +1,10 @@
 package app.drawnway
 
 import app.drawnway.core.Point
+import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RefusedPlace
+import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteCorrection
 import app.drawnway.core.RouteCorrectionAnswer
 import app.drawnway.core.RouteProblem
@@ -68,6 +70,16 @@ data class RouteVersions(
     val stillThere: List<RouteProblem>
         get() = noWayAround + left.filterNot { found -> (noWayAround + notAsked + declined + partly).any(found::isAlike) }
 
+    /** With the roads closed now in place of those that were when the line was corrected. */
+    internal fun atThisHour(
+        route: LoadedRoute,
+        check: RouteCheck,
+    ): RouteVersions {
+        if (!route.corrected || !check.hoursChecked) return this
+        val closed = { found: RouteProblem -> found.kind == ProblemKind.CLOSED_NOW }
+        return copy(left = (left.filterNot(closed) + check.problems.filter(closed)).sortedBy { it.fromM })
+    }
+
     internal fun failed(why: CheckFailure): RouteVersions = copy(status = VersionStatus.Failed, failure = why)
 }
 
@@ -79,6 +91,8 @@ internal fun UiState.versionsShown(): RouteVersions? = versions?.takeIf { it.isF
 
 /** The stretches to mark. Of a corrected line only what is still on it: a warning beside what it goes around misleads. */
 internal fun UiState.problemsOnMap(): List<RouteProblem> {
+    // A way only looked at shows where it goes through what the driver avoids.
+    plan.lookedAt?.let { return it.through }
     val shown = versionsShown()
     return if (shown != null && !shown.recalled && route?.corrected == true) shown.left else routeCheck.of(route).problems
 }

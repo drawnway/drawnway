@@ -58,6 +58,19 @@ class ForbiddenTest {
     }
 
     @Test
+    fun aCalculatedRouteAlongAStreetClosedNowWaitsForItsWayAround() {
+        val drawn = found(problem(ProblemKind.CLOSED_NOW, 400.0))
+        val calculated = route.copy(calculated = true)
+        val state = drawn.copy(route = calculated, routeCheck = drawn.routeCheck.copy(route = calculated))
+        assertEquals(Forbidden.First, state.forbidden())
+        assertEquals(Forbidden.First, state.with(VersionStatus.Asking).forbidden())
+        assertEquals(Forbidden.Unsolved, state.with(VersionStatus.Failed).forbidden())
+        // Its other stretches follow the map's own roads.
+        val other = found(wrongWay)
+        assertEquals(Forbidden.None, other.copy(route = calculated, routeCheck = other.routeCheck.copy(route = calculated)).forbidden())
+    }
+
+    @Test
     fun noTipTakesTheRoomOfAQuestion() {
         assertNull(found(noRoad).hint())
         assertNull(found(wrongWay).with(VersionStatus.Asking).hint())

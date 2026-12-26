@@ -5,9 +5,13 @@ use std::sync::Arc;
 
 use dw_app::{CameraRule, Input, shown_cameras, shown_red_lights, step};
 use dw_geo::{LatLng, Timestamp};
-use dw_route::{RoadPoints, read_road_here, road_points_around, road_tiles_around};
+use dw_route::{
+    RoadPoints, closed_roads_around, read_road_here, road_points_around, road_tiles_around,
+};
 
-use crate::{Core, CoreError, Point, RoadMarks, RoadTile, SignStyle, Update, advance};
+use crate::{
+    Core, CoreError, Point, RoadMarks, RoadTile, RouteOptions, SignStyle, Update, advance,
+};
 
 /// The files of the roadside data wanted for where the vehicle is.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -15,6 +19,27 @@ pub struct AroundDue {
     /// Where they are wanted for, to hand back with them.
     pub at: Point,
     pub tiles: Vec<RoadTile>,
+}
+
+impl AroundDue {
+    fn of(at: LatLng) -> Self {
+        Self {
+            at: at.into(),
+            tiles: road_tiles_around(at)
+                .into_iter()
+                .map(RoadTile::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<dw_route::RoadTile> for RoadTile {
+    fn from(tile: dw_route::RoadTile) -> Self {
+        Self {
+            x: tile.x,
+            y: tile.y,
+        }
+    }
 }
 
 impl RoadMarks {
@@ -58,17 +83,14 @@ impl Core {
     /// What to read now, on a drive with no route. None while what was read still serves.
     #[must_use]
     pub fn around_due(&self) -> Option<AroundDue> {
-        let at = self.lock().model.points_due()?;
-        Some(AroundDue {
-            at: at.into(),
-            tiles: road_tiles_around(at)
-                .into_iter()
-                .map(|tile| RoadTile {
-                    x: tile.x,
-                    y: tile.y,
-                })
-                .collect(),
-        })
+        Some(AroundDue::of(self.lock().model.points_due()?))
+    }
+
+    /// The files of closed roads to read now, on a drive with no route: for the same tiles as
+    /// those of the points. None while what was read still serves.
+    #[must_use]
+    pub fn closed_due(&self) -> Option<AroundDue> {
+        Some(AroundDue::of(self.lock().model.closed_due()?))
     }
 
     /// What to ask the router on the device now about the road the vehicle is on, on a drive with
@@ -114,5 +136,34 @@ impl Core {
             Timestamp::new(now_ms),
         );
         Ok(marks)
+    }
+
+    /// Takes the files of closed roads for the tiles [`Self::closed_due`] named, with the place
+    /// it named, for the vehicle of `options`.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when a file is not one of closed roads,
+    /// [`CoreError::BadPlace`] when the place is not on Earth.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the binding hands a list over by value"
+    )]
+    pub fn set_closed_around(
+        &self,
+        files: Vec<Vec<u8>>,
+        at: Point,
+        options: RouteOptions,
+        now_ms: u64,
+    ) -> Result<(), CoreError> {
+        let at = LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace)?;
+        let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+        // Read with the core free, as the points are.
+        let roads = Arc::new(closed_roads_around(&files, at, options.into())?);
+        step(
+            &mut self.lock().model,
+            Input::SetClosedAround { roads, at },
+            Timestamp::new(now_ms),
+        );
+        Ok(())
     }
 }

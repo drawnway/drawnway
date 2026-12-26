@@ -206,3 +206,25 @@ internal fun nativeRoadLimitsCore(
         },
     )
 }
+
+/** The keeper of the limits along the open route, for the core and the folders of the app. */
+internal fun roadLimitsOf(
+    state: StateFlow<UiState>,
+    scope: CoroutineScope,
+    dispatchers: DriveDispatchers,
+    online: () -> Boolean,
+    core: () -> Core?,
+    clock: () -> ULong,
+    files: File,
+    counted: (load: ULong, turns: Int) -> Unit,
+    ask: suspend (List<String>) -> ByteArray?,
+) = RoadLimitsKeeper(
+    state,
+    scope,
+    dispatchers.io,
+    online,
+    ask,
+    nativeRoadLimitsCore(core, dispatchers.core, dispatchers.compute, clock),
+    folder = File(files, "limits"),
+    counted = counted,
+)

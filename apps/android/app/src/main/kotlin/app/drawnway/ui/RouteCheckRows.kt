@@ -37,10 +37,11 @@ import app.drawnway.RouteCheckState
 import app.drawnway.RouteVersions
 import app.drawnway.UiState
 import app.drawnway.VersionStatus
-import app.drawnway.canBeChecked
 import app.drawnway.canGoAroundZones
 import app.drawnway.core.ProblemKind
+import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteProblem
+import app.drawnway.isAskedAbout
 import app.drawnway.versionsShown
 
 private val TARGET = 56.dp
@@ -80,10 +81,21 @@ internal fun CheckedRouteRows(
     val through = listOfNotNull(route.line.firstOrNull()) + route.stops.map { it.point } + route.line.takeLast(1)
     val way = if (route.calculated) through else emptyList()
     when {
-        route.canBeChecked() -> CheckRows(route, known, versions, asked, state.preferences.askToRecalculate, actions)
+        known.isAskedAbout(route) || versions != null -> {
+            CheckRows(
+                route,
+                known,
+                versions,
+                asked,
+                state.preferences.askToRecalculate,
+                actions,
+            )
+        }
 
         // A road route follows the map, but may run into what the driver has refused since.
-        known.problems.isNotEmpty() -> Found(route, known, actions)
+        known.problems.isNotEmpty() || !known.check?.closingUnread.isNullOrEmpty() -> {
+            Found(route, known, actions)
+        }
     }
     AvoidedHereRows(state, way, entered, roads.lift)
     if (route.calculated) {
@@ -162,6 +174,7 @@ private fun Notes(known: RouteCheckState) {
 private fun MapNotes(known: RouteCheckState) {
     val check = known.check ?: return
     if (!check.turnsChecked) Said(stringResource(R.string.route_check_turns))
+    if (!check.hoursChecked) Said(stringResource(R.string.route_check_hours))
     if (known.sized) {
         Said(stringResource(if (check.sizeChecked) R.string.route_check_size_partly else R.string.route_check_size))
     }
@@ -169,7 +182,14 @@ private fun MapNotes(known: RouteCheckState) {
     if (bridges > 0) Said(pluralStringResource(R.plurals.route_check_bridges, bridges, bridges))
     val timed = check.timedTurns.toInt()
     if (check.closingLater.isNotEmpty()) Said(stringResource(R.string.route_check_closing_later, check.closingLater.joinToString()))
+    Unread(check)
     if (timed > 0) Said(pluralStringResource(R.plurals.route_check_timed_turns, timed, timed))
+}
+
+/** The streets that may be closed now for all the app knows. */
+@Composable
+private fun Unread(check: RouteCheck) {
+    if (check.closingUnread.isNotEmpty()) Said(stringResource(R.string.route_check_closing_unread, check.closingUnread.joinToString()))
 }
 
 @Composable
@@ -183,9 +203,13 @@ private fun Found(
     var open by rememberSaveable(route.id) { mutableStateOf(false) }
     Notes(known)
     // A road route follows the map's own turns and limits.
-    if (!route.calculated) MapNotes(known)
+    if (route.calculated) Unread(check) else MapNotes(known)
     if (problems.isEmpty()) {
-        if (check.roadsChecked) Said(stringResource(R.string.route_check_none))
+        if (check.roadsChecked) {
+            // All is well only where all was looked at.
+            val whole = check.closingUnread.isEmpty() && (route.calculated || (check.turnsChecked && check.hoursChecked))
+            Said(stringResource(if (whole) R.string.route_check_none else R.string.route_check_none_partly))
+        }
         return
     }
     StillEntered(problems.filter { it.refused != null }.map { Entered(it.kind, it.road, it.refused) }.distinct())

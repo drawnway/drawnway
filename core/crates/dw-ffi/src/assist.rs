@@ -81,6 +81,7 @@ pub enum AlertSound {
     Tolls,
     SunGlare,
     SchoolZones,
+    ClosedRoads,
 }
 
 impl From<AlertSound> for AppAlertSound {
@@ -96,6 +97,7 @@ impl From<AlertSound> for AppAlertSound {
             AlertSound::Tolls => Self::Tolls,
             AlertSound::SunGlare => Self::SunGlare,
             AlertSound::SchoolZones => Self::SchoolZones,
+            AlertSound::ClosedRoads => Self::ClosedRoads,
         }
     }
 }
@@ -396,6 +398,11 @@ impl Core {
     pub fn set_alert_sound(&self, kind: AlertSound, said: bool, now_ms: u64) -> Update {
         let input = Input::SetAlertSound(kind.into(), said);
         advance(&mut self.lock(), input, now_ms)
+    }
+
+    /// Whether leaving the route and coming back to it is said. The screen shows it either way.
+    pub fn set_leaving_said(&self, on: bool, now_ms: u64) -> Update {
+        self.set_assist(Assist::LeavingSaid, on, now_ms)
     }
 
     /// Whether the driver is told of the low sun ahead.

@@ -17,6 +17,15 @@ class ParkingHuntTest {
     private val lots = listOf(lot("a"), lot("bb"), lot("ccc"))
 
     @Test
+    fun aRouteToACarParkWithNoNameIsCalledAfterThePlaceItIsFor() {
+        val unnamed = PlacePin(Point(1.0, 2.0), null)
+        val plan = RoadPlan(destination = place).parkingAt(unnamed, emptyList())
+        assertEquals("Museum", plan?.nameTo(unnamed))
+        assertEquals("a", plan?.nameTo(lots[0]))
+        assertEquals("1.00000, 2.00000", RoadPlan().nameTo(unnamed))
+    }
+
+    @Test
     fun aFullCarParkLeadsToTheNextAndThePlaceIsKept() {
         val first = RoadPlan(destination = place).parkingAt(lots[0], lots.drop(1))
         val second = first?.nextLot()

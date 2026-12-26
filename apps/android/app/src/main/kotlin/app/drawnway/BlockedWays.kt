@@ -5,11 +5,14 @@ import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
+import app.drawnway.core.RouteProblem
 
 /** A route asked for with nothing of the list kept off, and what of the list it goes through. */
 data class BlockedWay(
     val choice: RoadChoice,
     val entered: List<Entered>,
+    /** Its parts on what it goes through, marked on the map while it is looked at. */
+    val through: List<RouteProblem> = emptyList(),
 ) {
     internal val entries: Set<UInt> get() = entered.mapNotNull { it.refused }.toSet()
 }
@@ -23,6 +26,14 @@ internal fun List<RefusedEntry>.along(
     val met = near.filter { it.name in names }
     return filter { entry -> listOf(entry).wholeStreets().any { street -> met.any(street::isSameAs) } }
         .map { Entered(ProblemKind.REFUSED_STREET, it.name, it.id) }
+}
+
+/** The parts of this route on the whole streets of the list [near] it. */
+internal fun RoadChoice.partsOn(near: List<AvoidedStreet>): List<RouteProblem> {
+    val names = near.map { it.name }.toSet()
+    return stillAlong
+        .filter { it.street in names && it.line.size > 1 }
+        .map { RouteProblem(ProblemKind.REFUSED_STREET, 0.0, 0.0, it.at, it.street, it.line) }
 }
 
 /**
@@ -51,6 +62,7 @@ internal fun RoadPlan.unblocked(
         entered = open.map { emptyList<Entered>() } + choices.indices.map { entered.getOrNull(it).orEmpty() },
         improving = false,
         blocked = still,
+        looked = null,
     )
 }
 
@@ -60,5 +72,6 @@ internal fun RoadPlan.savedBy(way: BlockedWay): Double? {
     return costOver(quickest, way.choice)?.seconds?.takeIf { it > 0.0 }
 }
 
-/** The blocked ways, drawn fainter than the routes offered. */
-internal fun RoadPlan.blockedLines(): List<List<Point>> = if (choosing) blocked.map { it.choice.line } else emptyList()
+/** The blocked ways, drawn fainter than the routes offered. The one looked at is drawn as a route is. */
+internal fun RoadPlan.blockedLines(): List<List<Point>> =
+    if (choosing) blocked.filter { it !== lookedAt }.map { it.choice.line } else emptyList()

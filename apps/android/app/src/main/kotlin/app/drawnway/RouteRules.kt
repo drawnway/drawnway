@@ -2,9 +2,11 @@ package app.drawnway
 
 import android.util.Log
 import app.drawnway.core.CoreException
+import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RouteCheck
 import app.drawnway.core.RouteOptions
 import app.drawnway.core.VehicleKind
+import java.time.ZoneId
 
 private const val TAG = "RouteRules"
 
@@ -27,13 +29,62 @@ internal suspend fun CheckCore.askRules(
         null
     }
 
-/** [check] with what is [kept] of the map rules added, when there is any. */
+/** The check of what is on the device, or null when it cannot be read: the screen then says that the route was not checked. */
+internal suspend fun CheckCore.readKnown(
+    file: DrivenFile,
+    kept: ByteArray?,
+    answer: ByteArray?,
+    refused: List<RefusedEntry>,
+): RouteCheck? =
+    try {
+        if (kept == null && answer != null) read(file, answer, refused) else readKept(file, kept, refused)
+    } catch (_: CoreException) {
+        null
+    }
+
+/** The closed roads brought anew, unless those [known] are new enough. None while driving. */
+internal suspend fun CheckCore.newerHours(
+    file: DrivenFile,
+    services: CheckServices,
+    known: ClosedFiles?,
+    driving: Boolean,
+): ClosedFiles? = if (driving || known?.fresh == true) null else hoursOf(file, services, ask = true)
+
+/** The files of the closed roads along a route, or null when they are not known. */
+internal suspend fun CheckCore.hoursOf(
+    file: DrivenFile,
+    services: CheckServices,
+    ask: Boolean,
+): ClosedFiles? =
+    try {
+        services.closedRoads(hoursTiles(file), ask)
+    } catch (e: CoreException) {
+        Log.w(TAG, "The route has no tiles (${e.javaClass.simpleName})")
+        null
+    }
+
+/**
+ * [check] with what is [kept] of the map rules added, when there is any, and then the roads closed
+ * at this hour. The files of those are the newer of the two: what was kept may be months old.
+ */
 internal suspend fun CheckCore.adding(
     file: DrivenFile,
     check: RouteCheck,
     kept: String?,
     options: RouteOptions,
-): RouteCheck = if (kept == null) check else withRules(file, check, kept, options)
+    hours: ClosedFiles? = null,
+): RouteCheck {
+    // Read once: a rule that starts between the two would be told by neither.
+    val at = localMoment(System.currentTimeMillis(), ZoneId.systemDefault())
+    if (hours == null) return if (kept == null) check else withRules(file, check, kept, options, at)
+    return try {
+        val ruled = if (kept == null) check else withRules(file, check, kept, options, at, newerHours = true)
+        withHours(file, ruled, hours.files, options, at)
+    } catch (e: CoreException) {
+        Log.w(TAG, "The closed roads were refused (${e.javaClass.simpleName})")
+        adding(file, check, kept, options)
+    }
+}
 
 /**
  * Asks the map with no tap: only with online lookups on, once for a route and its vehicle, never on
@@ -64,5 +115,20 @@ internal suspend fun CheckServices.keepRules(
     val _ = keepAnswers(id, route.reversed, answers.copy(rules = rules).encode())
 }
 
+/** Whether what is known of [route] may change with the hour. Not while the map is being asked about it. */
+internal fun RouteCheckState.dependsOnHour(route: LoadedRoute): Boolean = of(route).let { !it.busy && it.check?.changesWithTheHour == true }
+
 /** Whether the map still has something to be asked about the route that was checked so. */
 internal fun RouteCheck.lacksRules(options: RouteOptions): Boolean = !turnsChecked || (options.isSized && !sizeChecked)
+
+/** Whether the corrected line was made for [refused]. One that says nothing of its list is taken to be. */
+internal suspend fun CheckServices.madeFor(
+    route: LoadedRoute,
+    refused: List<RefusedEntry>,
+    shown: RouteVersions?,
+): Boolean {
+    val versions = shown?.takeIf { it.routeId == route.id && it.reversed == route.reversed }
+    if (versions != null) return versions.refused.isSameListAs(refused, route.line)
+    val mark = route.id?.let { fixedMark(it, route.reversed) }
+    return mark == null || (mark.isGoodOn(today()) && isListOf(mark, refused, route.line))
+}

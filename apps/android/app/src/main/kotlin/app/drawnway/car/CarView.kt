@@ -58,6 +58,8 @@ internal sealed interface CarView {
         val selected: Int,
         val count: Int,
         val length: ShownDistance?,
+        /** False while a way through what the driver avoids is on the map: the phone lets it be driven or not. */
+        val canGo: Boolean = true,
     ) : CarView
 
     data class Preview(
@@ -141,7 +143,8 @@ private fun choosingView(
     CarView.Choosing(
         selected = state.plan.selected,
         count = state.plan.choices.size,
-        length = state.plan.chosen?.let { round(it.lengthM, state.preferences) },
+        length = (state.plan.lookedAt?.choice ?: state.plan.chosen)?.let { round(it.lengthM, state.preferences) },
+        canGo = state.plan.lookedAt == null,
     )
 
 private fun previewView(

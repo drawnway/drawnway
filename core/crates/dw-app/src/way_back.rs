@@ -18,6 +18,9 @@ const ANSWER_LIMIT_MS: u64 = 60_000;
 const SENTENCE_WAIT_MS: u64 = 4_000;
 /// A new route left before this much of it was driven was not followed.
 const FOLLOWED_M: f64 = 300.0;
+/// The driver is told again of leaving only after this much of the route: said at each of several wrong
+/// turns in a row it only annoys.
+const TOLD_AGAIN_M: f64 = 300.0;
 
 /// What is done when the driver leaves the line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -31,6 +34,20 @@ pub enum WayBackMode {
     Never,
 }
 
+/// What the driver was told of having left the line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Word {
+    /// The screen shows it, or they did not leave it.
+    #[default]
+    Told,
+    /// They were told aloud.
+    Heard,
+    /// The sentence waits since then, in milliseconds, for the way back.
+    Waits(u64),
+    /// They left again too soon to be told once more. The screen shows it.
+    Spared,
+}
+
 /// The requests for a way back on one trip.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Rejoining {
@@ -41,13 +58,14 @@ pub(crate) struct Rejoining {
     /// Ways back in a row the driver did not take.
     ignored: u32,
     due: bool,
-    /// When the driver left the line, while they were not told.
-    unsaid_since_ms: Option<u64>,
+    word: Word,
     /// How far the trip had gone when a new route took the place of the one left.
     rerouted_at_m: Option<f64>,
     /// The driver left the line for a charger: the way asked for leads there, and nothing is
     /// said about leaving.
     to_charger: bool,
+    /// How far the trip had gone when the driver last came back to the line, or got another route.
+    back_at_m: Option<f64>,
 }
 
 impl Rejoining {
@@ -58,14 +76,14 @@ impl Rejoining {
         self.waiting = false;
         self.errors = 0;
         self.ignored = 0;
-        self.unsaid_since_ms = None;
+        self.word = Word::Told;
     }
 
     fn wait_ms(&self) -> u64 {
         (LEAST_WAIT_MS << self.errors.min(MOST_DOUBLINGS)).min(MOST_WAIT_MS)
     }
 
-    fn may_ask(&self, now_ms: u64) -> bool {
+    pub(crate) fn may_ask(&self, now_ms: u64) -> bool {
         let since = self.asked_ms.map(|asked| now_ms.saturating_sub(asked));
         let under_way = self.waiting && since.is_some_and(|since| since < ANSWER_LIMIT_MS);
         self.ignored < MOST_IGNORED
@@ -73,29 +91,54 @@ impl Rejoining {
             && since.is_none_or(|since| since >= self.wait_ms())
     }
 
-    /// The driver left the line, `driven_m` into the trip. True when the sentence about it
-    /// waits for the way back: `leads` tells that one is asked for at once and then followed.
+    /// The driver left the line, `driven_m` into the trip. True when nothing is to be said of it now:
+    /// they were told a moment ago, or the sentence waits for the way back, which `leads` tells that one is asked for at once and then followed.
     pub(crate) fn left(&mut self, now_ms: u64, driven_m: f64, leads: bool) -> bool {
         if let Some(from) = self.rerouted_at_m.take() {
             let followed = driven_m - from >= FOLLOWED_M;
             self.ignored = if followed { 0 } else { self.ignored + 1 };
         }
         if self.to_charger {
-            self.unsaid_since_ms = None;
+            self.word = Word::Told;
+            return true;
+        }
+        let again = self
+            .back_at_m
+            .take()
+            .is_some_and(|from| driven_m - from < TOLD_AGAIN_M);
+        if again {
+            self.word = Word::Spared;
             return true;
         }
         let holds = leads && self.errors == 0 && self.may_ask(now_ms);
-        self.unsaid_since_ms = holds.then_some(now_ms);
+        self.word = if holds {
+            Word::Waits(now_ms)
+        } else {
+            Word::Told
+        };
         holds
     }
 
-    /// The driver is on the line again. True when they were told they had left it.
-    pub(crate) fn back(&mut self) -> bool {
+    /// It was spoken that the driver left the line, or is led back to it.
+    pub(crate) fn heard(&mut self) {
+        self.word = Word::Heard;
+    }
+
+    /// The next leaving is spared the voice only after one that was spoken, or was spared itself.
+    fn count_told(&mut self, driven_m: f64) {
+        if matches!(self.word, Word::Heard | Word::Spared) {
+            self.back_at_m = Some(driven_m);
+        }
+    }
+
+    /// The driver is on the line again. True when they were told they had left it, if only on the screen.
+    pub(crate) fn back(&mut self, driven_m: f64) -> bool {
         // On a new route the count goes on until enough of it was driven. See [`Self::left`].
         if self.rerouted_at_m.is_none() {
             self.ignored = 0;
         }
-        self.unsaid_since_ms.take().is_none()
+        self.count_told(driven_m);
+        matches!(std::mem::take(&mut self.word), Word::Told | Word::Heard)
     }
 
     pub(crate) fn asked(&mut self, now_ms: u64) {
@@ -108,7 +151,9 @@ impl Rejoining {
     pub(crate) fn answered(&mut self) -> bool {
         self.waiting = false;
         self.errors = 0;
-        self.unsaid_since_ms.take().is_some()
+        let waited = matches!(self.word, Word::Waits(_));
+        self.hush();
+        waited
     }
 
     /// Whether a request made for this route has had no answer yet.
@@ -140,6 +185,8 @@ impl Rejoining {
         if answers {
             self.answered();
             self.rerouted_at_m = Some(driven_m);
+            self.count_told(driven_m);
+            self.word = Word::Told;
         } else {
             *self = Self::default();
         }
@@ -167,15 +214,21 @@ impl Rejoining {
 
     /// Whether the driver has waited long enough to be told only that they left the line.
     pub(crate) fn tell_left(&mut self, now_ms: u64) -> bool {
-        let errors = self.errors;
-        self.unsaid_since_ms
-            .take_if(|since| errors > 0 || now_ms.saturating_sub(*since) >= SENTENCE_WAIT_MS)
-            .is_some()
+        let Word::Waits(since) = self.word else {
+            return false;
+        };
+        let long = self.errors > 0 || now_ms.saturating_sub(since) >= SENTENCE_WAIT_MS;
+        if long {
+            self.word = Word::Told;
+        }
+        long
     }
 
     /// Nothing is left to say of having left the line, as when the trip pauses.
     pub(crate) fn hush(&mut self) {
-        self.unsaid_since_ms = None;
+        if let Word::Waits(_) = self.word {
+            self.word = Word::Told;
+        }
     }
 
     /// Whether the driver is offered a button to ask with, when they need a way back.
@@ -225,7 +278,7 @@ mod tests {
         let mut stopped = Rejoining::default();
         (0..3).for_each(|_| stopped.ignored());
         assert!(stopped.offers(WayBackMode::Automatic));
-        stopped.back();
+        stopped.back(0.0);
         assert!(!stopped.offers(WayBackMode::Automatic));
     }
 

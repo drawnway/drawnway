@@ -320,6 +320,8 @@ data class Preferences(
     val tollAlerts: Boolean = true,
     /** The driver is told of the low sun ahead. */
     val sunGlareAlerts: Boolean = true,
+    /** Leaving the route and coming back to it is said. The banner shows it either way. */
+    val leavingSaid: Boolean = true,
     /** The driver is told of the holes, bumps and cameras they marked, and can mark more. */
     val myAlerts: Boolean = true,
     /** Street names are said only by a voice of the language of the country. The banner always has them. */
@@ -334,6 +336,8 @@ data class Preferences(
     val crossingAlerts: Boolean = true,
     /** The driver is told of an unpaved or cobbled stretch ahead. */
     val roughAlerts: Boolean = true,
+    /** Warn, on a drive with no route, of a road ahead that is closed to cars at this hour. */
+    val closedAlerts: Boolean = true,
     /** A picture of the roads at a junction that is easy to get wrong. */
     val junctionView: Boolean = true,
     /** The name of the road the vehicle is on, under it on the map. */

@@ -86,7 +86,7 @@ internal class AvoidCosts(
 private fun RoadPlan.withThrough(
     found: List<BlockedWay>,
     list: List<RefusedEntry>,
-): RoadPlan = copy(free = found.firstOrNull()?.choice, blocked = found.toOffer(choices, list.map { it.id }.toSet()))
+): RoadPlan = copy(free = found.firstOrNull()?.choice, blocked = found.toOffer(choices, list.map { it.id }.toSet()), looked = null)
 
 /** Whether this plan asks for the same way. Its routes may have been put in another order meanwhile. */
 private fun RoadPlan.asksAs(other: RoadPlan): Boolean =

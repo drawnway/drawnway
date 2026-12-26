@@ -43,6 +43,28 @@ data class NearbyState(
  */
 internal fun LoadedRoute.destination(): Point? = toPlace ?: line.lastOrNull().takeIf { calculated }
 
+/**
+ * What the map shows closely while parking is looked for at the end of a route: that end first, then its car parks or
+ * the one picked. The whole route would leave them in a heap. Empty when nothing of it is looked for, and in a trip.
+ */
+internal fun UiState.parkingArea(): List<Point> {
+    val shown = nearby.of(route)
+    // The look at the junctions has the map and the panel to itself.
+    if (phase != Phase.Ready || rehearsing() != null || shown.target != NearbyTarget.Destination) return emptyList()
+    val end = plan.hunt?.place?.point ?: route?.destination() ?: return emptyList()
+    val lots = shown.focus?.let(::listOf) ?: shown.places
+    return (listOf(end) + lots.map { it.position }).distinct()
+}
+
+/** Whether parking is offered at the end of the route. Not during the look at the junctions, which has the map. */
+internal fun UiState.offersParking(): Boolean = preferences.offerParking && route?.destination() != null && rehearsing() == null
+
+/** Whether a hint would be out of place: with no internet that is told instead, and a car park picked is all the panel is about. */
+internal fun UiState.keepsHintsBack(online: Boolean): Boolean = (phase == Phase.Idle && !online) || pickedParking() != null
+
+/** The car park picked for the end of a route not yet started. The panel tells of it, and the map stays clear. */
+internal fun UiState.pickedParking(): NearbyPlace? = nearby.of(route).focus?.takeIf { parkingArea().isNotEmpty() }
+
 /** Who looks for parking on the way to a place wants it there: car parks along the way are of no use then. */
 internal fun NearbyTarget.on(route: LoadedRoute?): NearbyTarget =
     if (this == NearbyTarget.Parking && route?.destination() != null) NearbyTarget.Destination else this

@@ -52,8 +52,10 @@ import app.drawnway.core.MapArea
 import app.drawnway.core.Point
 import app.drawnway.forSearch
 import app.drawnway.hint
+import app.drawnway.keepsHintsBack
 import app.drawnway.middle
 import app.drawnway.nextStage
+import app.drawnway.pickedParking
 import app.drawnway.pointsBack
 import app.drawnway.pointsOnMap
 import app.drawnway.rehearsing
@@ -105,7 +107,7 @@ fun DriveScreen(
     DarkTopUnder(drawer)
     val signs = providedSignStyle(state)
     val shown =
-        arrayOf(LocalUnits provides units, LocalNearbyPlaces provides state.nearby.of(state.route).places, signs, state.providedPlates())
+        arrayOf(LocalUnits provides units, LocalNearby provides state.nearby.of(state.route), signs, state.providedPlates())
     val own = LocalOwnAlerts provides state.ownAlertsUi(menu.ownAlerts)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
     CompositionLocalProvider(
@@ -408,7 +410,7 @@ private fun Panel(
 ) {
     PanelSurface(home, modifier, Modifier.panelScroll(state)) {
         // At home with no internet that is told instead: the two would push the ways to start out of the panel.
-        val quiet = state.phase == Phase.Idle && !rememberOnline().value
+        val quiet = state.keepsHintsBack(rememberOnline().value)
         state
             .hint(LocalShownAt.current)
             ?.takeUnless {
@@ -425,7 +427,12 @@ private fun Panel(
 
             Phase.Ready -> {
                 val rehearsal = state.rehearsing()
-                if (rehearsal == null) ReadyPanel(state.route, state, actions) else RehearsalPanel(rehearsal, actions.library.line)
+                val lot = state.pickedParking()
+                when {
+                    rehearsal != null -> RehearsalPanel(rehearsal, actions.library.line)
+                    lot != null -> ParkingPanel(lot, state, actions)
+                    else -> ReadyPanel(state.route, state, actions)
+                }
             }
 
             Phase.Driving -> {

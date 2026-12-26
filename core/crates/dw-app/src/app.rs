@@ -6,8 +6,8 @@ use dw_nav::{
     RouteKind, Side, Stage, Trip, WayBackAsk, WayBackNext,
 };
 use dw_route::{
-    CarpoolStretch, LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints, RoadRules, Route,
-    SignStyle, SpeedLimitSource, road_here_request,
+    CarpoolStretch, ClosedRoad, LineNote, Maneuver, ManeuverKind, RoadLimits, RoadPoints,
+    RoadRules, Route, SignStyle, SpeedLimitSource, road_here_request,
 };
 use dw_voice::{
     Catalog, Cue, Locale, Priority, Prompt, SpokenPrice, Status, Units, Verbosity, VoiceError,
@@ -157,6 +157,12 @@ pub enum Input {
         points: Arc<RoadPoints>,
         at: LatLng,
     },
+    /// The roads around the vehicle that close at some hours, on a drive with no route.
+    /// `at` is the place they were read for, as [`Model::closed_due`] gave it.
+    SetClosedAround {
+        roads: Arc<Vec<ClosedRoad>>,
+        at: LatLng,
+    },
     /// Whether the driver is told of speed cameras.
     SetCameraAlerts(bool),
     /// Whether the driver is told of red light cameras.
@@ -301,6 +307,8 @@ pub struct Settings {
     pub crossing_alerts: bool,
     /// The same for stretches of rough surface.
     pub rough_alerts: bool,
+    /// Whether to warn, on a drive with no route, of a road ahead that is closed at this hour.
+    pub closed_alerts: bool,
     /// What of the limit of the road is shown.
     pub road_limit: RoadLimitShown,
     /// Whether going over the signs of the road is warned of with no speed chosen.
@@ -340,6 +348,7 @@ impl Default for Settings {
             bump_alerts: true,
             crossing_alerts: true,
             rough_alerts: true,
+            closed_alerts: true,
             road_limit: RoadLimitShown::default(),
             sign_warning: false,
             way_back: WayBackMode::default(),
@@ -366,6 +375,7 @@ impl Settings {
             HazardKind::SpeedBump => self.bump_alerts,
             HazardKind::LevelCrossing => self.crossing_alerts,
             HazardKind::Unpaved | HazardKind::RoughPaving => self.rough_alerts,
+            HazardKind::ClosedRoad => self.closed_alerts,
         }
     }
 
@@ -374,6 +384,7 @@ impl Settings {
             HazardKind::SpeedBump => self.bump_alerts = on,
             HazardKind::LevelCrossing => self.crossing_alerts = on,
             HazardKind::Unpaved | HazardKind::RoughPaving => self.rough_alerts = on,
+            HazardKind::ClosedRoad => self.closed_alerts = on,
         }
     }
 
@@ -801,6 +812,14 @@ impl Model {
         self.free.as_ref().and_then(FreeDrive::points_due)
     }
 
+    /// Where [`Input::SetClosedAround`] is wanted for, on a drive with no route. None when the
+    /// driver is not to be told of closed roads.
+    #[must_use]
+    pub fn closed_due(&self) -> Option<LatLng> {
+        let free = self.free.as_ref().filter(|_| self.settings.closed_alerts)?;
+        free.closed_due()
+    }
+
     /// What to ask the router on the device about the road the vehicle is on, on a drive with no
     /// route. None while the last answer serves, and when no limit is shown or warned of.
     pub fn ask_road_here(&mut self) -> Option<String> {
@@ -858,6 +877,14 @@ impl Model {
         self.trip
             .as_ref()
             .is_some_and(|trip| trip.kind() == RouteKind::Calculated)
+    }
+
+    /// Whether a driver leaving the route now gets another one with no tap.
+    fn recalculates_at_once(&self, now: Timestamp) -> bool {
+        self.reroutes()
+            && !self.signal_lost
+            && self.settings.way_back == WayBackMode::Automatic
+            && self.rejoining.may_ask(now.mono_ms)
     }
 
     /// Whether the trip is paused by the driver.
@@ -1074,6 +1101,11 @@ pub fn step(model: &mut Model, input: Input, now: Timestamp) -> Output {
                 free.set_points(points, at);
             }
         }
+        Input::SetClosedAround { roads, at } => {
+            if let Some(free) = model.free.as_mut() {
+                free.set_closed(roads, at);
+            }
+        }
         Input::SetCameraAlerts(on) => model.settings.camera_alerts = on,
         Input::SetRedLightAlerts(on) => model.settings.red_light_alerts = on,
         Input::SetZoneAlerts(on) => model.settings.zone_alerts = on,
@@ -1266,10 +1298,16 @@ fn take_way_back(model: &mut Model, path: Vec<LatLng>, now: Timestamp, output: &
         let needed = model.needs_way_back().is_some();
         model.rejoining.failed(needed);
     } else if model.rejoining.answered()
-        && let Some(prompt) = status_prompt(Status::GuidingBack, model.settings.verbosity)
+        && let Some(prompt) = leaving_prompt(Status::GuidingBack, model.settings)
     {
+        model.rejoining.heard();
         say(model, &prompt, now, output);
     }
+}
+
+/// What to say of leaving the route or coming back to it, unless the driver turned that off.
+fn leaving_prompt(status: Status, settings: Settings) -> Option<Prompt> {
+    status_prompt(status, settings.verbosity).filter(|_| settings.assists.leaving_said)
 }
 
 /// Works out whether a way back is to be asked for, and tells a driver who waited for one
@@ -1279,8 +1317,9 @@ fn watch_way_back(model: &mut Model, now: Timestamp, output: &mut Output) {
     if !needed {
         model.rejoining.hush();
     } else if model.rejoining.tell_left(now.mono_ms)
-        && let Some(prompt) = status_prompt(Status::OffRoute, model.settings.verbosity)
+        && let Some(prompt) = leaving_prompt(Status::OffRoute, model.settings)
     {
+        model.rejoining.heard();
         say(model, &prompt, now, output);
     }
     // With no signal the place to ask from is not known.
@@ -1625,7 +1664,7 @@ fn tell(
     now: Timestamp,
     output: &mut Output,
 ) {
-    for (event, (prompt, app_event)) in events.iter().zip(reactions) {
+    for (event, (mut prompt, app_event)) in events.iter().zip(reactions) {
         output.events.extend(app_event);
         // The maneuver is made. What waits may be about a later one, which the driver asked for.
         match *event {
@@ -1640,6 +1679,10 @@ fn tell(
             }
             _ => {}
         }
+        // Whether another route is asked for at once is known only before this leaving is counted.
+        if matches!(event, NavEvent::OffRoute { .. }) && model.recalculates_at_once(now) {
+            prompt = leaving_prompt(Status::Recalculating, model.settings);
+        }
         if !tell_line(model, event, now) {
             continue;
         }
@@ -1652,6 +1695,9 @@ fn tell(
             trip.announce_again();
         }
         if let Some(prompt) = prompt {
+            if matches!(event, NavEvent::OffRoute { .. }) {
+                model.rejoining.heard();
+            }
             let topic = match *event {
                 NavEvent::Announce { maneuver, .. } => Topic::Maneuver(Turn::Route(maneuver)),
                 NavEvent::AnnounceWayBack { maneuver, .. } => {
@@ -1685,7 +1731,8 @@ fn tell_line(model: &mut Model, event: &NavEvent, now: Timestamp) -> bool {
         }
         NavEvent::BackOnRoute => {
             model.speech.forget_maneuver();
-            model.rejoining.back()
+            let driven = model.trip.as_ref().map_or(0.0, |trip| trip.driven().get());
+            model.rejoining.back(driven)
         }
         NavEvent::WayBackIgnored => {
             model.rejoining.ignored();
@@ -2012,10 +2059,13 @@ fn watch_around(model: &mut Model, now: Timestamp, output: &mut Output) {
     let Some(free) = model.free.as_mut() else {
         return;
     };
-    let alerts = free.look(|thing| match thing {
+    let hour =
+        (model.clock.zip(free.position())).map(|(clock, place)| clock.time_at(place, now.mono_ms));
+    let wanted = |thing| match thing {
         Thing::Camera(kind) => settings.wants(kind),
         Thing::Hazard(kind) => settings.warns(kind),
-    });
+    };
+    let alerts = free.look(wanted, hour);
     for alert in alerts.into_iter().flatten() {
         match alert.thing {
             Thing::Camera(_) => {
@@ -2540,8 +2590,14 @@ fn react(
         NavEvent::ManeuverPassed { .. }
         | NavEvent::WayBackTurnPassed { .. }
         | NavEvent::WayBackIgnored => (None, None),
-        NavEvent::OffRoute { .. } => status(Status::OffRoute, Event::LeftRoute),
-        NavEvent::BackOnRoute => status(Status::BackOnRoute, Event::BackOnRoute),
+        NavEvent::OffRoute { .. } => (
+            leaving_prompt(Status::OffRoute, settings),
+            Some(Event::LeftRoute),
+        ),
+        NavEvent::BackOnRoute => (
+            leaving_prompt(Status::BackOnRoute, settings),
+            Some(Event::BackOnRoute),
+        ),
         NavEvent::WrongWay => status(Status::WrongWay, Event::WrongWay),
         NavEvent::Arrived => status(Status::Arrived, Event::Arrived),
         NavEvent::StopReached => (status_prompt(Status::StopReached, verbosity), None),

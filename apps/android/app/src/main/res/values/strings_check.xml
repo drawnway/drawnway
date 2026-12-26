@@ -12,6 +12,7 @@
     <string name="route_check_narrow">Narrow road for your vehicle</string>
     <string name="route_check_weak">Weight limit below your vehicle</string>
     <string name="route_check_turns">Banned turns not checked</string>
+    <string name="route_check_hours">Closing hours of the roads not checked</string>
     <string name="route_check_size">Height, width and weight limits not checked</string>
     <string name="route_check_size_partly">Most roads have no height, width or weight in the map. No warning does not mean you fit.</string>
     <string name="kept_warnings">Warn before a problem on my route</string>
@@ -27,4 +28,5 @@
     <string name="ask_closed_now_unnamed">Part of this route is closed to cars at this hour.</string>
     <string name="route_check_closed_now">Closed at this hour</string>
     <string name="route_check_closing_later">Closed to cars at other hours, open now: %1$s</string>
+    <string name="route_check_closing_unread">May be closed to cars now, the app cannot read the times on the map: %1$s. Watch the signs.</string>
 </resources>

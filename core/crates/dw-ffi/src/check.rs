@@ -6,14 +6,14 @@
 use std::sync::Arc;
 
 use dw_app::{Input, KeptProblem, KeptStretch, step};
-use dw_geo::{Meters, Polyline, Timestamp};
+use dw_geo::{LatLng, Meters, Polyline, Timestamp};
 use dw_route::{
-    DrawnFile, MapRules, RoadLimits, RouteError, check_route, map_rules_query, read_map_rules,
-    rewritten_gpx,
+    DrawnFile, LocalTime, MapRules, RoadLimits, RouteError, check_route, closures_in_tiles,
+    map_rules_query, read_map_rules, rewritten_gpx, road_tiles, road_tiles_in_box,
 };
 
 use crate::refused::{RefusedEntry, list_of};
-use crate::{Core, CoreError, Point, RouteOptions, State};
+use crate::{Core, CoreError, Point, RoadTile, RouteOptions, State};
 
 /// How far a drawn stretch may stray from the line, so a long one does not cross the interface
 /// with every point of it.
@@ -78,6 +78,9 @@ pub struct RouteCheck {
     /// Whether banned turns were looked for.
     #[uniffi(default = false)]
     pub turns_checked: bool,
+    /// Whether roads that close at some hours were looked for.
+    #[uniffi(default = false)]
+    pub hours_checked: bool,
     /// Whether the limits of the map were held against the size of this vehicle. False also
     /// with no size given.
     #[uniffi(default = false)]
@@ -88,9 +91,15 @@ pub struct RouteCheck {
     /// The streets on the route that close at other hours than this one.
     #[uniffi(default = [])]
     pub closing_later: Vec<String>,
+    /// Streets that close at times that cannot be read, such as winter or snow.
+    #[uniffi(default = [])]
+    pub closing_unread: Vec<String>,
     /// Bridges over the route with no height in the map.
     #[uniffi(default = 0)]
     pub unmeasured_bridges: u32,
+    /// Whether a road or a turn of the route closes at some hours, so that this holds for a while.
+    #[uniffi(default = false)]
+    pub changes_with_the_hour: bool,
 }
 
 /// A stretch of the route with a problem that the driver drives anyway.
@@ -237,10 +246,13 @@ fn checked(line: &Polyline, check: dw_route::RouteCheck) -> Result<RouteCheck, C
         one_ways_checked: check.one_ways_checked,
         roads_checked: check.roads_checked,
         turns_checked: false,
+        hours_checked: false,
         size_checked: false,
         timed_turns: 0,
         closing_later: Vec::new(),
+        closing_unread: Vec::new(),
         unmeasured_bridges: 0,
+        changes_with_the_hour: false,
     })
 }
 
@@ -273,12 +285,23 @@ pub fn route_rules_kept(
     Ok(read_map_rules(answer, &line, options)?.to_kept(&line, options))
 }
 
-/// `check` with what [`route_rules_kept`] wrote added to it, for a car that is there on `weekday`,
-/// Monday being 0, at `minute` of the local day. What was kept of another line, or
-/// damaged, leaves the check as it was: turns and limits are then not checked.
+/// The moment where `line` starts, for the hours of its roads.
+fn time_on(line: &Polyline, now_ms: i64, utc_offset_min: i16) -> LocalTime {
+    let start = line.point_at(Meters::ZERO);
+    LocalTime::at(start, now_ms, utc_offset_min)
+}
+
+/// `check` with what [`route_rules_kept`] wrote added to it, for a car that is there at `now_ms`
+/// since 1970 UTC, on a clock that is `utc_offset_min` ahead of UTC. What was kept of another line, or
+/// damaged, leaves the check as it was: turns and limits are then not checked. With `newer_hours` the
+/// roads that close at some hours are left out, for [`route_check_with_hours`] to add.
 ///
 /// # Errors
 /// [`CoreError::BadRouteFile`] when the file cannot be read.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is a thing the platform knows by itself"
+)]
 #[uniffi::export]
 pub fn route_check_with_rules(
     bytes: &[u8],
@@ -286,23 +309,92 @@ pub fn route_check_with_rules(
     check: RouteCheck,
     kept: &str,
     options: RouteOptions,
-    weekday: u8,
-    minute: u16,
+    now_ms: i64,
+    utc_offset_min: i16,
+    newer_hours: bool,
 ) -> Result<RouteCheck, CoreError> {
     let line = driven(bytes, reversed)?.1;
     let Ok(rules) = MapRules::from_kept(kept, &line, options.into()) else {
         return Ok(check);
     };
+    let rules = if newer_hours {
+        rules.without_closed_roads()
+    } else {
+        rules
+    };
     let mut check = check;
-    let closed = rules.closed_at(&line, weekday, minute);
+    let now = time_on(&line, now_ms, utc_offset_min);
+    let closed = rules.closed_at(&line, now);
     check.problems.extend(problems_on(&line, closed)?);
-    check.closing_later = rules.closing_later(weekday, minute);
+    check.closing_later = rules.closing_later(now);
+    check.closing_unread.clone_from(&rules.unread);
+    check.changes_with_the_hour |= rules.change_with_the_hour();
+    check.timed_turns = rules.turns_at_other_hours(now);
     check.problems.extend(problems_on(&line, rules.problems)?);
     check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
     check.turns_checked = true;
+    check.hours_checked = !newer_hours;
     check.size_checked = rules.size_checked;
-    check.timed_turns = rules.timed_turns;
     check.unmeasured_bridges = rules.unmeasured_bridges;
+    Ok(check)
+}
+
+/// The files of closed roads that a route file runs through, for [`route_check_with_hours`].
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the file cannot be read.
+#[uniffi::export]
+pub fn route_hours_tiles(bytes: &[u8], reversed: bool) -> Result<Vec<RoadTile>, CoreError> {
+    let tiles = road_tiles(&driven(bytes, reversed)?.1);
+    Ok(tiles.into_iter().map(RoadTile::from).collect())
+}
+
+/// The files of closed roads of use inside a box, to keep them for when there is no network.
+///
+/// # Errors
+/// [`CoreError::BadPlace`] when a corner is not on Earth.
+#[uniffi::export]
+pub fn hours_tiles_in_box(one: Point, other: Point) -> Result<Vec<RoadTile>, CoreError> {
+    let corner = |at: Point| LatLng::new(at.lat, at.lng).map_err(|_| CoreError::BadPlace);
+    let tiles = road_tiles_in_box(corner(one)?, corner(other)?);
+    Ok(tiles.into_iter().map(RoadTile::from).collect())
+}
+
+/// `check` with the roads of `files` that are closed at `now_ms` since 1970 UTC, on a clock
+/// that is `utc_offset_min` ahead of UTC. They are written every week, so they take the place of the closures that were
+/// kept beside the route when it was first asked about.
+///
+/// # Errors
+/// [`CoreError::BadRouteFile`] when the route or one of the files cannot be read.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the binding hands a list over by value"
+)]
+#[uniffi::export]
+pub fn route_check_with_hours(
+    bytes: &[u8],
+    reversed: bool,
+    check: RouteCheck,
+    files: Vec<Vec<u8>>,
+    options: RouteOptions,
+    now_ms: i64,
+    utc_offset_min: i16,
+) -> Result<RouteCheck, CoreError> {
+    let line = driven(bytes, reversed)?.1;
+    let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+    let rules = closures_in_tiles(&files, &line, options.into())?;
+    let mut check = check;
+    check
+        .problems
+        .retain(|problem| problem.kind != ProblemKind::ClosedNow);
+    let now = time_on(&line, now_ms, utc_offset_min);
+    let closed = rules.closed_at(&line, now);
+    check.problems.extend(problems_on(&line, closed)?);
+    check.problems.sort_by(|a, b| a.from_m.total_cmp(&b.from_m));
+    check.closing_later = rules.closing_later(now);
+    check.changes_with_the_hour |= rules.change_with_the_hour();
+    check.closing_unread = rules.unread;
+    check.hours_checked = true;
     Ok(check)
 }
 
@@ -449,5 +541,109 @@ mod tests {
             assert_eq!(check.problems[0].refused, Some(7));
             assert_eq!(check.problems[0].road.as_deref(), Some("Bridge"));
         }
+    }
+
+    /// The road under [`ROUTE`], closed on Sundays from 7 to 17.
+    const CLOSED: &str = r#"{"elements":[{"type":"way","id":1,"tags":{"name":"Main Street",
+"motor_vehicle:conditional":"no @ (Su 07:00-17:00)"},"geometry":[{"lat":0,"lon":0},{"lat":0,"lon":0.005}]}]}"#;
+
+    fn car() -> RouteOptions {
+        RouteOptions {
+            style: crate::RouteStyle::Fastest,
+            avoid_highways: false,
+            avoid_tolls: false,
+            vehicle_kind: crate::VehicleKind::Car,
+            vehicle: None,
+            avoid_ferries: false,
+            avoid_unpaved: false,
+            curves: None,
+            aboard: 1,
+        }
+    }
+
+    #[test]
+    fn a_road_that_was_turned_round_in_the_kept_rules_is_left_to_the_newer_files() {
+        let turned = CLOSED.replace(
+            r#""motor_vehicle:conditional":"no @"#,
+            r#""oneway:conditional":"-1 @"#,
+        );
+        let rules = route_rules_kept(ROUTE, false, turned.as_bytes(), car()).unwrap();
+        let kinds = |newer_hours: bool| {
+            let check = route_check_kept(ROUTE, false, None, Vec::new()).unwrap();
+            let sunday = (20_814 * 1_440 + 660) * 60_000;
+            let check =
+                route_check_with_rules(ROUTE, false, check, &rules, car(), sunday, 0, newer_hours)
+                    .unwrap();
+            assert_eq!(check.hours_checked, !newer_hours);
+            check
+                .problems
+                .iter()
+                .map(|problem| problem.kind)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(false), [ProblemKind::WrongWay]);
+        assert_eq!(kinds(true), []);
+    }
+
+    #[test]
+    fn a_road_closed_at_this_hour_is_found_with_nothing_asked_of_the_map() {
+        let kept = route_check_kept(ROUTE, false, None, Vec::new()).unwrap();
+        assert!(!kept.hours_checked);
+        let at = |day: i32, files: &[&str], check: &RouteCheck| {
+            let files = files.iter().map(|file| file.as_bytes().to_vec()).collect();
+            route_check_with_hours(
+                ROUTE,
+                false,
+                check.clone(),
+                files,
+                car(),
+                (i64::from(day) * 1_440 + 660) * 60_000,
+                0,
+            )
+        };
+
+        let sunday = at(20_814, &[CLOSED], &kept).unwrap();
+        assert!(sunday.hours_checked && !sunday.turns_checked);
+        assert_eq!(sunday.problems.len(), 1);
+        assert_eq!(sunday.problems[0].kind, ProblemKind::ClosedNow);
+        assert_eq!(sunday.problems[0].road.as_deref(), Some("Main Street"));
+
+        // The fresh files take the place of what was known before.
+        let monday = at(20_815, &[CLOSED], &sunday).unwrap();
+        assert_eq!(monday.problems, []);
+        assert_eq!(monday.closing_later, ["Main Street"]);
+        let opened = at(20_814, &[], &sunday).unwrap();
+        assert!(opened.problems.is_empty() && opened.closing_later.is_empty());
+
+        // A road with no name cannot be told of, and closes all the same.
+        assert!(monday.changes_with_the_hour && !kept.changes_with_the_hour);
+        let unnamed = CLOSED.replace(r#""name":"Main Street","#, "");
+        let shut = at(20_814, &[&unnamed], &kept).unwrap();
+        assert_eq!(shut.problems.len(), 1);
+        assert_eq!(shut.problems[0].kind, ProblemKind::ClosedNow);
+        assert_eq!(shut.problems[0].road, None);
+        let unnamed = at(20_815, &[&unnamed], &kept).unwrap();
+        assert!(unnamed.closing_later.is_empty() && unnamed.changes_with_the_hour);
+        assert_eq!(unnamed.problems, []);
+
+        let dusk = CLOSED.replace("Su 07:00-17:00", "dusk-dawn");
+        let dusk = at(20_814, &[&dusk], &kept).unwrap();
+        assert_eq!(dusk.closing_unread, ["Main Street"]);
+        assert_eq!(dusk.problems, []);
+
+        assert!(at(20_814, &["<html>"], &kept).is_err());
+    }
+
+    #[test]
+    fn the_tiles_of_a_box_hold_those_in_the_middle_of_it() {
+        let point = |lat, lng| Point { lat, lng };
+        let tiles = hours_tiles_in_box(point(10.0, -10.0), point(-10.0, 10.0)).unwrap();
+        let middle = &route_hours_tiles(ROUTE, false).unwrap()[0];
+        assert!(
+            tiles
+                .iter()
+                .any(|tile| (tile.x, tile.y) == (middle.x, middle.y))
+        );
+        assert!(tiles.len() > 4);
     }
 }

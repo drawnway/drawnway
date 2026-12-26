@@ -66,17 +66,19 @@ internal fun RoadPreview(
     KeepOffChips(state.preferences, state.findingRoad, state.plan.stops.size < MAX_STOPS, actions)
     if (state.plan.improving) Working(stringResource(R.string.light_looking))
     ChoiceList(state.plan, state.preferences.unlitCounts, state.preferences.aKilometer, actions.select)
-    BlockedList(state.plan, state.findingRoad, actions.unblock)
-    ClosedOnArrival(state.hoursOf(state.plan.destination), state.plan.chosen?.timeS ?: 0.0)
+    BlockedList(state.plan, state.findingRoad, actions.look, actions.unblock)
+    // What follows is about the line on the map.
+    val looked = state.plan.lookedAt
+    val shown = looked?.choice ?: state.plan.chosen
+    ClosedOnArrival(state.hoursOf(state.plan.destination), shown?.timeS ?: 0.0)
     StillEntered(
         state.plan.entered
             .getOrNull(state.plan.selected)
+            // The row of a way looked at says itself what it goes through.
+            ?.takeIf { looked == null }
             .orEmpty(),
     )
-    val way =
-        state.plan.chosen
-            ?.line
-            ?.let(state.plan::waypoints)
+    val way = shown?.line?.let(state.plan::waypoints)
     AvoidedHereRows(state, way.orEmpty(), emptySet(), actions.lift)
     // Said by the blocked ways themselves, when there are any.
     if (state.plan.blocked.isEmpty()) AvoidCostRow(state.plan.avoidCost)
@@ -97,7 +99,8 @@ internal fun ColumnScope.RoadPlanning(
     onSearch: () -> Unit,
     onPark: () -> Unit,
 ) {
-    BackHandler(onBack = if (state.plan.choosing) places.roads.cancel else places.roads.backToRoute)
+    val back = if (state.plan.choosing) places.roads.cancel else places.roads.backToRoute
+    BackHandler(onBack = if (state.plan.looked != null) ({ places.roads.look(null) }) else back)
     if (state.findingRoad) Working(stringResource(R.string.road_finding))
     // The buttons after it are measured first, so a long list scrolls and never pushes them out.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -127,12 +130,14 @@ private fun GoButtons(
     Column {
         // With a plate to watch, the route opens first: where it may not drive is told there.
         val starts = state.preferences.watchedPlate == null
+        // A way only looked at is not to be driven, and the one selected is not the one on the map.
+        val ready = state.plan.lookedAt == null
         if (state.plan.chosen != null) {
-            PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go)
+            PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go, ready)
         }
         FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
             if (state.preferences.offerParking && state.plan.chosen != null) {
-                TextButton(onClick = onPark, enabled = !state.findingRoad, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = onPark, enabled = ready && !state.findingRoad, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(if (state.plan.hunt == null) R.string.nearby_destination else R.string.parking_other))
                 }
             }

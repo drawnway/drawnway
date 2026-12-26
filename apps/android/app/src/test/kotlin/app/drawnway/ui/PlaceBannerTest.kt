@@ -1,9 +1,18 @@
 package app.drawnway.ui
 
+import app.drawnway.NearbyState
+import app.drawnway.NearbyTarget
 import app.drawnway.Phase
 import app.drawnway.PlacePin
+import app.drawnway.Rehearsal
 import app.drawnway.UiState
+import app.drawnway.core.NearbyKind
+import app.drawnway.core.NearbyPlace
 import app.drawnway.core.Point
+import app.drawnway.core.RehearsalStop
+import app.drawnway.core.Sign
+import app.drawnway.offersParking
+import app.drawnway.pickedParking
 import app.drawnway.routeTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,6 +56,39 @@ class PlaceBannerTest {
                 .geometry() as LineString
         assertEquals(listOf(2.2893, 2.29448), line.coordinates().map { it.longitude() })
         assertEquals(listOf(48.8616, 48.85837), line.coordinates().map { it.latitude() })
+    }
+
+    @Test
+    fun theCarParksAtTheEndAreFramedWithItAndNotTheWholeRoute() {
+        val end = Point(lat = 48.85837, lng = 2.29448)
+        val lots =
+            listOf(Point(48.8590, 2.2960), Point(48.8570, 2.2930)).map {
+                NearbyPlace(null, NearbyKind.PARKING, it, 10.0, 10.0, null, null, null)
+            }
+        val route = routeTo(PlacePin(end, "Tower"))
+        val asked = NearbyState(route, open = true, target = NearbyTarget.Destination, asking = true)
+        val ready = UiState(phase = Phase.Ready, route = route, nearby = asked)
+
+        fun at(nearby: NearbyState) = placeTarget(ready.copy(nearby = nearby)) {}
+        // While they are looked for, the end alone.
+        assertEquals(end, at(asked).focus)
+        val listed = at(asked.copy(places = lots, asking = false))
+        assertEquals(listOf(end) + lots.map { it.position }, listed.area)
+        assertNull(listed.focus)
+        assertEquals(listOf(end, lots[1].position), at(asked.copy(places = lots, open = false, focus = lots[1])).area)
+        assertTrue(at(NearbyState()).area.isEmpty())
+        // The one picked is told of in the panel, off the map, and only before the trip.
+        val picked = ready.copy(nearby = asked.copy(places = lots, open = false, focus = lots[1]))
+        assertEquals(lots[1], picked.pickedParking())
+        assertNull(picked.copy(phase = Phase.Driving).pickedParking())
+        assertNull(picked.copy(nearby = picked.nearby.copy(target = NearbyTarget.Parking)).pickedParking())
+        // The look at the junctions goes first.
+        assertTrue(ready.offersParking())
+        val rehearsal = Rehearsal(route.load, listOf(RehearsalStop(end, 90.0, Sign.LEFT, 100.0, null)))
+        assertTrue(placeTarget(ready.copy(nearby = asked.copy(places = lots), rehearsal = rehearsal)) {}.area.isEmpty())
+        assertTrue(!ready.copy(rehearsal = rehearsal).offersParking())
+        // On the way the map follows the vehicle.
+        assertTrue(placeTarget(ready.copy(phase = Phase.Driving, nearby = asked.copy(places = lots))) {}.area.isEmpty())
     }
 
     @Test

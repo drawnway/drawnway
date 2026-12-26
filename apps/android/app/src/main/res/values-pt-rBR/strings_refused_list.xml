@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="refused_list_title">Lugares a evitar</string>
+    <string name="refused_list_title">Ruas e áreas evitadas</string>
     <string name="refused_list_empty">Adicione as ruas, pontos e áreas que você quer que suas rotas evitem.</string>
     <string name="refused_list_add">Adicionar</string>
     <string name="refused_list_add_street">Uma rua</string>
@@ -15,9 +15,9 @@
     <string name="refused_list_part_one_way">Só um trecho, em um sentido</string>
     <string name="refused_list_switch">Evitar %1$s</string>
     <string name="refused_list_delete">Excluir %1$s</string>
-    <string name="refused_list_saved">Adicionado aos lugares a evitar</string>
+    <string name="refused_list_saved">Adicionado às ruas e áreas evitadas</string>
     <string name="refused_list_already">Já está na sua lista</string>
-    <string name="refused_list_lost">Não foi possível ler os seus lugares a evitar. Adicione-os de novo.</string>
+    <string name="refused_list_lost">Não foi possível ler a lista de ruas e áreas evitadas. Adicione tudo de novo.</string>
     <string name="refused_list_deleted">Excluído</string>
     <string name="refused_list_not_saved">Não foi possível salvar a alteração</string>
     <string name="refused_list_full_streets">A lista comporta no máximo %1$d ruas. Exclua uma para adicionar outra.</string>
@@ -67,5 +67,5 @@
     <string name="refused_share_send">Compartilhar a lista</string>
     <string name="refused_share_look">Adicionar estes lugares?</string>
     <string name="refused_share_add">Adicionar</string>
-    <string name="refused_share_not_a_list">Este arquivo não é uma lista de lugares a evitar.</string>
+    <string name="refused_share_not_a_list">Este arquivo não é uma lista de ruas e áreas evitadas.</string>
 </resources>

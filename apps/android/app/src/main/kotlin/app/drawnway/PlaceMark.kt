@@ -37,7 +37,10 @@ internal fun favorites(
     marks: Map<PlaceMark, String>,
 ): List<PlacePin> = places.filter { it.id !in marks.values }
 
-/** Makes [place] the driver's home or work. The address there was before gives way to it, and is not left among the favorites. */
+/**
+ * Makes [place] the driver's home or work. A new address is written over the one there was. When the place is one saved
+ * already, the old address stays as a favorite: the driver saved both, and only the mark moves.
+ */
 internal fun Places.keepAs(
     mark: PlaceMark,
     place: PlacePin,

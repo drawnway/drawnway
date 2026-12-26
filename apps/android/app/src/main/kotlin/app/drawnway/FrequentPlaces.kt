@@ -11,19 +11,30 @@ internal data class FrequentPlace(
 )
 
 /** The places the driver goes to most, the most visited first. One that is [saved] has its own button already. */
-internal fun List<TripStart>.frequentPlaces(saved: List<PlacePin>): List<FrequentPlace> {
-    val groups = mutableListOf<MutableList<TripTarget.Place>>()
-    for (target in map { it.target }.filterIsInstance<TripTarget.Place>()) {
-        val same = groups.firstOrNull { it.first().isSameAs(target) }
-        if (same == null) groups += mutableListOf(target) else same += target
-    }
-    return groups
-        .filter { group -> group.size >= FREQUENT_TRIPS && saved.none { group.first().isSameAs(TripTarget.Place(it)) } }
-        // The newest is the first of its group. A trip to a point of the map may have had no name.
-        .map { group -> FrequentPlace((group.firstOrNull { it.pin.name != null } ?: group.first()).pin, group.size) }
-        .sortedByDescending { it.trips }
+internal fun List<TripStart>.frequentPlaces(saved: List<PlacePin>): List<FrequentPlace> =
+    placeGroups()
+        .filter { group -> group.size >= FREQUENT_TRIPS && saved.none { group.first().target.isSameAs(TripTarget.Place(it)) } }
+        // Where it is stays that of the first, which the group was made around. Some trips to it may have had no name.
+        .map { group ->
+            FrequentPlace(PlacePin(group.pin().point, group.firstNotNullOfOrNull { (it.target as TripTarget.Place).pin.name }), group.size)
+        }.sortedByDescending { it.trips }
         .take(MOST_FREQUENT)
+
+/** The starts with none of the trips counted for a frequent [place]. */
+internal fun List<TripStart>.withoutPlace(place: PlacePin): List<TripStart> {
+    val counted = placeGroups().filter { it.pin().point == place.point }.flatten()
+    return filterNot { start -> counted.any { it === start } }
 }
 
-/** The starts with none to [place]. */
-internal fun List<TripStart>.withoutPlace(place: PlacePin): List<TripStart> = filterNot { it.target.isSameAs(TripTarget.Place(place)) }
+/** The trips to places, those to one place together. Each is in one group, made around its first. */
+private fun List<TripStart>.placeGroups(): List<List<TripStart>> {
+    val groups = mutableListOf<MutableList<TripStart>>()
+    for (start in this) {
+        if (start.target !is TripTarget.Place) continue
+        val same = groups.firstOrNull { it.first().target.isSameAs(start.target) }
+        if (same == null) groups += mutableListOf(start) else same += start
+    }
+    return groups
+}
+
+private fun List<TripStart>.pin(): PlacePin = (first().target as TripTarget.Place).pin

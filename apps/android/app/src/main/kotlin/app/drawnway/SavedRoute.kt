@@ -3,10 +3,12 @@ package app.drawnway
 private const val FIELDS = 5
 
 /** The time and the stops come after the name, and an index written before them has neither. */
-private const val ALL_FIELDS = 10
+private const val ALL_FIELDS = 11
 private const val STAGE_FIELD = 7
 private const val FOLDER_FIELD = 8
 private const val VIA_FIELD = 9
+private const val RENAMED_FIELD = 10
+private const val RENAMED = "1"
 
 /** A route kept in the app, as the list shows it. The file itself is read only when opened. */
 data class SavedRoute(
@@ -24,6 +26,8 @@ data class SavedRoute(
     val folder: InFolder? = null,
     /** The road that tells a searched route from the others there were to its place. */
     val via: String? = null,
+    /** Whether the driver gave it its name, which may look like one given here. */
+    val renamed: Boolean = false,
 )
 
 /** The folder a route is kept in. In one driven as a journey each route has its [stage], counted from one. */
@@ -40,6 +44,10 @@ internal fun LoadedRoute.entry(
     folder: InFolder?,
 ) = SavedRoute(id, name, lengthMeters, turns, addedAtMillis, shape, seconds, stops.size, folder)
 
+/** Whether the driver did nothing to it since it [was] read. */
+internal fun SavedRoute.isAsItWas(was: SavedRoute): Boolean =
+    id == was.id && name == was.name && renamed == was.renamed && folder == was.folder && stops == was.stops
+
 /** The route as a line of the index of the library. A name holds no tab. */
 internal fun SavedRoute.line(): String =
     listOf(
@@ -53,6 +61,7 @@ internal fun SavedRoute.line(): String =
         folder?.stage ?: "",
         folder?.name.orEmpty(),
         via.orEmpty(),
+        if (renamed) RENAMED else "",
     ).joinToString("\t")
 
 /** The route a [line] of the index tells of, or null for a broken one. */
@@ -76,6 +85,7 @@ internal fun parseEntry(line: String): SavedRoute? {
             stops = fields.getOrNull(FIELDS + 1)?.toIntOrNull() ?: 0,
             folder = fields.getOrNull(FOLDER_FIELD)?.ifEmpty { null }?.let { InFolder(it, fields[STAGE_FIELD].toIntOrNull()) },
             via = fields.getOrNull(VIA_FIELD)?.ifEmpty { null },
+            renamed = fields.getOrNull(RENAMED_FIELD) == RENAMED,
         )
     }
 }

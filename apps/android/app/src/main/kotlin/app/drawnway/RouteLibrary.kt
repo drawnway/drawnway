@@ -36,7 +36,7 @@ private const val HEX = "0123456789abcdef"
 
 /** One writer at a time in this process, whichever object asks. */
 private val CHANGES = Any()
-private const val MAX_NAME_CHARS = 120
+internal const val MAX_NAME_CHARS = 120
 
 /**
  * The routes the user imported, kept as the original files in the app's private storage with a
@@ -81,7 +81,8 @@ internal class RouteLibrary(
 
     /**
      * Keeps the file and returns the list with it first. An existing entry keeps its name. The routes of [instead] go:
-     * this one takes their place, and the name too.
+     * this one takes their place, and the name too. One changed since it was read stays,
+     * and so does one whose line the driver changed.
      */
     @Throws(IOException::class)
     fun add(
@@ -89,22 +90,27 @@ internal class RouteLibrary(
         route: LoadedRoute,
         nowMillis: Long,
         via: String? = null,
-        instead: Set<String> = emptySet(),
+        instead: () -> List<SavedRoute> = { emptyList() },
     ): List<SavedRoute> =
         synchronized(CHANGES) {
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no route folder")
             val id = folder.freeId(bytes)
             val before = readIndex()
             val known = before.firstOrNull { it.id == id }
-            val others = before.filterNot { it.id == id || it.id in instead }
+            val gone =
+                instead().let { read -> before.filter { now -> read.any(now::isAsItWas) && !folder.isChanged(now.id) } }.map { it.id }
+            val others = before.filterNot { it.id == id || it.id in gone }
             if (known == null) File(folder, id).writeAtomically(bytes)
             val shape = known?.shape?.ifEmpty { null } ?: folder.writeSketch(id, sketchOf(route.line))
             // The name of a known entry is the user's, also when they cleared it. Two routes with
             // one name cannot be told apart in the list, so a new one gets a number.
-            val name = if (known == null || id in instead) uniqueName(route.name, others.mapNotNull { it.name }) else known.name
-            val entry = route.entry(id, name, nowMillis, shape, known?.folder).copy(via = via?.let(::cleanName) ?: known?.via)
+            val name = if (known == null || id in gone) uniqueName(route.name, others.mapNotNull { it.name }) else known.name
+            val entry =
+                route
+                    .entry(id, name, nowMillis, shape, known?.folder)
+                    .copy(via = via?.let(::cleanName) ?: known?.via, renamed = known?.renamed == true)
             // Written first: closed half way, the files with no entry are swept away with the next reading.
-            write(listOf(entry) + others).also { (instead - id).forEach(folder::wipe) }
+            write(listOf(entry) + others).also { (gone - id).forEach(folder::wipe) }
         }
 
     /** The original file, or null when it is gone. */
@@ -254,7 +260,7 @@ internal class RouteLibrary(
             val clean = cleanName(name)
             val current = readIndex()
             if (clean != null && current.any { it.id != id && it.name.equals(clean, ignoreCase = true) }) throw NameTakenException()
-            write(current.map { if (it.id == id) it.copy(name = clean) else it })
+            write(current.map { if (it.id == id) it.copy(name = clean, renamed = true) else it })
         }
 
     @Throws(IOException::class)
@@ -309,22 +315,6 @@ internal fun List<SavedRoute>.inOrder(
 
 /** Another route already has the name asked for. */
 internal class NameTakenException : IOException("name taken")
-
-/** [name], or [name] with the first free number after it when a route in [taken] has it. */
-internal fun uniqueName(
-    name: String?,
-    taken: Collection<String>,
-): String? {
-    if (name == null) return null
-    // The rule rename uses: lowercasing both sides would tell apart names it calls equal.
-    val free = { candidate: String -> taken.none { it.equals(candidate, ignoreCase = true) } }
-    if (free(name)) return name
-    // The number fits inside the limit, or renaming to the same name would cut it off.
-    return generateSequence(2) { it + 1 }
-        .map { " ($it)" }
-        .map { number -> wholeText(name, MAX_NAME_CHARS - number.length).trimEnd() + number }
-        .first(free)
-}
 
 /** Marks that turn the order of the letters around or break the line. A name from outside could pass for another with them. */
 private val MISLEADING = setOf('\u061C', '\u200E', '\u200F', '\u2028', '\u2029') + ('\u202A'..'\u202E') + ('\u2066'..'\u2069')
@@ -383,6 +373,9 @@ private fun File.readBeside(
     }
 }
 
+/** Whether the driver changed the line of a route. */
+private fun File.isChanged(id: String): Boolean = File(this, id + CHANGED_SUFFIX).exists()
+
 /** Removes a route from this folder, with all that is kept beside it. */
 private fun File.wipe(id: String) = (BESIDE_LINE + SKETCH_SUFFIX + CHANGED_SUFFIX + "").forEach { File(this, id + it).delete() }
 
@@ -405,7 +398,7 @@ private fun File.freeId(bytes: ByteArray): String {
             .take(ID_BYTES)
             .joinToString("") { "%02x".format(it) }
     val fits = { id: String ->
-        !File(this, id + CHANGED_SUFFIX).exists() || route(id)?.takeIf(File::isFile)?.readBytes().contentEquals(bytes)
+        !isChanged(id) || route(id)?.takeIf(File::isFile)?.readBytes().contentEquals(bytes)
     }
     return idOf(bytes).takeIf(fits) ?: generateSequence(1) { it + 1 }.map { idOf(bytes + it.toByte()) }.first(fits)
 }

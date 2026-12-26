@@ -21,6 +21,8 @@ class SearchHistoryTest {
         assertTrue(isNumbered("Clinic", "clinic"))
         assertTrue(isNumbered("Clinic", "Clinic (12)"))
         assertFalse(isNumbered("Clinic", "Clinic (night)"))
+        val long = "n".repeat(120)
+        assertTrue(isNumbered(long, uniqueName(long, listOf(long)).orEmpty()))
         assertFalse(isNumbered("Clinic", "Clinic North"))
         assertFalse(isNumbered("Clinic", "Old Clinic"))
     }
@@ -33,6 +35,7 @@ class SearchHistoryTest {
                     saved("first"),
                     saved("second", "Clinic (2)"),
                     saved("renamed", "Clinic at night"),
+                    saved("numbered by the driver", "Clinic (7)").copy(renamed = true),
                     saved("unnamed", null),
                     saved("folder").copy(folder = InFolder("Trips")),
                     saved("stops").copy(stops = 1),
@@ -43,8 +46,8 @@ class SearchHistoryTest {
                 )
             val ends = list.associate { it.id to door } - "drawn" + ("elsewhere" to Point(0.0, 0.01)) + ("second" to Point(0.0, 0.002))
 
-            assertEquals(setOf("first", "second"), list.earlierSearches(route, setOf("planned"), ends::get))
-            assertEquals(emptySet<String>(), list.earlierSearches(route.copy(name = null), emptySet(), ends::get))
+            assertEquals(listOf("first", "second"), list.earlierSearches(route, setOf("planned"), ends::get).map { it.id })
+            assertEquals(emptyList<SavedRoute>(), list.earlierSearches(route.copy(name = null), emptySet(), ends::get))
         }
 
     @Test

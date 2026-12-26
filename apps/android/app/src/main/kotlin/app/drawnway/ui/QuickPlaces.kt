@@ -26,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,12 @@ import app.drawnway.savedAt
 private val CHIP_HEIGHT = 48.dp
 private val CHIP_MAX_WIDTH = 200.dp
 
+private val PinSaver =
+    listSaver<PlacePin?, Any?>(
+        save = { pin -> pin?.let { listOf(it.point.lat, it.point.lng, it.name, it.id) }.orEmpty() },
+        restore = { (lat, lng, name, id) -> PlacePin(Point(lat as Double, lng as Double), name as String?, id as String?) },
+    )
+
 /** Goes to a place in one tap: the ways there are worked out at once. */
 @Composable
 internal fun rememberGoTo(
@@ -63,7 +71,8 @@ internal fun rememberGoTo(
     actions: PlaceActions,
     onDone: () -> Unit = {},
 ): (PlacePin) -> Unit {
-    var wanted by remember { mutableStateOf<PlacePin?>(null) }
+    // Kept with the question about the location, which may outlive the screen.
+    var wanted by rememberSaveable(stateSaver = PinSaver) { mutableStateOf<PlacePin?>(null) }
     val go =
         askingLocationFirst {
             wanted?.let { place ->

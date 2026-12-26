@@ -44,8 +44,8 @@ internal class RouteLoader(
     private val shelf: RouteShelf,
     /** Takes what a route file has to be heard, before the route is shown. */
     private val keepSounds: (ByteArray) -> Unit,
-    /** The saved routes a new search takes the place of. */
-    private val earlier: suspend (LoadedRoute) -> Set<String>,
+    /** The saved routes a new search takes the place of, as they are when asked for. */
+    private val earlier: suspend (LoadedRoute) -> () -> List<SavedRoute>,
     private val core: () -> Core?,
 ) {
     /** Files served by other apps are read here: one that never answers holds a place of these, not of the app's own file work. */

@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 
 /** As far apart as two searches for one place end: the door of a hospital, or a car park beside it. */
 private const val SAME_PLACE_M = 300.0
-private val NUMBER = Regex(""" \(\d+\)""")
+private val NUMBER = Regex(""" \(\d+\)$""")
 
 /** A route the driver searched for, and the road that tells it from the others there were. */
 internal class Searched(
@@ -26,7 +26,8 @@ internal class Searched(
 internal fun isNumbered(
     name: String,
     kept: String,
-): Boolean = kept.startsWith(name, ignoreCase = true) && kept.drop(name.length).let { it.isEmpty() || NUMBER.matches(it) }
+): Boolean =
+    kept.equals(name, ignoreCase = true) || NUMBER.find(kept)?.let { numbered(name, it.value).equals(kept, ignoreCase = true) } == true
 
 /**
  * The saved routes that are earlier searches for the place [route] leads to. The new one takes their place in the list.
@@ -37,12 +38,12 @@ internal suspend fun List<SavedRoute>.earlierSearches(
     settled: Set<String>,
     /** Where the calculated route of an id ends. Null for any other route, and for one with notes. */
     endOf: suspend (String) -> Point?,
-): Set<String> {
-    val name = route.name?.let(::cleanName) ?: return emptySet()
-    val end = route.line.lastOrNull() ?: return emptySet()
-    return filter { it.id !in settled && it.folder == null && it.stops == 0 && it.name?.let { kept -> isNumbered(name, kept) } == true }
+): List<SavedRoute> {
+    val name = route.name?.let(::cleanName) ?: return emptyList()
+    val end = route.line.lastOrNull() ?: return emptyList()
+    return filter { it.id !in settled && !it.renamed && it.folder == null && it.stops == 0 }
+        .filter { it.name?.let { kept -> isNumbered(name, kept) } == true }
         .filter { kept -> endOf(kept.id)?.let { metersBetween(it, end) <= SAME_PLACE_M } == true }
-        .mapTo(HashSet()) { it.id }
 }
 
 /** Where the route of a file ends, when it was calculated here and holds no note of the driver. */
@@ -78,9 +79,13 @@ internal fun Application.routeLoader(
     core: () -> Core?,
 ): RouteLoader {
     val endOf: suspend (String) -> Point? = { id -> shelf.bytes(id)?.let { withContext(dispatchers.compute) { searchedEnd(it) } } }
-    val earlier: suspend (LoadedRoute) -> Set<String> = { route ->
-        val now = state.value
-        now.saved.earlierSearches(route, now.settledRoutes(plans(), withContext(dispatchers.io) { pinnedRoutes() }), endOf)
+    val earlier: suspend (LoadedRoute) -> () -> List<SavedRoute> = { route ->
+        val pinned = withContext(dispatchers.io) { pinnedRoutes() }
+        val settled = { state.value.settledRoutes(plans(), pinned) }
+        val found = state.value.saved.earlierSearches(route, settled(), endOf)
+        // Asked again as they are about to go: a drive may have been planned on one while the files were read.
+        val left = { settled().let { kept -> found.filter { it.id !in kept } } }
+        left
     }
     return RouteLoader(contentResolver, scope, dispatchers, shelf, keptBy(sounds, state), earlier, core)
 }

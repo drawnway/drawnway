@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -93,14 +94,16 @@ internal fun NearbySheet(
 
 /** The list in the panel, before a trip. A sheet over the screen would keep the map it is about from being moved. */
 @Composable
-internal fun NearbyPanel(
+internal fun ColumnScope.NearbyPanel(
     nearby: NearbyState,
     actions: NearbyActions,
 ) {
     val target = nearby.target ?: return
     BackHandler(onBack = actions.close)
-    Text(stringResource(target.title()), style = MaterialTheme.typography.titleLarge)
-    Answer(nearby, target, actions)
+    ScrollsAbove {
+        Text(stringResource(target.title()), style = MaterialTheme.typography.titleLarge)
+        Answer(nearby, target, actions)
+    }
     TextButton(onClick = actions.close, modifier = Modifier.heightIn(min = TARGET_HEIGHT)) { Text(stringResource(R.string.close)) }
 }
 

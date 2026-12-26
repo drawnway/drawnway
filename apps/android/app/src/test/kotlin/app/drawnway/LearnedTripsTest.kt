@@ -86,6 +86,25 @@ class LearnedTripsTest {
     }
 
     @Test
+    fun aFrequentPlaceForgottenLeavesNoneOfItsTrips() {
+        fun at(
+            lng: Double,
+            name: String? = null,
+        ) = startedAt(TripTarget.Place(PlacePin(Point(0.0, lng), name)), monday)
+        // The one with a name is at an edge of the group, too far from the trips on the other.
+        val starts = listOf(at(0.0), at(0.001, "Museum")) + List(5) { at(-0.001) }
+        val found = starts.frequentPlaces(emptyList()).single()
+
+        assertEquals("Museum" to 7, found.place.name to found.trips)
+        assertEquals(emptyList<TripStart>(), starts.withoutPlace(found.place))
+
+        // Trips between two places are counted for the first, and stay with it when the other is forgotten.
+        val between = listOf(at(1.0)) + List(5) { at(1.002) } + List(5) { at(1.001) }
+        val (one, other) = between.frequentPlaces(emptyList())
+        assertEquals(listOf(one), between.withoutPlace(other.place).frequentPlaces(emptyList()))
+    }
+
+    @Test
     fun theStartsComeBackAsTheyWereKeptAndADamagedLineIsLeftOut() {
         val starts =
             listOf(

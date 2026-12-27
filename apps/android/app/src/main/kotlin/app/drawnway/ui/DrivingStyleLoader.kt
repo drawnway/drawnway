@@ -1,5 +1,11 @@
 package app.drawnway.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -26,6 +32,28 @@ internal suspend fun <T : Any> loadDrivingStyle(
     // A late failure of the request just replaced can still end the first try. The bundled
     // style needs no network, so one more try is cheap and keeps the route on the map.
     return load(ROUTE_ONLY_STYLE) ?: load(ROUTE_ONLY_STYLE)
+}
+
+/**
+ * The style at [url] on [map], once it is there and [prepare] has added what it needs. The map throws when a style is
+ * touched after another was asked for, so each belongs to the map and the address it was asked with: with either
+ * changed it is gone in that same pass, before anything can draw on it.
+ */
+@Composable
+internal fun rememberDrivingStyle(
+    map: MapLibreMap?,
+    view: MapView,
+    url: String,
+    prepare: (Style) -> Unit = {},
+): Style? {
+    var style by remember(map, url) { mutableStateOf<Style?>(null) }
+    LaunchedEffect(map, url) {
+        val ready = map ?: return@LaunchedEffect
+        val loaded = loadDrivingStyle(url) { uri -> ready.awaitStyle(view, uri) } ?: return@LaunchedEffect
+        prepare(loaded)
+        style = loaded
+    }
+    return style
 }
 
 /** The style at [uri], with the pictures it asks for by name. Null when it cannot be read. */

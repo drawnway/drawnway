@@ -507,8 +507,7 @@ pub fn house_place(
 ) -> Result<Option<HousePlace>, CoreError> {
     let street = street_in(answer, name, near)?;
     Ok(street
-        .zip(dw_route::leading_number(number))
-        .and_then(|(street, number)| street.house(number))
+        .and_then(|street| street.house(number))
         .map(|house| HousePlace {
             point: house.at.into(),
             is_known: house.is_known,

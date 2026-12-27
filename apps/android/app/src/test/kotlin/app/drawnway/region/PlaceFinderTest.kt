@@ -50,15 +50,20 @@ class PlaceFinderTest {
         fun answer(
             name: String,
             house: String?,
-        ) = query.answeredBy(FoundPlace(name, "", Point(0.0, 0.0), null), house, 1.0).let {
+            isStreet: Boolean = true,
+        ) = query.answeredBy(FoundPlace(name, "", Point(0.0, 0.0), null), house, isStreet, 1.0).let {
             Triple(it.place.name, it.place.approximate, it.hasHouse)
         }
         assertEquals(Triple("Avenida Paulista, 1234", false, true), answer("Avenida Paulista", "1234"))
         assertEquals(Triple("Avenida Paulista, 1234", true, true), answer("Avenida Paulista", "1230"))
         assertEquals(Triple("Avenida Paulista, 1234", true, false), answer("Avenida Paulista", "20"))
         assertEquals(Triple("Avenida Paulista, 1234", true, false), answer("Avenida Paulista", null))
-        // A shop named after the street has no number of it.
-        assertEquals(Triple("Padaria Nova Avenida Paulista", false, false), answer("Padaria Nova Avenida Paulista", null))
+        val withCity = queriesOf("rua augusta são paulo 100").last()
+        val street = FoundPlace("Rua Augusta", "São Paulo", Point(0.0, 0.0), null)
+        assertEquals("Rua Augusta, 100", withCity.answeredBy(street, null, true, 1.0).place.name)
+        // A shop has no number of a street, not even with the name of one.
+        assertEquals(Triple("Avenida Paulista", false, false), answer("Avenida Paulista", null, isStreet = false))
+        assertEquals(Triple("Padaria Nova Avenida Paulista", false, false), answer("Padaria Nova Avenida Paulista", null, isStreet = false))
     }
 
     @Test

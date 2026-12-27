@@ -39,6 +39,8 @@ data class PlacePin(
     val name: String? = null,
     /** Its entry among the saved places. Null for one that is only being looked at. */
     val id: String? = null,
+    /** Only about there, as a house worked out from the ones around it. Not kept with a saved place. */
+    val approximate: Boolean = false,
 )
 
 /** The saved places as the text they are stored in: one per line, the name last. */
@@ -199,7 +201,8 @@ internal class Places(
     fun pin(
         point: Point,
         name: String? = null,
-    ) = put(PlacePin(point, name))
+        approximate: Boolean = false,
+    ) = put(PlacePin(point, name, approximate = approximate))
 
     /**
      * Makes the place the destination, ready to start for. No road is known to it, so it is a

@@ -66,6 +66,7 @@ import app.drawnway.rehearsing
 import app.drawnway.shownLine
 import app.drawnway.stopsOnMap
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -205,22 +206,40 @@ private fun Content(
     LaunchedEffect(state.phase, state.place?.point) {
         if (state.phase != Phase.Idle || state.place != null) picking.on = false
     }
-    // Only where it can lead somewhere: a trip or a route that opens takes the search away.
-    val searchShown = searching.on && state.phase == Phase.Idle
     val locate = askingLocationFirst { located++ }
-    // It does not come back by itself after a trip started from elsewhere.
-    LaunchedEffect(state.phase) { if (state.phase == Phase.Driving) saved.value = false }
+    LeavesForWhatOpens(state, saved)
     // A place picked on the map for one of them is picked with the page out of the way.
-    val pageShown = saved.value && !picking.on && state.phase != Phase.Driving
+    // While a route is being read nothing asked for on it could be done: it waits for what comes of that.
+    val pageShown = saved.value && !picking.on && state.phase != Phase.Driving && state.phase != Phase.Loading
+    // Only where it can lead somewhere: a trip or a route that opens takes the search away. A place of the page of
+    // saved places is searched for with the route left open under it.
+    val searchShown = searching.on && (state.phase == Phase.Idle || pageShown)
     Box(if (searchShown || pageShown) Modifier.clearAndSetSemantics { } else Modifier) {
         MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
     }
-    if (state.phase != Phase.Driving) EndsDialog(state.endsOn, panel.places.roads)
+    if (state.phase != Phase.Driving) {
+        EndsDialog(state.endsOn, panel.places.roads)
+        RouteToolsHost(state, panel.library)
+    }
     state.tracks?.let { TrackDialog(it, panel.library.line) }
     state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
-    if (state.phase != Phase.Driving) RouteToolsHost(state, panel.library)
-    SavedPlacesHost(pageShown, state, panel) { saved.value = false }
-    OverScreen(searchShown) {
+    Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
+        SavedPlacesHost(pageShown, state, panel) { saved.value = false }
+    }
+    SearchHost(searchShown, state, panel, searching, picking)
+    FavoriteName(picking, panel.places.save)
+}
+
+/** The search over all the rest: for a place to go to, or to be kept in a slot. */
+@Composable
+private fun SearchHost(
+    shown: Boolean,
+    state: UiState,
+    panel: PanelActions,
+    searching: Searching,
+    picking: PickOnMap,
+) {
+    OverScreen(shown) {
         val slot = searching.slot
         if (slot == null) {
             SearchScreen(
@@ -231,10 +250,14 @@ private fun Content(
                 onDone = searching::stop,
             )
         } else {
-            SlotSearch(slot, state, panel.places, picking, searching::stop)
+            val pick = {
+                // The map to pick on is the one with no route.
+                if (state.phase != Phase.Idle) panel.library.close()
+                picking.start(slot)
+            }
+            SlotSearch(slot, state, panel.places, picking, pick, searching::stop)
         }
     }
-    FavoriteName(picking, panel.places.save)
 }
 
 /** The search for a place, and what the place is to become. */

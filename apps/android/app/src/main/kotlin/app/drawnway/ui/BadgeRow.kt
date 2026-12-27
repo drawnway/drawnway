@@ -32,12 +32,13 @@ internal fun BadgeRow(
     tint: Color,
     /** What it is set to now, so the common answer needs no tap. */
     summary: String?,
+    modifier: Modifier = Modifier,
     onOpen: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
                 .clickable(role = Role.Button, onClick = onOpen)

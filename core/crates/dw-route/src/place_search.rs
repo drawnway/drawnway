@@ -7,7 +7,7 @@ use dw_geo::{LatLng, Meters};
 use serde_json::Value;
 
 use crate::error::RouteError;
-use crate::house_number::{leading_number, typed_address};
+use crate::house_number::{is_house, typed_address};
 use crate::provider::{FoundPlace, MAX_PLACES, found_place, places_in};
 
 /// Two parts of one street or park this near to each other are the same to a driver.
@@ -47,6 +47,15 @@ const TWO_SPELLINGS: [&str; 16] = [
     "ramires",
     "rodrigues",
     "sanches",
+];
+
+/// As long as the postcodes of most countries, and longer than the numbers of houses.
+const POSTCODE_DIGITS: usize = 5;
+
+/// Short words second in an address that are not the name of the street.
+const SHORT_FORMS: [&str; 18] = [
+    "al", "da", "de", "di", "do", "dr", "du", "el", "fr", "la", "le", "mr", "pe", "sn", "sr", "st",
+    "sa", "ma",
 ];
 
 /// The days of a month in Portuguese and Spanish, the languages that name streets after dates, as
@@ -244,7 +253,8 @@ struct Wanted {
 /// The same text as an address, to compare with those of the map.
 struct Address {
     street: Vec<String>,
-    number: Option<u32>,
+    /// As typed, with its letter.
+    number: Option<String>,
 }
 
 impl Wanted {
@@ -254,18 +264,37 @@ impl Wanted {
         Self {
             words: words(text),
             address: Address {
-                street: words(street)
-                    .into_iter()
-                    .filter(|it| {
-                        let is_day =
-                            it.len() <= 2 && it.bytes().all(|digit| digit.is_ascii_digit());
-                        it.chars().count() >= LEAST_ADDRESSED || !it.is_ascii() || is_day
-                    })
-                    .collect(),
-                number: typed.and_then(|it| leading_number(&it.number)),
+                street: address_words(street),
+                number: typed.map(|it| it.number),
             },
         }
     }
+}
+
+/// The words of an address that a street has to have. The map writes "Doutor" for "Dr", so short
+/// forms are left out, and a postcode is of no street. "Rua A" and "Rua 3" have no more of a name.
+fn address_words(street: &str) -> Vec<String> {
+    let is_postcode = |it: &str| {
+        it.bytes().filter(u8::is_ascii_digit).count() >= POSTCODE_DIGITS
+            && it.bytes().all(|sign| sign.is_ascii_digit() || sign == b'-')
+    };
+    let named: Vec<&str> = street
+        .split([' ', ','])
+        .filter(|word| !is_postcode(word))
+        .collect();
+    words(&named.join(" "))
+        .into_iter()
+        .enumerate()
+        .filter(|(at, word)| {
+            let is_name = *at == 1 && !SHORT_FORMS.contains(&word.as_str());
+            !is_short(word) || is_name || word.bytes().all(|digit| digit.is_ascii_digit())
+        })
+        .map(|(_, word)| word)
+        .collect()
+}
+
+fn is_short(word: &str) -> bool {
+    word.is_ascii() && word.len() < LEAST_ADDRESSED
 }
 
 impl Address {
@@ -273,6 +302,14 @@ impl Address {
     /// the quarter, city or country it is in. One of those counts only when all of it was typed:
     /// "Avenida Paulista" does not mean another avenue in the quarter "Planalto Paulista".
     fn missed(&self, name: &[String], areas: &[Vec<String>]) -> usize {
+        // "Rua A" is not the beginning of "Rua Augusta".
+        let says = |word: &str, typed: &str| {
+            if is_short(typed) {
+                word == typed
+            } else {
+                says(word, typed)
+            }
+        };
         let typed = |area: &&Vec<String>| {
             area.iter()
                 .all(|word| self.street.iter().any(|it| says(word, it)))
@@ -288,11 +325,11 @@ impl Address {
 }
 
 /// Whether a number is in the name of a place, or is the one of its house.
-fn has_number(name: &[String], house: &str, number: u32) -> bool {
+fn has_number(name: &[String], house: &str, number: &str) -> bool {
     name.iter()
         .map(String::as_str)
         .chain([house])
-        .any(|word| leading_number(word) == Some(number))
+        .any(|word| is_house(word, number))
 }
 
 fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option<Candidate> {
@@ -307,7 +344,7 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
         of("osm_value").unwrap_or_default(),
     );
     let is_stop = matches!(value, "bus_stop" | "platform" | "taxi");
-    let name = words(&place.name);
+    let name = name_words(&place.name);
     let detail = words(&place.detail);
     let has = |all: &[String], word: &str| all.iter().any(|it| says(it, word));
     let unnamed = wanted.iter().filter(|word| !has(&name, word)).count();
@@ -320,12 +357,19 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
         .filter_map(|key| of(key).map(words))
         .collect();
     let mut title = name.clone();
-    title.extend(of("street").map(words).unwrap_or_default());
+    title.extend(of("street").map(name_words).unwrap_or_default());
     let astray = address.missed(&title, &areas);
     let is_street =
         kind == "highway" && astray == 0 && address.street.iter().any(|word| has(&title, word));
-    if let (Some(number), Some(house)) = (address.number, of("housenumber")) {
-        missed = astray + usize::from(!has_number(&title, house, number));
+    if let Some(number) = &address.number {
+        // In "Rua 25 de Março, 25" the name of the street says nothing about the house.
+        let is_twice = address.street.iter().any(|word| is_house(word, number));
+        if let Some(house) = of("housenumber") {
+            let names = if is_twice { &[] } else { title.as_slice() };
+            missed = astray + usize::from(!has_number(names, house, number));
+        } else if is_twice {
+            missed = missed.max(1);
+        }
     }
     let is_town = matches!(value, "city" | "town" | "village" | "municipality");
     let begins_otherwise =
@@ -339,7 +383,7 @@ fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option
         } else {
             Kind::Other
         },
-        is_named_town: kind == "place" && is_town && name == *wanted,
+        is_named_town: kind == "place" && is_town && words(&place.name) == *wanted,
         part_of: (!is_stop
             && matches!(
                 kind,
@@ -427,10 +471,7 @@ fn same_place(a: &Candidate, b: &Candidate) -> bool {
 /// The words of a text, as they are compared: small letters with no accents, and "z" as "s".
 fn words(text: &str) -> Vec<String> {
     let folded = folded(text, true);
-    let words: Vec<&str> = folded
-        .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
+    let words: Vec<&str> = split(&folded).collect();
     let mut read = Vec::with_capacity(words.len());
     let mut rest = words.as_slice();
     while let Some((&word, after)) = rest.split_first() {
@@ -442,6 +483,24 @@ fn words(text: &str) -> Vec<String> {
         rest = after;
     }
     read
+}
+
+fn split(folded: &str) -> impl Iterator<Item = &str> {
+    folded
+        .split(|letter: char| !letter.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+}
+
+/// The [`words`] of a name, and those of a day written in it: who has typed only "Rua Sete" may
+/// still mean "Rua Sete de Setembro".
+fn name_words(name: &str) -> Vec<String> {
+    let mut all = words(name);
+    for word in split(&folded(name, true)) {
+        if !all.iter().any(|it| it == word) {
+            all.push(word.to_owned());
+        }
+    }
+    all
 }
 
 /// The day of a date that begins the words, and the words after it. Streets are often named after
@@ -808,6 +867,69 @@ mod tests {
         }
         let other = feature("Rua 31 de Março", "São Paulo", ROAD, (-23.54, -46.63));
         assert!(!ranked(&[other], "Rua 25 de Março 700").places[0].is_street);
+    }
+
+    #[test]
+    fn a_street_named_after_a_date_is_found_before_all_of_it_is_typed() {
+        for (typed, name) in [
+            ("rua sete", "Rua Sete de Setembro"),
+            ("calle dos", "Calle Dos de Mayo"),
+        ] {
+            let street = feature(name, "São Paulo", ROAD, (-23.54, -46.63));
+            assert!(ranked(&[street], typed).all_said, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_postcode_does_not_hide_the_house_or_the_street() {
+        let exact = house("Avenida Paulista", "1578", "Bela Vista", (-23.56, -46.65));
+        let street = feature("Avenida Paulista", "São Paulo", ROAD, (-23.56, -46.65));
+        for text in [
+            "Avenida Paulista, 1578, 01310-200",
+            "Avenida Paulista 1578, 80331 São Paulo",
+        ] {
+            assert!(
+                ranked(std::slice::from_ref(&exact), text).all_said,
+                "{text}"
+            );
+            assert!(
+                ranked(std::slice::from_ref(&street), text).places[0].is_street,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_house_with_another_letter_is_not_the_one_asked_for() {
+        let mapped = house("Rua Augusta", "12A", "Centro", (-23.55, -46.65));
+        assert!(ranked(std::slice::from_ref(&mapped), "Rua Augusta 12A").all_said);
+        assert!(!ranked(&[mapped], "Rua Augusta 12B").all_said);
+    }
+
+    #[test]
+    fn a_number_that_the_street_has_in_its_name_is_still_the_one_of_a_house() {
+        let street = feature("Rua 25 de Março", "São Paulo", ROAD, (-23.54, -46.63));
+        assert!(!ranked(std::slice::from_ref(&street), "Rua 25 de Março, 25").all_said);
+        assert!(ranked(&[street], "Rua 25 de Março").all_said);
+        let other = house("Rua 25 de Março", "700", "Centro", (-23.54, -46.63));
+        assert!(!ranked(&[other], "Rua 25 de Março, 25").all_said);
+        let exact = house("Rua 25 de Março", "25", "Centro", (-23.54, -46.63));
+        assert!(ranked(&[exact], "Rua 25 de Março, 25").all_said);
+    }
+
+    #[test]
+    fn a_street_named_with_one_letter_is_not_any_other() {
+        for other in ["Rua B", "Rua Augusta"] {
+            let house = house(other, "100", "Centro", (-23.56, -46.65));
+            assert!(!ranked(&[house], "Rua A 100").all_said, "{other}");
+            let street = feature(other, "São Paulo", ROAD, (-23.56, -46.65));
+            assert!(
+                !ranked(&[street], "Rua A 100").places[0].is_street,
+                "{other}"
+            );
+        }
+        let street = feature("Rua A", "São Paulo", ROAD, (-23.56, -46.65));
+        assert!(ranked(&[street], "Rua A 100").places[0].is_street);
     }
 
     #[test]

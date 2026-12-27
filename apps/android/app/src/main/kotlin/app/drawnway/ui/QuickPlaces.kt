@@ -69,6 +69,8 @@ private val PinSaver =
 internal fun rememberGoTo(
     state: UiState,
     actions: PlaceActions,
+    /** Makes room for the place, once it is sure to be shown: the question about the location can be left. */
+    makeRoom: () -> Unit = {},
     onDone: () -> Unit = {},
 ): (PlacePin) -> Unit {
     // Kept with the question about the location, which may outlive the screen.
@@ -76,6 +78,7 @@ internal fun rememberGoTo(
     val go =
         askingLocationFirst {
             wanted?.let { place ->
+                makeRoom()
                 // Its card stays under the search for a way, and is there when none is found.
                 actions.look(place)
                 if (!state.plan.adding) actions.routeTo(place)
@@ -208,13 +211,14 @@ internal fun SlotSearch(
     state: UiState,
     actions: PlaceActions,
     picking: PickOnMap,
+    onPickOnMap: () -> Unit,
     onDone: () -> Unit,
 ) {
     val keep = rememberKeep(slot, state, actions, picking)
     val search = remember(actions, keep) { actions.picking(actions.read, keep) }
     // Home and work are no answer to where they are.
     val offered = state.copy(saved = emptyList(), marks = emptyMap())
-    SearchScreen(offered, search, onOpenRoute = {}, onPickOnMap = { picking.start(slot) }, onDone = onDone, hint = slot.question())
+    SearchScreen(offered, search, onOpenRoute = {}, onPickOnMap = onPickOnMap, onDone = onDone, hint = slot.question())
 }
 
 /** Puts a place in the slot. A favorite is asked its name first. */

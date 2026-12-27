@@ -6,7 +6,7 @@ const MAX_DIGITS: usize = 6;
 const POSTCODE_DIGITS: usize = 5;
 /// What people write before the number.
 const MARKERS: [&str; 9] = ["n", "nº", "n°", "nr", "no", "num", "numero", "número", "#"];
-/// After a number at the start these say that it is part of a name: "25 de Março".
+/// After a number these say that it is part of a name: "25 de Março".
 const OF: [&str; 4] = ["de", "do", "di", "of"];
 
 /// An address typed as one text.
@@ -40,8 +40,12 @@ pub fn typed_address(text: &str) -> Option<TypedAddress> {
     let mut street: Vec<&str> = Vec::new();
     for (index, word) in words.iter().enumerate() {
         let marks_the_number = index + 1 == at && is_marker(word.text);
-        // A dash left alone parted the number from what follows it.
-        if marks_the_number || word.text.chars().all(|it| matches!(it, '-' | '–' | '—')) {
+        // A dash left alone parted the number from what follows it, and "号" was the end of it.
+        let parts_only = word
+            .text
+            .chars()
+            .all(|it| matches!(it, '-' | '–' | '—' | '号' | '號'));
+        if marks_the_number || parts_only {
             continue;
         }
         street.push(if index == at { word.before } else { word.text });
@@ -93,21 +97,38 @@ fn is_number(text: &str) -> bool {
     let letter = rest.strip_prefix(['-', '/']).unwrap_or(rest);
     (1..=MAX_DIGITS).contains(&digits)
         && !text.starts_with('0')
-        && (rest.is_empty() || (letter.len() == 1 && letter.chars().all(char::is_alphabetic)))
+        && (rest.is_empty() || (letter.chars().count() == 1 && letter.chars().all(is_letter)))
+}
+
+/// A floor, as "3º", is written with a sign that counts as a letter too.
+fn is_letter(sign: char) -> bool {
+    sign.is_alphabetic() && !matches!(sign, 'º' | 'ª')
 }
 
 /// Which of the words is the number of the house: the first one where the number is written
 /// before the street, and the last one elsewhere.
 fn house_of(words: &[Word]) -> Option<usize> {
+    let is_name = |at: usize| {
+        words
+            .get(at + 1)
+            .is_some_and(|next| OF.contains(&next.text.to_lowercase().as_str()))
+    };
+    // Who writes "nº" has said which one it is.
+    let marked = (1..words.len()).find(|&at| {
+        words.get(at).is_some_and(|word| word.number.is_some())
+            && words.get(at - 1).is_some_and(|word| is_marker(word.text))
+    });
+    if marked.is_some() {
+        return marked;
+    }
     let starts = words.first().is_some_and(|word| word.number.is_some());
-    let next = words.get(1).map(|word| word.text.to_lowercase());
-    if starts && next.is_some_and(|next| !OF.contains(&next.as_str())) {
+    if starts && words.len() > 1 && !is_name(0) {
         return Some(0);
     }
     let last = |postcodes: bool| {
-        words.iter().rposition(|word| {
-            word.number
-                .is_some_and(|number| postcodes || number.len() < POSTCODE_DIGITS)
+        (0..words.len()).rev().find(|&at| {
+            let number = words.get(at).and_then(|word| word.number);
+            number.is_some_and(|it| postcodes || it.len() < POSTCODE_DIGITS) && !is_name(at)
         })
     };
     last(false).or_else(|| last(true))
@@ -126,9 +147,50 @@ pub fn leading_number(text: &str) -> Option<u32> {
         .filter(|&number: &u32| number > 0)
 }
 
+/// Whether the number of a house on the map is the one asked for. "12B" is no "12A", but who asks
+/// for "12" is at the right door by either of them.
+pub(crate) fn is_house(mapped: &str, asked: &str) -> bool {
+    let plain = |text: &str| -> String {
+        text.chars()
+            .filter(|sign| sign.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let wanted = plain(asked);
+    if wanted.bytes().all(|sign| sign.is_ascii_digit()) {
+        return leading_number(asked).is_some() && leading_number(mapped) == leading_number(asked);
+    }
+    mapped.split([';', ',']).any(|one| plain(one) == wanted)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_letter_of_a_house_number_can_be_of_any_alphabet() {
+        let found = typed_address("улица Ленина 12Б").unwrap();
+        assert_eq!(
+            (found.street.as_str(), found.number.as_str()),
+            ("улица Ленина", "12Б")
+        );
+        assert_eq!(typed_address("улица Ленина 12БВ"), None);
+    }
+
+    #[test]
+    fn a_house_with_a_letter_is_not_the_one_with_another() {
+        for (mapped, asked, is_it) in [
+            ("12A", "12a", true),
+            ("12-A", "12A", true),
+            ("10;12B", "12B", true),
+            ("12A", "12B", false),
+            ("12", "12B", false),
+            ("12A", "12", true),
+            ("120", "12", false),
+        ] {
+            assert_eq!(is_house(mapped, asked), is_it, "{mapped} {asked}");
+        }
+    }
 
     #[test]
     fn the_number_is_told_from_the_street_however_it_is_written() {
@@ -156,7 +218,9 @@ mod tests {
             ("Calle Mayor 5 3º B", "Calle Mayor 3º B", "5"),
             ("Camino Real 12345", "Camino Real", "12345"),
             ("中山路123号", "中山路", "123"),
-            ("中山路 123 号", "中山路 号", "123"),
+            ("中山路 123 号", "中山路", "123"),
+            ("Rua 25 de Março, nº 12345", "Rua 25 de Março", "12345"),
+            ("Rua 3 nº 12345", "Rua 3", "12345"),
         ] {
             let address = typed_address(text).unwrap_or_else(|| panic!("{text}"));
             assert_eq!(
@@ -177,6 +241,8 @@ mod tests {
             "Rua 0",
             "A1",
             "nº 5",
+            "Rua 25 de Março",
+            "Avenida 9 de Julho centro",
         ] {
             assert_eq!(typed_address(text), None, "{text}");
         }

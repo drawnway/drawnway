@@ -58,7 +58,6 @@ internal fun TwoLinesMap(
     val mapView = rememberMapView(context)
     val styleUrl = if (LocalDarkTheme.current) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
     val tapped by rememberUpdatedState(onTap)
     val all by rememberUpdatedState(frame)
     LaunchedEffect(mapView) {
@@ -72,15 +71,12 @@ internal fun TwoLinesMap(
             map = ready
         }
     }
-    LaunchedEffect(map, styleUrl) {
-        val ready = map ?: return@LaunchedEffect
-        style = null
-        val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
-        addTwoLines(loaded)
-        style = loaded
-        // The view has its size only once it is laid out.
-        mapView.post { ready.showWhole(all) }
-    }
+    val style =
+        rememberDrivingStyle(map, mapView, styleUrl) { loaded ->
+            addTwoLines(loaded)
+            // The view has its size only once it is laid out.
+            mapView.post { map?.showWhole(all) }
+        }
     LaunchedEffect(style, first, second) {
         val loaded = style ?: return@LaunchedEffect
         loaded.draw(FIRST_SOURCE, first)

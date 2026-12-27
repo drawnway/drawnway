@@ -91,7 +91,8 @@ internal fun SavedPlacesRow() {
     val saved = LocalSavedPlaces.current
     val wholeScreen = LocalWholeScreen.current
     val count = saved.count.takeIf { it > 0 }?.toString()
-    BadgeRow(stringResource(R.string.saved_places), R.drawable.ic_star, BADGE_PLACES, count) { wholeScreen(saved.open) }
+    val name = stringResource(R.string.saved_places)
+    BadgeRow(name, R.drawable.ic_star, BADGE_PLACES, count, Modifier.sought(name)) { wholeScreen(saved.open) }
 }
 
 /** What the page of saved places asks for. */
@@ -114,14 +115,13 @@ internal fun SavedPlacesHost(
     onClose: () -> Unit,
 ) {
     // Outside the page: the question about the location can outlive it.
-    val start = rememberGoTo(state, panel.places)
     val clearMap = { if (state.phase != Phase.Idle) panel.library.close() }
+    val start = rememberGoTo(state, panel.places, makeRoom = clearMap)
     OverScreen(shown) {
         val actions =
             SavedPlacesActions(
                 go = { place ->
                     onClose()
-                    clearMap()
                     start(place)
                 },
                 look = { place ->
@@ -129,10 +129,7 @@ internal fun SavedPlacesHost(
                     clearMap()
                     panel.places.look(place)
                 },
-                searchFor = { slot ->
-                    clearMap()
-                    panel.searchFor(slot)
-                },
+                searchFor = panel.searchFor,
                 close = onClose,
             )
         SavedPlacesPage(state, panel.places, actions)

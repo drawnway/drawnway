@@ -143,6 +143,9 @@ internal class CarSearchScreen(
 
     override fun rows(): List<CarRow>? =
         found?.map { place ->
-            CarRow(place.name.ifBlank { placeText(place.point) }, place.detail) { routeTo(PlacePin(place.point, place.name)) }
+            // First, as the car cuts a long line at its end.
+            val note = if (place.approximate) carContext.getString(R.string.place_approximate) else ""
+            val detail = listOf(note, place.detail).filter(String::isNotEmpty).joinToString(" · ")
+            CarRow(place.name.ifBlank { placeText(place.point) }, detail) { routeTo(PlacePin(place.point, place.name)) }
         }
 }

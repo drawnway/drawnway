@@ -54,16 +54,16 @@ internal class PlaceQuery(
 }
 
 /**
- * A place found, with the number typed when it is a street that can have it. [house] is the number of the house its
+ * A place found, with the number typed when it [isStreet], which can have it: a shop has none. [house] is the number of the house its
  * point is of, the nearest one the map has: with another number, or none, the place is only about there.
  */
 internal fun PlaceQuery.answeredBy(
     place: FoundPlace,
     house: String?,
+    isStreet: Boolean,
     score: Double,
 ): Ranked {
     val asked = number ?: return Ranked(place, hasHouse = false, score)
-    val isStreet = house != null || wordsOf(place.name).size == words.size
     if (!isStreet) return Ranked(place, hasHouse = false, score)
     val numbered = place.copy(name = "${place.name}, $asked", approximate = !asked.equals(house, ignoreCase = true))
     return Ranked(numbered, hasHouse = house != null && isNeighbor(house, asked), score)
@@ -191,7 +191,7 @@ internal class PlaceFinder(
                         while (row.moveToNext()) {
                             val point = Point(row.getLong(LAT) / SCALE, row.getLong(LON) / SCALE)
                             val place = FoundPlace(row.getString(NAME), row.getString(AREA), point, null)
-                            add(query.answeredBy(place, row.getString(NUMBER), row.getDouble(SCORE)))
+                            add(query.answeredBy(place, row.getString(NUMBER), row.getInt(IS_STREET) != 0, row.getDouble(SCORE)))
                         }
                     }
                 }
@@ -239,7 +239,8 @@ private const val AREA = 1
 private const val LAT = 2
 private const val LON = 3
 private const val NUMBER = 4
-private const val SCORE = 5
+private const val IS_STREET = 5
+private const val SCORE = 6
 
 /** A house this near in number to the one typed puts its street before the others. */
 private const val NEIGHBOR = 100
@@ -250,7 +251,10 @@ private const val RANK = "p.rank + length(p.name) * 0.05"
 /** 50 km away counts as much as being five ranks less important. */
 private const val RANK_NEAR =
     "$RANK + 10.0 * (abs(p.lat - ?3) + abs(p.lon - ?4)) / (abs(p.lat - ?3) + abs(p.lon - ?4) + 50000)"
-private const val COLUMNS = "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number"
+
+/** The file has all of its streets before the other places, and only streets have houses. */
+private const val STREET = "p.id <= (SELECT ifnull(max(street), 0) FROM house)"
+private const val COLUMNS = "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number, $STREET"
 private const val PLACES =
     "FROM words w " +
         "JOIN place p ON p.id = w.docid JOIN area a ON a.id = p.area " +

@@ -155,6 +155,7 @@ private fun PlaceCard(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { heading() },
     )
+    if (place.approximate) Text(stringResource(R.string.place_approximate), style = MaterialTheme.typography.bodyMedium)
     OpenNowRow(hours)
     // Of this place alone: the address of the one before is never shown beside these coordinates.
     val address by key(place.point) { produceState<String?>(null) { value = actions.addressOf(place.point) } }
@@ -242,6 +243,5 @@ internal fun FoundRow(
     onPick: () -> Unit,
 ) {
     val note = if (found.approximate) stringResource(R.string.place_approximate) else ""
-    val detail = listOf(found.detail, note).filter(String::isNotEmpty).joinToString("\n")
-    ResultRow(found.name, detail, found.awayM, R.drawable.ic_pin, onPick = onPick)
+    ResultRow(found.name, found.detail, found.awayM, R.drawable.ic_pin, note = note, onPick = onPick)
 }

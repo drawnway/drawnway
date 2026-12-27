@@ -14,6 +14,7 @@ use crate::lanes::{lanes_of_trip, with_lane_places};
 use crate::provider::{decode_shape, line_of_trip};
 use crate::reasons::telling_roads;
 use crate::request::{RouteOptions, RouteStyle};
+use crate::wide::straight_share;
 use crate::xml::{self, check_size, clean_name, elements};
 use crate::{Maneuver, ManeuverKind, NamedPoint, RouteError, road_route_gpx};
 
@@ -33,6 +34,9 @@ const MEASURED_WITHOUT_INDEX: usize = 8;
 
 /// The most roads of one route compared by their length.
 const MAX_ROADS_NAMED: usize = 500;
+
+/// The most roads a route is told apart by.
+const MAX_MAIN_ROADS: usize = 12;
 
 /// Marks a waypoint of a route file as a stop to announce.
 pub(crate) const STOP_TYPE: &str = "dw-stop";
@@ -63,6 +67,10 @@ pub struct RoadChoice {
     pub via: Option<String>,
     /// The roads it runs along, in order. Empty when the answer was not asked to name them.
     pub roads: Vec<NamedStretch>,
+    /// The names of the roads it runs longest on, the longest first, to name it by among others.
+    pub main_roads: Vec<String>,
+    /// How much of it runs straight on, from 0 to 1. `None` for one too short to tell.
+    pub straight: Option<f64>,
     /// How much of it runs along bends. Measured only for who asked for a curvy route.
     pub bends: Option<Meters>,
 }
@@ -115,7 +123,12 @@ pub fn road_choices(
     let mut choices: Vec<RoadChoice> = choices
         .into_iter()
         .zip(telling_roads(&roads))
-        .map(|((choice, _), via)| RoadChoice { via, ..choice })
+        .zip(&roads)
+        .map(|(((choice, _), via), roads)| RoadChoice {
+            via,
+            main_roads: roads.iter().take(MAX_MAIN_ROADS).cloned().collect(),
+            ..choice
+        })
         .collect();
     if let RouteStyle::Curvy(curves) = options.style {
         curviest_first(&mut choices, curves);
@@ -218,6 +231,8 @@ fn choice(
         .unwrap_or(0.0);
     Ok(RoadChoice {
         gpx,
+        straight: straight_share(&line),
+        main_roads: Vec::new(),
         line,
         time: Seconds::new(time),
         has_toll: flag("has_toll"),

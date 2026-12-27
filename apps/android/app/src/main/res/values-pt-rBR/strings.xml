@@ -670,6 +670,8 @@
     <string name="reason_no_ferry">Sem balsa</string>
     <string name="reason_no_toll">Sem pedágio</string>
     <string name="reason_fastest">Mais rápida</string>
+    <string name="reason_widest">Ruas mais largas</string>
+    <string name="reason_straightest">Mais reta</string>
     <string name="reason_shortest">Mais curta</string>
     <string name="reason_fewest_unlit">Menos cruzamentos sem semáforo</string>
     <string name="reason_fewest_turns">Menos conversões</string>

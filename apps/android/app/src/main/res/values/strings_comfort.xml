@@ -5,7 +5,7 @@
     <string name="light_detour_short">Up to 15% longer</string>
     <string name="light_detour_medium">Up to 30% longer</string>
     <string name="light_detour_long">Up to 60% longer</string>
-    <string name="light_looking">Looking for a way with more traffic lights to cross at</string>
+    <string name="light_looking">Looking for more ways to get there</string>
     <string name="chip_lights">Cross at lights</string>
     <string name="chip_no_highway">No highways</string>
     <string name="reason_other">Another way</string>

@@ -37,6 +37,7 @@ mod link;
 mod lit;
 mod map_rules;
 mod model;
+mod more_ways;
 mod nearby;
 mod note;
 mod opening_hours;
@@ -71,6 +72,7 @@ mod warnings;
 mod way_match;
 mod weather;
 mod weaves;
+mod wide;
 mod xml;
 mod zones_entered;
 
@@ -83,7 +85,7 @@ pub use check::{
     route_check_requests,
 };
 pub use closed_roads::{ClosedPoint, ClosedRoad, closed_roads_around, closures_in_tiles};
-pub use comfort::{Detour, Offered, around_crossings, most_comfortable};
+pub use comfort::{Detour, Offered, around_crossings, comfort_order, most_comfortable};
 pub use conditional::{LocalTime, TimedRule};
 pub use cost::{TripCost, trip_cost};
 pub use crossings::{crossing_count_request, unlit_crossings};
@@ -123,6 +125,7 @@ pub use map_rules::{Closure, MapRules, map_rules_query, read_map_rules};
 pub use model::{
     ExitSign, Maneuver, ManeuverKind, Modifier, Route, SpeedLimit, SpeedLimitSource, StreetName,
 };
+pub use more_ways::{MAX_OFFERED, beside_ways, distinct_ways, off_fast_roads};
 pub use nearby::{
     NearbyKind, NearbyPlace, ParkingKind, along_query, along_still_covers, is_road_route,
     near_destination, parking_near, parking_query, places_along, rewritten_gpx, road_route_gpx,
@@ -145,7 +148,7 @@ pub use provider::{
     road_tiles, road_tiles_around, road_tiles_in_box,
 };
 pub use reach::{Reach, reach_from};
-pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons};
+pub use reasons::{ChoiceFacts, ChoiceReason, choice_reasons, telling_roads};
 pub use refused::{
     MAX_REFUSED_AREAS, MAX_REFUSED_SPOTS, Refused, RefusedEntry, RefusedError, RefusedHours,
     RefusedPlace, RefusedStreet, check_route,
@@ -189,4 +192,5 @@ pub use warnings::{
 };
 pub use weather::{Forecast, WeatherAhead, WeatherKind, read_weather, weather_request};
 pub use weaves::short_weaves;
+pub use wide::{mean_lanes, straight_share};
 pub use zones_entered::{ZoneEntered, read_zones_entered, zones_entered_query};

@@ -89,7 +89,7 @@ internal class RoadTrips(
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
     private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving)
-    private val counts = CrossingCounts(state, scope, service, asker::around)
+    private val counts = CrossingCounts(state, scope, service, asker::again, asker::offZones)
     private val costs = AvoidCosts(state, scope, asker::through)
 
     /** What is still being found out about the routes shown. With one route and nothing to offer beside it, it opens after both. */
@@ -292,6 +292,8 @@ internal class RoadTrips(
                 choices = answer.choices,
                 selected = 0,
                 unlit = emptyList(),
+                lanes = emptyList(),
+                byDriver = false,
                 entered = answer.entered,
                 notice = answer.notice,
             )
@@ -361,7 +363,8 @@ internal class RoadTrips(
     /** Several routes to a place are shown to choose from. One is opened at once. */
     private fun take(found: RoadPlan) {
         val idle = state.value.phase == Phase.Idle
-        val more = found.choices.size > 1 || state.value.preferences.crossesAtLights || costs.hasListedNear(found)
+        val more =
+            found.choices.size > 1 || state.value.preferences.crossesAtLights || counts.looksFurther(found) || costs.hasListedNear(found)
         if (idle && more) {
             state.update { it.copy(plan = found.copy(choosing = true, adding = false), place = null) }
             counting = true
@@ -400,9 +403,9 @@ internal class RoadTrips(
         counts.stop()
         lights.stop()
         val known = savedIds()
-        if (open(RouteSource.Fetched(chosen.gpx, Searched(chosen.via)))) {
+        if (open(RouteSource.Fetched(chosen.gpx, Searched(plan.nameOf(chosen))))) {
             // Opening a route clears the plan of the one before, so this one is set after.
-            state.update { it.copy(plan = plan.copy(choosing = false, adding = false, asideId = null)) }
+            state.update { it.copy(plan = plan.copy(choosing = false, adding = false, asideId = null, improving = false)) }
             scope.launch { takeDraft(plan.draft, known) }
         } else {
             state.update { it.copy(problem = Problem.Other) }
@@ -457,6 +460,9 @@ internal class RoadTrips(
                                     choices = answer.choices,
                                     selected = 0,
                                     unlit = emptyList(),
+                                    lanes = emptyList(),
+                                    byDriver = false,
+                                    improving = false,
                                     entered = answer.entered,
                                     blocked = emptyList(),
                                     looked = null,

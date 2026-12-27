@@ -9,7 +9,6 @@ import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
 import app.drawnway.core.requestReachingFurther
 import app.drawnway.core.roadChoices
-import app.drawnway.core.roadRequestAround
 import app.drawnway.core.roadRouteRequest
 import app.drawnway.core.roadStopOrder
 import app.drawnway.nav.RoadAnswer
@@ -60,6 +59,16 @@ internal sealed interface PlanAnswer {
         override val endsOn: List<Entered> = emptyList(),
     ) : PlanAnswer
 }
+
+/** What came of asking for the way of a plan again. */
+internal class OtherWays(
+    /** The ones that can be offered. */
+    val choices: List<RoadChoice>,
+    /** For each of [choices], the refused places it still enters. */
+    val entered: List<List<Entered>>,
+    /** The route files of all of them, those along a street to avoid too. */
+    val met: List<ByteArray>,
+)
 
 /** Where a request goes, asked with other streets each round. */
 private class Way(
@@ -161,11 +170,11 @@ internal class RoadAsk(
     private fun emissionZonesOf(plan: RoadPlan): List<List<Point>> =
         if (state.value.preferences.avoidLowEmission) plan.lowEmission else emptyList()
 
-    /** The way of [plan] off the roads that lead into [spots] too. Null when there is none, or nothing new to ask. */
-    suspend fun around(
+    /** The way of [plan] once more, its request [written] anew. Null when there is none, or nothing new to ask. */
+    suspend fun again(
         plan: RoadPlan,
-        spots: List<Point>,
-    ): PlanAnswer.Routes? {
+        written: (String) -> String?,
+    ): OtherWays? {
         val destination = plan.destination
         val from =
             plan.chosen
@@ -174,13 +183,16 @@ internal class RoadAsk(
         if (destination == null || from == null) return null
         val way = Way(from, heading(), destination, plan, best = false, plan.zones + emissionZonesOf(plan))
         val away = plan.streets + streetsNear(state.value.refusedNow().wholeStreets(), plan.streets, way.points)
-        val request = withContext(compute) { requestFor(way, away)?.let { roadRequestAround(it, spots) } } ?: return null
+        val request = withContext(compute) { requestFor(way, away)?.let(written) } ?: return null
         val answer = once(way, request, away, explain = false) as? PlanAnswer.Routes ?: return null
-        // A way with fewer crossings along a street to avoid would be no better.
+        // Another way along a street to avoid would be no better.
         val clear = lowEmission.clearOf(answer.choices.filter { it.stillAlong.isEmpty() })
         val entered = withContext(compute) { clear.map { offRefused.entered(it.gpx) } }
-        return if (clear.isEmpty()) null else PlanAnswer.Routes(clear, answer.stops, answer.streets, entered)
+        return OtherWays(clear, entered, met = answer.choices.map { it.gpx })
     }
+
+    /** Those of the ways found with [again] that enter no low emission zone, when those are kept off. */
+    suspend fun offZones(choices: List<RoadChoice>): List<RoadChoice> = lowEmission.stillClearOf(choices)
 
     /** Nobody is asked while driving, so it is not looked for then. */
     private suspend fun endsOn(

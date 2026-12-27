@@ -101,7 +101,7 @@ pub fn crossing_count_request(lines: &[Polyline]) -> Option<String> {
             r#""filters":{{"action":"include","attributes":["edge.road_class","edge.use","#,
             r#""edge.length","edge.source_percent_along","edge.target_percent_along","#,
             r#""edge.begin_heading","edge.end_heading","edge.roundabout","#,
-            r#""edge.traffic_signal","node.traffic_signal","#,
+            r#""edge.lane_count","edge.traffic_signal","node.traffic_signal","#,
             r#""node.intersecting_edge.begin_heading","node.intersecting_edge.driveability","#,
             r#""node.intersecting_edge.use","node.intersecting_edge.road_class","#,
             r#""matched.type","matched.edge_index","matched.distance_from_trace_point","#,

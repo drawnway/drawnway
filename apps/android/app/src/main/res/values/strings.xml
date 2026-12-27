@@ -664,6 +664,8 @@
     <string name="reason_no_ferry">No ferry</string>
     <string name="reason_no_toll">No toll</string>
     <string name="reason_fastest">Fastest</string>
+    <string name="reason_widest">Widest roads</string>
+    <string name="reason_straightest">Straightest</string>
     <string name="reason_shortest">Shortest</string>
     <string name="reason_fewest_unlit">Fewest crossings without a light</string>
     <string name="reason_fewest_turns">Fewest turns</string>

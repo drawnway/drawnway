@@ -50,6 +50,12 @@ internal class LowEmissionOff(
         return if (zones == null) choices else choices.outside(zones)
     }
 
+    /** Those of [choices] that enter no zone, asked of the map again: they may go beyond what it answered about. */
+    suspend fun stillClearOf(choices: List<RoadChoice>): List<RoadChoice> {
+        if (!wanted || choices.isEmpty()) return choices
+        return entered(choices)?.let(choices::outside) ?: choices
+    }
+
     private suspend fun read(zones: suspend () -> List<EmissionZone>?): List<EmissionZone>? =
         try {
             zones()

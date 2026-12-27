@@ -670,6 +670,8 @@
     <string name="reason_no_ferry">Sin ferri</string>
     <string name="reason_no_toll">Sin peaje</string>
     <string name="reason_fastest">La más rápida</string>
+    <string name="reason_widest">Calles más anchas</string>
+    <string name="reason_straightest">La más recta</string>
     <string name="reason_shortest">La más corta</string>
     <string name="reason_fewest_unlit">Menos cruces sin semáforo</string>
     <string name="reason_fewest_turns">Menos giros</string>

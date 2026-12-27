@@ -644,6 +644,8 @@
     <string name="reason_no_ferry">无轮渡</string>
     <string name="reason_no_toll">无收费</string>
     <string name="reason_fastest">最快</string>
+    <string name="reason_widest">道路最宽</string>
+    <string name="reason_straightest">最直</string>
     <string name="reason_shortest">最短</string>
     <string name="reason_fewest_unlit">无信号灯路口最少</string>
     <string name="reason_fewest_turns">转弯最少</string>

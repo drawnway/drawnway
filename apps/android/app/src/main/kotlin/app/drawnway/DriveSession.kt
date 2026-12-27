@@ -27,7 +27,6 @@ import app.drawnway.nav.herePoint
 import app.drawnway.nav.roadServiceOf
 import app.drawnway.nav.valhalla
 import app.drawnway.region.PhoneMap
-import app.drawnway.region.PlaceFinder
 import app.drawnway.region.RegionFiles
 import app.drawnway.region.Regions
 import app.drawnway.voice.NoteVoices
@@ -202,8 +201,7 @@ internal class DriveSession(
     private val roadsReachable = { application.isOnline() || !regionFiles.ready.isEmpty }
 
     /** Places by name, from free public services. */
-    val roads =
-        Roads(_state, roadService, near = { maps.visible?.middleWhenClose() }, finder = PlaceFinder(regionFiles.ready, dispatchers.io))
+    val roads = roadsByName(_state, roadService, regionFiles.ready, dispatchers) { maps.visible?.middleWhenClose() }
 
     /** The limits of some hours and the low emission zones along the open route. */
     private val roadRules = roadRulesKeeper(_state, dispatchers, roadService, { core }, clock, application.filesDir)

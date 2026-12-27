@@ -134,7 +134,6 @@ private fun rememberPlainStyle(
     onMap: (MapLibreMap) -> Unit,
 ): Style? {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var styled by remember { mutableStateOf<Pair<String, Style>?>(null) }
     val styleUrl = if (LocalDarkTheme.current) BuildConfig.MAP_STYLE_NIGHT else BuildConfig.MAP_STYLE_DAY
     val told by rememberUpdatedState(onMap)
     LaunchedEffect(mapView) {
@@ -147,13 +146,7 @@ private fun rememberPlainStyle(
             told(ready)
         }
     }
-    LaunchedEffect(map, styleUrl) {
-        val ready = map ?: return@LaunchedEffect
-        styled = null
-        val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
-        styled = styleUrl to loaded
-    }
-    return styled?.takeIf { it.first == styleUrl }?.second
+    return rememberDrivingStyle(map, mapView, styleUrl)
 }
 
 @Composable

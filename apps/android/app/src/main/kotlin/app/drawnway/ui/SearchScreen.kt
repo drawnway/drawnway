@@ -182,7 +182,7 @@ private fun KeptRegionMatches(
     }
     if (found.isEmpty()) return
     SectionTitle(R.string.search_in_regions)
-    for (place in found.take(KEPT_SHOWN)) ResultRow(place.name, place.detail, place.awayM, R.drawable.ic_pin) { onPick(place) }
+    for (place in found.take(KEPT_SHOWN)) FoundRow(place) { onPick(place) }
 }
 
 @Composable
@@ -233,7 +233,7 @@ private fun MarkChips(
     onDone: () -> Unit,
     onPickOnMap: () -> Unit,
 ) {
-    val go = rememberGoTo(state, actions, onDone)
+    val go = rememberGoTo(state, actions, onDone = onDone)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((mark, place) in markedPlaces(state.places, state.marks)) {
             val icon = if (mark == PlaceMark.Home) R.drawable.ic_home else R.drawable.ic_work
@@ -326,6 +326,8 @@ internal fun ResultRow(
     @DrawableRes icon: Int,
     /** Takes it off the list, for one that can go. */
     onForget: (() -> Unit)? = null,
+    /** What has to be read before it is picked: never cut, however long the rest is. */
+    note: String = "",
     onPick: () -> Unit,
 ) {
     Row(
@@ -345,9 +347,12 @@ internal fun ResultRow(
                     detail,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (note.isNotEmpty()) {
+                Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         awayM?.let { Text(rememberDistanceText(it), style = MaterialTheme.typography.titleSmall) }

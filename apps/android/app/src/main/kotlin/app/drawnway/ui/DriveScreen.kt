@@ -3,6 +3,7 @@ package app.drawnway.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +67,7 @@ import app.drawnway.rehearsing
 import app.drawnway.shownLine
 import app.drawnway.stopsOnMap
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -102,14 +104,14 @@ fun DriveScreen(
     ClosedByWhatOpens(state.route?.id to state.place, drawer)
     DarkTopUnder(drawer)
     val signs = providedSignStyle(state)
-    val shown =
-        arrayOf(LocalUnits provides units, LocalNearby provides state.nearby.of(state.route), signs, state.providedPlates())
     val own = LocalOwnAlerts provides state.ownAlertsUi(menu.ownAlerts)
+    val savedShown = rememberSaveable { mutableStateOf(false) }
+    val saved = LocalSavedPlaces provides savedPlacesHandle(state.places.size, savedShown, drawer)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
+    val near = LocalNearby provides state.nearby.of(state.route)
+    val shown = arrayOf(LocalUnits provides units, near, signs, state.providedPlates(), own, saved, always)
     CompositionLocalProvider(
         *shown,
-        own,
-        always,
         LocalWayBack provides trip.wayBack.shown,
         LocalCloseNotice provides trip.closeNotice,
         LocalShownAt provides rememberShownAt(state.atHome()),
@@ -148,6 +150,7 @@ fun DriveScreen(
                         searching::start,
                     ),
                 searching = searching,
+                saved = savedShown,
             )
         }
     }
@@ -196,6 +199,7 @@ private fun Content(
     onOpenMenu: () -> Unit,
     panel: PanelActions,
     searching: Searching,
+    saved: MutableState<Boolean>,
 ) {
     val picking = remember { PickOnMap() }
     var located by remember { mutableIntStateOf(0) }
@@ -203,17 +207,40 @@ private fun Content(
     LaunchedEffect(state.phase, state.place?.point) {
         if (state.phase != Phase.Idle || state.place != null) picking.on = false
     }
-    // Only where it can lead somewhere: a trip or a route that opens takes the search away.
-    val searchShown = searching.on && state.phase == Phase.Idle
     val locate = askingLocationFirst { located++ }
-    Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
+    LeavesForWhatOpens(state, saved)
+    // A place picked on the map for one of them is picked with the page out of the way.
+    // While a route is being read nothing asked for on it could be done: it waits for what comes of that.
+    val pageShown = saved.value && !picking.on && state.phase != Phase.Driving && state.phase != Phase.Loading
+    // Only where it can lead somewhere: a trip or a route that opens takes the search away. A place of the page of
+    // saved places is searched for with the route left open under it.
+    val searchShown = searching.on && (state.phase == Phase.Idle || pageShown)
+    Box(if (searchShown || pageShown) Modifier.clearAndSetSemantics { } else Modifier) {
         MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
     }
-    if (state.phase != Phase.Driving) EndsDialog(state.endsOn, panel.places.roads)
+    if (state.phase != Phase.Driving) {
+        EndsDialog(state.endsOn, panel.places.roads)
+        RouteToolsHost(state, panel.library)
+    }
     state.tracks?.let { TrackDialog(it, panel.library.line) }
     state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
-    if (state.phase != Phase.Driving) RouteToolsHost(state, panel.library)
-    OverScreen(searchShown) {
+    Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
+        SavedPlacesHost(pageShown, state, panel) { saved.value = false }
+    }
+    SearchHost(searchShown, state, panel, searching, picking)
+    FavoriteName(picking, panel.places.save)
+}
+
+/** The search over all the rest: for a place to go to, or to be kept in a slot. */
+@Composable
+private fun SearchHost(
+    shown: Boolean,
+    state: UiState,
+    panel: PanelActions,
+    searching: Searching,
+    picking: PickOnMap,
+) {
+    OverScreen(shown) {
         val slot = searching.slot
         if (slot == null) {
             SearchScreen(
@@ -227,7 +254,6 @@ private fun Content(
             SlotSearch(slot, state, panel.places, picking, searching::stop)
         }
     }
-    FavoriteName(picking, panel.places.save)
 }
 
 /** The search for a place, and what the place is to become. */
@@ -488,68 +514,68 @@ private fun Panel(
             ?.takeUnless {
                 quiet
             }?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
-        when (state.phase) {
-            Phase.Idle -> {
-                if (picking.on) Picking(picking, rememberPicked(picking, state, actions.places)) else IdlePanel(state, actions)
-            }
-
-            Phase.Loading -> {
-                Text(stringResource(R.string.loading_route), style = MaterialTheme.typography.titleMedium)
-            }
-
-            Phase.Ready -> {
-                val rehearsal = state.rehearsing()
-                val lot = state.pickedParking()
-                when {
-                    rehearsal != null -> RehearsalPanel(rehearsal, actions.library.line)
-                    state.listsPlaces() -> NearbyPanel(state.nearby, actions.nearby)
-                    lot != null -> ParkingPanel(lot, state, actions)
-                    else -> ReadyPanel(state.route, state, actions)
-                }
-            }
-
-            Phase.Driving -> {
-                DrivingPanel(
-                    drive = drive,
-                    preferences = state.preferences,
-                    trip = state.tripView(),
-                    onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
-                    actions = actions.trip,
-                )
-            }
-
-            Phase.Arrived -> {
-                ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
-                remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
-                if (state.route?.line?.isNotEmpty() == true) {
-                    Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
-                }
-                ChargeArrived(actions.trip.electric)
-                KeepDriven(state.driven, actions.library.keepDriven)
-                remember(state.route, state.saved) { state.nextStage() }?.let { next ->
-                    val name = next.name ?: stringResource(R.string.unnamed_route)
-                    PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
-                }
-                PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
-            }
+        // Over a route that is open too: it is still there when nothing is picked.
+        if (picking.on && state.phase != Phase.Loading && state.phase != Phase.Driving) {
+            Picking(picking, rememberPicked(picking, state, actions.places))
+        } else {
+            PhasePanel(state, drive, actions)
         }
         PanelNews(state, actions.menu.installVoice, actions.places.parkHere)
     }
 }
 
+/** What the panel holds in each phase of a trip. */
 @Composable
-private fun Picking(
-    picking: PickOnMap,
-    onPick: (Point) -> Unit,
+private fun ColumnScope.PhasePanel(
+    state: UiState,
+    drive: StateFlow<DriveState?>,
+    actions: PanelActions,
 ) {
-    BackHandler { picking.on = false }
-    PickPanel(
-        onUse = {
-            picking.area?.let { onPick(it.middle) }
-            picking.on = false
-        },
-        onCancel = { picking.on = false },
-    )
+    when (state.phase) {
+        Phase.Idle -> {
+            IdlePanel(state, actions)
+        }
+
+        Phase.Loading -> {
+            Text(stringResource(R.string.loading_route), style = MaterialTheme.typography.titleMedium)
+        }
+
+        Phase.Ready -> {
+            val rehearsal = state.rehearsing()
+            val lot = state.pickedParking()
+            when {
+                rehearsal != null -> RehearsalPanel(rehearsal, actions.library.line)
+                state.listsPlaces() -> NearbyPanel(state.nearby, actions.nearby)
+                lot != null -> ParkingPanel(lot, state, actions)
+                else -> ReadyPanel(state.route, state, actions)
+            }
+        }
+
+        Phase.Driving -> {
+            DrivingPanel(
+                drive = drive,
+                preferences = state.preferences,
+                trip = state.tripView(),
+                onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
+                actions = actions.trip,
+            )
+        }
+
+        Phase.Arrived -> {
+            ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
+            remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
+            if (state.route?.line?.isNotEmpty() == true) {
+                Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
+            }
+            ChargeArrived(actions.trip.electric)
+            KeepDriven(state.driven, actions.library.keepDriven)
+            remember(state.route, state.saved) { state.nextStage() }?.let { next ->
+                val name = next.name ?: stringResource(R.string.unnamed_route)
+                PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
+            }
+            PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
+        }
+    }
 }
 
 @Composable

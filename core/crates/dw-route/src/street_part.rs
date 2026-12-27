@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::RouteError;
 use crate::avoid_street::same_name;
+use crate::house_number::{is_house, leading_number};
 use crate::refused::{MAX_STRETCH_POINTS, RefusedStreet};
 use crate::xml::{check_size, clean_name};
 
@@ -57,12 +58,22 @@ pub struct HouseNumber {
     pub at: LatLng,
 }
 
+/// Where a house number is on its street.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HousePlace {
+    pub at: LatLng,
+    /// The map has that very house. When not, the place is worked out from the others.
+    pub is_known: bool,
+}
+
 /// What the map knows of one street.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StreetMap {
     ways: Vec<Way>,
     /// By number, each one once.
     numbers: Vec<HouseNumber>,
+    /// The numbers as the map writes them, for those that are more than digits: "12A".
+    written: Vec<(String, LatLng)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -131,15 +142,22 @@ pub fn street_map(
     if ways.is_empty() {
         return Ok(None);
     }
-    let houses = elements
+    let (houses, texts): (Vec<_>, Vec<_>) = elements
         .iter()
         .filter_map(|element| read_house(element, name))
         .take(MAX_HOUSES)
-        .filter(|house| away_from(&ways, house.at, HOUSE_REACH_M).is_some())
+        .filter(|(house, _)| away_from(&ways, house.at, HOUSE_REACH_M).is_some())
+        .unzip();
+    let written = texts
+        .into_iter()
+        .zip(&houses)
+        .filter(|(text, _)| text.bytes().any(|sign| !sign.is_ascii_digit()))
+        .map(|(text, house)| (text.to_owned(), house.at))
         .collect();
     Ok(Some(StreetMap {
         ways,
         numbers: plausible(houses),
+        written,
     }))
 }
 
@@ -180,19 +198,16 @@ fn read_way(element: &Value, name: &str) -> Option<Way> {
     })
 }
 
-fn read_house(element: &Value, name: &str) -> Option<HouseNumber> {
+fn read_house<'a>(element: &'a Value, name: &str) -> Option<(HouseNumber, &'a str)> {
     if !same_name(tag(element, "addr:street")?, name) {
         return None;
     }
     // "123", but also "123-A" and "120;122". What does not fit a number is none.
-    let text = tag(element, "addr:housenumber")?.trim_start();
-    let digits = text
-        .find(|letter: char| !letter.is_ascii_digit())
-        .map_or(Some(text), |end| text.get(..end))?;
-    let number = digits.parse::<u32>().ok().filter(|&number| number > 0)?;
+    let text = tag(element, "addr:housenumber")?;
+    let number = leading_number(text)?;
     // A node has its position, a building the middle of its outline.
     let at = position(element.get("center").unwrap_or(element))?;
-    Some(HouseNumber { number, at })
+    Some((HouseNumber { number, at }, text))
 }
 
 /// The houses by number, without the numbers that cannot be ones.
@@ -280,6 +295,51 @@ impl StreetMap {
         let below = self.numbers.get(next.checked_sub(1)?)?;
         let part = f64::from(number - below.number) / f64::from(above.number - below.number);
         Some(below.at.lerp(above.at, part))
+    }
+
+    /// Where to look for a number, as well as the map can tell: its house, or on the street
+    /// between the two known around it, or by the nearest known one. Absent when none is known.
+    #[must_use]
+    pub fn house(&self, asked: &str) -> Option<HousePlace> {
+        let number = leading_number(asked)?;
+        let has_letter = asked.chars().any(char::is_alphabetic);
+        if has_letter && let Some((_, at)) = self.written.iter().find(|it| is_house(&it.0, asked)) {
+            return Some(HousePlace {
+                at: *at,
+                is_known: true,
+            });
+        }
+        let next = self.numbers.partition_point(|house| house.number < number);
+        let above = self.numbers.get(next);
+        if let Some(house) = above.filter(|house| house.number == number) {
+            return Some(HousePlace {
+                at: house.at,
+                // Of "12B" the map may have only "12A", which is next to it.
+                is_known: !has_letter,
+            });
+        }
+        let below = next.checked_sub(1).and_then(|last| self.numbers.get(last));
+        let at = match (below, above) {
+            (Some(below), Some(above)) => {
+                let part =
+                    f64::from(number - below.number) / f64::from(above.number - below.number);
+                below.at.lerp(above.at, part)
+            }
+            (one, other) => one.or(other)?.at,
+        };
+        Some(HousePlace {
+            at: self.on_street(at),
+            is_known: false,
+        })
+    }
+
+    /// The point of the street nearest to one. A line between two houses leaves a street that bends.
+    fn on_street(&self, point: LatLng) -> LatLng {
+        self.ways
+            .iter()
+            .map(|way| way.line.project(point))
+            .min_by(|a, b| a.lateral.get().abs().total_cmp(&b.lateral.get().abs()))
+            .map_or(point, |place| place.point)
     }
 
     /// The part of the street between two points on it, to be refused. With `one_way` it is
@@ -549,6 +609,16 @@ mod tests {
     }
 
     #[test]
+    fn a_house_with_a_letter_is_known_only_by_that_letter() {
+        let way = r#"{"type":"way","tags":{"highway":"residential","name":"Long Street"},"geometry":[{"lat":0.0,"lon":0.0},{"lat":0.0,"lon":0.01}]}"#;
+        let street = read(&[way.to_owned(), house("12", 0.001), house("12A", 0.002)]);
+        let exact = street.house("12-a").unwrap();
+        assert!(exact.is_known && (exact.at.lng() - 0.002).abs() < 1e-9);
+        assert!(!street.house("12B").unwrap().is_known);
+        assert!(street.house("12").unwrap().is_known);
+    }
+
+    #[test]
     fn the_query_asks_for_the_ways_and_the_houses_of_one_name() {
         let query = street_query("The \"Old\" Road\\", p(1.0, 2.0)).unwrap();
         assert_eq!(
@@ -671,6 +741,28 @@ mod tests {
         ]);
         assert!(!street.has_enough_numbers());
         assert_eq!(street.place_of(100), None);
+    }
+
+    #[test]
+    fn an_address_is_placed_as_well_as_the_map_can_tell() {
+        let corner = [
+            way(&[(0.0, 0.0), (0.0, 0.01), (0.01, 0.01)], ""),
+            house("100", 0.001),
+            house("900", 0.009),
+        ];
+        let street = read(&corner);
+        let known = street.house("100").unwrap();
+        assert!(known.is_known);
+        assert_eq!(known.at, p(0.0002, 0.001));
+        // Between two houses, on the street and not beside it.
+        let between = street.house("500").unwrap();
+        assert!(!between.is_known);
+        assert!(between.at.distance_to(p(0.0, 0.005)).get() < 1.0);
+        // Past the last one known the driver is taken as far as that one.
+        let past = street.house("2000").unwrap();
+        assert!(!past.is_known);
+        assert!(past.at.distance_to(p(0.0, 0.009)).get() < 1.0);
+        assert_eq!(read(&corner[..1]).house("100"), None);
     }
 
     #[test]

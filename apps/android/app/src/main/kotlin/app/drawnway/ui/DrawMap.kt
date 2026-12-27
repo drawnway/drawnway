@@ -72,9 +72,6 @@ internal fun DrawMap(
     val context = LocalContext.current
     val mapView = rememberMapView(context)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var styled by remember { mutableStateOf<Pair<String, Style>?>(null) }
-    // The style of the address asked for now: the one before must not be touched any more.
-    val style = styled?.takeIf { it.first == styleUrl }?.second
     LaunchedEffect(mapView) {
         mapView.getMapAsync { ready ->
             ready.uiSettings.isCompassEnabled = false
@@ -87,13 +84,7 @@ internal fun DrawMap(
     }
     val line = LocalRouteColor.current
     val casing = LocalRouteCasing.current
-    LaunchedEffect(map, styleUrl) {
-        val ready = map ?: return@LaunchedEffect
-        styled = null
-        val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
-        addDrawLayers(loaded, line, casing)
-        styled = styleUrl to loaded
-    }
+    val style = rememberDrivingStyle(map, mapView, styleUrl) { addDrawLayers(it, line, casing) }
     StartView(map, style != null, drawing, startArea)
     DrawnOn(style, drawing)
     DrawTouches(mapView, map, style, drawing, gestures, byHand)

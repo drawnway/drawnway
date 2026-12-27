@@ -50,6 +50,8 @@ pub fn found_streets(
             detail: street.detail,
             point: Point::from(street.position),
             away_m: near.map(|near| near.distance_to(street.position).get()),
+            is_street: true,
+            approximate: false,
         })
         .collect())
 }

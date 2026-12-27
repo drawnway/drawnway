@@ -28,7 +28,7 @@ internal fun PlaceMark.label(): Int =
     }
 
 @StringRes
-private fun PlaceMark.setLabel(): Int =
+internal fun PlaceMark.setLabel(): Int =
     when (this) {
         PlaceMark.Home -> R.string.place_set_home
         PlaceMark.Work -> R.string.place_set_work

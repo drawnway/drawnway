@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.abs
 
 private const val TAG = "PlaceFinder"
 
@@ -51,6 +52,29 @@ internal class PlaceQuery(
             if (anywhere) "$start*" else "name:$start*"
         }
 }
+
+/**
+ * A place found, with the number typed when it [isStreet], which can have it: a shop has none. [house] is the number of the house its
+ * point is of, the nearest one the map has: with another number, or none, the place is only about there.
+ */
+internal fun PlaceQuery.answeredBy(
+    place: FoundPlace,
+    house: String?,
+    isStreet: Boolean,
+    score: Double,
+): Ranked {
+    val asked = number ?: return Ranked(place, hasHouse = false, score)
+    if (!isStreet) return Ranked(place, hasHouse = false, score)
+    val numbered = place.copy(name = "${place.name}, $asked", approximate = !asked.equals(house, ignoreCase = true))
+    return Ranked(numbered, hasHouse = house != null && isNeighbor(house, asked), score)
+}
+
+private fun isNeighbor(
+    house: String,
+    asked: String,
+): Boolean = abs(house.leadingNumber() - asked.leadingNumber()) <= NEIGHBOR
+
+private fun String.leadingNumber(): Int = takeWhile { it in '0'..'9' }.toIntOrNull() ?: 0
 
 /** Small letters with no accents, and each Chinese or Japanese sign a word: as the file was written. */
 internal fun wordsOf(text: String): List<String> {
@@ -165,9 +189,9 @@ internal class PlaceFinder(
                 ).use { row ->
                     buildList {
                         while (row.moveToNext()) {
-                            val name = if (row.isNull(NUMBER)) row.getString(NAME) else "${row.getString(NAME)}, ${row.getString(NUMBER)}"
                             val point = Point(row.getLong(LAT) / SCALE, row.getLong(LON) / SCALE)
-                            add(Ranked(FoundPlace(name, row.getString(AREA), point, null), !row.isNull(NUMBER), row.getDouble(SCORE)))
+                            val place = FoundPlace(row.getString(NAME), row.getString(AREA), point, null)
+                            add(query.answeredBy(place, row.getString(NUMBER), row.getInt(IS_STREET) != 0, row.getDouble(SCORE)))
                         }
                     }
                 }
@@ -215,9 +239,10 @@ private const val AREA = 1
 private const val LAT = 2
 private const val LON = 3
 private const val NUMBER = 4
-private const val SCORE = 5
+private const val IS_STREET = 5
+private const val SCORE = 6
 
-/** The house of the number typed or, where the map has not that one, the nearest it has within this. */
+/** A house this near in number to the one typed puts its street before the others. */
 private const val NEIGHBOR = 100
 
 /** A short name that matches is nearer to what was typed than a long one. */
@@ -226,15 +251,17 @@ private const val RANK = "p.rank + length(p.name) * 0.05"
 /** 50 km away counts as much as being five ranks less important. */
 private const val RANK_NEAR =
     "$RANK + 10.0 * (abs(p.lat - ?3) + abs(p.lon - ?4)) / (abs(p.lat - ?3) + abs(p.lon - ?4) + 50000)"
-private const val COLUMNS = "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number"
+
+/** The file has all of its streets before the other places, and only streets have houses. */
+private const val STREET = "p.id <= (SELECT ifnull(max(street), 0) FROM house)"
+private const val COLUMNS = "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number, $STREET"
 private const val PLACES =
     "FROM words w " +
         "JOIN place p ON p.id = w.docid JOIN area a ON a.id = p.area " +
         "LEFT JOIN house h ON h.street = p.id AND h.number = (" +
         "SELECT n.number FROM house n WHERE n.street = p.id AND ?1 <> '' " +
-        "AND abs(CAST(n.number AS INTEGER) - CAST(?1 AS INTEGER)) <= $NEIGHBOR " +
         "ORDER BY n.number <> ?1, abs(CAST(n.number AS INTEGER) - CAST(?1 AS INTEGER)), n.number LIMIT 1) " +
         "WHERE words MATCH ?2 " +
-        "ORDER BY h.number IS NULL, score LIMIT $SHOWN"
+        "ORDER BY h.number IS NULL OR abs(CAST(h.number AS INTEGER) - CAST(?1 AS INTEGER)) > $NEIGHBOR, score LIMIT $SHOWN"
 private const val FIND = "$COLUMNS, $RANK AS score $PLACES"
 private const val FIND_NEAR = "$COLUMNS, $RANK_NEAR AS score $PLACES"

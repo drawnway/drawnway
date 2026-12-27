@@ -140,10 +140,6 @@ internal fun MapPane(
     val mapView = rememberMapView(context)
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var styled by remember { mutableStateOf<StyleFrom?>(null) }
-    // A change from day to night starts the layers again in the same pass that asks for the new
-    // style. The old one must be gone by then: the map throws when it is touched after that.
-    val style = styled?.takeIf { it.url == styleUrl }?.style
     // A style with map tiles shows other people's data, and says whose it is.
     var credited by remember { mutableStateOf(false) }
     LaunchedEffect(mapView) {
@@ -157,14 +153,11 @@ internal fun MapPane(
         }
     }
 
-    LaunchedEffect(map, styleUrl) {
-        val ready = map ?: return@LaunchedEffect
-        styled = null
-        val loaded = loadDrivingStyle(styleUrl) { uri -> ready.awaitStyle(mapView, uri) } ?: return@LaunchedEffect
-        credited = loaded.sources.isNotEmpty()
-        addRouteLayers(loaded)
-        styled = StyleFrom(styleUrl, loaded)
-    }
+    val style =
+        rememberDrivingStyle(map, mapView, styleUrl) { loaded ->
+            credited = loaded.sources.isNotEmpty()
+            addRouteLayers(loaded)
+        }
 
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     val measured by produceState<MeasuredLine?>(null, line, along, computeDispatcher) {
@@ -252,12 +245,6 @@ private fun Vehicle(
         modifier = modifier.size(VEHICLE_SIZE).graphicsLayer { rotationZ = if (turns) heading.value else 0f },
     )
 }
-
-/** A loaded style and the address it was asked for by. */
-private class StyleFrom(
-    val url: String,
-    val style: Style,
-)
 
 /**
  * Who the map data is from, always readable over the map. A touch lists every source of the

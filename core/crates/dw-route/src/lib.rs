@@ -24,6 +24,7 @@ mod format;
 mod geojson;
 mod gpx;
 mod heights;
+mod house_number;
 mod infer;
 mod itn;
 mod join;
@@ -102,6 +103,7 @@ pub use entrance::place_entrances;
 pub use error::RouteError;
 pub use format::file_extension;
 pub use heights::{HeightAt, Heights, heights, heights_request};
+pub use house_number::{TypedAddress, leading_number, typed_address};
 pub use infer::infer_maneuvers;
 pub use join::{LineJoin, join_line};
 pub use keep_off::{
@@ -132,7 +134,7 @@ pub use opening_hours::{
     place_hours_query, places_open, rest_query, rest_stops,
 };
 pub use pieces::joined_answers;
-pub use place_search::{Ranking, meant_word, other_spelling, ranked_places};
+pub use place_search::{RankedPlace, Ranking, meant_word, other_spelling, ranked_places};
 pub use planned::{
     MAX_PLAN_POINTS, PlanLeg, PlanLegKind, PlanPoint, PlannedRoute, planned_gpx, planned_route,
 };
@@ -175,7 +177,7 @@ pub use road_surface::{RoughStretch, SurfaceKind};
 pub use school::SchoolStretch;
 pub use sign_style::SignStyle;
 pub use signs::RoadSigns;
-pub use street_part::{HouseNumber, StreetMap, street_map, street_query};
+pub use street_part::{HouseNumber, HousePlace, StreetMap, street_map, street_query};
 pub use tolls::{OwnToll, TollPlaza, TollSum, Tolls, tolls_along, tolls_query};
 pub use tour::{MAX_TOUR, TourEnd, round_trip, tour_order};
 pub use tracker::{TrackedDevice, TrackedPosition, tracked_devices, tracked_position};

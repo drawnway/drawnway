@@ -25,6 +25,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -153,6 +155,7 @@ private fun PlaceCard(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { heading() },
     )
+    if (place.approximate) Text(stringResource(R.string.place_approximate), style = MaterialTheme.typography.bodyMedium)
     OpenNowRow(hours)
     // Of this place alone: the address of the one before is never shown beside these coordinates.
     val address by key(place.point) { produceState<String?>(null) { value = actions.addressOf(place.point) } }
@@ -165,9 +168,13 @@ private fun PlaceCard(
     val routeTo = askingLocationFirst { actions.routeTo(place) }
     RouteButton(stringResource(R.string.place_route), finding, routeTo)
     var more by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
+    val links = LocalUriHandler.current
+    val context = LocalContext.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PlaceButton(if (place.id == null) R.string.save else R.string.rename, onName)
         PlaceButton(R.string.share) { actions.share(place) }
+        PlaceButton(R.string.place_google_maps) { links.openOrSay(googleMapsAt(place.point), context) }
+        PlaceButton(R.string.place_street_view) { links.openOrSay(streetViewAt(place.point), context) }
         if (!more) PlaceButton(R.string.place_more) { more = true }
     }
     if (more) MorePlaceButtons(place, marks, actions)
@@ -226,5 +233,15 @@ internal fun FoundList(
         )
     }
     if (search !is PlaceSearch.Found) return
-    for (found in search.places) ResultRow(found.name, found.detail, found.awayM, R.drawable.ic_pin) { onPick(found) }
+    for (found in search.places) FoundRow(found) { onPick(found) }
+}
+
+/** A place found. One that is only about there says so, for the driver to look before setting off. */
+@Composable
+internal fun FoundRow(
+    found: FoundPlace,
+    onPick: () -> Unit,
+) {
+    val note = if (found.approximate) stringResource(R.string.place_approximate) else ""
+    ResultRow(found.name, found.detail, found.awayM, R.drawable.ic_pin, note = note, onPick = onPick)
 }

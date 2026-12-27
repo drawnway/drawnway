@@ -485,6 +485,35 @@ pub fn street_number_place(
         .map(Point::from))
 }
 
+/// Where a house of a street is.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct HousePlace {
+    pub point: Point,
+    /// The map has that very house. When not, the place is worked out from the others.
+    pub is_known: bool,
+}
+
+/// Where to look for the house `number` of a street, as well as the map can tell. Absent when it
+/// knows no number of that street.
+///
+/// # Errors
+/// As [`street_numbers`].
+#[uniffi::export]
+pub fn house_place(
+    answer: &[u8],
+    name: &str,
+    near: Point,
+    number: &str,
+) -> Result<Option<HousePlace>, CoreError> {
+    let street = street_in(answer, name, near)?;
+    Ok(street
+        .and_then(|street| street.house(number))
+        .map(|house| HousePlace {
+            point: house.at.into(),
+            is_known: house.is_known,
+        }))
+}
+
 /// The part of a street between two points, as the place of a new [`RefusedEntry`]. With
 /// `one_way` it is refused only when driven from the first to the second. Absent when the
 /// points are not on one street.

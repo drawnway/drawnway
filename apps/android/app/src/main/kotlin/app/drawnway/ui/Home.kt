@@ -1,5 +1,6 @@
 package app.drawnway.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -38,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import app.drawnway.Phase
 import app.drawnway.R
 import app.drawnway.UiState
+import app.drawnway.core.Point
+import app.drawnway.middle
 
 private val BAR_HEIGHT = 56.dp
 private val BAR_MAX_WIDTH = 560.dp
@@ -187,4 +190,19 @@ internal fun PickPanel(
         PrimaryButton(stringResource(R.string.pick_this_place), onUse)
         TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
     }
+}
+
+@Composable
+internal fun Picking(
+    picking: PickOnMap,
+    onPick: (Point) -> Unit,
+) {
+    BackHandler { picking.on = false }
+    PickPanel(
+        onUse = {
+            picking.area?.let { onPick(it.middle) }
+            picking.on = false
+        },
+        onCancel = { picking.on = false },
+    )
 }

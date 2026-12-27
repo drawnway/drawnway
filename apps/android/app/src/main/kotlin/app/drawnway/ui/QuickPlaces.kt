@@ -69,6 +69,8 @@ private val PinSaver =
 internal fun rememberGoTo(
     state: UiState,
     actions: PlaceActions,
+    /** Makes room for the place, once it is sure to be shown: the question about the location can be left. */
+    makeRoom: () -> Unit = {},
     onDone: () -> Unit = {},
 ): (PlacePin) -> Unit {
     // Kept with the question about the location, which may outlive the screen.
@@ -76,6 +78,7 @@ internal fun rememberGoTo(
     val go =
         askingLocationFirst {
             wanted?.let { place ->
+                makeRoom()
                 // Its card stays under the search for a way, and is there when none is found.
                 actions.look(place)
                 if (!state.plan.adding) actions.routeTo(place)
@@ -179,13 +182,13 @@ private fun QuickPlace(
 internal fun FrequentPlaces(
     state: UiState,
     actions: PlaceActions,
+    go: (PlacePin) -> Unit = rememberGoTo(state, actions),
 ) {
     val places =
         remember(state.tripStarts, state.places, state.preferences.learnTrips) {
             if (state.preferences.learnTrips) state.tripStarts.frequentPlaces(state.places) else emptyList()
         }
     if (places.isEmpty()) return
-    val go = rememberGoTo(state, actions)
     Column {
         Text(
             stringResource(R.string.frequent_places),

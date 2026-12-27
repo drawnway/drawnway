@@ -7,6 +7,7 @@ import app.drawnway.core.Place
 import app.drawnway.core.Point
 import app.drawnway.core.RefusedEntry
 import app.drawnway.core.RoadChoice
+import app.drawnway.core.requestReachingFurther
 import app.drawnway.core.roadChoices
 import app.drawnway.core.roadRequestAround
 import app.drawnway.core.roadRouteRequest
@@ -133,7 +134,7 @@ internal class RoadAsk(
             val avoids = state.value.preferences.avoidLowEmission
             val known = avoids && way.plan.emissionKnown
             val notice = Problem.LowEmissionUnknown.takeIf { avoids && !known }
-            return routes.with(lowEmission = way.plan.lowEmission, notice = notice, emissionKnown = known)
+            return routes.with(lowEmission = way.plan.lowEmission, notice = notice ?: routes.notice, emissionKnown = known)
         }
         val apart: suspend (List<List<Point>>) -> List<List<Point>> = { outlines ->
             withContext(compute) { requestFor(way, away) }?.let { zonesOutside(it, outlines, compute) }.orEmpty()
@@ -162,7 +163,7 @@ internal class RoadAsk(
         val way = Way(from, heading(), destination, plan, best = false, plan.zones + emissionZonesOf(plan))
         val away = plan.streets + streetsNear(state.value.refusedNow().wholeStreets(), plan.streets, way.points)
         val request = withContext(compute) { requestFor(way, away)?.let { roadRequestAround(it, spots) } } ?: return null
-        val answer = once(way, request, away) as? PlanAnswer.Routes ?: return null
+        val answer = once(way, request, away, explain = false) as? PlanAnswer.Routes ?: return null
         // A way with fewer crossings along a street to avoid would be no better.
         val clear = lowEmission.clearOf(answer.choices.filter { it.stillAlong.isEmpty() })
         val entered = withContext(compute) { clear.map { offRefused.entered(it.gpx) } }
@@ -244,15 +245,16 @@ internal class RoadAsk(
         way: Way,
         request: String?,
         away: List<AvoidedStreet>,
+        /** Whether to find out why there is no way, which asks again. */
+        explain: Boolean = true,
     ): PlanAnswer {
         val answer = request?.let { asked(way, it) }
         val bytes = answer?.bytes
-        // With roads closed by the driver, it may be those that leave no way.
         return when {
             bytes != null -> withContext(compute) { read(bytes, answer.order, way, away) }
             answer == null || answer.problem == RoadProblem.NoRoad -> PlanAnswer.Failed(Problem.NoRoad)
             answer.problem == RoadProblem.TooFar -> PlanAnswer.Failed(Problem.TooFar)
-            answer.problem == RoadProblem.NoWay -> noWay(way, away)
+            answer.problem == RoadProblem.NoWay -> if (explain) noWay(way, request, away) else PlanAnswer.Failed(Problem.NoRoad)
             answer.problem == RoadProblem.InsideZone -> PlanAnswer.Failed(Problem.InsideZone)
             answer.problem == RoadProblem.NoRegion -> PlanAnswer.Failed(Problem.ZoneNeedsRegion)
             else -> PlanAnswer.Failed(Problem.RoadService)
@@ -276,13 +278,30 @@ internal class RoadAsk(
 
     private suspend fun noWay(
         way: Way,
+        request: String,
         away: List<AvoidedStreet>,
-    ): PlanAnswer.Failed {
-        val blocked = withContext(compute) { offRefused.at(way.points) }.firstOrNull()
+    ): PlanAnswer {
         val now = state.value
-        val closed = away.isNotEmpty() || spots(way).isNotEmpty() || now.refusedNow().isNotEmpty() || now.preferences.avoidUnpaved
-        return PlanAnswer.Failed(if (closed) Problem.NoRoadAround else Problem.NoRoad, blocked)
+        val avoids = away.isNotEmpty() || spots(way).isNotEmpty() || now.refusedNow().isNotEmpty() || now.preferences.avoidUnpaved
+        return whyNoWay(
+            withoutAvoiding = if (avoids) ({ asked(way, bareRequest(way)).problem }) else null,
+            further = {
+                val wide = withContext(compute) { requestReachingFurther(request) }?.let { asked(way, it) }
+                wide?.bytes?.let { withContext(compute) { read(it, wide.order, way, away) } }
+            },
+            blocked = { withContext(compute) { offRefused.at(way.points) }.firstOrNull() },
+        )
     }
+
+    /** The request of [way] with nothing the driver avoids left out. */
+    private suspend fun bareRequest(way: Way): String =
+        withContext(compute) {
+            val options =
+                state.value.preferences.routeOptions
+                    .copy(avoidUnpaved = false)
+            val stops = way.plan.stops.map { it.point }
+            roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, emptyList(), emptyList())
+        }
 
     private fun read(
         bytes: ByteArray,
@@ -325,6 +344,34 @@ internal class RoadAsk(
 }
 
 /**
+ * What to make of there being no way. What the driver avoids is to blame only when there is one
+ * [withoutAvoiding] it, which is null when nothing is avoided. Otherwise the nearest road at an
+ * end lets no car through, as a street closed at this hour does, and [further] looks for a way to
+ * the roads around it.
+ */
+internal suspend fun whyNoWay(
+    withoutAvoiding: (suspend () -> RoadProblem?)?,
+    further: suspend () -> PlanAnswer?,
+    blocked: suspend () -> Entered?,
+): PlanAnswer {
+    val bare = if (withoutAvoiding == null) RoadProblem.NoWay else withoutAvoiding()
+    return when (bare) {
+        null -> {
+            PlanAnswer.Failed(Problem.NoRoadAround, blocked())
+        }
+
+        RoadProblem.NoWay -> {
+            (further() as? PlanAnswer.Routes)?.with(notice = Problem.NearestOpenRoad) ?: PlanAnswer.Failed(Problem.NoRoad)
+        }
+
+        // Nothing was learned, so nothing is blamed.
+        else -> {
+            PlanAnswer.Failed(Problem.RoadService)
+        }
+    }
+}
+
+/**
  * Routes that stay off the streets [away], asking at most [rounds] times. The first [own] of the
  * streets are the plan's. When no route is clear of them, the ones that still run along one are
  * given as they are, for the driver to be told.
@@ -343,5 +390,6 @@ internal suspend fun offStreets(
     val known = if (clear.isEmpty()) missing(away, answer.choices.flatMap { it.stillAlong }) else away
     // The same request again would bring the same answer.
     val again = if (rounds > 1 && request(known) != asked) offStreets(known, own, request, rounds - 1, ask) else null
-    return again as? PlanAnswer.Routes ?: PlanAnswer.Routes(clear.ifEmpty { answer.choices }, answer.stops, away.take(own))
+    return again as? PlanAnswer.Routes
+        ?: PlanAnswer.Routes(clear.ifEmpty { answer.choices }, answer.stops, away.take(own), notice = answer.notice)
 }

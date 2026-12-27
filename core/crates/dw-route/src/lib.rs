@@ -156,8 +156,8 @@ pub use regions::{
 };
 pub use rehearsal::{MAX_REHEARSED, rehearsal};
 pub use request::{
-    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, leaving_at, road_leg_request,
-    road_leg_ways_request, road_route_request, way_back_request,
+    MAX_AVOIDED, RouteOptions, RouteStyle, VehicleKind, VehicleSize, leaving_at, reaching_further,
+    road_leg_request, road_leg_ways_request, road_route_request, way_back_request,
 };
 pub use restrictions::{
     OutOfDateZone, RestrictedVehicle, RestrictionHit, RestrictionRules, RestrictionsError,

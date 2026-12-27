@@ -82,6 +82,7 @@ private fun statusText(state: UiState): String? {
             Problem.NoRoad -> R.string.error_no_road
             Problem.TooFar -> R.string.error_too_far
             Problem.NoRoadAround -> R.string.error_no_road_around
+            Problem.NearestOpenRoad -> R.string.nearest_open_road
             Problem.InsideZone -> R.string.error_inside_zone
             Problem.ZoneNeedsRegion -> R.string.error_zone_needs_region
             Problem.LowEmissionInside -> R.string.low_emission_ends_inside

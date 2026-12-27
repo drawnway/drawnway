@@ -49,6 +49,41 @@ const TWO_SPELLINGS: [&str; 16] = [
     "sanches",
 ];
 
+/// The days of a month in Portuguese and Spanish, the languages that name streets after dates, as
+/// [`words`] leaves them.
+const DAYS: [&[&str]; 30] = [
+    &["primeiro", "primero", "um", "uno"],
+    &["dois", "dos"],
+    &["tres"],
+    &["quatro", "cuatro"],
+    &["cinco"],
+    &["seis"],
+    &["sete", "siete"],
+    &["oito", "ocho"],
+    &["nove", "nueve"],
+    &["des", "dies"],
+    &["onse", "once"],
+    &["dose", "doce"],
+    &["trese", "trece"],
+    &["quatorse", "catorse", "catorce"],
+    &["quinse", "quince"],
+    &["desesseis", "dieciseis"],
+    &["desessete", "diecisiete"],
+    &["desoito", "dieciocho"],
+    &["desenove", "diecinueve"],
+    &["vinte", "veinte"],
+    &["veintiuno"],
+    &["veintidos"],
+    &["veintitres"],
+    &["veinticuatro"],
+    &["veinticinco"],
+    &["veintiseis"],
+    &["veintisiete"],
+    &["veintiocho"],
+    &["veintinueve"],
+    &["trinta", "treinta"],
+];
+
 /// A place found, with what decides where in the list it goes.
 struct Candidate {
     place: FoundPlace,
@@ -140,6 +175,10 @@ pub fn ranked_places<T: AsRef<[u8]>>(
             .then(a.reach().total_cmp(&b.reach()))
             .then(a.unnamed.cmp(&b.unnamed))
     });
+    // The same number on another street is no answer once the address itself is there.
+    if wanted.address.number.is_some() && found.first().is_some_and(|it| it.missed == 0) {
+        found.retain(|it| it.missed == 0);
+    }
     let mut kept: Vec<Candidate> = Vec::new();
     for next in found {
         if kept.len() == MAX_PLACES {
@@ -217,7 +256,11 @@ impl Wanted {
             address: Address {
                 street: words(street)
                     .into_iter()
-                    .filter(|it| it.chars().count() >= LEAST_ADDRESSED || !it.is_ascii())
+                    .filter(|it| {
+                        let is_day =
+                            it.len() <= 2 && it.bytes().all(|digit| digit.is_ascii_digit());
+                        it.chars().count() >= LEAST_ADDRESSED || !it.is_ascii() || is_day
+                    })
                     .collect(),
                 number: typed.and_then(|it| leading_number(&it.number)),
             },
@@ -383,11 +426,40 @@ fn same_place(a: &Candidate, b: &Candidate) -> bool {
 
 /// The words of a text, as they are compared: small letters with no accents, and "z" as "s".
 fn words(text: &str) -> Vec<String> {
-    folded(text, true)
+    let folded = folded(text, true);
+    let words: Vec<&str> = folded
         .split(|letter: char| !letter.is_alphanumeric())
         .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect()
+        .collect();
+    let mut read = Vec::with_capacity(words.len());
+    let mut rest = words.as_slice();
+    while let Some((&word, after)) = rest.split_first() {
+        let (word, after) = day_in_words(rest).map_or_else(
+            || (word.to_owned(), after),
+            |(day, after)| (day.to_string(), after),
+        );
+        read.push(word);
+        rest = after;
+    }
+    read
+}
+
+/// The day of a date that begins the words, and the words after it. Streets are often named after
+/// one, in digits on one map and in words on another: "25 de Março" and "Vinte e Cinco de Março".
+fn day_in_words<'a, 'b>(words: &'a [&'b str]) -> Option<(usize, &'a [&'b str])> {
+    let small = |word: &str| {
+        DAYS.iter()
+            .position(|names| names.contains(&word))
+            .map(|at| at + 1)
+    };
+    match words {
+        [tens, "e" | "y", ones, rest @ ..] if rest.first() == Some(&"de") => {
+            let tens = small(tens).filter(|it| matches!(it, 20 | 30))?;
+            Some((tens + small(ones).filter(|&it| it < 10)?, rest))
+        }
+        [day, rest @ ..] if rest.first() == Some(&"de") => Some((small(day)?, rest)),
+        _ => None,
+    }
 }
 
 fn folded(text: &str, one_s: bool) -> String {
@@ -720,6 +792,41 @@ mod tests {
         assert!(ranked(&[hospital], "hospital 9 de julho").all_said);
         let ranking = ranked(&[street], "rua 25 de março 100");
         assert!(!ranking.all_said && ranking.places[0].is_street);
+    }
+
+    #[test]
+    fn a_date_in_a_name_is_the_same_in_digits_and_in_words() {
+        for (typed, name) in [
+            ("rua 25 de março", "Rua Vinte e Cinco de Março"),
+            ("Rua Quinze de Novembro", "Rua 15 de Novembro"),
+            ("avenida 9 de julho", "Avenida Nove de Julho"),
+            ("calle 25 de mayo", "Calle Veinticinco de Mayo"),
+            ("calle 31 de enero", "Calle Treinta y Uno de Enero"),
+        ] {
+            let street = feature(name, "São Paulo", ROAD, (-23.54, -46.63));
+            assert!(ranked(&[street], typed).all_said, "{typed}");
+        }
+        let other = feature("Rua 31 de Março", "São Paulo", ROAD, (-23.54, -46.63));
+        assert!(!ranked(&[other], "Rua 25 de Março 700").places[0].is_street);
+    }
+
+    #[test]
+    fn with_the_address_found_the_same_number_elsewhere_is_left_out() {
+        let found = [
+            house(
+                "Avenida Piassanguaba",
+                "1578",
+                "Planalto Paulista",
+                (-23.561, -46.656),
+            ),
+            house("Avenida Paulista", "1578", "Bela Vista", (-23.57, -46.65)),
+        ];
+        let names: Vec<_> = ranked(&found, "Avenida Paulista 1578")
+            .places
+            .into_iter()
+            .map(|it| it.place.name)
+            .collect();
+        assert_eq!(names, ["Avenida Paulista, 1578"]);
     }
 
     #[test]

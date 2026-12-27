@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.drawnway.R
 import kotlinx.coroutines.currentCoroutineContext
@@ -52,6 +51,10 @@ private const val SCENE_MS = 3_600
 /** Time to read the end of a scene before the next one. */
 private const val REST_MS = 1_400L
 private val STAGE_MAX_WIDTH = 480.dp
+private val STAGE_LEAST_WIDTH = 200.dp
+
+/** What the names over the maps and the words under them take. */
+private val STAGE_WORDS_HEIGHT = 80.dp
 
 /** What many map apps do, and what this one does in its place. No other app is named. */
 internal enum class Difference(
@@ -98,7 +101,14 @@ internal fun WhyPage(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { stage(Modifier) }
+                // As wide as leaves the maps whole on a screen this low.
+                val sides = (this@BoxWithConstraints.maxHeight - STAGE_WORDS_HEIGHT) * SIDE_RATIO * 2
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                ) {
+                    stage(Modifier.widthIn(max = sides.coerceIn(STAGE_LEAST_WIDTH, STAGE_MAX_WIDTH)))
+                }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -198,7 +208,6 @@ private fun Differences(
                 Text(
                     stringResource(difference.here),
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (on) FontWeight.Bold else null,
                     color = color,
                 )
             }

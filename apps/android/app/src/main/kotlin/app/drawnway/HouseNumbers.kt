@@ -9,11 +9,15 @@ import app.drawnway.core.streetQuery
 import app.drawnway.nav.RoadService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "HouseNumbers"
 
+/** For each of the map services: one that is slow today leaves time for the next. */
+private const val SERVICE_TIMEOUT_S = 3L
+
 /** Somebody waits for the list, and the street alone serves when this takes longer. */
-private const val HOUSE_TIMEOUT_S = 8L
+private const val HOUSE_TIMEOUT_MS = 8_000L
 
 /** Finds a house number on a street, for when the place search does not have that house. */
 internal class HouseNumbers(
@@ -34,7 +38,8 @@ internal class HouseNumbers(
         number: String,
     ): HousePlace? =
         try {
-            service.beside(streetQuery(street.name, street.point), HOUSE_TIMEOUT_S, byTap = true).bytes?.let { answer ->
+            val query = streetQuery(street.name, street.point)
+            withTimeoutOrNull(HOUSE_TIMEOUT_MS) { answer(query) }?.let { answer ->
                 withContext(compute) { housePlace(answer.direct(), street.name, street.point, number) }
             }
         } catch (e: CoreException) {
@@ -42,6 +47,10 @@ internal class HouseNumbers(
             Log.w(TAG, "A street cannot be read (${e.javaClass.simpleName})")
             null
         }
+
+    /** A service that failed a moment ago is asked again only when there is no other. */
+    private suspend fun answer(query: String): ByteArray? =
+        service.beside(query, SERVICE_TIMEOUT_S).bytes ?: service.beside(query, SERVICE_TIMEOUT_S, byTap = true).bytes
 }
 
 /**

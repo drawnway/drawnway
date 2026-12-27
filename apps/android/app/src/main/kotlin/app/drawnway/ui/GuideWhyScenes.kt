@@ -23,10 +23,10 @@ private val END = Offset(78f, 16f)
 private val DRAWN = listOf(START, Offset(20f, 62f), Offset(52f, 76f), Offset(46f, 34f), END)
 private val DECIDED = listOf(START, Offset(22f, 56f), Offset(78f, 56f), END)
 
-private val HOME_SIDE = Offset(8f, 88f)
-private val FAR_SIDE = Offset(92f, 88f)
+private val HOME_SIDE = Offset(12f, 88f)
+private val FAR_SIDE = Offset(88f, 88f)
 private val ROUND = listOf(HOME_SIDE, Offset(22f, 88f), Offset(22f, 26f), Offset(78f, 26f), Offset(78f, 88f), FAR_SIDE)
-private val THIEF_AT = Offset(50f, 92f)
+private val THIEF_AT = Offset(53f, 92f)
 private const val THIEF_SIZE = 0.7f
 
 /** The part of the play by which a line is drawn, and from which the vehicle follows it. */
@@ -175,7 +175,7 @@ private fun DrawScope.dangerousStreet(
     translate(THIEF_AT.x, THIEF_AT.y) {
         scale(THIEF_SIZE, pivot = Offset.Zero) { thief(lookingAt = vehicleAt - THIEF_AT + Offset(0f, 28f)) }
     }
-    if (avoided) translate(26f, 60f) { scale(THIEF_SIZE, pivot = Offset.Zero) { noEntry(colors, Offset.Zero) } }
+    if (avoided) translate(33f, 88f) { scale(THIEF_SIZE, pivot = Offset.Zero) { noEntry(colors, Offset.Zero) } }
     vehicle(way, part, colors)
 }
 

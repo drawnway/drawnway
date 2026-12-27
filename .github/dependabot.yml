@@ -21,6 +21,10 @@ updates:
       android:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # MapLibre is built against okhttp 4. Take the next major together with it.
+      - dependency-name: "com.squareup.okhttp3:*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "cargo"
     directory: "/core"

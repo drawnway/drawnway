@@ -10,7 +10,7 @@ coroutines = "1.11.0"
 maplibre = "13.8.0"
 # The version the map SDK makes its requests with. Move it only together with the SDK.
 #noinspection NewerVersionAvailable
-okhttp = "4.12.0"
+okhttp = "5.5.1"
 jna = "5.19.1"
 work = "2.11.2"
 valhalla = "0.6.6"

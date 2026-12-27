@@ -10,4 +10,6 @@
     <string name="place_more_of">Más opciones de %1$s</string>
     <string name="place_set">Toca para definir</string>
     <string name="place_on_map">Ver en el mapa</string>
+    <string name="place_drive">Ir</string>
+    <string name="place_drive_to">Ir a %1$s</string>
 </resources>

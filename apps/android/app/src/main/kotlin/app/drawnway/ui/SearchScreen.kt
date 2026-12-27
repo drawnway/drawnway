@@ -328,6 +328,8 @@ internal fun ResultRow(
     onForget: (() -> Unit)? = null,
     /** What has to be read before it is picked: never cut, however long the rest is. */
     note: String = "",
+    /** What else can be done with it, ahead of the way to forget it. */
+    end: @Composable () -> Unit = {},
     onPick: () -> Unit,
 ) {
     Row(
@@ -356,6 +358,7 @@ internal fun ResultRow(
             }
         }
         awayM?.let { Text(rememberDistanceText(it), style = MaterialTheme.typography.titleSmall) }
+        end()
         if (onForget != null) {
             IconButton(onClick = onForget, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_remove), contentDescription = stringResource(R.string.stop_remove, name))

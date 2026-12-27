@@ -183,6 +183,8 @@ internal fun FrequentPlaces(
     state: UiState,
     actions: PlaceActions,
     go: (PlacePin) -> Unit = rememberGoTo(state, actions),
+    /** The button that goes to the one of that name, where a list of rows does not say it. */
+    goButton: @Composable (name: String, go: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val places =
         remember(state.tripStarts, state.places, state.preferences.learnTrips) {
@@ -199,7 +201,9 @@ internal fun FrequentPlaces(
         for ((place, trips) in places) {
             val count = pluralStringResource(R.plurals.frequent_trips, trips, trips)
             val name = place.name ?: placeText(place.point)
-            ResultRow(name, count, null, R.drawable.ic_recent, { actions.forgetFrequent(place) }) { go(place) }
+            ResultRow(name, count, null, R.drawable.ic_recent, { actions.forgetFrequent(place) }, end = { goButton(name) { go(place) } }) {
+                go(place)
+            }
         }
     }
 }

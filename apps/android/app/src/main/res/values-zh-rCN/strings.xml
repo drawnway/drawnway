@@ -630,6 +630,7 @@
     <string name="avoid_street_still">没有其他路线：仍会经过其中一段</string>
     <string name="road_along">经过%1$s</string>
     <string name="error_no_road_around">避开所选道路后没有路线可以到达。请放行其中一条。</string>
+    <string name="nearest_open_road">目前车辆无法到达确切地点。路线将使用附近可通行的道路。</string>
     <string name="limit_only_above">仅在超速时显示</string>
     <string name="speed_warning_sign_first">道路有限速标志时，按标志提醒</string>
     <string name="route_avoid_none">此选项无法避开高速公路和收费道路</string>
@@ -643,6 +644,8 @@
     <string name="reason_no_ferry">无轮渡</string>
     <string name="reason_no_toll">无收费</string>
     <string name="reason_fastest">最快</string>
+    <string name="reason_widest">道路最宽</string>
+    <string name="reason_straightest">最直</string>
     <string name="reason_shortest">最短</string>
     <string name="reason_fewest_unlit">无信号灯路口最少</string>
     <string name="reason_fewest_turns">转弯最少</string>

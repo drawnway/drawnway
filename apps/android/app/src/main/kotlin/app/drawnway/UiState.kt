@@ -65,6 +65,9 @@ enum class Problem {
     /** No road leads there without the ones the driver chose to avoid. */
     NoRoadAround,
 
+    /** The road at one of the places lets no car through now, so the route uses the nearest that does. */
+    NearestOpenRoad,
+
     /** A zone cannot be gone around: the way begins or ends in it, or its region is not on the phone. */
     InsideZone,
     ZoneNeedsRegion,

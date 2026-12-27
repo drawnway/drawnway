@@ -14,6 +14,7 @@ use crate::lanes::{lanes_of_trip, with_lane_places};
 use crate::provider::{decode_shape, line_of_trip};
 use crate::reasons::telling_roads;
 use crate::request::{RouteOptions, RouteStyle};
+use crate::wide::straight_share;
 use crate::xml::{self, check_size, clean_name, elements};
 use crate::{Maneuver, ManeuverKind, NamedPoint, RouteError, road_route_gpx};
 
@@ -33,6 +34,9 @@ const MEASURED_WITHOUT_INDEX: usize = 8;
 
 /// The most roads of one route compared by their length.
 const MAX_ROADS_NAMED: usize = 500;
+
+/// The most roads a route is told apart by.
+const MAX_MAIN_ROADS: usize = 12;
 
 /// Marks a waypoint of a route file as a stop to announce.
 pub(crate) const STOP_TYPE: &str = "dw-stop";
@@ -63,6 +67,10 @@ pub struct RoadChoice {
     pub via: Option<String>,
     /// The roads it runs along, in order. Empty when the answer was not asked to name them.
     pub roads: Vec<NamedStretch>,
+    /// The names of the roads it runs longest on, the longest first, to name it by among others.
+    pub main_roads: Vec<String>,
+    /// How much of it runs straight on, from 0 to 1. `None` for one too short to tell.
+    pub straight: Option<f64>,
     /// How much of it runs along bends. Measured only for who asked for a curvy route.
     pub bends: Option<Meters>,
 }
@@ -115,7 +123,12 @@ pub fn road_choices(
     let mut choices: Vec<RoadChoice> = choices
         .into_iter()
         .zip(telling_roads(&roads))
-        .map(|((choice, _), via)| RoadChoice { via, ..choice })
+        .zip(&roads)
+        .map(|(((choice, _), via), roads)| RoadChoice {
+            main_roads: main_roads(roads, via.as_ref()),
+            via,
+            ..choice
+        })
         .collect();
     if let RouteStyle::Curvy(curves) = options.style {
         curviest_first(&mut choices, curves);
@@ -218,6 +231,8 @@ fn choice(
         .unwrap_or(0.0);
     Ok(RoadChoice {
         gpx,
+        straight: straight_share(&line),
+        main_roads: Vec::new(),
         line,
         time: Seconds::new(time),
         has_toll: flag("has_toll"),
@@ -501,6 +516,17 @@ pub fn road_leg_ways(bytes: &[u8]) -> Result<Vec<LegWay>, RouteError> {
         .filter_map(|other| way(other.get("trip")?).ok())
         .take(MAX_ROAD_CHOICES - 1);
     Ok(std::iter::once(first).chain(others).collect())
+}
+
+/// The longest `roads` of a route, a bounded number of them, with the one that tells it apart
+/// in any case.
+fn main_roads(roads: &[String], telling: Option<&String>) -> Vec<String> {
+    let mut main: Vec<String> = roads.iter().take(MAX_MAIN_ROADS).cloned().collect();
+    if let Some(telling) = telling.filter(|telling| !main.contains(telling)) {
+        main.truncate(MAX_MAIN_ROADS - 1);
+        main.push(telling.clone());
+    }
+    main
 }
 
 #[cfg(test)]
@@ -885,5 +911,15 @@ mod tests {
             .collect();
 
         assert_eq!(waypoint_stops(&line, &notes), []);
+    }
+
+    #[test]
+    fn the_road_that_tells_a_route_apart_is_kept_among_the_main_ones() {
+        let roads: Vec<String> = (0..20).map(|road| format!("Road {road}")).collect();
+        let main = main_roads(&roads, roads.get(15));
+        assert_eq!(main.len(), MAX_MAIN_ROADS);
+        assert_eq!(main.first(), roads.first());
+        assert_eq!(main.last(), roads.get(15));
+        assert_eq!(main_roads(&roads, roads.get(3)), roads[..MAX_MAIN_ROADS]);
     }
 }

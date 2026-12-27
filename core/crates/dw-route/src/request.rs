@@ -7,6 +7,7 @@
 use std::ops::RangeInclusive;
 
 use dw_geo::{Bearing, LatLng};
+use serde_json::Value;
 
 use crate::avoid_street::{AvoidedStreet, points_to_avoid};
 use crate::curves::Curves;
@@ -422,6 +423,26 @@ pub fn leaving_at(body: &str, local_time: &str) -> String {
     }
 }
 
+/// How far from a place a road still counts as the road to it, once the nearest one let no car
+/// through. A wide avenue closed for the day and the block beside it fit in this.
+const FURTHER_M: u32 = 100;
+
+/// The body of a route request that may start, stop and end on any road within
+/// [`FURTHER_M`] of its places, not only on the nearest: the way to a place on a street that is
+/// closed at this hour then ends on the open one beside it. A vehicle on the move is where it
+/// is, so with `moving` the start is left alone. `None` for what is not a route request.
+#[must_use]
+pub fn reaching_further(body: &str, moving: bool) -> Option<String> {
+    let mut request: Value = serde_json::from_str(body).ok()?;
+    let places = request.get_mut("locations")?.as_array_mut()?;
+    for place in places.iter_mut().skip(usize::from(moving)) {
+        place
+            .as_object_mut()?
+            .insert("radius".to_owned(), Value::from(FURTHER_M));
+    }
+    Some(request.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,13 +452,39 @@ mod tests {
     #[test]
     fn a_request_can_say_when_the_car_leaves() {
         let timed = leaving_at(PLAIN, "2027-01-10T11:00");
-        let read: serde_json::Value = serde_json::from_str(&timed).unwrap();
+        let read: Value = serde_json::from_str(&timed).unwrap();
         assert_eq!(read["date_time"]["value"], "2027-01-10T11:00");
         assert_eq!(read["date_time"]["type"], 3);
         assert_eq!(read["alternates"], 2);
         for wrong in ["", "now", "2027-01-10 11:00", r#"2027-01-10T1","a"#] {
             assert_eq!(leaving_at(PLAIN, wrong), PLAIN);
         }
+    }
+
+    #[test]
+    fn a_wider_request_reaches_the_roads_beside_each_place_and_keeps_the_rest() {
+        let wide = reaching_further(&leaving_at(PLAIN, "2027-01-10T11:00"), false).unwrap();
+        let mut read: Value = serde_json::from_str(&wide).unwrap();
+        for place in read["locations"].as_array_mut().unwrap() {
+            assert_eq!(
+                place.as_object_mut().unwrap().remove("radius").unwrap(),
+                100
+            );
+        }
+        let timed: Value = serde_json::from_str(&leaving_at(PLAIN, "2027-01-10T11:00")).unwrap();
+        assert_eq!(read, timed);
+
+        for wrong in ["", "[]", r#"{"locations":1}"#, r#"{"locations":[1]}"#] {
+            assert_eq!(reaching_further(wrong, false), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_wider_request_leaves_a_vehicle_on_the_move_on_its_own_road() {
+        let wide: Value = serde_json::from_str(&reaching_further(PLAIN, true).unwrap()).unwrap();
+
+        assert!(wide["locations"][0].get("radius").is_none());
+        assert_eq!(wide["locations"][1]["radius"], 100);
     }
 
     #[test]

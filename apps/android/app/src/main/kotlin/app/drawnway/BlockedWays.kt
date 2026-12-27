@@ -59,6 +59,7 @@ internal fun RoadPlan.unblocked(
         choices = open.map { it.choice } + choices,
         selected = 0,
         unlit = open.map { null } + choices.indices.map(unlit::getOrNull),
+        lanes = open.map { null } + choices.indices.map(lanes::getOrNull),
         entered = open.map { emptyList<Entered>() } + choices.indices.map { entered.getOrNull(it).orEmpty() },
         improving = false,
         blocked = still,

@@ -496,6 +496,15 @@ pub fn request_leaving_at(request: &str, local_time: &str) -> String {
     dw_route::leaving_at(request, local_time)
 }
 
+/// A route request that may also start, stop and end on the roads around its places, for when
+/// the nearest road lets no car through. With `moving` the start is left where the vehicle is.
+/// Absent for what is not a route request.
+#[uniffi::export]
+#[must_use]
+pub fn request_reaching_further(request: &str, moving: bool) -> Option<String> {
+    dw_route::reaching_further(request, moving)
+}
+
 /// The body to send the route service for a road route between two points, through `stops`
 /// in order, staying off the road nearest each of the `avoided` points and off the `streets`.
 /// With no stops the

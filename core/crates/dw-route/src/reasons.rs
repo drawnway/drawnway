@@ -10,14 +10,21 @@ const SAME_LENGTH_M: f64 = 100.0;
 const FEWER_TURNS_BY: u32 = 2;
 /// Bends are told apart from this much more road along them.
 const MORE_BENDS_M: f64 = 500.0;
+/// A wider route has this many more lanes on the mean than any other.
+const MORE_LANES: f64 = 0.1;
+/// A straighter route runs straight for this much more of its length.
+const MORE_STRAIGHT: f64 = 0.03;
 
 /// What sets one route apart from all the others offered with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChoiceReason {
     NoFerry,
     NoToll,
+    /// The most lanes in the way driven.
+    Widest,
     Fastest,
     Shortest,
+    Straightest,
     /// The fewest crossings and turns without a traffic light.
     FewestUnlit,
     FewestTurns,
@@ -39,6 +46,10 @@ pub struct ChoiceFacts {
     pub unlit: Option<u32>,
     /// How much of it bends. `None` unless a curvy route was asked for.
     pub bends: Option<Meters>,
+    /// The mean lanes in the way driven. `None` until they are counted.
+    pub lanes: Option<f64>,
+    /// How much of it runs straight on, from 0 to 1.
+    pub straight: Option<f64>,
 }
 
 /// The reason of each route, in order. A reason belongs to one route at most, so no two are
@@ -66,6 +77,13 @@ pub fn choice_reasons(choices: &[ChoiceFacts]) -> Vec<Option<ChoiceReason>> {
             ChoiceReason::NoToll,
             only(choices, |choice| !choice.has_toll),
         ),
+        // The time and the length stand beside each route anyway, the width does not.
+        (
+            ChoiceReason::Widest,
+            least(choices, MORE_LANES, |choice| {
+                choice.lanes.map(|lanes| -lanes)
+            }),
+        ),
         (
             ChoiceReason::Fastest,
             least(choices, SAME_TIME_S, |choice| {
@@ -75,6 +93,12 @@ pub fn choice_reasons(choices: &[ChoiceFacts]) -> Vec<Option<ChoiceReason>> {
         (
             ChoiceReason::Shortest,
             least(choices, SAME_LENGTH_M, |choice| Some(choice.length.get())),
+        ),
+        (
+            ChoiceReason::Straightest,
+            least(choices, MORE_STRAIGHT, |choice| {
+                choice.straight.map(|straight| -straight)
+            }),
         ),
         (
             ChoiceReason::FewestUnlit,
@@ -135,7 +159,8 @@ fn least(
 /// The road to name each route by: the one it runs longest on among those no other route
 /// takes, else the one it runs longest on. `roads` holds the roads of each route, the longest
 /// first.
-pub(crate) fn telling_roads(roads: &[Vec<String>]) -> Vec<Option<String>> {
+#[must_use]
+pub fn telling_roads(roads: &[Vec<String>]) -> Vec<Option<String>> {
     roads
         .iter()
         .enumerate()
@@ -168,7 +193,32 @@ mod tests {
             has_ferry: false,
             unlit: None,
             bends: None,
+            lanes: None,
+            straight: None,
         }
+    }
+
+    #[test]
+    fn wide_and_straight_routes_are_told_as_such() {
+        let along = |lanes, straight| ChoiceFacts {
+            lanes: Some(lanes),
+            straight: Some(straight),
+            ..route(20.0, 5.0)
+        };
+        assert_eq!(
+            choice_reasons(&[along(1.8, 0.7), along(2.4, 0.5)]),
+            [Some(ChoiceReason::Straightest), Some(ChoiceReason::Widest)]
+        );
+        assert_eq!(
+            choice_reasons(&[along(2.4, 0.51), along(2.35, 0.5)]),
+            [None, None]
+        );
+        // The widest one is not known while one is still to be counted.
+        let uncounted = ChoiceFacts {
+            lanes: None,
+            ..along(0.0, 0.5)
+        };
+        assert_eq!(choice_reasons(&[along(3.0, 0.5), uncounted]), [None, None]);
     }
 
     #[test]

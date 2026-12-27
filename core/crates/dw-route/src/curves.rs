@@ -145,6 +145,8 @@ mod tests {
             via: None,
             roads: Vec::new(),
             bends: None,
+            main_roads: Vec::new(),
+            straight: None,
         }
     }
 

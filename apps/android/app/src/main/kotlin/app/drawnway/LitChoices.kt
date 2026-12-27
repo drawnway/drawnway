@@ -48,6 +48,7 @@ internal class LitChoices(
             scope.launch {
                 val now = wallClock()
                 if (!isNight(from.lat, from.lng, now)) return@launch
+                // One question of the map each. Of only some of them none could be called the better lit.
                 val shares = plan.choices.map { shareOf(it.gpx) ?: return@launch }
                 val best = betterLitRoute(shares, from, now) ?: return@launch
                 state.update { it.copy(plan = it.plan.wellLitAt(plan, best.toInt(), it.preferences.preferLit)) }

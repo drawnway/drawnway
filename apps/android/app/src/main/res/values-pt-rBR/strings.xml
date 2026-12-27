@@ -656,6 +656,7 @@
     <string name="avoid_street_still">Sem outro caminho: a rota ainda usa um trecho</string>
     <string name="road_along">passa por %1$s</string>
     <string name="error_no_road_around">Nenhum caminho leva até lá sem as vias que você evita. Libere uma delas.</string>
+    <string name="nearest_open_road">Carros não chegam ao ponto exato agora. A rota usa uma rua aberta perto dele.</string>
     <string name="limit_only_above">Mostrar só quando eu passar dele</string>
     <string name="speed_warning_sign_first">Onde a via tem placa de limite, o aviso segue a placa</string>
     <string name="route_avoid_none">Com esta escolha, não dá para evitar rodovias e pedágios</string>
@@ -669,6 +670,8 @@
     <string name="reason_no_ferry">Sem balsa</string>
     <string name="reason_no_toll">Sem pedágio</string>
     <string name="reason_fastest">Mais rápida</string>
+    <string name="reason_widest">Ruas mais largas</string>
+    <string name="reason_straightest">Mais reta</string>
     <string name="reason_shortest">Mais curta</string>
     <string name="reason_fewest_unlit">Menos cruzamentos sem semáforo</string>
     <string name="reason_fewest_turns">Menos conversões</string>

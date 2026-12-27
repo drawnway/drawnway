@@ -41,8 +41,12 @@ data class RoadPlan(
     val notice: Problem? = null,
     /** For each of [choices], the crossings and turns without a light. Null where unknown. */
     val unlit: List<Int?> = emptyList(),
-    /** A way with fewer crossings without a light is still being looked for. */
+    /** For each of [choices], the mean lanes in the way driven. Null where unknown. */
+    val lanes: List<Double?> = emptyList(),
+    /** More ways are still being looked for. */
     val improving: Boolean = false,
+    /** The driver tapped the route selected, which then stays so whatever comes after. */
+    val byDriver: Boolean = false,
     /** The one of [choices] with clearly more street lights, found out at night only. */
     val wellLit: RoadChoice? = null,
     /** For each of [choices], the refused places it still enters. */
@@ -73,7 +77,7 @@ data class RoadPlan(
     internal fun selecting(index: Int): RoadPlan = if (index in choices.indices) copy(selected = index) else this
 
     /** Selected by the driver, who is done looking at a blocked way. */
-    internal fun picking(index: Int): RoadPlan = selecting(index).copy(looked = null)
+    internal fun picking(index: Int): RoadPlan = selecting(index).copy(looked = null, byDriver = true)
 }
 
 /** From the start of [line] through the stops to its end. */

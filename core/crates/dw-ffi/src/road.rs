@@ -30,6 +30,12 @@ pub struct RoadChoice {
     /// How much of it runs along bends, in meters. Absent unless a curvy route was asked for.
     #[uniffi(default = None)]
     pub bends_m: Option<f64>,
+    /// How much of it runs straight on, from 0 to 1.
+    #[uniffi(default = None)]
+    pub straight: Option<f64>,
+    /// The roads it runs longest on, the longest first, for [`telling_names`].
+    #[uniffi(default = [])]
+    pub main_roads: Vec<String>,
 }
 
 /// How far the line shown for a choice may be from the route.
@@ -75,6 +81,8 @@ pub fn road_choices(
                 turns: choice.turns,
                 via: choice.via,
                 bends_m: choice.bends.map(dw_geo::Meters::get),
+                straight: choice.straight,
+                main_roads: choice.main_roads,
                 gpx: choice.gpx.into_bytes(),
             })
             .collect(),
@@ -86,8 +94,11 @@ pub fn road_choices(
 pub enum ChoiceReason {
     NoFerry,
     NoToll,
+    /// The most lanes in the way driven.
+    Widest,
     Fastest,
     Shortest,
+    Straightest,
     /// The fewest crossings and turns without a traffic light.
     FewestUnlit,
     FewestTurns,
@@ -100,6 +111,8 @@ impl From<dw_route::ChoiceReason> for ChoiceReason {
         match reason {
             dw_route::ChoiceReason::NoFerry => Self::NoFerry,
             dw_route::ChoiceReason::NoToll => Self::NoToll,
+            dw_route::ChoiceReason::Widest => Self::Widest,
+            dw_route::ChoiceReason::Straightest => Self::Straightest,
             dw_route::ChoiceReason::Fastest => Self::Fastest,
             dw_route::ChoiceReason::Shortest => Self::Shortest,
             dw_route::ChoiceReason::FewestUnlit => Self::FewestUnlit,
@@ -123,6 +136,59 @@ pub struct ChoiceFacts {
     pub unlit: Option<u32>,
     #[uniffi(default = None)]
     pub bends_m: Option<f64>,
+    /// The mean lanes in the way driven, when they are known.
+    #[uniffi(default = None)]
+    pub lanes: Option<f64>,
+    #[uniffi(default = None)]
+    pub straight: Option<f64>,
+}
+
+impl From<&ChoiceFacts> for dw_route::ChoiceFacts {
+    fn from(choice: &ChoiceFacts) -> Self {
+        Self {
+            time: dw_geo::Seconds::new(choice.time_s),
+            length: dw_geo::Meters::new(choice.length_m),
+            turns: choice.turns,
+            has_highway: choice.has_highway,
+            has_toll: choice.has_toll,
+            has_ferry: choice.has_ferry,
+            unlit: choice.unlit,
+            bends: choice.bends_m.map(dw_geo::Meters::new),
+            lanes: choice.lanes,
+            straight: choice.straight,
+        }
+    }
+}
+
+/// The places in the list of the routes from the most comfortable to the least: wide roads
+/// first, then straight ones. All of them are there.
+#[uniffi::export]
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the foreign side hands over an owned list"
+)]
+pub fn comfort_order(choices: Vec<ChoiceFacts>) -> Vec<u32> {
+    let facts: Vec<dw_route::ChoiceFacts> = choices.iter().map(Into::into).collect();
+    places(&dw_route::comfort_order(&facts))
+}
+
+pub(crate) fn places(order: &[usize]) -> Vec<u32> {
+    order
+        .iter()
+        .filter_map(|&at| u32::try_from(at).ok())
+        .collect()
+}
+
+/// The road to tell each route by from the others, from the `main_roads` of each.
+#[uniffi::export]
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the foreign side hands over an owned list"
+)]
+pub fn telling_names(main_roads: Vec<Vec<String>>) -> Vec<Option<String>> {
+    dw_route::telling_roads(&main_roads)
 }
 
 /// Why a driver would take each of the routes offered, in order. No two have the same reason.
@@ -134,19 +200,7 @@ pub struct ChoiceFacts {
     reason = "the foreign side hands over an owned list"
 )]
 pub fn choice_reasons(choices: Vec<ChoiceFacts>) -> Vec<Option<ChoiceReason>> {
-    let facts: Vec<dw_route::ChoiceFacts> = choices
-        .iter()
-        .map(|choice| dw_route::ChoiceFacts {
-            time: dw_geo::Seconds::new(choice.time_s),
-            length: dw_geo::Meters::new(choice.length_m),
-            turns: choice.turns,
-            has_highway: choice.has_highway,
-            has_toll: choice.has_toll,
-            has_ferry: choice.has_ferry,
-            unlit: choice.unlit,
-            bends: choice.bends_m.map(dw_geo::Meters::new),
-        })
-        .collect();
+    let facts: Vec<dw_route::ChoiceFacts> = choices.iter().map(Into::into).collect();
     dw_route::choice_reasons(&facts)
         .into_iter()
         .map(|reason| reason.map(ChoiceReason::from))

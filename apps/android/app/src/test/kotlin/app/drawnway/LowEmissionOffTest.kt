@@ -98,6 +98,12 @@ class LowEmissionOffTest {
         }
 
     @Test
+    fun aWayFoundLaterIsOfferedOnlyWhenItIsKnownToStayOut() {
+        assertEquals(listOf(second), listOf(first, second).surelyOutside(listOf(zone(INNER, 0u))))
+        assertEquals(emptyList<RoadChoice>(), listOf(first, second).surelyOutside(null))
+    }
+
+    @Test
     fun withNoZoneTheAnswerStaysAsItIs() =
         runTest {
             val routes = routes(first)

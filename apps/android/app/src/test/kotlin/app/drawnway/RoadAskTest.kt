@@ -2,10 +2,12 @@ package app.drawnway
 
 import app.drawnway.core.AvoidedStreet
 import app.drawnway.core.Point
+import app.drawnway.core.ProblemKind
 import app.drawnway.core.RoadChoice
 import app.drawnway.core.StreetStretch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -71,6 +73,48 @@ class RoadAskTest {
             val failed = PlanAnswer.Failed(Problem.RoadService)
 
             assertSame(failed, ask(failed))
+        }
+
+    @Test
+    fun whatIsAvoidedIsToBlameOnlyWhenThereIsAWayWithoutAvoidingIt() =
+        runTest {
+            val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
+
+            val listed = whyNoWay({ routes(choice()) }, { routes(choice()) }, { area }) as PlanAnswer.Failed
+            assertEquals(Problem.NoRoadAround, listed.problem)
+            assertEquals(area, listed.blocked)
+
+            val noRoad = PlanAnswer.Failed(Problem.NoRoad)
+            val nowhere = whyNoWay({ noRoad }, { noRoad }, { area }) as PlanAnswer.Failed
+            assertEquals(Problem.NoRoad, nowhere.problem)
+            assertNull(nowhere.blocked)
+
+            val unanswered = whyNoWay({ PlanAnswer.Failed(Problem.RoadService) }, { routes(choice()) }, { area }) as PlanAnswer.Failed
+            assertEquals(Problem.RoadService, unanswered.problem)
+            assertNull(unanswered.blocked)
+
+            val cutOff = whyNoWay(null, { PlanAnswer.Failed(Problem.RoadService) }, { area }) as PlanAnswer.Failed
+            assertEquals(Problem.RoadService, cutOff.problem)
+        }
+
+    @Test
+    fun aPlaceOnAClosedStreetIsReachedByTheNearestOpenOneAndSaysSo() =
+        runTest {
+            val beside = choice()
+
+            for (withoutAvoiding in listOf<(suspend () -> PlanAnswer)?>(null, { PlanAnswer.Failed(Problem.NoRoad) })) {
+                val answer = whyNoWay(withoutAvoiding, { routes(beside) }, { null }) as PlanAnswer.Routes
+                assertEquals(listOf(beside), answer.choices)
+                assertEquals(Problem.NearestOpenRoad, answer.notice)
+            }
+        }
+
+    @Test
+    fun theNoticeOfARouteOutlivesTheStreetsKeptOff() =
+        runTest {
+            val told = routes(choice()).with(notice = Problem.NearestOpenRoad)
+
+            assertEquals(Problem.NearestOpenRoad, (ask(told) as PlanAnswer.Routes).notice)
         }
 
     private suspend fun ask(vararg answers: PlanAnswer): PlanAnswer =

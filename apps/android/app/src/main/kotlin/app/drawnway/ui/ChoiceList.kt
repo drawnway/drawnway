@@ -46,7 +46,9 @@ import app.drawnway.core.RoadChoice
 import app.drawnway.core.TollSum
 import app.drawnway.core.choiceReasons
 import app.drawnway.costs
+import app.drawnway.factsOf
 import app.drawnway.moneyText
+import app.drawnway.roadNames
 
 /** What a route keeps off, each a tap that asks for the way again, and the stops. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,7 +107,8 @@ internal fun ChoiceList(
     aKilometer: TollSum?,
     onSelect: (Int) -> Unit,
 ) {
-    val reasons = remember(plan.choices, plan.unlit) { choiceReasons(plan.facts()) }
+    val reasons = remember(plan.choices, plan.unlit, plan.lanes) { choiceReasons(plan.facts()) }
+    val names = remember(plan.choices) { plan.roadNames() }
     val costs = remember(plan.choices, aKilometer) { plan.choices.costs(aKilometer) }
     val cheapest = costs.cheapest()
     Column(Modifier.selectableGroup().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,7 +116,8 @@ internal fun ChoiceList(
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
             val why =
                 whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, alone = plan.choices.size == 1, cheapest = index == cheapest)
-            ChoiceRow(choice, why, unlit, costs.getOrNull(index), selected = plan.lookedAt == null && index == plan.selected) {
+            val via = names.getOrNull(index)
+            ChoiceRow(choice, via, why, unlit, costs.getOrNull(index), selected = plan.lookedAt == null && index == plan.selected) {
                 onSelect(index)
             }
         }
@@ -122,15 +126,15 @@ internal fun ChoiceList(
 
 /** What the core compares the routes by. */
 internal fun RoadPlan.facts(): List<ChoiceFacts> =
-    choices.mapIndexed { index, choice ->
-        with(choice) { ChoiceFacts(timeS, lengthM, turns, hasHighway, hasToll, hasFerry, unlit.getOrNull(index)?.toUInt(), bendsM) }
-    }
+    choices.mapIndexed { index, choice -> factsOf(choice, unlit.getOrNull(index), lanes.getOrNull(index)) }
 
 @StringRes
 private fun ChoiceReason.text(): Int =
     when (this) {
         ChoiceReason.NO_FERRY -> R.string.reason_no_ferry
         ChoiceReason.NO_TOLL -> R.string.reason_no_toll
+        ChoiceReason.WIDEST -> R.string.reason_widest
+        ChoiceReason.STRAIGHTEST -> R.string.reason_straightest
         ChoiceReason.FASTEST -> R.string.reason_fastest
         ChoiceReason.SHORTEST -> R.string.reason_shortest
         ChoiceReason.FEWEST_UNLIT -> R.string.reason_fewest_unlit
@@ -157,6 +161,7 @@ private fun whyOf(
 @Composable
 private fun ChoiceRow(
     choice: RoadChoice,
+    via: String?,
     why: String,
     unlit: Int?,
     cost: WayCost?,
@@ -168,7 +173,7 @@ private fun ChoiceRow(
     val duration = rememberDurationText(choice.timeS)
     // A time the service did not give is left out, not shown as none.
     val main = if (choice.timeS > 0.0) duration else distance
-    val rest = listOfNotNull(distance.takeIf { choice.timeS > 0.0 }, cost?.text(), choice.via).joinToString(" · ")
+    val rest = listOfNotNull(distance.takeIf { choice.timeS > 0.0 }, cost?.text(), via).joinToString(" · ")
     val uses = usesOf(choice, unlit)
     Surface(
         shape = MaterialTheme.shapes.medium,

@@ -50,6 +50,15 @@ internal class LowEmissionOff(
         return if (zones == null) choices else choices.outside(zones)
     }
 
+    /**
+     * Those of [choices] that enter no zone, asked of the map again: they may go beyond what it answered
+     * about. None when it does not answer, as nobody would be told that they were not looked at.
+     */
+    suspend fun stillClearOf(choices: List<RoadChoice>): List<RoadChoice> {
+        if (!wanted || choices.isEmpty()) return choices
+        return choices.surelyOutside(entered(choices))
+    }
+
     private suspend fun read(zones: suspend () -> List<EmissionZone>?): List<EmissionZone>? =
         try {
             zones()
@@ -58,6 +67,9 @@ internal class LowEmissionOff(
             null
         }
 }
+
+/** Those outside [zones], none when the zones are not known. */
+internal fun List<RoadChoice>.surelyOutside(zones: List<EmissionZone>?): List<RoadChoice> = zones?.let(::outside).orEmpty()
 
 private fun List<RoadChoice>.outside(zones: List<EmissionZone>): List<RoadChoice> {
     val inside = zones.flatMap { it.routes }.toSet()

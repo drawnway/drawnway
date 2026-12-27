@@ -65,6 +65,15 @@ class UiStateTest {
     }
 
     @Test
+    fun aRouteCalculatedAgainTellsItsOwnNoticeAndNotTheOneBefore() {
+        val before = UiState(plan = RoadPlan(notice = Problem.NearestOpenRoad), problem = Problem.NearestOpenRoad)
+
+        assertNull(before.noticing(null).problem)
+        assertEquals(Problem.LowEmissionNoWay, before.noticing(Problem.LowEmissionNoWay).problem)
+        assertEquals(Problem.NoGps, before.copy(problem = Problem.NoGps).noticing(null).problem)
+    }
+
+    @Test
     fun aRouteThatCouldNotBeSavedIsReadyAndSaysSo() {
         val after = UiState(phase = Phase.Loading).afterRouteLoad(RouteLoad.Loaded(route, kept = false))
         assertEquals(Phase.Ready, after.phase)

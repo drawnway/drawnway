@@ -293,7 +293,9 @@ internal class RoadTrips(
                 selected = 0,
                 unlit = emptyList(),
                 entered = answer.entered,
+                notice = answer.notice,
             )
+        state.update { it.noticing(answer.notice) }
         keepAsDraft(plan, known)
         return true
     }
@@ -482,3 +484,6 @@ private class Asked(
     val best: Boolean,
     val street: FoundPlace?,
 )
+
+/** The state told of [notice], of the route that takes the place of the plan's, whose own notice goes with it. */
+internal fun UiState.noticing(notice: Problem?): UiState = copy(problem = notice ?: problem.takeUnless { it == plan.notice })

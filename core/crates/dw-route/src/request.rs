@@ -430,15 +430,15 @@ const FURTHER_M: u32 = 100;
 /// The body of a route request that may start, stop and end on any road within
 /// [`FURTHER_M`] of its places, not only on the nearest: the way to a place on a street that is
 /// closed at this hour then ends on the open one beside it. A vehicle on the move is where it
-/// is, so its own place is left alone. `None` for what is not a route request.
+/// is, so with `moving` the start is left alone. `None` for what is not a route request.
 #[must_use]
-pub fn reaching_further(body: &str) -> Option<String> {
+pub fn reaching_further(body: &str, moving: bool) -> Option<String> {
     let mut request: Value = serde_json::from_str(body).ok()?;
-    for place in request.get_mut("locations")?.as_array_mut()? {
-        let place = place.as_object_mut()?;
-        if !place.contains_key("heading") {
-            place.insert("radius".to_owned(), Value::from(FURTHER_M));
-        }
+    let places = request.get_mut("locations")?.as_array_mut()?;
+    for place in places.iter_mut().skip(usize::from(moving)) {
+        place
+            .as_object_mut()?
+            .insert("radius".to_owned(), Value::from(FURTHER_M));
     }
     Some(request.to_string())
 }
@@ -463,7 +463,7 @@ mod tests {
 
     #[test]
     fn a_wider_request_reaches_the_roads_beside_each_place_and_keeps_the_rest() {
-        let wide = reaching_further(&leaving_at(PLAIN, "2027-01-10T11:00")).unwrap();
+        let wide = reaching_further(&leaving_at(PLAIN, "2027-01-10T11:00"), false).unwrap();
         let mut read: Value = serde_json::from_str(&wide).unwrap();
         for place in read["locations"].as_array_mut().unwrap() {
             assert_eq!(
@@ -475,17 +475,13 @@ mod tests {
         assert_eq!(read, timed);
 
         for wrong in ["", "[]", r#"{"locations":1}"#, r#"{"locations":[1]}"#] {
-            assert_eq!(reaching_further(wrong), None, "{wrong}");
+            assert_eq!(reaching_further(wrong, false), None, "{wrong}");
         }
     }
 
     #[test]
     fn a_wider_request_leaves_a_vehicle_on_the_move_on_its_own_road() {
-        let at = |lng| LatLng::new(0.0, lng).unwrap();
-        let from = (at(0.0), Some(Bearing::new(270.0)));
-        let body = road_route_request(from, &[], at(0.1), RouteOptions::default(), &[], &[]);
-
-        let wide: Value = serde_json::from_str(&reaching_further(&body).unwrap()).unwrap();
+        let wide: Value = serde_json::from_str(&reaching_further(PLAIN, true).unwrap()).unwrap();
 
         assert!(wide["locations"][0].get("radius").is_none());
         assert_eq!(wide["locations"][1]["radius"], 100);

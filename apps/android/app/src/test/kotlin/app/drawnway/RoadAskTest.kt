@@ -85,13 +85,16 @@ class RoadAskTest {
             assertEquals(Problem.NoRoadAround, listed.problem)
             assertEquals(area, listed.blocked)
 
-            val nowhere = whyNoWay({ RoadProblem.NoWay }, { null }, { area }) as PlanAnswer.Failed
+            val nowhere = whyNoWay({ RoadProblem.NoWay }, { PlanAnswer.Failed(Problem.NoRoad) }, { area }) as PlanAnswer.Failed
             assertEquals(Problem.NoRoad, nowhere.problem)
             assertNull(nowhere.blocked)
 
             val unanswered = whyNoWay({ RoadProblem.Unreachable }, { routes(choice()) }, { area }) as PlanAnswer.Failed
             assertEquals(Problem.RoadService, unanswered.problem)
             assertNull(unanswered.blocked)
+
+            val cutOff = whyNoWay(null, { PlanAnswer.Failed(Problem.RoadService) }, { area }) as PlanAnswer.Failed
+            assertEquals(Problem.RoadService, cutOff.problem)
         }
 
     @Test

@@ -125,8 +125,8 @@ pub fn road_choices(
         .zip(telling_roads(&roads))
         .zip(&roads)
         .map(|(((choice, _), via), roads)| RoadChoice {
+            main_roads: main_roads(roads, via.as_ref()),
             via,
-            main_roads: roads.iter().take(MAX_MAIN_ROADS).cloned().collect(),
             ..choice
         })
         .collect();
@@ -518,6 +518,17 @@ pub fn road_leg_ways(bytes: &[u8]) -> Result<Vec<LegWay>, RouteError> {
     Ok(std::iter::once(first).chain(others).collect())
 }
 
+/// The longest `roads` of a route, a bounded number of them, with the one that tells it apart
+/// in any case.
+fn main_roads(roads: &[String], telling: Option<&String>) -> Vec<String> {
+    let mut main: Vec<String> = roads.iter().take(MAX_MAIN_ROADS).cloned().collect();
+    if let Some(telling) = telling.filter(|telling| !main.contains(telling)) {
+        main.truncate(MAX_MAIN_ROADS - 1);
+        main.push(telling.clone());
+    }
+    main
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -900,5 +911,15 @@ mod tests {
             .collect();
 
         assert_eq!(waypoint_stops(&line, &notes), []);
+    }
+
+    #[test]
+    fn the_road_that_tells_a_route_apart_is_kept_among_the_main_ones() {
+        let roads: Vec<String> = (0..20).map(|road| format!("Road {road}")).collect();
+        let main = main_roads(&roads, roads.get(15));
+        assert_eq!(main.len(), MAX_MAIN_ROADS);
+        assert_eq!(main.first(), roads.first());
+        assert_eq!(main.last(), roads.get(15));
+        assert_eq!(main_roads(&roads, roads.get(3)), roads[..MAX_MAIN_ROADS]);
     }
 }

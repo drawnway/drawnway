@@ -73,7 +73,9 @@ internal class CrossingCounts(
         val preferences = state.value.preferences
         // The shortest way and one with curves are what was asked for: others would be neither.
         val open = preferences.routeChoice != RouteChoice.Shortest && preferences.routeChoice != RouteChoice.Curvy
-        return preferences.onlineLookups && open && plan.stops.isEmpty()
+        // Without the count no line of another way may be sent, which is what the privacy page says of that switch.
+        val allowed = preferences.onlineLookups && preferences.unlitCounts
+        return allowed && open && plan.stops.isEmpty()
     }
 
     /** [done] is told when nothing more will be changed in the routes. */
@@ -84,7 +86,7 @@ internal class CrossingCounts(
         stop()
         val preferences = state.value.preferences
         val further = looksFurther(plan)
-        if (!preferences.onlineLookups || !(preferences.unlitCounts || further)) return done(plan)
+        if (!preferences.onlineLookups || !preferences.unlitCounts) return done(plan)
         job =
             scope.launch {
                 val counted = counted(plan.choices, plan.entered)
@@ -102,7 +104,8 @@ internal class CrossingCounts(
         state.update { it.copy(plan = it.plan.improving(plan.choices, true)) }
         val met = mutableListOf<Counted>()
         val best = if (preferences.crossesAtLights) aroundCrossings(plan, first, preferences.lightDetour.detour, met) else first
-        val found = if (looksFurther(plan)) moreWays(plan, best, met, preferences) else best
+        val more = if (looksFurther(plan)) moreWays(plan, best, met, preferences) else best
+        val found = keptClear(more, plan.choices, clear)
         val ordered = if (preferences.routeChoice == RouteChoice.Comfortable) byComfort(found) else found
         val improved = plan.withRoutes(ordered)
         state.update { now ->
@@ -137,9 +140,7 @@ internal class CrossingCounts(
                 again(plan) { (if (offFast) roadRequestOffFastRoads(it) else null) ?: roadRequestBeside(it, files) }
             }
         val known = kept.toSet() + met
-        val (told, found) = offered.partition { it in known }
-        val allowed = clear(found.map { it.choice })
-        val untold = found.filter { way -> allowed.any { it === way.choice } }
+        val (told, untold) = offered.partition { it in known }
         return told + untold.chunked(COUNTED_AT_ONCE).flatMap { some -> counted(some.map { it.choice }, some.map { it.entered }) }
     }
 
@@ -256,6 +257,18 @@ internal suspend fun waysBeside(
         round++
     }
     return offered
+}
+
+/** [routes] without those that [clear] leaves out. The ones already [offered] were looked at before. */
+internal suspend fun keptClear(
+    routes: List<Counted>,
+    offered: List<RoadChoice>,
+    clear: suspend (List<RoadChoice>) -> List<RoadChoice>,
+): List<Counted> {
+    fun Counted.isIn(choices: List<RoadChoice>) = choices.any { it === choice }
+
+    val allowed = clear(routes.filterNot { it.isIn(offered) }.map { it.choice })
+    return routes.filter { it.isIn(offered) || it.isIn(allowed) }
 }
 
 /** The plan with these routes in place of its own. The one the driver selected stays selected. */

@@ -212,4 +212,20 @@ class CrossingsTest {
 
             assertEquals(false, state.value.plan.improving)
         }
+
+    @Test
+    fun everyWayAddedIsLookedAtAndTheOnesOfferedBeforeAreNot() =
+        runTest {
+            val (offered, added, refused) = List(3) { counted(1.0 + it, 0) }
+            val looked = mutableListOf<RoadChoice>()
+
+            val kept =
+                keptClear(listOf(refused, offered, added), listOf(offered.choice)) { ways ->
+                    looked += ways
+                    ways.filter { it === added.choice }
+                }
+
+            assertEquals(listOf(offered, added), kept)
+            assertEquals(listOf(refused.choice, added.choice), looked)
+        }
 }

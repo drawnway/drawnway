@@ -10,4 +10,6 @@
     <string name="place_more_of">%1$s的更多选项</string>
     <string name="place_set">点击设置</string>
     <string name="place_on_map">在地图上查看</string>
+    <string name="place_drive">出发</string>
+    <string name="place_drive_to">前往%1$s</string>
 </resources>

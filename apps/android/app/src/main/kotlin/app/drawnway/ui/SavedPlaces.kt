@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -45,6 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.drawnway.Phase
@@ -186,7 +189,7 @@ private fun SavedPlacesPage(
                     Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                     Text(stringResource(R.string.place_add), style = MaterialTheme.typography.titleMedium)
                 }
-                Box(Modifier.padding(horizontal = 20.dp)) { FrequentPlaces(state, places, actions.go) }
+                Box(Modifier.padding(horizontal = 20.dp)) { FrequentPlaces(state, places, actions.go) { name, go -> GoButton(name, go) } }
             }
         }
     }
@@ -240,7 +243,7 @@ private fun markChoices(
     places: PlaceActions,
 ): List<Choice> = PlaceMark.entries.map { mark -> mark.setLabel() to { places.mark(mark, place.id) } }
 
-/** A saved place: a tap goes there, and the button at its end has the rest. */
+/** A saved place: a tap on it or on its button goes there, and the one at its end has the rest. */
 @Composable
 private fun SavedRow(
     @DrawableRes icon: Int,
@@ -266,9 +269,30 @@ private fun SavedRow(
             detail?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            awayM?.let { Text(rememberDistanceText(it), style = MaterialTheme.typography.bodyMedium, color = quiet) }
         }
-        awayM?.let { Text(rememberDistanceText(it), style = MaterialTheme.typography.titleSmall, color = quiet) }
-        if (choices.isNotEmpty()) MoreButton(name, choices)
+        // With no choices there is no place yet: the row only offers to set one.
+        if (choices.isNotEmpty()) {
+            GoButton(name, onClick)
+            MoreButton(name, choices)
+        }
+    }
+}
+
+/** Says that the place is one tap away, and is that tap. */
+@Composable
+private fun GoButton(
+    name: String,
+    onClick: () -> Unit,
+) {
+    val spoken = stringResource(R.string.place_drive_to, name)
+    FilledTonalButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = spoken },
+    ) {
+        Icon(painterResource(R.drawable.ic_navigation), contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.place_drive), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
     }
 }
 

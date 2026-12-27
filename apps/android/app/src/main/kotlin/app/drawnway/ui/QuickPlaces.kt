@@ -179,13 +179,13 @@ private fun QuickPlace(
 internal fun FrequentPlaces(
     state: UiState,
     actions: PlaceActions,
+    go: (PlacePin) -> Unit = rememberGoTo(state, actions),
 ) {
     val places =
         remember(state.tripStarts, state.places, state.preferences.learnTrips) {
             if (state.preferences.learnTrips) state.tripStarts.frequentPlaces(state.places) else emptyList()
         }
     if (places.isEmpty()) return
-    val go = rememberGoTo(state, actions)
     Column {
         Text(
             stringResource(R.string.frequent_places),

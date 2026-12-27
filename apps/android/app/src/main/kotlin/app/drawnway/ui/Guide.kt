@@ -102,7 +102,7 @@ private fun PageView(
     active: Boolean,
 ) {
     if (page == GuidePage.Why) {
-        WhyPage { Words(page) }
+        WhyPage(active) { Words(page) }
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {

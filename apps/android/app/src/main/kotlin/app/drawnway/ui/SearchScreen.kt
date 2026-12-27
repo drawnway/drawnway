@@ -182,7 +182,7 @@ private fun KeptRegionMatches(
     }
     if (found.isEmpty()) return
     SectionTitle(R.string.search_in_regions)
-    for (place in found.take(KEPT_SHOWN)) ResultRow(place.name, place.detail, place.awayM, R.drawable.ic_pin) { onPick(place) }
+    for (place in found.take(KEPT_SHOWN)) FoundRow(place) { onPick(place) }
 }
 
 @Composable
@@ -345,7 +345,7 @@ internal fun ResultRow(
                     detail,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

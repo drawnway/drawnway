@@ -29,6 +29,13 @@ class GuideStateTest {
     }
 
     @Test
+    fun theDifferencesPlayToTheLastOneAndStopWhereTheDriverPicksOne() {
+        val played = generateSequence(Difference.Way) { it.next(picked = false) }.toList()
+        assertEquals(Difference.entries, played)
+        assertNull(Difference.Way.next(picked = true))
+    }
+
+    @Test
     fun quickTapsSkipNoStepOfTheFirstTour() {
         assertEquals(1, stepAhead(settled = 0, target = 1, count = 5, required = true))
         assertEquals(2, stepAhead(settled = 0, target = 1, count = 5, required = false))

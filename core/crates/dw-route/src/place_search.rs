@@ -7,6 +7,7 @@ use dw_geo::{LatLng, Meters};
 use serde_json::Value;
 
 use crate::error::RouteError;
+use crate::house_number::{leading_number, typed_address};
 use crate::provider::{FoundPlace, MAX_PLACES, found_place, places_in};
 
 /// Two parts of one street or park this near to each other are the same to a driver.
@@ -15,6 +16,8 @@ const SAME_PLACE_M: f64 = 5_000.0;
 const SAME_SPOT_M: f64 = 1.0;
 /// Shorter words, as "de", say nothing about how a name is spelled.
 const LEAST_SPELLED: usize = 4;
+/// Shorter words of an address are short forms and joining words, as "dr", "sp" and "de".
+const LEAST_ADDRESSED: usize = 3;
 /// A word this long is still known with one letter wrong.
 const LEAST_FORGIVEN: usize = 5;
 /// A word on the map is itself a slip when another one letter away is used this much more.
@@ -54,8 +57,7 @@ struct Candidate {
     is_named_town: bool,
     /// What it is, when it is of a kind drawn in several parts, each with the name of the whole.
     part_of: Option<String>,
-    /// Where a bus or a taxi waits, which carries the name of what is beside it.
-    is_stop: bool,
+    kind: Kind,
     /// How many of the words typed are neither in its name nor in where it is.
     missed: usize,
     /// How many are not in its name.
@@ -63,6 +65,16 @@ struct Candidate {
     away: Option<Meters>,
     /// Its name begins with another word than the text: the lake of the park and not the park.
     begins_otherwise: bool,
+}
+
+/// What a place is, as far as the order and the numbers of houses go.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Where a bus or a taxi waits, which carries the name of what is beside it.
+    Stop,
+    /// A street that has the words typed.
+    Street,
+    Other,
 }
 
 impl Candidate {
@@ -81,12 +93,21 @@ impl Candidate {
     }
 }
 
+/// A place found, as it is shown in the list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RankedPlace {
+    pub place: FoundPlace,
+    pub away: Option<Meters>,
+    /// It is a street that has every word typed, but for the house number.
+    pub is_street: bool,
+}
+
 /// The places a search found, in the order a driver wants them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ranking {
-    /// Each with how far it is.
-    pub places: Vec<(FoundPlace, Option<Meters>)>,
-    /// Whether any of them has every word typed. When not, one of the words may be a slip.
+    pub places: Vec<RankedPlace>,
+    /// Whether any of them has every word typed. When not, one of the words may be a slip, or
+    /// the map does not have the house of that number.
     pub all_said: bool,
 }
 
@@ -101,7 +122,7 @@ pub fn ranked_places<T: AsRef<[u8]>>(
     text: &str,
     around: Option<LatLng>,
 ) -> Result<Ranking, RouteError> {
-    let wanted = words(text);
+    let wanted = Wanted::of(text);
     let mut found = Vec::new();
     for answer in answers {
         let features = places_in(answer.as_ref())?;
@@ -113,7 +134,7 @@ pub fn ranked_places<T: AsRef<[u8]>>(
     }
     // Stable, so two that are equal in everything stay as the service ranked them.
     found.sort_by(|a, b| {
-        let order = |it: &Candidate| (it.missed, !it.is_named_town, it.is_stop);
+        let order = |it: &Candidate| (it.missed, !it.is_named_town, it.kind == Kind::Stop);
         order(a)
             .cmp(&order(b))
             .then(a.reach().total_cmp(&b.reach()))
@@ -131,7 +152,14 @@ pub fn ranked_places<T: AsRef<[u8]>>(
     Ok(Ranking {
         // As it is sorted, the first has the fewest words missing.
         all_said: kept.first().is_some_and(|it| it.missed == 0),
-        places: kept.into_iter().map(|it| (it.place, it.away)).collect(),
+        places: kept
+            .into_iter()
+            .map(|it| RankedPlace {
+                place: it.place,
+                away: it.away,
+                is_street: it.kind == Kind::Street,
+            })
+            .collect(),
     })
 }
 
@@ -168,7 +196,67 @@ fn respelled(word: &str) -> Option<String> {
     Some(letters.chain([other]).collect())
 }
 
-fn candidate(feature: &Value, wanted: &[String], around: Option<LatLng>) -> Option<Candidate> {
+/// What was typed.
+struct Wanted {
+    words: Vec<String>,
+    address: Address,
+}
+
+/// The same text as an address, to compare with those of the map.
+struct Address {
+    street: Vec<String>,
+    number: Option<u32>,
+}
+
+impl Wanted {
+    fn of(text: &str) -> Self {
+        let typed = typed_address(text);
+        let street = typed.as_ref().map_or(text, |it| it.street.as_str());
+        Self {
+            words: words(text),
+            address: Address {
+                street: words(street)
+                    .into_iter()
+                    .filter(|it| it.chars().count() >= LEAST_ADDRESSED || !it.is_ascii())
+                    .collect(),
+                number: typed.and_then(|it| leading_number(&it.number)),
+            },
+        }
+    }
+}
+
+impl Address {
+    /// How many words of the street are not said by the name and the street of the place, nor by
+    /// the quarter, city or country it is in. One of those counts only when all of it was typed:
+    /// "Avenida Paulista" does not mean another avenue in the quarter "Planalto Paulista".
+    fn missed(&self, name: &[String], areas: &[Vec<String>]) -> usize {
+        let typed = |area: &&Vec<String>| {
+            area.iter()
+                .all(|word| self.street.iter().any(|it| says(word, it)))
+        };
+        let whole: Vec<_> = areas.iter().filter(typed).collect();
+        let said = |typed: &&String| {
+            name.iter()
+                .chain(whole.iter().copied().flatten())
+                .any(|word| says(word, typed))
+        };
+        self.street.iter().filter(|word| !said(word)).count()
+    }
+}
+
+/// Whether a number is in the name of a place, or is the one of its house.
+fn has_number(name: &[String], house: &str, number: u32) -> bool {
+    name.iter()
+        .map(String::as_str)
+        .chain([house])
+        .any(|word| leading_number(word) == Some(number))
+}
+
+fn candidate(feature: &Value, wanted: &Wanted, around: Option<LatLng>) -> Option<Candidate> {
+    let Wanted {
+        words: wanted,
+        address,
+    } = wanted;
     let place = found_place(feature)?;
     let of = |key: &str| feature.get("properties")?.get(key)?.as_str();
     let (kind, value) = (
@@ -180,16 +268,35 @@ fn candidate(feature: &Value, wanted: &[String], around: Option<LatLng>) -> Opti
     let detail = words(&place.detail);
     let has = |all: &[String], word: &str| all.iter().any(|it| says(it, word));
     let unnamed = wanted.iter().filter(|word| !has(&name, word)).count();
-    let missed = wanted
+    let mut missed = wanted
         .iter()
         .filter(|word| !has(&name, word) && !has(&detail, word))
         .count();
+    let areas: Vec<_> = ["district", "city", "county", "state", "country"]
+        .iter()
+        .filter_map(|key| of(key).map(words))
+        .collect();
+    let mut title = name.clone();
+    title.extend(of("street").map(words).unwrap_or_default());
+    let astray = address.missed(&title, &areas);
+    let is_street =
+        kind == "highway" && astray == 0 && address.street.iter().any(|word| has(&title, word));
+    if let (Some(number), Some(house)) = (address.number, of("housenumber")) {
+        missed = astray + usize::from(!has_number(&title, house, number));
+    }
     let is_town = matches!(value, "city" | "town" | "village" | "municipality");
     let begins_otherwise =
         !matches!((name.first(), wanted.first()), (Some(name), Some(typed)) if begins(name, typed));
     Some(Candidate {
         begins_otherwise,
-        is_named_town: kind == "place" && is_town && name == wanted,
+        kind: if is_stop {
+            Kind::Stop
+        } else if is_street {
+            Kind::Street
+        } else {
+            Kind::Other
+        },
+        is_named_town: kind == "place" && is_town && name == *wanted,
         part_of: (!is_stop
             && matches!(
                 kind,
@@ -199,7 +306,6 @@ fn candidate(feature: &Value, wanted: &[String], around: Option<LatLng>) -> Opti
         city: of("city").map(str::to_owned),
         away: around.map(|around| around.distance_to(place.position)),
         place,
-        is_stop,
         missed,
         unnamed,
     })
@@ -333,7 +439,7 @@ mod tests {
             .unwrap()
             .places
             .into_iter()
-            .map(|(place, _)| place.name)
+            .map(|it| it.place.name)
             .collect()
     }
 
@@ -371,10 +477,10 @@ mod tests {
         let shown: Vec<_> = ranked
             .places
             .iter()
-            .map(|(place, away)| {
+            .map(|it| {
                 (
-                    place.name.as_str(),
-                    away.is_some_and(|it| it.get() < 5_000.0),
+                    it.place.name.as_str(),
+                    it.away.is_some_and(|away| away.get() < 5_000.0),
                 )
             })
             .collect();
@@ -523,8 +629,8 @@ mod tests {
         assert_eq!(names(&found, "mercado", here()).len(), 2);
         let answer = format!(r#"{{"features":[{}]}}"#, found.join(","));
         let unmeasured = ranked_places(&[answer], "mercado", None).unwrap().places;
-        assert!((unmeasured[0].0.position.lat() + 23.58).abs() < 1e-9);
-        assert!(unmeasured[0].1.is_none());
+        assert!((unmeasured[0].place.position.lat() + 23.58).abs() < 1e-9);
+        assert!(unmeasured[0].away.is_none());
     }
 
     #[test]
@@ -540,5 +646,113 @@ mod tests {
         assert_eq!(other_spelling("rua Peres").as_deref(), Some("rua Perez"));
         assert_eq!(other_spelling("parque linear das flores"), None);
         assert_eq!(other_spelling(""), None);
+    }
+
+    /// A house, as the service gives one: the street and the number, and no name.
+    fn house(street: &str, number: &str, district: &str, (lat, lng): (f64, f64)) -> String {
+        format!(
+            r#"{{"geometry":{{"coordinates":[{lng},{lat}]}},"properties":{{"street":"{street}","housenumber":"{number}","district":"{district}","city":"São Paulo","osm_key":"building","osm_value":"yes"}}}}"#
+        )
+    }
+
+    fn ranked(features: &[String], text: &str) -> Ranking {
+        let answer = format!(r#"{{"features":[{}]}}"#, features.join(","));
+        ranked_places(&[answer], text, here()).unwrap()
+    }
+
+    const ROAD: (&str, &str) = ("highway", "primary");
+
+    #[test]
+    fn the_same_number_on_another_street_is_not_the_address() {
+        let found = [
+            house(
+                "Avenida Piassanguaba",
+                "1234",
+                "Planalto Paulista",
+                (-23.61, -46.65),
+            ),
+            feature("Avenida Paulista", "São Paulo", ROAD, (-23.56, -46.65)),
+        ];
+        assert!(!ranked(&found, "Avenida Paulista 1234").all_said);
+        // Nor is another house of the street, even one whose number begins the same.
+        let other = [house(
+            "Avenida Paulista",
+            "12345",
+            "Bela Vista",
+            (-23.56, -46.65),
+        )];
+        assert!(!ranked(&other, "Avenida Paulista 1234").all_said);
+    }
+
+    #[test]
+    fn the_house_typed_is_found_with_its_quarter_its_city_and_short_forms() {
+        let found = [
+            house(
+                "Avenida Doutor Paulista",
+                "1234",
+                "Planalto",
+                (-23.61, -46.65),
+            ),
+            house("Avenida Paulista", "1234", "Bela Vista", (-23.70, -46.65)),
+        ];
+        for text in [
+            "avenida paulista 1234",
+            "Av. Paulista, nº 1234 - Bela Vista, São Paulo - SP",
+            "1234 Avenida Paulista",
+        ] {
+            let ranking = ranked(&found[1..], text);
+            assert!(ranking.all_said, "{text}");
+            assert_eq!(ranking.places[0].place.name, "Avenida Paulista, 1234");
+        }
+        assert!(ranked(&found[..1], "Av Dr Paulista 1234").all_said);
+    }
+
+    #[test]
+    fn a_number_that_is_part_of_the_name_is_no_house() {
+        let street = feature("Rua 25 de Março", "São Paulo", ROAD, (-23.54, -46.63));
+        assert!(ranked(std::slice::from_ref(&street), "rua 25 de março").all_said);
+        let hospital = feature(
+            "Hospital 9 de Julho",
+            "São Paulo",
+            HOSPITAL,
+            (-23.55, -46.65),
+        );
+        assert!(ranked(&[hospital], "hospital 9 de julho").all_said);
+        let ranking = ranked(&[street], "rua 25 de março 100");
+        assert!(!ranking.all_said && ranking.places[0].is_street);
+    }
+
+    #[test]
+    fn only_a_street_with_every_word_can_take_the_number() {
+        let found = [
+            feature("Avenida Paulista", "São Paulo", ROAD, (-23.56, -46.65)),
+            feature("Rua Paulista", "São Paulo", ROAD, (-23.57, -46.65)),
+            feature(
+                "Avenida Paulista",
+                "São Paulo",
+                ("highway", "bus_stop"),
+                (-23.56, -46.65),
+            ),
+            feature(
+                "Shopping Avenida Paulista",
+                "São Paulo",
+                ("shop", "mall"),
+                (-23.56, -46.65),
+            ),
+        ];
+        let streets: Vec<_> = ranked(&found, "avenida paulista")
+            .places
+            .into_iter()
+            .filter(|it| it.is_street)
+            .map(|it| it.place.name)
+            .collect();
+        assert_eq!(streets, ["Avenida Paulista"]);
+        let doctor = feature(
+            "Avenida Doutor Arnaldo",
+            "São Paulo",
+            ROAD,
+            (-23.55, -46.66),
+        );
+        assert!(ranked(&[doctor], "Av. Dr. Arnaldo").places[0].is_street);
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -140,11 +141,21 @@ internal fun curveThrough(points: List<Offset>): Path =
         }
     }
 
-private fun cornersThrough(points: List<Offset>): Path =
+internal fun cornersThrough(points: List<Offset>): Path =
     Path().apply {
         moveTo(points.first().x, points.first().y)
         for (point in points.drop(1)) lineTo(point.x, point.y)
     }
+
+/** A way that is not driven. */
+internal fun DrawScope.dashes(
+    way: PathMeasure,
+    colors: ArtColors,
+) {
+    val whole = Path()
+    way.getSegment(0f, way.length, whole, true)
+    drawPath(whole, colors.ink, style = Stroke(3f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 7f))))
+}
 
 internal fun DrawScope.routeUpTo(
     route: PathMeasure,

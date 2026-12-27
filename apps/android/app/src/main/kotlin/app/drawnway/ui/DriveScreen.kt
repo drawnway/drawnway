@@ -102,14 +102,14 @@ fun DriveScreen(
     ClosedByWhatOpens(state.route?.id to state.place, drawer)
     DarkTopUnder(drawer)
     val signs = providedSignStyle(state)
-    val shown =
-        arrayOf(LocalUnits provides units, LocalNearby provides state.nearby.of(state.route), signs, state.providedPlates())
     val own = LocalOwnAlerts provides state.ownAlertsUi(menu.ownAlerts)
+    val savedShown = rememberSaveable { mutableStateOf(false) }
+    val saved = LocalSavedPlaces provides savedPlacesHandle(state.places.size, savedShown, drawer)
     val always = LocalAlwaysAvoided provides rememberAlwaysAvoided(state.keptAvoided, state.keptStreets, places.roads)
+    val near = LocalNearby provides state.nearby.of(state.route)
+    val shown = arrayOf(LocalUnits provides units, near, signs, state.providedPlates(), own, saved, always)
     CompositionLocalProvider(
         *shown,
-        own,
-        always,
         LocalWayBack provides trip.wayBack.shown,
         LocalCloseNotice provides trip.closeNotice,
         LocalShownAt provides rememberShownAt(state.atHome()),
@@ -148,6 +148,7 @@ fun DriveScreen(
                         searching::start,
                     ),
                 searching = searching,
+                saved = savedShown,
             )
         }
     }
@@ -196,6 +197,7 @@ private fun Content(
     onOpenMenu: () -> Unit,
     panel: PanelActions,
     searching: Searching,
+    saved: MutableState<Boolean>,
 ) {
     val picking = remember { PickOnMap() }
     var located by remember { mutableIntStateOf(0) }
@@ -206,13 +208,18 @@ private fun Content(
     // Only where it can lead somewhere: a trip or a route that opens takes the search away.
     val searchShown = searching.on && state.phase == Phase.Idle
     val locate = askingLocationFirst { located++ }
-    Box(if (searchShown) Modifier.clearAndSetSemantics { } else Modifier) {
+    // It does not come back by itself after a trip started from elsewhere.
+    LaunchedEffect(state.phase) { if (state.phase == Phase.Driving) saved.value = false }
+    // A place picked on the map for one of them is picked with the page out of the way.
+    val pageShown = saved.value && !picking.on && state.phase != Phase.Driving
+    Box(if (searchShown || pageShown) Modifier.clearAndSetSemantics { } else Modifier) {
         MapWithPanel(state, drive, onOpenMenu, panel, picking, located, locate)
     }
     if (state.phase != Phase.Driving) EndsDialog(state.endsOn, panel.places.roads)
     state.tracks?.let { TrackDialog(it, panel.library.line) }
     state.brought?.let { BroughtDialog(it, panel.library.line.broughtSeen) }
     if (state.phase != Phase.Driving) RouteToolsHost(state, panel.library)
+    SavedPlacesHost(pageShown, state, panel) { saved.value = false }
     OverScreen(searchShown) {
         val slot = searching.slot
         if (slot == null) {

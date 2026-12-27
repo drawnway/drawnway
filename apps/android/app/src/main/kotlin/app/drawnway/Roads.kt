@@ -7,9 +7,11 @@ import app.drawnway.core.Point
 import app.drawnway.core.foundPlaces
 import app.drawnway.core.otherSpelling
 import app.drawnway.core.rankedPlaces
+import app.drawnway.core.typedAddress
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.RoadService
 import app.drawnway.region.PlaceFinder
+import app.drawnway.region.ReadyRegions
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** What a search for a place came to. */
@@ -31,6 +33,7 @@ internal class Roads(
     private val near: () -> Point?,
     /** Searches the regions kept on the device, for when the service cannot be reached. */
     private val finder: PlaceFinder,
+    private val houses: HouseNumbers,
 ) {
     /** The nearest to [here] come first. The service is told only roughly where that is. */
     suspend fun find(
@@ -41,13 +44,39 @@ internal class Roads(
         val answer = service.places(text.trim(), around, state.value.languageTag())
         val bytes = answer.bytes ?: return onDevice(text, here, answer.problem ?: RoadProblem.Nothing)
         return try {
-            val typed = ranked(text, bytes, around, here)
-            val shown = if (typed.allSaid) typed else corrected(text, around, here) ?: typed
-            PlaceSearch.Found(shown.places)
+            val found = best(text, bytes, around, here)
+            PlaceSearch.Found(if (found.allSaid) found.places else onStreet(text, around, here) ?: found.places)
         } catch (_: CoreException) {
             PlaceSearch.Failed(RoadProblem.Nothing)
         }
     }
+
+    private suspend fun best(
+        text: String,
+        bytes: ByteArray,
+        around: Point?,
+        here: Point?,
+    ): PlaceRanking {
+        val typed = ranked(text, bytes, around, here)
+        return if (typed.allSaid) typed else corrected(text, around, here) ?: typed
+    }
+
+    /**
+     * The address in [text] on the street it names, or null when it has no number or there is no such street. For a
+     * house the map does not have the service gives the same number on other streets, or the street with no number.
+     */
+    private suspend fun onStreet(
+        text: String,
+        around: Point?,
+        here: Point?,
+    ): List<FoundPlace>? {
+        val typed = typedAddress(text) ?: return null
+        val bytes = service.places(typed.street, around, state.value.languageTag()).bytes ?: return null
+        val streets = orNull { best(typed.street, bytes, around, here) }?.places.orEmpty().filter(FoundPlace::isStreet)
+        return houses.on(streets, typed.number).map { it.copy(awayM = here?.awayFrom(it)) }.ifEmpty { null }
+    }
+
+    private fun Point.awayFrom(place: FoundPlace): Double = metersApart(this, place.point)
 
     /**
      * What is found with each slip in the text put right, or null when that is no better. The
@@ -111,3 +140,11 @@ internal class Roads(
         }
     }
 }
+
+internal fun roadsByName(
+    state: MutableStateFlow<UiState>,
+    service: RoadService,
+    regions: ReadyRegions,
+    dispatchers: DriveDispatchers,
+    near: () -> Point?,
+) = Roads(state, service, near, PlaceFinder(regions, dispatchers.io), HouseNumbers(service, dispatchers.compute))

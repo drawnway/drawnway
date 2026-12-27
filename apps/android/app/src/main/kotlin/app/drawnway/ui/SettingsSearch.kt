@@ -126,6 +126,7 @@ internal val SETTINGS: List<Setting> =
         Setting(R.string.over_lock_screen, SettingsPage.General, advanced = true),
         Setting(R.string.floating_window, SettingsPage.General, advanced = true),
         Setting(R.string.music_buttons, SettingsPage.General, advanced = true),
+        Setting(R.string.saved_places, null),
         Setting(R.string.backup_save, null),
         Setting(R.string.backup_restore, null),
         Setting(R.string.cloud_title, null),

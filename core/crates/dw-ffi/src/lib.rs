@@ -549,6 +549,30 @@ pub struct FoundPlace {
     /// How far it is in a straight line from where the driver is, when that is known.
     #[uniffi(default = None)]
     pub away_m: Option<f64>,
+    /// It is a street that has every word typed, but for the house number.
+    #[uniffi(default = false)]
+    pub is_street: bool,
+    /// The map does not have the house typed, and the point is only about where it should be.
+    #[uniffi(default = false)]
+    pub approximate: bool,
+}
+
+/// An address typed as one text: all but the house number, and the number as it was typed.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TypedAddress {
+    pub street: String,
+    pub number: String,
+}
+
+/// The street and the house number in a text. Absent when it has no number, or nothing else. The
+/// number can be part of a name, which only a search tells.
+#[uniffi::export]
+#[must_use]
+pub fn typed_address(text: &str) -> Option<TypedAddress> {
+    dw_route::typed_address(text).map(|it| TypedAddress {
+        street: it.street,
+        number: it.number,
+    })
 }
 
 /// The places in the answer of the place search, in the order the service ranked them.
@@ -611,9 +635,12 @@ pub fn ranked_places(
     let places = ranking
         .places
         .into_iter()
-        .map(|(place, _)| {
-            let away = here.map(|here| here.distance_to(place.position));
-            shown(place, away)
+        .map(|it| {
+            let away = here.map(|here| here.distance_to(it.place.position));
+            FoundPlace {
+                is_street: it.is_street,
+                ..shown(it.place, away)
+            }
         })
         .collect();
     Ok(PlaceRanking {
@@ -632,6 +659,8 @@ pub fn other_spelling(text: &str) -> Option<String> {
 fn shown(place: dw_route::FoundPlace, away: Option<Meters>) -> FoundPlace {
     FoundPlace {
         away_m: away.map(Meters::get),
+        is_street: false,
+        approximate: false,
         name: place.name,
         detail: place.detail,
         point: Point {

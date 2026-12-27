@@ -109,7 +109,7 @@ private fun SettingsPage.summary(
         }
     }
 
-/** The list of groups: a badge, the name, what it is set to, and the way in. */
+/** The saved places, then the list of groups: a badge, the name, what it is set to, and the way in. */
 @Composable
 internal fun SettingsList(
     preferences: Preferences,
@@ -117,6 +117,7 @@ internal fun SettingsList(
     lists: MenuLists,
     onOpen: (SettingsPage) -> Unit,
 ) {
+    SavedPlacesRow()
     for (page in SettingsPage.entries) {
         BadgeRow(stringResource(page.label), page.icon, page.tint, page.summary(preferences, units, lists)) { onOpen(page) }
     }

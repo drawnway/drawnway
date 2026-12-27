@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saved_places">Lugares guardados</string>
+    <string name="saved_places_empty">Guarda los lugares a los que vas y sal hacia ellos con un toque.</string>
+    <string name="place_add">Añadir un lugar</string>
+    <string name="place_approximate">Este número no está en el mapa: posición aproximada</string>
+    <string name="place_google_maps">Abrir en Google Maps</string>
+    <string name="place_street_view">Ver la calle (Street View)</string>
+    <string name="why_others">Muchas apps</string>
+    <string name="place_more_of">Más opciones de %1$s</string>
+    <string name="place_set">Toca para definir</string>
+    <string name="place_on_map">Ver en el mapa</string>
+</resources>

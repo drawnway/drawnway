@@ -44,6 +44,24 @@ class PlaceFinderTest {
     }
 
     @Test
+    fun theNumberTypedStaysOnTheStreetEvenWhenTheMapHasNotThatHouse() {
+        val query = queriesOf("Avenida Paulista, 1234").last()
+
+        fun answer(
+            name: String,
+            house: String?,
+        ) = query.answeredBy(FoundPlace(name, "", Point(0.0, 0.0), null), house, 1.0).let {
+            Triple(it.place.name, it.place.approximate, it.hasHouse)
+        }
+        assertEquals(Triple("Avenida Paulista, 1234", false, true), answer("Avenida Paulista", "1234"))
+        assertEquals(Triple("Avenida Paulista, 1234", true, true), answer("Avenida Paulista", "1230"))
+        assertEquals(Triple("Avenida Paulista, 1234", true, false), answer("Avenida Paulista", "20"))
+        assertEquals(Triple("Avenida Paulista, 1234", true, false), answer("Avenida Paulista", null))
+        // A shop named after the street has no number of it.
+        assertEquals(Triple("Padaria Nova Avenida Paulista", false, false), answer("Padaria Nova Avenida Paulista", null))
+    }
+
+    @Test
     fun nothingTypedAsksNothing() {
         assertTrue(queriesOf(" , ").isEmpty())
         assertTrue(queriesOf("a").isEmpty())

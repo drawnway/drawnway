@@ -650,7 +650,7 @@
     <string name="avoid_street_still">No other way: the route still uses part of it</string>
     <string name="road_along">along %1$s</string>
     <string name="error_no_road_around">No way leads there without the roads you avoid. Let one of them through.</string>
-    <string name="nearest_open_road">Cars cannot use the street of this place right now. The route takes the nearest open one.</string>
+    <string name="nearest_open_road">Cars cannot get to the exact place right now. The route uses an open street near it.</string>
     <string name="limit_only_above">Show it only when I am over it</string>
     <string name="speed_warning_sign_first">Where the road has a signed limit, the warning goes by the sign</string>
     <string name="route_avoid_none">Highways and tolls cannot be avoided with this choice</string>

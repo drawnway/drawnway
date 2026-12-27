@@ -5,7 +5,6 @@ import app.drawnway.core.Point
 import app.drawnway.core.ProblemKind
 import app.drawnway.core.RoadChoice
 import app.drawnway.core.StreetStretch
-import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -81,15 +80,16 @@ class RoadAskTest {
         runTest {
             val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
 
-            val listed = whyNoWay({ null }, { routes(choice()) }, { area }) as PlanAnswer.Failed
+            val listed = whyNoWay({ routes(choice()) }, { routes(choice()) }, { area }) as PlanAnswer.Failed
             assertEquals(Problem.NoRoadAround, listed.problem)
             assertEquals(area, listed.blocked)
 
-            val nowhere = whyNoWay({ RoadProblem.NoWay }, { PlanAnswer.Failed(Problem.NoRoad) }, { area }) as PlanAnswer.Failed
+            val noRoad = PlanAnswer.Failed(Problem.NoRoad)
+            val nowhere = whyNoWay({ noRoad }, { noRoad }, { area }) as PlanAnswer.Failed
             assertEquals(Problem.NoRoad, nowhere.problem)
             assertNull(nowhere.blocked)
 
-            val unanswered = whyNoWay({ RoadProblem.Unreachable }, { routes(choice()) }, { area }) as PlanAnswer.Failed
+            val unanswered = whyNoWay({ PlanAnswer.Failed(Problem.RoadService) }, { routes(choice()) }, { area }) as PlanAnswer.Failed
             assertEquals(Problem.RoadService, unanswered.problem)
             assertNull(unanswered.blocked)
 
@@ -102,7 +102,7 @@ class RoadAskTest {
         runTest {
             val beside = choice()
 
-            for (withoutAvoiding in listOf<(suspend () -> RoadProblem?)?>(null, { RoadProblem.NoWay })) {
+            for (withoutAvoiding in listOf<(suspend () -> PlanAnswer)?>(null, { PlanAnswer.Failed(Problem.NoRoad) })) {
                 val answer = whyNoWay(withoutAvoiding, { routes(beside) }, { null }) as PlanAnswer.Routes
                 assertEquals(listOf(beside), answer.choices)
                 assertEquals(Problem.NearestOpenRoad, answer.notice)

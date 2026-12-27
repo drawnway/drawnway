@@ -630,7 +630,7 @@
     <string name="avoid_street_still">没有其他路线：仍会经过其中一段</string>
     <string name="road_along">经过%1$s</string>
     <string name="error_no_road_around">避开所选道路后没有路线可以到达。请放行其中一条。</string>
-    <string name="nearest_open_road">此地点所在道路目前禁止机动车通行。路线将使用最近的可通行道路。</string>
+    <string name="nearest_open_road">目前车辆无法到达确切地点。路线将使用附近可通行的道路。</string>
     <string name="limit_only_above">仅在超速时显示</string>
     <string name="speed_warning_sign_first">道路有限速标志时，按标志提醒</string>
     <string name="route_avoid_none">此选项无法避开高速公路和收费道路</string>

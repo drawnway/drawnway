@@ -298,7 +298,7 @@ internal class RoadAsk(
         val avoids = avoidsRoads || way.zones.isNotEmpty() || now.preferences.avoidUnpaved
         val bare = Way(way.from, way.heading, way.destination, way.plan, best = false, zones = emptyList())
         return whyNoWay(
-            withoutAvoiding = if (avoids) ({ asked(bare, bareRequest(bare)).problem }) else null,
+            withoutAvoiding = if (avoids) ({ once(bare, bareRequest(bare), emptyList(), explain = false) }) else null,
             further = {
                 val wide = withContext(compute) { requestReachingFurther(request, moving = now.phase == Phase.Driving) }
                 once(way, wide, away, explain = false)
@@ -367,24 +367,18 @@ private fun PlanAnswer.endsNearby() = this is PlanAnswer.Routes && notice == Pro
  * the roads around it.
  */
 internal suspend fun whyNoWay(
-    withoutAvoiding: (suspend () -> RoadProblem?)?,
+    withoutAvoiding: (suspend () -> PlanAnswer)?,
     further: suspend () -> PlanAnswer,
     blocked: suspend () -> Entered?,
 ): PlanAnswer {
-    val bare = if (withoutAvoiding == null) RoadProblem.NoWay else withoutAvoiding()
-    return when (bare) {
-        null -> {
-            PlanAnswer.Failed(Problem.NoRoadAround, blocked())
-        }
-
-        RoadProblem.NoWay -> {
-            further().let { if (it is PlanAnswer.Routes) it.with(notice = Problem.NearestOpenRoad) else it }
-        }
+    val bare = withoutAvoiding?.invoke()
+    return when {
+        bare is PlanAnswer.Routes -> PlanAnswer.Failed(Problem.NoRoadAround, blocked())
 
         // Nothing was learned, so nothing is blamed.
-        else -> {
-            PlanAnswer.Failed(Problem.RoadService)
-        }
+        bare is PlanAnswer.Failed && bare.problem != Problem.NoRoad -> bare
+
+        else -> further().let { if (it is PlanAnswer.Routes) it.with(notice = Problem.NearestOpenRoad) else it }
     }
 }
 

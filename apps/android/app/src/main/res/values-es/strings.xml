@@ -656,7 +656,7 @@
     <string name="avoid_street_still">No hay otro camino: la ruta aún usa un tramo</string>
     <string name="road_along">pasa por %1$s</string>
     <string name="error_no_road_around">Ningún camino lleva allí sin las vías que evitas. Permite una de ellas.</string>
-    <string name="nearest_open_road">Ahora no se puede circular por la calle de este lugar. La ruta usa la calle abierta más cercana.</string>
+    <string name="nearest_open_road">Ahora no se puede llegar en coche al punto exacto. La ruta usa una calle abierta cercana.</string>
     <string name="limit_only_above">Mostrarlo solo cuando lo supere</string>
     <string name="speed_warning_sign_first">Donde la vía tiene señal de límite, el aviso sigue la señal</string>
     <string name="route_avoid_none">Con esta opción no se pueden evitar autopistas ni peajes</string>

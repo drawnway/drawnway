@@ -211,14 +211,13 @@ internal fun SlotSearch(
     state: UiState,
     actions: PlaceActions,
     picking: PickOnMap,
-    onPickOnMap: () -> Unit,
     onDone: () -> Unit,
 ) {
     val keep = rememberKeep(slot, state, actions, picking)
     val search = remember(actions, keep) { actions.picking(actions.read, keep) }
     // Home and work are no answer to where they are.
     val offered = state.copy(saved = emptyList(), marks = emptyMap())
-    SearchScreen(offered, search, onOpenRoute = {}, onPickOnMap = onPickOnMap, onDone = onDone, hint = slot.question())
+    SearchScreen(offered, search, onOpenRoute = {}, onPickOnMap = { picking.start(slot) }, onDone = onDone, hint = slot.question())
 }
 
 /** Puts a place in the slot. A favorite is asked its name first. */

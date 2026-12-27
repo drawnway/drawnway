@@ -97,7 +97,13 @@ fn is_number(text: &str) -> bool {
     let letter = rest.strip_prefix(['-', '/']).unwrap_or(rest);
     (1..=MAX_DIGITS).contains(&digits)
         && !text.starts_with('0')
+        && !is_ordinal(rest)
         && (rest.is_empty() || (letter.chars().count() == 1 && letter.chars().all(is_letter)))
+}
+
+/// "3-я линия" is the third line, a street, where "3-а" is a house. No house has these letters.
+fn is_ordinal(rest: &str) -> bool {
+    matches!(rest, "-я" | "-й" | "-е" | "-го" | "-ю")
 }
 
 /// A floor, as "3º", is written with a sign that counts as a letter too.
@@ -221,6 +227,7 @@ mod tests {
             ("中山路 123 号", "中山路", "123"),
             ("Rua 25 de Março, nº 12345", "Rua 25 de Março", "12345"),
             ("Rua 3 nº 12345", "Rua 3", "12345"),
+            ("3-я линия, 12", "3-я линия", "12"),
         ] {
             let address = typed_address(text).unwrap_or_else(|| panic!("{text}"));
             assert_eq!(

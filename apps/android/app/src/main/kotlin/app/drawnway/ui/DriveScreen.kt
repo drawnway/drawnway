@@ -3,6 +3,7 @@ package app.drawnway.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -250,12 +251,7 @@ private fun SearchHost(
                 onDone = searching::stop,
             )
         } else {
-            val pick = {
-                // The map to pick on is the one with no route.
-                if (state.phase != Phase.Idle) panel.library.close()
-                picking.start(slot)
-            }
-            SlotSearch(slot, state, panel.places, picking, pick, searching::stop)
+            SlotSearch(slot, state, panel.places, picking, searching::stop)
         }
     }
 }
@@ -518,68 +514,68 @@ private fun Panel(
             ?.takeUnless {
                 quiet
             }?.let { HintNote(it) { seen -> actions.menu.change { kept -> kept.copy(hintsSeen = kept.hintsSeen + seen) } } }
-        when (state.phase) {
-            Phase.Idle -> {
-                if (picking.on) Picking(picking, rememberPicked(picking, state, actions.places)) else IdlePanel(state, actions)
-            }
-
-            Phase.Loading -> {
-                Text(stringResource(R.string.loading_route), style = MaterialTheme.typography.titleMedium)
-            }
-
-            Phase.Ready -> {
-                val rehearsal = state.rehearsing()
-                val lot = state.pickedParking()
-                when {
-                    rehearsal != null -> RehearsalPanel(rehearsal, actions.library.line)
-                    state.listsPlaces() -> NearbyPanel(state.nearby, actions.nearby)
-                    lot != null -> ParkingPanel(lot, state, actions)
-                    else -> ReadyPanel(state.route, state, actions)
-                }
-            }
-
-            Phase.Driving -> {
-                DrivingPanel(
-                    drive = drive,
-                    preferences = state.preferences,
-                    trip = state.tripView(),
-                    onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
-                    actions = actions.trip,
-                )
-            }
-
-            Phase.Arrived -> {
-                ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
-                remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
-                if (state.route?.line?.isNotEmpty() == true) {
-                    Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
-                }
-                ChargeArrived(actions.trip.electric)
-                KeepDriven(state.driven, actions.library.keepDriven)
-                remember(state.route, state.saved) { state.nextStage() }?.let { next ->
-                    val name = next.name ?: stringResource(R.string.unnamed_route)
-                    PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
-                }
-                PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
-            }
+        // Over a route that is open too: it is still there when nothing is picked.
+        if (picking.on && state.phase != Phase.Loading && state.phase != Phase.Driving) {
+            Picking(picking, rememberPicked(picking, state, actions.places))
+        } else {
+            PhasePanel(state, drive, actions)
         }
         PanelNews(state, actions.menu.installVoice, actions.places.parkHere)
     }
 }
 
+/** What the panel holds in each phase of a trip. */
 @Composable
-private fun Picking(
-    picking: PickOnMap,
-    onPick: (Point) -> Unit,
+private fun ColumnScope.PhasePanel(
+    state: UiState,
+    drive: StateFlow<DriveState?>,
+    actions: PanelActions,
 ) {
-    BackHandler { picking.on = false }
-    PickPanel(
-        onUse = {
-            picking.area?.let { onPick(it.middle) }
-            picking.on = false
-        },
-        onCancel = { picking.on = false },
-    )
+    when (state.phase) {
+        Phase.Idle -> {
+            IdlePanel(state, actions)
+        }
+
+        Phase.Loading -> {
+            Text(stringResource(R.string.loading_route), style = MaterialTheme.typography.titleMedium)
+        }
+
+        Phase.Ready -> {
+            val rehearsal = state.rehearsing()
+            val lot = state.pickedParking()
+            when {
+                rehearsal != null -> RehearsalPanel(rehearsal, actions.library.line)
+                state.listsPlaces() -> NearbyPanel(state.nearby, actions.nearby)
+                lot != null -> ParkingPanel(lot, state, actions)
+                else -> ReadyPanel(state.route, state, actions)
+            }
+        }
+
+        Phase.Driving -> {
+            DrivingPanel(
+                drive = drive,
+                preferences = state.preferences,
+                trip = state.tripView(),
+                onMute = { actions.menu.change { it.copy(muted = !it.muted) } },
+                actions = actions.trip,
+            )
+        }
+
+        Phase.Arrived -> {
+            ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
+            remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
+            if (state.route?.line?.isNotEmpty() == true) {
+                Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
+            }
+            ChargeArrived(actions.trip.electric)
+            KeepDriven(state.driven, actions.library.keepDriven)
+            remember(state.route, state.saved) { state.nextStage() }?.let { next ->
+                val name = next.name ?: stringResource(R.string.unnamed_route)
+                PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
+            }
+            PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
+        }
+    }
 }
 
 @Composable

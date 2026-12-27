@@ -1,7 +1,7 @@
 //! Puts what a place search found in the order a driver wants it: what the text names first,
 //! and of those the nearest.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use dw_geo::{LatLng, Meters};
 use serde_json::Value;
@@ -495,8 +495,10 @@ fn split(folded: &str) -> impl Iterator<Item = &str> {
 /// still mean "Rua Sete de Setembro".
 fn name_words(name: &str) -> Vec<String> {
     let mut all = words(name);
+    // A set, as the length of a name in an answer is not bounded.
+    let mut known: HashSet<String> = all.iter().cloned().collect();
     for word in split(&folded(name, true)) {
-        if !all.iter().any(|it| it == word) {
+        if known.insert(word.to_owned()) {
             all.push(word.to_owned());
         }
     }

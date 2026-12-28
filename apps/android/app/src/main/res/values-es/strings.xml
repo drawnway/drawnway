@@ -245,7 +245,8 @@
         <item quantity="many">Últimos %1$d días: %2$d de viajes · %3$s</item>
         <item quantity="other">Últimos %1$d días: %2$d viajes · %3$s</item>
     </plurals>
-    <string name="demo_drive">Viaje de demostración</string>
+    <string name="demo_drive">Simulación</string>
+    <string name="simulate">Simular ruta</string>
     <string name="search_routes">Buscar rutas</string>
     <string name="search_none">Ninguna ruta con ese nombre.</string>
     <string name="speed_unknown">Velocidad desconocida</string>

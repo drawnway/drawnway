@@ -10,5 +10,5 @@
     <string name="toll_price_said">Falar o preço do pedágio</string>
     <string name="speed_margin_title">Quando avisar</string>
     <string name="alerts_off">Alertas desligados</string>
-    <string name="sample_trip">Ver uma viagem de demonstração</string>
+    <string name="sample_trip">Ver uma viagem simulada</string>
 </resources>

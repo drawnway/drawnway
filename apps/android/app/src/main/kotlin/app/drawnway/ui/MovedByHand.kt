@@ -108,10 +108,16 @@ internal fun FollowAgain(
     modifier: Modifier = Modifier,
 ) {
     val insets = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
+    // The button to mark an alert has the corner.
+    val corner = if (LocalOwnAlerts.current.marks) MARK_ALERT_ROOM else 0.dp
     ElevatedButton(
         onClick = onClick,
         contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-        modifier = modifier.windowInsetsPadding(insets).padding(end = 12.dp, bottom = 12.dp + MAP_CREDIT_ROOM).heightIn(min = 56.dp),
+        modifier =
+            modifier
+                .windowInsetsPadding(insets)
+                .padding(end = 12.dp, bottom = 12.dp + MAP_CREDIT_ROOM + corner)
+                .heightIn(min = 56.dp),
     ) {
         Icon(painterResource(R.drawable.ic_navigation), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
         Text(stringResource(R.string.follow_again), modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))

@@ -135,10 +135,12 @@ private fun GoButtons(
         // While another answer is awaited the route shown is an old one, and starting on it would lose that answer.
         val ready = state.plan.lookedAt == null && !state.findingRoad
         if (state.plan.chosen != null) {
-            PrimaryButton(
-                stringResource(if (starts) R.string.start else R.string.road_go),
-                if (starts) ({ onStart(false) }) else actions.go,
-                ready,
+            StartRow(
+                label = stringResource(if (starts) R.string.start else R.string.road_go),
+                onStart = if (starts) ({ onStart(false) }) else actions.go,
+                startable = ready,
+                onSimulate = { onStart(true) },
+                simulable = ready,
             )
         }
         FlowRow(
@@ -149,11 +151,6 @@ private fun GoButtons(
             if (state.preferences.offerParking && state.plan.chosen != null) {
                 val label = if (state.plan.hunt == null) R.string.nearby_destination else R.string.parking_other
                 ParkButton(label, onPark, enabled = ready)
-            }
-            if (state.plan.chosen != null) {
-                TextButton(onClick = { onStart(true) }, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.demo_drive))
-                }
             }
             TextButton(onClick = actions.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
         }

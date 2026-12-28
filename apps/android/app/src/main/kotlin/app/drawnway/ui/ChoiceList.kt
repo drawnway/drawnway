@@ -115,9 +115,10 @@ internal fun ChoiceList(
         plan.choices.forEachIndexed { index, choice ->
             val unlit = plan.unlit.getOrNull(index).takeIf { countUnlit }
             val why =
-                whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, alone = plan.choices.size == 1, cheapest = index == cheapest)
+                whyOf(reasons.getOrNull(index), lit = choice === plan.wellLit, cheapest = index == cheapest)
             val via = names.getOrNull(index)
-            ChoiceRow(choice, via, why, unlit, costs.getOrNull(index), selected = plan.lookedAt == null && index == plan.selected) {
+            val told = toldBy(why, via, stringResource(R.string.reason_other), alone = plan.choices.size == 1)
+            ChoiceRow(choice, told, unlit, costs.getOrNull(index), selected = plan.lookedAt == null && index == plan.selected) {
                 onSelect(index)
             }
         }
@@ -143,26 +144,45 @@ private fun ChoiceReason.text(): Int =
         ChoiceReason.CURVIEST -> R.string.reason_curviest
     }
 
-/** The reason to take a route and, at night, that it is the better lit one. One with neither is another way. */
+/** The reason to take a route and, at night, that it is the better lit one. Empty with neither. */
 @Composable
 private fun whyOf(
     reason: ChoiceReason?,
     lit: Boolean,
-    alone: Boolean,
     cheapest: Boolean,
 ): String =
     listOfNotNull(
         reason?.let { stringResource(it.text()) },
         if (lit) stringResource(R.string.reason_better_lit) else null,
         if (cheapest) stringResource(R.string.reason_cheapest) else null,
-    ).ifEmpty { if (alone) emptyList() else listOf(stringResource(R.string.reason_other)) }
-        .joinToString(" · ")
+    ).joinToString(" · ")
+
+/** What a route of the list is called, and the road told under it. */
+internal data class ToldBy(
+    val title: String,
+    val via: String?,
+)
+
+/**
+ * The reason to take a route is its title. With none, the road it goes by is, or several of them
+ * would all be called [other]. The only one there is needs no title.
+ */
+internal fun toldBy(
+    why: String,
+    via: String?,
+    other: String,
+    alone: Boolean,
+): ToldBy =
+    when {
+        why.isNotEmpty() || alone -> ToldBy(why, via)
+        via != null -> ToldBy(via, null)
+        else -> ToldBy(other, null)
+    }
 
 @Composable
 private fun ChoiceRow(
     choice: RoadChoice,
-    via: String?,
-    why: String,
+    told: ToldBy,
     unlit: Int?,
     cost: WayCost?,
     selected: Boolean,
@@ -173,7 +193,7 @@ private fun ChoiceRow(
     val duration = rememberDurationText(choice.timeS)
     // A time the service did not give is left out, not shown as none.
     val main = if (choice.timeS > 0.0) duration else distance
-    val rest = listOfNotNull(distance.takeIf { choice.timeS > 0.0 }, cost?.text(), via).joinToString(" · ")
+    val rest = listOfNotNull(distance.takeIf { choice.timeS > 0.0 }, cost?.text(), told.via).joinToString(" · ")
     val uses = usesOf(choice, unlit)
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -189,7 +209,7 @@ private fun ChoiceRow(
                 modifier = Modifier.weight(MAIN_SHARE).padding(end = 12.dp),
             )
             Column(Modifier.weight(1f)) {
-                if (why.isNotEmpty()) Text(why, style = MaterialTheme.typography.titleMedium)
+                if (told.title.isNotEmpty()) Text(told.title, style = MaterialTheme.typography.titleMedium)
                 if (rest.isNotEmpty()) Text(rest, style = MaterialTheme.typography.bodyMedium)
                 if (uses.isNotEmpty()) Text(uses, style = MaterialTheme.typography.bodySmall)
             }

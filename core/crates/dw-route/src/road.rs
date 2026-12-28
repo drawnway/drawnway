@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::avoid_street::{NamedStretch, stretches_of_leg};
 use crate::curves::curviest_first;
+use crate::end_street::{end_street, with_end_street};
 use crate::gpx::write_name;
 use crate::lanes::{lanes_of_trip, with_lane_places};
 use crate::provider::{decode_shape, line_of_trip};
@@ -211,6 +212,7 @@ fn choice(
         .collect();
     let gpx = with_stop_points(road_route_gpx(&file), &stops);
     let gpx = with_lane_places(gpx, &lanes_of_trip(trip));
+    let gpx = with_end_street(gpx, end_street(trip).as_deref());
     let line = file
         .lines
         .into_iter()

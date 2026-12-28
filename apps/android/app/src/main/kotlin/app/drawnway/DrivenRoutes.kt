@@ -65,7 +65,7 @@ internal class DrivenRoutes(
     fun keep() {
         if (state.getAndUpdate { it.keepingDriven() }.driven != DrivenWay.Offered) return
         val asked = trip()
-        val name = state.value.route?.name
+        val name = state.value.route?.title
         scopes.lasting.launch(scopes.core) {
             val file = quietly { core.whole() }
             answer(asked, file?.let { keep(it, name) })

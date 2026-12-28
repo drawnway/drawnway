@@ -10,6 +10,9 @@ internal const val MAX_RECENT = 5
 /** Stands for no id in the stored text, where every line has one. */
 private const val NO_ID = "-"
 
+/** The mark of one with a street and no name: the street is where the name would be. */
+private const val STREET_ID = "street"
+
 /** Two points closer than this are the same place: it is about a tenth of a meter. */
 private const val SAME_PLACE_DEG = 0.000_001
 
@@ -30,7 +33,8 @@ internal fun recentWithout(
  */
 internal fun UiState.placeGoneTo(route: LoadedRoute): PlacePin? {
     val byRoad = if (route.calculated && !demo) copy(route = route).planNow()?.destination else null
-    val place = route.toPlace?.let { point -> PlacePin(point, route.name.takeIf { it != placeText(point) }) } ?: byRoad
+    val gone = route.toPlace?.let { point -> PlacePin(point, route.name.takeIf { it != placeText(point) }) } ?: byRoad
+    val place = gone?.withStreet(route.endStreet)
     // The way back to the vehicle is no place the driver went to: it has its own row.
     // Nor is the way to where the tracker saw it: that position is not kept on the device.
     val vehicle = listOfNotNull(parked, tracker.car?.point)
@@ -43,10 +47,26 @@ internal fun recentToOffer(
     saved: List<PlacePin>,
 ): List<PlacePin> = recent.filter { place -> saved.none { samePlace(it.point, place.point) } }
 
-internal fun encodeRecent(recent: List<PlacePin>): String = encodePlaces(recent.map { it.copy(id = it.id ?: NO_ID) })
+internal fun encodeRecent(recent: List<PlacePin>): String =
+    encodePlaces(
+        recent.map {
+            if (it.id == null && it.street != null) {
+                it.copy(id = STREET_ID, name = it.street)
+            } else {
+                it.copy(id = it.id ?: NO_ID)
+            }
+        },
+    )
 
 internal fun decodeRecent(text: String): List<PlacePin> =
-    decodePlaces(text).map { if (it.id == NO_ID) it.copy(id = null) else it }.take(MAX_RECENT)
+    decodePlaces(text)
+        .map {
+            when (it.id) {
+                NO_ID -> it.copy(id = null)
+                STREET_ID -> PlacePin(it.point, street = it.name)
+                else -> it
+            }
+        }.take(MAX_RECENT)
 
 /** The saved place at a point, so that a link to a place the driver named shows under its name. */
 internal fun savedAt(

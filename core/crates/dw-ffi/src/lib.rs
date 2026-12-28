@@ -170,6 +170,9 @@ pub struct RouteInfo {
     /// How long it takes to drive, as it was worked out when the route was planned here.
     #[uniffi(default = None)]
     pub time_s: Option<f64>,
+    /// The street a route calculated here ends on, to show for a place that has no name.
+    #[uniffi(default = None)]
+    pub end_street: Option<String>,
 }
 
 /// A named place of a route file.
@@ -1153,6 +1156,7 @@ fn read_route(
         places,
         stops: stops.into_iter().map(Point::from).collect(),
         load: 0,
+        end_street: dw_route::route_end_street(bytes),
         // The other way round is another drive.
         time_s: (!reversed)
             .then(|| dw_route::planned_route(bytes)?.time())

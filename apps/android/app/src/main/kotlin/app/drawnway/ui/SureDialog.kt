@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.drawnway.PlacePin
 import app.drawnway.R
-import app.drawnway.placeText
 
 /** Asks before something that cannot be brought back goes. */
 @Composable
@@ -42,6 +41,6 @@ internal fun RemovePlaceDialog(
     onForget: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val name = place.name ?: placeText(place.point)
+    val name = place.title
     SureDialog(R.string.place_forget_title, R.string.place_forget_yes, name, onSure = { place.id?.let(onForget) }, onDismiss = onDismiss)
 }

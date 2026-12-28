@@ -327,7 +327,7 @@ internal fun List<SavedRoute>.inOrder(
 ): List<SavedRoute> =
     when (order) {
         RouteOrder.Newest -> sortedByDescending { it.addedAtMillis }
-        RouteOrder.Name -> sortedWith(compareBy(nullsLast(collator)) { it.name })
+        RouteOrder.Name -> sortedWith(compareBy(nullsLast(collator)) { it.title })
         RouteOrder.Length -> sortedBy { it.lengthMeters }
     }
 
@@ -365,7 +365,7 @@ internal fun File.writeAtomically(bytes: ByteArray) {
 internal fun List<SavedRoute>.named(query: String): List<SavedRoute> {
     val wanted = searchKey(query)
     if (wanted.isEmpty()) return this
-    return filter { route -> route.name?.let { wanted in searchKey(it) } == true }
+    return filter { route -> route.title?.let { wanted in searchKey(it) } == true }
 }
 
 /** A name as the search compares it: no accents, one case, no space around it. */

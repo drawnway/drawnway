@@ -83,6 +83,7 @@ private fun TripToResume(
 ) {
     val toPlace = state.resumable?.place
     val trip =
-        toPlace?.let { it.name ?: placeText(it.point) } ?: state.resumableRoute()?.let { it.name ?: stringResource(R.string.unnamed_route) }
+        toPlace?.let { it.name ?: placeText(it.point) }
+            ?: state.resumableRoute()?.let { it.title ?: stringResource(R.string.unnamed_route) }
     if (trip != null) ResumeOffer(trip, library.resume, library.putOffTrip)
 }

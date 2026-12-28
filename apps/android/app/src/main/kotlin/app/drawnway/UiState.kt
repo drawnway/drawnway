@@ -179,7 +179,12 @@ data class LoadedRoute(
     val seconds: Double? = null,
     /** The one that comes with the app, open only for its demo trip. */
     val sample: Boolean = false,
+    /** The street a calculated route ends on. */
+    val endStreet: String? = null,
 ) {
+    /** What to call it on the screen. What a route is known by stays its [name]: many places share a street. */
+    internal val title: String? get() = routeTitle(name, endStreet)
+
     /** Whether [other] is this same loading, though what is known of the route may have grown since. */
     internal fun isStill(other: LoadedRoute?): Boolean = this === other || (load != 0uL && load == other?.load)
 }
@@ -414,7 +419,8 @@ internal fun UiState.loading(): UiState? =
     }
 
 /** The route under the name its library entry has, when it has one. */
-internal fun LoadedRoute.named(entry: SavedRoute?): LoadedRoute = if (entry?.name == null) this else copy(name = entry.name)
+internal fun LoadedRoute.named(entry: SavedRoute?): LoadedRoute =
+    if (entry?.name == null) this else copy(name = entry.name, endStreet = if (entry.renamed) null else endStreet ?: entry.endStreet)
 
 /** The state after the route was put away. A route being read or driven stays where it is. */
 internal fun UiState.withoutRoute(): UiState =

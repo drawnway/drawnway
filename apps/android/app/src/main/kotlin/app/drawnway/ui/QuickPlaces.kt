@@ -52,7 +52,6 @@ import app.drawnway.favorites
 import app.drawnway.frequentPlaces
 import app.drawnway.markedPlaces
 import app.drawnway.picking
-import app.drawnway.placeText
 import app.drawnway.savedAt
 
 private val CHIP_HEIGHT = 48.dp
@@ -114,7 +113,7 @@ internal fun QuickPlaces(
         }
         items(others, key = { it.id.orEmpty() }) { place ->
             val rename = R.string.rename to { renaming = place }
-            QuickPlace(R.drawable.ic_star, place.name ?: placeText(place.point), place, actions.forget, rename) { go(place) }
+            QuickPlace(R.drawable.ic_star, place.title, place, actions.forget, rename) { go(place) }
         }
         item { QuickPlace(R.drawable.ic_add, stringResource(R.string.place_new), null, {}, null) { onSearchFor(PlaceSlot.Favorite) } }
     }
@@ -202,7 +201,7 @@ internal fun FrequentPlaces(
         )
         for ((place, trips) in places) {
             val count = pluralStringResource(R.plurals.frequent_trips, trips, trips)
-            val name = place.name ?: placeText(place.point)
+            val name = place.title
             ResultRow(name, count, null, R.drawable.ic_recent, { actions.forgetFrequent(place) }, end = { goButton(name) { go(place) } }) {
                 go(place)
             }

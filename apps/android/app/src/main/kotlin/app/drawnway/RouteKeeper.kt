@@ -109,7 +109,7 @@ internal class RouteKeeper(
         val marks =
             plan.map { part ->
                 val piece = RoutePiece(id, now, part.coveredMeters, route.lengthMeters, part.whole)
-                KeptMark(route.name.orEmpty().take(MAX_MAP_NAME), part.area, maps.source, done = false, piece)
+                KeptMark(route.title.orEmpty().take(MAX_MAP_NAME), part.area, maps.source, done = false, piece)
             }
         when {
             marks.isNotEmpty() -> maps.run(Batch(marks, ofRoute = true))

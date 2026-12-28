@@ -91,7 +91,7 @@ private fun ColumnScope.PickRoute(
             GroupTitle(stringResource(R.string.tool_pick_other))
         }
         for (route in others) {
-            val name = route.name ?: stringResource(R.string.unnamed_route)
+            val name = route.title ?: stringResource(R.string.unnamed_route)
             MenuRow("$name · ${rememberDistanceText(route.lengthMeters)}") { onPick(route.id) }
         }
     }

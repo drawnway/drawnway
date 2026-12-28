@@ -62,7 +62,7 @@ internal suspend fun shareRouteLink(
     }
     val (entry, bytes) = saved
     try {
-        send(withContext(work) { routeLink(bytes.direct(), entry.name) })
+        send(withContext(work) { routeLink(bytes.direct(), entry.title) })
     } catch (_: RouteLinkException.TooLong) {
         tooLong()
     } catch (_: RouteLinkException) {

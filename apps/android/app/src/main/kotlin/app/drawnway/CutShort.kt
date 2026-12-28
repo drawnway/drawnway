@@ -22,7 +22,7 @@ internal fun UiState.cutShort(
     leftAt: Point? = null,
 ): CutShort? =
     if (phase == Phase.Driving) {
-        CutShort(route?.name, route?.toPlace, lastSeen, demo, freeDrive, recording, leftAt)
+        CutShort(route?.title, route?.toPlace, lastSeen, demo, freeDrive, recording, leftAt)
     } else {
         null
     }

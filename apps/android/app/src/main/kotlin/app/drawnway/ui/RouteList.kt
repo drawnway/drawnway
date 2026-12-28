@@ -158,14 +158,14 @@ private fun PendingDialog(
 ) {
     when (pending) {
         Pending.Rename -> {
-            NameDialog(stringResource(R.string.rename_route), target.name.orEmpty(), onDismiss = dismiss) { name ->
+            NameDialog(stringResource(R.string.rename_route), target.title.orEmpty(), onDismiss = dismiss) { name ->
                 dismiss()
                 actions.rename(target.id, name)
             }
         }
 
         Pending.Delete -> {
-            DeleteDialog(target.name ?: stringResource(R.string.unnamed_route), onDismiss = dismiss) {
+            DeleteDialog(target.title ?: stringResource(R.string.unnamed_route), onDismiss = dismiss) {
                 dismiss()
                 actions.delete(target.id)
             }
@@ -252,7 +252,7 @@ private fun SavedRouteRow(
     ) {
         RouteSketch(route.shape, Modifier.padding(end = 12.dp).size(SKETCH_SIZE))
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            val name = route.name ?: stringResource(R.string.unnamed_route)
+            val name = route.title ?: stringResource(R.string.unnamed_route)
             Text(
                 route.folder?.stage?.let { "$it. $name" } ?: name,
                 style = MaterialTheme.typography.titleMedium,
@@ -275,7 +275,7 @@ private fun SavedRouteRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        RouteMenu(route.name ?: stringResource(R.string.unnamed_route), menu)
+        RouteMenu(route.title ?: stringResource(R.string.unnamed_route), menu)
     }
 }
 

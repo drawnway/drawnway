@@ -61,7 +61,6 @@ import app.drawnway.markedPlaces
 import app.drawnway.metersApart
 import app.drawnway.nav.herePoint
 import app.drawnway.nav.lastKnownPoint
-import app.drawnway.placeText
 import kotlinx.coroutines.launch
 
 private val BADGE_PLACES = Color(0xFFB7791F)
@@ -179,7 +178,7 @@ private fun SavedPlacesPage(
                 }
                 for (place in others) {
                     val choices = listOf(R.string.rename to { renaming = place }) + markChoices(place, places)
-                    val name = place.name ?: placeText(place.point)
+                    val name = place.title
                     SavedRow(R.drawable.ic_star, name, null, away(place), choices + placeChoices(place, remove, actions)) {
                         actions.go(place)
                     }

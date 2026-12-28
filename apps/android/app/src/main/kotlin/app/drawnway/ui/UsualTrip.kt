@@ -21,7 +21,6 @@ import app.drawnway.R
 import app.drawnway.SavedRoute
 import app.drawnway.TripTarget
 import app.drawnway.UiState
-import app.drawnway.placeText
 import app.drawnway.usualTrip
 
 /** The trip the driver usually starts about now, to open with one tap. It never opens by itself. */
@@ -42,8 +41,8 @@ private fun targetName(
     saved: List<SavedRoute>,
 ): String? =
     when (target) {
-        is TripTarget.Place -> target.pin.name ?: placeText(target.pin.point)
-        is TripTarget.Route -> saved.firstOrNull { it.id == target.id }?.let { it.name ?: stringResource(R.string.unnamed_route) }
+        is TripTarget.Place -> target.pin.title
+        is TripTarget.Route -> saved.firstOrNull { it.id == target.id }?.let { it.title ?: stringResource(R.string.unnamed_route) }
     }
 
 @Composable

@@ -575,7 +575,7 @@ private fun ColumnScope.PhasePanel(
             ChargeArrived(actions.trip.electric)
             KeepDriven(state.driven, actions.library.keepDriven)
             remember(state.route, state.saved) { state.nextStage() }?.let { next ->
-                val name = next.name ?: stringResource(R.string.unnamed_route)
+                val name = next.title ?: stringResource(R.string.unnamed_route)
                 PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
             }
             PrimaryButton(stringResource(R.string.close), actions.library.close)

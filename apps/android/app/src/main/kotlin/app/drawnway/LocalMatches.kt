@@ -18,7 +18,7 @@ internal sealed interface LocalMatch {
         val saved: Boolean,
         val awayM: Double?,
     ) : LocalMatch {
-        override val name get() = place.name ?: placeText(place.point)
+        override val name get() = place.title
     }
 
     data class Route(
@@ -49,7 +49,7 @@ internal fun localMatches(
         state.places.map { LocalMatch.Kept(it, saved = true, away(it.point)) } +
             recentToOffer(state.recent, state.places).map { LocalMatch.Kept(it, saved = false, away(it.point)) }
     if (wanted.isEmpty()) return places.take(MAX_LOCAL)
-    val routes = state.ownRoutes.mapNotNull { route -> route.name?.let { LocalMatch.Route(route, it) } }
+    val routes = state.ownRoutes.mapNotNull { route -> route.title?.let { LocalMatch.Route(route, it) } }
     val named = (places + routes).map { it to plainText(it.name) }
     // A name typed right hides those that are only close to it.
     val right = named.filter { (_, name) -> wanted in name }

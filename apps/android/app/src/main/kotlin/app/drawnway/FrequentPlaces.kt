@@ -16,7 +16,10 @@ internal fun List<TripStart>.frequentPlaces(saved: List<PlacePin>): List<Frequen
         .filter { group -> group.size >= FREQUENT_TRIPS && saved.none { group.first().target.isSameAs(TripTarget.Place(it)) } }
         // Where it is stays that of the first, which the group was made around. Some trips to it may have had no name.
         .map { group ->
-            FrequentPlace(PlacePin(group.pin().point, group.firstNotNullOfOrNull { (it.target as TripTarget.Place).pin.name }), group.size)
+            val pins = group.map { (it.target as TripTarget.Place).pin }
+            val place =
+                PlacePin(pins.first().point, pins.firstNotNullOfOrNull { it.name }).withStreet(pins.firstNotNullOfOrNull { it.street })
+            FrequentPlace(place, group.size)
         }.sortedByDescending { it.trips }
         .take(MOST_FREQUENT)
 

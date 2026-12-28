@@ -195,7 +195,7 @@ private fun CommandDialog(
                 if (answer is CommandAnswer.Which) {
                     answer.routes.forEach { route ->
                         FilledTonalButton(onClick = { onRoute(route) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                            Text(route.name.orEmpty())
+                            Text(route.title.orEmpty())
                         }
                     }
                 }

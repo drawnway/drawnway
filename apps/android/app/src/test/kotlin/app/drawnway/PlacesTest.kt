@@ -20,6 +20,13 @@ class PlacesTest {
     }
 
     @Test
+    fun whatWasSaidOfAPlaceGoesWithItAndTheRestStays() {
+        val shown = UiState(place = lookout, problem = Problem.TooFar)
+        assertEquals(UiState(), shown.withoutPlace())
+        assertEquals(Problem.LocationOff, shown.copy(problem = Problem.LocationOff).withoutPlace().problem)
+    }
+
+    @Test
     fun aPlaceThatIsOnlyLookedAtIsNotWrittenAmongTheSavedOnes() {
         assertEquals(listOf(lookout), decodePlaces(encodePlaces(listOf(PlacePin(Point(1.0, 2.0)), lookout))))
     }

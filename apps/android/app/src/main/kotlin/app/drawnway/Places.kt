@@ -23,8 +23,22 @@ internal const val MAX_PLACES = 200
 /** More than the core reads, on purpose: see [Places.show]. */
 internal const val MAX_PLACE_TEXT = 1_024
 
-private val PLACE_PROBLEMS = setOf(Problem.PlaceUnread, Problem.PlacesFull)
+/** What is said of the place on screen, which means nothing once it is put away. */
+private val PLACE_PROBLEMS =
+    setOf(
+        Problem.PlaceUnread,
+        Problem.PlacesFull,
+        Problem.NoRoad,
+        Problem.TooFar,
+        Problem.NoRoadAround,
+        Problem.NoPosition,
+        Problem.RoadService,
+    )
+
 private const val MAX_PLACE_NAME = 80
+
+/** With the place put away, and what was said of it. */
+internal fun UiState.withoutPlace(): UiState = copy(place = null, problem = problem.takeUnless(PLACE_PROBLEMS::contains))
 
 /** A name another app gave a place, as short as one the driver saves. */
 internal fun placeName(given: String): String? = cleanName(given)?.let { wholeText(it, MAX_PLACE_NAME).trimEnd() }
@@ -260,7 +274,7 @@ internal class Places(
     }
 
     fun close() {
-        state.update { it.copy(place = null, problem = it.problem.takeUnless { problem -> problem in PLACE_PROBLEMS }) }
+        state.update(UiState::withoutPlace)
     }
 
     /**

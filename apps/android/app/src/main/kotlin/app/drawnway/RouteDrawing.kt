@@ -64,6 +64,9 @@ internal class RouteDrawing(
     /** The saved route being changed. Null for a new one. */
     private var from: Reopened? = null
 
+    /** What the drawing on the screen asked for when it is left. */
+    private var left: () -> Unit = {}
+
     fun start() = show(Drawing(), from = null)
 
     /** Opens a saved route to change it. */
@@ -73,18 +76,30 @@ internal class RouteDrawing(
     fun wayTo(
         id: String,
         reversed: Boolean,
-    ) = reopen(id, reversed) { show(it.drawing.copy(asksStart = true), it.asCopyOf(id)) }
+        /** What to do when the drawing is left: brings back what it took the place of. */
+        onLeave: () -> Unit = {},
+    ) = reopen(id, reversed, onGone = onLeave) {
+        show(it.drawing.copy(asksStart = true), it.asCopyOf(id))
+        left = onLeave
+    }
 
     private fun reopen(
         id: String,
         reversed: Boolean,
+        /** With no drawing shown there is none to leave. */
+        onGone: () -> Unit = {},
         show: (Reopened) -> Unit,
     ) {
         opening?.cancel()
         opening =
             scope.launch(main) {
                 val saved = files.reopen(id, reversed)
-                if (saved == null) files.unreadable() else show(saved)
+                if (saved != null) {
+                    show(saved)
+                } else {
+                    onGone()
+                    files.unreadable()
+                }
             }
     }
 
@@ -116,13 +131,16 @@ internal class RouteDrawing(
     }
 
     fun close() {
+        val leave = left
         stop()
+        leave()
         scope.launch(main) { drafts.clear() }
     }
 
     private fun stop() {
         listOf(solving, saving, opening, drafting).forEach { it?.cancel() }
         from = null
+        left = {}
         _drawing.value = null
     }
 

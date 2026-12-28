@@ -28,6 +28,8 @@ import app.drawnway.nav.herePoint
 import app.drawnway.nav.roadServiceOf
 import app.drawnway.nav.use
 import app.drawnway.nav.valhalla
+import app.drawnway.nav.whyNotListening
+import app.drawnway.nav.whyNowhere
 import app.drawnway.region.PhoneMap
 import app.drawnway.region.RegionFiles
 import app.drawnway.region.Regions
@@ -283,6 +285,7 @@ internal class DriveSession(
             compute = dispatchers.compute,
             heading = { withContext(dispatchers.core) { core?.offRouteHeading() } },
             leaving = ::leavingNow,
+            whyNowhere = location::whyNowhere,
         )
 
     private val drafts = DrawingDrafts(File(application.filesDir, "drawing.draft"), dispatchers)
@@ -576,7 +579,7 @@ internal class DriveSession(
     }
 
     /** The demo trip on a route that comes with the app. */
-    internal val sample = SampleTrip(state, application.assets, ::open)
+    internal val sample = SampleTrip(state, application.assets, ::open, places::headFor)
 
     val locationEnabled: Boolean get() = location.isEnabled()
 
@@ -647,7 +650,7 @@ internal class DriveSession(
             }
         if (!listening) {
             // Both were checked before this, but either can change while the service starts.
-            _state.update { it.copy(problem = whyNotListening(location.hasPermission(), location.isEnabled())) }
+            _state.update { it.copy(problem = location.whyNotListening()) }
             return
         }
         // A demo and a drive with no route are no trips to take up again, and leave the one offered as it is.
@@ -659,7 +662,8 @@ internal class DriveSession(
             // Kept until the trip ends, so a trip the system closed the app under can be taken up again.
             if (ownTrip) preferenceStore.tripMarker = route?.let { tripMarkerOf(it, wallClock(), _state.value.closed) }
         }
-        route?.let(places::wentTo)
+        // Nobody went anywhere in a demo.
+        if (demoLine == null) route?.let(places::wentTo)
         if (ownTrip) route?.let(learned::started)
         recording?.let(drivenWay::recording)
         tripClock.tell()
@@ -923,17 +927,6 @@ private fun coreFailed(
     onFailure()
     return null
 }
-
-/** Why updates of the position could not be asked for. */
-private fun whyNotListening(
-    permitted: Boolean,
-    enabled: Boolean,
-): Problem =
-    when {
-        !permitted -> Problem.NoLocation
-        !enabled -> Problem.LocationOff
-        else -> Problem.NoGps
-    }
 
 /** Runs on the core thread. */
 private fun Core.startOfTrip(

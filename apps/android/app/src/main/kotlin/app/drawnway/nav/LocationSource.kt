@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
+import app.drawnway.Problem
 import app.drawnway.core.isUsableAccuracy
 
 private const val TAG = "LocationSource"
@@ -182,3 +183,21 @@ class LocationSource(
 
 /** Whether a trip can use it. One that does not say how vague it is is used too. */
 internal fun Location.isUsable(): Boolean = !hasAccuracy() || isUsableAccuracy(accuracy.toDouble())
+
+/** Why updates of the position could not be asked for. */
+internal fun LocationSource.whyNotListening(): Problem = locationProblem(hasPermission(), isEnabled(), otherwise = Problem.NoGps)
+
+/** Why there is no position to leave from. */
+internal fun LocationSource.whyNowhere(): Problem = locationProblem(hasPermission(), isEnabled(), otherwise = Problem.NoPosition)
+
+/** What the driver has to change first, or [otherwise] with nothing to change. */
+internal fun locationProblem(
+    permitted: Boolean,
+    enabled: Boolean,
+    otherwise: Problem,
+): Problem =
+    when {
+        !permitted -> Problem.NoLocation
+        !enabled -> Problem.LocationOff
+        else -> otherwise
+    }

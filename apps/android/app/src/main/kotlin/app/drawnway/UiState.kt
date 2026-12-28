@@ -29,6 +29,9 @@ enum class Problem {
     NoLocation,
     NoGps,
     LocationOff,
+
+    /** Allowed and on, but no position came in time. */
+    NoPosition,
     NavigationStart,
     NameTaken,
 
@@ -127,6 +130,9 @@ enum class Note {
 
     /** The road ahead is closed and a new route goes around it. */
     ClosureAround,
+
+    /** Another way was asked for and there is only the one shown. */
+    OnlyWay,
 }
 
 /** What the core found wrong with a file, as the problem the panel names. */

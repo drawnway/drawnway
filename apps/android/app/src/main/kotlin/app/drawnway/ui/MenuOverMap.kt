@@ -13,11 +13,10 @@ import app.drawnway.core.FoundPlace
 /** Tells the clock over the menu that what is under it is dark, for as long as the menu is open. */
 @Composable
 internal fun DarkTopUnder(drawer: DrawerState) {
-    val darkTop = LocalDarkTop.current
     val menuShown = drawer.targetValue == DrawerValue.Open
     val focus = LocalFocusManager.current
+    if (menuShown) DarkTopHere()
     LaunchedEffect(menuShown) {
-        darkTop(menuShown)
         // Closed while a field was written in, the menu would leave the keyboard over the map.
         if (!menuShown && drawer.isOpen) focus.clearFocus()
     }

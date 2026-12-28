@@ -42,6 +42,7 @@ internal fun plannedActions(
         plans = session.planned.plans,
         add = session.planned::add,
         delete = session.planned::delete,
+        makeRoom = session::closeRoute,
         targets = { planTargets(session.state.value) },
         driveSeconds = { point -> driveSeconds(activity, session, point) },
         find = { text -> session.roads.find(text, null) },

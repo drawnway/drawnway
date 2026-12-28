@@ -31,16 +31,15 @@ internal class SampleTrip(
     private val state: StateFlow<UiState>,
     private val assets: AssetManager,
     private val openRoute: (RouteSource) -> Boolean,
+    private val headFor: (PlacePin) -> Boolean,
 ) {
     /** Opens the sample and, once it is on the screen, has [start] drive it. Returns when all of it is over. */
     suspend fun show(start: () -> Unit) {
         val open = state.value.route
-        // A way not saved could not be put back. It is a route already, so the demo drives that one.
-        if (open != null && open.id == null && !open.sample) {
+        if (open != null && open.isNowhereElse()) {
             if (state.value.phase == Phase.Ready) start()
             return
         }
-        val before = open?.let { route -> route.id?.let { RouteSource.Saved(it, route.reversed, route.corrected) } }
         val bytes =
             try {
                 assets.open(sampleFor(Locale.getDefault().country)).use { it.readBytes() }
@@ -54,6 +53,18 @@ internal class SampleTrip(
         start()
         state.first { it.route?.sample != true }
         // Another route the driver opened meanwhile is the one they want.
-        if (before != null && state.value.phase == Phase.Idle) openRoute(before)
+        if (state.value.phase != Phase.Idle) return
+        if (open != null) putBack(open)
+    }
+
+    private fun putBack(route: LoadedRoute) {
+        if (route.id != null) {
+            openRoute(RouteSource.Saved(route.id, route.reversed, route.corrected))
+        } else {
+            route.toPlace?.let { headFor(PlacePin(it, route.name)) }
+        }
     }
 }
+
+/** A way not saved could not be put back. It is a route already, so the demo drives that one. One to a place has no line to drive. */
+internal fun LoadedRoute.isNowhereElse(): Boolean = id == null && !sample && toPlace == null

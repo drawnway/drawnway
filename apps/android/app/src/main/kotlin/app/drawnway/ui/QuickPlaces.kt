@@ -137,6 +137,8 @@ private fun QuickPlace(
     onClick: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    if (removing && place != null) RemovePlaceDialog(place, onForget) { removing = false }
     val colors = MaterialTheme.colorScheme
     Box {
         Surface(
@@ -172,7 +174,7 @@ private fun QuickPlace(
                 )
             }
             change?.let { (text, action) -> item(text, action) }
-            item(R.string.place_forget) { place?.id?.let(onForget) }
+            item(R.string.place_forget) { removing = true }
         }
     }
 }

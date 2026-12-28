@@ -137,6 +137,8 @@ internal fun VehicleOnMap(
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true),
                 PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                // Turned with the map but never lying on it: a tilted map would draw the vehicle flattened.
+                PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
             ),
         )
         onDispose {

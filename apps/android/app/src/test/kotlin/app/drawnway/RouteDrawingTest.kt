@@ -69,7 +69,7 @@ class RouteDrawingTest {
                     },
                     reopen = { id, _ ->
                         val saved = straight(TOWER, ARCH).copy(name = "Paris")
-                        Reopened(saved, byteArrayOf(7), id.takeUnless { it == "other" })
+                        Reopened(saved, byteArrayOf(7), id.takeUnless { it == "other" }).takeUnless { id == "gone" }
                     },
                     replace = { id, _, name ->
                         replaces.also { if (it) replaced.add("$id $name") }
@@ -292,5 +292,32 @@ class RouteDrawingTest {
         scope.runCurrent()
         save("  ")
         assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun aRouteThatCannotBeReadBringsBackWhatItTookThePlaceOf() {
+        var back = 0
+        drawing.wayTo("gone", reversed = false) { back++ }
+        scope.advanceUntilIdle()
+
+        assertNull(drawing.drawing.value)
+        assertEquals(1, back)
+    }
+
+    @Test
+    fun leavingAWayToARouteBringsBackWhatItTookThePlaceOfOnce() {
+        var back = 0
+        drawing.wayTo("mine", reversed = false) { back++ }
+        scope.advanceUntilIdle()
+        assertNotNull(drawing.drawing.value)
+        assertEquals(0, back)
+
+        drawing.close()
+        assertNull(drawing.drawing.value)
+        assertEquals(1, back)
+
+        drawing.start()
+        drawing.close()
+        assertEquals("another drawing has nothing to bring back", 1, back)
     }
 }

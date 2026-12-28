@@ -91,7 +91,7 @@ fun DriveScreen(
     onRecord: () -> Unit,
     trip: TripActions,
     nearby: NearbyActions,
-    onGoNow: () -> Unit,
+    onGoNow: (demo: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -100,7 +100,8 @@ fun DriveScreen(
     val lists = rememberMenuLists(state)
     // From a route opened or driven to its end back is the list, as its button says, and not the way out of the app.
     BackHandler(enabled = state.phase == Phase.Ready || state.phase == Phase.Arrived, onBack = library.close)
-    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    // Made as the menu opens, so it comes before those of the panel under it.
+    if (drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
     ClosedByWhatOpens(state.route?.id to state.place, drawer)
     DarkTopUnder(drawer)
     val signs = providedSignStyle(state)
@@ -185,7 +186,7 @@ internal class PanelActions(
     val trip: TripActions,
     val nearby: NearbyActions,
     /** Opens the calculated route selected and starts the trip. */
-    val goNow: () -> Unit,
+    val goNow: (demo: Boolean) -> Unit,
     /** Opens the search for a place to go to, or to be kept in a slot of the first screen. */
     val searchFor: (PlaceSlot?) -> Unit,
 ) {
@@ -562,7 +563,11 @@ private fun ColumnScope.PhasePanel(
         }
 
         Phase.Arrived -> {
-            ArrivedSummary(state.totals, actions.trip.share, remember(state.route, state.plan) { state.arrivalSide() })
+            ArrivedSummary(
+                state.totals,
+                actions.trip.share.takeUnless { state.demo },
+                remember(state.route, state.plan) { state.arrivalSide() },
+            )
             remember(state.route, state.plan, state.totals) { state.lastWalk() }?.let { LastWalkText(it) }
             if (state.route?.line?.isNotEmpty() == true) {
                 Text(stringResource(R.string.never_again_hint), style = MaterialTheme.typography.bodyLarge)
@@ -573,7 +578,7 @@ private fun ColumnScope.PhasePanel(
                 val name = next.name ?: stringResource(R.string.unnamed_route)
                 PrimaryButton(stringResource(R.string.stage_next, name), { actions.library.open(next.id) })
             }
-            PrimaryButton(stringResource(R.string.choose_another), actions.library.close)
+            PrimaryButton(stringResource(R.string.close), actions.library.close)
         }
     }
 }

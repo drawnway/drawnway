@@ -121,7 +121,7 @@ internal fun MapControls(
     val insets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
     val edge = Modifier.windowInsetsPadding(insets).padding(12.dp)
     Box(Modifier.fillMaxSize().padding(bottom = mapUnderPanel())) {
-        if (picking && state.phase == Phase.Idle) {
+        if (picking && state.phase != Phase.Driving) {
             PickPin()
         } else if (state.atHome()) {
             HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter)) { CommandMic(state, panel, onOpenMenu) }

@@ -302,7 +302,11 @@ private fun SearchOnline(
 
 @Composable
 private fun ClearRecent(onClear: () -> Unit) {
-    TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.recent_clear)) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    if (asked) {
+        SureDialog(R.string.privacy_clear_recent_title, R.string.recent_clear, onSure = onClear) { asked = false }
+    }
+    TextButton(onClick = { asked = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.recent_clear)) }
 }
 
 @Composable

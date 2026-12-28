@@ -16,6 +16,7 @@ internal fun UiState.tripView(): TripView =
         recording != null,
         ownRoute(),
         closing,
+        findingRoad,
     )
 
 /** Whether the trip follows a line, and if so whether it is the driver's own. Null with no line, which has no road ahead to close. */

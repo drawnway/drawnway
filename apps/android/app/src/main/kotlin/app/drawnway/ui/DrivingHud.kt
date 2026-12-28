@@ -172,10 +172,10 @@ internal fun DrivingPanel(
     }
     if (current != null && !trip.paused) ChargeDriving(actions.electric)
     // Paused, with no signal or before a position confirms the place again, the time left is an
-    // old one: nobody is sent an arrival time from it.
-    val stale = trip.paused || trip.signalLost || current?.confident != true
+    // old one, and a demo arrives nowhere: nobody is sent an arrival time from it.
+    val stale = trip.demo || trip.paused || trip.signalLost || current?.confident != true
     TripButtons(trip.paused, current?.timeLeftS?.takeUnless { stale }, actions)
-    SkipStop(current?.stopsLeft?.takeIf { trip.canSkipStop }, actions.skipStop)
+    SkipStop(current?.stopsLeft?.takeIf { trip.canSkipStop }, trip.finding, actions.skipStop)
     MediaRow(preferences.musicButtons)
     MatcherRow(current, preferences.developer)
 }
@@ -200,6 +200,8 @@ internal data class TripView(
     val ownRoute: Boolean? = null,
     /** A way around a closed road is being looked for. */
     val closing: Boolean = false,
+    /** The route is being worked out again, as with a stop left out. */
+    val finding: Boolean = false,
 ) {
     val signalLost: Boolean get() = signalTitle != null
 }
@@ -310,7 +312,8 @@ internal fun KeepDriven(
 @Composable
 internal fun ArrivedSummary(
     totals: TripTotals?,
-    share: (String) -> Unit,
+    /** Null after a demo: nobody made that trip. */
+    share: ((String) -> Unit)?,
     side: ArrivalSide? = null,
 ) {
     Text(stringResource(R.string.arrived), style = MaterialTheme.typography.headlineSmall)
@@ -341,6 +344,7 @@ internal fun ArrivedSummary(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (share == null) return
         val message = stringResource(R.string.trip_message, rememberDistanceText(totals.distanceM), rememberElapsedText(totals.durationS))
         OutlinedButton(onClick = { share(message) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(R.string.share_trip), fontSize = 18.sp)

@@ -122,7 +122,7 @@ internal fun ColumnScope.PlacePanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (takesStops) RouteButton(stringResource(R.string.stop_add_here), finding) { actions.roads.addStop(place) }
-        PlaceCard(place, marks, actions, finding && !takesStops, hours) { naming = true }
+        PlaceCard(place, marks, actions, finding.takeUnless { takesStops }, hours) { naming = true }
     }
     PlaceButton(R.string.close, actions.close)
     if (naming) {
@@ -144,7 +144,8 @@ private fun PlaceCard(
     place: PlacePin,
     marks: Map<PlaceMark, String>,
     actions: PlaceActions,
-    finding: Boolean,
+    /** Whether a route is being worked out. Null when a trip waits for stops: a route to here would throw it away. */
+    finding: Boolean?,
     hours: String?,
     onName: () -> Unit,
 ) {
@@ -166,7 +167,7 @@ private fun PlaceCard(
         }
     }
     val routeTo = askingLocationFirst { actions.routeTo(place) }
-    RouteButton(stringResource(R.string.place_route), finding, routeTo)
+    if (finding != null) RouteButton(stringResource(R.string.place_route), finding, routeTo)
     var more by rememberSaveable(place.point, place.id) { mutableStateOf(false) }
     val links = LocalUriHandler.current
     val context = LocalContext.current
@@ -177,7 +178,7 @@ private fun PlaceCard(
         PlaceButton(R.string.place_street_view) { links.openOrSay(streetViewAt(place.point), context) }
         if (!more) PlaceButton(R.string.place_more) { more = true }
     }
-    if (more) MorePlaceButtons(place, marks, actions)
+    if (more) MorePlaceButtons(place, marks, actions, leaves = finding != null)
 }
 
 /** What is done with a place less often, out of the way until asked for. */
@@ -187,10 +188,14 @@ private fun MorePlaceButtons(
     place: PlacePin,
     marks: Map<PlaceMark, String>,
     actions: PlaceActions,
+    /** Whether a trip straight to the place may take the stead of what is on the screen. */
+    leaves: Boolean,
 ) {
+    var removing by rememberSaveable(place.id) { mutableStateOf(false) }
+    if (removing) RemovePlaceDialog(place, actions.forget) { removing = false }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // With no road known: a straight line to the place, for where maps have no roads.
-        PlaceButton(R.string.place_go) { actions.headFor(place) }
+        if (leaves) PlaceButton(R.string.place_go) { actions.headFor(place) }
         PlaceButton(R.string.place_open_elsewhere) { actions.openElsewhere(place) }
         PlaceButton(R.string.place_copy) { actions.copy(place) }
         PlaceButton(R.string.offline_download_area) { actions.keepMap(place) }
@@ -198,7 +203,7 @@ private fun MorePlaceButtons(
         RefuseHereButtons(place.point, place.name)
         place.id?.let { id ->
             MarkButtons(id, marks, actions.mark)
-            PlaceButton(R.string.place_forget) { actions.forget(id) }
+            PlaceButton(R.string.place_forget) { removing = true }
         }
     }
 }

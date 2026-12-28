@@ -103,13 +103,17 @@ class PlaceFinderTest {
             area: String,
             awayM: Double,
         ) = FoundPlace(name, area, Point(0.0, awayM), awayM)
+        val picked = found("Long Street", "Old Quarter, North, Country", 0.0)
         val streets = listOf(found("Long Street", "South", 900.0), found("Long Street", "North", 100.0))
         val south = found("Long Street, 12", "South", 950.0)
         val north = found("Long Street, 12", "North", 990.0)
-        assertNull(houseOn("Long Street", streets, "12", listOf(south)))
-        assertEquals(north.point, houseOn("Long Street", streets, "12", listOf(south, north)))
-        assertNull(houseOn("Long Street", streets, "12", listOf(north.copy(approximate = true))))
-        assertNull(houseOn("Long Street", emptyList(), "12", listOf(north)))
-        assertNull(houseOn("Long Street", listOf(found("Long Street", "North", 6_000.0)), "12", listOf(north)))
+        assertNull(houseOn(picked, streets, "12", listOf(south)))
+        assertEquals(north.point, houseOn(picked, streets, "12", listOf(south, north)))
+        assertNull(houseOn(picked, streets, "12", listOf(north.copy(approximate = true))))
+        assertNull(houseOn(picked, emptyList(), "12", listOf(north)))
+        // The region kept has only the street of the next town.
+        assertNull(houseOn(picked, streets.take(1), "12", listOf(south)))
+        assertEquals(south.point, houseOn(picked.copy(detail = ""), streets.take(1), "12", listOf(south)))
+        assertNull(houseOn(picked, listOf(found("Long Street", "North", 6_000.0)), "12", listOf(north)))
     }
 }

@@ -140,7 +140,7 @@ internal class PlaceFinder(
     ): Point? {
         val asked = "${street.name} $number"
         val streets = find(street.name, near = street.point, here = street.point)
-        return houseOn(street.name, streets, number, find(asked, near = street.point, here = street.point))
+        return houseOn(street, streets, number, find(asked, near = street.point, here = street.point))
     }
 
     /** The text with each slip put right by the names of the regions kept, or null when they know no better. */
@@ -228,12 +228,21 @@ internal class Ranked(
     val score: Double,
 )
 
+/** Whether an [area] of the regions kept, as "Quarter, Town", is of the town that a [detail] from any search tells of. */
+private fun isInTown(
+    area: String,
+    detail: String,
+): Boolean {
+    val town = wordsOf(area.substringAfterLast(','))
+    return town.isEmpty() || detail.isBlank() || detail.split(',').any { wordsOf(it) == town }
+}
+
 /**
- * The house [number] among [houses] that is of the street meant. Another street of the same [name] can be near, so the
- * one meant is the nearest of the [streets], and the house has to be in the same area as that one.
+ * The house [number] among [houses] that is of the [street] picked. Another one of the same name can be near, so the one
+ * meant is the nearest of the [streets] in its town, and the house has to be in the same area as that one.
  */
 internal fun houseOn(
-    name: String,
+    street: FoundPlace,
     streets: List<FoundPlace>,
     number: String,
     houses: List<FoundPlace>,
@@ -244,8 +253,8 @@ internal fun houseOn(
             .filter { !it.approximate && wordsOf(it.name) == words && (it.awayM ?: 0.0) <= SAME_STREET_M }
             .minByOrNull { it.awayM ?: 0.0 }
     }
-    val meant = nearest(streets, name) ?: return null
-    return nearest(houses.filter { it.detail == meant.detail }, "$name $number")?.point
+    val meant = nearest(streets.filter { isInTown(it.detail, street.detail) }, street.name) ?: return null
+    return nearest(houses.filter { it.detail == meant.detail }, "${street.name} $number")?.point
 }
 
 /** The first of all the files together, in the order each of them has. */

@@ -87,7 +87,7 @@ class DemoDriveTest {
             delay(2_000)
             demo.stop()
 
-            val slowed = 35.6 / 3.6
+            val slowed = 32.5 / 3.6
             assertEquals(listOf(16.7, slowed, slowed), fixes.map { it.speedMps })
             assertEquals(slowed / 111_320.0, fixes[2].lng - fixes[1].lng, 1e-6)
         }
@@ -99,7 +99,7 @@ class DemoDriveTest {
     }
 
     @Test
-    fun theDemoIsUnderTheLimitWhenItsSpeedIsReadBack() {
-        for (limit in 10..60 step 5) assertTrue("$limit", demoSpeedMps(limit) * 3.6 < limit)
+    fun theDemoIsFarEnoughUnderTheLimitForAWarningToEnd() {
+        for (limit in 10..60 step 5) assertTrue("$limit", demoSpeedMps(limit) * 3.6 < limit - 3)
     }
 }

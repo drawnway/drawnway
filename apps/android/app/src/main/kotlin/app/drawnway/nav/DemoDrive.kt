@@ -21,8 +21,8 @@ private const val DEMO_SPEED_MPS = 16.7
 private const val LEAST_SPEED_MPS = 1.5
 private const val KPH_PER_MPS = 3.6
 
-/** Under the limit by this much, or rounding alone would put the vehicle over it. */
-private const val UNDER_LIMIT_KPH = 0.4
+/** Under the limit by this much: the core takes a warning back only when the speed is 3 km/h below where it began. */
+private const val UNDER_LIMIT_KPH = 3.5
 private const val DEMO_INTERVAL_MS = 1_000L
 private const val DEMO_ACCURACY_M = 5.0
 private const val METERS_PER_DEGREE = 111_320.0

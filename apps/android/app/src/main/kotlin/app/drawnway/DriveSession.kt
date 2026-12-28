@@ -17,6 +17,7 @@ import app.drawnway.core.Talk
 import app.drawnway.core.Units
 import app.drawnway.core.Update
 import app.drawnway.nav.DemoDrive
+import app.drawnway.nav.LastSeen
 import app.drawnway.nav.LocationSource
 import app.drawnway.nav.PhoneRouter
 import app.drawnway.nav.Speaker
@@ -25,6 +26,7 @@ import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.herePoint
 import app.drawnway.nav.roadServiceOf
+import app.drawnway.nav.use
 import app.drawnway.nav.valhalla
 import app.drawnway.region.PhoneMap
 import app.drawnway.region.RegionFiles
@@ -45,6 +47,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -260,13 +264,16 @@ internal class DriveSession(
     val avoidedRoads = KeptAvoided(application, _state)
     private val offRefused = OffRefused({ state.value.refusedNow() })
 
+    private val lastSeen = LastSeen(clock = clock)
+
     /** The way to a place along the roads, through the driver's stops. */
     val roadTrips =
         RoadTrips(
             _state,
             scope,
             roadService,
-            here = { herePoint(application) },
+            // On the way the position is known already. A new one would take seconds the driver does not have.
+            here = { lastSeen.point() ?: herePoint(application) },
             open = ::open,
             replace = swapRoute::take,
             drop = { id -> deleteRoute(id) },
@@ -532,6 +539,8 @@ internal class DriveSession(
     init {
         scope.launch { followHours(_state) }
         scope.launch { keepClosedRoads(regions, closedRoads, _state) }
+        scope.launch { roadTrips.followPlaces() }
+        scope.launch { combine(_state, planned.plans, UiState::usedSpares).distinctUntilChanged().collect(shelf::settle) }
         scope.launch { followPlaceHours(_state, hoursAsker(roadService, dispatchers.compute)) }
         maps.kept.load()
         places.load()
@@ -550,12 +559,10 @@ internal class DriveSession(
         }
         val marker = preferenceStore.tripMarker?.takeIf { it.freshAt(wallClock()) }
         if (marker == null) preferenceStore.tripMarker = null else _state.update { it.copy(resumable = marker) }
-        speaker.onPhoneSpeaker = initialPreferences.output == VoiceOutput.PhoneSpeaker
-        speaker.volume = initialPreferences.volume.gain
-        speaker.voiceName = initialPreferences.voiceName
+        speaker.use(initialPreferences)
         voicePacks.use(initialPreferences.voicePackId)
         voicePacks.load()
-        shelf.load()
+        shelf.load(marker?.routeId)
         history.load()
         drawing.restore()
         // Warns where the plate may not drive on the open route. It watches the state by itself.
@@ -628,16 +635,11 @@ internal class DriveSession(
         demoNext = false
         val listening =
             if (demoLine != null) {
-                demo.start(demoLine) { fix ->
-                    val now = clock()
-                    onCore { location(fix, now) }
-                }
+                demo.start(demoLine, located)
             } else {
                 location.start { fix ->
-                    // Read the clock and convert on this thread: the core thread may run this much later.
                     val coreFix = fix.toCoreFix()
-                    val now = clock()
-                    onCore { location(coreFix, now) }
+                    located(coreFix)
                     recorder.saw(coreFix, tripNumber.get())
                     parked.left.saw(coreFix)
                     if (free) lookAround()
@@ -805,6 +807,13 @@ internal class DriveSession(
     private fun save(change: (Preferences) -> Preferences) {
         val updated = _state.updateAndGet { it.copy(preferences = change(it.preferences)) }.preferences
         preferenceStore.write(updated)
+    }
+
+    /** A position of the trip. The clock is read here: the core thread may run this much later. */
+    private val located: (LocationFix) -> Unit = { fix ->
+        val now = clock()
+        lastSeen.saw(fix)
+        onCore { location(fix, now) }
     }
 
     // The generic catch is on purpose: the core is native code, and whatever it throws must end in

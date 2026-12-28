@@ -19,6 +19,7 @@ import app.drawnway.RouteSource
 import app.drawnway.core.FoundPlace
 import app.drawnway.nav.RoadProblem
 import app.drawnway.nav.herePoint
+import app.drawnway.ownRoutes
 import app.drawnway.placeText
 import app.drawnway.shownFor
 import kotlinx.coroutines.launch
@@ -87,7 +88,7 @@ internal class CarRoutesScreen(
 
     override fun rows(): List<CarRow> {
         val state = session.state.value
-        return state.saved.map { route ->
+        return state.ownRoutes.map { route ->
             val length = shownDistanceText(route.lengthMeters)
             CarRow(route.name?.takeIf(String::isNotBlank) ?: string(R.string.unnamed_route), length) {
                 screenManager.popToRoot()

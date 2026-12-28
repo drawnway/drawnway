@@ -78,6 +78,27 @@ pub fn place_entrances(answer: &[u8], at: Point) -> Result<Vec<Point>, CoreError
         .collect())
 }
 
+/// The body of the request for the roads around the place at `at`, from the answer of the place
+/// search about that point. Absent when nothing there tells by which road it is entered.
+///
+/// # Errors
+/// As [`place_hours`].
+#[uniffi::export]
+pub fn arrival_request(place: &[u8], at: Point) -> Result<Option<String>, CoreError> {
+    Ok(dw_route::arrival_request(place, latlng(at)?)?)
+}
+
+/// Where a route to the place at `at` should end: at its car park, or on the street of its
+/// address. Takes the same answer about the place, and the one to [`arrival_request`]. Absent
+/// when the place itself is as good.
+///
+/// # Errors
+/// As [`place_hours`].
+#[uniffi::export]
+pub fn arrival_point(place: &[u8], roads: &[u8], at: Point) -> Result<Option<Point>, CoreError> {
+    Ok(dw_route::arrival_point(place, roads, latlng(at)?)?.map(Into::into))
+}
+
 /// A place whose hours were understood.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct PlaceOpening {

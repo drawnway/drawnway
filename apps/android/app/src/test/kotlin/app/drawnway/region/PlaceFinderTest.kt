@@ -44,6 +44,17 @@ class PlaceFinderTest {
     }
 
     @Test
+    fun theVeryHouseGoesBeforeANeighborAboutAsFarAndNotBeforeOneMuchNearer() {
+        fun house(
+            name: String,
+            approximate: Boolean,
+            score: Double,
+        ) = Ranked(FoundPlace(name, "", Point(0.0, 0.0), null, approximate = approximate), hasHouse = true, score)
+        val shown = bestOf(listOf(house("neighbor", true, 1.0), house("very one", false, 1.4), house("other city", false, 6.0)))
+        assertEquals(listOf("very one", "neighbor", "other city"), shown.map { it.name })
+    }
+
+    @Test
     fun theNumberTypedStaysOnTheStreetEvenWhenTheMapHasNotThatHouse() {
         val query = queriesOf("Avenida Paulista, 1234").last()
 
@@ -83,5 +94,26 @@ class PlaceFinderTest {
         assertEquals("name:sao* name:lui*", queriesOf("São Luís").single().match(anywhere = false))
         assertEquals("name:sao* name:lui*", queriesOf("sao luiz").single().match(anywhere = false))
         assertEquals("name:pere*", queriesOf("Peres").single().match(anywhere = false))
+    }
+
+    @Test
+    fun aHouseOfAnotherStreetOfTheSameNameIsNotTheOneMeant() {
+        fun found(
+            name: String,
+            area: String,
+            awayM: Double,
+        ) = FoundPlace(name, area, Point(0.0, awayM), awayM)
+        val picked = found("Long Street", "Old Quarter, North, Country", 0.0)
+        val streets = listOf(found("Long Street", "South", 900.0), found("Long Street", "North", 100.0))
+        val south = found("Long Street, 12", "South", 950.0)
+        val north = found("Long Street, 12", "North", 990.0)
+        assertNull(houseOn(picked, streets, "12", listOf(south)))
+        assertEquals(north.point, houseOn(picked, streets, "12", listOf(south, north)))
+        assertNull(houseOn(picked, streets, "12", listOf(north.copy(approximate = true))))
+        assertNull(houseOn(picked, emptyList(), "12", listOf(north)))
+        // The region kept has only the street of the next town.
+        assertNull(houseOn(picked, streets.take(1), "12", listOf(south)))
+        assertEquals(south.point, houseOn(picked.copy(detail = ""), streets.take(1), "12", listOf(south)))
+        assertNull(houseOn(picked, listOf(found("Long Street", "North", 6_000.0)), "12", listOf(north)))
     }
 }

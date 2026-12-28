@@ -227,7 +227,7 @@ class MainActivity : ComponentActivity() {
                 session.state.value.saved
                     .firstOrNull { it.id == id }
                     ?.let(shortcuts::add)
-                Unit
+                session.shelf.settle(setOf(id))
             }.takeIf { shortcuts.supported },
         folders = folderActions(session.shelf),
         tools = session.routeTools.actions,

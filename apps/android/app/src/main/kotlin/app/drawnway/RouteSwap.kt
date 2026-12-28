@@ -25,7 +25,7 @@ private fun UiState.isDriving(route: LoadedRoute?): Boolean = phase == Phase.Dri
 
 /** Reads a calculated route off the main thread. */
 internal fun RouteLoader.fetching(io: CoroutineDispatcher): suspend (ByteArray) -> RouteLoad =
-    { gpx -> withContext(io) { load(RouteSource.Fetched(gpx)) } }
+    { gpx -> withContext(io) { load(RouteSource.Fetched(gpx, spare = true)) } }
 
 /** Reads a new route and puts it under the trip, unless the trip ended meanwhile. */
 internal class RouteSwap(

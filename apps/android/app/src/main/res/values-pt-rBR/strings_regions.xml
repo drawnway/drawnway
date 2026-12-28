@@ -7,7 +7,7 @@
     <string name="region_size">%1$s para baixar, %2$s no aparelho</string>
     <string name="region_ready">Pronta, %1$s</string>
     <string name="region_made">Dados de %1$s</string>
-    <string name="regions_credit">Dados do mapa © colaboradores do OpenStreetMap, ODbL</string>
+    <string name="regions_credit">Dados do mapa © colaboradores do OpenStreetMap, ODbL. Números das casas no Brasil: IBGE, CNEFE 2022</string>
     <string name="region_waiting">Esperando a vez ou a rede</string>
     <string name="region_waiting_wifi">Esperando a vez ou o Wi-Fi</string>
     <string name="region_progress">%1$s de %2$s</string>

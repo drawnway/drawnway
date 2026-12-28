@@ -90,6 +90,7 @@ internal class RouteLibrary(
         route: LoadedRoute,
         nowMillis: Long,
         via: String? = null,
+        spare: Boolean = false,
         instead: () -> List<SavedRoute> = { emptyList() },
     ): List<SavedRoute> =
         synchronized(CHANGES) {
@@ -103,12 +104,24 @@ internal class RouteLibrary(
             if (known == null) File(folder, id).writeAtomically(bytes)
             val shape = known?.shape?.ifEmpty { null } ?: folder.writeSketch(id, sketchOf(route.line))
             // The name of a known entry is the user's, also when they cleared it. Two routes with
-            // one name cannot be told apart in the list, so a new one gets a number.
-            val name = if (known == null || id in gone) uniqueName(route.name, others.mapNotNull { it.name }) else known.name
+            // one name cannot be told apart in the list, so a new one gets a number. One of a trip
+            // is not there to stay: it neither gets a number nor costs another its name.
+            val name =
+                if (known == null ||
+                    id in gone
+                ) {
+                    uniqueName(route.name, if (spare) emptyList() else others.filterNot { it.spare }.mapNotNull { it.name })
+                } else {
+                    known.name
+                }
             val entry =
                 route
                     .entry(id, name, nowMillis, shape, known?.folder)
-                    .copy(via = via?.let(::cleanName) ?: known?.via, renamed = known?.renamed == true)
+                    .copy(
+                        via = via?.let(::cleanName) ?: known?.via,
+                        renamed = known?.renamed == true,
+                        spare = spare && known?.spare != false,
+                    )
             // Written first: closed half way, the files with no entry are swept away with the next reading.
             write(listOf(entry) + others).also { (gone - id).forEach(folder::wipe) }
         }
@@ -149,7 +162,7 @@ internal class RouteLibrary(
             BESIDE_LINE.forEach { File(folder, id + it).delete() }
             keepBeside(id, CHANGED_SUFFIX, ByteArray(0))
             rewrite(id, bytes)
-            val name = uniqueName(route.name, current.filterNot { it.id == id }.mapNotNull { it.name })
+            val name = uniqueName(route.name, current.filterNot { it.id == id || it.spare }.mapNotNull { it.name })
             try {
                 val shape = folder.writeSketch(id, sketchOf(route.line))
                 write(
@@ -259,8 +272,11 @@ internal class RouteLibrary(
         synchronized(CHANGES) {
             val clean = cleanName(name)
             val current = readIndex()
-            if (clean != null && current.any { it.id != id && it.name.equals(clean, ignoreCase = true) }) throw NameTakenException()
-            write(current.map { if (it.id == id) it.copy(name = clean, renamed = true) else it })
+            // The name it already has is not refused, nor is one that only a route of a trip has.
+            val others = current.filterNot { it.spare || it.id == id }.mapNotNull(SavedRoute::name)
+            val isNew = current.none { it.id == id && it.name == clean }
+            if (isNew && others.any { it.equals(clean, ignoreCase = true) }) throw NameTakenException()
+            write(current.map { if (it.id == id) it.copy(name = clean, renamed = true, spare = false) else it })
         }
 
     @Throws(IOException::class)
@@ -290,7 +306,9 @@ internal class RouteLibrary(
     fun arrange(change: List<SavedRoute>.() -> List<SavedRoute>): List<SavedRoute> =
         synchronized(CHANGES) {
             val current = readIndex()
-            val changed = current.change()
+            // A route of a trip that the driver put in a folder is theirs from then on.
+            val folders = current.associate { it.id to it.folder }
+            val changed = current.change().map { if (it.spare && it.folder != folders[it.id]) it.copy(spare = false) else it }
             if (changed == current) current else write(changed)
         }
 

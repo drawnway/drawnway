@@ -16,6 +16,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
+import app.drawnway.Preferences
+import app.drawnway.VoiceOutput
 import app.drawnway.voice.Recorded
 import java.io.File
 import java.io.IOException
@@ -639,3 +641,10 @@ private fun phoneSpeaker(audio: AudioManager): AudioDeviceInfo? {
 
 /** The engine's parameters for a prompt played by the engine itself. */
 private fun spoken(volume: Float) = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }
+
+/** Speaks as the driver has it set. */
+internal fun Speaker.use(preferences: Preferences) {
+    onPhoneSpeaker = preferences.output == VoiceOutput.PhoneSpeaker
+    volume = preferences.volume.gain
+    voiceName = preferences.voiceName
+}

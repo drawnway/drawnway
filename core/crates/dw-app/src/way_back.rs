@@ -6,6 +6,8 @@
 
 /// The least time between two requests, and the wait after a first error before it doubles.
 const LEAST_WAIT_MS: u64 = 10_000;
+/// The wait after a new route came. A driver who missed its first turn needs another one now.
+const NEW_ROUTE_WAIT_MS: u64 = 3_000;
 const MOST_WAIT_MS: u64 = 60_000;
 /// Past this many doublings the wait is at its longest.
 const MOST_DOUBLINGS: u32 = 3;
@@ -61,6 +63,8 @@ pub(crate) struct Rejoining {
     word: Word,
     /// How far the trip had gone when a new route took the place of the one left.
     rerouted_at_m: Option<f64>,
+    /// The shorter wait of a driver whose last request brought the route now under the trip.
+    route_wait_ms: Option<u64>,
     /// The driver left the line for a charger: the way asked for leads there, and nothing is
     /// said about leaving.
     to_charger: bool,
@@ -80,6 +84,10 @@ impl Rejoining {
     }
 
     fn wait_ms(&self) -> u64 {
+        // One turn missed, not a driver who goes their own way.
+        if let Some(wait) = self.route_wait_ms.filter(|_| self.ignored <= 1) {
+            return wait;
+        }
         (LEAST_WAIT_MS << self.errors.min(MOST_DOUBLINGS)).min(MOST_WAIT_MS)
     }
 
@@ -144,6 +152,7 @@ impl Rejoining {
     pub(crate) fn asked(&mut self, now_ms: u64) {
         self.asked_ms = Some(now_ms);
         self.waiting = true;
+        self.route_wait_ms = None;
         self.due = false;
     }
 
@@ -184,6 +193,7 @@ impl Rejoining {
                 .is_some_and(|asked| now_ms.saturating_sub(asked) <= ANSWER_LIMIT_MS);
         if answers {
             self.answered();
+            self.route_wait_ms = Some(NEW_ROUTE_WAIT_MS);
             self.rerouted_at_m = Some(driven_m);
             self.count_told(driven_m);
             self.word = Word::Told;
@@ -300,6 +310,21 @@ mod tests {
         rejoining.left(200_000, 5_000.0, false);
         rejoining.judge(200_000, true, WayBackMode::Automatic);
         assert!(rejoining.is_due());
+    }
+
+    #[test]
+    fn a_turn_missed_on_a_new_route_brings_another_one_within_seconds() {
+        let mut rejoining = Rejoining::default();
+        rejoining.asked(1_000);
+        assert!(rejoining.route_changed(2_000, 0.0, true));
+        rejoining.left(4_500, 60.0, false);
+        rejoining.judge(4_500, true, WayBackMode::Automatic);
+        assert!(rejoining.is_due());
+        // That request brings nothing: the service is not asked again so soon.
+        rejoining.asked(4_500);
+        rejoining.answered();
+        rejoining.judge(8_000, true, WayBackMode::Automatic);
+        assert!(!rejoining.is_due());
     }
 
     #[test]

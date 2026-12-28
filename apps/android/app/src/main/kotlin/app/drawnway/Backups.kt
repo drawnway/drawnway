@@ -108,7 +108,7 @@ internal class Backups(
     private suspend fun write(open: () -> OutputStream?): Note {
         val current = state.value
         // Oldest first: restoring them in this order leaves the newest on top again.
-        val routes = current.saved.sortedBy { it.addedAtMillis }.takeLast(BACKUP_MAX_ROUTES)
+        val routes = current.ownRoutes.sortedBy { it.addedAtMillis }.takeLast(BACKUP_MAX_ROUTES)
         val stream = open() ?: throw IOException("no stream")
         val numbers = HashMap<String, Int>()
         var used = 0L
@@ -131,7 +131,7 @@ internal class Backups(
             writeOfRoutes(backup, numbers)
             // Last, in the room the routes left.
             val packs = rest.voices.list()
-            leftOut = current.saved.size - written + packs.size
+            leftOut = current.ownRoutes.size - written + packs.size
             for (pack in packs.take(BACKUP_MAX_VOICES)) {
                 currentCoroutineContext().ensureActive()
                 val size = pack.files.sumOf(File::length)

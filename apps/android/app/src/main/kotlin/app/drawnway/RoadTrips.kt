@@ -88,7 +88,8 @@ internal class RoadTrips(
 ) {
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
-    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving)
+    private val arrivals = Arrivals(state, entranceAsker(service, compute))
+    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving, arrivals::of)
     private val counts = CrossingCounts(state, scope, service, asker::again, asker::offZones)
     private val costs = AvoidCosts(state, scope, asker::through)
 
@@ -101,6 +102,9 @@ internal class RoadTrips(
     private var endsFor: Asked? = null
 
     private val spares = SpareRoutes(state, scope, drop)
+
+    /** Learns where a car enters each place looked at, so that a route to it does not wait. */
+    suspend fun followPlaces() = arrivals.follow()
 
     val actions =
         RoadActions(
@@ -184,6 +188,7 @@ internal class RoadTrips(
 
     /** Asks for the road routes from where the driver is to [place]. */
     fun routeTo(place: PlacePin) {
+        arrivals.startOver()
         if (state.value.phase != Phase.Idle) return
         ask(RoadPlan(destination = place), found = ::take)
     }
@@ -308,7 +313,8 @@ internal class RoadTrips(
             state.value.route
                 ?.id
                 ?.takeUnless(known::contains)
-        state.update { it.copy(plan = plan.copy(draft = opened)) }
+        // Not the plan's to take out: [spares] does, and leaves one the driver has made theirs.
+        state.update { it.copy(plan = plan.copy(draft = null)) }
         opened?.let(spares::add)
     }
 

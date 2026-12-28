@@ -69,7 +69,7 @@ private fun updateWidgets(context: Context) {
     val language = PreferenceStore(context).read().language
     val words = language?.let { context.withLocales(LocaleList.forLanguageTags(it.tag)) } ?: context
     val marked = storedMarkedPlaces(context)
-    val saved = RouteLibrary(File(context.filesDir, "routes")).list()
+    val saved = RouteLibrary(File(context.filesDir, "routes")).list().filterNot(SavedRoute::spare)
     for (id in ids) {
         val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
         val content =

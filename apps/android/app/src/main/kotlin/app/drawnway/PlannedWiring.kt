@@ -27,7 +27,7 @@ data class PlanTarget(
 internal fun planTargets(state: UiState): List<PlanTarget> {
     val places = state.places.map { PlanTarget(it.name ?: placeText(it.point), point = it.point) }
     val routes =
-        state.saved.mapNotNull { route ->
+        state.ownRoutes.mapNotNull { route ->
             route.name?.let { PlanTarget(it, routeId = route.id, driveSeconds = (route.lengthMeters / ROUTE_PACE_MPS).roundToLong()) }
         }
     return places + routes

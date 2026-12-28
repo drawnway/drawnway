@@ -39,6 +39,7 @@ import app.drawnway.VoiceCommand
 import app.drawnway.VoiceSearchState
 import app.drawnway.answerTo
 import app.drawnway.heardCommand
+import app.drawnway.ownRoutes
 import app.drawnway.voiceGrammar
 import kotlinx.coroutines.delay
 
@@ -70,7 +71,7 @@ internal fun CommandMic(
             .language
     val reach = CommandReach(panel, onOpenMenu, LocalRefused.current)
     val talk = remember { CommandTalk() }
-    val hear = { text: String -> talk.heard(heardCommand(text, voiceGrammar(language), state.saved), state, reach) }
+    val hear = { text: String -> talk.heard(heardCommand(text, voiceGrammar(language), state.ownRoutes), state, reach) }
     val voice = rememberVoiceInput(hear)
     val choice = LocalPhoneVoice.current
     val mic = @Composable { Mic(voice, choice.allowed, choice.allow, hear, R.string.command_say, talk::listen) }

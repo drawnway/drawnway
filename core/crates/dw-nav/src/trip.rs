@@ -168,6 +168,8 @@ pub struct Trip {
     pub(crate) pace_mps: Option<f64>,
     /// How far beside the route line the last position was, in meters.
     pub(crate) lateral_m: f64,
+    /// How many positions in a row were beside the route, going another way and further from it.
+    pub(crate) turned_away: u32,
     /// The highest speed shown during the trip, in meters per second.
     pub(crate) top_speed_mps: f64,
     pub(crate) time_left: Option<TimeLeft>,
@@ -247,6 +249,7 @@ impl Trip {
             last_speed_mps: None,
             pace_mps: None,
             lateral_m: 0.0,
+            turned_away: 0,
             top_speed_mps: 0.0,
             time_left: None,
             outlook: None,
@@ -548,6 +551,7 @@ impl Trip {
         self.pending_jump = None;
         self.reversing_since_ms = None;
         self.wrong_way_reported = false;
+        self.turned_away = 0;
         if matches!(self.deviation, Deviation::Leaving { .. }) {
             self.deviation = Deviation::OnRoute;
         }

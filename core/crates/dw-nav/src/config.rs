@@ -64,6 +64,15 @@ pub struct NavConfig {
     pub calculated_back_on_route_m: f64,
     /// The driver is off route after being beyond the threshold for this many fixes in a row.
     pub off_route_fixes: u32,
+    /// A vehicle that goes another way than the route has left it sooner, at this distance: the
+    /// one across from it is then not a poor position but a road taken. A drawn line may itself
+    /// run a block away from the road, so there it is little sooner.
+    pub drawn_turned_away_m: f64,
+    pub calculated_turned_away_m: f64,
+    /// How far its direction is from that of the route to be another way.
+    pub turned_away_degrees: f64,
+    /// It is off route after this many fixes in a row that also take it further away.
+    pub turned_away_fixes: u32,
     /// Coming back on route needs a direction of travel within this angle of the route.
     pub back_on_route_heading_degrees: f64,
     /// Travelling backwards along the route for this long is reported.
@@ -136,6 +145,10 @@ impl Default for NavConfig {
             calculated_off_route_m: 35.0,
             calculated_back_on_route_m: 20.0,
             off_route_fixes: 3,
+            drawn_turned_away_m: 45.0,
+            calculated_turned_away_m: 15.0,
+            turned_away_degrees: 45.0,
+            turned_away_fixes: 2,
             back_on_route_heading_degrees: 60.0,
             wrong_way_after_ms: 5_000,
             wrong_way_min_speed_mps: 3.0,
@@ -189,5 +202,17 @@ impl NavConfig {
             // No distance from a straight line is far enough to have left it.
             RouteKind::Direct => (f64::INFINITY, f64::INFINITY),
         }
+    }
+
+    /// The distance at which a vehicle that goes another way than the route is leaving it.
+    /// Never one that the poor accuracy of a position could make up.
+    #[must_use]
+    pub fn turned_away_m(&self, kind: RouteKind, accuracy_m: f64) -> f64 {
+        let at_best = match kind {
+            RouteKind::Drawn => self.drawn_turned_away_m,
+            RouteKind::Calculated => self.calculated_turned_away_m,
+            RouteKind::Direct => f64::INFINITY,
+        };
+        at_best.max(1.5 * accuracy_m)
     }
 }

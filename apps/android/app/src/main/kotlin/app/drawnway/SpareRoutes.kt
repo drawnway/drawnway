@@ -43,12 +43,13 @@ internal class SpareRoutes(
     }
 }
 
-/** The name a route came with. Many come with none, which is not the same as not being there yet. */
+/** The name a route came with, and that nobody has made it theirs. Many come with none, which is not the same as not being there yet. */
 private data class Came(
     val name: String?,
+    val spare: Boolean,
 )
 
-private fun UiState.entry(id: String): Came? = saved.firstOrNull { it.id == id }?.let { Came(it.name) }
+private fun UiState.entry(id: String): Came? = saved.firstOrNull { it.id == id }?.let { Came(it.name, it.spare) }
 
 /** Whether the route [id] is open, on its way to be, put aside or offered to be driven on. */
 private fun UiState.needs(id: String): Boolean = phase == Phase.Loading || route?.id == id || plan.asideId == id || resumable?.routeId == id

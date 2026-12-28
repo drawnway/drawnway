@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -12,6 +13,7 @@ import app.drawnway.R
 import app.drawnway.UiState
 import app.drawnway.askingLocationFirst
 import app.drawnway.hoursOf
+import app.drawnway.ownRoutes
 import app.drawnway.placeText
 import app.drawnway.resumableRoute
 
@@ -56,14 +58,15 @@ private fun ColumnScope.HomePanel(
     HomeWaysRow(HomeWays(actions.freeDrive, actions.openRoute, actions.library.draw, askingLocationFirst(actions.record)))
     VehicleSwitch(state.preferences, actions.menu.change)
     FrequentPlaces(state, actions.places)
-    if (state.saved.isEmpty()) {
+    val routes = remember(state.saved) { state.ownRoutes }
+    if (routes.isEmpty()) {
         // Who has routes knows where they come from. The menu keeps the way there.
         WhereToDrawButton()
         BringFolderButton(actions.library.tools)
         return
     }
     SavedRoutes(
-        routes = state.saved,
+        routes = routes,
         actions = actions.library,
         offline = rememberRouteMaps(state),
         order = state.preferences.order,

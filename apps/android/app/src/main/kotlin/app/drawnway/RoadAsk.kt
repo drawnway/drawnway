@@ -76,11 +76,20 @@ private class Way(
     val heading: Double?,
     val destination: PlacePin,
     val plan: RoadPlan,
+    /** Where the car goes for each stop and for the destination: the way in, which may be apart from the place. */
+    val ends: List<Point>,
     val best: Boolean,
     /** Whole zones kept off, by their boundaries. */
     val zones: List<List<Point>> = plan.zones,
 ) {
-    val points = listOf(from) + plan.stops.map { it.point } + destination.point
+    val points = listOf(from) + ends
+    val stops = ends.dropLast(1)
+    val end = ends.last()
+
+    fun with(
+        best: Boolean = this.best,
+        zones: List<List<Point>> = this.zones,
+    ) = Way(from, heading, destination, plan, ends, best, zones)
 }
 
 /**
@@ -101,6 +110,8 @@ internal class RoadAsk(
     private val heading: suspend () -> Double? = { null },
     /** Puts the hour in a request, for the streets that close at some. */
     private val leaving: (String) -> String = { it },
+    /** Where a car enters the places of a plan. */
+    private val ends: suspend (RoadPlan) -> List<Point> = { plan -> (plan.stops + listOfNotNull(plan.destination)).map { it.point } },
     private val lowEmission: LowEmissionOff = LowEmissionOff(state, service, compute),
 ) {
     /** [street] is one just picked, to avoid with those of the plan. */
@@ -114,7 +125,7 @@ internal class RoadAsk(
         val own = street?.let { withStreet(plan.streets, streets.whole(it)) } ?: plan.streets
         // On the road the zones found before the trip are kept off, and no others are looked for.
         val zones = if (state.value.phase == Phase.Driving) plan.zones + emissionZonesOf(plan) else plan.zones
-        val way = Way(from, heading(), destination, plan, best, zones)
+        val way = Way(from, heading(), destination, plan, ends(plan), best, zones)
         val away = own + streetsNear(state.value.refusedNow().wholeStreets(), own, way.points)
         val answer = routesOf(way, away, own.size)
         val ends = endsOn(way, answer)
@@ -157,7 +168,7 @@ internal class RoadAsk(
         val off =
             offEmissionZones(routes, lowEmission::entered, apart) { outlines ->
                 routesOf(
-                    Way(way.from, way.heading, way.destination, way.plan, way.best, way.zones + outlines),
+                    way.with(zones = way.zones + outlines),
                     away,
                     own,
                     routes.endsNearby(),
@@ -181,7 +192,7 @@ internal class RoadAsk(
                 ?.line
                 ?.firstOrNull()
         if (destination == null || from == null) return null
-        val way = Way(from, heading(), destination, plan, best = false, plan.zones + emissionZonesOf(plan))
+        val way = Way(from, heading(), destination, plan, ends(plan), best = false, plan.zones + emissionZonesOf(plan))
         val away = plan.streets + streetsNear(state.value.refusedNow().wholeStreets(), plan.streets, way.points)
         val request = withContext(compute) { requestFor(way, away)?.let(written) } ?: return null
         val answer = once(way, request, away, explain = false) as? PlanAnswer.Routes ?: return null
@@ -223,7 +234,7 @@ internal class RoadAsk(
     ): List<RoadChoice> {
         val streets = streetsNear(refused.wholeStreets(), emptyList(), way.points)
         if (streets.isEmpty()) return emptyList()
-        return freely(Way(way.from, way.heading, way.destination, way.plan, way.best, zones = emptyList()), emptyList(), streets)
+        return freely(way.with(zones = emptyList()), emptyList(), streets)
     }
 
     /** The ways of [plan] with nothing of the list kept off, and what of it each goes through. The streets of the plan still are. */
@@ -234,7 +245,7 @@ internal class RoadAsk(
                 ?.firstOrNull() ?: here()
         val destination = plan.destination
         if (from == null || destination == null) return emptyList()
-        val way = Way(from, heading(), destination, plan, best = false, plan.zones + emissionZonesOf(plan))
+        val way = Way(from, heading(), destination, plan, ends(plan), best = false, plan.zones + emissionZonesOf(plan))
         val refused = state.value.refusedNow()
         val near = streetsNear(refused.wholeStreets(), plan.streets, way.points)
         val found = freely(way, plan.streets, plan.streets + near)
@@ -252,15 +263,14 @@ internal class RoadAsk(
         /** Told of, where a route runs along one. */
         named: List<AvoidedStreet>,
     ): List<RoadChoice> {
-        val stops = way.plan.stops.map { it.point }
         val options = state.value.preferences.routeOptions
         val request =
             try {
-                roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, way.plan.avoided, off)
+                roadRouteRequest(way.from, way.heading, way.stops, way.end, options, way.plan.avoided, off)
             } catch (_: CoreException) {
                 return emptyList()
             }
-        val inOrder = Way(way.from, way.heading, way.destination, way.plan, best = false, way.zones)
+        val inOrder = way.with(best = false)
         val bytes = asked(inOrder, request).bytes ?: return emptyList()
         return withContext(compute) { (read(bytes, null, inOrder, named) as? PlanAnswer.Routes)?.choices.orEmpty() }
     }
@@ -308,7 +318,7 @@ internal class RoadAsk(
         val now = state.value
         val avoidsRoads = away.isNotEmpty() || spots(way).isNotEmpty() || now.refusedNow().isNotEmpty()
         val avoids = avoidsRoads || way.zones.isNotEmpty() || now.preferences.avoidUnpaved
-        val bare = Way(way.from, way.heading, way.destination, way.plan, best = false, zones = emptyList())
+        val bare = way.with(best = false, zones = emptyList())
         return whyNoWay(
             withoutAvoiding = if (avoids) ({ once(bare, bareRequest(bare), emptyList(), explain = false) }) else null,
             further = {
@@ -325,8 +335,7 @@ internal class RoadAsk(
             val options =
                 state.value.preferences.routeOptions
                     .copy(avoidUnpaved = false)
-            val stops = way.plan.stops.map { it.point }
-            roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, emptyList(), emptyList())
+            roadRouteRequest(way.from, way.heading, way.stops, way.end, options, emptyList(), emptyList())
         }
 
     private fun read(
@@ -361,9 +370,8 @@ internal class RoadAsk(
         away: List<AvoidedStreet>,
     ): String? =
         try {
-            val stops = way.plan.stops.map { it.point }
             val options = state.value.preferences.routeOptions
-            offRefused.off(roadRouteRequest(way.from, way.heading, stops, way.destination.point, options, spots(way), away))
+            offRefused.off(roadRouteRequest(way.from, way.heading, way.stops, way.end, options, spots(way), away))
         } catch (_: CoreException) {
             null
         }

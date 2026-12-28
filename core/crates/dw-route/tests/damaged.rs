@@ -16,21 +16,25 @@ use std::slice::from_ref;
 use dw_geo::{LatLng, Meters, Polyline};
 use dw_route::{
     DrawnFile, LocalTime, MapRules, NearbyKind, NoteVoice, Refused, RestrictionRules, RoadLimits,
-    RouteOptions, WarningAnswer, WarningQuestion, WarningSource, WeekTime, best_order,
-    chargers_along, cut_file, distance_in_file, file_extension, found_places, found_streets,
-    heights, is_road_route, join_files, joined_answers, line_notes, marked_gpx, matrix_request,
-    meant_word, open_state, opening_at, other_spelling, parking_near, place_entrances, place_hours,
-    places_along, places_open, planned_gpx, planned_route, plate_last_digit, ranked_places,
-    read_driven_roads, read_lit, read_map_rules, read_note_answer, read_regions, read_road_here,
-    read_road_limits, read_road_rules, read_route_check, read_route_link, read_weather,
-    read_zones_entered, rest_stops, rewritten_gpx, road_choices, road_leg_ways, road_part,
-    road_points, road_points_around, road_points_in_tiles, road_route_time, route_lanes,
-    route_link, route_stops, same_ends, stop_order, street_map, street_points, tolls_along,
-    tracked_devices, tracked_position, unlit_crossings, warnings_along, with_line_note,
-    without_line_note, without_notes, without_road_mark,
+    RouteOptions, WarningAnswer, WarningQuestion, WarningSource, WeekTime, arrival_point,
+    arrival_request, best_order, chargers_along, cut_file, distance_in_file, file_extension,
+    found_places, found_streets, heights, is_road_route, join_files, joined_answers, line_notes,
+    marked_gpx, matrix_request, meant_word, open_state, opening_at, other_spelling, parking_near,
+    place_entrances, place_hours, places_along, places_open, planned_gpx, planned_route,
+    plate_last_digit, ranked_places, read_driven_roads, read_lit, read_map_rules, read_note_answer,
+    read_regions, read_road_here, read_road_limits, read_road_rules, read_route_check,
+    read_route_link, read_weather, read_zones_entered, rest_stops, rewritten_gpx, road_choices,
+    road_leg_ways, road_part, road_points, road_points_around, road_points_in_tiles,
+    road_route_time, route_lanes, route_link, route_stops, same_ends, stop_order, street_map,
+    street_points, tolls_along, tracked_devices, tracked_position, unlit_crossings, warnings_along,
+    with_line_note, without_line_note, without_notes, without_road_mark,
 };
 
 /// A request with enough stops to be put in order.
+/// A large place at 0, 0 on a street, and a road that opens to it.
+const MARKET: &[u8] = br#"{"features":[{"geometry":{"coordinates":[0.0,0.0]},"properties":{"name":"Market","street":"Front","extent":[-0.0003,0.0003,0.0003,-0.0003]}}]}"#;
+const ROADS: &str = r#"[{"edges":[{"correlated_lat":0.0001,"correlated_lon":0.0,"edge":{"classification":{"use":"parking_aisle"}},"edge_info":{"names":[],"shape":"gEfEgEgJ"}},{"correlated_lat":0.0002,"correlated_lon":0.0,"edge":{"classification":{"use":"road"}},"edge_info":{"names":["Front"],"shape":"gEfEgEgJ"}}]}]"#;
+
 const STOPS_REQUEST: &str = r#"{"locations":[{"lat":-23.561,"lon":-46.655},{"lat":-23.563,"lon":-46.653},{"lat":-23.565,"lon":-46.651},{"lat":-23.567,"lon":-46.649},{"lat":-23.570,"lon":-46.646}],"costing":"auto"}"#;
 
 fn read_with_everything(bytes: &[u8], line: &Polyline) {
@@ -123,6 +127,9 @@ fn read_as_answer(bytes: &[u8], line: &Polyline) {
         places_along(bytes, line, NearbyKind::Fuel, start),
         parking_near(bytes, to),
         place_entrances(bytes, to),
+        arrival_request(bytes, to),
+        arrival_point(bytes, ROADS.as_bytes(), to),
+        arrival_point(MARKET, bytes, LatLng::new(0.0, 0.0).unwrap()),
     );
     let _ = (
         place_hours(bytes, to, "Cafe"),
@@ -202,6 +209,7 @@ fn seeds() -> Vec<(PathBuf, Vec<u8>)> {
             r#"{"sources_to_targets":[[{"time":1},{"time":2},{"time":3},{"time":4},{"time":5}]]}"#,
         ),
         ("note.json", r#"{"type":"Feature","properties":{"id":7}}"#),
+        ("roads-around.json", ROADS),
         ("regions.json", r#"{"format":1,"regions":[]}"#),
         ("restrictions.json", r#"{"version":1,"zones":[]}"#),
     ] {

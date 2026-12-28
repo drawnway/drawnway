@@ -3,7 +3,7 @@
     <string name="saved_places">Lugares guardados</string>
     <string name="saved_places_empty">Guarda los lugares a los que vas y sal hacia ellos con un toque.</string>
     <string name="place_add">Añadir un lugar</string>
-    <string name="place_approximate">Posición aproximada: este número no se confirmó en el mapa</string>
+    <string name="place_approximate">Posición aproximada: no se encontró este número. Revisa el marcador antes de salir</string>
     <string name="place_google_maps">Abrir en Google Maps</string>
     <string name="place_street_view">Ver la calle (Street View)</string>
     <string name="why_others">Muchas apps</string>

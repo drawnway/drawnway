@@ -33,6 +33,8 @@ class PlannedActions(
     /** Keeps a plan and sets its alarm. False when it cannot be kept. */
     val add: (PlannedDrive) -> Boolean,
     val delete: (String) -> Unit,
+    /** Puts away the route on the screen, for a place asked for here to take its stead. */
+    val makeRoom: () -> Unit,
     /** The saved places and routes. */
     val targets: () -> List<PlanTarget>,
     /** How long the drive from here to a place takes. Asks the route service. */
@@ -62,7 +64,12 @@ internal fun PlannedSection(
         TripLine(plan.title, leave)
         // The text of the buttons starts where the lines above them do.
         Row(Modifier.padding(horizontal = 12.dp)) {
-            TextButton(onClick = { wholeScreen { context.startActivity(planOpening(context, plan)) } }) {
+            TextButton(onClick = {
+                wholeScreen {
+                    if (plan.point != null) actions.makeRoom()
+                    context.startActivity(planOpening(context, plan))
+                }
+            }) {
                 Text(stringResource(R.string.planned_open))
             }
             TextButton(onClick = { actions.delete(plan.id) }) { Text(stringResource(R.string.planned_delete)) }

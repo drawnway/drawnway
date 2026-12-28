@@ -16,6 +16,7 @@ internal fun noteText(note: Note): Int =
         Note.NoPlaceToMark -> R.string.own_alert_no_place
         Note.ClosureKept -> R.string.closed_kept
         Note.ClosureAround -> R.string.closed_around
+        Note.OnlyWay -> R.string.only_way
         Note.BackupSaved -> R.string.backup_saved
         Note.BackupSavedPartly -> R.string.backup_saved_partly
         Note.SpeakerRefused -> R.string.speaker_refused

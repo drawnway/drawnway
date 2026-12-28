@@ -215,7 +215,7 @@ internal class CarSession :
 
 /** Leaves the route open and the one being looked for, so that another destination can be asked for. */
 internal fun DriveSession.dropDestination() {
-    roadTrips.actions.cancel()
+    roadTrips.giveUp()
     closeRoute()
     places.close()
 }

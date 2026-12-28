@@ -74,4 +74,12 @@ class AvoidedEndsTest {
         name: String,
         part: List<Point>? = null,
     ) = RefusedEntry(id, name, enabled = true, place = RefusedPlace.Street(listOf(LOUVRE), part, false))
+
+    @Test
+    fun theQuestionOfTheRouteWantedBeforeGoesWhenAnotherOpens() {
+        val asked = UiState(refused = listOf(rivoli)).withEnds(listOf(Entered(ProblemKind.REFUSED_STREET, "Rue de Rivoli", 1u)))
+
+        assertEquals(1, asked.endsOn.size)
+        assertEquals(emptyList<Entered>(), asked.loading()?.endsOn)
+    }
 }

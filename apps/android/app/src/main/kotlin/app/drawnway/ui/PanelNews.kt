@@ -66,6 +66,7 @@ private fun statusText(state: UiState): String? {
             Problem.NoLocation -> R.string.error_no_gps_permission
             Problem.NoGps -> R.string.error_no_gps
             Problem.LocationOff -> R.string.location_disabled
+            Problem.NoPosition -> R.string.error_no_position
             Problem.NavigationStart -> R.string.error_navigation_start
             Problem.NameTaken -> R.string.error_name_taken
             Problem.Library -> R.string.error_library

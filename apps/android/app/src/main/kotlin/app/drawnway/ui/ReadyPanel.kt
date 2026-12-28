@@ -26,6 +26,7 @@ import app.drawnway.forbidden
 import app.drawnway.hoursAtTheEnd
 import app.drawnway.mayStart
 import app.drawnway.ownRoutes
+import app.drawnway.planToChooseAgain
 import app.drawnway.question
 import app.drawnway.tollsNow
 
@@ -64,7 +65,12 @@ internal fun ColumnScope.ReadyPanel(
             enabled = state.mayStart(),
         )
     }
-    OtherStarts(onChooseAnother = actions.library.close, onDemo = actions.demo.takeIf { route?.toPlace == null })
+    OtherStarts(
+        onChooseAnother = if (state.planToChooseAgain() == null) null else actions.places.roads.chooseAgain,
+        busy = state.findingRoad,
+        onClose = actions.library.close,
+        onDemo = actions.demo.takeIf { route?.toPlace == null },
+    )
 }
 
 @Composable
@@ -120,21 +126,26 @@ private fun RouteSummary(
     }
 }
 
-/** Under Start: back to the list, or let the route drive itself. */
+/** Under Start: another way to the same place, let the route drive itself, or put it away. */
 @Composable
 private fun OtherStarts(
-    onChooseAnother: () -> Unit,
+    onChooseAnother: (() -> Unit)?,
+    busy: Boolean,
+    onClose: () -> Unit,
     onDemo: (() -> Unit)?,
 ) {
     // Side by side while both fit: with a large font each takes its own line, and no word is cut.
     FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-        TextButton(onClick = onChooseAnother, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.choose_another))
+        if (onChooseAnother != null) {
+            TextButton(onClick = onChooseAnother, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.choose_another))
+            }
         }
         if (onDemo != null) {
-            TextButton(onClick = onDemo, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = onDemo, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.demo_drive))
             }
         }
+        TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.close)) }
     }
 }

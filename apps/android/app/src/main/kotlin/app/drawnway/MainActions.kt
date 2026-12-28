@@ -40,22 +40,24 @@ internal fun tripActions(
     )
 }
 
-/** Opens the calculated route selected and starts on it, with no tap in between. */
+/** Opens the calculated route selected and starts on it, or on a demo of it, with no tap in between. */
 @Composable
 internal fun goNowAction(
     session: DriveSession,
     state: UiState,
-    start: () -> Unit,
-): () -> Unit {
+    start: (demo: Boolean) -> Unit,
+): (demo: Boolean) -> Unit {
     var going by rememberSaveable { mutableStateOf(false) }
+    var asDemo by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(going, state.phase) {
         if (!going || state.phase == Phase.Loading) return@LaunchedEffect
         going = false
         // One that did not open says why, and nothing starts.
-        if (state.phase == Phase.Ready && state.route?.calculated == true) start()
+        if (state.phase == Phase.Ready && state.route?.calculated == true) start(asDemo)
     }
     return remember(session) {
-        {
+        { demo ->
+            asDemo = demo
             session.roadTrips.actions.go()
             going = session.state.value.phase == Phase.Loading
         }

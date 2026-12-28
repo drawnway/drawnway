@@ -24,6 +24,7 @@
     <string name="delete_route_body">“%1$s”将从此设备中移除。</string>
     <string name="error_no_gps_permission">导航需要访问精确位置。您仍可预览或选择路线。要允许访问，请前往 Android 设置中的应用权限。</string>
     <string name="error_no_gps">此设备没有 GPS 接收器，无法沿路线导航。</string>
+    <string name="error_no_position">尚未获取您的位置。请靠近窗户或到室外，稍等片刻后重试。</string>
     <string name="permission_location_title">使用精确位置进行导航？</string>
     <string name="permission_location_body">导航时，Drawnway 会使用您的精确位置来跟踪路线并播报转向提示，即使屏幕关闭也会继续。您也可以在不授权位置访问的情况下预览路线。</string>
     <string name="permission_notifications_title">在通知中显示转向提示？</string>
@@ -207,7 +208,7 @@
     <string name="speed_margin_none">一超过就提醒</string>
     <string name="speed_margin_over">超出设定速度 %1$s 后提醒</string>
     <string name="vibrate">偏离路线、逆向行驶和到达时振动</string>
-    <string name="received_route_title">打开收到的路线？</string>
+    <string name="received_route_title">打开这条路线？</string>
     <string name="received_route_text">它会替换屏幕上的路线。</string>
     <string name="open_received">打开</string>
     <string name="speaker_refused">无法使用手机扬声器。语音将从手机选择的设备播放。</string>
@@ -342,6 +343,9 @@
     <string name="buildings_3d">3D 建筑</string>
     <string name="trip_over_speed">超过提醒速度的时间：%1$s</string>
     <string name="place_forget">从已保存的地点中移除</string>
+    <string name="place_forget_title">移除这个地点？</string>
+    <string name="place_forget_yes">移除</string>
+    <string name="only_way">这是找到的唯一一条路线。</string>
     <string name="place_name">地点名称</string>
     <string name="recent_clear">清除最近的地点</string>
     <string name="error_place_unread">无法读取收到的地点。</string>

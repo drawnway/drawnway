@@ -73,7 +73,8 @@ internal abstract class CarListScreen(
             car.toast(R.string.car_stop_first)
             return
         }
-        session.dropDestination()
+        // The route open stays until there is an answer. What was only being looked for goes.
+        if (session.state.value.route == null) session.dropDestination()
         session.roadTrips.routeTo(place)
     }
 }

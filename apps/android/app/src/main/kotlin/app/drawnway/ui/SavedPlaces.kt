@@ -151,6 +151,8 @@ private fun SavedPlacesPage(
     val marked = remember(state.places, state.marks) { markedPlaces(state.places, state.marks).toMap() }
     val others = remember(state.places, state.marks) { favorites(state.places, state.marks) }
     var renaming by remember { mutableStateOf<PlacePin?>(null) }
+    var removing by remember { mutableStateOf<PlacePin?>(null) }
+    val remove = { place: PlacePin -> removing = place }
     val away = { place: PlacePin -> here?.let { metersApart(it, place.point) } }
     BackHandler(onBack = actions.close)
     DarkTopHere()
@@ -164,7 +166,7 @@ private fun SavedPlacesPage(
                     .padding(vertical = 8.dp),
             ) {
                 for (slot in listOf(PlaceSlot.Home, PlaceSlot.Work)) {
-                    slot.mark?.let { mark -> MarkedRow(mark, marked[mark], away, places, actions) { actions.searchFor(slot) } }
+                    slot.mark?.let { mark -> MarkedRow(mark, marked[mark], away, remove, actions) { actions.searchFor(slot) } }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 if (others.isEmpty()) {
@@ -178,7 +180,7 @@ private fun SavedPlacesPage(
                 for (place in others) {
                     val choices = listOf(R.string.rename to { renaming = place }) + markChoices(place, places)
                     val name = place.name ?: placeText(place.point)
-                    SavedRow(R.drawable.ic_star, name, null, away(place), choices + placeChoices(place, places, actions)) {
+                    SavedRow(R.drawable.ic_star, name, null, away(place), choices + placeChoices(place, remove, actions)) {
                         actions.go(place)
                     }
                 }
@@ -193,6 +195,7 @@ private fun SavedPlacesPage(
             }
         }
     }
+    removing?.let { place -> RemovePlaceDialog(place, places.forget) { removing = null } }
     renaming?.let { place ->
         NameDialog(stringResource(R.string.place_name), place.name.orEmpty(), onDismiss = { renaming = null }) { name ->
             places.save(place, name)
@@ -207,7 +210,7 @@ private fun MarkedRow(
     mark: PlaceMark,
     place: PlacePin?,
     away: (PlacePin) -> Double?,
-    places: PlaceActions,
+    remove: (PlacePin) -> Unit,
     actions: SavedPlacesActions,
     onChange: () -> Unit,
 ) {
@@ -219,7 +222,7 @@ private fun MarkedRow(
     }
     val change = listOf<Choice>(R.string.place_change to onChange)
     // A point picked on the map is only called home, which the row says already.
-    SavedRow(icon, label, place.name?.takeIf { it != label }, away(place), change + placeChoices(place, places, actions)) {
+    SavedRow(icon, label, place.name?.takeIf { it != label }, away(place), change + placeChoices(place, remove, actions)) {
         actions.go(place)
     }
 }
@@ -229,12 +232,12 @@ private typealias Choice = Pair<Int, () -> Unit>
 /** What can be done with any saved place. */
 private fun placeChoices(
     place: PlacePin,
-    places: PlaceActions,
+    remove: (PlacePin) -> Unit,
     actions: SavedPlacesActions,
 ): List<Choice> =
     listOf(
         R.string.place_on_map to { actions.look(place) },
-        R.string.place_forget to { place.id?.let(places.forget) },
+        R.string.place_forget to { remove(place) },
     )
 
 /** Making a favorite home or work. */

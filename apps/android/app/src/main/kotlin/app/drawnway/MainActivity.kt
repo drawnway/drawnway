@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -208,8 +209,12 @@ class MainActivity : ComponentActivity() {
         change = session.drawing::change,
         wayTo = { id, reversed ->
             // The drawing takes the screen only with no route open.
+            val open =
+                session.state.value.route
+                    ?.let { route -> route.id?.let { RouteSource.Saved(it, route.reversed, route.corrected) } }
             session.closeRoute()
-            session.drawing.wayTo(id, reversed)
+            // Left with nothing made of it, the route that was open is there again.
+            session.drawing.wayTo(id, reversed) { if (open != null && session.places.isFree) session.open(open) }
         },
         resume = {
             session.state.value.resumable
@@ -233,7 +238,11 @@ class MainActivity : ComponentActivity() {
         tools = session.routeTools.actions,
         keepOffline = { session.routeMaps.keep(it) },
         dropOffline = session.routeMaps::drop,
-        close = session::closeRoute,
+        close = {
+            // Another way being asked for goes with the route, or it would keep the next question waiting.
+            if (session.state.value.route != null) session.roadTrips.giveUp()
+            session.closeRoute()
+        },
         keepDriven = session.drivenWay::keep,
         draw = session.drawing::start,
         line = session.extras.actions,
@@ -282,8 +291,8 @@ class MainActivity : ComponentActivity() {
 
     private var opening by mutableStateOf(false)
 
-    /** Whether the menu, dark at its top, is over the map. */
-    private var menuOpen by mutableStateOf(false)
+    /** How many screens dark at their top are over the map. The menu closes as one it leads to opens, in any order. */
+    private var darkScreens by mutableIntStateOf(0)
 
     /** Whether the system bars lie over something dark, as the launch screen is. */
     private var darkBars = true
@@ -314,7 +323,11 @@ class MainActivity : ComponentActivity() {
             val connected by binding.service.collectAsStateWithLifecycle()
             var covered by remember { mutableStateOf(opening) }
             connected?.let {
-                if (!covered || !opening) CompositionLocalProvider(LocalDarkTop provides { dark -> menuOpen = dark }) { Screen(it) }
+                if (!covered ||
+                    !opening
+                ) {
+                    CompositionLocalProvider(LocalDarkTop provides { dark -> darkScreens += if (dark) 1 else -1 }) { Screen(it) }
+                }
             }
             if (opening) {
                 Opening(ready = connected != null, onDrawn = { covered = false }, onDone = { opening = false })
@@ -350,7 +363,7 @@ class MainActivity : ComponentActivity() {
                 .isDark(isSystemInDarkTheme(), night, state.phase == Phase.Driving, rememberTunnel(session.drive), rememberPowerSaving())
         val list = refusedList.editorOf(session)
         val listScreen by list.screen.collectAsStateWithLifecycle()
-        val titled = menuOpen || (listScreen != null && state.phase != Phase.Driving)
+        val titled = darkScreens > 0 || (listScreen != null && state.phase != Phase.Driving)
         LaunchedEffect(dark, opening, titled) {
             // The opening is dark in both themes, and so is the title of a screen of the list.
             darkBars = dark || opening
@@ -420,7 +433,7 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
-        HandedOverFile(session, state.phase, state.route != null)
+        HandedOverFile(session, state.phase, state.route != null || state.plan.destination != null)
         RouteQrDialog(routeCode) { routeCode = null }
         LinkTooLongDialog(tooLongForLink, { tooLongForLink = null }) { share(session, it, asGpx = false) }
         HandedOverPlace(handedPlace ?: session.places.waiting, state.phase, session.places) { handedPlace = null }
@@ -465,7 +478,7 @@ class MainActivity : ComponentActivity() {
             onDemo = { startAs(true, false) },
             trip = remember(service, session) { tripActions(service, ::shareText) },
             nearby = remember(session) { nearbyActions(session.nearby, session.rest, session.roadTrips) },
-            onGoNow = goNowAction(session, state, startTrip),
+            onGoNow = goNowAction(session, state) { demo -> startAs(demo, false) },
             // Under the tour the app stays as it was, map and menu, but out of reach of a
             // screen reader too.
             modifier = if (tour == null) Modifier else Modifier.clearAndSetSemantics { },

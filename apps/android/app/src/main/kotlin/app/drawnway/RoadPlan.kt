@@ -27,6 +27,8 @@ data class RoadPlan(
     /** The library route put aside to look for a stop, opened again when the driver adds none. */
     val asideId: String? = null,
     val asideReversed: Boolean = false,
+    /** Another way than the one open was asked for, so a single one has to be told. */
+    val again: Boolean = false,
     /** Spots whose road the route stays off. They last as long as the plan. */
     val avoided: List<Point> = emptyList(),
     /** Streets the route stays off from end to end. They last as long as the plan. */

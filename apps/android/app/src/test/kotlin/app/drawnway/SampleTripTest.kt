@@ -1,28 +1,18 @@
 package app.drawnway
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import app.drawnway.core.Point
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class SampleTripTest {
-    private val sample = LoadedRoute(name = "Sample", lengthMeters = 1.0, turns = 0, line = emptyList(), along = emptyList(), sample = true)
+    private val route = LoadedRoute(name = null, lengthMeters = 900.0, turns = 2, line = emptyList())
 
     @Test
-    fun everyCountryHasASampleThatComesWithTheApp() {
-        for (country in listOf("BR", "us", "ES", "MX", "CN", "JP", "FR", "")) {
-            assertTrue(country, File("src/main/assets", sampleFor(country)).isFile)
-        }
-        assertEquals("samples/paris.gpx", sampleFor("ZA"))
-    }
-
-    @Test
-    fun theSampleLeavesTheScreenWithItsDemo() {
-        val over = UiState(phase = Phase.Driving, route = sample).stopped()
-        assertEquals(Phase.Idle, over.phase)
-        assertNull(over.route)
-        val own = sample.copy(sample = false)
-        assertEquals(own, UiState(phase = Phase.Driving, route = own).stopped().route)
+    fun onlyARouteThatCouldNotBePutBackIsDrivenInTheSteadOfTheSample() {
+        assertTrue(route.isNowhereElse())
+        assertFalse("a saved one is opened again", route.copy(id = "saved").isNowhereElse())
+        assertFalse("a place is headed for again", route.copy(toPlace = Point(1.0, 1.0)).isNowhereElse())
+        assertFalse("the sample itself", route.copy(sample = true).isNowhereElse())
     }
 }

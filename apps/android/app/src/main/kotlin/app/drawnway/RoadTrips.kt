@@ -20,6 +20,8 @@ class RoadActions(
     /** Opens the route selected. */
     val go: () -> Unit = {},
     val cancel: () -> Unit = {},
+    /** Asks again for the ways to where the open route goes, and shows them to choose among. */
+    val chooseAgain: () -> Unit = {},
     /** Puts the route aside to look for a place to stop at, and brings it back. */
     val findStop: () -> Unit = {},
     val backToRoute: () -> Unit = {},
@@ -85,11 +87,13 @@ internal class RoadTrips(
     /** The way the vehicle moves while it is off the route under way, so a new route leaves that way. */
     heading: suspend () -> Double? = { null },
     leaving: (String) -> String = { it },
+    /** Why there is no position to leave from. */
+    whyNowhere: () -> Problem = { Problem.NoPosition },
 ) {
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
     private val arrivals = Arrivals(state, entranceAsker(service, compute))
-    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving, arrivals::of)
+    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving, arrivals::of, whyNowhere)
     private val counts = CrossingCounts(state, scope, service, asker::again, asker::offZones)
     private val costs = AvoidCosts(state, scope, asker::through)
 
@@ -106,18 +110,39 @@ internal class RoadTrips(
     /** Learns where a car enters each place looked at, so that a route to it does not wait. */
     suspend fun followPlaces() = arrivals.follow()
 
+    /** The plan of the route put aside, which its file does not hold: it comes back with the route. */
+    private var planAside = RoadPlan()
+
+    /** Ends what is being planned, and brings back no route put aside for it. The plan of a trip under way is not given up. */
+    val giveUp: () -> Unit = {
+        if (state.value.phase != Phase.Driving) {
+            counts.stop()
+            lights.stop()
+            costs.stop()
+            if (state.value.findingRoad) asking?.cancel()
+            state.update(UiState::withoutPlan)
+        }
+    }
+
     val actions =
         RoadActions(
             select = { index -> state.update { it.copy(plan = it.plan.picking(index)) } },
             go = { openChosen(state.value.plan) },
             cancel = {
-                counts.stop()
-                lights.stop()
-                costs.stop()
-                if (state.value.findingRoad) asking?.cancel()
-                state.update { it.copy(plan = RoadPlan(), findingRoad = false) }
+                val given = state.value.plan
+                giveUp()
+                openAside(given)
+            },
+            chooseAgain = {
+                // The route stays open until there is an answer: with none, it is still there to be driven.
+                state.value.planToChooseAgain()?.let { plan ->
+                    val open = state.value.route
+                    planAside = state.value.plan
+                    ask(plan.copy(asideId = open?.id, asideReversed = open?.reversed == true, again = true), found = ::takeInstead)
+                }
             },
             findStop = {
+                if (state.value.route?.id != null) planAside = state.value.plan
                 state.update { now ->
                     val plan = (now.planNow() ?: now.plan).copy(adding = true, choosing = false)
                     val aside = now.route?.takeIf { it.id != null }
@@ -176,7 +201,7 @@ internal class RoadTrips(
             },
             answerEnds = { allowed ->
                 state.update { if (allowed) it.endsAllowed() else it.endsKept() }
-                if (allowed) endsFor?.let { ask(it.plan, it.best, it.street, ::take) }
+                if (allowed) endsFor?.let { ask(it.plan, it.best, it.street, it.found) }
             },
             prefer = { change ->
                 if (!state.value.findingRoad) {
@@ -189,8 +214,8 @@ internal class RoadTrips(
     /** Asks for the road routes from where the driver is to [place]. */
     fun routeTo(place: PlacePin) {
         arrivals.startOver()
-        if (state.value.phase != Phase.Idle) return
-        ask(RoadPlan(destination = place), found = ::take)
+        if (state.value.phase == Phase.Loading || state.value.phase == Phase.Driving) return
+        ask(RoadPlan(destination = place), found = ::takeInstead)
     }
 
     /** Leaves out the next stop of the trip being driven. [left] counts the stops still ahead. */
@@ -348,15 +373,33 @@ internal class RoadTrips(
 
     private fun backToRoute() {
         val plan = state.value.plan
-        val aside = plan.asideId
-        if ((plan.choices.size > 1 || plan.blocked.isNotEmpty()) && plan.stops.isEmpty()) {
+        if (plan.goesBackToChoices()) {
             state.update { it.copy(plan = plan.copy(adding = false, choosing = true), place = null) }
-        } else if (plan.chosen == null && aside != null) {
+        } else if (plan.chosen == null && plan.asideId != null) {
             // A route from the library has no answer of the service to open again: it is its file.
             state.update { it.copy(plan = RoadPlan(), place = null) }
-            if (!open(RouteSource.Saved(aside, plan.asideReversed))) state.update { it.copy(problem = Problem.Other) }
+            openAside(plan)
         } else {
             openChosen(plan)
+        }
+    }
+
+    /** Opens the route [plan] put aside again, when there is one: what came after it was given up. */
+    private fun openAside(plan: RoadPlan) {
+        val aside = plan.asideId ?: return
+        if (state.value.phase != Phase.Idle) return
+        val opens = open(RouteSource.Saved(aside, plan.asideReversed))
+        // Opening a route clears the plan of the one before, so this one is set after.
+        state.update { if (opens) it.copy(plan = planAside) else it.copy(problem = Problem.Other) }
+    }
+
+    /** A route that could not be read leaves the screen empty: the one [plan] put aside comes back, and what went wrong is still said. */
+    private val bringBackUnlessOpen: suspend (RoadPlan) -> Unit = { plan ->
+        val failed = state.value
+        if (failed.phase == Phase.Idle && failed.problem != null && plan.asideId != null) {
+            openAside(plan)
+            state.first { it.phase != Phase.Loading }
+            state.update { it.copy(problem = failed.problem) }
         }
     }
 
@@ -364,6 +407,12 @@ internal class RoadTrips(
         state.value.saved
             .map { it.id }
             .toSet()
+    }
+
+    /** As [take], in the stead of the route open, which stayed until there was an answer. */
+    private fun takeInstead(found: RoadPlan) {
+        state.update { it.withoutRoute() }
+        take(found)
     }
 
     /** Several routes to a place are shown to choose from. One is opened at once. */
@@ -409,10 +458,16 @@ internal class RoadTrips(
         counts.stop()
         lights.stop()
         val known = savedIds()
+        val ends = state.value.endsOn
         if (open(RouteSource.Fetched(chosen.gpx, Searched(plan.nameOf(chosen))))) {
             // Opening a route clears the plan of the one before, so this one is set after.
-            state.update { it.copy(plan = plan.copy(choosing = false, adding = false, asideId = null, improving = false)) }
-            scope.launch { takeDraft(plan.draft, known) }
+            val opened = plan.copy(choosing = false, adding = false, asideId = null, improving = false, again = false)
+            val note = Note.OnlyWay.takeIf { plan.again && plan.choices.size == 1 }
+            state.update { it.copy(plan = opened, note = note ?: it.note, endsOn = ends) }
+            scope.launch {
+                takeDraft(plan.draft, known)
+                bringBackUnlessOpen(plan)
+            }
         } else {
             state.update { it.copy(problem = Problem.Other) }
         }
@@ -449,7 +504,7 @@ internal class RoadTrips(
                 state.update { it.copy(findingRoad = false) }
                 // The driver moved on to something else meanwhile: the answer is to an old question.
                 if (!state.value.stillAsking(before)) return@launch
-                endsFor = Asked(wanted, best, street)
+                endsFor = Asked(wanted, best, street, found)
                 state.update { it.withEnds(answer.endsOn) }
                 when (answer) {
                     is PlanAnswer.Failed -> {
@@ -495,6 +550,8 @@ private class Asked(
     val plan: RoadPlan,
     val best: Boolean,
     val street: FoundPlace?,
+    /** What is done with the answer. */
+    val found: suspend (RoadPlan) -> Unit,
 )
 
 /** The state told of [notice], of the route that takes the place of the plan's, whose own notice goes with it. */

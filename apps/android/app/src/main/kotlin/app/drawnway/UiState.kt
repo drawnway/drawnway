@@ -29,6 +29,9 @@ enum class Problem {
     NoLocation,
     NoGps,
     LocationOff,
+
+    /** Allowed and on, but no position came in time. */
+    NoPosition,
     NavigationStart,
     NameTaken,
 
@@ -127,6 +130,9 @@ enum class Note {
 
     /** The road ahead is closed and a new route goes around it. */
     ClosureAround,
+
+    /** Another way was asked for and there is only the one shown. */
+    OnlyWay,
 }
 
 /** What the core found wrong with a file, as the problem the panel names. */
@@ -394,7 +400,17 @@ internal fun UiState.loading(): UiState? =
     ) {
         null
     } else {
-        copy(phase = Phase.Loading, problem = null, note = null, tracks = null, brought = null, rehearsal = null, plan = RoadPlan())
+        copy(
+            phase = Phase.Loading,
+            problem = null,
+            note = null,
+            tracks = null,
+            brought = null,
+            rehearsal = null,
+            plan = RoadPlan(),
+            // They were asked of the route that was wanted before.
+            endsOn = emptyList(),
+        )
     }
 
 /** The route under the name its library entry has, when it has one. */

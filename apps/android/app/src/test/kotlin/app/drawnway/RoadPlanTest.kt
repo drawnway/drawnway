@@ -31,6 +31,39 @@ class RoadPlanTest {
     }
 
     @Test
+    fun anotherWayCanBeChosenOnlyForAnOpenRouteThatGoesToAPlaceKnown() {
+        val plan = RoadPlan(stops = stops, destination = pin("museum"), avoided = listOf(Point(1.0, 1.0)))
+
+        val route = LoadedRoute(name = "Museum", lengthMeters = 900.0, turns = 2, line = emptyList(), id = "kept")
+        val open = UiState(phase = Phase.Ready, route = route, plan = plan)
+        assertEquals(plan, open.planToChooseAgain())
+        assertNull(open.copy(phase = Phase.Driving).planToChooseAgain())
+        // A route brought in goes where its line goes, and no place is known for it.
+        assertNull(open.copy(plan = RoadPlan()).planToChooseAgain())
+        // One that was not kept could not be given back when the choice is cancelled.
+        assertNull(open.copy(route = route.copy(id = null)).planToChooseAgain())
+    }
+
+    @Test
+    fun aTripKeepsItsPlanWhenSomethingElseIsPutAway() {
+        val driving = UiState(phase = Phase.Driving, plan = RoadPlan(destination = pin("museum"), avoided = listOf(Point(1.0, 1.0))))
+
+        assertEquals(driving, driving.withoutPlan())
+        assertEquals(RoadPlan(), driving.copy(phase = Phase.Ready).withoutPlan().plan)
+        assertFalse(UiState(findingRoad = true).withoutPlan().findingRoad)
+    }
+
+    @Test
+    fun backFromLookingForAStopIsToTheChoicesUnlessARouteWasPutAsideForIt() {
+        val choosing = RoadPlan(destination = pin("museum"), choices = listOf(choice(1.0), choice(2.0)))
+
+        assertTrue(choosing.goesBackToChoices())
+        assertFalse("an open route was put aside", choosing.copy(asideId = "open").goesBackToChoices())
+        assertTrue("choosing again", choosing.copy(asideId = "open", again = true, stops = stops).goesBackToChoices())
+        assertFalse("nothing to choose", choosing.copy(choices = listOf(choice(1.0)), again = true).goesBackToChoices())
+    }
+
+    @Test
     fun aStopMovesOnePlaceAndNeverOffTheList() {
         assertEquals(listOf(stops[1], stops[0], stops[2]), movedStop(stops, 1, -1))
         assertEquals(listOf(stops[0], stops[2], stops[1]), movedStop(stops, 1, 1))

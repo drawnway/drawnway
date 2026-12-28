@@ -179,7 +179,7 @@ internal fun carProblemText(problem: Problem): Int =
     when (problem) {
         Problem.NoLocation -> R.string.car_problem_permission
         Problem.LocationOff -> R.string.car_problem_location_off
-        Problem.NoGps -> R.string.car_problem_no_gps
+        Problem.NoGps, Problem.NoPosition -> R.string.car_problem_no_gps
         Problem.NoRoad, Problem.TooFar, Problem.NoRoadAround, Problem.InsideZone, Problem.ZoneNeedsRegion -> R.string.car_problem_no_road
         Problem.NearestOpenRoad -> R.string.nearest_open_road
         Problem.RoadService -> R.string.car_problem_road_service

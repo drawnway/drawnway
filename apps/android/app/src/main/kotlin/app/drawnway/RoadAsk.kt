@@ -112,6 +112,8 @@ internal class RoadAsk(
     private val leaving: (String) -> String = { it },
     /** Where a car enters the places of a plan. */
     private val ends: suspend (RoadPlan) -> List<Point> = { plan -> (plan.stops + listOfNotNull(plan.destination)).map { it.point } },
+    /** Why there is no position to start from. */
+    private val whyNowhere: () -> Problem = { Problem.NoPosition },
     private val lowEmission: LowEmissionOff = LowEmissionOff(state, service, compute),
 ) {
     /** [street] is one just picked, to avoid with those of the plan. */
@@ -121,7 +123,7 @@ internal class RoadAsk(
         street: FoundPlace?,
     ): PlanAnswer {
         val destination = plan.destination ?: return PlanAnswer.Failed(Problem.NoRoad)
-        val from = here() ?: return PlanAnswer.Failed(Problem.NoLocation)
+        val from = here() ?: return PlanAnswer.Failed(whyNowhere())
         val own = street?.let { withStreet(plan.streets, streets.whole(it)) } ?: plan.streets
         // On the road the zones found before the trip are kept off, and no others are looked for.
         val zones = if (state.value.phase == Phase.Driving) plan.zones + emissionZonesOf(plan) else plan.zones

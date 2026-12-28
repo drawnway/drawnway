@@ -95,8 +95,8 @@ internal fun RoadPreview(
 internal fun ColumnScope.RoadPlanning(
     state: UiState,
     places: PlaceActions,
-    /** Opens the route selected and starts the trip. */
-    onStart: () -> Unit,
+    /** Opens the route selected and starts the trip, or a demo of it. */
+    onStart: (demo: Boolean) -> Unit,
     onSearch: () -> Unit,
     onPark: () -> Unit,
 ) {
@@ -125,16 +125,21 @@ private fun ParkingEnd(plan: RoadPlan) {
 private fun GoButtons(
     state: UiState,
     actions: RoadActions,
-    onStart: () -> Unit,
+    onStart: (demo: Boolean) -> Unit,
     onPark: () -> Unit,
 ) {
     Column {
         // With a plate to watch, the route opens first: where it may not drive is told there.
         val starts = state.preferences.watchedPlate == null
         // A way only looked at is not to be driven, and the one selected is not the one on the map.
-        val ready = state.plan.lookedAt == null
+        // While another answer is awaited the route shown is an old one, and starting on it would lose that answer.
+        val ready = state.plan.lookedAt == null && !state.findingRoad
         if (state.plan.chosen != null) {
-            PrimaryButton(stringResource(if (starts) R.string.start else R.string.road_go), if (starts) onStart else actions.go, ready)
+            PrimaryButton(
+                stringResource(if (starts) R.string.start else R.string.road_go),
+                if (starts) ({ onStart(false) }) else actions.go,
+                ready,
+            )
         }
         FlowRow(
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -143,7 +148,12 @@ private fun GoButtons(
         ) {
             if (state.preferences.offerParking && state.plan.chosen != null) {
                 val label = if (state.plan.hunt == null) R.string.nearby_destination else R.string.parking_other
-                ParkButton(label, onPark, enabled = ready && !state.findingRoad)
+                ParkButton(label, onPark, enabled = ready)
+            }
+            if (state.plan.chosen != null) {
+                TextButton(onClick = { onStart(true) }, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.demo_drive))
+                }
             }
             TextButton(onClick = actions.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
         }
@@ -265,10 +275,12 @@ private fun StopButton(
 @Composable
 internal fun SkipStop(
     left: UInt?,
+    /** The route without it is being worked out. */
+    finding: Boolean,
     onSkip: (Int) -> Unit,
 ) {
     if (left == null || left == 0u) return
-    OutlinedButton(onClick = { onSkip(left.toInt()) }, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
-        Text(stringResource(R.string.stop_skip), fontSize = 18.sp)
+    OutlinedButton(onClick = { onSkip(left.toInt()) }, enabled = !finding, modifier = Modifier.fillMaxWidth().heightIn(min = TARGET)) {
+        Text(stringResource(if (finding) R.string.road_finding else R.string.stop_skip), fontSize = 18.sp)
     }
 }

@@ -24,6 +24,7 @@
     <string name="delete_route_body">%1$s se eliminará de este dispositivo.</string>
     <string name="error_no_gps_permission">Para navegar, permite el acceso a la ubicación precisa. Puedes seguir viendo o eligiendo rutas. Para permitir el acceso, abre los permisos de la aplicación en los ajustes de Android.</string>
     <string name="error_no_gps">Este dispositivo no tiene receptor GPS y no puede seguir una ruta.</string>
+    <string name="error_no_position">Aún no se sabe dónde estás. Acércate a una ventana o sal al exterior, espera un momento e inténtalo de nuevo.</string>
     <string name="permission_location_title">¿Usar la ubicación precisa para navegar?</string>
     <string name="permission_location_body">Durante el viaje, Drawnway usa tu ubicación precisa para seguir la ruta y anunciar los giros, incluso con la pantalla apagada. Puedes ver la ruta sin dar acceso a tu ubicación.</string>
     <string name="permission_notifications_title">¿Mostrar los próximos giros en una notificación?</string>
@@ -211,7 +212,7 @@
     <string name="speed_margin_none">En cuanto la supere</string>
     <string name="speed_margin_over">A partir de %1$s por encima</string>
     <string name="vibrate">Vibrar al salir de la ruta, en sentido contrario y al llegar</string>
-    <string name="received_route_title">¿Abrir la ruta recibida?</string>
+    <string name="received_route_title">¿Abrir esta ruta?</string>
     <string name="received_route_text">Sustituye a la ruta que está en pantalla.</string>
     <string name="open_received">Abrir</string>
     <string name="speaker_refused">No se pudo usar el altavoz del teléfono. La voz suena por donde el teléfono la envíe.</string>
@@ -354,6 +355,9 @@
     <string name="buildings_3d">Edificios en 3D</string>
     <string name="trip_over_speed">Por encima de la velocidad de aviso durante %1$s</string>
     <string name="place_forget">Quitar de los lugares guardados</string>
+    <string name="place_forget_title">¿Quitar este lugar?</string>
+    <string name="place_forget_yes">Quitar</string>
+    <string name="only_way">Este es el único camino encontrado hasta allí.</string>
     <string name="place_name">Nombre del lugar</string>
     <string name="recent_clear">Borrar lugares recientes</string>
     <string name="error_place_unread">No se pudo leer el lugar recibido.</string>

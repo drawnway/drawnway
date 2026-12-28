@@ -118,12 +118,15 @@ internal fun MapControls(
     /** Whether the buttons of the first screen have their room. */
     buttons: Boolean,
 ) {
+    if (picking && state.phase != Phase.Driving) {
+        // In the middle of the whole map, the part under the panel included: that is the point taken.
+        Box(Modifier.fillMaxSize()) { PickPin() }
+        return
+    }
     val insets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
     val edge = Modifier.windowInsetsPadding(insets).padding(12.dp)
     Box(Modifier.fillMaxSize().padding(bottom = mapUnderPanel())) {
-        if (picking && state.phase == Phase.Idle) {
-            PickPin()
-        } else if (state.atHome()) {
+        if (state.atHome()) {
             HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter)) { CommandMic(state, panel, onOpenMenu) }
             if (buttons) LocateButton(askingLocationFirst(onLocate))
         } else if (state.phase == Phase.Driving) {

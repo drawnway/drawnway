@@ -15,7 +15,7 @@
     <string name="first_read_privacy">阅读隐私声明</string>
     <string name="first_agree">我同意</string>
     <string name="lookups_title">是否联网查询限速、测速摄像头和道路详情？</string>
-    <string name="lookups_body">打开路线时，应用会把整条路线发送给 FOSSGIS 的路线服务，以读取限速、路面和路口信息并检查路线，还会统计所算路线中无信号灯的路口。应用向 GitHub Pages 请求测速摄像头、红绿灯、减速带和铁路道口的数据文件。路线还会发送给 Overpass 服务器（Private.coffee 或 openstreetmap.fr），用于查询分时段限速、低排放区和收费站；夜间用于查询所算路线的道路照明；无法取得上述文件时也会发送。打开某个地点时，应用会把该点发送给 Photon（komoot）以查询地址。</string>
+    <string name="lookups_body">打开路线时，应用会把整条路线发送给 FOSSGIS 的路线服务，以读取限速、路面和路口信息并检查路线，还会统计所算路线中无信号灯的路口。应用向 GitHub Pages 请求测速摄像头、红绿灯、减速带和铁路道口的数据文件。路线还会发送给 Overpass 服务器（Private.coffee 或 openstreetmap.fr），用于查询分时段限速、低排放区和收费站；夜间用于查询所算路线的道路照明；无法取得上述文件时也会发送。打开某个地点或请求前往该地点的路线时，应用会把该点发送给 Photon（komoot）以查询地址，并发送给 FOSSGIS 以查询周边道路、找到入口。</string>
     <string name="lookups_after">选择“暂不”后，应用不会自行执行上述任何操作。您可以随时在“菜单”的“提醒与速度”中更改。</string>
     <string name="lookups_allow">允许</string>
     <string name="lookups_not_now">暂不</string>

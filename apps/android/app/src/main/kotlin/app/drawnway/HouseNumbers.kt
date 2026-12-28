@@ -4,6 +4,7 @@ import android.util.Log
 import app.drawnway.core.CoreException
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.HousePlace
+import app.drawnway.core.Point
 import app.drawnway.core.housePlace
 import app.drawnway.core.streetQuery
 import app.drawnway.nav.RoadService
@@ -14,15 +15,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val TAG = "HouseNumbers"
 
 /** For each of the map services: one that is slow today leaves time for the next. */
-private const val SERVICE_TIMEOUT_S = 3L
+private const val SERVICE_TIMEOUT_S = 4L
 
 /** Somebody waits for the list, and the street alone serves when this takes longer. */
-private const val HOUSE_TIMEOUT_MS = 8_000L
+private const val HOUSE_TIMEOUT_MS = 12_000L
 
 /** Finds a house number on a street, for when the place search does not have that house. */
 internal class HouseNumbers(
     private val service: RoadService,
     private val compute: CoroutineDispatcher,
+    /** The very house, from the regions kept on the device. Null when none of them has it. */
+    private val kept: suspend (street: FoundPlace, number: String) -> Point? = { _, _ -> null },
 ) {
     /** The [streets] with the [number] on each. Only the first, the one most likely meant, is asked about. */
     suspend fun on(
@@ -30,7 +33,7 @@ internal class HouseNumbers(
         number: String,
     ): List<FoundPlace> {
         val first = streets.firstOrNull() ?: return emptyList()
-        return numbered(streets, number, placed(first, number))
+        return numbered(streets, number, kept(first, number)?.let { HousePlace(it, isKnown = true) } ?: placed(first, number))
     }
 
     private suspend fun placed(

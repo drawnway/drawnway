@@ -266,3 +266,156 @@ fn a_way_round_is_told_once_and_the_turns_after_it_are_not_missed() {
         }
     }
 }
+
+/// Ways to leave the route: straight on at the second corner, and off to the side in the middle
+/// of the third leg. Meters east and north, from the start of the route.
+const LEFT_BY: [&[(f64, f64)]; 2] = [
+    &[(0.0, 0.0), (LEG_M, 0.0), (LEG_M, LEG_M + 600.0)],
+    &[
+        (0.0, 0.0),
+        (LEG_M, 0.0),
+        (LEG_M, LEG_M),
+        (LEG_M + 300.0, LEG_M),
+        (LEG_M + 300.0, LEG_M + 600.0),
+    ],
+];
+
+/// How many seconds after the vehicle left the route by `way` it is said, at a city speed.
+fn seconds_to_notice(seed: u64, way: &[(f64, f64)], kind: RouteKind) -> u32 {
+    let route = planned();
+    let path = line(way.iter().copied());
+    let engine = NavEngine::new(NavConfig::default());
+    let mut trip = Trip::new(Arc::clone(&route), kind);
+    let mut random = Random::new(seed);
+    let mut phone = Phone::default();
+    let pace = 7.0 + random.next() * 5.0;
+    let mut events = Vec::new();
+    let mut left = None;
+    let mut along = 0.0;
+    for second in 0_u32..600 {
+        along += pace;
+        let truth = path.point_at(Meters::new(along));
+        if route.line().project(truth).lateral.get() > 1.0 {
+            left.get_or_insert(second);
+        }
+        let way = path.bearing_at(Meters::new(along));
+        let fix = phone.reading(&mut random, (truth, way, pace), second);
+        engine.update(&mut trip, &fix, &mut events);
+        if events
+            .iter()
+            .any(|event| matches!(event, NavEvent::OffRoute { .. }))
+        {
+            let left = left.expect("said to be off the route while on it");
+            return second - left;
+        }
+    }
+    panic!("seed {seed} {kind:?}: never said to have left the route");
+}
+
+#[test]
+fn a_driver_who_took_another_road_is_noticed_within_seconds() {
+    for (kind, usual, most) in [(RouteKind::Calculated, 3, 5), (RouteKind::Drawn, 7, 9)] {
+        for way in LEFT_BY {
+            let mut took: Vec<u32> = SEEDS
+                .map(|seed| seconds_to_notice(seed, way, kind))
+                .collect();
+            took.sort_unstable();
+            assert!(took[took.len() / 2] <= usual, "{kind:?} {took:?}");
+            assert!(took[took.len() - 1] <= most, "{kind:?} {took:?}");
+        }
+    }
+}
+
+/// A corner cut wide with positions that lag beside the road is still the corner.
+#[test]
+fn a_corner_taken_with_poor_positions_is_not_another_road() {
+    let route = planned();
+    let engine = NavEngine::new(NavConfig::default());
+    for aside in [-24.0, -12.0, 12.0, 24.0] {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Calculated);
+        let mut events = Vec::new();
+        for second in 0_u32..160 {
+            let along = Meters::new(f64::from(second) * 9.0);
+            let line = route.line();
+            let way = line.bearing_at(along);
+            let fix = Fix {
+                position: line
+                    .point_at(along)
+                    .destination(Bearing::new(45.0), Meters::new(aside)),
+                accuracy: Meters::new(16.0),
+                speed: Some(Kph::from_meters_per_second(9.0)),
+                bearing: Some(way),
+                time_ms: u64::from(second) * 1_000,
+            };
+            engine.update(&mut trip, &fix, &mut events);
+        }
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, NavEvent::OffRoute { .. })),
+            "{aside} m aside: {events:?}"
+        );
+    }
+}
+
+/// What is said on a calculated route driven at a crawl by `at`, meters east and north for each second.
+fn said_at_a_crawl(way: Bearing, seconds: u32, at: impl Fn(f64) -> (f64, f64)) -> Vec<NavEvent> {
+    let engine = NavEngine::new(NavConfig::default());
+    let mut trip = Trip::new(planned(), RouteKind::Calculated);
+    let mut events = Vec::new();
+    for second in 0..seconds {
+        let fix = Fix {
+            position: line([(0.0, 0.0), at(f64::from(second))])
+                .points()
+                .last()
+                .copied()
+                .expect("a line has an end"),
+            accuracy: Meters::new(8.0),
+            speed: Some(Kph::from_meters_per_second(3.0)),
+            bearing: Some(way),
+            time_ms: u64::from(second) * 1_000,
+        };
+        engine.update(&mut trip, &fix, &mut events);
+    }
+    events
+}
+
+/// Positions that slide off the road while the car creeps up to a turn, still heading as the road does.
+#[test]
+fn a_car_creeping_up_to_a_turn_beside_the_line_has_not_taken_another_road() {
+    let from = LEG_M - 60.0;
+    let events = said_at_a_crawl(Bearing::new(90.0), 20, |second| {
+        (from + second * 3.0, -(second * 2.5 - 26.0).clamp(0.0, 24.0))
+    });
+
+    let left = events
+        .iter()
+        .any(|event| matches!(event, NavEvent::OffRoute { .. }));
+    assert!(!left, "{events:?}");
+}
+
+/// A fork at an angle between the one that tells of another road and the one that tells of the route.
+#[test]
+fn a_fork_taken_slowly_is_told_once_and_not_taken_back() {
+    let angle = 50.0_f64.to_radians();
+    // Where the first position past the fork falls decides how far the ones after it are.
+    for forked_s in [10.0, 10.2, 10.4, 10.6, 10.8] {
+        let events = said_at_a_crawl(Bearing::new(140.0), 40, |second| {
+            let gone = (second - forked_s).max(0.0) * 3.0;
+            (
+                100.0 + second.min(forked_s) * 3.0 + gone * angle.cos(),
+                -gone * angle.sin(),
+            )
+        });
+
+        let left = events
+            .iter()
+            .filter(|event| matches!(event, NavEvent::OffRoute { .. }))
+            .count();
+        assert_eq!(left, 1, "{forked_s}: {events:?}");
+        assert!(
+            !events.contains(&NavEvent::BackOnRoute),
+            "{forked_s}: {events:?}"
+        );
+    }
+}

@@ -200,7 +200,8 @@ impl RouteOptions {
 
 /// The body of a route request: a vehicle from one point to another through `stops` in order,
 /// nothing spoken. With no stops other routes are asked for too, which the service does not
-/// give for a route with stops. No more than [`MAX_STOPS`] stops are asked for. The road
+/// give for a route with stops. Nor are they asked for on the way, with a `heading`, where nobody
+/// chooses and the answer is waited for: only when one of them may be the one off the `streets`. No more than [`MAX_STOPS`] stops are asked for. The road
 /// nearest each of the `avoided` points is left out, up to [`MAX_AVOIDED`] of them, and so
 /// are the known stretches of the `streets`. The answer names the roads it takes, to tell the
 /// routes apart and whether one still runs along a street to avoid. With a `heading`, the way the
@@ -214,7 +215,7 @@ pub fn road_route_request(
     avoided: &[LatLng],
     streets: &[AvoidedStreet],
 ) -> String {
-    let others = if stops.is_empty() {
+    let others = if stops.is_empty() && (heading.is_none() || !streets.is_empty()) {
         MAX_ROAD_CHOICES - 1
     } else {
         0
@@ -485,6 +486,26 @@ mod tests {
 
         assert!(wide["locations"][0].get("radius").is_none());
         assert_eq!(wide["locations"][1]["radius"], 100);
+    }
+
+    #[test]
+    fn other_routes_are_asked_for_on_the_move_only_to_keep_off_a_street() {
+        let at = |lng| LatLng::new(0.0, lng).unwrap();
+        let ask = |heading, streets: &[AvoidedStreet]| {
+            let options = RouteOptions::default();
+            road_route_request((at(0.0), heading), &[], at(0.1), options, &[], streets)
+                .contains("alternates")
+        };
+        let moving = Some(Bearing::new(270.0));
+        let street = AvoidedStreet {
+            name: "Avoided Street".to_owned(),
+            points: vec![at(0.05)],
+            missed: Vec::new(),
+        };
+
+        assert!(ask(None, &[]));
+        assert!(!ask(moving, &[]));
+        assert!(ask(moving, &[street]));
     }
 
     #[test]

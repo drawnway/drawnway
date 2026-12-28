@@ -32,6 +32,7 @@ import app.drawnway.R
 import app.drawnway.SavedRoute
 import app.drawnway.ToolScreen
 import app.drawnway.UiState
+import app.drawnway.ownRoutes
 
 /** The progress of files coming in, and the screen over the map that works on saved routes. */
 @Composable
@@ -56,9 +57,9 @@ internal fun RouteToolsHost(
             PageTitle(shown.title(), onBack = close)
             when (shown) {
                 is ToolScreen.Cut -> CutScreen(shown.id, tools)
-                is ToolScreen.PickJoin -> PickRoute(state.saved, shown.first) { tools.show(ToolScreen.Join(shown.first, it)) }
+                is ToolScreen.PickJoin -> PickRoute(state.ownRoutes, shown.first) { tools.show(ToolScreen.Join(shown.first, it)) }
                 is ToolScreen.Join -> JoinScreen(shown, library)
-                is ToolScreen.PickCompare -> PickRoute(state.saved, shown.first) { tools.show(ToolScreen.Compare(shown.first, it)) }
+                is ToolScreen.PickCompare -> PickRoute(state.ownRoutes, shown.first) { tools.show(ToolScreen.Compare(shown.first, it)) }
                 is ToolScreen.Compare -> CompareScreen(shown, state.preferences, library)
             }
         }

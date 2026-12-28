@@ -70,6 +70,7 @@ internal fun RoadPreview(
     // What follows is about the line on the map.
     val looked = state.plan.lookedAt
     val shown = looked?.choice ?: state.plan.chosen
+    CheckOnGoogle(shown?.line.orEmpty(), state.plan.stops.map { it.point })
     ClosedOnArrival(state.hoursOf(state.plan.destination), shown?.timeS ?: 0.0)
     StillEntered(
         state.plan.entered

@@ -399,6 +399,9 @@ private fun problemOf(error: String): RoadProblem = problemOfCode(ERROR_CODE.fin
 /** How high the ground is along a line, as the core wrote the request. */
 internal suspend fun RoadService.heights(request: String): RoadAnswer = askRouter("/height", request)
 
+/** The roads around a place, as the core wrote the request. */
+internal suspend fun RoadService.roadsAround(request: String): RoadAnswer = askRouter("/locate", request)
+
 /** What a number the router gives in place of an answer means. */
 internal fun problemOfCode(code: String?): RoadProblem =
     when (code) {

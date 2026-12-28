@@ -147,4 +147,7 @@ internal fun roadsByName(
     regions: ReadyRegions,
     dispatchers: DriveDispatchers,
     near: () -> Point?,
-) = Roads(state, service, near, PlaceFinder(regions, dispatchers.io), HouseNumbers(service, dispatchers.compute))
+): Roads {
+    val finder = PlaceFinder(regions, dispatchers.io)
+    return Roads(state, service, near, finder, HouseNumbers(service, dispatchers.compute, finder::house))
+}

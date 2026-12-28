@@ -31,7 +31,15 @@ internal class RouteShelf(
 ) {
     private val files = io.limitedParallelism(1)
 
-    fun load() = change { list() }
+    /** Reads the list. The route [resumable] is the one of a trip to take up again. */
+    fun load(resumable: String? = null) =
+        change {
+            try {
+                sweep(resumable)
+            } catch (_: IOException) {
+                list()
+            }
+        }
 
     fun rename(
         id: String,
@@ -87,6 +95,7 @@ internal class RouteShelf(
         withContext(files) {
             try {
                 library.rewrite(id, bytes)
+                settle(setOf(id))
                 true
             } catch (e: IOException) {
                 Log.w(TAG, "A route was not written again (${e.javaClass.simpleName})")
@@ -210,13 +219,15 @@ internal class RouteShelf(
         bytes: ByteArray,
         route: LoadedRoute,
         via: String? = null,
+        /** Of a trip that calculated its route again. */
+        spare: Boolean = false,
         /** Whose place it takes in the list. */
         instead: () -> List<SavedRoute> = { emptyList() },
     ): SavedRoute? =
         withContext(files) {
             try {
                 val before = state.value.saved
-                val saved = library.add(bytes, route, System.currentTimeMillis(), via, instead)
+                val saved = library.add(bytes, route, System.currentTimeMillis(), via, spare, instead)
                 state.update { it.copy(saved = saved) }
                 // Only of the ones it took the place of: with the same file again, the route is still there.
                 val gone = before.map { it.id } - saved.mapTo(HashSet()) { it.id }

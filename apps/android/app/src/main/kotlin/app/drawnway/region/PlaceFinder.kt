@@ -24,14 +24,20 @@ import kotlin.math.abs
 private const val TAG = "PlaceFinder"
 
 /** Places are kept as whole numbers of this part of a degree, about a meter. */
-private const val SCALE = 100_000.0
+internal const val SCALE = 100_000.0
 private const val SHOWN = 12
+
+/** With a number typed, more streets are looked at: the register, read after, may know the house of a later one. */
+private const val LOOKED_AT = 60
 private const val FEWEST_LETTERS = 2
 
 /** A slip is looked for only in words this long, in both of their ends: one slip leaves one of the ends whole. */
 private const val LONG_WORD = 5
 private const val END = 2
 private const val MOST_WORDS = 8
+
+/** A house further from a point of its street is on another one of that name. */
+private const val SAME_STREET_M = 5_000.0
 
 /** Names written two ways: Luis and Luiz, Perez and Peres. A plural only loses a letter that its beginning does without. */
 private val TWO_WAYS = Regex("""(?<=\p{L}{2})([ieo][sz])$""")
@@ -74,7 +80,7 @@ private fun isNeighbor(
     asked: String,
 ): Boolean = abs(house.leadingNumber() - asked.leadingNumber()) <= NEIGHBOR
 
-private fun String.leadingNumber(): Int = takeWhile { it in '0'..'9' }.toIntOrNull() ?: 0
+internal fun String.leadingNumber(): Int = takeWhile { it in '0'..'9' }.toIntOrNull() ?: 0
 
 /** Small letters with no accents, and each Chinese or Japanese sign a word: as the file was written. */
 internal fun wordsOf(text: String): List<String> {
@@ -123,6 +129,20 @@ internal class PlaceFinder(
                 named(text) ?: meant(text, files, stop)?.let(named)
             }
         }.orEmpty().map { found -> found.copy(awayM = here?.let { metersApart(it, found.point) }) }
+
+    /** Where the house [number] of [street] is. Null when the regions kept do not have that very one. */
+    suspend fun house(
+        street: FoundPlace,
+        number: String,
+    ): Point? {
+        val asked = "${street.name} $number"
+        val words = wordsOf(asked)
+        return find(asked, near = street.point, here = street.point)
+            .filter { !it.approximate && wordsOf(it.name) == words }
+            .minByOrNull { it.awayM ?: 0.0 }
+            ?.takeIf { (it.awayM ?: 0.0) <= SAME_STREET_M }
+            ?.point
+    }
 
     /** The text with each slip put right by the names of the regions kept, or null when they know no better. */
     suspend fun corrected(text: String): String? = withContext(io) { stoppable { stop -> meant(text, regions.places(null), stop) } }
@@ -180,6 +200,7 @@ internal class PlaceFinder(
     ): List<Ranked> =
         reading(emptyList()) {
             val at = near ?: Point(0.0, 0.0)
+            val registered = registerOf(places, query.number)
             val position = arrayOf((at.lat * SCALE).toLong().toString(), (at.lng * SCALE).toLong().toString())
             places
                 .rawQuery(
@@ -189,9 +210,12 @@ internal class PlaceFinder(
                 ).use { row ->
                     buildList {
                         while (row.moveToNext()) {
-                            val point = Point(row.getLong(LAT) / SCALE, row.getLong(LON) / SCALE)
-                            val place = FoundPlace(row.getString(NAME), row.getString(AREA), point, null)
-                            add(query.answeredBy(place, row.getString(NUMBER), row.getInt(IS_STREET) != 0, row.getDouble(SCORE)))
+                            val mapped = MappedHouse(row.getString(NUMBER), Point(row.getLong(LAT) / SCALE, row.getLong(LON) / SCALE))
+                            val inRegister = registered(row.getLong(ID))
+                            val house = nearerHouse(query.number, mapped, inRegister)
+                            val place = FoundPlace(row.getString(NAME), row.getString(AREA), house.point, null)
+                            val isStreet = row.getInt(IS_STREET) != 0 || inRegister != null
+                            add(query.answeredBy(place, house.number, isStreet, row.getDouble(SCORE)))
                         }
                     }
                 }
@@ -240,7 +264,8 @@ private const val LAT = 2
 private const val LON = 3
 private const val NUMBER = 4
 private const val IS_STREET = 5
-private const val SCORE = 6
+private const val ID = 6
+private const val SCORE = 7
 
 /** A house this near in number to the one typed puts its street before the others. */
 private const val NEIGHBOR = 100
@@ -254,7 +279,7 @@ private const val RANK_NEAR =
 
 /** The file has all of its streets before the other places, and only streets have houses. */
 private const val STREET = "p.id <= (SELECT ifnull(max(street), 0) FROM house)"
-private const val COLUMNS = "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number, $STREET"
+private const val COLUMNS = "SELECT p.name, a.name, ifnull(h.lat, p.lat), ifnull(h.lon, p.lon), h.number, $STREET, p.id"
 private const val PLACES =
     "FROM words w " +
         "JOIN place p ON p.id = w.docid JOIN area a ON a.id = p.area " +
@@ -262,6 +287,6 @@ private const val PLACES =
         "SELECT n.number FROM house n WHERE n.street = p.id AND ?1 <> '' " +
         "ORDER BY n.number <> ?1, abs(CAST(n.number AS INTEGER) - CAST(?1 AS INTEGER)), n.number LIMIT 1) " +
         "WHERE words MATCH ?2 " +
-        "ORDER BY h.number IS NULL OR abs(CAST(h.number AS INTEGER) - CAST(?1 AS INTEGER)) > $NEIGHBOR, score LIMIT $SHOWN"
+        "ORDER BY h.number IS NULL OR abs(CAST(h.number AS INTEGER) - CAST(?1 AS INTEGER)) > $NEIGHBOR, score LIMIT CASE WHEN ?1 = '' THEN $SHOWN ELSE $LOOKED_AT END"
 private const val FIND = "$COLUMNS, $RANK AS score $PLACES"
 private const val FIND_NEAR = "$COLUMNS, $RANK_NEAR AS score $PLACES"

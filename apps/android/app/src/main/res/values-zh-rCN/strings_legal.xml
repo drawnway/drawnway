@@ -54,7 +54,7 @@
     <string name="terms_14">14. 地图注记。您发送的注记会提交给 OpenStreetMap。它是公开、匿名且永久的，并遵循 OpenStreetMap 的规则。只写属实且您有权分享的内容。不要包含姓名或个人信息。</string>
     <string name="terms_15">15. 您自己的服务器。“定位我的车辆”与您选择的 Traccar 服务器通信。只使用您有权使用和跟踪的服务器与车辆。法律要求时请告知驾驶员。位置可能过时或有误。</string>
     <string name="terms_16">16. 他人运营的服务。地图、搜索、路线规划和道路数据来自他人运营的服务，适用其各自的条款。这些服务可能变更、出现故障或停止，依赖它们的功能也可能随之停止。</string>
-    <string name="terms_17">17. 许可与数据。地图数据 © OpenStreetMap 贡献者，按 Open Database License 授权。在线地图图块由 OpenFreeMap 提供，© OpenMapTiles。已下载地区的地图由本项目制作，采用 OpenMapTiles 结构，© OpenMapTiles。默认限速来自 OpenStreetMap 维基，CC BY-SA 2.0。其他组件列于“关于”中。报告地图错误：https://www.openstreetmap.org/fixthemap 。名称和标志用于识别本项目。您分发的修改版应用必须使用其他名称和标志。\n\nDrawnway 是独立项目，与任何其他导航应用或公司均无隶属、赞助或认可关系。他人的名称和商标归其所有者所有。\n\n如果您认为应用中的某些内容侵犯了您的权利，请通过第 1 条中的联系方式告诉我们是什么内容、位于何处。我们会进行核查，并移除不应存在的内容。</string>
+    <string name="terms_17">17. 许可与数据。地图数据 © OpenStreetMap 贡献者，按 Open Database License 授权。在线地图图块由 OpenFreeMap 提供，© OpenMapTiles。已下载地区的地图由本项目制作，采用 OpenMapTiles 结构，© OpenMapTiles。默认限速来自 OpenStreetMap 维基，CC BY-SA 2.0。已下载地区中的巴西门牌号来自 IBGE，CNEFE 2022。其他组件列于“关于”中。报告地图错误：https://www.openstreetmap.org/fixthemap 。名称和标志用于识别本项目。您分发的修改版应用必须使用其他名称和标志。\n\nDrawnway 是独立项目，与任何其他导航应用或公司均无隶属、赞助或认可关系。他人的名称和商标归其所有者所有。\n\n如果您认为应用中的某些内容侵犯了您的权利，请通过第 1 条中的联系方式告诉我们是什么内容、位于何处。我们会进行核查，并移除不应存在的内容。</string>
     <string name="terms_17_1">17.1 已下载的地区。本项目使用 OpenStreetMap 数据制作这些文件，并按 Open Database License 在 GitHub 上发布：https://opendatacommons.org/licenses/odbl/1-0/ 。只要保留署名和许可，您可以复制和转发这些文件。地区文件显示的是其数据日期当时的道路情况。之后的变化，例如新的单行道或封闭的道路，在新版本发布并由您或自动更新下载之前不会显示。在法律允许的范围内，我们不承诺更新某个地区或一直提供该地区。下载会使用您的网络连接和手机空间，运营商可能会收取费用。</string>
     <string name="terms_18">18. 不作担保。应用按“现状”和“可用状态”提供。在法律允许的范围内，我们不保证它准确、可用、适合特定用途或没有错误。</string>
     <string name="terms_19">19. 责任。在法律允许的范围内，发布者和贡献者不对因使用或无法使用 Drawnway 造成的损失或损害承担责任。</string>
@@ -70,8 +70,8 @@
     <string name="privacy_row_map">您查看或驶过的地图区域。\n时间：只要显示地图。接收方：OpenFreeMap。默认：开启。阻止方法：断网使用已下载的区域，或关闭网络。</string>
     <string name="privacy_row_download">路线或屏幕所在的区域。\n时间：您下载地图时。接收方：OpenFreeMap。默认：点按前关闭。阻止方法：不下载。</string>
     <string name="privacy_row_regions">地区列表，以及您所选地区的文件。\n时间：您打开离线地图页面时、下载地区时，以及手机中保存有地区时每周一次通过 Wi-Fi 更新时。接收方：GitHub。地图图块的地址和地图文字来自 OpenFreeMap。默认：打开该页面之前关闭。阻止方法：不打开该页面，也不下载，并关闭自动更新。</string>
-    <string name="privacy_row_search">搜索文字或街道名称，以及您周边、该街道周边或地图所显示区域的大致范围。\n时间：您搜索地点或街道，或避开某条街道时。打开某个地点时，也会发送该点以查询地址，除非已关闭联网查询。接收方：Photon（komoot）。默认：使用时。阻止方法：不搜索。标记街道的部分路段，或搜索地点搜索服务未收录的门牌号时：街道名称及其上的一个点，发送给 Private.coffee 或 openstreetmap.fr（Overpass）。发送给 Google：某个地点的坐标，仅在您点击以在 Google 地图或街景中打开它时。</string>
-    <string name="privacy_row_route">起点、途经点、目的地、车辆类型和尺寸、避开的点、道路和区域，以及当地时间（用于避开分时段禁行的道路）。\n时间：您请求路线、跳过途经点或重新排序时。接收方：FOSSGIS 路线服务器。默认：使用时。阻止方法：不请求。</string>
+    <string name="privacy_row_search">搜索文字或街道名称，以及您周边、该街道周边或地图所显示区域的大致范围。\n时间：您搜索地点或街道，或避开某条街道时。打开某个地点或请求前往该地点时，也会发送该点以查询地址和入口，除非已关闭联网查询。接收方：Photon（komoot）。默认：使用时。阻止方法：不搜索。标记街道的部分路段，或搜索地点搜索服务未收录的门牌号时：街道名称及其上的一个点，发送给 Private.coffee 或 openstreetmap.fr（Overpass）。发送给 Google：某个地点的坐标，或路线的起点、途经点和终点，仅在您点击以在 Google 地图或街景中打开时。</string>
+    <string name="privacy_row_route">起点、途经点、目的地、车辆类型和尺寸、避开的点、道路和区域，以及当地时间（用于避开分时段禁行的道路）。\n时间：您请求路线、跳过途经点或重新排序时。您打开的地点或请求前往的地点，其位置也会发送，用于查找周围道路和入口，除非在线查询已关闭。接收方：FOSSGIS 路线服务器。默认：使用时。阻止方法：不请求。</string>
     <string name="privacy_row_way_back">您的位置和朝向、路线上要返回到的点及其方向、车辆、避开的点、街道和区域，以及当地时间（用于避开分时段禁行的道路）。对于应用计算的路线，发送的是剩余的途经点和目的地，而不是要返回到的点。\n时间：您偏离线路时自动发送，以寻找返回路线。接收方：FOSSGIS。默认：开启。阻止方法：在“菜单”的“路线与道路”中，为“返回路线”选择“从不，仅指示路线方向”。</string>
     <string name="privacy_row_drawing">每个新路段的两端。\n时间：开启“沿道路走”绘制时（绘制时默认开启）。接收方：FOSSGIS。阻止方法：绘制时关闭它。</string>
     <string name="privacy_row_heights">沿线的部分点。\n时间：点击“上坡和下坡”，或为电池点击“计入坡度”时。接收方：FOSSGIS。阻止方法：不点击。</string>

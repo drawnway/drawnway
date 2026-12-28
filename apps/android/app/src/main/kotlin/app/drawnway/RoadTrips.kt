@@ -88,7 +88,8 @@ internal class RoadTrips(
 ) {
     private val lights = LitChoices(state, scope, service)
     private val streets = Streets(service)
-    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving)
+    private val arrivals = Arrivals(state, entranceAsker(service, compute))
+    private val asker = RoadAsk(state, service, streets, here, compute, offRefused, heading, leaving, arrivals::of)
     private val counts = CrossingCounts(state, scope, service, asker::again, asker::offZones)
     private val costs = AvoidCosts(state, scope, asker::through)
 
@@ -101,6 +102,9 @@ internal class RoadTrips(
     private var endsFor: Asked? = null
 
     private val spares = SpareRoutes(state, scope, drop)
+
+    /** Learns where a car enters each place looked at, so that a route to it does not wait. */
+    suspend fun followPlaces() = arrivals.follow()
 
     val actions =
         RoadActions(

@@ -469,7 +469,7 @@ fn same_place(a: &Candidate, b: &Candidate) -> bool {
 }
 
 /// The words of a text, as they are compared: small letters with no accents, and "z" as "s".
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     let folded = folded(text, true);
     let words: Vec<&str> = split(&folded).collect();
     let mut read = Vec::with_capacity(words.len());

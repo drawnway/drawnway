@@ -114,6 +114,48 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun aRouteCalculatedAgainOnATripTakesNoNumberAndGoesWithTheTrip() {
+        val searched = library.add("searched".toByteArray(), route("Museum"), nowMillis = 10).first().id
+        val again = library.add("again".toByteArray(), route("Museum"), nowMillis = 20, spare = true).first()
+        assertEquals("Museum", again.name)
+        assertEquals(listOf(searched), UiState(saved = library.list()).ownRoutes.map { it.id })
+
+        // The trip can still be taken up again.
+        assertEquals(listOf(again.id, searched), library.sweep(needed = again.id).map { it.id })
+        assertEquals(listOf(searched), library.sweep(needed = null).map { it.id })
+        assertNull(library.bytes(again.id))
+    }
+
+    @Test
+    fun aRouteCalculatedAgainStaysOnceTheDriverNamesItAndCostsNoOtherItsName() {
+        val again = library.add("again".toByteArray(), route("Museum"), nowMillis = 10, spare = true).first().id
+        assertEquals("Museum", library.add("new".toByteArray(), route("Museum"), nowMillis = 20).first().name)
+
+        library.rename(again, "My way")
+        assertEquals(listOf("Museum", "My way"), library.sweep(needed = null).map { it.name })
+    }
+
+    @Test
+    fun aRouteCalculatedAgainStaysUnderItsOwnNameAndInAFolder() {
+        library.add("searched".toByteArray(), route("Museum"), nowMillis = 10)
+        val named = library.add("again".toByteArray(), route("Museum"), nowMillis = 20, spare = true).first().id
+        val filed = library.add("later".toByteArray(), route("Museum"), nowMillis = 30, spare = true).first().id
+
+        library.rename(named, "Museum")
+        library.arrange { put(filed, "Weekend") }
+
+        assertEquals(setOf(named, filed), library.sweep(needed = null).mapTo(HashSet()) { it.id }.apply { retainAll(setOf(named, filed)) })
+    }
+
+    @Test
+    fun aPlanOrAMapMakesARouteOfATripTheDrivers() {
+        val spare = library.add("again".toByteArray(), route("Museum"), nowMillis = 20, spare = true)
+        val id = spare.first().id
+        assertEquals(emptySet<String>(), UiState(saved = spare).usedSpares(emptyList()))
+        assertEquals(setOf(id), UiState(saved = spare, mapRoute = id).usedSpares(emptyList()))
+    }
+
+    @Test
     fun deletingRemovesTheEntryAndTheFile() {
         val id = library.add("gone".toByteArray(), route("Gone"), nowMillis = 10).first().id
         assertEquals(emptyList<SavedRoute>(), library.delete(id))

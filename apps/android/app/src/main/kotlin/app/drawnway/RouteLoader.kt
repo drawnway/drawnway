@@ -65,7 +65,7 @@ internal class RouteLoader(
                 RouteLoad.Loaded(route.copy(sample = true), kept = true)
             } else {
                 // The name the user gave it in the library wins over the one inside the file.
-                val entry = saved ?: keep(read.bytes, route, (source as? RouteSource.Fetched)?.searched)
+                val entry = saved ?: keep(read.bytes, route, source as? RouteSource.Fetched)
                 if (saved != null && saved.shape.isEmpty()) shelf.sketch(saved.id, sketchOf(route.line))
                 RouteLoad.Loaded(route.named(entry).copy(id = entry?.id), kept = entry != null)
             }
@@ -81,8 +81,11 @@ internal class RouteLoader(
     private suspend fun keep(
         bytes: ByteArray,
         route: LoadedRoute,
-        searched: Searched?,
-    ): SavedRoute? = if (searched == null) shelf.keep(bytes, route) else shelf.keep(bytes, route, searched.via, earlier(route))
+        fetched: RouteSource.Fetched?,
+    ): SavedRoute? {
+        val searched = fetched?.searched ?: return shelf.keep(bytes, route, spare = fetched?.spare == true)
+        return shelf.keep(bytes, route, searched.via, instead = earlier(route))
+    }
 
     /** The bytes of a route, with its entry when it is a saved one. */
     private class RouteBytes(
@@ -314,6 +317,8 @@ internal sealed interface RouteSource {
         val bytes: ByteArray,
         /** Set when the driver searched for it. A route that replaces one under way is no search. */
         val searched: Searched? = null,
+        /** Whether it replaces the route under way, for as long as the trip lasts. */
+        val spare: Boolean = false,
     ) : RouteSource
 
     /** The route that comes with the app, to see a trip without driving. It is not kept with the driver's. */

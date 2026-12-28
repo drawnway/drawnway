@@ -19,6 +19,13 @@ enum Facing {
     Unknown,
 }
 
+/// A vehicle that leaves the route gets this much further from it each second, at the least.
+const AWAY_STEP_M: f64 = 2.0;
+/// Far enough past a corner to be on the road after it.
+const ONWARD_M: f64 = 10.0;
+/// Enough past the nearest point to be on the leg that begins there.
+const PAST_CORNER_M: f64 = 0.5;
+
 /// Advances a trip one fix at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct NavEngine {
@@ -452,6 +459,24 @@ impl NavEngine {
         }
     }
 
+    /// Whether the vehicle took another road, told by where it goes and not only by how far it is:
+    /// for some positions in a row it is beside the route, goes another way and gets further
+    /// from it. A poor position does the one or the other, seldom all of it twice.
+    fn turned_away(&self, trip: &mut Trip, fix: &Fix, seen: Projection, facing: Facing) -> bool {
+        let lateral = seen.lateral.get();
+        let beside = lateral >= self.config.turned_away_m(trip.kind, fix.accuracy.get());
+        let away = beside && lateral > trip.lateral_m + AWAY_STEP_M && {
+            // Past a turn not taken, the nearest point is the corner itself, and the route goes on
+            // another way from there. Up to that turn, going on as the road does is no other way.
+            matches!(facing, Facing::Along(way) if [PAST_CORNER_M, ONWARD_M].iter().all(|ahead| {
+                let on = Meters::new(seen.along.get() + ahead);
+                way.difference(trip.route.line().bearing_at(on)) > self.config.turned_away_degrees
+            }))
+        };
+        trip.turned_away = if away { trip.turned_away + 1 } else { 0 };
+        trip.turned_away >= self.config.turned_away_fixes
+    }
+
     fn judge_deviation(
         &self,
         trip: &mut Trip,
@@ -464,6 +489,7 @@ impl NavEngine {
             .config
             .off_route_thresholds(trip.kind, fix.accuracy.get());
         let lateral = seen.lateral.get();
+        let turned_away = self.turned_away(trip, fix, seen, facing);
         // Kept from what was seen, also while a jump is pending: the distance shown off the
         // route is the one the route was left by.
         trip.lateral_m = lateral;
@@ -472,6 +498,13 @@ impl NavEngine {
             trip.back_toward = None;
         }
         trip.deviation = match trip.deviation {
+            Deviation::OnRoute | Deviation::Leaving { .. } if turned_away => {
+                events.push(NavEvent::OffRoute {
+                    lateral: seen.lateral,
+                    rejoin_at: seen.along,
+                });
+                Deviation::OffRoute
+            }
             Deviation::OnRoute | Deviation::Leaving { .. } if lateral <= leave_at => {
                 Deviation::OnRoute
             }
@@ -485,10 +518,16 @@ impl NavEngine {
             }
             Deviation::Leaving { fixes } => Deviation::Leaving { fixes: fixes + 1 },
             Deviation::OffRoute => {
+                // So far aside that another way counts as leaving, the same way is no coming back.
+                let beside = self.config.turned_away_m(trip.kind, fix.accuracy.get());
+                let most_apart = if lateral >= beside {
+                    self.config.turned_away_degrees
+                } else {
+                    self.config.back_on_route_heading_degrees
+                };
                 let heading_fits = match facing {
                     Facing::Along(way) => {
-                        way.difference(trip.route.line().bearing_at(seen.along))
-                            <= self.config.back_on_route_heading_degrees
+                        way.difference(trip.route.line().bearing_at(seen.along)) <= most_apart
                     }
                     Facing::Contested => false,
                     Facing::Unknown => true,

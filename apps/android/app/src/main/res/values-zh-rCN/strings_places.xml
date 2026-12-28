@@ -3,7 +3,7 @@
     <string name="saved_places">已保存的地点</string>
     <string name="saved_places_empty">保存您常去的地点，轻点一下即可出发。</string>
     <string name="place_add">添加地点</string>
-    <string name="place_approximate">大致位置：未能在地图上确认此门牌号</string>
+    <string name="place_approximate">大致位置：未找到此门牌号，出发前请核对图钉位置</string>
     <string name="place_google_maps">在 Google 地图中打开</string>
     <string name="place_street_view">查看街景 (Street View)</string>
     <string name="why_others">许多应用</string>

@@ -3,6 +3,7 @@
 //! A route is one immutable line plus maneuvers and attributes anchored at distances along it.
 //! Maneuvers are data, never sentences: text and speech are built elsewhere.
 
+mod arrival;
 mod avoid_street;
 mod carpool;
 mod check;
@@ -76,6 +77,7 @@ mod wide;
 mod xml;
 mod zones_entered;
 
+pub use arrival::{arrival_point, arrival_request};
 pub use avoid_street::{
     AvoidedStreet, MAX_AVOIDED_STREETS, NamedStretch, found_streets, still_along, street_points,
 };

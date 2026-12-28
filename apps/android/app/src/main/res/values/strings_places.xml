@@ -3,7 +3,7 @@
     <string name="saved_places">Saved places</string>
     <string name="saved_places_empty">Save the places you go to and start for them with one tap.</string>
     <string name="place_add">Add a place</string>
-    <string name="place_approximate">Approximate position: this number was not confirmed on the map</string>
+    <string name="place_approximate">Approximate position: this number was not found. Check the pin before you go</string>
     <string name="place_google_maps">Open in Google Maps</string>
     <string name="place_street_view">See the street (Street View)</string>
     <string name="why_others">Many apps</string>

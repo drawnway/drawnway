@@ -21,22 +21,9 @@ import app.drawnway.UiState
 import app.drawnway.canPark
 import app.drawnway.core.FoundPlace
 import app.drawnway.core.NearbyPlace
-import app.drawnway.core.Point
 import app.drawnway.lotsAfter
-import java.util.Locale
 
 private val TARGET = 48.dp
-
-/**
- * Google Maps at the very spot, where the driver sees whether the car park still exists. Not by its name: that finds
- * another one of the same chain, in another part of the city.
- */
-internal fun googleMapsAt(point: Point): String =
-    String.format(Locale.ROOT, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", point.lat, point.lng)
-
-/** What the street looks like at a point. It opens in the app of Google Maps, or in the browser. */
-internal fun streetViewAt(point: Point): String =
-    String.format(Locale.ROOT, "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=%.6f,%.6f", point.lat, point.lng)
 
 /**
  * The car park picked for the end of a route, in place of the route in the panel. Over the map it would cover the very

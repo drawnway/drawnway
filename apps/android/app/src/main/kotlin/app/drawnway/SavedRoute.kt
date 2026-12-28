@@ -3,12 +3,13 @@ package app.drawnway
 private const val FIELDS = 5
 
 /** The time and the stops come after the name, and an index written before them has neither. */
-private const val ALL_FIELDS = 11
+private const val ALL_FIELDS = 12
 private const val STAGE_FIELD = 7
 private const val FOLDER_FIELD = 8
 private const val VIA_FIELD = 9
 private const val RENAMED_FIELD = 10
-private const val RENAMED = "1"
+private const val SPARE_FIELD = 11
+private const val YES = "1"
 
 /** A route kept in the app, as the list shows it. The file itself is read only when opened. */
 data class SavedRoute(
@@ -28,6 +29,8 @@ data class SavedRoute(
     val via: String? = null,
     /** Whether the driver gave it its name, which may look like one given here. */
     val renamed: Boolean = false,
+    /** Put there by a trip that calculated its route again. It goes with the trip, unless the driver names it. */
+    val spare: Boolean = false,
 )
 
 /** The folder a route is kept in. In one driven as a journey each route has its [stage], counted from one. */
@@ -61,7 +64,8 @@ internal fun SavedRoute.line(): String =
         folder?.stage ?: "",
         folder?.name.orEmpty(),
         via.orEmpty(),
-        if (renamed) RENAMED else "",
+        if (renamed) YES else "",
+        if (spare) YES else "",
     ).joinToString("\t")
 
 /** The route a [line] of the index tells of, or null for a broken one. */
@@ -85,7 +89,8 @@ internal fun parseEntry(line: String): SavedRoute? {
             stops = fields.getOrNull(FIELDS + 1)?.toIntOrNull() ?: 0,
             folder = fields.getOrNull(FOLDER_FIELD)?.ifEmpty { null }?.let { InFolder(it, fields[STAGE_FIELD].toIntOrNull()) },
             via = fields.getOrNull(VIA_FIELD)?.ifEmpty { null },
-            renamed = fields.getOrNull(RENAMED_FIELD) == RENAMED,
+            renamed = fields.getOrNull(RENAMED_FIELD) == YES,
+            spare = fields.getOrNull(SPARE_FIELD) == YES,
         )
     }
 }
@@ -95,3 +100,24 @@ internal fun RouteLibrary.count(
     id: String,
     turns: Int,
 ): List<SavedRoute> = arrange { map { if (it.id == id) it.copy(turns = turns) else it } }
+
+/** The routes to list. One a trip put there is not the driver's, and is only of use to take that trip up again. */
+internal val UiState.ownRoutes: List<SavedRoute> get() = saved.filterNot(SavedRoute::spare)
+
+/** The routes of a trip that the driver has put to use, by planning a drive on one or keeping its map. */
+internal fun UiState.usedSpares(plans: List<PlannedDrive>): Set<String> {
+    val used = plans.mapNotNullTo(HashSet()) { it.routeId } + maps.mapNotNull { it.route?.routeId } + listOfNotNull(mapRoute)
+    return saved.filter { it.spare && it.id in used }.mapTo(HashSet()) { it.id }
+}
+
+/** Takes out what trips that never ended left behind. The route [needed] to take one up again stays. */
+internal fun RouteLibrary.sweep(needed: String?): List<SavedRoute> {
+    arrange { filterNot { it.spare && it.id != needed } }
+    // Reading the list removes the files it no longer names.
+    return list()
+}
+
+/** Makes the routes of a trip the driver has done something with theirs, to stay. */
+internal fun RouteShelf.settle(ids: Set<String>) {
+    if (ids.isNotEmpty()) arrange { map { if (it.id in ids) it.copy(spare = false) else it } }
+}

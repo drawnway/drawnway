@@ -325,12 +325,31 @@ impl StreetMap {
                     f64::from(number - below.number) / f64::from(above.number - below.number);
                 below.at.lerp(above.at, part)
             }
-            (one, other) => one.or(other)?.at,
+            (one, other) => self.past_the_known(number, one.or(other)?),
         };
         Some(HousePlace {
             at: self.on_street(at),
             is_known: false,
         })
+    }
+
+    /// About where a number lower or higher than all the known ones is, with `edge` the nearest of
+    /// them: as far past it as the numbers known on its other side are apart. A number further
+    /// from it than any of those is not guessed at, and is looked for at that last one.
+    fn past_the_known(&self, number: u32, edge: &HouseNumber) -> LatLng {
+        let beyond = edge.number.abs_diff(number);
+        // The nearest one far enough away: next door says little of how the numbers run.
+        let other = self
+            .numbers
+            .iter()
+            .filter(|house| house.number.abs_diff(edge.number) >= beyond)
+            .min_by_key(|house| house.number.abs_diff(edge.number));
+        let Some(other) = other else {
+            return edge.at;
+        };
+        let part = f64::from(beyond) / f64::from(other.number.abs_diff(edge.number));
+        let away = Meters::new(edge.at.distance_to(other.at).get() * part);
+        edge.at.destination(other.at.bearing_to(edge.at), away)
     }
 
     /// The point of the street nearest to one. A line between two houses leaves a street that bends.
@@ -763,6 +782,26 @@ mod tests {
         assert!(!past.is_known);
         assert!(past.at.distance_to(p(0.0, 0.009)).get() < 1.0);
         assert_eq!(read(&corner[..1]).house("100"), None);
+    }
+
+    #[test]
+    fn a_number_below_the_first_known_is_nearer_the_start_of_the_street() {
+        let street = read(&[
+            way(&[(0.0, 0.0), (0.0, 0.02)], ""),
+            house("240", 0.0024),
+            house("257", 0.0025),
+            house("350", 0.0035),
+            house("900", 0.009),
+        ]);
+        let at = |number| {
+            let house = street.house(number).unwrap();
+            assert!(!house.is_known);
+            (house.at.lng() * 1e5).round()
+        };
+        assert_eq!(at("156"), 156.0);
+        assert_eq!(at("1000"), 1_000.0);
+        // Never before the street begins.
+        assert_eq!(at("1"), 1.0);
     }
 
     #[test]

@@ -2,9 +2,10 @@
 //! the middle of its building, and the road nearest to that is as often as not the street behind.
 //!
 //! What the place search says of the place (its street and size) and what the route service says of
-//! the roads around it are read together: a car park of its own first, else its own street.
+//! the roads around it are read together: where its own car park opens to the street of its address,
+//! else that car park, else that street.
 
-use dw_geo::{LatLng, Meters, decode};
+use dw_geo::{Bearing, LatLng, Meters, decode};
 use serde_json::Value;
 
 use crate::error::RouteError;
@@ -24,9 +25,16 @@ const MOST_RADIUS_M: f64 = 200.0;
 /// The most roads of an answer read.
 const MAX_ROADS: usize = 400;
 
+/// The most points of a road read. Between two corners there are never as many.
+const MAX_POINTS: usize = 500;
+/// Ends of roads this near are one place.
+const JOINED_M: f64 = 1.5;
+
 /// The uses of a road that is not one the public drives through.
 const INTERNAL: [&str; 4] = ["parking_aisle", "service_road", "driveway", "alley"];
 const AISLE: &str = "parking_aisle";
+/// The uses of the roads of a car park.
+const OF_A_LOT: [&str; 2] = [AISLE, "service_road"];
 
 /// Meters east and north of the place.
 type Flat = (f64, f64);
@@ -84,13 +92,71 @@ pub fn arrival_point(place: &[u8], roads: &[u8], at: LatLng) -> Result<Option<La
             site.is_large() && road.usage == AISLE && site.outside_m(road.at) <= LOT_MARGIN_M
         })
         .find(|road| !is_across_a_street(road, &roads));
-    let own_street = || {
-        let street = words(site.street.as_deref()?);
-        roads
-            .iter()
-            .find(|road| road.names.iter().any(|name| words(name) == street))
-    };
-    Ok(lot.or_else(own_street).map(|road| road.point))
+    let own: Vec<&Road> = site
+        .street
+        .as_deref()
+        .map(words)
+        .map_or_else(Vec::new, |street| {
+            let is_own = |road: &&Road| road.names.iter().any(|name| words(name) == street);
+            roads.iter().filter(is_own).collect()
+        });
+    Ok(match lot {
+        // Led to the aisle itself, a route may come by a back gate, or through the neighbour's: the
+        // service keeps off a barrier, and the main way in is where one is most often mapped.
+        // The aisle nearest may still be of the neighbour, and a lane beside the place lead to its street.
+        Some(lot) => {
+            let beside = |road: &&Road| {
+                site.outside_m(road.at) <= LOT_MARGIN_M && !is_across_a_street(road, &roads)
+            };
+            let lanes: Vec<&Road> = of_a_lot(&roads).filter(beside).collect();
+            let opening = mouth(&[lot], &roads, &own).or_else(|| mouth(&lanes, &roads, &own));
+            Some(opening.map_or(lot.point, |it| unflat(at, it)))
+        }
+        None => own.first().map(|road| road.point),
+    })
+}
+
+fn of_a_lot(roads: &[Road]) -> impl Iterator<Item = &Road> {
+    roads
+        .iter()
+        .filter(|road| OF_A_LOT.contains(&road.usage.as_str()))
+}
+
+/// Where the car park with the lanes `from` opens to one of the `own` streets of the place, the
+/// nearest to the place when there are several.
+fn mouth(from: &[&Road], roads: &[Road], own: &[&Road]) -> Option<Flat> {
+    let inner: Vec<&Road> = of_a_lot(roads).collect();
+    let mut reached = vec![false; inner.len()];
+    let mut ends: Vec<Flat> = from.iter().flat_map(|road| road.ends()).collect();
+    let mut next = 0;
+    while let Some(&end) = ends.get(next) {
+        next += 1;
+        for (road, seen) in inner.iter().zip(&mut reached) {
+            if !*seen && road.ends().iter().any(|&it| apart(it, end) < JOINED_M) {
+                *seen = true;
+                ends.extend(road.ends());
+            }
+        }
+    }
+    ends.into_iter()
+        .filter(|&end| {
+            let mut streets = own.iter().flat_map(|street| &street.shape);
+            streets.any(|&it| apart(it, end) < JOINED_M)
+        })
+        .min_by(|&a, &b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)))
+}
+
+impl Road {
+    fn ends(&self) -> [Flat; 2] {
+        [
+            self.shape.first().copied().unwrap_or(self.at),
+            self.shape.last().copied().unwrap_or(self.at),
+        ]
+    }
+}
+
+fn apart(a: Flat, b: Flat) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
 }
 
 impl Site {
@@ -168,6 +234,10 @@ fn road(edge: &Value, from: LatLng) -> Option<Road> {
     let usage = edge.pointer("/edge/classification/use")?.as_str()?;
     let shape = edge.pointer("/edge_info/shape").and_then(Value::as_str)?;
     let names = edge.pointer("/edge_info/names").and_then(Value::as_array);
+    let shape = decode(shape, 6).ok()?;
+    if shape.len() > MAX_POINTS {
+        return None;
+    }
     Some(Road {
         point,
         at: flat(from, point),
@@ -178,11 +248,7 @@ fn road(edge: &Value, from: LatLng) -> Option<Road> {
             .flatten()
             .filter_map(|name| name.as_str().map(str::to_owned))
             .collect(),
-        shape: decode(shape, 6)
-            .ok()?
-            .into_iter()
-            .map(|it| flat(from, it))
-            .collect(),
+        shape: shape.into_iter().map(|it| flat(from, it)).collect(),
     })
 }
 
@@ -199,7 +265,13 @@ fn is_across_a_street(road: &Road, roads: &[Road]) -> bool {
 /// Whether the stretch from `a` to `b` and the one from `c` to `d` cross.
 fn cross(a: Flat, b: Flat, c: Flat, d: Flat) -> bool {
     let side = |p: Flat, q: Flat, r: Flat| (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
-    side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
+    // A street that has a point just there crosses too, and is not missed between its two stretches.
+    side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) < 0.0
+}
+
+fn unflat(from: LatLng, (east, north): Flat) -> LatLng {
+    let way = Bearing::new(east.atan2(north).to_degrees());
+    from.destination(way, Meters::new(east.hypot(north)))
 }
 
 fn flat(from: LatLng, to: LatLng) -> Flat {
@@ -292,6 +364,77 @@ mod tests {
         assert_eq!(arrives(&place(None, 35.0), &roads), Some(-60.0));
     }
 
+    /// Where the route ends, in meters east and north.
+    fn ends_at(place: &[u8], roads: &[String]) -> (f64, f64) {
+        let end = arrival_point(place, &answer(roads), here())
+            .unwrap()
+            .unwrap();
+        (
+            (end.lng() * DEGREE_M).round(),
+            (end.lat() * DEGREE_M).round(),
+        )
+    }
+
+    #[test]
+    fn a_car_park_is_entered_where_it_opens_to_the_street_of_the_address() {
+        let street = Some("Rua São João");
+        let lane = |ends: [Flat; 2]| road("service_road", "", (0.0, -60.0), ends);
+        // The street has a point where the lane of the car park meets it.
+        let west = road(
+            "road",
+            "Rua São João",
+            (-80.0, -60.0),
+            [(-80.0, -60.0), (-80.0, 200.0)],
+        );
+        let east = road(
+            "road",
+            "Back Street",
+            (80.0, -60.0),
+            [(80.0, -60.0), (80.0, 200.0)],
+        );
+        let roads = [
+            east,
+            west,
+            aisle(-60.0),
+            lane([(-20.0, -60.0), (-80.0, -60.0)]),
+            lane([(20.0, -60.0), (80.0, -60.0)]),
+        ];
+        assert_eq!(ends_at(&place(street, 35.0), &roads), (-80.0, -60.0));
+        // The nearest aisle leads nowhere, and a lane beside the place does.
+        let beside = road(
+            "service_road",
+            "",
+            (-30.0, 20.0),
+            [(-30.0, 20.0), (-80.0, 200.0)],
+        );
+        let neighbour = [&roads[..3], &[beside]].concat();
+        assert_eq!(ends_at(&place(street, 35.0), &neighbour), (-80.0, 200.0));
+        // With no way from the car park to that street, the car park itself.
+        assert_eq!(
+            ends_at(&place(street, 35.0), &[&roads[..3], &roads[4..]].concat()),
+            (0.0, -60.0)
+        );
+    }
+
+    #[test]
+    fn a_road_of_more_points_than_any_has_is_left_out() {
+        let long: Vec<LatLng> = (0..600).map(|m| point((f64::from(m), -60.0))).collect();
+        let shape = serde_json::to_string(&encode(&long, 6).unwrap()).unwrap();
+        let short = serde_json::to_string(&encode(&long[..2], 6).unwrap()).unwrap();
+        let endless = aisle(-60.0).replacen(
+            &serde_json::to_string(
+                &encode(&[(-20.0, -60.0), (20.0, -60.0)].map(point), 6).unwrap(),
+            )
+            .unwrap(),
+            &shape,
+            1,
+        );
+        let brief = endless.replacen(&shape, &short, 1);
+        let market = place(None, 35.0);
+        assert_eq!(arrives(&market, &[brief]), Some(-60.0));
+        assert_eq!(arrives(&market, &[endless]), None);
+    }
+
     #[test]
     fn a_car_park_across_a_street_or_far_away_is_of_a_neighbour() {
         let street = Some("Rua São João");
@@ -299,6 +442,21 @@ mod tests {
         assert_eq!(arrives(&place(street, 35.0), &across), Some(-90.0));
         let far = [back_street(), front_street(), aisle(-80.0)];
         assert_eq!(arrives(&place(street, 35.0), &far), Some(-90.0));
+    }
+
+    #[test]
+    fn a_street_with_a_point_between_the_place_and_the_car_park_still_parts_them() {
+        let half = |ends| road("road", "Back Street", (0.0, 45.0), ends);
+        let roads = [
+            half([(-200.0, 45.0), (0.0, 45.0)]),
+            half([(0.0, 45.0), (200.0, 45.0)]),
+            front_street(),
+            aisle(60.0),
+        ];
+        assert_eq!(
+            arrives(&place(Some("Rua São João"), 35.0), &roads),
+            Some(-90.0)
+        );
     }
 
     #[test]

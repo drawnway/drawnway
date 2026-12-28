@@ -84,4 +84,21 @@ class PlaceFinderTest {
         assertEquals("name:sao* name:lui*", queriesOf("sao luiz").single().match(anywhere = false))
         assertEquals("name:pere*", queriesOf("Peres").single().match(anywhere = false))
     }
+
+    @Test
+    fun aHouseOfAnotherStreetOfTheSameNameIsNotTheOneMeant() {
+        fun found(
+            name: String,
+            area: String,
+            awayM: Double,
+        ) = FoundPlace(name, area, Point(0.0, awayM), awayM)
+        val streets = listOf(found("Long Street", "South", 900.0), found("Long Street", "North", 100.0))
+        val south = found("Long Street, 12", "South", 950.0)
+        val north = found("Long Street, 12", "North", 990.0)
+        assertNull(houseOn("Long Street", streets, "12", listOf(south)))
+        assertEquals(north.point, houseOn("Long Street", streets, "12", listOf(south, north)))
+        assertNull(houseOn("Long Street", streets, "12", listOf(north.copy(approximate = true))))
+        assertNull(houseOn("Long Street", emptyList(), "12", listOf(north)))
+        assertNull(houseOn("Long Street", listOf(found("Long Street", "North", 6_000.0)), "12", listOf(north)))
+    }
 }

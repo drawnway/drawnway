@@ -136,12 +136,8 @@ internal class PlaceFinder(
         number: String,
     ): Point? {
         val asked = "${street.name} $number"
-        val words = wordsOf(asked)
-        return find(asked, near = street.point, here = street.point)
-            .filter { !it.approximate && wordsOf(it.name) == words }
-            .minByOrNull { it.awayM ?: 0.0 }
-            ?.takeIf { (it.awayM ?: 0.0) <= SAME_STREET_M }
-            ?.point
+        val streets = find(street.name, near = street.point, here = street.point)
+        return houseOn(street.name, streets, number, find(asked, near = street.point, here = street.point))
     }
 
     /** The text with each slip put right by the names of the regions kept, or null when they know no better. */
@@ -228,6 +224,26 @@ internal class Ranked(
     val hasHouse: Boolean,
     val score: Double,
 )
+
+/**
+ * The house [number] among [houses] that is of the street meant. Another street of the same [name] can be near, so the
+ * one meant is the nearest of the [streets], and the house has to be in the same area as that one.
+ */
+internal fun houseOn(
+    name: String,
+    streets: List<FoundPlace>,
+    number: String,
+    houses: List<FoundPlace>,
+): Point? {
+    val nearest = { found: List<FoundPlace>, asked: String ->
+        val words = wordsOf(asked)
+        found
+            .filter { !it.approximate && wordsOf(it.name) == words && (it.awayM ?: 0.0) <= SAME_STREET_M }
+            .minByOrNull { it.awayM ?: 0.0 }
+    }
+    val meant = nearest(streets, name) ?: return null
+    return nearest(houses.filter { it.detail == meant.detail }, "$name $number")?.point
+}
 
 /** The first of all the files together, in the order each of them has. */
 internal fun bestOf(found: List<Ranked>): List<FoundPlace> =

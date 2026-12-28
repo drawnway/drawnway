@@ -493,7 +493,9 @@ impl NavEngine {
         // Kept from what was seen, also while a jump is pending: the distance shown off the
         // route is the one the route was left by.
         trip.lateral_m = lateral;
-        if lateral < return_at {
+        // So far aside that another way counts as leaving, the same way is no coming back.
+        let beside = self.config.turned_away_m(trip.kind, fix.accuracy.get());
+        if lateral < return_at.min(beside) {
             // On the line, the nearest point of it is where the vehicle is: no way to show.
             trip.back_toward = None;
         }
@@ -518,8 +520,6 @@ impl NavEngine {
             }
             Deviation::Leaving { fixes } => Deviation::Leaving { fixes: fixes + 1 },
             Deviation::OffRoute => {
-                // So far aside that another way counts as leaving, the same way is no coming back.
-                let beside = self.config.turned_away_m(trip.kind, fix.accuracy.get());
                 let most_apart = if lateral >= beside {
                     self.config.turned_away_degrees
                 } else {
@@ -530,7 +530,8 @@ impl NavEngine {
                         way.difference(trip.route.line().bearing_at(seen.along)) <= most_apart
                     }
                     Facing::Contested => false,
-                    Facing::Unknown => true,
+                    // Waiting at a light of the other road, nothing tells which way it goes.
+                    Facing::Unknown => lateral < beside,
                 };
                 if lateral < return_at && heading_fits {
                     events.push(NavEvent::BackOnRoute);

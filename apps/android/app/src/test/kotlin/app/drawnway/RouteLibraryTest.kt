@@ -121,8 +121,10 @@ class RouteLibraryTest {
         assertEquals(listOf(searched), UiState(saved = library.list()).ownRoutes.map { it.id })
 
         // The trip can still be taken up again.
-        assertEquals(listOf(again.id, searched), library.sweep(needed = again.id).map { it.id })
-        assertEquals(listOf(searched), library.sweep(needed = null).map { it.id })
+        assertEquals(listOf(again.id, searched), library.sweep(needed = again.id, before = 21).map { it.id })
+        // Nor does one just made go: a map of it may be kept that the list does not tell of yet.
+        assertEquals(listOf(again.id, searched), library.sweep(needed = null, before = 20).map { it.id })
+        assertEquals(listOf(searched), library.sweep(needed = null, before = 21).map { it.id })
         assertNull(library.bytes(again.id))
     }
 
@@ -132,7 +134,7 @@ class RouteLibraryTest {
         assertEquals("Museum", library.add("new".toByteArray(), route("Museum"), nowMillis = 20).first().name)
 
         library.rename(again, "My way")
-        assertEquals(listOf("Museum", "My way"), library.sweep(needed = null).map { it.name })
+        assertEquals(listOf("Museum", "My way"), library.sweep(needed = null, before = 99).map { it.name })
     }
 
     @Test
@@ -144,7 +146,10 @@ class RouteLibraryTest {
         library.rename(named, "Museum")
         library.arrange { put(filed, "Weekend") }
 
-        assertEquals(setOf(named, filed), library.sweep(needed = null).mapTo(HashSet()) { it.id }.apply { retainAll(setOf(named, filed)) })
+        assertEquals(
+            setOf(named, filed),
+            library.sweep(needed = null, before = 99).mapTo(HashSet()) { it.id }.apply { retainAll(setOf(named, filed)) },
+        )
     }
 
     @Test
@@ -270,6 +275,13 @@ class RouteLibraryTest {
         library.replace(second, "two, changed".toByteArray(), route("Clinic"))
         library.add("three".toByteArray(), route("Clinic"), nowMillis = 30, instead = { library.list() })
         assertEquals("two, changed", library.bytes(second)?.decodeToString())
+    }
+
+    @Test
+    fun aNameThatOnlyDiffersByTheDotOfItsCapitalIsTaken() {
+        library.add("one".toByteArray(), route("\u0130stanbul"), nowMillis = 10)
+        val id = library.add("two".toByteArray(), route("Other"), nowMillis = 20).first().id
+        assertThrows(NameTakenException::class.java) { library.rename(id, "istanbul") }
     }
 
     @Test

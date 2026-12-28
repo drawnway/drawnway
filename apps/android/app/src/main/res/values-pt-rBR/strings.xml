@@ -523,6 +523,7 @@
     <string name="nearby_food">Comida</string>
     <string name="nearby_destination">Estacionar perto do destino</string>
     <string name="parking_check_google">Conferir no Google Maps</string>
+    <string name="google_needs_app">Esta viagem tem paradas demais para o navegador. Para comparar, é preciso ter o app do Google Maps.</string>
     <string name="parking_other">Outro estacionamento</string>
     <string name="parking_end">Até: %1$s. Estacionar para: %2$s</string>
     <string name="nearby_a_fuel">Posto</string>

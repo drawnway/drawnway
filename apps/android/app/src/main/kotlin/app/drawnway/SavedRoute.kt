@@ -110,9 +110,16 @@ internal fun UiState.usedSpares(plans: List<PlannedDrive>): Set<String> {
     return saved.filter { it.spare && it.id in used }.mapTo(HashSet()) { it.id }
 }
 
-/** Takes out what trips that never ended left behind. The route [needed] to take one up again stays. */
-internal fun RouteLibrary.sweep(needed: String?): List<SavedRoute> {
-    arrange { filterNot { it.spare && it.id != needed } }
+/**
+ * Takes out what trips that never ended left behind, when it was made [before] a time. The route [needed] to take one up
+ * again stays. So does a new one: its map or plan may be kept while the note that makes it the driver's was lost, and each
+ * start of the app writes that note again once the maps and the plans are read.
+ */
+internal fun RouteLibrary.sweep(
+    needed: String?,
+    before: Long,
+): List<SavedRoute> {
+    arrange { filterNot { it.spare && it.id != needed && it.addedAtMillis < before } }
     // Reading the list removes the files it no longer names.
     return list()
 }

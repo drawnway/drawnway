@@ -1,5 +1,9 @@
 package app.drawnway.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
@@ -10,9 +14,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import app.drawnway.R
 import app.drawnway.core.Point
 import java.util.Locale
+
+/** The page of Google Maps on a phone takes no more stops than this. Its app takes all that a trip can have. */
+private const val STOPS_ON_THE_PAGE = 3
 
 /**
  * Google Maps at the very spot, where the driver sees whether the car park still exists. Not by its name: that finds
@@ -37,6 +45,15 @@ internal fun googleRouteBetween(
 
 private fun Point.pair(): String = String.format(Locale.ROOT, "%.6f,%.6f", lat, lng)
 
+/** Opens [url] in the app of Google Maps, and says whether it is there. */
+private fun Context.openInGoogleMaps(url: String): Boolean =
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).setPackage("com.google.android.apps.maps"))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+
 /** Opens the same trip in Google Maps, which may know of a street that changed. Nothing comes back from there. */
 @Composable
 internal fun CheckOnGoogle(
@@ -47,7 +64,14 @@ internal fun CheckOnGoogle(
     val links = LocalUriHandler.current
     val context = LocalContext.current
     TextButton(
-        onClick = { links.openOrSay(googleRouteBetween(line.first(), line.last(), stops), context) },
+        onClick = {
+            val url = googleRouteBetween(line.first(), line.last(), stops)
+            when {
+                context.openInGoogleMaps(url) -> Unit
+                stops.size <= STOPS_ON_THE_PAGE -> links.openOrSay(url, context)
+                else -> Toast.makeText(context, R.string.google_needs_app, Toast.LENGTH_LONG).show()
+            }
+        },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) { Text(stringResource(R.string.parking_check_google)) }
 }

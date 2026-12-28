@@ -358,6 +358,47 @@ fn a_corner_taken_with_poor_positions_is_not_another_road() {
     }
 }
 
+/// Positions that shoot past a corner for a moment, as a filter that expects the car to go on does.
+#[test]
+fn positions_thrown_past_a_corner_are_not_another_road() {
+    let route = planned();
+    let engine = NavEngine::new(NavConfig::default());
+    for start_m in [0.0, 1.0, 2.0, 3.0] {
+        let mut trip = Trip::new(Arc::clone(&route), RouteKind::Calculated);
+        let mut events = Vec::new();
+        let mut thrown_m = 0.0_f64;
+        for second in 0_u32..160 {
+            let along = start_m + f64::from(second) * 9.0;
+            let past = along - LEG_M;
+            let thrown = (0.0..20.0).contains(&past);
+            let (position, bearing) = if thrown {
+                thrown_m = thrown_m.max(past);
+                let beyond = route.line().point_at(Meters::new(LEG_M));
+                let on = Bearing::new(90.0);
+                (beyond.destination(on, Meters::new(past)), on)
+            } else {
+                let at = Meters::new(along);
+                (route.line().point_at(at), route.line().bearing_at(at))
+            };
+            let fix = Fix {
+                position,
+                accuracy: Meters::new(8.0),
+                speed: Some(Kph::from_meters_per_second(9.0)),
+                bearing: Some(bearing),
+                time_ms: u64::from(second) * 1_000,
+            };
+            engine.update(&mut trip, &fix, &mut events);
+        }
+        assert!(thrown_m > 10.0, "the corner was not reached");
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, NavEvent::OffRoute { .. })),
+            "{start_m}: {events:?}"
+        );
+    }
+}
+
 /// What is said on a calculated route driven at a crawl by `at`, meters east and north for each second.
 fn said_at_a_crawl(way: Bearing, seconds: u32, at: impl Fn(f64) -> (f64, f64)) -> Vec<NavEvent> {
     let engine = NavEngine::new(NavConfig::default());
@@ -416,6 +457,44 @@ fn a_fork_taken_slowly_is_told_once_and_not_taken_back() {
         assert!(
             !events.contains(&NavEvent::BackOnRoute),
             "{forked_s}: {events:?}"
+        );
+    }
+}
+
+/// The first light of the other road is often a few meters from the corner.
+#[test]
+fn a_wrong_turn_is_not_taken_back_while_the_car_waits_at_a_light() {
+    let engine = NavEngine::new(NavConfig::default());
+    for stopped_m in [18.0, 18.5, 19.0, 19.5] {
+        let mut trip = Trip::new(planned(), RouteKind::Calculated);
+        let mut events = Vec::new();
+        for second in 0_u32..40 {
+            // The last two positions before it stops are both beside the route.
+            let gone = (f64::from(second) * 2.2 - 40.0 + stopped_m % 2.2).clamp(0.0, stopped_m);
+            let east = 60.0 + (f64::from(second) * 2.2 + stopped_m % 2.2).min(40.0);
+            let moving = gone < stopped_m;
+            let fix = Fix {
+                position: line([(0.0, 0.0), (east, -gone)])
+                    .points()
+                    .last()
+                    .copied()
+                    .expect("a line has an end"),
+                accuracy: Meters::new(5.0),
+                speed: Some(Kph::from_meters_per_second(if moving { 2.2 } else { 0.0 })),
+                bearing: moving.then(|| Bearing::new(if gone > 0.0 { 180.0 } else { 90.0 })),
+                time_ms: u64::from(second) * 1_000,
+            };
+            engine.update(&mut trip, &fix, &mut events);
+        }
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, NavEvent::OffRoute { .. })),
+            "{stopped_m}: {events:?}"
+        );
+        assert!(
+            !events.contains(&NavEvent::BackOnRoute),
+            "{stopped_m}: {events:?}"
         );
     }
 }

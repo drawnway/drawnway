@@ -15,6 +15,9 @@ import java.util.UUID
 private const val TAG = "RouteShelf"
 private val LIBRARY_PROBLEMS = setOf(Problem.Library, Problem.NameTaken)
 
+/** A route a trip left behind goes after a month. */
+private const val SPARES_KEPT_MS = 30L * 24 * 60 * 60 * 1_000
+
 /**
  * Runs the library's file work off the main thread and publishes the list after each change.
  * The work runs one job at a time, in the order it was asked for: two changes never read the
@@ -32,14 +35,16 @@ internal class RouteShelf(
     private val files = io.limitedParallelism(1)
 
     /** Reads the list. The route [resumable] is the one of a trip to take up again. */
-    fun load(resumable: String? = null) =
-        change {
-            try {
-                sweep(resumable)
-            } catch (_: IOException) {
-                list()
-            }
+    fun load(
+        resumable: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) = change {
+        try {
+            sweep(resumable, before = nowMillis - SPARES_KEPT_MS)
+        } catch (_: IOException) {
+            list()
         }
+    }
 
     fun rename(
         id: String,

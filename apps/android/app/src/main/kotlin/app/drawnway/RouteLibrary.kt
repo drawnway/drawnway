@@ -273,9 +273,9 @@ internal class RouteLibrary(
             val clean = cleanName(name)
             val current = readIndex()
             // The name it already has is not refused, nor is one that only a route of a trip has.
-            val others = current.filterNot { it.spare || it.id == id }.mapNotNull { it.name?.lowercase() }
+            val others = current.filterNot { it.spare || it.id == id }.mapNotNull(SavedRoute::name)
             val isNew = current.none { it.id == id && it.name == clean }
-            if (isNew && clean?.lowercase() in others) throw NameTakenException()
+            if (isNew && others.any { it.equals(clean, ignoreCase = true) }) throw NameTakenException()
             write(current.map { if (it.id == id) it.copy(name = clean, renamed = true, spare = false) else it })
         }
 

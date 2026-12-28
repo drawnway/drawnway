@@ -66,6 +66,16 @@ class ArrivalsTest {
         }
 
     @Test
+    fun `a point pressed where a known place stands is still that point`() =
+        runTest {
+            arrivals.of(RoadPlan(destination = MUSEUM))
+            for (point in listOf(MUSEUM.copy(name = null), MUSEUM.copy(approximate = true))) {
+                assertEquals(listOf(MUSEUM.point), arrivals.of(RoadPlan(destination = point)))
+                assertEquals(listOf(MUSEUM.point, MALL.point), arrivals.of(RoadPlan(stops = listOf(point), destination = MALL)))
+            }
+        }
+
+    @Test
     fun `a service that does not answer holds the route only for a moment`() =
         runTest {
             val slow = Arrivals(state) { awaitCancellation() }

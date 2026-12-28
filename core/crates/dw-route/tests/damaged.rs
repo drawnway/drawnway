@@ -31,6 +31,10 @@ use dw_route::{
 };
 
 /// A request with enough stops to be put in order.
+/// A large place at 0, 0 on a street, and a road that opens to it.
+const MARKET: &[u8] = br#"{"features":[{"geometry":{"coordinates":[0.0,0.0]},"properties":{"name":"Market","street":"Front","extent":[-0.0003,0.0003,0.0003,-0.0003]}}]}"#;
+const ROADS: &str = r#"[{"edges":[{"correlated_lat":0.0001,"correlated_lon":0.0,"edge":{"classification":{"use":"parking_aisle"}},"edge_info":{"names":[],"shape":"gEfEgEgJ"}},{"correlated_lat":0.0002,"correlated_lon":0.0,"edge":{"classification":{"use":"road"}},"edge_info":{"names":["Front"],"shape":"gEfEgEgJ"}}]}]"#;
+
 const STOPS_REQUEST: &str = r#"{"locations":[{"lat":-23.561,"lon":-46.655},{"lat":-23.563,"lon":-46.653},{"lat":-23.565,"lon":-46.651},{"lat":-23.567,"lon":-46.649},{"lat":-23.570,"lon":-46.646}],"costing":"auto"}"#;
 
 fn read_with_everything(bytes: &[u8], line: &Polyline) {
@@ -124,7 +128,8 @@ fn read_as_answer(bytes: &[u8], line: &Polyline) {
         parking_near(bytes, to),
         place_entrances(bytes, to),
         arrival_request(bytes, to),
-        arrival_point(bytes, bytes, to),
+        arrival_point(bytes, ROADS.as_bytes(), to),
+        arrival_point(MARKET, bytes, LatLng::new(0.0, 0.0).unwrap()),
     );
     let _ = (
         place_hours(bytes, to, "Cafe"),
@@ -204,6 +209,7 @@ fn seeds() -> Vec<(PathBuf, Vec<u8>)> {
             r#"{"sources_to_targets":[[{"time":1},{"time":2},{"time":3},{"time":4},{"time":5}]]}"#,
         ),
         ("note.json", r#"{"type":"Feature","properties":{"id":7}}"#),
+        ("roads-around.json", ROADS),
         ("regions.json", r#"{"format":1,"regions":[]}"#),
         ("restrictions.json", r#"{"version":1,"zones":[]}"#),
     ] {

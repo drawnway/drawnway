@@ -67,7 +67,7 @@ internal class Arrivals(
     /** Where the routes of [plan] go: its stops, then its destination. */
     suspend fun of(plan: RoadPlan): List<Point> {
         val end = plan.destination?.let { endOf(it) }
-        return plan.stops.map { known[it.point]?.at ?: it.point } + listOfNotNull(end)
+        return plan.stops.map { entranceOf(it) ?: it.point } + listOfNotNull(end)
     }
 
     private suspend fun endOf(destination: PlacePin): Point {
@@ -77,13 +77,13 @@ internal class Arrivals(
         val goesOn = now.phase == Phase.Driving && now.planNow()?.destination == destination
         if (!goesOn) learn(destination)
         val before = if (goesOn) now.endNear(destination.point) else null
-        return (known[destination.point]?.at ?: before ?: destination.point).also { settled = destination to it }
+        return (entranceOf(destination) ?: before ?: destination.point).also { settled = destination to it }
     }
 
+    private fun entranceOf(place: PlacePin): Point? = known[place.point]?.at?.takeIf { place.hasEntrance }
+
     private suspend fun learn(place: PlacePin) {
-        // A point pressed on the map is meant as it is, and one worked out is not the one of a building.
-        val isPlace = place.name != null && !place.approximate
-        if (!isPlace || !state.value.preferences.onlineLookups || place.point in known) return
+        if (!place.hasEntrance || !state.value.preferences.onlineLookups || place.point in known) return
         withTimeoutOrNull(ARRIVAL_LIMIT_MS) {
             asking.withLock {
                 val told = if (place.point in known) null else ask(place.point)
@@ -100,6 +100,9 @@ internal class Arrivals(
         known[place] = entrance
     }
 }
+
+/** A point pressed on the map is meant as it is, and one worked out is not the one of a building. */
+private val PlacePin.hasEntrance: Boolean get() = name != null && !approximate
 
 /** Where the calculated route under the trip ends, when that is at [place]: all there is to tell it for one opened again. */
 private fun UiState.endNear(place: Point): Point? =

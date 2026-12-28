@@ -96,6 +96,19 @@ class ArrivalsTest {
         }
 
     @Test
+    fun `a route wanted anew after a failure asks about the place again`() =
+        runTest {
+            var answer: Entrance? = null
+            val later = Arrivals(state) { answer }
+            assertEquals(listOf(MUSEUM.point), later.of(RoadPlan(destination = MUSEUM)))
+
+            answer = Entrance(GATE)
+            assertEquals(listOf(MUSEUM.point), later.of(RoadPlan(destination = MUSEUM)))
+            later.startOver()
+            assertEquals(listOf(GATE), later.of(RoadPlan(destination = MUSEUM)))
+        }
+
+    @Test
     fun `under way a new route ends where the one before did with nothing asked`() =
         runTest {
             state.value = driving(MUSEUM, listOf(MALL.point, GATE))

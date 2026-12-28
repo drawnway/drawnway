@@ -59,6 +59,11 @@ internal class Arrivals(
         }
     }
 
+    /** A route is wanted anew. What could not be learned for the one before is asked for again. */
+    fun startOver() {
+        settled = null
+    }
+
     /** Where the routes of [plan] go: its stops, then its destination. */
     suspend fun of(plan: RoadPlan): List<Point> {
         val end = plan.destination?.let { endOf(it) }

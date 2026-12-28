@@ -153,6 +153,17 @@ class RouteLibraryTest {
         val id = spare.first().id
         assertEquals(emptySet<String>(), UiState(saved = spare).usedSpares(emptyList()))
         assertEquals(setOf(id), UiState(saved = spare, mapRoute = id).usedSpares(emptyList()))
+        assertEquals(
+            setOf(id),
+            UiState(saved = spare).usedSpares(listOf(PlannedDrive("p", "Museum", 0, arrive = false, driveSeconds = 60, routeId = id))),
+        )
+    }
+
+    @Test
+    fun aRouteOfATripIsNotOfferedAsADriveToPlan() {
+        val searched = library.add("searched".toByteArray(), route("Museum"), nowMillis = 10).first().id
+        val both = library.add("again".toByteArray(), route("Museum"), nowMillis = 20, spare = true)
+        assertEquals(listOf(searched), planTargets(UiState(saved = both)).map { it.routeId })
     }
 
     @Test

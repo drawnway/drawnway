@@ -25,6 +25,7 @@ import app.drawnway.UiState
 import app.drawnway.forbidden
 import app.drawnway.hoursAtTheEnd
 import app.drawnway.mayStart
+import app.drawnway.ownRoutes
 import app.drawnway.question
 import app.drawnway.tollsNow
 
@@ -47,7 +48,7 @@ internal fun ColumnScope.ReadyPanel(
             val decides = question.isNotEmpty()
             if (decides) CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             JoinRow(route, actions.library.wayTo)
-            CompareWithCalculated(route, state.saved, actions.library.tools)
+            CompareWithCalculated(route, state.ownRoutes, actions.library.tools)
             if (!decides) CheckedRouteRows(route, state, asked, actions.places.roads, actions.library.check)
             RouteDetails(route) { DetailRows(route, state, actions) }
         }

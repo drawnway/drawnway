@@ -73,6 +73,21 @@ class SpareRoutesTest {
             assertEquals(listOf("own", "one"), kept())
         }
 
+    @Test
+    fun aRouteTheDriverMadeTheirsStaysAfterTheTrip() =
+        runTest {
+            val spares = SpareRoutes(state, backgroundScope, ::drop)
+            state.update { it.copy(saved = it.saved + saved("one").copy(spare = true), route = route("one")) }
+            spares.add("one")
+            runCurrent()
+
+            state.update { now -> now.copy(saved = now.saved.map { it.copy(spare = false) }) }
+            state.update { it.copy(phase = Phase.Idle, route = null) }
+            runCurrent()
+
+            assertEquals(listOf("own", "one"), kept())
+        }
+
     private fun TestScope.takeUnderTrip(
         spares: SpareRoutes,
         id: String,

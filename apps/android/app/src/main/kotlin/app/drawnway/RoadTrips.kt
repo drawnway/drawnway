@@ -188,6 +188,7 @@ internal class RoadTrips(
 
     /** Asks for the road routes from where the driver is to [place]. */
     fun routeTo(place: PlacePin) {
+        arrivals.startOver()
         if (state.value.phase != Phase.Idle) return
         ask(RoadPlan(destination = place), found = ::take)
     }
@@ -312,7 +313,8 @@ internal class RoadTrips(
             state.value.route
                 ?.id
                 ?.takeUnless(known::contains)
-        state.update { it.copy(plan = plan.copy(draft = opened)) }
+        // Not the plan's to take out: [spares] does, and leaves one the driver has made theirs.
+        state.update { it.copy(plan = plan.copy(draft = null)) }
         opened?.let(spares::add)
     }
 

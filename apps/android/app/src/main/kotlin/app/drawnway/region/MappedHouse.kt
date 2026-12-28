@@ -28,7 +28,7 @@ internal fun registerOf(
     if (asked == null || !places.rawQuery(HAS_REGISTER, null).use { it.moveToFirst() }) return { null }
     return { street ->
         places.rawQuery(HOUSES, arrayOf(street.toString())).use { row ->
-            if (row.moveToFirst()) houseIn(row.getBlob(0), asked) else null
+            if (row.moveToFirst()) row.getBlob(0)?.let { houseIn(it, asked) } else null
         }
     }
 }

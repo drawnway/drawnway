@@ -44,6 +44,17 @@ class PlaceFinderTest {
     }
 
     @Test
+    fun theVeryHouseGoesBeforeANeighborAboutAsFarAndNotBeforeOneMuchNearer() {
+        fun house(
+            name: String,
+            approximate: Boolean,
+            score: Double,
+        ) = Ranked(FoundPlace(name, "", Point(0.0, 0.0), null, approximate = approximate), hasHouse = true, score)
+        val shown = bestOf(listOf(house("neighbor", true, 1.0), house("very one", false, 1.4), house("other city", false, 6.0)))
+        assertEquals(listOf("very one", "neighbor", "other city"), shown.map { it.name })
+    }
+
+    @Test
     fun theNumberTypedStaysOnTheStreetEvenWhenTheMapHasNotThatHouse() {
         val query = queriesOf("Avenida Paulista, 1234").last()
 

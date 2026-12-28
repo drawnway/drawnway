@@ -39,6 +39,9 @@ private const val MOST_WORDS = 8
 /** A house further from a point of its street is on another one of that name. */
 private const val SAME_STREET_M = 5_000.0
 
+/** The very house typed goes before a neighbour of it on another street, unless that street is over 5 km nearer. */
+private const val EXACT = 1.0
+
 /** Names written two ways: Luis and Luiz, Perez and Peres. A plural only loses a letter that its beginning does without. */
 private val TWO_WAYS = Regex("""(?<=\p{L}{2})([ieo][sz])$""")
 
@@ -247,7 +250,10 @@ internal fun houseOn(
 
 /** The first of all the files together, in the order each of them has. */
 internal fun bestOf(found: List<Ranked>): List<FoundPlace> =
-    found.sortedWith(compareByDescending(Ranked::hasHouse).thenBy(Ranked::score)).take(SHOWN).map(Ranked::place)
+    found
+        .sortedWith(compareByDescending(Ranked::hasHouse).thenBy { it.score - if (it.hasHouse && !it.place.approximate) EXACT else 0.0 })
+        .take(SHOWN)
+        .map(Ranked::place)
 
 /** Runs [search] with a signal that stops it in the middle when nobody waits for it any more, as with each letter typed. */
 private suspend fun <T> stoppable(search: (CancellationSignal) -> T): T =

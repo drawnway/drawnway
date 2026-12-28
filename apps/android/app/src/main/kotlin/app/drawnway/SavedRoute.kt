@@ -3,12 +3,13 @@ package app.drawnway
 private const val FIELDS = 5
 
 /** The time and the stops come after the name, and an index written before them has neither. */
-private const val ALL_FIELDS = 12
+private const val ALL_FIELDS = 13
 private const val STAGE_FIELD = 7
 private const val FOLDER_FIELD = 8
 private const val VIA_FIELD = 9
 private const val RENAMED_FIELD = 10
 private const val SPARE_FIELD = 11
+private const val STREET_FIELD = 12
 private const val YES = "1"
 
 /** A route kept in the app, as the list shows it. The file itself is read only when opened. */
@@ -31,7 +32,12 @@ data class SavedRoute(
     val renamed: Boolean = false,
     /** Put there by a trip that calculated its route again. It goes with the trip, unless the driver names it. */
     val spare: Boolean = false,
-)
+    /** The street a calculated route ends on. */
+    val endStreet: String? = null,
+) {
+    /** What to call it on the screen. What a route is known by stays its [name]: many places share a street. */
+    val title: String? get() = if (renamed) name else routeTitle(name, endStreet)
+}
 
 /** The folder a route is kept in. In one driven as a journey each route has its [stage], counted from one. */
 data class InFolder(
@@ -45,7 +51,21 @@ internal fun LoadedRoute.entry(
     addedAtMillis: Long,
     shape: List<Float>,
     folder: InFolder?,
-) = SavedRoute(id, name, lengthMeters, turns, addedAtMillis, shape, seconds, stops.size, folder)
+) = SavedRoute(id, name, lengthMeters, turns, addedAtMillis, shape, seconds, stops.size, folder, endStreet = endStreet)
+
+/**
+ * The [street] to tell a route [name] by, with a number when one of these is told by it already. One [known] before
+ * keeps what it had. One of a trip is not there to stay and gets no number.
+ */
+internal fun List<SavedRoute>.streetFor(
+    street: String?,
+    name: String?,
+    known: SavedRoute?,
+    spare: Boolean,
+): String? {
+    val shown = street != null && !spare && routeTitle(name, street) == street
+    return known?.endStreet ?: if (shown) uniqueName(street, filterNot { it.spare }.mapNotNull { it.title }) else street
+}
 
 /** Whether the driver did nothing to it since it [was] read. */
 internal fun SavedRoute.isAsItWas(was: SavedRoute): Boolean =
@@ -66,6 +86,7 @@ internal fun SavedRoute.line(): String =
         via.orEmpty(),
         if (renamed) YES else "",
         if (spare) YES else "",
+        endStreet.orEmpty(),
     ).joinToString("\t")
 
 /** The route a [line] of the index tells of, or null for a broken one. */
@@ -91,6 +112,7 @@ internal fun parseEntry(line: String): SavedRoute? {
             via = fields.getOrNull(VIA_FIELD)?.ifEmpty { null },
             renamed = fields.getOrNull(RENAMED_FIELD) == YES,
             spare = fields.getOrNull(SPARE_FIELD) == YES,
+            endStreet = fields.getOrNull(STREET_FIELD)?.ifEmpty { null },
         )
     }
 }

@@ -55,7 +55,12 @@ data class PlacePin(
     val id: String? = null,
     /** Only about there, as a house worked out from the ones around it. Not kept with a saved place. */
     val approximate: Boolean = false,
-)
+    /** The street of a place with no name, to show in the stead of its coordinates. */
+    val street: String? = null,
+) {
+    /** What to call it on the screen. */
+    val title: String get() = placeText(point).let { spot -> routeTitle(name ?: spot, street) ?: spot }
+}
 
 /** The saved places as the text they are stored in: one per line, the name last. */
 internal fun encodePlaces(places: List<PlacePin>): String =
@@ -111,6 +116,7 @@ internal fun routeTo(place: PlacePin): LoadedRoute =
         line = emptyList(),
         places = listOf(place.point),
         toPlace = place.point,
+        endStreet = place.street,
     )
 
 /** How much of what a backup holds was put back. */
@@ -285,7 +291,12 @@ internal class Places(
         place: PlacePin,
         name: String,
     ) {
-        val named = place.copy(name = wholeText(name.trim(), MAX_PLACE_NAME).ifBlank { null }, id = place.id ?: newId())
+        val named =
+            place
+                .copy(
+                    name = wholeText(name.trim().ifEmpty { place.street.orEmpty() }, MAX_PLACE_NAME).ifBlank { null },
+                    id = place.id ?: newId(),
+                )
         // Told before it was saved. It is the driver's own place from here on.
         val kept = named.copy(approximate = false)
         val all = withSaved(state.value.places, kept)

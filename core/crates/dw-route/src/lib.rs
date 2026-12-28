@@ -17,6 +17,7 @@ mod cut;
 mod decisions;
 mod drawn;
 mod electric;
+mod end_street;
 mod energy;
 mod enforcement;
 mod entrance;
@@ -101,6 +102,7 @@ pub use drawn::{DrawnFile, DrawnLine, NamedPoint};
 pub use electric::{
     Battery, ChargePlan, ChargeStop, Charger, RESERVE, charge_plan, chargers_along, chargers_query,
 };
+pub use end_street::route_end_street;
 pub use energy::{Ground, MILD_C, learned_factor, use_ratio};
 pub use enforcement::ZoneGate;
 pub use entrance::place_entrances;

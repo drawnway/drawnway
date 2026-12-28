@@ -98,7 +98,7 @@ private fun CutButton(
 ) {
     var busy by remember(line) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val name = line.entry.name ?: stringResource(R.string.unnamed_route)
+    val name = line.entry.title ?: stringResource(R.string.unnamed_route)
     val names = stringResource(R.string.cut_part_name, name, 1) to stringResource(R.string.cut_part_name, name, 2)
     PrimaryButton(stringResource(R.string.cut_here), enabled = !busy, onClick = {
         busy = true
@@ -125,7 +125,7 @@ internal fun ColumnScope.JoinScreen(
     val joined by produceState<Found<JoinedRoute>?>(null, first, second) { value = Found(tools.join(first, second)) }
     TwoLinesMap(first.points, second.points, Modifier.weight(MAP_SHARE).fillMaxWidth())
     val unnamed = stringResource(R.string.unnamed_route)
-    val name = stringResource(R.string.join_name, first.entry.name ?: unnamed, second.entry.name ?: unnamed)
+    val name = stringResource(R.string.join_name, first.entry.title ?: unnamed, second.entry.title ?: unnamed)
     ToolPanel {
         val answer = (joined ?: return@ToolPanel).value ?: return@ToolPanel UnreadableText()
         JoinAnswer(answer, name, first, tools) {

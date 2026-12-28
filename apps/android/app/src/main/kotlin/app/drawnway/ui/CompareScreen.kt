@@ -72,7 +72,7 @@ internal fun ColumnScope.CompareScreen(
             .padding(horizontal = 20.dp),
     ) {
         val unnamed = stringResource(R.string.unnamed_route)
-        val names = (first.entry.name ?: unnamed) to (second.entry.name ?: unnamed)
+        val names = (first.entry.title ?: unnamed) to (second.entry.title ?: unnamed)
         Legend(names.first, dashed = false)
         Legend(names.second, dashed = true)
         for (row in compareRows(measures(first, looked?.first), measures(second, looked?.second)).filter {

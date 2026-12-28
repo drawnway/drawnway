@@ -96,7 +96,7 @@ private fun List<SpokenWord>.without(courtesy: List<List<String>>): List<SpokenW
 internal fun List<SavedRoute>.called(name: String): List<SavedRoute> {
     val wanted = nameKey(name)
     if (wanted.isEmpty()) return emptyList()
-    val named = mapNotNull { route -> route.name?.let { route to nameKey(it) } }
+    val named = mapNotNull { route -> route.title?.let { route to nameKey(it) } }
     return named
         .filter { (_, key) -> key == wanted }
         .ifEmpty { named.filter { (_, key) -> wanted in key } }

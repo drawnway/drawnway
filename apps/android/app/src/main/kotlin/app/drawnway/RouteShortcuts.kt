@@ -17,7 +17,7 @@ internal class RouteShortcuts(
 
     /** The home screen asks the driver before it adds it. */
     fun add(route: SavedRoute) {
-        val shortcut = shortcut(route.id, labelOf(route.name))
+        val shortcut = shortcut(route.id, labelOf(route.title))
         // One left greyed by a route that was deleted and is back is refused until it is enabled.
         ShortcutManagerCompat.enableShortcuts(context, listOf(shortcut))
         ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
@@ -43,7 +43,7 @@ internal class RouteShortcuts(
                 .getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
                 .filter { it.id.startsWith(ROUTE_SHORTCUT) }
         val back = saved.filter { route -> shortcuts.any { !it.isEnabled && it.id == ROUTE_SHORTCUT + route.id } }
-        if (back.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, back.map { shortcut(it.id, labelOf(it.name)) })
+        if (back.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, back.map { shortcut(it.id, labelOf(it.title)) })
         // Those just brought back too: enabling one does not give it the new name.
         val pinned = shortcuts.associate { it.id.removePrefix(ROUTE_SHORTCUT) to it.shortLabel.toString() }
         val renamed = renamedShortcuts(pinned, saved, ::labelOf)
@@ -70,5 +70,5 @@ internal fun renamedShortcuts(
     labelOf: (String?) -> String,
 ): Map<String, String> =
     saved
-        .filter { route -> pinned[route.id]?.let { it != labelOf(route.name) } == true }
-        .associate { it.id to labelOf(it.name) }
+        .filter { route -> pinned[route.id]?.let { it != labelOf(route.title) } == true }
+        .associate { it.id to labelOf(it.title) }

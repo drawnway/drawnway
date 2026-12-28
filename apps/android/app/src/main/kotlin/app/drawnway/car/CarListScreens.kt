@@ -91,7 +91,7 @@ internal class CarRoutesScreen(
         val state = session.state.value
         return state.ownRoutes.map { route ->
             val length = shownDistanceText(route.lengthMeters)
-            CarRow(route.name?.takeIf(String::isNotBlank) ?: string(R.string.unnamed_route), length) {
+            CarRow(route.title?.takeIf(String::isNotBlank) ?: string(R.string.unnamed_route), length) {
                 screenManager.popToRoot()
                 if (!session.open(RouteSource.Saved(route.id))) car.toast(R.string.car_stop_first)
             }
@@ -111,8 +111,8 @@ internal class CarPlacesScreen(
         val state = session.state.value
         return carPlaces(state.places, state.marks, state.recent).map { (kind, place) ->
             val label = kind?.let(::string)
-            val name = place.name?.takeIf(String::isNotBlank)
-            CarRow(name ?: label ?: placeText(place.point), label.takeIf { name != null }) { routeTo(place) }
+            val told = !place.name.isNullOrBlank() || place.street != null
+            CarRow(if (told || label == null) place.title else label, label.takeIf { told }) { routeTo(place) }
         }
     }
 }

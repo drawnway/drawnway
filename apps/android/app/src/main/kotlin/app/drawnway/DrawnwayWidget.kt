@@ -102,7 +102,7 @@ private fun views(
         val route = content.routes.getOrNull(index)
         views.setViewVisibility(view, shownIf(route != null))
         if (route == null) return@forEachIndexed
-        views.setTextViewText(view, route.name ?: words.getString(R.string.unnamed_route))
+        views.setTextViewText(view, route.title ?: words.getString(R.string.unnamed_route))
         // The address tells the pending intents of two routes apart. Nothing reads it.
         val open = routeOpening(context, route.id).setData("drawnway-widget:${route.id}".toUri())
         views.setOnClickPendingIntent(view, opening(context, open, route.id))

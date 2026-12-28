@@ -81,7 +81,7 @@ private fun DetailRows(
         val money = MoneyActions(state.preferences, actions.menu.change)
         KilometerCost(money)
         TollRows(route.line, state.tollsNow, line.tolls, money)
-        wholeCost(route, state)?.let { SplitCost(it, route.name) }
+        wholeCost(route, state)?.let { SplitCost(it, route.title) }
     }
     ChargeRows(route, state.preferences.electricCar, line) { edit ->
         actions.menu.change { it.copy(electricCar = edit(it.electricCar)) }
@@ -112,8 +112,8 @@ private fun RouteSummary(
     // A place has no length and no turns to count: what is known of the way is that no road is.
     val about = if (route.toPlace != null) stringResource(R.string.no_road_known) else "$length · $turns$reversed"
     Column {
-        if (route.name != null) {
-            Text(route.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        route.title?.let {
+            Text(it, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(
             about,

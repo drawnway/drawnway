@@ -866,7 +866,7 @@ internal class DriveSession(
         // Read and recorded before this coroutine waits for anything: the core sums up the trip
         // that just arrived only until the next one starts.
         val totals = if (arrived) core?.tripTotals() else null
-        totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.name) }
+        totals?.takeUnless { driven.demo }?.let { history.record(it, driven.route?.title) }
         if (arrived) {
             arrivalKept = trip
             parked.arrived(driven.demo, totals?.arrivedAt, _drive.value?.position, parked.left.at)

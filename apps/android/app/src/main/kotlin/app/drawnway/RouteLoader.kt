@@ -296,6 +296,7 @@ private fun RouteInfo.toLoaded(reversed: Boolean) =
         reversed = reversed,
         notes = notes,
         seconds = timeS,
+        endStreet = endStreet?.let(::cleanName),
     )
 
 /** Where a route comes from when it is opened. */

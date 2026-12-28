@@ -118,6 +118,7 @@ internal class RouteLibrary(
                 route
                     .entry(id, name, nowMillis, shape, known?.folder)
                     .copy(
+                        endStreet = others.streetFor(route.endStreet, name, known, spare),
                         via = via?.let(::cleanName) ?: known?.via,
                         renamed = known?.renamed == true,
                         spare = spare && known?.spare != false,
@@ -327,7 +328,7 @@ internal fun List<SavedRoute>.inOrder(
 ): List<SavedRoute> =
     when (order) {
         RouteOrder.Newest -> sortedByDescending { it.addedAtMillis }
-        RouteOrder.Name -> sortedWith(compareBy(nullsLast(collator)) { it.name })
+        RouteOrder.Name -> sortedWith(compareBy(nullsLast(collator)) { it.title })
         RouteOrder.Length -> sortedBy { it.lengthMeters }
     }
 
@@ -365,7 +366,7 @@ internal fun File.writeAtomically(bytes: ByteArray) {
 internal fun List<SavedRoute>.named(query: String): List<SavedRoute> {
     val wanted = searchKey(query)
     if (wanted.isEmpty()) return this
-    return filter { route -> route.name?.let { wanted in searchKey(it) } == true }
+    return filter { route -> listOfNotNull(route.title, route.name).any { wanted in searchKey(it) } }
 }
 
 /** A name as the search compares it: no accents, one case, no space around it. */

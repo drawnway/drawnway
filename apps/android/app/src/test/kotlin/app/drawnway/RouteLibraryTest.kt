@@ -48,6 +48,24 @@ class RouteLibraryTest {
     }
 
     @Test
+    fun twoRoutesToOneStreetAreToldApartAndKeepTheirNames() {
+        val near = placeText(Point(1.0, 2.0))
+        val far = placeText(Point(1.0, 2.01))
+        library.add("near".toByteArray(), route(near).copy(endStreet = "Long Street"), nowMillis = 10)
+        library.add("far".toByteArray(), route(far).copy(endStreet = "Long Street"), nowMillis = 20)
+        library.add("named".toByteArray(), route("Museum").copy(endStreet = "Long Street"), nowMillis = 30)
+        assertEquals(listOf("Museum", "Long Street (2)", "Long Street"), library.list().map { it.title })
+        assertEquals(listOf("Museum", far, near), library.list().map { it.name })
+        // The same file again is the same route, not a third.
+        val again = library.add("far".toByteArray(), route(far).copy(endStreet = "Long Street"), nowMillis = 40)
+        assertEquals("Long Street (2)", again.first().title)
+        assertEquals("Long Street (2)", route(far).copy(endStreet = "Long Street").named(again.first()).title)
+        // Found by what is shown and by the coordinates it is known by.
+        assertEquals(2, again.named("long street").size)
+        assertEquals(listOf(far), again.named("2.01").map { it.name })
+    }
+
+    @Test
     fun theTimeAndTheStopsOfAPlannedRouteAreListedWithoutOpeningIt() {
         val stop = PlacePin(Point(48.8606, 2.3376))
         library.add("planned".toByteArray(), route("Planned").copy(seconds = 1_500.0, stops = listOf(stop, stop)), nowMillis = 20)

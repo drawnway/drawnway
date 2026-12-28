@@ -97,7 +97,7 @@ internal fun carView(
     when {
         state.phase == Phase.Driving -> drivingView(state, fix, round, nowMillis)
         !setUp -> CarView.Setup
-        state.phase == Phase.Arrived -> CarView.Arrived(state.route?.name)
+        state.phase == Phase.Arrived -> CarView.Arrived(state.route?.title)
         state.phase == Phase.Loading -> CarView.Loading
         state.findingRoad -> CarView.Finding
         state.plan.choosing -> choosingView(state, round)
@@ -129,7 +129,7 @@ private fun drivingView(
         notice = notice,
         turn = turn,
         secondsLeft = fix?.timeLeftS?.takeIf { notice.arrival != null }?.let(::wholeMinutes),
-        destination = state.route?.name,
+        destination = state.route?.title,
         wayBack = fix?.wayBackOffered == true,
     )
 }
@@ -153,7 +153,7 @@ private fun previewView(
 ): CarView {
     val route = state.route
     return CarView.Preview(
-        name = route?.name,
+        name = route?.title,
         length = route?.takeIf { it.toPlace == null }?.let { round(it.lengthMeters, state.preferences) },
         canStart = !state.needsDecision(),
         problem = state.problem,

@@ -52,7 +52,6 @@ import app.drawnway.favorites
 import app.drawnway.frequentPlaces
 import app.drawnway.markedPlaces
 import app.drawnway.picking
-import app.drawnway.placeText
 import app.drawnway.savedAt
 
 private val CHIP_HEIGHT = 48.dp
@@ -60,8 +59,10 @@ private val CHIP_MAX_WIDTH = 200.dp
 
 private val PinSaver =
     listSaver<PlacePin?, Any?>(
-        save = { pin -> pin?.let { listOf(it.point.lat, it.point.lng, it.name, it.id) }.orEmpty() },
-        restore = { (lat, lng, name, id) -> PlacePin(Point(lat as Double, lng as Double), name as String?, id as String?) },
+        save = { pin -> pin?.let { listOf(it.point.lat, it.point.lng, it.name, it.id, it.street) }.orEmpty() },
+        restore = { (lat, lng, name, id, street) ->
+            PlacePin(Point(lat as Double, lng as Double), name as String?, id as String?, street = street as String?)
+        },
     )
 
 /** Goes to a place in one tap: the ways there are worked out at once. */
@@ -114,7 +115,7 @@ internal fun QuickPlaces(
         }
         items(others, key = { it.id.orEmpty() }) { place ->
             val rename = R.string.rename to { renaming = place }
-            QuickPlace(R.drawable.ic_star, place.name ?: placeText(place.point), place, actions.forget, rename) { go(place) }
+            QuickPlace(R.drawable.ic_star, place.title, place, actions.forget, rename) { go(place) }
         }
         item { QuickPlace(R.drawable.ic_add, stringResource(R.string.place_new), null, {}, null) { onSearchFor(PlaceSlot.Favorite) } }
     }
@@ -202,7 +203,7 @@ internal fun FrequentPlaces(
         )
         for ((place, trips) in places) {
             val count = pluralStringResource(R.plurals.frequent_trips, trips, trips)
-            val name = place.name ?: placeText(place.point)
+            val name = place.title
             ResultRow(name, count, null, R.drawable.ic_recent, { actions.forgetFrequent(place) }, end = { goButton(name) { go(place) } }) {
                 go(place)
             }

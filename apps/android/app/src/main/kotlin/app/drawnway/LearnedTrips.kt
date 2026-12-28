@@ -70,7 +70,7 @@ internal fun UiState.usualTrip(now: LocalDateTime): TripTarget? {
 internal fun LoadedRoute.target(): TripTarget? {
     val place = destination()
     // Each calculation is a route of its own, so what repeats is the place and not the route.
-    return if (place != null) TripTarget.Place(PlacePin(place, name)) else id?.let { TripTarget.Route(it, reversed) }
+    return if (place != null) TripTarget.Place(PlacePin(place, name).withStreet(endStreet)) else id?.let { TripTarget.Route(it, reversed) }
 }
 
 /**
@@ -117,7 +117,9 @@ private fun lineOf(start: TripStart): String {
             is TripTarget.Route -> listOf(target.id, if (target.reversed) REVERSED else "", "")
             is TripTarget.Place -> listOf("", encodeTripPlace(target.pin.point), cleanName(target.pin.name.orEmpty()).orEmpty())
         }
-    return (listOf(start.day.toEpochDay(), start.minute) + what).joinToString("\t")
+    // Only a place told by its street has one more field.
+    val street = (start.target as? TripTarget.Place)?.pin?.street
+    return (listOf(start.day.toEpochDay(), start.minute) + what + listOfNotNull(street)).joinToString("\t")
 }
 
 /** The starts of a stored text. A damaged line is left out. */
@@ -132,8 +134,17 @@ internal fun decodeStarts(text: String?): List<TripStart> =
 private fun startOf(line: String): TripStart? {
     val fields = line.split('\t', limit = FIELDS)
     if (fields.size != FIELDS) return null
-    val (day, minute, id, more, name) = fields
-    val target = if (id.isEmpty()) decodeTripPlace(more, name)?.let(TripTarget::Place) else TripTarget.Route(id, more == REVERSED)
+    val (day, minute, id, more, told) = fields
+    val name = told.substringBefore('\t')
+    val street = told.substringAfter('\t', "").ifEmpty { null }
+    val target =
+        if (id.isEmpty()) {
+            decodeTripPlace(more, name)?.let {
+                TripTarget.Place(it.withStreet(street))
+            }
+        } else {
+            TripTarget.Route(id, more == REVERSED)
+        }
     val date = day.toLongOrNull()?.takeIf { it in 0..LocalDate.MAX.toEpochDay() }?.let(LocalDate::ofEpochDay)
     val at = minute.toIntOrNull()?.takeIf { it in 0 until MINUTES_IN_DAY }
     return if (target == null || date == null || at == null) null else TripStart(date, at, target)

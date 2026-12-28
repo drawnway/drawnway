@@ -263,7 +263,7 @@ internal class RouteShelf(
                 val folder = File(shared, "$id-${UUID.randomUUID()}")
                 if (!folder.mkdirs()) throw IOException("could not make the folder of the shared copy")
                 val (extension, content) = convert(bytes)
-                File(folder, "${shareName(entry.name)}.$extension").apply { writeBytes(content) }
+                File(folder, "${shareName(entry.title)}.$extension").apply { writeBytes(content) }
             } catch (e: IOException) {
                 Log.w(TAG, "The route could not be copied for sharing (${e.javaClass.simpleName})")
                 null

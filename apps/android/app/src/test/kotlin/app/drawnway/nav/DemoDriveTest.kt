@@ -94,7 +94,8 @@ class DemoDriveTest {
 
     @Test
     fun theDemoNeverStandsStillNorGoesFasterThanItsOwnSpeed() {
-        assertEquals(1.5, demoSpeedMps(0), 0.0)
+        assertEquals(0.5, demoSpeedMps(0), 0.0)
+        assertEquals(2.5 / 3.6, demoSpeedMps(5), 1e-9)
         assertEquals(16.7, demoSpeedMps(120), 0.0)
     }
 

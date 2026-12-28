@@ -14,11 +14,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
 
 private const val DEMO_SPEED_MPS = 16.7
 
 /** Slow, and still a vehicle that moves. */
-private const val LEAST_SPEED_MPS = 1.5
+private const val LEAST_SPEED_MPS = 0.5
 private const val KPH_PER_MPS = 3.6
 
 /** Under the limit by this much: the core takes a warning back only when the speed is 3 km/h below where it began. */
@@ -98,7 +99,12 @@ internal fun Preferences.lowestLimit(road: RoadLimit?): Int? = listOfNotNull(roa
 
 /** The speed of the demo under a limit of [limitKph]. */
 internal fun demoSpeedMps(limitKph: Int?): Double =
-    if (limitKph == null) DEMO_SPEED_MPS else ((limitKph - UNDER_LIMIT_KPH) / KPH_PER_MPS).coerceIn(LEAST_SPEED_MPS, DEMO_SPEED_MPS)
+    if (limitKph == null) {
+        DEMO_SPEED_MPS
+    } else {
+        // Where that would leave next to nothing, half the limit.
+        (max(limitKph - UNDER_LIMIT_KPH, limitKph / 2.0) / KPH_PER_MPS).coerceIn(LEAST_SPEED_MPS, DEMO_SPEED_MPS)
+    }
 
 /** Places along [line], from its first point to its last. [stepMeters] is asked before each how far on it is. */
 internal fun demoPositions(

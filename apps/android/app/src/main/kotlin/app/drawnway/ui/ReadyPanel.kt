@@ -56,20 +56,17 @@ internal fun ColumnScope.ReadyPanel(
     }
     val forbidden = state.forbidden()
     forbidden.text()?.let { Said(stringResource(it), failed = true) }
-    if (asked.forbidden) {
-        PrimaryButton(stringResource(asked.label), { actions.library.check.recalculate(asked.wanted) })
-    } else {
-        PrimaryButton(
-            stringResource(R.string.start),
-            actions.start,
-            enabled = state.mayStart(),
-        )
-    }
+    StartRow(
+        label = stringResource(if (asked.forbidden) asked.label else R.string.start),
+        onStart = if (asked.forbidden) ({ actions.library.check.recalculate(asked.wanted) }) else actions.start,
+        startable = asked.forbidden || state.mayStart(),
+        onSimulate = actions.demo.takeIf { route?.toPlace == null },
+        simulable = !state.findingRoad,
+    )
     OtherStarts(
         onChooseAnother = if (state.planToChooseAgain() == null) null else actions.places.roads.chooseAgain,
         busy = state.findingRoad,
         onClose = actions.library.close,
-        onDemo = actions.demo.takeIf { route?.toPlace == null },
     )
 }
 
@@ -126,24 +123,18 @@ private fun RouteSummary(
     }
 }
 
-/** Under Start: another way to the same place, let the route drive itself, or put it away. */
+/** Under Start: another way to the same place, or put the route away. */
 @Composable
 private fun OtherStarts(
     onChooseAnother: (() -> Unit)?,
     busy: Boolean,
     onClose: () -> Unit,
-    onDemo: (() -> Unit)?,
 ) {
     // Side by side while both fit: with a large font each takes its own line, and no word is cut.
     FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
         if (onChooseAnother != null) {
             TextButton(onClick = onChooseAnother, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.choose_another))
-            }
-        }
-        if (onDemo != null) {
-            TextButton(onClick = onDemo, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.demo_drive))
             }
         }
         TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.close)) }

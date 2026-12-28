@@ -141,7 +141,7 @@ internal fun MapControls(
                 )
             }
             val end = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(low).padding(12.dp)
-            if (!state.paused && !state.demo) MarkAlertButton(end.padding(bottom = MAP_CREDIT_ROOM))
+            MarkAlertButton(end.padding(bottom = MAP_CREDIT_ROOM))
         } else {
             MenuButton(onOpenMenu, edge.align(Alignment.TopStart))
         }

@@ -10,5 +10,5 @@
     <string name="toll_price_said">Say the price of the toll</string>
     <string name="speed_margin_title">When to warn</string>
     <string name="alerts_off">Alerts off</string>
-    <string name="sample_trip">See a demo trip</string>
+    <string name="sample_trip">See a simulated trip</string>
 </resources>

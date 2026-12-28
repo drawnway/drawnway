@@ -10,5 +10,5 @@
     <string name="toll_price_said">Decir el precio del peaje</string>
     <string name="speed_margin_title">Cuándo avisar</string>
     <string name="alerts_off">Alertas desactivadas</string>
-    <string name="sample_trip">Ver un viaje de demostración</string>
+    <string name="sample_trip">Ver un viaje simulado</string>
 </resources>

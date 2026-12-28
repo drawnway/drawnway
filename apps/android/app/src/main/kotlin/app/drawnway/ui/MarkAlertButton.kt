@@ -46,11 +46,14 @@ private val OwnAlertKind.undo: Int
             OwnAlertKind.CAMERA -> R.string.own_alert_undo_camera
         }
 
+/** What the button takes of its corner of the map, the gap over it included. The kinds to choose among are the tallest. */
+internal val MARK_ALERT_ROOM = 92.dp
+
 /** One tap marks the place, and three large choices say what is there. */
 @Composable
 internal fun MarkAlertButton(modifier: Modifier = Modifier) {
     val own = LocalOwnAlerts.current
-    if (!own.on) return
+    if (!own.marks) return
     if (own.fresh != null) {
         Button(
             onClick = own.actions.undo,

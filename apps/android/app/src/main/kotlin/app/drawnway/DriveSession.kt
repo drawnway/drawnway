@@ -25,6 +25,7 @@ import app.drawnway.nav.VoiceCatalog
 import app.drawnway.nav.VoiceFetch
 import app.drawnway.nav.VoiceOption
 import app.drawnway.nav.herePoint
+import app.drawnway.nav.lowestLimit
 import app.drawnway.nav.roadServiceOf
 import app.drawnway.nav.use
 import app.drawnway.nav.valhalla
@@ -638,7 +639,7 @@ internal class DriveSession(
         demoNext = false
         val listening =
             if (demoLine != null) {
-                demo.start(demoLine, located)
+                demo.start(demoLine, { _state.value.preferences.lowestLimit(_drive.value?.roadLimit) }, located)
             } else {
                 location.start { fix ->
                     val coreFix = fix.toCoreFix()

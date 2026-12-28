@@ -246,7 +246,8 @@
         <item quantity="one">Last %1$d days: %2$d trip · %3$s</item>
         <item quantity="other">Last %1$d days: %2$d trips · %3$s</item>
     </plurals>
-    <string name="demo_drive">Demo drive</string>
+    <string name="demo_drive">Simulation</string>
+    <string name="simulate">Simulate route</string>
     <string name="search_routes">Search routes</string>
     <string name="search_none">No route with that name.</string>
     <string name="speed_unknown">Speed not known</string>

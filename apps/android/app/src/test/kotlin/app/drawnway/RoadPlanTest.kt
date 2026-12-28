@@ -45,6 +45,15 @@ class RoadPlanTest {
     }
 
     @Test
+    fun aTripKeepsItsPlanWhenSomethingElseIsPutAway() {
+        val driving = UiState(phase = Phase.Driving, plan = RoadPlan(destination = pin("museum"), avoided = listOf(Point(1.0, 1.0))))
+
+        assertEquals(driving, driving.withoutPlan())
+        assertEquals(RoadPlan(), driving.copy(phase = Phase.Ready).withoutPlan().plan)
+        assertFalse(UiState(findingRoad = true).withoutPlan().findingRoad)
+    }
+
+    @Test
     fun backFromLookingForAStopIsToTheChoicesUnlessARouteWasPutAsideForIt() {
         val choosing = RoadPlan(destination = pin("museum"), choices = listOf(choice(1.0), choice(2.0)))
 

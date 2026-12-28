@@ -30,6 +30,9 @@ internal fun UiState.planNow(): RoadPlan? {
 internal fun UiState.planToChooseAgain(): RoadPlan? =
     planNow()?.takeIf { phase == Phase.Ready && route?.id != null && it.destination != null }
 
+/** With nothing being planned. A trip keeps its plan: a new route for it is asked for with what it stays off. */
+internal fun UiState.withoutPlan(): UiState = if (phase == Phase.Driving) this else copy(plan = RoadPlan(), findingRoad = false)
+
 /** Whether back, from looking for a stop, is to the routes being chosen among. With a route put aside for it, back is to that route. */
 internal fun RoadPlan.goesBackToChoices(): Boolean {
     val chose = choices.size > 1 || blocked.isNotEmpty()

@@ -113,13 +113,15 @@ internal class RoadTrips(
     /** The plan of the route put aside, which its file does not hold: it comes back with the route. */
     private var planAside = RoadPlan()
 
-    /** Ends what is being planned, and brings back no route put aside for it. */
+    /** Ends what is being planned, and brings back no route put aside for it. The plan of a trip under way is not given up. */
     val giveUp: () -> Unit = {
-        counts.stop()
-        lights.stop()
-        costs.stop()
-        if (state.value.findingRoad) asking?.cancel()
-        state.update { it.copy(plan = RoadPlan(), findingRoad = false) }
+        if (state.value.phase != Phase.Driving) {
+            counts.stop()
+            lights.stop()
+            costs.stop()
+            if (state.value.findingRoad) asking?.cancel()
+            state.update(UiState::withoutPlan)
+        }
     }
 
     val actions =

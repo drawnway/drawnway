@@ -63,6 +63,9 @@ class RouteTitleTest {
         val straight = routeTo(PlacePin(corner, street = "Long Street"))
         assertEquals("Long Street", straight.title)
         assertEquals(gone, UiState(route = straight).placeGoneTo(straight))
+        // A name that is the same as the street is a name.
+        val same = PlacePin(corner, "Long Street")
+        assertEquals(listOf(same), decodeRecent(encodeRecent(listOf(same.withStreet("Long Street")))))
         val named = state.copy(plan = RoadPlan(destination = PlacePin(corner, "Museum")))
         assertEquals(PlacePin(corner, "Museum"), named.placeGoneTo(route))
     }

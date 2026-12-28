@@ -111,8 +111,8 @@ internal class CarPlacesScreen(
         val state = session.state.value
         return carPlaces(state.places, state.marks, state.recent).map { (kind, place) ->
             val label = kind?.let(::string)
-            val name = place.name?.takeIf(String::isNotBlank)
-            CarRow(place.title.takeIf { name != null } ?: label ?: place.title, label.takeIf { name != null }) { routeTo(place) }
+            val told = !place.name.isNullOrBlank() || place.street != null
+            CarRow(if (told || label == null) place.title else label, label.takeIf { told }) { routeTo(place) }
         }
     }
 }

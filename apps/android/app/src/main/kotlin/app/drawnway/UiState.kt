@@ -420,7 +420,7 @@ internal fun UiState.loading(): UiState? =
 
 /** The route under the name its library entry has, when it has one. */
 internal fun LoadedRoute.named(entry: SavedRoute?): LoadedRoute =
-    if (entry?.name == null) this else copy(name = entry.name, endStreet = if (entry.renamed) null else endStreet ?: entry.endStreet)
+    if (entry?.name == null) this else copy(name = entry.name, endStreet = if (entry.renamed) null else entry.endStreet ?: endStreet)
 
 /** The state after the route was put away. A route being read or driven stays where it is. */
 internal fun UiState.withoutRoute(): UiState =

@@ -15,7 +15,7 @@ internal fun routeTitle(
 ): String? = if (street != null && name != null && COORDINATES.matches(name)) street else name
 
 /** The place with the [street] a route to it ends on, unless it has a name of its own. */
-internal fun PlacePin.withStreet(street: String?): PlacePin = copy(street = street).takeIf { street != null && it.title == street } ?: this
+internal fun PlacePin.withStreet(street: String?): PlacePin = if (name == null || COORDINATES.matches(name)) copy(street = street) else this
 
 /** A point as the address other apps on the device open. */
 internal fun geoAddress(point: Point): String = String.format(Locale.ROOT, "geo:%.6f,%.6f", point.lat, point.lng)

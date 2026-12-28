@@ -12,6 +12,9 @@ private val MARKS = Regex("\\p{Mn}+")
 internal sealed interface LocalMatch {
     val name: String
 
+    /** The coordinates it is known by, which are not shown when its street is. */
+    val spot: String
+
     data class Kept(
         val place: PlacePin,
         /** Saved by the driver, and not only driven to. */
@@ -19,12 +22,15 @@ internal sealed interface LocalMatch {
         val awayM: Double?,
     ) : LocalMatch {
         override val name get() = place.title
+        override val spot get() = if (place.street == null) "" else placeText(place.point)
     }
 
     data class Route(
         val route: SavedRoute,
         override val name: String,
-    ) : LocalMatch
+    ) : LocalMatch {
+        override val spot get() = route.name.takeIf { it != name }.orEmpty()
+    }
 }
 
 /** The text as it is compared: no accents, no case. "São" is found by "sao". */
@@ -52,7 +58,7 @@ internal fun localMatches(
     val routes = state.ownRoutes.mapNotNull { route -> route.title?.let { LocalMatch.Route(route, it) } }
     val named = (places + routes).map { it to plainText(it.name) }
     // A name typed right hides those that are only close to it.
-    val right = named.filter { (_, name) -> wanted in name }
+    val right = named.filter { (match, name) -> wanted in name || wanted in plainText(match.spot) }
     return right
         .ifEmpty { named.filter { (_, name) -> isCloseTo(wanted, name) } }
         .sortedWith(

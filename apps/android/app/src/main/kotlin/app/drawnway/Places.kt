@@ -291,7 +291,12 @@ internal class Places(
         place: PlacePin,
         name: String,
     ) {
-        val named = place.copy(name = wholeText(name.trim(), MAX_PLACE_NAME).ifBlank { place.street }, id = place.id ?: newId())
+        val named =
+            place
+                .copy(
+                    name = wholeText(name.trim().ifEmpty { place.street.orEmpty() }, MAX_PLACE_NAME).ifBlank { null },
+                    id = place.id ?: newId(),
+                )
         // Told before it was saved. It is the driver's own place from here on.
         val kept = named.copy(approximate = false)
         val all = withSaved(state.value.places, kept)

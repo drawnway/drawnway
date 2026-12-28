@@ -53,6 +53,20 @@ internal fun LoadedRoute.entry(
     folder: InFolder?,
 ) = SavedRoute(id, name, lengthMeters, turns, addedAtMillis, shape, seconds, stops.size, folder, endStreet = endStreet)
 
+/**
+ * The [street] to tell a route [name] by, with a number when one of these is told by it already. One [known] before
+ * keeps what it had. One of a trip is not there to stay and gets no number.
+ */
+internal fun List<SavedRoute>.streetFor(
+    street: String?,
+    name: String?,
+    known: SavedRoute?,
+    spare: Boolean,
+): String? {
+    val shown = street != null && !spare && routeTitle(name, street) == street
+    return known?.endStreet ?: if (shown) uniqueName(street, filterNot { it.spare }.mapNotNull { it.title }) else street
+}
+
 /** Whether the driver did nothing to it since it [was] read. */
 internal fun SavedRoute.isAsItWas(was: SavedRoute): Boolean =
     id == was.id && name == was.name && renamed == was.renamed && folder == was.folder && stops == was.stops

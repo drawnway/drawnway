@@ -160,7 +160,8 @@ private fun PendingDialog(
         Pending.Rename -> {
             NameDialog(stringResource(R.string.rename_route), target.title.orEmpty(), onDismiss = dismiss) { name ->
                 dismiss()
-                actions.rename(target.id, name)
+                // The street shown for a route with no name is not a name until the driver changes it.
+                if (target.title == target.name || name.trim() != target.title) actions.rename(target.id, name)
             }
         }
 

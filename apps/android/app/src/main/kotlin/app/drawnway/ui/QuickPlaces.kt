@@ -59,8 +59,10 @@ private val CHIP_MAX_WIDTH = 200.dp
 
 private val PinSaver =
     listSaver<PlacePin?, Any?>(
-        save = { pin -> pin?.let { listOf(it.point.lat, it.point.lng, it.name, it.id) }.orEmpty() },
-        restore = { (lat, lng, name, id) -> PlacePin(Point(lat as Double, lng as Double), name as String?, id as String?) },
+        save = { pin -> pin?.let { listOf(it.point.lat, it.point.lng, it.name, it.id, it.street) }.orEmpty() },
+        restore = { (lat, lng, name, id, street) ->
+            PlacePin(Point(lat as Double, lng as Double), name as String?, id as String?, street = street as String?)
+        },
     )
 
 /** Goes to a place in one tap: the ways there are worked out at once. */

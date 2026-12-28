@@ -96,7 +96,16 @@ internal class Arrivals(
         place: Point,
         entrance: Entrance,
     ) {
-        if (known.size >= PLACES_KEPT) known.remove(known.keys.first())
+        if (known.size >= PLACES_KEPT) {
+            // The stops of the trip end where they did, however many places are looked at meanwhile.
+            val inUse =
+                state.value
+                    .planNow()
+                    ?.run { stops + listOfNotNull(destination) }
+                    .orEmpty()
+                    .mapTo(HashSet()) { it.point }
+            known.keys.firstOrNull { it !in inUse }?.let(known::remove)
+        }
         known[place] = entrance
     }
 }

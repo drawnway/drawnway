@@ -122,10 +122,16 @@ fn of_a_lot(roads: &[Road]) -> impl Iterator<Item = &Road> {
         .filter(|road| OF_A_LOT.contains(&road.usage.as_str()))
 }
 
+/// The roads to go along from a car park to the street. A driveway beside a place is often of a
+/// house next to it, so it is one only when the car park leads there.
+fn leads_out(road: &Road) -> bool {
+    OF_A_LOT.contains(&road.usage.as_str()) || road.usage == "driveway"
+}
+
 /// Where the car park with the lanes `from` opens to one of the `own` streets of the place, the
 /// nearest to the place when there are several.
 fn mouth(from: &[&Road], roads: &[Road], own: &[&Road]) -> Option<Flat> {
-    let inner: Vec<&Road> = of_a_lot(roads).collect();
+    let inner: Vec<&Road> = roads.iter().filter(|road| leads_out(road)).collect();
     let mut reached = vec![false; inner.len()];
     let mut ends: Vec<Flat> = from.iter().flat_map(|road| road.ends()).collect();
     let mut next = 0;
@@ -400,6 +406,15 @@ mod tests {
             lane([(20.0, -60.0), (80.0, -60.0)]),
         ];
         assert_eq!(ends_at(&place(street, 35.0), &roads), (-80.0, -60.0));
+        // A driveway between the car park and the street is a way out too.
+        let driveway = road(
+            "driveway",
+            "",
+            (-50.0, -60.0),
+            [(-20.0, -60.0), (-80.0, -60.0)],
+        );
+        let by_driveway = [&roads[..3], &[driveway]].concat();
+        assert_eq!(ends_at(&place(street, 35.0), &by_driveway), (-80.0, -60.0));
         // The nearest aisle leads nowhere, and a lane beside the place does.
         let beside = road(
             "service_road",

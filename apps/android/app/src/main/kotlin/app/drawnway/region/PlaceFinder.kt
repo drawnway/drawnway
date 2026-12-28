@@ -117,6 +117,13 @@ internal class PlaceFinder(
         text: String,
         near: Point?,
         here: Point?,
+    ): List<FoundPlace> = search(text, near, here, SHOWN)
+
+    private suspend fun search(
+        text: String,
+        near: Point?,
+        here: Point?,
+        most: Int,
     ): List<FoundPlace> =
         withContext(io) {
             stoppable { stop ->
@@ -125,7 +132,7 @@ internal class PlaceFinder(
                 val named = { asked: String ->
                     listOf(false, true).firstNotNullOfOrNull { anywhere ->
                         queriesOf(asked).firstNotNullOfOrNull { query ->
-                            bestOf(files.flatMap { ask(it, query, anywhere, near, stop) }).ifEmpty { null }
+                            bestOf(files.flatMap { ask(it, query, anywhere, near, stop) }, most).ifEmpty { null }
                         }
                     }
                 }
@@ -139,8 +146,9 @@ internal class PlaceFinder(
         number: String,
     ): Point? {
         val asked = "${street.name} $number"
-        val streets = find(street.name, near = street.point, here = street.point)
-        return houseOn(street, streets, number, find(asked, near = street.point, here = street.point))
+        // All that were looked at: names that only begin alike could leave the one meant out of a short list.
+        val streets = search(street.name, near = street.point, here = street.point, most = LOOKED_AT)
+        return houseOn(street, streets, number, search(asked, near = street.point, here = street.point, most = LOOKED_AT))
     }
 
     /** The text with each slip put right by the names of the regions kept, or null when they know no better. */
@@ -258,10 +266,13 @@ internal fun houseOn(
 }
 
 /** The first of all the files together, in the order each of them has. */
-internal fun bestOf(found: List<Ranked>): List<FoundPlace> =
+internal fun bestOf(
+    found: List<Ranked>,
+    most: Int = SHOWN,
+): List<FoundPlace> =
     found
         .sortedWith(compareByDescending(Ranked::hasHouse).thenBy { it.score - if (it.hasHouse && !it.place.approximate) EXACT else 0.0 })
-        .take(SHOWN)
+        .take(most)
         .map(Ranked::place)
 
 /** Runs [search] with a signal that stops it in the middle when nobody waits for it any more, as with each letter typed. */
@@ -318,6 +329,6 @@ private const val PLACES =
         "SELECT n.number FROM house n WHERE n.street = p.id AND ?1 <> '' " +
         "ORDER BY n.number <> ?1, abs(CAST(n.number AS INTEGER) - CAST(?1 AS INTEGER)), n.number LIMIT 1) " +
         "WHERE words MATCH ?2 " +
-        "ORDER BY h.number IS NULL OR abs(CAST(h.number AS INTEGER) - CAST(?1 AS INTEGER)) > $NEIGHBOR, score LIMIT CASE WHEN ?1 = '' THEN $SHOWN ELSE $LOOKED_AT END"
+        "ORDER BY h.number IS NULL OR abs(CAST(h.number AS INTEGER) - CAST(?1 AS INTEGER)) > $NEIGHBOR, score LIMIT $LOOKED_AT"
 private const val FIND = "$COLUMNS, $RANK AS score $PLACES"
 private const val FIND_NEAR = "$COLUMNS, $RANK_NEAR AS score $PLACES"

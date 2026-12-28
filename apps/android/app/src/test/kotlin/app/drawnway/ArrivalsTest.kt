@@ -76,6 +76,16 @@ class ArrivalsTest {
         }
 
     @Test
+    fun `a stop of the trip keeps its entrance however many places are looked at`() =
+        runTest {
+            val plan = RoadPlan(stops = listOf(MUSEUM), destination = MALL)
+            arrivals.of(RoadPlan(destination = MUSEUM))
+            state.update { it.copy(plan = plan) }
+            repeat(100) { arrivals.of(RoadPlan(destination = PlacePin(Point(1.0, it.toDouble()), "Place"))) }
+            assertEquals(listOf(GATE, MALL.point), arrivals.of(plan))
+        }
+
+    @Test
     fun `a service that does not answer holds the route only for a moment`() =
         runTest {
             val slow = Arrivals(state) { awaitCancellation() }

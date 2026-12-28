@@ -400,7 +400,17 @@ internal fun UiState.loading(): UiState? =
     ) {
         null
     } else {
-        copy(phase = Phase.Loading, problem = null, note = null, tracks = null, brought = null, rehearsal = null, plan = RoadPlan())
+        copy(
+            phase = Phase.Loading,
+            problem = null,
+            note = null,
+            tracks = null,
+            brought = null,
+            rehearsal = null,
+            plan = RoadPlan(),
+            // They were asked of the route that was wanted before.
+            endsOn = emptyList(),
+        )
     }
 
 /** The route under the name its library entry has, when it has one. */

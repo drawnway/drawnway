@@ -79,9 +79,9 @@ internal fun DrawingOr(
         }
         if (refuseHanded != null) {
             if (!drawing.losesWork) {
-                LaunchedEffect(routeDrawing) { routeDrawing.close() }
+                LaunchedEffect(routeDrawing) { routeDrawing.close(bringBack = false) }
             } else {
-                DiscardDialog(onDiscard = routeDrawing::close, onDismiss = refuseHanded)
+                DiscardDialog(onDiscard = { routeDrawing.close(bringBack = false) }, onDismiss = refuseHanded)
             }
         }
     }
@@ -189,7 +189,7 @@ private fun DrawQuestions(
         }
 
         DrawQuestion.Leave -> {
-            DiscardDialog(onDiscard = routeDrawing::close, onDismiss = done)
+            DiscardDialog(onDiscard = { routeDrawing.close() }, onDismiss = done)
         }
 
         DrawQuestion.Order -> {

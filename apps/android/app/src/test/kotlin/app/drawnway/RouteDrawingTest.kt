@@ -316,6 +316,11 @@ class RouteDrawingTest {
         assertNull(drawing.drawing.value)
         assertEquals(1, back)
 
+        drawing.wayTo("mine", reversed = false) { back++ }
+        scope.advanceUntilIdle()
+        drawing.close(bringBack = false)
+        assertEquals("something else takes the screen", 1, back)
+
         drawing.start()
         drawing.close()
         assertEquals("another drawing has nothing to bring back", 1, back)

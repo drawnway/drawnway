@@ -238,7 +238,11 @@ class MainActivity : ComponentActivity() {
         tools = session.routeTools.actions,
         keepOffline = { session.routeMaps.keep(it) },
         dropOffline = session.routeMaps::drop,
-        close = session::closeRoute,
+        close = {
+            // Another way being asked for goes with the route, or it would keep the next question waiting.
+            if (session.state.value.route != null) session.roadTrips.giveUp()
+            session.closeRoute()
+        },
         keepDriven = session.drivenWay::keep,
         draw = session.drawing::start,
         line = session.extras.actions,

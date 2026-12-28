@@ -391,6 +391,16 @@ internal class RoadTrips(
         state.update { if (opens) it.copy(plan = planAside) else it.copy(problem = Problem.Other) }
     }
 
+    /** A route that could not be read leaves the screen empty: the one [plan] put aside comes back, and what went wrong is still said. */
+    private val bringBackUnlessOpen: suspend (RoadPlan) -> Unit = { plan ->
+        val failed = state.value
+        if (failed.phase == Phase.Idle && failed.problem != null && plan.asideId != null) {
+            openAside(plan)
+            state.first { it.phase != Phase.Loading }
+            state.update { it.copy(problem = failed.problem) }
+        }
+    }
+
     private val savedIds: () -> Set<String> = {
         state.value.saved
             .map { it.id }
@@ -446,12 +456,16 @@ internal class RoadTrips(
         counts.stop()
         lights.stop()
         val known = savedIds()
+        val ends = state.value.endsOn
         if (open(RouteSource.Fetched(chosen.gpx, Searched(plan.nameOf(chosen))))) {
             // Opening a route clears the plan of the one before, so this one is set after.
             val opened = plan.copy(choosing = false, adding = false, asideId = null, improving = false, again = false)
             val note = Note.OnlyWay.takeIf { plan.again && plan.choices.size == 1 }
-            state.update { it.copy(plan = opened, note = note ?: it.note) }
-            scope.launch { takeDraft(plan.draft, known) }
+            state.update { it.copy(plan = opened, note = note ?: it.note, endsOn = ends) }
+            scope.launch {
+                takeDraft(plan.draft, known)
+                bringBackUnlessOpen(plan)
+            }
         } else {
             state.update { it.copy(problem = Problem.Other) }
         }

@@ -579,7 +579,7 @@ internal class DriveSession(
     }
 
     /** The demo trip on a route that comes with the app. */
-    internal val sample = SampleTrip(state, application.assets, ::open, places::headFor)
+    internal val sample = SampleTrip(state, scope, application.assets, ::open, places::headFor)
 
     val locationEnabled: Boolean get() = location.isEnabled()
 

@@ -130,10 +130,11 @@ internal class RouteDrawing(
             }
     }
 
-    fun close() {
+    /** Leaves the drawing. Something else that takes the screen has no use for what the drawing took the place of. */
+    fun close(bringBack: Boolean = true) {
         val leave = left
         stop()
-        leave()
+        if (bringBack) leave()
         scope.launch(main) { drafts.clear() }
     }
 

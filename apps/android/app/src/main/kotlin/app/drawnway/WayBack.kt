@@ -17,6 +17,7 @@ import app.drawnway.nav.RoadProblem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,6 +93,8 @@ internal class WayBackCore(
     val loops: suspend (ByteArray) -> Double? = { null },
     /** Whether the second answer is shorter by a loop. */
     val spares: suspend (ByteArray, ByteArray) -> Boolean = { _, _ -> false },
+    /** Whether an answer still begins where the driver is. Asking ends no request. */
+    val begins: suspend (ByteArray) -> Boolean = { true },
     /** Tells that a request starts. The core counts them, and says when the next is due. */
     val asked: suspend () -> Unit = {},
     /** Tells that it gave nothing. */
@@ -114,6 +117,7 @@ internal fun WayBackCore.goingTo(
         // A way to somewhere else does not join the line.
         loops = { bytes -> if (detouring()) null else line.loops(bytes) },
         spares = line.spares,
+        begins = line.begins,
         asked = line.asked,
         failed = line.failed,
         entered = line.entered,
@@ -185,15 +189,20 @@ internal class WayBack(
         return if (closed && request.through != null) route(request.through) to true else around to false
     }
 
-    /** One that goes round the block to come to the line from behind is asked for once more, to join it where it met it. */
+    /**
+     * A way that goes round the block to come to the line from behind is asked for once more, to join
+     * it where it met it. That one is taken only if it still begins where the driver is by then.
+     */
     private suspend fun withNoLoop(first: Pair<RoadAnswer, Boolean>): Pair<RoadAnswer, Boolean> {
         val bytes = first.first.bytes ?: return first
         val past = core.loops(bytes) ?: return first
+        // On its own, as the engine on the phone cannot be stopped: only the wait for it can.
+        val asked = scope.async(main) { core.request(past)?.let { aroundOrThrough(it) } }
         // The driver goes on meanwhile: the first way is worth more than a better one too late.
-        val again = withTimeoutOrNull(SECOND_ASK_MS) { core.request(past)?.let { aroundOrThrough(it) } }
-        val other = again?.first?.bytes
-        val better = other != null && core.spares(bytes, other) && core.entered(other).size <= core.entered(bytes).size
-        return if (better) again else first
+        val again = withTimeoutOrNull(SECOND_ASK_MS) { asked.await() } ?: return first.also { asked.cancel() }
+        val other = again.first.bytes
+        val better = other != null && core.spares(bytes, other) && core.entered(bytes).containsAll(core.entered(other))
+        return if (better && core.begins(other)) again else first
     }
 
     private suspend fun pathBack(): WayBackShown {
@@ -267,6 +276,7 @@ internal fun nativeWayBackCore(
         request = { past -> withContext(thread) { request(past) } },
         loops = { bytes -> withContext(thread) { quietly { core()?.wayBackLoops(bytes.direct()) } } },
         spares = { bytes, other -> withContext(compute) { quietly { wayBackSparesALoop(bytes.direct(), other.direct()) } == true } },
+        begins = { bytes -> withContext(thread) { quietly { core()?.wayBackBegins(bytes.direct()) } == true } },
         take = { bytes ->
             val taken = withContext(thread) { quietly { core()?.takeWayBack(bytes.direct(), clock()) } }
             taken?.let { handOn(it.update) }

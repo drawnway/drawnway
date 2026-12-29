@@ -61,7 +61,9 @@ class WayBackAskTest {
     private fun roundTheBlock(
         spares: Boolean = true,
         entered: List<Entered> = emptyList(),
+        enteredFirst: List<Entered> = emptyList(),
         secondTakesMs: Long = 0,
+        usable: Boolean = true,
     ): Pair<List<String>, List<String>> {
         val sent = mutableListOf<String>()
         val taken = mutableListOf<String>()
@@ -71,9 +73,10 @@ class WayBackAskTest {
                 WayBackCore(
                     request = { past -> WayBackRequest("past $past") },
                     take = { bytes -> listOf(Point(1.0, 1.0)).also { taken += bytes.decodeToString() } },
+                    begins = { usable },
                     loops = { bytes -> 600.0.takeIf { bytes.decodeToString() == "past null" } },
                     spares = { _, _ -> spares },
-                    entered = { bytes -> if (bytes.decodeToString() == second) entered else emptyList() },
+                    entered = { bytes -> if (bytes.decodeToString() == second) entered else enteredFirst },
                 )
             val wayBack =
                 WayBack(this, StandardTestDispatcher(testScheduler), core) { body ->
@@ -99,7 +102,15 @@ class WayBackAskTest {
         val both = listOf("past null", "past 600.0")
         val area = Entered(ProblemKind.REFUSED_AREA, "Area 1", 1u)
         assertEquals(both to listOf("past null"), roundTheBlock(entered = listOf(area)))
+        val another = Entered(ProblemKind.REFUSED_AREA, "Area 2", 2u)
+        assertEquals(both to listOf("past null"), roundTheBlock(entered = listOf(area), enteredFirst = listOf(another)))
+        assertEquals(both to listOf("past 600.0"), roundTheBlock(entered = listOf(area), enteredFirst = listOf(area, another)))
         assertEquals(both to listOf("past null"), roundTheBlock(secondTakesMs = 12_000))
+    }
+
+    @Test
+    fun theFirstWayBackIsTakenWhenTheOtherNoLongerBeginsWhereTheDriverIs() {
+        assertEquals(listOf("past null", "past 600.0") to listOf("past null"), roundTheBlock(usable = false))
     }
 
     @Test

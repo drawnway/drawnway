@@ -18,7 +18,7 @@ use crate::decisions::{
     Decision, Junctions, MAX_DECISIONS, decisions, is_decision, kept_choice, kept_decision,
     tells_junctions,
 };
-use crate::returns::{KEPT_RETURN, Return, keep_return, kept_return, returns};
+use crate::returns::{KEPT_RETURN, Return, keep_return, kept_return, returns, returns_filled};
 use crate::road_surface::{
     MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_filled, rough_stretches,
     surface_of,
@@ -694,9 +694,10 @@ impl RoadLimits {
         if self.tunnels.is_none() {
             self.tunnels.clone_from(&before.tunnels);
         }
-        if self.returns.is_none() {
-            self.returns.clone_from(&before.returns);
-        }
+        self.returns = match (self.returns.take(), &before.returns) {
+            (Some(told), Some(before)) => Some(returns_filled(told, before, &self.gaps)),
+            (told, before) => told.or_else(|| before.clone()),
+        };
         self
     }
 
@@ -1632,12 +1633,15 @@ mod tests {
             })
             .collect();
         let ahead = json!([{"begin_heading": 90, "driveability": "forward", "use": "road"}]);
-        let answer = json!({"matched_points": points, "edges": [
-            {"length": 0.2, "begin_heading": 90, "end_heading": 90, "use": "road",
-             "end_node": {"intersecting_edges": ahead}},
-            {"length": 0.356, "begin_heading": 270, "end_heading": 270, "use": "road"},
-        ]});
-        let limits = read_road_limits(answer.to_string().as_bytes(), &line).unwrap();
+        let read = |others: Value| {
+            let answer = json!({"matched_points": points, "edges": [
+                {"length": 0.2, "begin_heading": 90, "end_heading": 90, "use": "road",
+                 "end_node": {"intersecting_edges": others}},
+                {"length": 0.356, "begin_heading": 270, "end_heading": 270, "use": "road"},
+            ]});
+            read_road_limits(answer.to_string().as_bytes(), &line).unwrap()
+        };
+        let limits = read(ahead);
         // As the driver is told, which is what the return is found for.
         let told = |limits: &RoadLimits| {
             let route = Route::new(line.clone(), Vec::new()).unwrap();
@@ -1661,6 +1665,15 @@ mod tests {
         let old = RoadLimits::from_bytes(old.join("\n").as_bytes(), &line).unwrap();
         assert!(!old.is_whole() && told(&old).is_empty());
         assert_eq!(told(&old.or_known_from(&limits)), back_there);
+
+        // A later answer that cannot read the junction does not lose it. One that reads it and
+        // finds no other way on does.
+        assert_eq!(
+            told(&read(json!("damaged")).or_known_from(&limits)),
+            back_there
+        );
+        let closed = read(json!([{"driveability": "none", "use": "road"}]));
+        assert_eq!(told(&closed.or_known_from(&limits)), []);
 
         for row in [
             "u,300,250,l",

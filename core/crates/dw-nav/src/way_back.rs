@@ -193,7 +193,8 @@ impl Trip {
         self.way_back_ask_past(None)
     }
 
-    /// The same, to join the line just past the place [`Self::way_back_loops`] gave.
+    /// The same, to join the line just past the place [`Self::way_back_loops`] gave. None when
+    /// the driver has gone on past it meanwhile: the first answer is the one to keep then.
     #[must_use]
     pub fn way_back_ask_past(&mut self, past: Option<Meters>) -> Option<WayBackAsk> {
         if self.kind == RouteKind::Direct || self.arrived {
@@ -201,10 +202,14 @@ impl Trip {
         }
         let (from, heading) = self.away_at()?;
         let nearest = self.rejoin_from(from);
-        let along = past
-            .map(|past| (past.get() + STEP_M).min(self.join_limit()))
-            .filter(|past| *past > nearest.get())
-            .map_or(nearest, Meters::new);
+        let along = match past {
+            Some(past) => {
+                let along = (past.get() + STEP_M).min(self.join_limit());
+                // Joined further on, more of the line would be left out than a loop is worth.
+                (along > nearest.get()).then(|| Meters::new(along))?
+            }
+            None => nearest,
+        };
         // The answer to the first ask may still be the one kept.
         self.asked_before = past.and_then(|_| self.asked_before.or(self.asked_join));
         self.asked_join = Some(along.get());
@@ -351,17 +356,12 @@ impl Trip {
     /// Holds the path the road service gave. Refused when the driver is no longer off the
     /// route, or the path does not start about where they are.
     pub fn take_way_back(&mut self, path: Vec<LatLng>) -> bool {
-        let here = self
-            .seen_at
-            .filter(|_| self.deviation == Deviation::OffRoute);
-        let (Some(here), Ok(path)) = (here, Polyline::new(path)) else {
+        let Ok(path) = Polyline::new(path) else {
             return false;
         };
-        let nearest = path.project(here);
-        if nearest.lateral.get() > START_WITHIN_M || nearest.along.get() > START_ALONG_M {
+        let Some(along) = self.way_back_begins(&path) else {
             return false;
-        }
-        let along = nearest.along.get();
+        };
         let join = path.points().last().and_then(|&end| self.joins_at(end));
         let turns = turns_of(&path, self.route.line(), join);
         self.way_back = Some(WayBack {
@@ -373,6 +373,18 @@ impl Trip {
             away_fixes: 0,
         });
         true
+    }
+
+    /// How far along `path` the driver is, when it still begins about where they are. None on
+    /// the route.
+    #[must_use]
+    pub fn way_back_begins(&self, path: &Polyline) -> Option<f64> {
+        let here = self
+            .seen_at
+            .filter(|_| self.deviation == Deviation::OffRoute)?;
+        let nearest = path.project(here);
+        let along = nearest.along.get();
+        (nearest.lateral.get() <= START_WITHIN_M && along <= START_ALONG_M).then_some(along)
     }
 
     /// The path back that is held, to be drawn.
@@ -647,6 +659,11 @@ mod tests {
         assert!(second.to.distance_to(at(met.get() + 50.0, 0.0)).get() < 2.0);
         assert!(second.to.lng() > first.to.lng());
         let straight = vec![at(380.0, 80.0), at(600.0, 80.0), at(600.0, 0.0), second.to];
+        // Asked about, it is not taken yet. From elsewhere it would not do.
+        let line = |points: &[LatLng]| Polyline::new(points.to_vec()).unwrap();
+        assert!(trip.way_back_begins(&line(&straight)).is_some());
+        assert_eq!(trip.way_back_begins(&line(&straight[2..])), None);
+        assert!(!trip.has_way_back());
         assert_eq!(trip.way_back_loops(straight.clone()), None);
         assert!(trip.take_way_back(straight));
     }
@@ -705,6 +722,18 @@ mod tests {
         // The next leaving starts anew.
         assert!(trip.way_back_ask().is_some());
         assert_eq!(trip.asked_before, None);
+    }
+
+    #[test]
+    fn a_driver_who_went_on_past_the_meeting_place_is_not_sent_further_along() {
+        let (_, mut trip, _) = off_the_line();
+        assert!(trip.way_back_ask().is_some());
+        let met = trip.way_back_loops(round_the_block(600.0)).unwrap();
+        let asked = trip.asked_join;
+        // The answer took its time, and the driver drove on beside the line.
+        trip.seen_at = Some(at(1_100.0, 80.0));
+        assert_eq!(trip.way_back_ask_past(Some(met)), None);
+        assert_eq!((trip.asked_join, trip.asked_before), (asked, None));
     }
 
     #[test]

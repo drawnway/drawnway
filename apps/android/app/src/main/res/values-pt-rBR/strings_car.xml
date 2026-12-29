@@ -18,11 +18,11 @@
     <string name="car_no_results">Nada encontrado</string>
     <string name="car_search_results">Resultados da busca</string>
     <string name="car_recent">Recente</string>
-    <string name="car_problem_permission">Permita a localização no celular com o carro estacionado</string>
+    <string name="car_problem_permission">Permita a localização no celular ao parar</string>
     <string name="car_problem_location_off">Ative a localização no celular</string>
     <string name="car_problem_no_gps">Sem sinal de GPS</string>
     <string name="car_problem_no_road">Nenhuma rota por ruas encontrada</string>
     <string name="car_problem_road_service">O serviço de rotas não respondeu</string>
     <string name="car_problem_search">A busca não respondeu. Tente de novo daqui a pouco.</string>
-    <string name="car_problem_other">Não deu certo. Veja o celular com o carro estacionado.</string>
+    <string name="car_problem_other">Não deu certo. Veja o celular ao parar.</string>
 </resources>

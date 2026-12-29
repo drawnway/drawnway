@@ -61,11 +61,13 @@ class ElectricDetourTest {
                     take = { emptyList() },
                     loops = { 600.0 },
                     spares = { _, _ -> true },
+                    begins = { false },
                 )
             val core = line.goingTo({ detouring }) { it }
             assertEquals("past 600.0", core.request(600.0)?.around)
             assertEquals(600.0, core.loops(byteArrayOf()))
             assertEquals(true, core.spares(byteArrayOf(), byteArrayOf()))
+            assertEquals(false, core.begins(byteArrayOf()))
 
             detouring = true
             assertEquals(null, core.loops(byteArrayOf()))

@@ -24,5 +24,5 @@
     <string name="car_problem_no_road">No road route found</string>
     <string name="car_problem_road_service">The route service did not answer</string>
     <string name="car_problem_search">The search did not answer. Try again in a moment.</string>
-    <string name="car_problem_other">That did not work. Check the phone when parked.</string>
+    <string name="car_problem_other">It failed. Check the phone when parked.</string>
 </resources>

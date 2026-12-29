@@ -136,6 +136,18 @@ impl Core {
         Ok(met.map(Meters::get))
     }
 
+    /// Whether an answer still begins where the driver is, so that [`Self::take_way_back`] would
+    /// take it. Asking this ends no request.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when the answer holds no line.
+    pub fn way_back_begins(&self, answer: &[u8]) -> Result<bool, CoreError> {
+        let path = Polyline::new(leg_of(answer)?);
+        let state = self.lock();
+        let trip = state.model.trip();
+        Ok(matches!((trip, path), (Some(trip), Ok(path)) if trip.way_back_begins(&path).is_some()))
+    }
+
     /// Takes the answer of the route service and gives the path to draw: the one held, which is
     /// an earlier one when the driver is no longer where this one starts. None when the driver
     /// is back on the line, stopped, or somewhere else by now.
@@ -291,6 +303,8 @@ mod tests {
         let core = Core::new("en").unwrap();
         assert_eq!(core.way_back_loops(ANSWER).unwrap(), None);
         assert!(core.way_back_loops(b"{}").is_err());
+        assert!(!core.way_back_begins(ANSWER).unwrap());
+        assert!(core.way_back_begins(b"{}").is_err());
     }
 
     #[test]

@@ -120,6 +120,35 @@ pub(crate) fn returns(edges: &[Value], points: &[(f64, &Value)], length: f64) ->
     found
 }
 
+/// The returns `told` by an answer, with those known `before` at a junction it could not read:
+/// one of `gaps`. A junction that was read and has none keeps none.
+pub(crate) fn returns_filled(
+    mut told: Vec<Return>,
+    before: &[Return],
+    gaps: &[(Meters, Meters)],
+) -> Vec<Return> {
+    let unread = |at: Meters| {
+        gaps.iter()
+            .any(|(from, to)| (from.get()..=to.get()).contains(&at.get()))
+    };
+    let missed: Vec<Return> = before
+        .iter()
+        .filter(|back| unread(back.from) || unread(back.to))
+        .filter(|back| {
+            !told.iter().any(|known| {
+                known.from.get() <= back.to.get() + SAME_RETURN_M
+                    && back.from.get() <= known.to.get() + SAME_RETURN_M
+            })
+        })
+        .copied()
+        .collect();
+    told.extend(missed);
+    told.sort_by(|a, b| a.from.get().total_cmp(&b.from.get()));
+    // More than this would not be read again.
+    told.truncate(MAX_RETURNS);
+    told
+}
+
 /// Whether a maneuver guessed from the line, or from the junctions on the way across, is part
 /// of a return. Its bend can be found a little before or after it. A turn to the other side
 /// there is one of its own, as into a side street right after.

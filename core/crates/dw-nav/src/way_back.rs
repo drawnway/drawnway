@@ -334,16 +334,13 @@ impl Trip {
         rejoin_along(self.route.line(), from, left_at, next_stop)
     }
 
-    /// Where along the line a path that ends at `end` joins it.
-    fn joins_at(&self, end: LatLng) -> Option<f64> {
+    /// Where along the line a path that ends at `end`, and was `asked` to join it there, does.
+    fn joins_at(&self, end: LatLng, asked: Option<f64>) -> Option<f64> {
         let line = self.route.line();
-        // Guessed from the end only for a path that does not end where one was asked for.
+        // Guessed from the end only for a path that does not end where it was asked to.
         let away = |at: f64| line.point_at(Meters::new(at)).distance_to(end).get();
-        let about = [self.asked_join, self.asked_before]
-            .into_iter()
-            .flatten()
+        let about = asked
             .filter(|&at| away(at) <= JOIN_WITHIN_M)
-            .min_by(|a, b| away(*a).total_cmp(&away(*b)))
             .unwrap_or_else(|| self.rejoin_from(end).get());
         let from = (about - STEP_M).max(0.0);
         let near = line
@@ -353,16 +350,29 @@ impl Trip {
         (near.lateral.get() <= JOIN_WITHIN_M).then(|| from + near.along.get())
     }
 
-    /// Holds the path the road service gave. Refused when the driver is no longer off the
-    /// route, or the path does not start about where they are.
+    /// Holds the path the road service gave to the first ask. Refused when the driver is no
+    /// longer off the route, or the path does not start about where they are.
     pub fn take_way_back(&mut self, path: Vec<LatLng>) -> bool {
+        self.hold_way_back(path, self.asked_before.or(self.asked_join))
+    }
+
+    /// The same for the path given to [`Self::way_back_ask_past`]. The line can pass one place
+    /// twice, so where the path ends does not tell which ask it answers.
+    pub fn take_way_back_past(&mut self, path: Vec<LatLng>) -> bool {
+        self.hold_way_back(path, self.asked_join)
+    }
+
+    fn hold_way_back(&mut self, path: Vec<LatLng>, asked: Option<f64>) -> bool {
         let Ok(path) = Polyline::new(path) else {
             return false;
         };
         let Some(along) = self.way_back_begins(&path) else {
             return false;
         };
-        let join = path.points().last().and_then(|&end| self.joins_at(end));
+        let join = path
+            .points()
+            .last()
+            .and_then(|&end| self.joins_at(end, asked));
         let turns = turns_of(&path, self.route.line(), join);
         self.way_back = Some(WayBack {
             next: turns.partition_point(|turn| turn.at.get() <= along),
@@ -665,7 +675,7 @@ mod tests {
         assert_eq!(trip.way_back_begins(&line(&straight[2..])), None);
         assert!(!trip.has_way_back());
         assert_eq!(trip.way_back_loops(straight.clone()), None);
-        assert!(trip.take_way_back(straight));
+        assert!(trip.take_way_back_past(straight));
     }
 
     #[test]
@@ -717,11 +727,47 @@ mod tests {
         trip.deviation = Deviation::OffRoute;
         assert!(trip.way_back_ask_past(Some(Meters::new(4_600.0))).is_some());
         assert_eq!(trip.asked_before, Some(4_400.0));
-        let joined = trip.joins_at(at(1_600.0, 0.0)).unwrap();
+        let joined = trip.joins_at(at(1_600.0, 0.0), trip.asked_before).unwrap();
         assert!((joined - 4_400.0).abs() < 2.0, "{joined}");
         // The next leaving starts anew.
         assert!(trip.way_back_ask().is_some());
         assert_eq!(trip.asked_before, None);
+    }
+
+    #[test]
+    fn a_junction_the_line_passes_twice_is_joined_as_each_answer_was_asked_to() {
+        // East over the junction at 400 m, round a small block, and west over it at 600 m.
+        let junction = (400.0, 0.0);
+        let line = line(&[
+            (0.0, 0.0),
+            junction,
+            (450.0, 0.0),
+            (450.0, 50.0),
+            (400.0, 50.0),
+            junction,
+            (-1_000.0, 0.0),
+        ]);
+        let turned_back = |second: bool| {
+            let route = Arc::new(Route::new(line.clone(), Vec::new()).unwrap());
+            let mut trip = Trip::new(route, RouteKind::Drawn);
+            trip.asked_before = Some(400.0);
+            trip.asked_join = Some(600.0);
+            trip.seen_at = Some(at(100.0, 0.0));
+            trip.deviation = Deviation::OffRoute;
+            // Both come to the junction from the west.
+            let path = vec![at(100.0, 0.0), at(400.0, 0.0)];
+            assert!(if second {
+                trip.take_way_back_past(path)
+            } else {
+                trip.take_way_back(path)
+            });
+            let turns = trip.way_back_turns().iter();
+            turns
+                .filter(|turn| turn.modifier == Some(Modifier::UTurn))
+                .count()
+        };
+        assert_eq!(turned_back(false), 0);
+        assert_eq!(turned_back(true), 1);
     }
 
     #[test]

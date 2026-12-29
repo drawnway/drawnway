@@ -18,7 +18,9 @@ use crate::decisions::{
     Decision, Junctions, MAX_DECISIONS, decisions, is_decision, kept_choice, kept_decision,
     tells_junctions,
 };
-use crate::returns::{KEPT_RETURN, Return, keep_return, kept_return, returns, returns_filled};
+use crate::returns::{
+    KEPT_RETURN, Return, keep_return, kept_return, no_way_on, returns, returns_filled,
+};
 use crate::road_surface::{
     MAX_ROUGH, RoughStretch, SurfaceKind, kept_letter, kept_rough, rough_filled, rough_stretches,
     surface_of,
@@ -89,6 +91,8 @@ pub struct RoadLimits {
     /// Where the line was not found on a road, down to a single point, in route order. Not kept,
     /// for the same reason.
     limit_gaps: Vec<(Meters, Meters)>,
+    /// The junctions read that have no way on ahead. Not kept, for the same reason.
+    no_way_on: Vec<Meters>,
     /// In route order.
     decisions: Vec<Decision>,
     /// Where the line was not found on a road, so its junctions are not known, in route order.
@@ -513,6 +517,7 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         surfaces_known,
         surface_gaps,
         limit_gaps,
+        no_way_on: no_way_on(roads, &seen),
         decisions,
         gaps,
         junctions_known,
@@ -522,6 +527,19 @@ pub fn read_road_limits(answer: &[u8], line: &Polyline) -> Result<RoadLimits, Ro
         returns,
         length: line.length(),
     })
+}
+
+/// Whether surfaces, junctions and signs were asked about in a kept form. None for no such form.
+fn known_in(form: &str) -> Option<(bool, bool, bool)> {
+    match form {
+        KEPT_FORM => Some((true, true, true)),
+        NO_SURFACES_FORM => Some((false, true, true)),
+        NO_SIGNS_FORM => Some((true, true, false)),
+        NO_SIGNS_NO_SURFACES_FORM => Some((false, true, false)),
+        NO_JUNCTIONS_FORM => Some((true, false, false)),
+        LIMITS_ONLY_FORM => Some((false, false, false)),
+        _ => None,
+    }
 }
 
 /// One line of the kept form: `from,to,kph,s` or `e`, in whole meters.
@@ -695,7 +713,9 @@ impl RoadLimits {
             self.tunnels.clone_from(&before.tunnels);
         }
         self.returns = match (self.returns.take(), &before.returns) {
-            (Some(told), Some(before)) => Some(returns_filled(told, before, &self.gaps)),
+            (Some(told), Some(before)) => {
+                Some(returns_filled(told, before, &self.gaps, &self.no_way_on))
+            }
             (told, before) => told.or_else(|| before.clone()),
         };
         self
@@ -829,15 +849,8 @@ impl RoadLimits {
             .next()
             .and_then(|header| header.split_once(','))
             .ok_or(RouteError::UnknownFormat)?;
-        let (surfaces_known, junctions_known, signs_known) = match form {
-            KEPT_FORM => (true, true, true),
-            NO_SURFACES_FORM => (false, true, true),
-            NO_SIGNS_FORM => (true, true, false),
-            NO_SIGNS_NO_SURFACES_FORM => (false, true, false),
-            NO_JUNCTIONS_FORM => (true, false, false),
-            LIMITS_ONLY_FORM => (false, false, false),
-            _ => return Err(RouteError::UnknownFormat),
-        };
+        let (surfaces_known, junctions_known, signs_known) =
+            known_in(form).ok_or(RouteError::UnknownFormat)?;
         let (length, all_asked) = length
             .strip_suffix(ALL_ASKED)
             .map_or((length, false), |length| (length, true));
@@ -913,6 +926,7 @@ impl RoadLimits {
             surfaces_known,
             surface_gaps: Vec::new(),
             limit_gaps: Vec::new(),
+            no_way_on: Vec::new(),
             decisions,
             gaps,
             junctions_known,
@@ -1633,15 +1647,16 @@ mod tests {
             })
             .collect();
         let ahead = json!([{"begin_heading": 90, "driveability": "forward", "use": "road"}]);
-        let read = |others: Value| {
+        let read_with = |others: Value, begin: Value| {
             let answer = json!({"matched_points": points, "edges": [
                 {"length": 0.2, "begin_heading": 90, "end_heading": 90, "use": "road",
                  "end_node": {"intersecting_edges": others}},
-                {"length": 0.356, "begin_heading": 270, "end_heading": 270, "use": "road"},
+                {"length": 0.356, "begin_heading": begin, "end_heading": 270, "use": "road"},
             ]});
             read_road_limits(answer.to_string().as_bytes(), &line).unwrap()
         };
-        let limits = read(ahead);
+        let read = |others: Value| read_with(others, json!(270));
+        let limits = read(ahead.clone());
         // As the driver is told, which is what the return is found for.
         let told = |limits: &RoadLimits| {
             let route = Route::new(line.clone(), Vec::new()).unwrap();
@@ -1672,8 +1687,14 @@ mod tests {
             told(&read(json!("damaged")).or_known_from(&limits)),
             back_there
         );
-        let closed = read(json!([{"driveability": "none", "use": "road"}]));
+        let none = json!([{"driveability": "none", "use": "road"}]);
+        let closed = read(none.clone());
         assert_eq!(told(&closed.or_known_from(&limits)), []);
+        // The road taken back is not told: what was read of the road left still counts.
+        let half = read_with(ahead, Value::Null);
+        assert_eq!(told(&half.or_known_from(&limits)), back_there);
+        let refused = read_with(none, Value::Null);
+        assert_eq!(told(&refused.or_known_from(&limits)), []);
 
         for row in [
             "u,300,250,l",

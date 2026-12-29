@@ -6,6 +6,7 @@
 use dw_geo::Meters;
 use serde_json::Value;
 
+use crate::check::MAX_ROAD_NAMES;
 use crate::decisions::{END_M, MAX_ROADS, Road, other, road, road_ends, turn_between};
 use crate::{Maneuver, ManeuverKind, Modifier, RouteError};
 
@@ -22,6 +23,8 @@ const BEND_M: f64 = 15.0;
 /// Two turns back this close are the same one.
 const SAME_RETURN_M: f64 = 30.0;
 const MAX_RETURNS: usize = 1_000;
+/// Read twice, a junction is found this close to where it was. Less than a way across.
+const SAME_JUNCTION_M: f64 = 2.0;
 /// Begins each kept line of the returns. Alone, it says that they were asked about.
 pub(crate) const KEPT_RETURN: &str = "u";
 
@@ -46,7 +49,8 @@ fn could_go_on(road: &Road<'_>, arrive: f64) -> bool {
 
 fn names<'a>(road: &Road<'a>) -> &'a [Value] {
     let names = road.raw.get("names").and_then(Value::as_array);
-    names.map_or(&[][..], Vec::as_slice)
+    let names = names.map_or(&[][..], Vec::as_slice);
+    names.get(..MAX_ROAD_NAMES).unwrap_or(names)
 }
 
 /// Whether both roads have names and share none: round a narrow block, not back along a road.
@@ -120,20 +124,39 @@ pub(crate) fn returns(edges: &[Value], points: &[(f64, &Value)], length: f64) ->
     found
 }
 
-/// The returns `told` by an answer, with those known `before` at a junction it could not read:
-/// one of `gaps`. A junction that was read and has none keeps none.
+/// The junctions that were read and have no way on ahead: no return begins there.
+pub(crate) fn no_way_on(edges: &[Value], points: &[(f64, &Value)]) -> Vec<Meters> {
+    let roads: Vec<Road<'_>> = edges.iter().map(road).collect();
+    roads
+        .iter()
+        .zip(road_ends(&roads, points))
+        .filter(|(road, _)| road.tells_others())
+        .filter(|(road, _)| road.end.is_some_and(|arrive| !could_go_on(road, arrive)))
+        .filter_map(|(_, at)| at.map(Meters::new))
+        .collect()
+}
+
+/// The returns `told` by an answer, with those known `before` where it could not read the
+/// junction they leave or join: one of `gaps`. One that was read and has none keeps none, and
+/// so does a return left at one of `no_way_on`.
 pub(crate) fn returns_filled(
     mut told: Vec<Return>,
     before: &[Return],
     gaps: &[(Meters, Meters)],
+    no_way_on: &[Meters],
 ) -> Vec<Return> {
+    let refused = |from: Meters| {
+        no_way_on
+            .iter()
+            .any(|at| (at.get() - from.get()).abs() <= SAME_JUNCTION_M)
+    };
     let unread = |at: Meters| {
         gaps.iter()
             .any(|(from, to)| (from.get()..=to.get()).contains(&at.get()))
     };
     let missed: Vec<Return> = before
         .iter()
-        .filter(|back| unread(back.from) || unread(back.to))
+        .filter(|back| (unread(back.from) || unread(back.to)) && !refused(back.from))
         .filter(|back| {
             !told.iter().any(|known| {
                 known.from.get() <= back.to.get() + SAME_RETURN_M
@@ -356,6 +379,11 @@ mod tests {
         };
         assert_eq!(found(&block("Second")), []);
         assert_eq!(found(&block("First")), [(300.0, 350.0)]);
+
+        // Only the first few names of a road are looked at, however many an answer gives.
+        let mut many = block("First");
+        many[2]["names"] = json!(["A", "B", "C", "D", "First"]);
+        assert_eq!(found(&many), []);
     }
 
     #[test]

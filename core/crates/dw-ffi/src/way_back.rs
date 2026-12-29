@@ -10,7 +10,7 @@ use dw_nav::{Trip, spares_a_loop};
 use dw_route::way_back_request;
 
 use crate::avoid_street::{AvoidedStreet, known};
-use crate::{Core, CoreError, Point, RouteOptions, Update, advance, road_leg};
+use crate::{Core, CoreError, Point, RouteOptions, State, Update, advance, road_leg};
 
 /// What is done when the driver leaves the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -47,6 +47,8 @@ pub struct KeptOff {
 pub struct WayBackAnswer {
     /// The path to draw. Empty when it is no longer wanted.
     pub path: Vec<Point>,
+    /// Of two answers, the one asked for with a place is the one taken.
+    pub past: bool,
     /// The drive as it is with the answer taken, to be handled like any other.
     pub update: Update,
 }
@@ -136,18 +138,6 @@ impl Core {
         Ok(met.map(Meters::get))
     }
 
-    /// Whether an answer still begins where the driver is, so that [`Self::take_way_back`] would
-    /// take it. Asking this ends no request.
-    ///
-    /// # Errors
-    /// [`CoreError::BadRouteFile`] when the answer holds no line.
-    pub fn way_back_begins(&self, answer: &[u8]) -> Result<bool, CoreError> {
-        let path = Polyline::new(leg_of(answer)?);
-        let state = self.lock();
-        let trip = state.model.trip();
-        Ok(matches!((trip, path), (Some(trip), Ok(path)) if trip.way_back_begins(&path).is_some()))
-    }
-
     /// Takes the answer of the route service and gives the path to draw: the one held, which is
     /// an earlier one when the driver is no longer where this one starts. None when the driver
     /// is back on the line, stopped, or somewhere else by now.
@@ -156,17 +146,53 @@ impl Core {
     /// [`CoreError::BadRouteFile`] when the answer holds no line.
     pub fn take_way_back(&self, answer: &[u8], now_ms: u64) -> Result<WayBackAnswer, CoreError> {
         let line = leg_of(answer)?;
+        Ok(taken(&mut self.lock(), Input::SetWayBack(line), now_ms))
+    }
+
+    /// The same with two answers: `past`, asked for with a place of [`Self::way_back_loops`],
+    /// and `answer`, taken when the driver is no longer where the other begins. One call, so
+    /// that no position comes between the choice and the taking.
+    ///
+    /// # Errors
+    /// [`CoreError::BadRouteFile`] when one holds no line.
+    pub fn take_either_way_back(
+        &self,
+        answer: &[u8],
+        past: &[u8],
+        now_ms: u64,
+    ) -> Result<WayBackAnswer, CoreError> {
+        let (first, past) = (leg_of(answer)?, leg_of(past)?);
+        let path = Polyline::new(past.clone());
         let mut state = self.lock();
-        let update = advance(&mut state, Input::SetWayBack(line), now_ms);
-        let held = state.model.trip().and_then(Trip::way_back_path);
-        let path = held
+        let trip = state.model.trip();
+        let begins =
+            matches!((trip, path), (Some(trip), Ok(path)) if trip.way_back_begins(&path).is_some());
+        let input = if begins {
+            Input::SetWayBackPast(past)
+        } else {
+            Input::SetWayBack(first)
+        };
+        let answer = taken(&mut state, input, now_ms);
+        Ok(WayBackAnswer {
+            past: begins,
+            ..answer
+        })
+    }
+}
+
+/// Hands a path to the core and gives the one it holds then.
+fn taken(state: &mut State, path: Input, now_ms: u64) -> WayBackAnswer {
+    let update = advance(state, path, now_ms);
+    let held = state.model.trip().and_then(Trip::way_back_path);
+    WayBackAnswer {
+        path: held
             .unwrap_or_default()
             .iter()
             .copied()
             .map(Point::from)
-            .collect();
-        drop(state);
-        Ok(WayBackAnswer { path, update })
+            .collect(),
+        past: false,
+        update,
     }
 }
 
@@ -267,7 +293,17 @@ mod tests {
         // It was driving north east when it left.
         let heading = core.off_route_heading().unwrap();
         assert!((0.0..90.0).contains(&heading), "{heading}");
-        assert_eq!(core.take_way_back(ANSWER, 22_000).unwrap().path.len(), 3);
+        // From (0.002, 0.002) on: too far from the driver, so the first one is taken instead of
+        // ending the request with nothing.
+        let far = br#"{"trip":{"legs":[{"shape":"_}B_|B?o}@"}]}}"#;
+        let taken = core.take_either_way_back(ANSWER, far, 22_000).unwrap();
+        assert_eq!((taken.path.len(), taken.past), (3, false));
+        core.way_back_asked(22_100);
+        let short = br#"{"trip":{"legs":[{"shape":"o}@_|B?o}@"}]}}"#;
+        let taken = core.take_either_way_back(ANSWER, short, 22_200).unwrap();
+        assert_eq!((taken.path.len(), taken.past), (2, true));
+        core.way_back_asked(22_300);
+        assert_eq!(core.take_way_back(ANSWER, 22_400).unwrap().path.len(), 3);
         assert!(go(23, 0.001, 0.002).drive.unwrap().way_back);
         assert!(Arc::ptr_eq(&core.lock().route.clone().unwrap(), &before));
     }
@@ -303,8 +339,7 @@ mod tests {
         let core = Core::new("en").unwrap();
         assert_eq!(core.way_back_loops(ANSWER).unwrap(), None);
         assert!(core.way_back_loops(b"{}").is_err());
-        assert!(!core.way_back_begins(ANSWER).unwrap());
-        assert!(core.way_back_begins(b"{}").is_err());
+        assert!(core.take_either_way_back(ANSWER, b"{}", 0).is_err());
     }
 
     #[test]

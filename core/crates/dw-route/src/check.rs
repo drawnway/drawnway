@@ -31,7 +31,7 @@ pub(crate) const MAX_EDGES: usize = 20_000;
 /// A fix leaves and rejoins the line this far before and after the stretch, on good road.
 pub(crate) const FIX_MARGIN_M: f64 = 30.0;
 /// The most names of one road that are looked at. A road rarely carries more than two.
-const MAX_ROAD_NAMES: usize = 4;
+pub(crate) const MAX_ROAD_NAMES: usize = 4;
 
 /// What a road is used for when it is not for cars.
 pub(crate) const NOT_FOR_CARS: [&str; 10] = [

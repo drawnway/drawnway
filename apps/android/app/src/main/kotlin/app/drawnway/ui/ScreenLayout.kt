@@ -255,8 +255,8 @@ internal fun MapAndPanel(
         val fontScale = LocalDensity.current.fontScale
         val pinned = pinsButtons(held, fontScale)
         val pinnedBeside = pinsStart && keepsPinned(maxHeight.value, fontScale)
-        val wanted = if (underTrip) tripMapRoomDp(maxHeight.value, fontScale) else leastMap.value
-        val most = held?.dp ?: (maxHeight - leastMapDp(maxHeight.value, wanted).dp)
+        val least = if (underTrip) tripMapRoomDp(maxHeight.value, fontScale) else leastMapDp(maxHeight.value, leastMap.value)
+        val most = held?.dp ?: (maxHeight - least.dp)
         val panelWidth = panelWidthDp(maxWidth.value).dp
         if (beside) {
             Row(Modifier.fillMaxSize()) {

@@ -42,18 +42,23 @@ internal fun DriveHeader(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val round = @Composable { modifier: Modifier ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), modifier = modifier) { buttons() }
+                }
                 if (head == TripHead.AllBelow) {
                     gauges()
-                    Column { DriveStatus(current, trip) }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         gauges()
-                        Column(Modifier.weight(1f)) { DriveStatus(current, trip) }
+                        if (head == TripHead.StatusBelow) {
+                            round(Modifier.weight(1f))
+                        } else {
+                            Column(Modifier.weight(1f)) { DriveStatus(current, trip) }
+                        }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
-                    buttons()
-                }
+                if (head != TripHead.ButtonsBelow) Column { DriveStatus(current, trip) }
+                if (head != TripHead.StatusBelow) round(Modifier.fillMaxWidth())
             }
         }
     }

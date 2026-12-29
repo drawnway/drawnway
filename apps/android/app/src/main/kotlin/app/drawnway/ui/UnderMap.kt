@@ -83,7 +83,9 @@ internal fun UnderMap(
         modifier = Modifier.fillMaxSize(),
     ) { (mapRoom, panelRoom), room ->
         val rest = most.roundToPx()
-        val placed = panelRoom.measure(room.copy(minHeight = 0, maxHeight = rest + (sheet?.pulledPx?.roundToInt() ?: 0)))
+        // Pulled up in a taller window, it would go under the status bar of this one.
+        val pulled = (sheet?.pulledPx ?: 0f).coerceAtMost(rangePx.coerceAtLeast(0f)).roundToInt()
+        val placed = panelRoom.measure(room.copy(minHeight = 0, maxHeight = rest + pulled))
         sheet?.takenPx = (placed.height - rest).toFloat()
         val covered = if (sheet == null) placed.height else minOf(placed.height, rest)
         val height = (room.maxHeight - covered + PANEL_CORNER.roundToPx()).coerceIn(0, room.maxHeight)

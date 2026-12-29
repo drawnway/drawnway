@@ -2,6 +2,7 @@ package app.drawnway.ui
 
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -28,8 +29,23 @@ private const val STATUS_ROOM_DP = 100f
 /** What the speed, the limit and the gap after them take of the head of the trip. */
 private const val GAUGES_DP = 132f
 
+/** The two round buttons there, with the gap between them. */
+private const val ROUND_BUTTONS_DP = 124f
+
 private const val LOW_TRIP_WINDOW_DP = 600f
 private const val TRIP_MAP_DP = 200f
+
+/** The turn in large letters, with a row of buttons under it that covers none of it. */
+private const val LARGE_TRIP_MAP_DP = 290f
+
+/** Whatever the map asks, the time of arrival and Stop keep the rest of the window. */
+private const val TRIP_MAP_SHARE = 0.44f
+
+/** On a map lower than this in a trip the buttons go side by side, and the name of the road has no place. */
+internal const val LOW_MAP_DP = 320f
+
+/** The same with large letters. */
+private const val LOW_MAP_LARGE_DP = 400f
 
 /** What the padding, Start and the row under it take, at the usual letter size. */
 private const val PINNED_PART_DP = 170f
@@ -58,7 +74,7 @@ internal fun stacks(
 ): Boolean = wordRoomDp(widthDp, fontScale) < STACK_BELOW_DP
 
 /** How the head of the trip is laid out: the gauges, the arrival and the two round buttons. */
-internal enum class TripHead { OneRow, ButtonsBelow, AllBelow }
+internal enum class TripHead { OneRow, ButtonsBelow, StatusBelow, AllBelow }
 
 internal fun tripHead(
     widthDp: Float,
@@ -66,15 +82,30 @@ internal fun tripHead(
 ): TripHead =
     when {
         !isTight(widthDp, fontScale) -> TripHead.OneRow
-        wordRoomDp(widthDp - GAUGES_DP, fontScale) < STATUS_ROOM_DP -> TripHead.AllBelow
-        else -> TripHead.ButtonsBelow
+        wordRoomDp(widthDp - GAUGES_DP, fontScale) >= STATUS_ROOM_DP -> TripHead.ButtonsBelow
+        widthDp >= GAUGES_DP + ROUND_BUTTONS_DP -> TripHead.StatusBelow
+        else -> TripHead.AllBelow
     }
 
 /** What the map asks to keep during a trip, and after it, in a low window or with large letters. */
 internal fun tripMapRoomDp(
     windowHeightDp: Float,
     fontScale: Float,
-): Float = if (windowHeightDp < LOW_TRIP_WINDOW_DP || fontScale > LARGE_FONT) TRIP_MAP_DP else 0f
+): Float =
+    when {
+        fontScale > LARGE_FONT -> LARGE_TRIP_MAP_DP
+        windowHeightDp < LOW_TRIP_WINDOW_DP -> TRIP_MAP_DP
+        else -> 0f
+    }.coerceAtMost(windowHeightDp * TRIP_MAP_SHARE)
+
+/** Whether the banner says the turn in as few lines as it can: the buttons low on the map are right under it. */
+internal fun crowdsBanner(
+    mapHeightDp: Float,
+    fontScale: Float,
+): Boolean = mapHeightDp < if (fontScale > LARGE_FONT) LOW_MAP_LARGE_DP else LOW_MAP_DP
+
+/** What [crowdsBanner] tells of the map the banner is over. */
+internal val LocalBannerCrowded = compositionLocalOf { false }
 
 /** Whether buttons held at the foot of a panel this high leave enough over them to scroll. */
 internal fun keepsPinned(

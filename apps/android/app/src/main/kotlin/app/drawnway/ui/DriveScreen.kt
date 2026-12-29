@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -355,19 +356,17 @@ private fun MapWithPanel(
                 )
                 val gps = rememberGpsSight(driving = state.phase == Phase.Driving)
                 val buttons = seenHeight >= homeRoom(topInsets, gps)
-                OverMap(
-                    state = state,
-                    drive = drive,
-                    panel = panel,
-                    junction = junction,
-                    showJunction = showJunction,
-                    gps = gps,
-                    modifier =
-                        Modifier
-                            .align(if (banner.place.atStart) Alignment.TopStart else Alignment.TopCenter)
-                            .heightIn(max = state.roomOverMap(seenHeight, banner.place.atStart, buttons))
-                            .overMap(topInsets, state.atHome(), banner.place),
-                )
+                CompositionLocalProvider(LocalBannerCrowded provides crowdsBanner(seenHeight.value, LocalDensity.current.fontScale)) {
+                    OverMap(
+                        state = state,
+                        drive = drive,
+                        panel = panel,
+                        junction = junction,
+                        showJunction = showJunction,
+                        gps = gps,
+                        modifier = bannerRoom(banner.place, topInsets, state, state.roomOverMap(seenHeight, banner.place.atStart, buttons)),
+                    )
+                }
                 MapControls(state, panel, picking.on, onOpenMenu, onLocate, buttons)
             }
         },

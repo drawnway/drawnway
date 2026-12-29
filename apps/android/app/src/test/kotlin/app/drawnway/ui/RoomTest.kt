@@ -27,7 +27,8 @@ class RoomTest {
     @Test
     fun `the head of the trip breaks up as the panel beside the map narrows`() {
         assertEquals(TripHead.ButtonsBelow, tripHead(280f, 1f))
-        assertEquals(TripHead.AllBelow, tripHead(280f, 2f))
+        assertEquals(TripHead.StatusBelow, tripHead(280f, 2f))
+        assertEquals(TripHead.AllBelow, tripHead(250f, 2f))
         assertEquals(TripHead.AllBelow, tripHead(160f, 1f))
         assertEquals(TripHead.OneRow, tripHead(380f, 1f))
     }
@@ -57,5 +58,13 @@ class RoomTest {
     fun `the picture of a junction asks for more room as the letters grow`() {
         assertTrue(junctionRoom(beside = false, fontScale = 2f) > 390.dp)
         assertTrue(junctionRoom(beside = true, fontScale = 2f) > 240.dp)
+    }
+
+    @Test
+    fun `the banner keeps to few lines only over a low map`() {
+        assertFalse(crowdsBanner(420f, 1f))
+        assertFalse(crowdsBanner(360f, 1.3f))
+        assertTrue(crowdsBanner(360f, 2f))
+        assertTrue(crowdsBanner(140f, 1f))
     }
 }

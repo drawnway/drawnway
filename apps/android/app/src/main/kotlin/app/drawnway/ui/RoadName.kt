@@ -199,6 +199,9 @@ private val PILL_GAP = 4.dp
 private val PILL_PADDING = 4.dp
 private val PILL_MAX_WIDTH = 280.dp
 
+/** A name cut shorter than this tells nothing. */
+private val LEAST_NAME = 110.dp
+
 /** What a round button at each side of the map takes, with the gap to it. */
 private val BUTTON_ROOM = 60.dp
 
@@ -241,7 +244,10 @@ internal fun RoadNamePill(
                         val widest = free.coerceIn(0, PILL_MAX_WIDTH.roundToPx())
                         val pill = measurable.measure(Constraints(maxWidth = widest))
                         val vehicle = frame.vehicleAt(mapSize)
+                        val low = mapSize.height < LOW_MAP_DP.dp.roundToPx()
+                        val cut = widest < minOf(LEAST_NAME.roundToPx(), measurable.maxIntrinsicWidth(constraints.maxHeight))
                         layout(constraints.maxWidth, constraints.maxHeight) {
+                            if (low || cut) return@layout
                             // Placed by the map, which is not mirrored for a language read from the right.
                             pill.place(vehicle.x - pill.width / 2, vehicle.y + vehiclePx / 2 + PILL_GAP.roundToPx())
                         }

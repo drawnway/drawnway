@@ -3,11 +3,13 @@ package app.drawnway.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -146,7 +148,7 @@ internal fun MapControls(
     }
     val insets = WindowInsets.safeDrawing.only(mapInsets(LocalPanelBeside.current))
     val edge = Modifier.windowInsetsPadding(insets).padding(12.dp)
-    Box(Modifier.fillMaxSize().padding(bottom = mapUnderPanel())) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = mapUnderPanel())) {
         if (state.atHome()) {
             HomeBar(onOpenMenu, panel.search, edge.align(Alignment.TopCenter)) { CommandMic(state, panel, onOpenMenu) }
             if (buttons) LocateButton(askingLocationFirst(onLocate))
@@ -157,6 +159,7 @@ internal fun MapControls(
             if (!state.markingAlert) {
                 LowButtons(
                     corner.padding(bottom = MAP_CREDIT_ROOM),
+                    aside = LocalPanelBeside.current || maxHeight.value < LOW_MAP_DP,
                     menu = { MenuButton(onOpenMenu) },
                     mic = { FloatingCommandMic(state, panel, onOpenMenu) },
                 )
@@ -173,11 +176,13 @@ internal fun MapControls(
 @Composable
 private fun LowButtons(
     modifier: Modifier,
+    /** One beside the other: under a banner at the side, or on a map too low for both. */
+    aside: Boolean,
     menu: @Composable () -> Unit,
     mic: @Composable () -> Unit,
 ) {
     val gap = Arrangement.spacedBy(12.dp)
-    if (LocalPanelBeside.current) {
+    if (aside) {
         Row(modifier, horizontalArrangement = gap) {
             menu()
             mic()
@@ -193,6 +198,18 @@ private fun LowButtons(
 /** The edges the buttons low on the map keep clear of. Beside the panel the map reaches the bottom of the window. */
 internal fun lowInsets(beside: Boolean): WindowInsetsSides =
     if (beside) WindowInsetsSides.Bottom + WindowInsetsSides.Start else WindowInsetsSides.Horizontal
+
+/** Where the banner and its cards go in the map, no lower than [height]. */
+internal fun BoxScope.bannerRoom(
+    place: BannerPlace,
+    insets: WindowInsets,
+    state: UiState,
+    height: Dp,
+): Modifier =
+    Modifier
+        .align(if (place.atStart) Alignment.TopStart else Alignment.TopCenter)
+        .heightIn(max = height)
+        .overMap(insets, state.atHome(), place)
 
 /** Clear of the edges of the window, of the search on the first screen, and no wider than a banner is read. */
 internal fun Modifier.overMap(

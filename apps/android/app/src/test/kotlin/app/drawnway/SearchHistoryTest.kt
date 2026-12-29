@@ -44,7 +44,7 @@ class SearchHistoryTest {
                     saved("drawn"),
                     saved("elsewhere"),
                 )
-            val ends = list.associate { it.id to door } - "drawn" + ("elsewhere" to Point(0.0, 0.01)) + ("second" to Point(0.0, 0.002))
+            val ends = list.associate { it.id to door } - "drawn" + ("elsewhere" to Point(0.0, 0.01)) + ("second" to Point(0.0, 0.008))
 
             assertEquals(listOf("first", "second"), list.earlierSearches(route, setOf("planned"), ends::get).map { it.id })
             assertEquals(emptyList<SavedRoute>(), list.earlierSearches(route.copy(name = null), emptySet(), ends::get))

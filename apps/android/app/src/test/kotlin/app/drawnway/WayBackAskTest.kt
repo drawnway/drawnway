@@ -189,6 +189,25 @@ class WayBackAskTest {
         }
 
     @Test
+    fun aTapWhileItAsksByItselfIsToldHowThatRequestEnds() =
+        runTest {
+            val drive = MutableStateFlow<DriveState?>(away(due = true))
+            val answer = CompletableDeferred<RoadAnswer>()
+            val wayBack = following(drive) { answer.await() }
+            testScheduler.runCurrent()
+            wayBack.ask()
+            // The core says again that it is due, which takes nothing from the tap.
+            drive.value = away(due = true, remainingM = 900.0)
+            testScheduler.runCurrent()
+
+            answer.complete(RoadAnswer(problem = RoadProblem.Unreachable))
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("asked", "failed"), told)
+            assertEquals(WayBackShown(problem = WayBackProblem.NoConnection), wayBack.shown.value)
+        }
+
+    @Test
     fun aCalculatedRouteIsAskedForAgainWithItsStopsAndNoPathIs() =
         runTest {
             val stops = mutableListOf<Int>()

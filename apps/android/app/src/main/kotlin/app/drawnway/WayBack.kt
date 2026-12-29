@@ -157,6 +157,9 @@ internal class WayBack(
     private val _shown = MutableStateFlow(WayBackShown())
     val shown: StateFlow<WayBackShown> = _shown.asStateFlow()
 
+    /** The driver tapped, before the request under way or during it: they are told how it ends. */
+    private var awaited = false
+
     /** Asks by itself whenever the core says so, until [scope] ends. */
     fun follow() {
         scope.launch(main) { drive.collect { if (it?.wayBackDue == true) start(tapped = false) } }
@@ -169,7 +172,9 @@ internal class WayBack(
     }
 
     private fun start(tapped: Boolean) {
-        if (_shown.value.asking) return
+        val asking = _shown.value.asking
+        awaited = tapped || (asking && awaited)
+        if (asking) return
         _shown.update { it.copy(asking = true, problem = null, entered = emptyList(), through = false) }
         scope.launch(main) {
             var answered = WayBackShown()
@@ -177,7 +182,7 @@ internal class WayBack(
                 answered = answer()
             } finally {
                 // Nobody waits for a request made by itself: what went wrong is told on a tap only.
-                _shown.value = if (tapped) answered else answered.copy(problem = null)
+                _shown.value = if (awaited) answered else answered.copy(problem = null)
             }
         }
     }

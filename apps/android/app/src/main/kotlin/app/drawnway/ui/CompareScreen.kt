@@ -144,6 +144,9 @@ internal fun Legend(
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
         Canvas(Modifier.padding(end = 8.dp).size(width = 40.dp, height = 12.dp)) {
             val dash = 6.dp.toPx()
+            if (dashed) {
+                drawLine(SecondLineBed, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 6.dp.toPx())
+            }
             drawLine(
                 color = if (dashed) SecondLineColor else FirstLineColor,
                 start = Offset(0f, size.height / 2),

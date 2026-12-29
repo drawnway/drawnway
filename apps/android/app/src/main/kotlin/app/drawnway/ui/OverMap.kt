@@ -156,10 +156,12 @@ internal fun MapControls(
             val low = WindowInsets.safeDrawing.only(lowInsets(LocalPanelBeside.current))
             val corner = Modifier.align(Alignment.BottomStart).windowInsetsPadding(low).padding(12.dp)
             // The kinds of a mark take the whole width while they are asked.
+            val place = lowButtonsPlace(maxWidth.value, maxHeight.value, LocalPanelBeside.current)
+            if (place == LowButtonsPlace.None) return@BoxWithConstraints
             if (!state.markingAlert) {
                 LowButtons(
                     corner.padding(bottom = MAP_CREDIT_ROOM),
-                    aside = LocalPanelBeside.current || maxHeight.value < LOW_MAP_DP,
+                    aside = place == LowButtonsPlace.Aside,
                     menu = { MenuButton(onOpenMenu) },
                     mic = { FloatingCommandMic(state, panel, onOpenMenu) },
                 )

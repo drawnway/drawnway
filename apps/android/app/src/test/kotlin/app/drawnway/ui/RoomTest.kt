@@ -67,4 +67,13 @@ class RoomTest {
         assertTrue(crowdsBanner(360f, 2f))
         assertTrue(crowdsBanner(140f, 1f))
     }
+
+    @Test
+    fun `the buttons over a trip never cover the turn nor each other`() {
+        assertEquals(LowButtonsPlace.Stacked, lowButtonsPlace(360f, 420f, beside = false))
+        assertEquals(LowButtonsPlace.Aside, lowButtonsPlace(360f, 280f, beside = false))
+        assertEquals(LowButtonsPlace.Stacked, lowButtonsPlace(200f, 280f, beside = false))
+        assertEquals(LowButtonsPlace.None, lowButtonsPlace(320f, 150f, beside = false))
+        assertEquals(LowButtonsPlace.Aside, lowButtonsPlace(480f, 200f, beside = true))
+    }
 }

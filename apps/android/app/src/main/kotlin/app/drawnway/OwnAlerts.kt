@@ -147,7 +147,8 @@ internal class OwnAlerts(
         // The name as it is at the tap: the vehicle goes on while the kind is chosen.
         tappedStreet = tapped?.let { spot -> road?.takeIf { metersBetween(it.second, spot.position) <= SAME_STREET_M }?.first }
         undoable?.cancel()
-        state.update { it.copy(markingAlert = true, freshMark = null) }
+        // The place is known now: the note of a try before this one would deny the mark.
+        state.update { it.copy(markingAlert = true, freshMark = null, note = it.note.takeUnless { note -> note == Note.NoPlaceToMark }) }
         closing =
             scope.launch {
                 delay(patience(OWN_ALERT_CHOICE_MS))
